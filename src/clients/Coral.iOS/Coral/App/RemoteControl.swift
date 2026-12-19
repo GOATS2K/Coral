@@ -497,7 +497,7 @@ final class RemoteControl {
         let supportsVolume: Bool
     }
 
-    /// The Play on menu, online devices only: this iPhone, then the others that can play, the playing one
+    /// The Play on sheet, online devices only: this iPhone, then the others that can play, the playing one
     /// first and the rest by when they were last used.
     var rows: [Row] {
         var rows = [Row(id: thisDevice, name: "This iPhone", kind: .Phone, active: playingOn == nil && connecting == nil,

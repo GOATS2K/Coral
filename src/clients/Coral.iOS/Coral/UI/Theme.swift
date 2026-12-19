@@ -153,11 +153,6 @@ final class Accent {
     /// The accent on the album, artist and discography pages: hsl(h 85% L).
     var pageCoral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light, page: true) }) }
     var pageCoralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light, page: true) }) }
-    /// Accent text on the dark glass over the art, in either appearance (Playing elsewhere): hsl(h 85% 72%), raised
-    /// to relative luminance .39 so 15pt text keeps 4.5:1 on the .55 glass over a white-topped cover (lum ≤ .047).
-    var onDarkGlass: Color {
-        Color(UIColor(hue: colors.hue, saturation: 0.85, lightness: max(0.72, CoverColors.lightness(colors.hue, 0.85, atLeast: 0.39))))
-    }
     /// Secondary text tinted by the cover (Now playing).
     var secondary: Color { let c = colors; return Color(UIColor { c.secondary(light: $0.userInterfaceStyle == .light) }) }
 

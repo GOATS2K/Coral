@@ -2,8 +2,9 @@ import AVFoundation
 import AVKit
 import SwiftUI
 
-/// Now playing: full-bleed square art, a glass panel attached below it over the cover's Wash, one continuous list
-/// (Up next, then More like this). Scrolling up turns the top bar into a compact header; pull down to close.
+/// Now playing: the cover inset 24pt from the edges, then the title, seek bar and controls on the cover's Wash, then
+/// one continuous list (Up next, then More like this). Scrolling up turns the top bar into a compact header; pull down
+/// to close.
 struct NowPlayingView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
@@ -22,11 +23,6 @@ struct NowPlayingView: View {
     /// The tapped row stays put while the player changes track (its y in the player when tapped).
     @State private var anchor: (id: String, y: CGFloat)?
     @AccessibilityFocusState private var similarFocus: String?
-    @State private var topH: CGFloat = 64
-    /// The width of the top bar's Play on and More options (wider while Play on shows a device name).
-    @State private var barTrailing: CGFloat = 88
-    /// The top bar's width inside its side padding.
-    @State private var barWidth: CGFloat = 377
     @State private var scroll = ScrollPosition(edge: .top)
     @State private var menuOpen = false
     @State private var playOnOpen = false
@@ -45,21 +41,17 @@ struct NowPlayingView: View {
                 Wash(colors: accent.colors, glow: app.api?.url(player.current?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
                      settle: flight != nil || barHold != nil ? MoreLikeThisTap.settle : nil)
                     .ignoresSafeArea()
-                art(w)
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        Color.clear.frame(height: Self.barHeight + w)
+                        art(w).padding(.top, Self.barHeight + 12)
                         panel
-                            .frame(maxWidth: .infinity, minHeight: geo.size.height - topH + geo.safeAreaInsets.bottom, alignment: .top)
-                            // The glass runs on far past the end of the list, so the panel stays stuck to the
-                            // bottom of the screen when the scroll view bounces there.
-                            .background(alignment: .top) { PanelGlass().padding(.bottom, -1200) }
                     }
                 }
                 .scrollPosition($scroll)
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
                     offset.y = y
-                    let s = y > Self.barHeight + w - topH - 60
+                    // The compact bar comes once the cover has scrolled away.
+                    let s = y > w - 24
                     if s != scrolled { scrolled = s }
                 }
                 .onScrollPhaseChange { old, new in
@@ -75,10 +67,6 @@ struct NowPlayingView: View {
                 if menuOpen {
                     MoreOptionsMenu(open: $menuOpen, onFindSimilar: { scrollToSimilar() },
                                     onEqualizer: { withAnimation(Theme.ease) { eqOpen = true } })
-                }
-                if playOnOpen {
-                    PlayOnMenu(open: $playOnOpen, elsewhere: playingOn)
-                        .onChange(of: remote.transferFailures) { _, _ in withAnimation(.easeOut(duration: 0.2)) { playOnOpen = false } }
                 }
                 if queueOpen {
                     QueueView(compact: $queueCompact) { withAnimation(Theme.ease) { queueOpen = false; queueCompact = false } }
@@ -104,8 +92,11 @@ struct NowPlayingView: View {
             }
             .coordinateSpace(.named("np"))
         }
+        .sheet(isPresented: $playOnOpen) { PlayOnSheet() }
+        // A failed transfer closes Play on, so its banner shows.
+        .onChange(of: remote.transferFailures) { _, _ in playOnOpen = false }
         // Light: ink status bar over the light compact bar.
-        .modifier(StatusBarScheme(scheme: queueOpen && queueCompact ? scheme : menuOpen || playOnOpen ? .dark : nil))
+        .modifier(StatusBarScheme(scheme: queueOpen && queueCompact ? scheme : menuOpen ? .dark : nil))
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             elsewhere = PlayOn.elsewhere()
         }
@@ -120,19 +111,16 @@ struct NowPlayingView: View {
 
     // MARK: Art and bars
 
+    /// The cover, 24pt in from each edge (radius 14, a soft shadow). Paused, it shrinks to 94%.
     private func art(_ w: CGFloat) -> some View {
         let item = player.current
-        return Cover(url: ImageStore.fullSize(item?.artwork, api: app.api, offline: app.offline), radius: 0, crossfade: reduceMotion ? 0.2 : 0.24)
-            .scaleEffect(player.paused ? 1.04 : 1)
-            .saturation(player.paused ? 0.55 : 1)
-            .colorMultiply(Color(white: player.paused ? 0.82 : 1))
-            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.9), value: player.paused)
-            .frame(width: w, height: w)
-            .clipped()
-            .overlay(ArtDim(offset: offset, width: w))
-            // The art sits under the top bar, so the bar never covers it.
-            .padding(.top, Self.barHeight)
-            .modifier(PullFollow(offset: offset))
+        let side = w - 48
+        return Cover(url: ImageStore.fullSize(item?.artwork, api: app.api, offline: app.offline), radius: 14, crossfade: reduceMotion ? 0.2 : 0.24)
+            .frame(width: side, height: side)
+            .scaleEffect(player.paused ? 0.94 : 1)
+            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.6), value: player.paused)
+            .shadow(color: .black.opacity(light ? 0.18 : 0.4), radius: 26, y: 14)
+            .frame(maxWidth: .infinity)
             .accessibilityLabel(item.map { "Cover of \($0.track.album.name)" } ?? "")
     }
 
@@ -143,7 +131,7 @@ struct NowPlayingView: View {
     private var playingOn: String? { remote.playingOn?.name ?? elsewhere }
 
     /// The bar above the art: Close on the left, what is playing in the middle (album, playlist, artist or radio),
-    /// Play on and More options on the right. Plain glyphs in the page's text colour, as the album page's bar.
+    /// More options on the right. Plain glyphs in the page's text colour, as the album page's bar.
     private var topBar: some View {
         HStack(spacing: 0) {
             Button { app.nowPlayingOpen = false } label: {
@@ -151,24 +139,17 @@ struct NowPlayingView: View {
             }
             .buttonStyle(IconButtonStyle()).accessibilityLabel("Close player")
             Spacer()
-            HStack(spacing: 0) {
-                PlayOnButton(elsewhere: playingOn, expanded: false, plain: true) { withAnimation(.easeOut(duration: 0.2)) { playOnOpen = true } }
-                Button { withAnimation(.easeOut(duration: 0.2)) { menuOpen = true } } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
-                }
-                .buttonStyle(IconButtonStyle()).accessibilityLabel("More options")
-                // The album page's bar under the sheet has a More options too.
-                .accessibilityIdentifier("np-more")
+            Button { withAnimation(.easeOut(duration: 0.2)) { menuOpen = true } } label: {
+                Image(systemName: "ellipsis").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barTrailing = $0 }
+            .buttonStyle(IconButtonStyle()).accessibilityLabel("More options")
+            // The album page's bar under the sheet has a More options too.
+            .accessibilityIdentifier("np-more")
         }
-        // The title is an overlay, so it never widens the bar. It is centred on the screen while it has 100pt between
-        // the two sides; with a long Play on pill (the device name) it sits between Close and the pill instead.
+        // The title is an overlay, so it never widens the bar: centred on the screen, between the two buttons.
         .overlay {
-            let side = max(44, barTrailing) + 4
-            let centred = barWidth - 2 * side >= 100
             Text(player.source).font(.headline).lineLimit(1)
-                .padding(.leading, centred ? side : 48).padding(.trailing, (centred ? side : barTrailing + 4))
+                .padding(.horizontal, 48)
                 .frame(maxWidth: .infinity)
                 .allowsHitTesting(false)
                 .accessibilityLabel("Playing from \(player.source)")
@@ -177,8 +158,6 @@ struct NowPlayingView: View {
         .foregroundStyle(Theme.fg)
         .padding(.horizontal, 8)
         .frame(height: Self.barHeight)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width - 16 } action: { barWidth = $0 }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topH = $0 }
     }
 
 
@@ -263,7 +242,6 @@ struct NowPlayingView: View {
                 .overlay(alignment: .bottom) { (light ? Color(UIColor(hex: 0x111821)).opacity(0.14) : Color.white.opacity(0.14)).frame(height: 0.5) }
                 .ignoresSafeArea(edges: .top)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topH = $0 }
         .transition(.opacity)
     }
 
@@ -276,10 +254,10 @@ struct NowPlayingView: View {
                 // A track change: the old title and artist fade out (120 ms ease-in), then the new fade in
                 // (180 ms ease-out, from 120 ms). Reduce Motion: a 200 ms crossfade.
                 SwapFade(value: Swap(id: item?.id, title: item?.track.title ?? "", artist: item?.track.artistLine ?? "")) { v in
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(v.title).font(.title.weight(.bold)).tracking(-0.52)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(v.title).font(.title.weight(.bold)).tracking(-0.52).lineLimit(1)
                             .accessibilityIdentifier("np-title")
-                        Text(v.artist).font(.callout).foregroundStyle(accent.secondary)
+                        Text(v.artist).font(.callout).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
@@ -298,8 +276,19 @@ struct NowPlayingView: View {
                     .padding(.top, -6).padding(.trailing, -10)
                 }
             }
-            SeekBar().padding(.top, 16)
-            controls.padding(.top, 10)
+            SeekBar().padding(.top, 14)
+            controls.padding(.top, 6)
+            // The queue on the left, Play on on the right.
+            HStack {
+                Button { withAnimation(Theme.ease) { queueOpen = true } } label: {
+                    Image(systemName: "list.bullet").font(.system(size: 19, weight: .medium)).foregroundStyle(accent.secondary)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(IconButtonStyle()).accessibilityLabel("Queue")
+                Spacer()
+                playOnButton
+            }
+            .padding(.horizontal, -10).padding(.top, 14)
             if let e = player.error {
                 // The loading error, with the room the user asked for: 24pt above, 28pt below.
                 HStack(alignment: .top, spacing: 8) {
@@ -310,23 +299,40 @@ struct NowPlayingView: View {
                 .padding(.top, 24)
                 .accessibilityElement(children: .contain)
             }
-            upNext.padding(.top, player.error == nil ? 16 : 28)
+            upNext.padding(.top, player.error == nil ? 36 : 28)
         }
-        .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 40)
+        .padding(.horizontal, 24).padding(.top, 26).padding(.bottom, 40)
+    }
+
+    /// Play on: the devices glyph; while the music plays elsewhere, with the device's name in the accent. Opens the
+    /// Play on sheet.
+    private var playOnButton: some View {
+        Button { playOnOpen = true } label: {
+            HStack(spacing: 6) {
+                DevicesGlyph().frame(width: 22, height: 22)
+                if let playingOn { Text(playingOn).font(.footnote.weight(.semibold)).lineLimit(1) }
+            }
+            .foregroundStyle(playingOn != nil ? accent.litText : accent.secondary)
+            // With a name the label is wider than 44pt: keep its text off the screen edge (the row is pulled out 10pt).
+            .padding(.trailing, playingOn != nil ? 10 : 0)
+            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(IconButtonStyle())
+        .accessibilityLabel(playingOn.map { "Playing on \($0). Change where music plays" } ?? "Play on")
     }
 
     private var controls: some View {
         @Bindable var player = player
         return HStack {
             Button { player.shuffle.toggle() } label: {
-                Image(systemName: "shuffle").font(.system(size: 20)).frame(width: 44, height: 44)
-                    .foregroundStyle(player.shuffle ? accent.lit : accent.secondary)
+                Image(systemName: "shuffle").font(.system(size: 21, weight: .medium)).frame(width: 44, height: 44)
+                    .foregroundStyle(player.shuffle ? accent.lit : Theme.fg)
                     .background(ModeCircle(on: player.shuffle))
             }
             .buttonStyle(IconButtonStyle()).accessibilityLabel("Shuffle").accessibilityValue(player.shuffle ? "On" : "Off")
             Spacer()
             Button { player.previous() } label: {
-                Image(systemName: "backward.end.fill").font(.system(size: 25)).frame(width: 48, height: 48)
+                Image(systemName: "backward.end.fill").font(.system(size: 30)).frame(width: 48, height: 48)
             }
             .buttonStyle(IconButtonStyle()).accessibilityLabel("Previous track")
             Spacer()
@@ -334,10 +340,11 @@ struct NowPlayingView: View {
             // row by 10pt for the frames it showed.
             ZStack {
                 Button { player.toggle() } label: {
-                    Image(systemName: player.paused ? "play.fill" : "pause.fill").font(.system(size: 23))
+                    Image(systemName: player.paused ? "play.fill" : "pause.fill").font(.system(size: 24))
                         .foregroundStyle(light ? Color.white : Theme.onCoral)
-                        .frame(width: 58, height: 58)
-                        .background(Circle().fill(accent.coral).shadow(color: accent.coralGlow, radius: 9, y: 6))
+                        .frame(width: 60, height: 60)
+                        // The glow is centred on the circle, so the row doesn't look like it dips in the middle.
+                        .background(Circle().fill(accent.coral).shadow(color: accent.coralGlow, radius: 10))
                 }
                 .buttonStyle(IconButtonStyle())
                 .accessibilityLabel(player.paused ? "Play" : "Pause")
@@ -347,13 +354,13 @@ struct NowPlayingView: View {
             .background { if player.buffering && !player.paused { LoadingRing().allowsHitTesting(false) } }
             Spacer()
             Button { player.next() } label: {
-                Image(systemName: "forward.end.fill").font(.system(size: 25)).frame(width: 48, height: 48)
+                Image(systemName: "forward.end.fill").font(.system(size: 30)).frame(width: 48, height: 48)
             }
             .buttonStyle(IconButtonStyle()).accessibilityLabel("Next track").accessibilityIdentifier("np-next")
             Spacer()
             Button { player.cycleRepeat() } label: {
-                Image(systemName: "repeat").font(.system(size: 20))
-                    .foregroundStyle(player.repeatMode != .off ? accent.lit : accent.secondary)
+                Image(systemName: "repeat").font(.system(size: 21, weight: .medium))
+                    .foregroundStyle(player.repeatMode != .off ? accent.lit : Theme.fg)
                     .frame(width: 44, height: 44)
                     .background(ModeCircle(on: player.repeatMode != .off))
                     // Repeat this track is the repeat glyph with a 14pt accent "1" badge.
@@ -916,7 +923,7 @@ struct MiniPlayer: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(item?.track.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
                         // The artist line stays even while another device
-                        // plays; the device shows only in Now Playing's Play on pill and menu (and VoiceOver).
+                        // plays; the device shows only in Now Playing's Play on button and sheet (and VoiceOver).
                         Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.caption)
                             .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
                     }
@@ -999,20 +1006,6 @@ struct OffsetReader<Content: View>: View {
     var body: some View { content(scroll.y) }
 }
 
-/// While the sheet is pulled down past its top, the pinned art moves down with the finger, so the whole
-/// screen visibly follows the pull that will close it.
-private struct PullFollow: ViewModifier {
-    let offset: SheetScroll
-    func body(content: Content) -> some View { content.offset(y: max(0, -offset.y)) }
-}
-
-/// The art dims as the panel scrolls over it. Only this view redraws while scrolling.
-private struct ArtDim: View {
-    let offset: SheetScroll
-    let width: CGFloat
-    var body: some View { Theme.ground.opacity(min(0.85, max(0, offset.y) / width)) }
-}
-
 /// Status bar content colour for the screen under it: iOS 27's status bar placement; nil follows the theme.
 /// Album and playlist pages: while the hero art is behind the status bar it's light, in either mode. Set through
 /// the app and applied at the root, since a page inside a navigation stack can't set it itself.
@@ -1057,44 +1050,6 @@ struct DevicesGlyph: Shape {
     }
 }
 
-/// The top bar's Play on button: a dark glass circle, or, while the music plays elsewhere (another Coral device
-/// or an AirPlay speaker), a pill with its name in the accent. Dark in both modes.
-struct PlayOnButton: View {
-    @Environment(Accent.self) private var accent
-    @Environment(\.colorScheme) private var scheme
-    let elsewhere: String?
-    let expanded: Bool
-    /// In Now playing's top bar: the glyph alone, in the page's text colour. The pill keeps its dark fill.
-    var plain = false
-    let action: () -> Void
-    var body: some View {
-        let dark = Color(red: 10 / 255, green: 12 / 255, blue: 16 / 255)
-        Button(action: action) {
-            Group {
-                if let elsewhere {
-                    HStack(spacing: 7) {
-                        DevicesGlyph().frame(width: 20, height: 20)
-                        Text(elsewhere).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    }
-                    .foregroundStyle(accent.onDarkGlass)
-                    .padding(.leading, 11).padding(.trailing, 14).frame(height: 44)
-                    // .7 while its menu is open.
-                    .background(Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(dark.opacity(0.82))))
-                } else if plain {
-                    DevicesGlyph().frame(width: 22, height: 22).frame(width: 44, height: 44)
-                } else {
-                    DevicesGlyph().frame(width: 22, height: 22).foregroundStyle(Theme.onArt)
-                        .frame(width: 44, height: 44)
-                        .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(dark.opacity(0.55))))
-                }
-            }
-            .environment(\.colorScheme, plain && elsewhere == nil ? scheme : .dark)
-        }
-        .buttonStyle(IconButtonStyle())
-        .accessibilityLabel(elsewhere.map { "Playing on \($0). Change where music plays" } ?? "Play on")
-    }
-}
-
 /// The SF Symbol for a kind of Coral device (phone, desktop, browser, tablet).
 func deviceSymbol(_ kind: HubDeviceKind) -> String {
     switch kind {
@@ -1105,17 +1060,14 @@ func deviceSymbol(_ kind: HubDeviceKind) -> String {
     }
 }
 
-/// Where the music plays, in More options' style. This iPhone, the user's other Coral devices that
-/// are online (offline ones aren't listed), then AirPlay & Bluetooth, which opens the system route
-/// picker. A device being switched to shows a spinner; the playing one, a
-/// tick and, if it has one, its volume. The panel follows light and dark; the scrim and
-/// the buttons above it stay dark.
-private struct PlayOnMenu: View {
+/// Where the music plays, as a sheet sized to its list: This iPhone, the user's other Coral devices that are online
+/// (offline ones aren't listed), then AirPlay & Bluetooth, which opens the system route picker. A device being
+/// switched to shows a spinner; the playing one, a tick and, if it has one, its volume.
+struct PlayOnSheet: View {
     @Environment(Accent.self) private var accent
     @Environment(RemoteControl.self) private var remote
     @Environment(\.colorScheme) private var scheme
-    @Binding var open: Bool
-    let elsewhere: String?
+    @State private var height: CGFloat = 340
 
     private var light: Bool { scheme == .light }
     private var ink: Color { light ? Color(UIColor(hex: 0x111821)) : Color(UIColor(hex: 0xEEF2F6)) }
@@ -1123,67 +1075,41 @@ private struct PlayOnMenu: View {
     private var hairline: Color { light ? Color(UIColor(hex: 0x111821)).opacity(0.056) : Color.white.opacity(0.08) }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Rectangle().fill(.ultraThinMaterial).overlay(Color(red: 6 / 255, green: 8 / 255, blue: 11 / 255).opacity(0.42))
-                .environment(\.colorScheme, .dark)
-                .ignoresSafeArea()
-                .onTapGesture { close() }
-                .accessibilityLabel("Close Play on")
-                .accessibilityAddTraits(.isButton)
-            VStack(alignment: .trailing, spacing: 8) {
-                // Where the bar's buttons sit (8pt from the edge), over the scrim.
-                HStack(spacing: 0) {
-                    PlayOnButton(elsewhere: elsewhere, expanded: true, plain: true) { close() }
-                    Image(systemName: "ellipsis").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
-                        .accessibilityHidden(true)
-                }
-                .foregroundStyle(Theme.onArt)
-                .environment(\.colorScheme, .dark)
-                .padding(.trailing, -8)
-                VStack(spacing: 0) {
-                    Text("Play on").font(.footnote).foregroundStyle(secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
-                    let rows = remote.rows
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
-                        if i > 0 { hairline.frame(height: 1) }
-                        deviceRow(row)
-                        if row.active, row.supportsVolume, let v = remote.shownVolume { volumeRow(v, name: row.name) }
-                    }
-                    if remote.noOtherDevices, remote.connected {
-                        hairline.frame(height: 1)
-                        // Alone: 15/20, lined up with the device names, not tappable.
-                        Text("Open Coral on another device to play there.").font(.subheadline).foregroundStyle(secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.leading, 48).padding(.trailing, 16).padding(.top, 11).padding(.bottom, 13)
-                    }
-                    (light ? Color(UIColor(hex: 0x111821)).opacity(0.06) : Color.black.opacity(0.22)).frame(height: 8)
-                    HStack(spacing: 12) {
-                        Image(systemName: "airplay.video").font(.system(size: 17)).frame(width: 20)
-                        Text("AirPlay & Bluetooth").font(.callout).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)).foregroundStyle(secondary)
-                    }
-                    .padding(.horizontal, 16).frame(height: 46)
-                    // The system draws the list: an invisible route picker takes the tap.
-                    .overlay { RoutePicker().accessibilityLabel("AirPlay & Bluetooth") }
-                }
-                .frame(width: 300)
-                .foregroundStyle(ink)
-                .background {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.ultraThinMaterial)
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(light ? Color(UIColor(hex: 0xFAFBFC)).opacity(0.86) : Color(UIColor(hex: 0x1E242C)).opacity(0.72)))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(hairline))
-                        .shadow(color: .black.opacity(0.45), radius: 30, y: 24)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Play on")
+        VStack(spacing: 0) {
+            Text("Play on").font(.headline).frame(maxWidth: .infinity).padding(.top, 22).padding(.bottom, 14)
+                .accessibilityAddTraits(.isHeader).accessibilityIdentifier("play-on-title")
+            let rows = remote.rows
+            ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
+                if i > 0 { hairline.frame(height: 1) }
+                deviceRow(row)
+                if row.active, row.supportsVolume, let v = remote.shownVolume { volumeRow(v, name: row.name) }
             }
-            .padding(.trailing, 16)
+            if remote.noOtherDevices, remote.connected {
+                hairline.frame(height: 1)
+                // Alone: 15/20, lined up with the device names, not tappable.
+                Text("Open Coral on another device to play there.").font(.subheadline).foregroundStyle(secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 48).padding(.trailing, 16).padding(.top, 11).padding(.bottom, 13)
+            }
+            hairline.frame(height: 1)
+            HStack(spacing: 12) {
+                Image(systemName: "airplay.video").font(.system(size: 17)).frame(width: 20)
+                Text("AirPlay & Bluetooth").font(.callout).lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)).foregroundStyle(secondary)
+            }
+            .padding(.horizontal, 16).frame(height: 46)
+            // The system draws the list: an invisible route picker takes the tap.
+            .overlay { RoutePicker().accessibilityLabel("AirPlay & Bluetooth") }
         }
-        .transition(.opacity)
+        .foregroundStyle(ink)
+        .fixedSize(horizontal: false, vertical: true)
+        // The sheet is as tall as its list.
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + 8 }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
     }
 
     private func deviceRow(_ row: RemoteControl.Row) -> some View {
@@ -1220,8 +1146,6 @@ private struct PlayOnMenu: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Volume on \(name)")
     }
-
-    private func close() { withAnimation(.easeOut(duration: 0.2)) { open = false } }
 }
 
 /// The volume slider: a 4pt track, the filled part in ink, a 20pt white knob. Sends changes while dragging (at most

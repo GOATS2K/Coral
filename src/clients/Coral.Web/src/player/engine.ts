@@ -55,6 +55,8 @@ const plays = new Plays({
 let startsPlay: string | null = null
 /** The current play ends; the entry's next start (Play again, repeat one) is a new play. */
 function endPlay(again: boolean) {
+  // Up to the element's time now: timeupdate reports only 4 times a second.
+  plays.heard(audio.currentTime)
   startsPlay = again ? store.get(currentAtom)?.key ?? null : null
   return plays.end()
 }
@@ -446,8 +448,6 @@ async function load(autoplay: boolean, at = 0, relink = false) {
   const current = store.get(currentAtom)
   const token = ++loadToken
   prefetch.hold()
-  detach()
-  resetPlayed()
   if (!relink) {
     relinks = 0
     // A new entry, or the same one again: a new play. Part-way in (Play on, Play here) logs none, so a play is never
@@ -455,6 +455,8 @@ async function load(autoplay: boolean, at = 0, relink = false) {
     void endPlay(false)
     startsPlay = at === 0 ? current?.key ?? null : null
   }
+  detach()
+  resetPlayed()
   store.set(positionAtom, at)
   store.set(durationAtom, current?.track.durationInSeconds ?? 0)
   store.set(playerErrorAtom, null)
@@ -656,10 +658,12 @@ audio.addEventListener('playing', () => { if (linkedToken === loadToken && local
 audio.addEventListener('playing', () => { if (linkedToken === loadToken) relinks = 0 })
 audio.addEventListener('pause', () => store.set(pausedAtom, true))
 // Also fires when the audio ends.
-audio.addEventListener('pause', () => plays.report())
+audio.addEventListener('pause', () => { plays.heard(audio.currentTime); plays.report() })
 audio.addEventListener('seeking', () => plays.jump())
+// The seek is done: count from where it landed.
+audio.addEventListener('seeked', () => plays.heard(audio.currentTime))
 // The tab closes or goes into the back/forward cache.
-window.addEventListener('pagehide', () => plays.report())
+window.addEventListener('pagehide', () => { plays.heard(audio.currentTime); plays.report() })
 audio.addEventListener('waiting', () => store.set(bufferingAtom, true))
 audio.addEventListener('timeupdate', () => {
   const t = position()

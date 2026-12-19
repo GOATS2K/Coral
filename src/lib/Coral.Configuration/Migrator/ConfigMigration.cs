@@ -26,11 +26,10 @@ public class ConfigMigration
     {
         foreach (var migrator in _migrators)
         {
-            var configBytes = ApplicationConfiguration.ReadConfigurationBytes(_configFilePath);
+            var configBytes = File.ReadAllBytes(_configFilePath);
             var config = JsonSerializer.Deserialize<JsonNode>(configBytes)!;
 
-            // Create backup before migration, from the bytes read: copying the live file would hold it open without
-            // FileShare.Delete, which blocks a replace on Windows.
+            // Create backup before migration; it holds the same secrets, so it's owner-only too
             var backupPath = _configFilePath.Replace(".json", $".v{migrator.TargetVersion}.json.bak");
             ApplicationConfiguration.WriteOwnerOnly(backupPath, System.Text.Encoding.UTF8.GetString(configBytes));
 

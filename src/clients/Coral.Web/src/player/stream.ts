@@ -65,5 +65,5 @@ export function gaplessMime(s: Stream): string | null {
   return mime && MS?.isTypeSupported(mime) ? mime : null
 }
 
-/** A key for "this entry at this quality": a changed quality means a different stream. */
+/** A key for "this entry (or track) at this quality": a changed quality means a different stream. */
 export const streamKey = (key: string, track: Track) => `${key}|${qualityFor(track) ?? 'original'}`

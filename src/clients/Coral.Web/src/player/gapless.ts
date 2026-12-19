@@ -86,6 +86,8 @@ export class Gapless {
   private advanceTimer = 0
   /** Set while a quota error waits for the playhead to move on. */
   private quotaWait = false
+  /** The current track has played: only then does the next one join (the playing track's request goes first). */
+  private started = false
   /** Failed fetches in a row (network), for the backoff. */
   private failures = 0
   private readonly listeners: [string, () => void][] = []
@@ -108,7 +110,11 @@ export class Gapless {
     void this.queue.duration(item.track.durationInSeconds + 1).catch(() => {})
     if (at > 0) this.audio.currentTime = at
     for (const e of ['timeupdate', 'seeking', 'playing', 'pause', 'ratechange'] as const) {
-      const f = e === 'timeupdate' ? () => this.onTime() : () => { this.onTime(); this.wake() }
+      const f = e === 'timeupdate' ? () => this.onTime() : () => {
+        if (e === 'playing') this.started = true
+        this.onTime()
+        this.wake()
+      }
       this.audio.addEventListener(e, f)
       this.listeners.push([e, f])
     }
@@ -254,6 +260,7 @@ export class Gapless {
       if (e.end === null) e.end = this.endOf(e)
     }
     // Every loaded track is complete: the next one joins, or the stream ends.
+    if (!this.started) return false
     if (this.entries.length - 1 >= maxAhead || ahead.bytes >= aheadBytes || ahead.seconds >= aheadSeconds) return false
     const last = this.entries[this.entries.length - 1]
     const next = this.hooks.upcoming(this.entries.length)[this.entries.length - 1]

@@ -14,7 +14,7 @@ import { upNext } from './upNext'
 const store = getDefaultStore()
 let isReady = false
 let enabled: () => boolean = () => false
-/** The pair asked for last (entry key and quality). */
+/** The pair asked for last (track and quality). */
 let asked = new Set<string>()
 
 /** `isPlayer`: this tab plays the queue (Play on), so its next tracks are the ones that will play. */
@@ -39,9 +39,10 @@ function run() {
   const pair = upNext(store.get(queueAtom), store.get(indexAtom), store.get(interludeAtom), store.get(repeatAtom), 2)
   const now = new Set<string>()
   for (const item of pair) {
-    const k = streamKey(item.key, item.track)
-    // Repeat one: the current track is next, and its link is already there.
-    if (now.has(k) || item.key === current?.key) continue
+    // By track and quality: two entries of the same track share one stream on the server.
+    const k = streamKey(item.track.id, item.track)
+    // Repeat one (or the same track queued again): the current track's link is already there.
+    if (now.has(k) || item.track.id === current?.track.id) continue
     now.add(k)
     if (asked.has(k)) continue
     console.info('[prefetch] preparing', item.track.title)

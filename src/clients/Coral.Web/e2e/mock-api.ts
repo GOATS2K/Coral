@@ -145,6 +145,7 @@ const routes: Routes = [
   ['GET', /^\/api\/Devices$/, () => ({ json: [] })],
   ['GET', /^\/api\/Version$/, () => ({ json: serverVersion })],
   ['POST', /^\/api\/history\/plays$/, () => ({ status: 204 })],
+  ['PUT', /^\/api\/history\/plays\/[^/]+$/, () => ({ status: 204 })],
 ]
 
 /** The playlist routes, over this page's own playlist (add appends at the end, as the server does). */

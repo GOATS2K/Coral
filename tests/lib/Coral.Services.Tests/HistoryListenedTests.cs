@@ -57,6 +57,8 @@ public class HistoryListenedTests : TransactionTestBase
         await TestDatabase.Context.TrackPlays.AsNoTracking().Where(p => p.Id == playId)
             .Select(p => p.ListenedSeconds).SingleAsync();
 
+    private record PlayCase(TrackPlay Play, bool Counts);
+
     private static SimpleAlbumDto Album(Guid id, string name) =>
         new() { Id = id, Name = name, Artists = new List<SimpleArtistDto>() };
 
@@ -195,16 +197,16 @@ public class HistoryListenedTests : TransactionTestBase
         longTrack.DurationInSeconds = 600;
         await TestDatabase.Context.SaveChangesAsync();
 
-        var plays = new List<(TrackPlay Play, bool Counts)>
+        var plays = new List<PlayCase>
         {
-            (await AddPlay(user, TestDatabase.Believe, 134), false), // 269 s: half is 135
-            (await AddPlay(user, TestDatabase.Believe, 135), true),
-            (await AddPlay(user, TestDatabase.Believe, 136), true),
-            (await AddPlay(user, longTrack, 239), false), // 600 s: 4 minutes
-            (await AddPlay(user, longTrack, 240), true),
-            (await AddPlay(user, longTrack, 241), true),
-            (await AddPlay(user, longTrack, null), true),
-            (await AddPlay(user, longTrack, 0), false),
+            new(await AddPlay(user, TestDatabase.Believe, 134), false), // 269 s: half is 135
+            new(await AddPlay(user, TestDatabase.Believe, 135), true),
+            new(await AddPlay(user, TestDatabase.Believe, 136), true),
+            new(await AddPlay(user, longTrack, 239), false), // 600 s: 4 minutes
+            new(await AddPlay(user, longTrack, 240), true),
+            new(await AddPlay(user, longTrack, 241), true),
+            new(await AddPlay(user, longTrack, null), true),
+            new(await AddPlay(user, longTrack, 0), false),
         };
 
         var counted = await TestDatabase.Context.TrackPlays.Where(PlayCounting.Counted).Select(p => p.Id).ToListAsync();

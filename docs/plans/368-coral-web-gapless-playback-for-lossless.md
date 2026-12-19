@@ -218,6 +218,9 @@ current one. It is owned by this module and changed only from its own loop: one 
     the new current item and position.
   - repeat one: the same item key again, so nothing but the position changes.
 - A store subscription (as in `prefetch.ts`) calls `gapless.setNext(upNext(…, 1)[0])` while the gapless path plays.
+  It waits a microtask, so it sees a finished edit: `removeFromQueue`, `moveInQueue` and `insertInQueue` set the
+  queue and then the index, and in between the next track looks different. It is skipped when the run's current
+  track is no longer the queue's current entry (a new load is on its way).
 - `timeupdate`, `seek`, `previous` (restart = seek 0), play logging, `positionAtom` and the media session's
   `position()` use the track-relative position from the path that plays. hls.js and native HLS keep
   `audio.currentTime`.
@@ -294,6 +297,8 @@ current one. It is owned by this module and changed only from its own loop: one 
     "can't play"); it plays on its own afterwards.
 12. **A seek back into removed audio** (played audio removed 1.5 s behind, so part-way through a segment; then a
     seek to the track's start): the whole track plays again, then the next one, sample for sample.
+13. **Queue edits before the playing track** (remove, insert and a move across it): the appended next track stays
+    (no drop, no new link), and the join is exact.
 
 ### `prefetch.spec.ts` (mocked API)
 

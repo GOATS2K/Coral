@@ -365,3 +365,27 @@ test('a seek back into audio that was removed loads it again', async ({ page }) 
   expect(around.before).toBe(refs[0].length)
   expect(around.after).toBe(around.expectedAfter)
 })
+
+test('a queue edit before the playing track keeps the appended next one', async ({ page, server }) => {
+  await openPlayer(page)
+  const logs: string[] = []
+  page.on('console', (m) => { if (m.text().startsWith('[gapless]')) logs.push(m.text()) })
+  const refs = await Promise.all((['t1', 't2'] as const).map((n) => reference(page, n)))
+  const t2Links = server.count(new RegExp(`^/api/stream/tracks/${gaplessTracks.t2.id}$`))
+  // hr, then t1 (playing), then t2.
+  await engine(page, 'playTracks', [gaplessTracks.hr, gaplessTracks.t1, gaplessTracks.t2], 1)
+  await expect.poll(async () => (await state(page))?.entries.find((e) => e.title === 'Gapless t2')?.appended.length ?? 0).toBe(3)
+  const links = t2Links()
+  // Removing hr sets the queue, then the index: t2 stays next all along, so it stays appended.
+  const hr = ((await atom(page, 'queueAtom')) as { key: string }[])[0].key
+  await engine(page, 'removeFromQueue', hr)
+  // Moving across the playing entry and inserting before it set the queue first too.
+  await engine(page, 'insertInQueue', [gaplessTracks.hr], 0)
+  await engine(page, 'moveInQueue', 0, 2)
+  const c = compare(await finishCapture(page), refs)
+  report('t1+t2 with edits before the playing track', c)
+  expectExact(c)
+  expect(logs.filter((l) => l.includes('next changed'))).toEqual([])
+  expect(t2Links()).toBe(links)
+})
+

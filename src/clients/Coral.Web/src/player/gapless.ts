@@ -23,6 +23,8 @@ export interface GaplessHooks {
   onAdvance(item: QueueItem): void
   /** The current track can't be played. */
   onFail(reason: unknown): void
+  /** The queue's current entry: when it isn't the run's, a new load is on its way. */
+  current(): QueueItem | null
 }
 
 interface Chunk {
@@ -154,6 +156,8 @@ export class Gapless {
   /** The queue, repeat or quality changed: drop loaded tracks that no longer come next. */
   sync() {
     if (this.dead || !this.entries.length) return
+    // The current entry changed (a jump, or the playing entry removed): the engine loads anew, nothing to keep.
+    if (this.hooks.current()?.key !== this.entries[0].item.key) return
     const want = this.hooks.upcoming(this.entries.length - 1)
     let keep = 1
     while (keep < this.entries.length && want[keep - 1] && this.hooks.same(want[keep - 1], this.entries[keep].item)) keep++

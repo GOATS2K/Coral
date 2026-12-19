@@ -95,7 +95,7 @@ Log lines only (the app log). Nothing on screen changes.
 - `src/clients/Coral.Desktop/Playback/Player.cs`: the calls in the table; the old `LogPlay` method goes.
 - `src/clients/Coral.Desktop/ViewModels/ShellViewModel.cs`: end the play before logout.
 - `src/clients/Coral.Desktop/App.axaml.cs`: end the play on quit.
-- `tests/clients/Coral.Desktop.Tests/ListenedTimeTests.cs` and `PlayReportTests.cs` (new);
+- `tests/clients/Coral.Desktop.Tests/PlayReportTests.cs` (new, with `ListenedTimeTests`) and `PlayReportLiveTests.cs` (new);
   `PlayerTests.cs` and other tests that check `LogPlay` get the new argument.
 
 ## How I will test it

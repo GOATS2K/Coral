@@ -209,7 +209,7 @@ export function next(auto = false) {
   if (store.get(autoplayAtom)) return continueWithAutoplay()
   if (auto) {
     audio.pause()
-    audio.currentTime = 0
+    seekTo(0)
   }
 }
 

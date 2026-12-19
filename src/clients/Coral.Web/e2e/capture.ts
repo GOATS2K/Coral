@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import type { Page } from '@playwright/test'
 import { expect } from './mock-api.ts'
 
@@ -160,4 +161,38 @@ export function compare(cap: Int16Array, parts: Int16Array[], tol = 1): Comparis
 export function find(cap: Int16Array, part: Int16Array, from = 0, tol = 1) {
   for (let c = from; c + 512 <= cap.length; c++) if (match(cap, c, part, 0, 512, tol)) return c
   return -1
+}
+
+export interface AroundJoin {
+  /** Matching samples before and after the join (the recording is aligned on the join). */
+  before: number
+  after: number
+  /** Expected samples after the join. */
+  expectedAfter: number
+  maxDiff: number
+}
+
+/**
+ * Compares around one join: aligns the recording on where `parts[index]` starts, then counts matching samples
+ * backwards (into the part before, e.g. back to a seek point) and forwards to the end. Exact joins match on both sides.
+ */
+export function compareAround(cap: Int16Array, parts: Int16Array[], index: number, tol = 1): AroundJoin {
+  const total = parts.reduce((a, p) => a + p.length, 0)
+  const exp = new Int16Array(total)
+  let o = 0
+  let at = 0
+  parts.forEach((p, i) => { if (i === index) at = o; exp.set(p, o); o += p.length })
+  const c = find(cap, parts[index], 0, tol)
+  if (c < 0) throw new Error(`part ${index} is not in the recording`)
+  let before = 0
+  while (c - before - 1 >= 0 && at - before - 1 >= 0 && Math.abs(cap[c - before - 1] - exp[at - before - 1]) <= tol) before++
+  let after = 0
+  let maxDiff = 0
+  while (c + after < cap.length && at + after < exp.length) {
+    const d = Math.abs(cap[c + after] - exp[at + after])
+    if (d > tol) break
+    maxDiff = Math.max(maxDiff, d)
+    after++
+  }
+  return { before, after, expectedAfter: exp.length - at, maxDiff }
 }

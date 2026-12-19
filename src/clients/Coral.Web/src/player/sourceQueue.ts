@@ -4,7 +4,7 @@
  * the buffer is updating. Nothing else touches the SourceBuffer.
  */
 type Op =
-  | { kind: 'append'; data: BufferSource; offset: number }
+  | { kind: 'append'; data: BufferSource; offset: number; valid: () => boolean }
   | { kind: 'remove'; start: number; end: number }
   | { kind: 'changeType'; mime: string }
   | { kind: 'duration'; seconds: number }
@@ -19,7 +19,11 @@ export class SourceQueue {
 
   constructor(private readonly ms: MediaSource, private readonly sb: SourceBuffer) {}
 
-  append(data: BufferSource, offset: number) { return this.push({ kind: 'append', data, offset }) }
+  /**
+   * `valid` is checked when the append runs: a track dropped from the run (a queue edit) after this was queued is
+   * skipped, so it can't land after the removal of its audio.
+   */
+  append(data: BufferSource, offset: number, valid: () => boolean = () => true) { return this.push({ kind: 'append', data, offset, valid }) }
   remove(start: number, end: number) { return this.push({ kind: 'remove', start, end }) }
   changeType(mime: string) { return this.push({ kind: 'changeType', mime }) }
   /** Raises the MediaSource's duration (never lowers it: that would cut buffered audio). */
@@ -95,6 +99,7 @@ export class SourceQueue {
     if (this.ms.readyState === 'closed') throw new DOMException('The player moved on.', 'AbortError')
     switch (op.kind) {
       case 'append':
+        if (!op.valid()) return
         // Its own track's offset, set here so no other track's append can run between the two.
         if (this.sb.timestampOffset !== op.offset) this.sb.timestampOffset = op.offset
         return this.update(() => this.sb.appendBuffer(op.data))

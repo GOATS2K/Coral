@@ -443,6 +443,19 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   could not play: "A track couldn’t play on <device>" / "Skipped to the next track." With nothing playing anywhere,
   the title alone. The menu closes when a transfer fails.
 
+### Volume panel
+- While this iPhone controls another device that has a volume and Coral is open, the volume buttons step that
+  device's volume by 1/16 and show the volume panel. Otherwise the buttons change the iPhone's volume.
+- The Play on menu's card, 300pt wide, centred, 8pt under the safe area, over everything (Now playing's top circles
+  too). Line 1 (44pt): the device glyph, the name (callout, one line), the percent (footnote, monospaced, secondary).
+  Line 2 (40pt): Play on's volume slider, lined up under the name.
+- Comes: 12pt down and in over 250 ms. Goes: 2 s after the last press or slider change, out over 300 ms. A swipe up
+  closes it. Reduce Motion: a 200 ms crossfade.
+- VoiceOver: the first press announces "Volume on <device>, <n> percent". The slider reads "Volume on <device>" and
+  "<n> percent". The panel stays while VoiceOver is on the slider.
+- A press, the panel's slider and Play on's slider share one hold: the value set here shows until 1 s after the last
+  change, then the device's report.
+
 ### Equalizer
 - Opened from More options, with "Now playing" as the back button. One 10-band curve per output device.
 - The graph: ±12 dB grid, bands 32pt apart, a smooth accent curve filled down to the 0 line, a point per band to drag

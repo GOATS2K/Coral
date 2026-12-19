@@ -105,7 +105,8 @@ The prefetcher and the gapless pipeline both use it, so both agree on what "next
 
 - It subscribes to `queueAtom`, `indexAtom`, `interludeAtom`, `repeatAtom`, `shuffleAtom` and `streamQualityAtom`.
   `upNext(…, 2)` gives the next 2 entries that will really play, so shuffle, repeat all and queue edits are followed.
-  When the pair of (item key, quality) changes, it asks for the stream links of the entries that are new in the pair.
+  When the pair of (track, quality) changes, it asks for the stream links of the tracks that are new in the pair.
+  It counts by track and not by queue entry: the same track queued twice shares one job on the server.
 - **The playing track goes first.** It sends nothing for a newly loaded track until that track's own stream request
   has returned and the element has fired `playing`. When the track was loaded paused (Play on take over paused), it
   waits only for the stream request. A new `load()` resets this, and it drops the pending early requests of the old
@@ -137,8 +138,12 @@ The prefetcher and the gapless pipeline both use it, so both agree on what "next
 
 ### `sourceQueue.ts` (new): every SourceBuffer change goes through one queue (fix 1)
 
-- One FIFO of operations: `append(data, offset)`, `remove(start, end)`, `changeType(mime)`. Each runs only when the
-  buffer is not `updating` and waits for its `updateend`. Each returns a promise.
+- One FIFO of operations: `append(data, offset)`, `remove(start, end)`, `changeType(mime)`, and the MediaSource's
+  `duration` and `endOfStream()`, which also must not run while the buffer updates. Each runs only when the buffer is
+  not `updating` and waits for its `updateend`. Each returns a promise.
+- An append also carries a check that runs when the append runs: a track dropped from the run (a queue edit) after
+  its append was queued is skipped. Without it, that append landed after the removal of the dropped track's audio
+  and overwrote the end of the new next track (found by the queue-edit test: 722 samples short in 2 of 4 runs).
 - Each `append` sets `timestampOffset` to its own track's offset just before `appendBuffer`, inside the queue. Two
   tracks' appends can never use each other's offset.
 - Nothing calls `remove`, `appendBuffer`, `timestampOffset` or `changeType` on the SourceBuffer outside this module.
@@ -154,18 +159,19 @@ current one. It is owned by this module and changed only from its own loop: one 
   for hls.js), adds a SourceBuffer for the stream's codec and appends the init segment. It then appends from the
   segment that holds `at`. The first track's offset is 0.
 - **Loading the current track**: it fetches segments in order from the first one not yet buffered at or after the
-  playhead. While the playlist has no `ENDLIST`, it fetches the playlist again about every 2 s while it needs
+  playhead. While the playlist has no `ENDLIST`, it fetches the playlist again every 1 s while it needs
   more segments. A track is **complete** when its playlist has ended and its last segment is appended (fix 2).
-- **The next track** (fixes 2 and 4): as soon as the current track is complete, it asks for the next entry's link
+- **The next track** (fixes 2 and 4): as soon as the current track is complete and has started to play (so the
+  playing track's request goes first, as in `prefetch.ts`), it asks for the next entry's link
   again (`upNext(…, 1)`) and loads its playlist. It changes type if the mime differs, and sets the next track's
   `offset` to the end of the buffered range that holds the current track's last appended audio. That is the real
   end of what was appended, never the sum of `EXTINF`s. Then it appends the next track's init segment and segments
   at that offset. When that track is complete, the same happens for the one after it, within the budget below.
 - **Budget for the quota** (fix 4): it stops loading ahead when the buffered audio ahead of the playhead passes
   about 8 MB of appended bytes or 120 s, whichever comes first. Before each append it removes audio more than 10 s
-  behind the playhead, through the queue. 8 MB stays under Chromium's audio SourceBuffer limit (about 12 MB; I will
-  confirm the number in Chromium's source, or measure it in a test, while building). That limit is about 110 s of
-  CD-quality FLAC, but only about 25 s of 24-bit/96 kHz, so the byte limit is the one that matters.
+  behind the playhead, through the queue. 8 MB stays under Chromium's audio SourceBuffer limit: measured in the box's
+  Chromium 160, appends failed with `QuotaExceededError` after 11.77 MiB of FLAC. That limit is about 110 s of
+  CD-quality stereo FLAC, but only about 25 s of 24-bit/96 kHz, so the byte limit is the one that matters.
 - **A failed append is never skipped** (fix 3): on `QuotaExceededError` it removes the played audio (`0` to
   `currentTime − 2`) and appends the same segment again. If there is nothing behind the playhead to remove, it waits
   for the next `timeupdate` and tries again. Failed segment fetches are tried again with backoff (500 ms, doubling,
@@ -222,14 +228,14 @@ current one. It is owned by this module and changed only from its own loop: one 
 - `src/clients/Coral.Web/e2e/mock-api.ts` (lossless tracks, per-track stream links, a growing playlist the test
   controls, request counting for prefetch)
 - `src/clients/Coral.Web/e2e/prefetch.spec.ts` (new)
-- `/job/work/real-album/` (not in the repo): the script that measures joins on the coral service
+- `src/clients/Coral.Web/e2e/gapless-real.spec.ts` (new; runs only with `CORAL_E2E=coral`): the real album check
 
 ## How I will test it
 
 ### Fixtures (`make-gapless.sh`, ffmpeg)
 
 - One recording: pink noise from `anoisesrc` with a fixed seed, low-passed at 6 kHz, 16-bit, 44.1 kHz. Mono and
-  short, so the committed files stay under about 1 MB. A wrong offset of even one sample shows in noise. A steady
+  short: the committed files (segments and the reference `.flac` files) are 1.3 MB. A wrong offset of even one sample shows in noise. A steady
   tone can hide it.
 - It is cut into 3 tracks of about 2.5 s at sample positions that are not multiples of 4096 (the FLAC block size)
   and not on a segment boundary. Each track is encoded to FLAC, then made into fMP4 HLS with the server's arguments
@@ -270,6 +276,7 @@ current one. It is owned by this module and changed only from its own loop: one 
 7. **Lossless → lossy → lossless**: a FLAC track, then the existing AAC fixture, then FLAC. It plays through all
    three. The AAC track uses hls.js (`__coral.hls()` is set while it plays).
 8. **Repeat one** on a FLAC track plays it again without reloading, and repeat all wraps to the first track.
+9. **Play on: taking over part-way in** (1.5 s into t1, playing): the rest of t1 and all of t2 match exactly.
 
 ### `prefetch.spec.ts` (mocked API)
 
@@ -294,16 +301,14 @@ current one. It is owned by this module and changed only from its own loop: one 
 
 ### Real album on the coral service
 
-- A spec run with `CORAL_E2E=coral`: play a FLAC album (for example "Let Go / One Condition", or 3 tracks of "Lucky
-  Guess"), seek each track to a few seconds before its end, and check that two transitions advance the title with no
-  lasting `waiting` and no new MediaSource (`__coral.gapless()` keeps the same pipeline).
-- A script in `/job/work/real-album/`: it captures the same playback, downloads the tracks' original FLACs from the
-  API and decodes them with ffmpeg. It then compares the samples around each join as above. The PR reports the
-  numbers.
-- A server whose log I can read: `.kiruna/scratch-api.sh` (the branch's API, which is main's server, since nothing
-  changes there). Point `bun dev` at it and play an album, a shuffled queue and an MP3
-  track. The server log should show one remux or transcode per track, and the next 2 started after the current one
-  plays. The PR reports any job that started twice, or that was cancelled by the 60 s sweep before it played.
+- `e2e/gapless-real.spec.ts`, run with `CORAL_E2E=coral`: it plays 3 FLAC tracks of the first album that has them at
+  44.1 kHz. It seeks each to 4 s before its end and checks that both transitions happen in the same MediaSource.
+- It captures the output and compares the samples around each join with the tracks' original files
+  (`/api/stream/tracks/{id}/file?quality=original`, decoded in the browser). The PR reports the numbers.
+- It also checks that each upcoming track's early request and its request when it joined the run name the same
+  server job (the job id in the link), so playing a prepared track starts no second remux.
+- `.kiruna/scratch-api.sh` needs the coral-lib test data, which this box doesn't have. The job ids above replace the
+  server-log check.
 
 ### Browsers
 
@@ -317,5 +322,6 @@ path.
    as today. Adding them as soon as the last track is fully loaded would make it gapless, but "Up next" would show
    them earlier. I left it out; say if you want it.
 2. **ManagedMediaSource on iPhone**: left for its own task (see above).
-3. **The sample-rate or bit-depth change** plays on. Whether it is gapless will come from the test (Chromium sets
-   the decoder up again on a new init segment).
+3. **The sample-rate or bit-depth change** (44.1 kHz/16-bit → 48 kHz/24-bit → 44.1 kHz/16-bit) plays on, and it was
+   gapless in Chromium 160: the 48 kHz track spans 101,079 samples at 44.1 kHz against 101,078.1 expected (0.02 ms),
+   with no silence at either join.

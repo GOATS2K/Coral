@@ -41,10 +41,20 @@ New `src/lib/Coral.Services/PlayCounting.cs` (static class):
   - Stored value = max(stored, sent). A lower or repeated value changes nothing. A value above the track's length
     is kept. 204 in every success case.
   - A play logged without an id (null) gets the sent value: it now reports its time.
-- `HistoryService.UpdateListened(userId, playId, seconds)` returns an enum/record result (NotFound, Updated,
-  Unchanged). When the stored value goes from "does not count" to "counts", the code goes through one clearly named
-  spot (`OnPlayCounted(play)`, empty for now, with a comment) so the scrobbling task finds the play's start time and
-  the moment it counted there. No event is raised in this task.
+- `HistoryService.UpdateListened(userId, playId, seconds)` returns `ListenedUpdate` (NotFound, Unchanged, Updated,
+  Counted). No read-modify-write and no lock. Two PUTs at once stay correct because each write is one conditional
+  SQL update (`ExecuteUpdateAsync`), and SQLite runs each statement on its own:
+  1. Read the play's track length with `Id = id AND UserId = user`. No row: NotFound. The length never changes for
+     the play, so the threshold `T = PlayCounting.Threshold(duration)` (min(duration / 2, 240), rounded up) is fixed.
+  2. If `sent >= T`: `UPDATE ... SET ListenedSeconds = sent WHERE Id = id AND UserId = user AND
+     (ListenedSeconds IS NULL OR ListenedSeconds < T)`. One row changed: this call made the play count. Result
+     Counted, and the code calls `OnPlayCounted(playId)` (empty for now, with a comment) so the scrobbling task
+     finds the play's start time and the moment it counted there. Only one caller can match this WHERE, so the hook
+     runs exactly once per play. No event is raised in this task.
+  3. Else, or when step 2 changed no row: `UPDATE ... SET ListenedSeconds = sent WHERE Id = id AND UserId = user
+     AND (ListenedSeconds IS NULL OR ListenedSeconds < sent)`. One row: Updated. None: Unchanged.
+  - `PlayCounting.Counts` uses the same `Threshold`, so the SQL and the code agree. A null row that gets its first
+    value goes through the same steps (null is below every threshold).
 - Controller descriptions for the three lists say they use plays that count.
 - `VERSION` 1.1.0 → 1.2.0 (additions only, docs/versioning.md).
 - Generated types: `openapi.json` from `dotnet build`, `bun generate-client` (Coral.Web `src/api/schema.d.ts`) and
@@ -83,7 +93,11 @@ xUnit on the in-memory SQLite test database (`TransactionTestBase`), as the exis
 - LogPlay with an id: stored with that id and 0. Same id twice: one row, one playback event. Without an id: null.
   Another user's id: conflict.
 - UpdateListened: raises the value; a lower value after a higher one keeps the higher; the same value twice; above
-  the track's length is kept; a null row gets the value; another user's play and an unknown id are NotFound.
+  the track's length is kept; a null row gets the value; another user's play and an unknown id are NotFound;
+  the result is Counted only on the call that crosses the threshold, and later higher values are Updated.
+- Two PUTs at once: two `HistoryService`s on two DbContexts over one shared SQLite database (a temp file, since the
+  test base's in-memory connection is per context), `Task.WhenAll` of a low and a high value, repeated 50 times on
+  fresh plays. The stored value is always the higher one, and exactly one call per play returns Counted.
 - Most played albums, an artist's most played tracks, album recommendations: each with a mix of counted, skipped
   and null plays. Skipped plays don't rank or seed; null and counted ones do. Recently played still lists a
   skipped play.

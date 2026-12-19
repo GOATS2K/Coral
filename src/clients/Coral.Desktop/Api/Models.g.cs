@@ -549,6 +549,8 @@ public sealed record LocalLoginRequest
 
 public sealed record LogPlayRequest
 {
+    [JsonPropertyName("id")]
+    public Guid? Id { get; init; }
     [JsonPropertyName("trackId")]
     public required Guid TrackId { get; init; }
     [JsonPropertyName("playedAt")]
@@ -1321,6 +1323,12 @@ public sealed record UpdateCheckSettings
 {
     [JsonPropertyName("enabled")]
     public required bool Enabled { get; init; }
+}
+
+public sealed record UpdatePlayRequest
+{
+    [JsonPropertyName("listenedSeconds")]
+    public required int ListenedSeconds { get; init; }
 }
 
 public sealed record UpdatePlaylistRequest

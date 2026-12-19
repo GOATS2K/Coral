@@ -70,7 +70,7 @@ public class HistoryServiceTests : TransactionTestBase
 
         var logged = await HistoryService.LogPlay(user.Id, null, track.Id);
 
-        Assert.True(logged);
+        Assert.Equal(LogPlayResult.Logged, logged);
         var play = Assert.Single(await TestDatabase.Context.TrackPlays.ToListAsync());
         Assert.Equal(user.Id, play.UserId);
         Assert.Equal(track.Id, play.TrackId);
@@ -79,13 +79,13 @@ public class HistoryServiceTests : TransactionTestBase
     }
 
     [Fact]
-    public async Task LogPlay_UnknownTrack_ReturnsFalseAndStoresNothing()
+    public async Task LogPlay_UnknownTrack_ReturnsTrackNotFoundAndStoresNothing()
     {
         var user = await CreateUser("alice");
 
         var logged = await HistoryService.LogPlay(user.Id, null, Guid.NewGuid());
 
-        Assert.False(logged);
+        Assert.Equal(LogPlayResult.TrackNotFound, logged);
         Assert.Empty(await TestDatabase.Context.TrackPlays.ToListAsync());
         _playbackService.DidNotReceiveWithAnyArgs().RegisterPlayback(default!);
     }
@@ -98,7 +98,7 @@ public class HistoryServiceTests : TransactionTestBase
 
         var logged = await HistoryService.LogPlay(user.Id, null, TestDatabase.Believe.Id, playedAt);
 
-        Assert.True(logged);
+        Assert.Equal(LogPlayResult.Logged, logged);
         var play = Assert.Single(await TestDatabase.Context.TrackPlays.ToListAsync());
         Assert.Equal(playedAt, play.PlayedAt);
         _playbackService.DidNotReceiveWithAnyArgs().RegisterPlayback(default!);
@@ -381,8 +381,8 @@ public class HistoryServiceTests : TransactionTestBase
         var bobsMix = await CreatePlaylist(bob, "Bob's mix", TestDatabase.Believe);
         var likedSongs = await CreatePlaylist(null, "Liked Songs", TestDatabase.LilSouljah);
 
-        Assert.True(await HistoryService.LogPlay(alice.Id, null, TestDatabase.Believe.Id, Now.AddHours(-1), bobsMix.Id));
-        Assert.True(await HistoryService.LogPlay(alice.Id, null, TestDatabase.LilSouljah.Id, Now, likedSongs.Id));
+        Assert.Equal(LogPlayResult.Logged, await HistoryService.LogPlay(alice.Id, null, TestDatabase.Believe.Id, Now.AddHours(-1), bobsMix.Id));
+        Assert.Equal(LogPlayResult.Logged, await HistoryService.LogPlay(alice.Id, null, TestDatabase.LilSouljah.Id, Now, likedSongs.Id));
 
         var recent = await HistoryService.GetRecentlyPlayed(alice.Id, 50);
         Assert.Equal(

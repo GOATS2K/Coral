@@ -3,6 +3,12 @@ namespace Coral.Dto.History;
 public record LogPlayRequest
 {
     /// <summary>
+    /// A GUID the app makes for this play. Send it to report the listened time later with
+    /// PUT api/history/plays/{id}. A second POST with the same id changes nothing.
+    /// </summary>
+    public Guid? Id { get; init; }
+
+    /// <summary>
     /// The track that was played.
     /// </summary>
     public Guid TrackId { get; init; }

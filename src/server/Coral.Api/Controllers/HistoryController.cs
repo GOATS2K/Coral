@@ -29,10 +29,14 @@ public class HistoryController : ControllerBase
     [EndpointDescription(
         "Call once when a track starts playing. Stores the play in the user's history and, when playedAt is "
         + "omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. "
-        + "Plays sent later (e.g. synced after being offline) are only stored.")]
+        + "Plays sent later (e.g. synced after being offline) are only stored. "
+        + "Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; "
+        + "such a play starts at 0 listened seconds. The same id again changes nothing (204). "
+        + "409 if another user's play has the id.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> LogPlay([FromBody] LogPlayRequest request)
     {
         if (!TryGetUserId(out var userId))
@@ -42,9 +46,38 @@ public class HistoryController : ControllerBase
         if (playedAt > DateTime.UtcNow + HistoryService.LivePlayWindow)
             return BadRequest(new ApiError("The play time is in the future."));
 
-        var logged = await _historyService.LogPlay(userId, GetDeviceId(), request.TrackId, playedAt, request.PlaylistId);
-        if (!logged)
-            return NotFound(new ApiError("Track not found."));
+        var result = await _historyService.LogPlay(
+            userId, GetDeviceId(), request.TrackId, playedAt, request.PlaylistId, request.Id);
+        return result switch
+        {
+            LogPlayResult.TrackNotFound => NotFound(new ApiError("Track not found.")),
+            LogPlayResult.IdInUse => Conflict(new ApiError("This play id is in use.")),
+            _ => NoContent(),
+        };
+    }
+
+    [HttpPut]
+    [Route("plays/{id}")]
+    [EndpointSummary("Report how long the current user has listened in a play.")]
+    [EndpointDescription(
+        "For a play logged with an id. listenedSeconds is the total so far: audio really played, without pauses "
+        + "and seeks. The stored value never goes down, so a lower or repeated value changes nothing (204). "
+        + "A value above the track's length is kept. The play counts in most played and recommendations once it "
+        + "reaches half the track or 4 minutes. 404 if the user has no play with this id.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> UpdatePlay(Guid id, [FromBody] UpdatePlayRequest request)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
+        if (request.ListenedSeconds < 0)
+            return BadRequest(new ApiError("listenedSeconds must be 0 or more."));
+
+        var result = await _historyService.UpdateListened(userId, id, request.ListenedSeconds);
+        if (result == ListenedUpdate.NotFound)
+            return NotFound(new ApiError("Play not found."));
 
         return NoContent();
     }
@@ -72,7 +105,8 @@ public class HistoryController : ControllerBase
     [Route("albums/most-played")]
     [EndpointSummary("The albums the current user played most.")]
     [EndpointDescription(
-        "Ranked by the user's plays of each album's tracks, summed; ties broken by the most recent play. "
+        "Ranked by the user's plays of each album's tracks, summed, counting only plays the user listened to for "
+        + "half the track or 4 minutes (plays without a listened time count); ties broken by the most recent play. "
         + "Empty when the user has no history. limit is 1-100.")]
     [ProducesResponseType<List<SimpleAlbumDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
@@ -91,7 +125,8 @@ public class HistoryController : ControllerBase
     [Route("recommendations/albums")]
     [EndpointSummary("Albums for the current user, based on their playback history.")]
     [EndpointDescription(
-        "Albums the user has never played, ranked by how similar they sound to the albums the user played most "
+        "Uses only plays the user listened to for half the track or 4 minutes (plays without a listened time count). "
+        + "Albums the user has never played, ranked by how similar they sound to the albums the user played most "
         + "and most recently. Each played album's weight is the sum of its plays, each halving in weight every 14 days; "
         + "the top albums with embeddings are used as seeds, and a candidate scores the seed weight times its similarity "
         + "summed over the seeds it is similar to. similarityPercentage is the candidate's closest match to any one seed. "
@@ -112,7 +147,8 @@ public class HistoryController : ControllerBase
     [EndpointSummary("The current user's most played tracks by an artist.")]
     [EndpointDescription(
         "Tracks the artist appears on in any role (main, guest or remixer) that the current user has played, "
-        + "ranked by play count, ties broken by the most recent play. availableRecords is how many more follow "
+        + "ranked by play count (only plays the user listened to for half the track or 4 minutes; plays without a "
+        + "listened time count), ties broken by the most recent play. availableRecords is how many more follow "
         + "this page. Empty when the user hasn't played the artist; 404 if the artist doesn't exist.")]
     [ProducesResponseType<PaginatedQuery<PlayedTrackDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status401Unauthorized)]

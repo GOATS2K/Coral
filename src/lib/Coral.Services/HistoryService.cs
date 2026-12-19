@@ -13,10 +13,17 @@ namespace Coral.Services;
 public interface IHistoryService
 {
     /// <summary>
-    /// Records that a user played a track. Returns false if the track does not exist.
-    /// Plays that started recently also raise the track playback event (Last.fm scrobbling).
+    /// Records that a user played a track. Plays that started recently also raise the track playback event
+    /// (Last.fm scrobbling). With a playId the play is stored under that id with 0 listened seconds, and logging
+    /// the same id again changes nothing.
     /// </summary>
-    Task<bool> LogPlay(Guid userId, Guid? deviceId, Guid trackId, DateTime? playedAtUtc = null, Guid? playlistId = null);
+    Task<LogPlayResult> LogPlay(Guid userId, Guid? deviceId, Guid trackId, DateTime? playedAtUtc = null,
+        Guid? playlistId = null, Guid? playId = null);
+
+    /// <summary>
+    /// Raises a play's listened time to listenedSeconds (never lowers it). Must be 0 or more.
+    /// </summary>
+    Task<ListenedUpdate> UpdateListened(Guid userId, Guid playId, int listenedSeconds);
 
     /// <summary>
     /// What the user played recently, newest first: one entry per playlist played from, and one per album for
@@ -25,22 +32,44 @@ public interface IHistoryService
     Task<List<RecentlyPlayedDto>> GetRecentlyPlayed(Guid userId, int limit);
 
     /// <summary>
-    /// The albums the user played most: plays of each album's tracks summed, ties broken by the most recent play.
+    /// The albums the user played most: plays that count (<see cref="PlayCounting"/>) of each album's tracks
+    /// summed, ties broken by the most recent play.
     /// </summary>
     Task<List<SimpleAlbumDto>> GetMostPlayedAlbums(Guid userId, int limit);
 
     /// <summary>
     /// Albums the user has not played yet, ranked by how similar they sound to what the user
-    /// has played recently and often. Empty when the user has no history or none of the
+    /// has played recently and often. Only plays that count (<see cref="PlayCounting"/>) are used. Empty when the user has no history or none of the
     /// played albums have embeddings yet.
     /// </summary>
     Task<List<AlbumRecommendationDto>> GetAlbumRecommendations(Guid userId, int limit);
 
     /// <summary>
     /// The user's most played tracks that the artist appears on in any role (main, guest, remixer),
-    /// by play count, then most recent play. Returns null if the artist does not exist.
+    /// by count of plays that count (<see cref="PlayCounting"/>), then most recent play. Returns null if the artist does not exist.
     /// </summary>
     Task<PaginatedQuery<PlayedTrackDto>?> GetMostPlayedTracksByArtist(Guid userId, Guid artistId, int offset, int limit);
+}
+
+public enum LogPlayResult
+{
+    Logged,
+    /// <summary>The user already logged a play with this id. Nothing changed.</summary>
+    AlreadyLogged,
+    TrackNotFound,
+    /// <summary>Another user's play has this id.</summary>
+    IdInUse,
+}
+
+public enum ListenedUpdate
+{
+    /// <summary>The user has no play with this id.</summary>
+    NotFound,
+    /// <summary>The stored value was already this high.</summary>
+    Unchanged,
+    Updated,
+    /// <summary>The value went up and this update made the play count.</summary>
+    Counted,
 }
 
 public class HistoryService : IHistoryService
@@ -88,10 +117,14 @@ public class HistoryService : IHistoryService
         _favoritedMappingHelper = favoritedMappingHelper;
     }
 
-    public async Task<bool> LogPlay(Guid userId, Guid? deviceId, Guid trackId, DateTime? playedAtUtc = null, Guid? playlistId = null)
+    public async Task<LogPlayResult> LogPlay(Guid userId, Guid? deviceId, Guid trackId, DateTime? playedAtUtc = null,
+        Guid? playlistId = null, Guid? playId = null)
     {
+        if (playId is { } existingId && await ExistingPlay(existingId, userId) is { } existing)
+            return existing;
+
         if (!await _context.Tracks.AnyAsync(t => t.Id == trackId))
-            return false;
+            return LogPlayResult.TrackNotFound;
 
         // Only the user's own playlists and the shared Liked Songs; anything else is dropped, not refused
         if (playlistId != null && !await _context.Playlists.AnyAsync(p =>
@@ -101,15 +134,31 @@ public class HistoryService : IHistoryService
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var playedAt = playedAtUtc ?? now;
 
-        _context.TrackPlays.Add(new TrackPlay
+        var play = new TrackPlay
         {
             UserId = userId,
             TrackId = trackId,
             DeviceId = deviceId,
             PlayedAt = playedAt,
             PlaylistId = playlistId,
-        });
-        await _context.SaveChangesAsync();
+            // An app that names its plays reports their listened time; older apps don't (null counts)
+            ListenedSeconds = playId == null ? null : 0,
+        };
+        if (playId != null)
+            play.Id = playId.Value;
+        _context.TrackPlays.Add(play);
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException) when (playId != null)
+        {
+            // The same id was logged at the same moment: the primary key let only one insert through
+            _context.Entry(play).State = EntityState.Detached;
+            if (await ExistingPlay(playId.Value, userId) is { } raced)
+                return raced;
+            throw;
+        }
 
         // Only a track starting now is a playback event. Older plays being synced would confuse
         // listeners like the Last.fm plugin, which times scrobbles from one event to the next.
@@ -120,8 +169,63 @@ public class HistoryService : IHistoryService
                 _playbackService.RegisterPlayback(track);
         }
 
-        return true;
+        return LogPlayResult.Logged;
     }
+
+    private async Task<LogPlayResult?> ExistingPlay(Guid playId, Guid userId)
+    {
+        var owner = await _context.TrackPlays
+            .Where(p => p.Id == playId)
+            .Select(p => (Guid?)p.UserId)
+            .FirstOrDefaultAsync();
+        if (owner == null)
+            return null;
+        return owner == userId ? LogPlayResult.AlreadyLogged : LogPlayResult.IdInUse;
+    }
+
+    public async Task<ListenedUpdate> UpdateListened(Guid userId, Guid playId, int listenedSeconds)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(listenedSeconds);
+
+        var duration = await _context.TrackPlays
+            .Where(p => p.Id == playId && p.UserId == userId)
+            .Select(p => (int?)p.Track.DurationInSeconds)
+            .FirstOrDefaultAsync();
+        if (duration == null)
+            return ListenedUpdate.NotFound;
+
+        // Each write is one conditional UPDATE, so two updates at once can't lower the value, and only one of
+        // them can move the play across the threshold.
+        var plays = _context.TrackPlays.Where(p => p.Id == playId && p.UserId == userId);
+        var threshold = PlayCounting.Threshold(duration.Value);
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        if (listenedSeconds >= threshold)
+        {
+            var crossed = await plays
+                .Where(p => p.ListenedSeconds == null || p.ListenedSeconds < threshold)
+                .ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.ListenedSeconds, listenedSeconds)
+                .SetProperty(p => p.UpdatedAt, now));
+            if (crossed == 1)
+            {
+                await OnPlayCounted(playId);
+                return ListenedUpdate.Counted;
+            }
+        }
+
+        var raised = await plays
+            .Where(p => p.ListenedSeconds == null || p.ListenedSeconds < listenedSeconds)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.ListenedSeconds, listenedSeconds)
+                .SetProperty(p => p.UpdatedAt, now));
+        return raised == 1 ? ListenedUpdate.Updated : ListenedUpdate.Unchanged;
+    }
+
+    /// <summary>
+    /// The moment a play starts to count (runs once per play, from <see cref="UpdateListened"/>). The play's
+    /// PlayedAt is when it started. Scrobbling hooks in here later.
+    /// </summary>
+    private Task OnPlayCounted(Guid playId) => Task.CompletedTask;
 
     private record SeedAlbum(Guid AlbumId, double Weight);
 
@@ -137,6 +241,7 @@ public class HistoryService : IHistoryService
 
         var recentPlays = await _context.TrackPlays
             .Where(p => p.UserId == userId)
+            .Where(PlayCounting.Counted)
             .OrderByDescending(p => p.PlayedAt)
             .Take(SeedPlayWindow)
             .Select(p => new { p.Track.AlbumId, p.PlayedAt })
@@ -158,6 +263,7 @@ public class HistoryService : IHistoryService
 
         var playedAlbumIds = (await _context.TrackPlays
                 .Where(p => p.UserId == userId)
+                .Where(PlayCounting.Counted)
                 .Select(p => p.Track.AlbumId)
                 .Distinct()
                 .ToListAsync())
@@ -219,6 +325,7 @@ public class HistoryService : IHistoryService
 
         var trackPlayCounts = _context.TrackPlays
             .Where(p => p.UserId == userId && p.Track.Artists.Any(a => a.ArtistId == artistId))
+            .Where(PlayCounting.Counted)
             .GroupBy(p => p.TrackId)
             .Select(g => new { TrackId = g.Key, PlayCount = g.Count(), LastPlayedAt = g.Max(p => p.PlayedAt) });
 
@@ -287,6 +394,7 @@ public class HistoryService : IHistoryService
     {
         var ranked = await _context.TrackPlays
             .Where(p => p.UserId == userId)
+            .Where(PlayCounting.Counted)
             .Select(p => new { p.Track.AlbumId, p.PlayedAt })
             .GroupBy(p => p.AlbumId)
             .Select(g => new { AlbumId = g.Key, PlayCount = g.Count(), LastPlayedAt = g.Max(p => p.PlayedAt) })

@@ -3,8 +3,8 @@ import SwiftUI
 // The volume panel (tasks 307 and 309): while this iPhone controls another device that has a volume, a press on the
 // volume buttons changes that device's volume and shows this panel (VolumeKeys.swift catches the presses).
 //
-// - The Play on menu's card (radius 16, the thin material with #FAFBFC .86 on light and #1E242C .72 on dark, a
-//   hairline, the menu's shadow), 300pt wide, centred, 8pt under the safe area. Over Now playing it covers the top circles while it shows.
+// - A card in More options' style (radius 16, the thin material with #FAFBFC .86 on light and #1E242C .72 on dark,
+//   a hairline, the menu's shadow), 300pt wide, centred, 8pt under the safe area, over everything.
 // - First line: the device glyph (17pt in a 20pt column), the name (callout, one line), the percent (footnote,
 //   monospaced digits, secondary) at the end. Second line: Play on's volume row, lined up under the name.
 // - Comes: down 12pt and in over 250 ms (the default ease). Goes: 2 s after the last press or the end of a drag, out

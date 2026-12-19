@@ -296,7 +296,7 @@ final class CoralUITests: XCTestCase {
         app.buttons["Open now playing"].tap()
         XCTAssertTrue(app.buttons["np-play"].waitForExistence(timeout: 10))
 
-        // The Play on menu: this iPhone (ticked), then saturn.
+        // The Play on sheet: this iPhone (ticked), then saturn.
         app.buttons["Play on"].tap()
         XCTAssertTrue(app.buttons["saturn"].waitForExistence(timeout: 5), "saturn isn't in Play on")
         shot("play-on-menu")
@@ -306,7 +306,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(pill.waitForExistence(timeout: 10), "no saturn pill after Play on saturn")
         XCTAssertTrue(saturnLogs("TakeOver play true", from: mark), "saturn wasn't asked to take over")
         shot("play-on-menu-elsewhere")
-        app.buttons["Close Play on"].tap()
+        app.closePlayOn()
         shot("play-on-playing-elsewhere")
 
         // Playing elsewhere: the controls drive saturn.
@@ -331,7 +331,7 @@ final class CoralUITests: XCTestCase {
         tapButton("This iPhone")
         XCTAssertTrue(saturnLogs("Stop", from: mark), "saturn wasn't stopped")
         XCTAssertTrue(app.buttons["Play on"].waitForExistence(timeout: 10), "the pill stayed after This iPhone")
-        app.buttons["Close Play on"].tap()
+        app.closePlayOn()
 
         // Transfer failed: saturn doesn't answer.
         fake("deaf")
@@ -341,8 +341,8 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["Connecting to saturn"].waitForExistence(timeout: 3), "no connecting spinner")
         shot("play-on-connecting")
         XCTAssertTrue(banner("Couldn’t play on saturn").waitForExistence(timeout: 15), "no Couldn't play banner")
-        // Transfer failed: the menu closes so the banner isn't under its dimming.
-        XCTAssertTrue(app.buttons["Close Play on"].waitForNonExistence(timeout: 3), "Play on stayed open after the failure")
+        // Transfer failed: the sheet closes so the banner isn't under it.
+        XCTAssertTrue(app.staticTexts["play-on-title"].waitForNonExistence(timeout: 3), "Play on stayed open after the failure")
         shot("play-on-transfer-failed")
         fake("deaf off")
 
@@ -350,7 +350,7 @@ final class CoralUITests: XCTestCase {
         app.buttons["Play on"].tap()
         app.buttons["saturn"].tap()
         XCTAssertTrue(pill.waitForExistence(timeout: 10))
-        app.buttons["Close Play on"].tap()
+        app.closePlayOn()
         // A whole-request problem for another reason than NotDownloaded: one line.
         fake("problem none")
         XCTAssertTrue(banner("Couldn’t play this on saturn").waitForExistence(timeout: 10), "no whole-request problem banner")
@@ -366,7 +366,7 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(app.buttons["np-play"].wait(for: \.label, toEqual: "Pause", timeout: 10), "Play here didn't play")
         shot("play-on-played-here")
 
-        // The Play on menu alone: nobody else online.
+        // The Play on sheet alone: nobody else online.
         app.buttons["Play on"].tap()
         XCTAssertTrue(app.staticTexts["Open Coral on another device to play there."].waitForExistence(timeout: 5), "no alone line")
         shot("play-on-alone")
@@ -478,7 +478,7 @@ final class CoralUITests: XCTestCase {
         app.buttons["Play on"].firstMatch.tap()
         sleep(2)
         shot("now-playing-play-on")
-        app.descendants(matching: .any)["Close Play on"].firstMatch.tap()
+        app.closePlayOn()
         sleep(1)
         app.swipeUp()
         sleep(1)
@@ -1961,7 +1961,7 @@ extension CoralUITests {
         sleep(5); shot("\(tag)-np")
         if env["CORAL_TEST_PLAYON"] != nil {
             app.buttons["Play on"].firstMatch.tap(); sleep(1); shot("\(tag)-playon")
-            app.descendants(matching: .any)["Close Play on"].firstMatch.tap(); sleep(1)
+            app.closePlayOn()
         }
         (app.buttons.matching(identifier: "More options").allElementsBoundByIndex.last { $0.isHittable } ?? app.buttons["More options"].firstMatch).tap(); sleep(1); shot("\(tag)-menu")
         if env["CORAL_TEST_EQ"] != nil {
@@ -2437,5 +2437,15 @@ extension CoralUITests {
         shot("live-after-stop")
         XCTAssertLessThan(width, 480, "the Island still shows the activity 10 s after Stop")
         XCTAssertNotEqual(app.state, .runningForeground, "Stop opened Coral")
+    }
+}
+
+extension XCUIApplication {
+    /// Closes the Play on sheet: a swipe down on its title.
+    func closePlayOn() {
+        let title = staticTexts["play-on-title"]
+        guard title.waitForExistence(timeout: 3) else { return }
+        title.swipeDown()
+        _ = title.waitForNonExistence(timeout: 3)
     }
 }

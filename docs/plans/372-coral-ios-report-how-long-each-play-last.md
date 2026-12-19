@@ -85,8 +85,9 @@ Nothing is missing on the server.
 ## How I will test it
 
 ### Unit tests (`CoralTests/PlayReportTests.swift`, fake data)
-`ListenedClock` on its own, and a `Player` with no `AppModel` and a fake `PlaySink`, driven by a DEBUG-only
-`handleForTesting(_ event: MPV.Event)` that feeds mpv events. Cases:
+`ListenedClock` on its own, and a `Player` with no `AppModel` and a fake `PlaySink` (set through `Player.playSink`),
+driven by DEBUG-only `handleForTesting(_ event: MPV.Event)`, which feeds mpv events, and `setLoadedForTesting`, which
+sets mpv's playlist for a gapless change. Cases:
 - Play 10 s, pause 30 s (no samples), play 5 s: one PUT of 10 on pause, then 15 on Next.
 - Seek forward 60 s after 5 s, play 5 s: 10. Seek back to 0 after 20 s, play 5 s: 25.
 - Skip after 3 s: POST A, PUT A 3, POST B with another id.

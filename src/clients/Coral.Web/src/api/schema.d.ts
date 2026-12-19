@@ -870,9 +870,29 @@ export interface paths {
         put?: never;
         /**
          * Log that the current user played a track.
-         * @description Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored.
+         * @description Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored. Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; such a play starts at 0 listened seconds. The same id again changes nothing (204). 409 if another user's play has the id.
          */
         post: operations["LogPlay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/history/plays/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Report how long the current user has listened in a play.
+         * @description For a play logged with an id. listenedSeconds is the total so far: audio really played, without pauses and seeks. The stored value never goes down, so a lower or repeated value changes nothing (204). A value above the track's length is kept. The play counts in most played and recommendations once it reaches half the track or 4 minutes. 404 if the user has no play with this id.
+         */
+        put: operations["UpdatePlay"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -908,7 +928,7 @@ export interface paths {
         };
         /**
          * The albums the current user played most.
-         * @description Ranked by the user's plays of each album's tracks, summed; ties broken by the most recent play. Empty when the user has no history. limit is 1-100.
+         * @description Ranked by the user's plays of each album's tracks, summed, counting only plays the user listened to for half the track or 4 minutes (plays without a listened time count); ties broken by the most recent play. Empty when the user has no history. limit is 1-100.
          */
         get: operations["MostPlayedAlbums"];
         put?: never;
@@ -928,7 +948,7 @@ export interface paths {
         };
         /**
          * Albums for the current user, based on their playback history.
-         * @description Albums the user has never played, ranked by how similar they sound to the albums the user played most and most recently. Each played album's weight is the sum of its plays, each halving in weight every 14 days; the top albums with embeddings are used as seeds, and a candidate scores the seed weight times its similarity summed over the seeds it is similar to. similarityPercentage is the candidate's closest match to any one seed. Returns an empty list when the user has no history or none of the played albums have embeddings yet (clients can fall back to e.g. recently added albums).
+         * @description Uses only plays the user listened to for half the track or 4 minutes (plays without a listened time count). Albums the user has never played, ranked by how similar they sound to the albums the user played most and most recently. Each played album's weight is the sum of its plays, each halving in weight every 14 days; the top albums with embeddings are used as seeds, and a candidate scores the seed weight times its similarity summed over the seeds it is similar to. similarityPercentage is the candidate's closest match to any one seed. Returns an empty list when the user has no history or none of the played albums have embeddings yet (clients can fall back to e.g. recently added albums).
          */
         get: operations["AlbumRecommendations"];
         put?: never;
@@ -948,7 +968,7 @@ export interface paths {
         };
         /**
          * The current user's most played tracks by an artist.
-         * @description Tracks the artist appears on in any role (main, guest or remixer) that the current user has played, ranked by play count, ties broken by the most recent play. availableRecords is how many more follow this page. Empty when the user hasn't played the artist; 404 if the artist doesn't exist.
+         * @description Tracks the artist appears on in any role (main, guest or remixer) that the current user has played, ranked by play count (only plays the user listened to for half the track or 4 minutes; plays without a listened time count), ties broken by the most recent play. availableRecords is how many more follow this page. Empty when the user hasn't played the artist; 404 if the artist doesn't exist.
          */
         get: operations["MostPlayedArtistTracks"];
         put?: never;
@@ -2067,6 +2087,8 @@ export interface components {
         };
         LogPlayRequest: {
             /** Format: uuid */
+            id?: string | null;
+            /** Format: uuid */
             trackId: string;
             /** Format: date-time */
             playedAt?: string | null;
@@ -2719,6 +2741,10 @@ export interface components {
         TransferFailureReason: "Timeout" | "Declined" | "NeedsUserGesture" | "DeviceOffline";
         UpdateCheckSettings: {
             enabled: boolean;
+        };
+        UpdatePlayRequest: {
+            /** Format: int32 */
+            listenedSeconds: number;
         };
         UpdatePlaylistRequest: {
             name?: string | null;
@@ -4597,6 +4623,66 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    UpdatePlay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlayRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

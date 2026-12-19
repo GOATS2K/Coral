@@ -27,4 +27,10 @@ public class TrackPlay : BaseTable
     /// </summary>
     public Guid? PlaylistId { get; set; }
     public Playlist? Playlist { get; set; }
+
+    /// <summary>
+    /// How much of the track the user really heard in this play, in seconds (pauses and seeks don't add to it).
+    /// Null when the app that logged the play doesn't report it (older apps, plays from before it was stored).
+    /// </summary>
+    public int? ListenedSeconds { get; set; }
 }

@@ -81,6 +81,23 @@ test('the next tracks wait until the current one plays', async ({ page, server }
   }
 })
 
+test('after a track change, the new next tracks wait for the new current one', async ({ page, server }) => {
+  const streams = watchStreams(page)
+  await open(page)
+  const [a, b, c, d] = [...albums[0].tracks, albums[1].tracks[0]]
+  await engine(page, 'playTracks', [a, b, c, d], 0)
+  await playing(page)
+  await expect.poll(() => [streams.count(b), streams.count(c)]).toEqual([1, 1])
+  // b becomes the current track; its own request is held. d (new in the pair) waits for it.
+  const own = server.hold(new RegExp(`^/api/stream/tracks/${b.id}$`))
+  await engine(page, 'next')
+  await expect.poll(() => own.requests()).toBe(1)
+  const releasedAt = Date.now()
+  own.release()
+  await expect.poll(() => streams.count(d)).toBe(1)
+  expect(streams.list.find((x) => x.id === d.id)!.at).toBeGreaterThanOrEqual(releasedAt)
+})
+
 test('the next 2 are asked for with the same request as playback', async ({ page }) => {
   const streams = watchStreams(page)
   await open(page)

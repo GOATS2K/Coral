@@ -110,7 +110,8 @@ The prefetcher and the gapless pipeline both use it, so both agree on what "next
 - **The playing track goes first.** It sends nothing for a newly loaded track until that track's own stream request
   has returned and the element has fired `playing`. When the track was loaded paused (Play on take over paused), it
   waits only for the stream request. A new `load()` resets this, and it drops the pending early requests of the old
-  pair. These requests use playback priority on the server, like any stream request, so this order is what keeps
+  pair. The "ready" mark belongs to one entry: a jump or a track change sets the queue's atoms before `load()` runs,
+  so nothing goes out until the new current entry is ready. These requests use playback priority on the server, like any stream request, so this order is what keeps
   them behind the track someone is waiting for.
 - **The same request as playback**: it calls the same `streamLink(track)` as playback, so `delivery`, `codecs` and
   `quality` are the same. The server finds the same `JobKey`, so playback later reuses that job and starts no second
@@ -177,9 +178,12 @@ current one. It is owned by this module and changed only from its own loop: one 
   CD-quality stereo FLAC, but only about 25 s of 24-bit/96 kHz, so the byte limit is the one that matters.
 - **A failed append is never skipped** (fix 3): on `QuotaExceededError` it removes the played audio (`0` to
   `currentTime − 2`) and appends the same segment again. If there is nothing behind the playhead to remove, it waits
-  for the next `timeupdate` and tries again. Failed segment fetches are tried again with backoff (500 ms, doubling,
-  up to 3 tries in a row). Then the track goes to the "can't play, skipping" path. Any other append error, or a
-  MediaSource `error`, goes to that path too.
+  for the next `timeupdate` and tries again. Failed fetches (a dropped connection or a server error) are tried again
+  with backoff (500 ms, doubling, up to 3 tries in a row). Then the current track goes to the "can't play, skipping"
+  path. Any other append error, or a MediaSource `error`, goes to that path too.
+- **A later track that fails** (its fetches, its new links or its appends) never marks the playing track: it is
+  dropped from the run and won't join again. The run ends after the playing track, and the failing track loads on its
+  own when it plays (where the normal paths handle it).
 - **The next entry changes** (queue edit, shuffle, repeat, quality): the engine calls `setNext(item | null)` when
   `upNext(…, 1)` changes. If audio of the old next track was already appended, the pipeline drops the loaded
   entries after the current one and queues `remove(current.end, Infinity)`. It then loads the new next entry at the
@@ -283,12 +287,16 @@ current one. It is owned by this module and changed only from its own loop: one 
 9. **Play on: taking over part-way in** (1.5 s into t1, playing): the rest of t1 and all of t2 match exactly.
 10. **A small budget** (`limits` in gapless.ts set to 40 KB and 2 s ahead, 1 s behind): it loads as it plays,
     removes played audio, ends after removals, and matches exactly.
+11. **Fetch failures**: one server error on a segment is tried again and the output is exact; 4 in a row on the
+    current track mean it can't play. A next track whose segment fails 4 times leaves the playing track alone (no
+    "can't play"); it plays on its own afterwards.
 
 ### `prefetch.spec.ts` (mocked API)
 
 - **Order**: no early request for the next tracks goes out before the current track's own stream request has
   returned and the element has fired `playing`. The mock holds the current track's stream request with the
   `MockServer` gate and checks that no other stream request arrived meanwhile.
+- **After a track change** (Next): the new next track waits until the new current track's request has returned.
 - **The next 2 when playback starts**: exactly the next 2 tracks' links are asked for, with the same `delivery`,
   `codecs` and `quality` as their playback requests later. That covers a FLAC album, an MP3 track (`hls:ts`) and an
   AAC quality setting.

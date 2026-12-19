@@ -256,3 +256,22 @@ test('repeat one and repeat all stay in one run', async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { __coral: { audio: HTMLAudioElement } }).__coral.audio.src)).toBe(src)
 })
 
+test('Play on: taking over part-way into a lossless track', async ({ page }) => {
+  await openPlayer(page)
+  const refs = await Promise.all((['t1', 't2'] as const).map((n) => reference(page, n)))
+  await page.evaluate(async (tracks) => {
+    const m = await import('/src/player/engine.ts') as unknown as {
+      item: (t: unknown) => unknown
+      takeOver: (q: unknown[], i: number, interlude: null, at: number, play: boolean, order: null) => void
+    }
+    m.takeOver(tracks.map((t) => m.item(t)), 0, null, 1.5, true, null)
+  }, [gaplessTracks.t1, gaplessTracks.t2])
+  await expect.poll(() => atom(page, 'positionAtom')).toBeGreaterThan(1.5)
+  const around = compareAround(await finishCapture(page), refs, 1)
+  console.info('[gapless] take-over at 1.5 s, t1→t2:', JSON.stringify(around))
+  // From 1.5 s in: what's left of t1 (0.8 s), then all of t2.
+  expect(around.before).toBeGreaterThanOrEqual(Math.floor(0.75 * 44100))
+  expect(around.before).toBeLessThanOrEqual(Math.ceil(0.81 * 44100))
+  expect(around.after).toBe(around.expectedAfter)
+})
+

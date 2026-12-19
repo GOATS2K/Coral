@@ -212,7 +212,10 @@ public static class ApplicationConfiguration
         var temp = WriteTemp(path, contents);
         try
         {
-            File.Move(temp, path, overwrite: true);
+            if (OperatingSystem.IsWindows())
+                WindowsRename.Replace(temp, path);
+            else
+                File.Move(temp, path, overwrite: true);
         }
         catch
         {

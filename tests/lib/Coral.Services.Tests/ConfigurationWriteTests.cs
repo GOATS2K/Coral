@@ -63,9 +63,12 @@ public sealed class ConfigurationWriteTests : IDisposable
         {
             start.SignalAndWait();
             // Sizes change on every write, so a half-written or mixed file can't parse.
-            for (var i = 1; i <= writes; i++)
-                ApplicationConfiguration.WriteOwnerOnly(ConfigFile, Json(i, padding: i % 7 * 500));
-            Volatile.Write(ref done, 1);
+            try
+            {
+                for (var i = 1; i <= writes; i++)
+                    ApplicationConfiguration.WriteOwnerOnly(ConfigFile, Json(i, padding: i % 7 * 500));
+            }
+            finally { Volatile.Write(ref done, 1); } // a failed write still stops the readers, so the test can't hang
         }, TaskCreationOptions.LongRunning);
 
         await Task.WhenAll([writer, .. readers]);

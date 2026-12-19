@@ -176,6 +176,8 @@ current one. It is owned by this module and changed only from its own loop: one 
   behind the playhead, through the queue. 8 MB stays under Chromium's audio SourceBuffer limit: measured in the box's
   Chromium 160, appends failed with `QuotaExceededError` after 11.77 MiB of FLAC. That limit is about 110 s of
   CD-quality stereo FLAC, but only about 25 s of 24-bit/96 kHz, so the byte limit is the one that matters.
+- **Removing played audio** takes whole segments only, up to 1 ms before the first segment that stays. A segment
+  that was partly removed would still count as loaded, and a seek back into it (Previous) would wait for ever.
 - **A failed append is never skipped** (fix 3): on `QuotaExceededError` it removes the played audio (`0` to
   `currentTime − 2`) and appends the same segment again. If there is nothing behind the playhead to remove, it waits
   for the next `timeupdate` and tries again. Failed fetches (a dropped connection or a server error) are tried again
@@ -290,6 +292,8 @@ current one. It is owned by this module and changed only from its own loop: one 
 11. **Fetch failures**: one server error on a segment is tried again and the output is exact; 4 in a row on the
     current track mean it can't play. A next track whose segment fails 4 times leaves the playing track alone (no
     "can't play"); it plays on its own afterwards.
+12. **A seek back into removed audio** (played audio removed 1.5 s behind, so part-way through a segment; then a
+    seek to the track's start): the whole track plays again, then the next one, sample for sample.
 
 ### `prefetch.spec.ts` (mocked API)
 

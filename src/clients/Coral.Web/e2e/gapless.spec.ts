@@ -333,3 +333,35 @@ test('a next track that fails leaves the playing one alone', async ({ page, serv
   expect(seen.maxPosition['Gapless t1']).toBeGreaterThan(gaplessTracks.t1.durationInSeconds - 0.3)
 })
 
+test('a seek back into audio that was removed loads it again', async ({ page }) => {
+  await openPlayer(page)
+  // Played audio goes 1.5 s behind the playhead: part-way through a 1 s segment.
+  await page.evaluate(async () => {
+    const m = await import('/src/player/gapless.ts') as unknown as { limits: { keepBehind: number } }
+    m.limits.keepBehind = 1.5
+  })
+  const refs = await Promise.all((['t2', 't3'] as const).map((n) => reference(page, n)))
+  await play(page, ['t1', 't2', 't3'])
+  // 2 s into t2, 1.5 s behind is 0.5 s into t2's first segment. Seek to t2's start (as Previous does), checked on
+  // every frame so it happens before t3.
+  await page.evaluate(async () => {
+    const atoms = await import('/src/state/atoms.ts') as unknown as Record<string, unknown>
+    const engine = await import('/src/player/engine.ts') as unknown as { seek: (s: number) => void }
+    const store = (window as unknown as { __coral: { store: { get: (a: unknown) => unknown } } }).__coral.store
+    await new Promise<void>((done) => {
+      const check = () => {
+        const title = (store.get(atoms.currentAtom) as { track: { title: string } } | null)?.track.title
+        if (title === 'Gapless t2' && (store.get(atoms.positionAtom) as number) > 2) {
+          engine.seek(0)
+          done()
+        } else requestAnimationFrame(check)
+      }
+      check()
+    })
+  })
+  // All of t2 again from its start, then t3, sample for sample.
+  const around = compareAround(await finishCapture(page), refs, 1)
+  console.info('[gapless] seek back to t2’s start, t2→t3:', JSON.stringify(around))
+  expect(around.before).toBe(refs[0].length)
+  expect(around.after).toBe(around.expectedAfter)
+})

@@ -41,7 +41,7 @@ public interface ITranscoderService
 }
 
 /// <summary>
-/// Runs transcodes on a fixed pool of workers (Transcoding:MaxConcurrentJobs).
+/// Runs transcodes on a fixed pool of workers: Transcoding:MaxConcurrentJobs, and at least one per CPU thread.
 /// Two channels, first in first out within each: workers always take playback work before background work.
 /// A job that's cancelled or moved to the playback lane stays in its old channel and is skipped when read:
 /// workers only run jobs still Queued.
@@ -125,19 +125,27 @@ public class TranscoderService : ITranscoderService, IDisposable
     private readonly Task[] _workers;
 
     public TranscoderService(IEncoderFactory encoderFactory, ILogger<TranscoderService> logger, IOptions<ServerConfiguration> config)
+        : this(encoderFactory, logger, config, WorkerCount(config.Value.Transcoding.MaxConcurrentJobs, Environment.ProcessorCount))
+    {
+    }
+
+    /// <summary>For tests of the queue, which need fewer workers than the machine has threads.</summary>
+    internal TranscoderService(IEncoderFactory encoderFactory, ILogger<TranscoderService> logger, IOptions<ServerConfiguration> config, int workers)
     {
         _encoderFactory = encoderFactory;
         _logger = logger;
         _settings = config.Value.Transcoding;
 
         _ = Task.Run(RunLoop);
-        var workers = Math.Max(1, _settings.MaxConcurrentJobs);
         _workers = Enumerable.Range(0, workers).Select(_ => Task.Run(RunWorker)).ToArray();
         _logger.LogInformation("Transcoder started with {Workers} workers", workers);
 
         var sweepInterval = TimeSpan.FromSeconds(Math.Max(1, _settings.AbandonedStreamSeconds / 4.0));
         _abandonedStreamSweep = new Timer(_ => _messages.Writer.TryWrite(new SweepMessage()), null, sweepInterval, sweepInterval);
     }
+
+    /// <summary>Never fewer than the CPU's threads: config files written with an older default hold a lower number.</summary>
+    internal static int WorkerCount(int configured, int processorCount) => Math.Max(configured, processorCount);
 
     public TranscodingJob? GetJob(Guid id) => _jobs.GetValueOrDefault(id);
 

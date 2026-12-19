@@ -163,7 +163,7 @@ export class Gapless {
     while (keep < this.entries.length && want[keep - 1] && this.hooks.same(want[keep - 1], this.entries[keep].item)) keep++
     if (keep < this.entries.length) {
       const from = this.entries[keep].offset
-      log('next changed: dropping', this.entries.slice(keep).map((e) => e.item.track.title), 'from', from)
+      log('The next track changed. Dropping', this.entries.slice(keep).map((e) => e.item.track.title), 'from', from)
       for (const e of this.entries.slice(keep)) e.dropped = true
       this.entries = this.entries.slice(0, keep)
       // The played tracks' segments stay on record, so their audio can be removed later.
@@ -272,7 +272,7 @@ export class Gapless {
   /** Drops entries[i] and the ones after it from the run; entries[i] won't join again. */
   private refuse(i: number, reason: unknown) {
     const e = this.entries[i]
-    console.warn('[gapless]', e.item.track.title, 'can’t join the run; it loads when it plays', reason)
+    console.warn('[gapless]', e.item.track.title, 'can’t join the run. It loads when it plays.', reason)
     this.refused.add(e.item.key)
     for (const x of this.entries.slice(i)) x.dropped = true
     this.entries = this.entries.slice(0, i)
@@ -466,7 +466,7 @@ export class Gapless {
     try {
       stream = await this.hooks.link(item)
     } catch (e) {
-      log('no link for the next track; it loads when it plays', e)
+      log('No link for the next track. It loads when it plays.', e)
       return null
     }
     const mime = gaplessMime(stream)
@@ -475,7 +475,7 @@ export class Gapless {
       return await this.entry(item, stream, mime, offset)
     } catch (e) {
       if (this.dead) throw e
-      log('the next track’s playlist failed; it loads when it plays', e)
+      log('The next track’s playlist failed. It loads when it plays.', e)
       return null
     }
   }

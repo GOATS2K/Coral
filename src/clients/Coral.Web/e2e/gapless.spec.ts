@@ -33,7 +33,7 @@ const state = (page: Page) => page.evaluate(() => (window as unknown as { __cora
 } | null>
 
 function report(name: string, c: Comparison) {
-  console.info(`[gapless] ${name}: compared ${c.compared}/${c.expected} samples from ${c.from}, max diff ${c.maxDiff}, first bad ${c.firstBad}; joins ${c.joins.map((j) => `@${j.at} shift ${j.shift} silence ${j.silence} diff ${j.maxDiff}`).join(', ')}`)
+  console.info(`[gapless] ${name}: compared ${c.compared}/${c.expected} samples from ${c.from}, max diff ${c.maxDiff}, first bad ${c.firstBad}. Joins ${c.joins.map((j) => `@${j.at} shift ${j.shift} silence ${j.silence} diff ${j.maxDiff}`).join(', ')}`)
 }
 
 function expectExact(c: Comparison) {
@@ -385,7 +385,7 @@ test('a queue edit before the playing track keeps the appended next one', async 
   const c = compare(await finishCapture(page), refs)
   report('t1+t2 with edits before the playing track', c)
   expectExact(c)
-  expect(logs.filter((l) => l.includes('next changed'))).toEqual([])
+  expect(logs.filter((l) => l.includes('The next track changed'))).toEqual([])
   expect(t2Links()).toBe(links)
 })
 

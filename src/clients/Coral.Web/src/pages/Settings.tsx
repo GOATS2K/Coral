@@ -117,6 +117,8 @@ const activeSessions = (devices: Device[]) => devices.filter((d) => d.hasActiveS
 /** Clears the session and stays on the sign-in screen: no automatic local-network sign-in until the user signs in. */
 async function signOut(setUser: (u: null) => void) {
   localStorage.setItem(signedOutKey, '1')
+  // The play reports while the session is still valid.
+  await engine.finishPlay()
   try {
     await api.POST('/api/Auth/logout')
   } catch (e) {

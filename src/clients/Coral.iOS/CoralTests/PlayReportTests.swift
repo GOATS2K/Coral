@@ -88,6 +88,30 @@ final class PlayReportTests: XCTestCase {
         XCTAssertEqual(PlayReport.threshold(0), 0)
     }
 
+    // MARK: Background work
+
+    func testBackgroundWorkEndsItsTaskOnceWhenItFinishes() async {
+        var ended: [UIBackgroundTaskIdentifier] = []
+        let id = UIBackgroundTaskIdentifier(rawValue: 7)
+        let result = await BackgroundWork.run("test", begin: { _, _ in id }, end: { ended.append($0) }) { 42 }
+        XCTAssertEqual(result, 42)
+        XCTAssertEqual(ended, [id])
+    }
+
+    func testBackgroundWorkIsCancelledAndEndsWhenTheTimeRunsOut() async {
+        var ended: [UIBackgroundTaskIdentifier] = []
+        var expire: (@MainActor () -> Void)?
+        let id = UIBackgroundTaskIdentifier(rawValue: 8)
+        let result = await BackgroundWork.run("test", begin: { _, handler in expire = handler; return id },
+                                              end: { ended.append($0) }) {
+            // A request that hangs until it is cancelled.
+            Task { @MainActor in expire?() }
+            do { try await Task.sleep(for: .seconds(60)); return "done" } catch { return "cancelled" }
+        }
+        XCTAssertEqual(result, "cancelled")
+        XCTAssertEqual(ended, [id])  // ended by the handler, and not again when the work returned
+    }
+
     // MARK: The player
 
     func testPausesAddNothing() async throws {

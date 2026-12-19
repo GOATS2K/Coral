@@ -74,11 +74,50 @@ struct APIPlaySink: PlaySink {
         }
     }
 
-    private static func inBackground<T>(_ name: String, _ work: () async -> T) async -> T {
-        let app = UIApplication.shared
-        let task = app.beginBackgroundTask(withName: name)
-        defer { if task != .invalid { app.endBackgroundTask(task) } }
-        return await work()
+    private static func inBackground<T: Sendable>(_ name: String, _ work: @escaping @MainActor () async -> T) async -> T {
+        await BackgroundWork.run(name, work)
+    }
+}
+
+/// Work that may finish with the app in the background. It runs as a background task; when iOS's time for it runs
+/// out (about 30 s with the screen locked, less than a slow request may take), the work is cancelled and the task
+/// ends, so iOS never kills the app for it.
+@MainActor
+enum BackgroundWork {
+    /// Starts a background task: its name and the handler iOS calls when the time runs out.
+    typealias Begin = @MainActor (String, @escaping @MainActor () -> Void) -> UIBackgroundTaskIdentifier
+    typealias End = @MainActor (UIBackgroundTaskIdentifier) -> Void
+
+    static func run<T: Sendable>(_ name: String, begin: Begin = Self.begin, end: @escaping End = Self.end,
+                                 _ work: @escaping @MainActor () async -> T) async -> T {
+        let job = Task { await work() }
+        let task = Ended(end)
+        task.id = begin(name) {
+            job.cancel()
+            task.finish()
+        }
+        let result = await job.value
+        task.finish()
+        return result
+    }
+
+    private static func begin(_ name: String, _ expired: @escaping @MainActor () -> Void) -> UIBackgroundTaskIdentifier {
+        // iOS calls the handler on the main thread.
+        UIApplication.shared.beginBackgroundTask(withName: name) { MainActor.assumeIsolated { expired() } }
+    }
+
+    private static func end(_ id: UIBackgroundTaskIdentifier) { UIApplication.shared.endBackgroundTask(id) }
+
+    /// Ends the task once, whichever comes first: the work finishing or the time running out.
+    @MainActor private final class Ended {
+        var id = UIBackgroundTaskIdentifier.invalid
+        private let end: End
+        init(_ end: @escaping End) { self.end = end }
+        func finish() {
+            guard id != .invalid else { return }
+            end(id)
+            id = .invalid
+        }
     }
 }
 

@@ -35,7 +35,8 @@ Nothing is missing on the server.
   - Requests of one play run one after the other (each waits for the one before), so a PUT never reaches the server
     before its POST. If the POST failed, the PUTs of that play are skipped (the server has no such play).
   - Every request runs inside `UIApplication.beginBackgroundTask`, so a report on pause with the screen locked still
-    goes out before iOS suspends the app.
+    goes out before iOS suspends the app. When iOS's time for it runs out
+    first (a slow server), the request is cancelled and the task ends, so iOS never kills the app for it.
   - A failure goes to `PlayLog.add` and `console` and nothing else. Playback never waits for a report.
 - The sender is a small protocol (`PlaySink`: `log(id:item:)` and `update(id:seconds:)`). The app's sink calls the API
   through `app.api.run`. Tests use a fake sink that records the calls.

@@ -12,6 +12,8 @@ import { contextDto } from '../remote/context'
 import { uuid } from '../lib/uuid'
 import { mediaSessionState, setupMediaSession, sync as syncMediaSession, updatePosition } from './mediaSession'
 import { Gapless } from './gapless'
+import { ListenedTime } from './listened'
+import { Plays } from './plays'
 import * as prefetch from './prefetch'
 import { gaplessMime, mse, streamKey, streamLink, wantsGapless, type Stream } from './stream'
 import { upNext } from './upNext'
@@ -39,7 +41,31 @@ let loadToken = 0
 let linkedToken = -1
 /** New links in a row for the current track after its stream was gone (404). */
 let relinks = 0
-let logged: string | null = null
+
+/**
+ * Play history: each play of a track gets its own id and reports how long it was heard (plays.ts). Only this tab
+ * plays audio when it is the player, so a mirror never reports.
+ */
+const plays = new Plays({
+  log: (id, trackId, playlistId) => api.POST('/api/history/plays', { body: { id, trackId, playlistId } }).then(playLogged),
+  // keepalive: the report at a track change or on close outlives the page.
+  report: (id, listenedSeconds) => api.PUT('/api/history/plays/{id}', { params: { path: { id } }, body: { listenedSeconds }, keepalive: true }),
+}, uuid)
+/** The entry whose start logs a new play when its audio plays (null: part-way in, or one is open). */
+let startsPlay: string | null = null
+/** The current play ends; the entry's next start (Play again, repeat one) is a new play. */
+function endPlay(again: boolean) {
+  // Up to the element's time now: timeupdate reports only 4 times a second.
+  plays.heard(audio.currentTime)
+  startsPlay = again ? store.get(currentAtom)?.key ?? null : null
+  return plays.end()
+}
+function startPlay(item: QueueItem, time?: ListenedTime) {
+  startsPlay = null
+  plays.start(item.track.id, item.playlistId, item.track.durationInSeconds, time)
+}
+/** Sign-out: the play reports while the session is still valid. Waits for it at most 1 s. */
+export const finishPlay = () => Promise.race([endPlay(false), new Promise<void>((done) => setTimeout(done, 1000))])
 
 const nativeHls = audio.canPlayType('application/vnd.apple.mpegurl') !== ''
 
@@ -201,6 +227,7 @@ export function next(auto = false) {
     if (index + 1 < queue.length) return playIndex(index + 1)
   }
   if (auto && store.get(repeatAtom) === 'one') {
+    void endPlay(true)
     seekTo(0)
     return void audio.play().catch(onPlayError)
   }
@@ -209,6 +236,7 @@ export function next(auto = false) {
   if (store.get(autoplayAtom)) return continueWithAutoplay()
   if (auto) {
     audio.pause()
+    void endPlay(true)
     seekTo(0)
   }
 }
@@ -399,6 +427,7 @@ function stop() {
   loadToken++
   prefetch.hold()
   audio.pause()
+  void endPlay(false)
   detach()
   store.set(pausedAtom, true)
 }
@@ -419,9 +448,15 @@ async function load(autoplay: boolean, at = 0, relink = false) {
   const current = store.get(currentAtom)
   const token = ++loadToken
   prefetch.hold()
+  if (!relink) {
+    relinks = 0
+    // A new entry, or the same one again: a new play. Part-way in (Play on, Play here) logs none, so a play is never
+    // counted on two devices. A relink is the same play.
+    void endPlay(false)
+    startsPlay = at === 0 ? current?.key ?? null : null
+  }
   detach()
   resetPlayed()
-  if (!relink) relinks = 0
   store.set(positionAtom, at)
   store.set(durationAtom, current?.track.durationInSeconds ?? 0)
   store.set(playerErrorAtom, null)
@@ -519,7 +554,9 @@ const gaplessHooks = {
 
 let advancing = false
 /** The gapless path: the next track is heard now. The same state changes as next(true) and load(), without loading. */
-function advance(item: QueueItem) {
+function advance(item: QueueItem, offset: number) {
+  // The join is measured as heard: the old play ends at the offset, the new one starts there.
+  startPlay(item, plays.split(offset))
   advancing = true
   try {
     if (store.get(interludeAtom)) store.set(interludeAtom, null)
@@ -528,7 +565,6 @@ function advance(item: QueueItem) {
   } finally {
     advancing = false
   }
-  logged = null
   resetPlayed()
   relinks = 0
   store.set(positionAtom, position())
@@ -564,6 +600,7 @@ function cantPlay() {
   const token = loadToken
   store.set(cantPlayAtom, true)
   store.set(bufferingAtom, false)
+  void endPlay(false)
   console.warn('[player] can’t play', store.get(currentAtom)?.track.title, '· skipping in 2 s')
   setTimeout(() => {
     if (token === loadToken && store.get(cantPlayAtom)) next()
@@ -602,15 +639,6 @@ function continueWithAutoplay() {
   playIndex(queue.length)
 }
 
-function logPlay(track: Track) {
-  if (logged === track.id) return
-  logged = track.id
-  const playlistId = store.get(currentAtom)?.playlistId ?? undefined
-  void api.POST('/api/history/plays', {
-    body: { trackId: track.id, playlistId },
-  }).then(playLogged, (e: unknown) => console.info('[player] logPlay failed', e))
-}
-
 // MARK: element events
 
 audio.addEventListener('playing', () => {
@@ -619,11 +647,23 @@ audio.addEventListener('playing', () => {
 })
 audio.addEventListener('play', () => store.set(pausedAtom, false))
 audio.addEventListener('playing', () => onStarted?.())
+// The track starts playing here: log its play.
+audio.addEventListener('playing', () => {
+  const cur = store.get(currentAtom)
+  if (localPlayer && cur && startsPlay === cur.key) startPlay(cur, new ListenedTime(audio.currentTime))
+})
 // The current track's request has returned and it plays: the next tracks' early requests can go.
 audio.addEventListener('playing', () => { if (linkedToken === loadToken && localPlayer) prefetch.ready() })
 // The stream plays: a new link (after a 404) worked, so only new links in a row count.
 audio.addEventListener('playing', () => { if (linkedToken === loadToken) relinks = 0 })
 audio.addEventListener('pause', () => store.set(pausedAtom, true))
+// Also fires when the audio ends.
+audio.addEventListener('pause', () => { plays.heard(audio.currentTime); plays.report() })
+audio.addEventListener('seeking', () => plays.jump())
+// The seek is done: count from where it landed.
+audio.addEventListener('seeked', () => plays.heard(audio.currentTime))
+// The tab closes or goes into the back/forward cache.
+window.addEventListener('pagehide', () => { plays.heard(audio.currentTime); plays.report() })
 audio.addEventListener('waiting', () => store.set(bufferingAtom, true))
 audio.addEventListener('timeupdate', () => {
   const t = position()
@@ -631,15 +671,10 @@ audio.addEventListener('timeupdate', () => {
   if (lastTime !== null && t > lastTime && t - lastTime < 1.5) played += t - lastTime
   lastTime = t
   store.set(positionAtom, t)
-  const cur = store.get(currentAtom)
-  // A play counts after 30 s or half the track, whichever comes first.
-  if (cur && t >= Math.min(30, cur.track.durationInSeconds / 2)) logPlay(cur.track)
+  plays.heard(audio.currentTime)
 })
 // The length comes from the track: a growing playlist reports only what's been made so far.
-audio.addEventListener('ended', () => {
-  logged = null
-  next(true)
-})
+audio.addEventListener('ended', () => next(true))
 audio.addEventListener('error', () => {
   if (!audio.getAttribute('src') && !hls) return
   console.warn('[player] media error', audio.error)

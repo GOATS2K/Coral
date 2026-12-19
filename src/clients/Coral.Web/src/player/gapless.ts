@@ -19,8 +19,8 @@ export interface GaplessHooks {
   link(item: QueueItem): Promise<Stream>
   /** The same entry at the same quality. */
   same(a: QueueItem, b: QueueItem): boolean
-  /** The next track is heard now. */
-  onAdvance(item: QueueItem): void
+  /** The next track is heard now; it starts at element time `offset`. */
+  onAdvance(item: QueueItem, offset: number): void
   /** The current track can't be played. */
   onFail(reason: unknown): void
   /** The queue's current entry: when it isn't the run's, a new load is on its way. */
@@ -199,7 +199,7 @@ export class Gapless {
     if (t >= next.offset) {
       this.entries.shift()
       log('now playing', next.item.track.title, 'at', t.toFixed(3))
-      this.hooks.onAdvance(next.item)
+      this.hooks.onAdvance(next.item, next.offset)
       this.onTime()
       this.wake()
       return

@@ -67,7 +67,10 @@ public interface ICoralApi
     /// <summary>Removes a track's rating for one seed track or playlist.</summary>
     Task ClearTrackRating(Guid trackId, Guid? seedTrackId, Guid? playlistId, CancellationToken ct = default);
     Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default);
-    Task LogPlay(Guid trackId, Guid? playlistId, CancellationToken ct = default);
+    /// <param name="playId">A new GUID for this play: <see cref="UpdatePlay"/> reports its listened time.</param>
+    Task LogPlay(Guid trackId, Guid? playlistId, Guid? playId = null, CancellationToken ct = default);
+    /// <summary>The total seconds really heard so far in a play logged with an id. The server keeps the highest value.</summary>
+    Task UpdatePlay(Guid playId, int listenedSeconds, CancellationToken ct = default);
     Task SetFavoriteTrack(Guid trackId, bool favorite, CancellationToken ct = default);
     Task SetFavoriteAlbum(Guid albumId, bool favorite, CancellationToken ct = default);
     Task SetFavoriteArtist(Guid artistId, bool favorite, CancellationToken ct = default);
@@ -349,10 +352,16 @@ public sealed class CoralApi : ICoralApi
     public Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default) =>
         Get<StreamDto>($"api/stream/tracks/{trackId}?delivery={Uri.EscapeDataString(delivery)}&quality={Uri.EscapeDataString(quality)}", ct);
 
-    public Task LogPlay(Guid trackId, Guid? playlistId, CancellationToken ct = default) =>
+    public Task LogPlay(Guid trackId, Guid? playlistId, Guid? playId = null, CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Post, "api/history/plays")
         {
-            Content = JsonContent.Create(new LogPlayRequest { TrackId = trackId, PlaylistId = playlistId }, options: Json),
+            Content = JsonContent.Create(new LogPlayRequest { Id = playId, TrackId = trackId, PlaylistId = playlistId }, options: Json),
+        }, ct);
+
+    public Task UpdatePlay(Guid playId, int listenedSeconds, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Put, $"api/history/plays/{playId}")
+        {
+            Content = JsonContent.Create(new UpdatePlayRequest { ListenedSeconds = listenedSeconds }, options: Json),
         }, ct);
 
     public Task SetFavoriteTrack(Guid trackId, bool favorite, CancellationToken ct = default) =>

@@ -214,6 +214,8 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         if (Api is { } api)
         {
+            // The play heard here is reported while the session still works.
+            await Task.WhenAny(Player.EndPlay(), Task.Delay(TimeSpan.FromSeconds(2)));
             try { await api.Logout(); }
             catch (CoralApiException e) { Console.Error.WriteLine($"[Coral] logout: {e.Message}"); }
         }

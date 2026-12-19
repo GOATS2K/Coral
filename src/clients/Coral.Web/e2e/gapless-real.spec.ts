@@ -63,7 +63,15 @@ async function ends(page: Page, id: string, seconds: number) {
 
 test('a real FLAC album plays its joins without a gap', async ({ page }) => {
   test.setTimeout(120_000)
+  // Every stream answer: the track and the server job behind its link.
+  const jobs: { track: string; job: string }[] = []
+  page.on('response', (r) => {
+    const m = /\/api\/stream\/tracks\/([^/?]+)$/.exec(new URL(r.url()).pathname)
+    if (m && r.ok()) void r.json().then((d: { link: string }) => jobs.push({ track: m[1], job: /hls\/([^/]+)\//.exec(d.link)?.[1] ?? '' }))
+  })
   await page.goto('/')
+  // Signed in (the page signs in by itself) once Home shows albums.
+  await expect(page.locator('.cards .card').first()).toBeVisible({ timeout: 30_000 })
   await page.waitForFunction(() => 'audio' in ((window as unknown as { __coral?: object }).__coral ?? {}))
   const a = await album(page)
   expect(a, 'an album with 3 FLAC tracks at 44.1 kHz').not.toBeNull()
@@ -90,6 +98,13 @@ test('a real FLAC album plays its joins without a gap', async ({ page }) => {
   const j2 = compareAround(cap, [e2.tail, e3.head], 1)
   console.info(`[real] ${t1.title} → ${t2.title}: ${JSON.stringify(j1)}`)
   console.info(`[real] ${t2.title} → ${t3.title}: ${JSON.stringify(j2)}`)
+  // The early request and the one when the track joined the run got the same server job: no second remux.
+  for (const t of [t2, t3]) {
+    const own = jobs.filter((j) => j.track === t.id)
+    console.info(`[real] ${t.title}: ${own.length} stream requests, jobs ${[...new Set(own.map((j) => j.job))].join(', ')}`)
+    expect(own.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(own.map((j) => j.job)).size).toBe(1)
+  }
   // About 3.5 s before each join (from the seek) and 1.5 s after it, every sample as in the files.
   for (const j of [j1, j2]) {
     expect(j.before).toBeGreaterThan(3 * 44100)

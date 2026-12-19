@@ -52,7 +52,8 @@ reports.
 | The audio starts (`playing`) and this entry may start a play | nothing | `start(...)`: POST with a new id |
 | `timeupdate` | `logPlay` after 30 s or half the track | `heard(audio.currentTime)`; the `logPlay` rule goes |
 | `seeking` | — | `jump()` |
-| Pause (`pause` event; also fires when the audio ends) | — | `report()` |
+| `seeked` | — | `heard(audio.currentTime)`: the count goes on from where the seek landed |
+| Pause (`pause` event; also fires when the audio ends) | — | `heard(audio.currentTime)`, then `report()` |
 | Gapless join (`advance`) | `logged = null` | `split(offset)` ends the old play (reports), then `start` for the new entry with the split part |
 | Repeat one, hls.js path (`next(true)` seeks to 0) | seek 0 | the play ends, and the next `playing` or the next time step starts a new one |
 | Repeat one, gapless path | `advance` with the same entry | like a gapless join: a new play |
@@ -62,8 +63,13 @@ reports.
 | Relink (the stream was gone, same track again) | — | the play goes on (no end, no new id) |
 | Stop: `release()` (another device plays now), `stop()` | — | the play ends: the old device reports what it played |
 | Sign-out (`Settings.signOut`) | logout, then `engine.reset()` | `await engine.endPlay()` before the logout, so the PUT still has the cookie |
-| The tab closes (`pagehide`) | — | `report()` with `keepalive: true`, so the request outlives the page |
+| The tab closes (`pagehide`) | — | `heard(audio.currentTime)`, then `report()` with `keepalive: true`, so the request outlives the page |
 | A track that fails (`cantPlay`) | — | the play ends |
+
+Every end of a play first reads the element's time once more (`heard(audio.currentTime)`), since timeupdate comes
+only 4 times a second: without it a skip at 3.0 s reported 2. `load` ends the old play before it detaches the audio.
+A play's count starts at the element's time on `playing`. Sign-out waits at most 1 s for the last report
+(`engine.finishPlay()`).
 
 The engine's `timeupdate` listener runs before the gapless pipeline's, so at a join the old play may have heard a
 little past the next track's start. `split(offset)` moves that part to the new play. `Gapless` passes the offset to
@@ -104,12 +110,12 @@ Unit tests (`bun run test`), with steps of 0.25 s fed to `ListenedTime` and `pla
 - A failing POST: no PUTs for that play. A failing PUT: logged, the next report is still sent.
 - A PUT waits for its play's POST.
 
-Browser tests (`e2e/plays.spec.ts`, mocked API, phone and desktop, assertions that retry):
-- Play a track: a POST with an id comes when it starts. Pause after a few seconds: a PUT with those seconds.
-- Seek forward and back, then Next: the PUT for the first play counts only what played; the next track's POST has a
-  new id.
-- Skip after 3 s: PUT 2 or 3 (real time), and a new POST.
-- Play to the end of the 4 s stream: a PUT with 3 or 4 seconds.
+Browser tests (`e2e/plays.spec.ts`, mocked API, phone and desktop, assertions that retry). Each pause, seek or skip
+waits inside the page until the element reaches a set time and acts at once (`engineAt`), so the seconds are exact:
+- Play a track: a POST with an id comes when it starts. Pause at 1.3 s: PUT 1. Play on, pause at 3.1 s: PUT 3.
+- Half the 4 s track while it plays: PUT 2, then PUT 4 at its end.
+- Seeks: 1.6 s, back to 0, 1.6 s, forward to 3, pause at 3.3: PUT 3.
+- Skip at 3.1 s: PUT 3, and the next track's POST with a new id.
 - Repeat one: each loop is a POST with its own id.
 - A gapless run (the `gaplessTracks` fixtures): one POST per track as heard, and each PUT is about the track's
   length.

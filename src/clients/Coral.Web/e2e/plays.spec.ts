@@ -73,6 +73,8 @@ async function setAtom(page: Page, module: string, name: string, value: unknown)
 /** Two tracks: the fake library's, or the first real album with two (CORAL_E2E=coral). */
 async function twoTracks(page: Page): Promise<Track[]> {
   if (!real) return albums[0].tracks.slice(0, 2).map((t) => ({ ...t, durationInSeconds: 200 }))
+  // The page signs in by itself after it loads.
+  await expect.poll(() => page.evaluate(async () => (await fetch('/api/albums/all')).ok)).toBe(true)
   return page.evaluate(async () => {
     const all = await (await fetch('/api/albums/all')).json() as { id: string }[]
     for (const a of all) {

@@ -31,16 +31,25 @@ name="${1:-Coral CI}"
 dir="${2:-}"
 t0=$SECONDS
 read -r runtime device < <(xcrun simctl list -j runtimes devicetypes | python3 -c '
-import json, sys
-d = json.load(sys.stdin)
-rt = max((r for r in d["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]), key=lambda r: [int(x) for x in r["version"].split(".")])
-types = rt.get("supportedDeviceTypes") or d["devicetypes"]
+import json, os, sys
 import re
+d = json.load(sys.stdin)
+# Only general runtimes: Xcode also ships device-only ones (iOS-27-2-iPhone19-4 runs just the iPhone Duo), with the
+# same version, so "newest" picked either one depending on the machine.
+general = re.compile(r"^com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+$")
+rt = max((r for r in d["runtimes"] if r["platform"] == "iOS" and r["isAvailable"] and general.match(r["identifier"])),
+         key=lambda r: [int(x) for x in r["version"].split(".")])
+types = rt.get("supportedDeviceTypes") or d["devicetypes"]
 gen = lambda t: [int(n) for n in re.findall(r"\d+", t["name"])] or [0]
 # Newest last: the list is not in model order (iPhone 11 Pro can come after iPhone 17 Pro).
 phones = sorted((t for t in types if t["name"].startswith("iPhone")), key=gen)
-# An iPhone Pro if the runtime has one, else the newest iPhone it has.
-ids = [t for t in phones if t["name"].endswith(" Pro")] or phones
+# Every machine tests the same phone, so a layout that fails on one fails on all: CORAL_CI_IPHONE (default iPhone 18
+# Pro). Without it, the newest iPhone Pro, else the newest iPhone, with a warning.
+want = os.environ.get("CORAL_CI_IPHONE") or "iPhone 18 Pro"
+ids = [t for t in phones if t["name"] == want]
+if not ids:
+    ids = [t for t in phones if t["name"].endswith(" Pro")] or phones
+    if ids: print("::warning::%s is not in %s; using %s" % (want, rt["name"], ids[-1]["name"]), file=sys.stderr)
 if not ids:
     sys.exit("no iPhone device type for %s; it has: %s" % (rt["identifier"], ", ".join(t["name"] for t in types)))
 print(rt["identifier"], ids[-1]["identifier"])

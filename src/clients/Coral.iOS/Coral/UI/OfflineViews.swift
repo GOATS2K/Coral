@@ -129,8 +129,8 @@ struct QueueNoticeView: View {
                 Cover(url: app.api?.url(n.artwork?.small), radius: 16).frame(width: 32, height: 32).clipShape(Circle())
                 // Long playlist names truncate past ~220pt. The hidden-track notice's line is whole.
                 Text(n.text).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    .frame(maxWidth: n.undoRecommend == nil ? 220 : nil, alignment: .leading)
-                    .fixedSize(horizontal: n.undoRecommend != nil, vertical: true)
+                    .frame(maxWidth: n.wide ? nil : 220, alignment: .leading)
+                    .fixedSize(horizontal: n.wide, vertical: true)
                 if n.undo != nil || n.undoPlaylist != nil || n.undoRecommend != nil {
                     (scheme == .light ? Color(UIColor(hex: 0x111821)).opacity(0.2) : Color.white.opacity(0.25)).frame(width: 1, height: 18)
                     Button("Undo") {
@@ -149,6 +149,9 @@ struct QueueNoticeView: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: n.id) {
                 UIAccessibility.post(notification: .announcement, argument: n.text)
+                #if DEBUG
+                if RatingDesign.launched != nil { return } // design shots keep the notice
+                #endif
                 try? await Task.sleep(for: .seconds(4))
                 if app.queueNotice?.id == n.id { withAnimation(Theme.ease) { app.queueNotice = nil } }
             }

@@ -170,20 +170,24 @@ public class UpdateCheckTests
             IsReleaseBuild = true,
         };
 
-    /// <summary>Moves the fake clock by <paramref name="by"/> once the worker waits on it, then waits for the check to run.</summary>
+    /// <summary>Moves the fake clock by <paramref name="by"/>, then waits for the check to run.</summary>
+    /// <remarks>
+    /// BackgroundService starts ExecuteAsync on the thread pool, so on a busy machine the worker can reach its delay
+    /// or timer after the clock has moved; a fake timer created then waits for the next move. So while the check
+    /// hasn't run, the clock moves by <paramref name="by"/> again every 500 ms. A check takes far less than that, so
+    /// each step still runs one check.
+    /// </remarks>
     private static async Task AdvanceUntil(FakeTimeProvider time, TimeSpan by, Func<bool> done)
     {
         var deadline = DateTime.UtcNow.AddSeconds(10);
-        var advanced = false;
+        var next = DateTime.UtcNow.AddMilliseconds(50);
         while (!done())
         {
             Assert.True(DateTime.UtcNow < deadline, "the update check did not run");
-            if (!advanced)
+            if (DateTime.UtcNow >= next)
             {
-                // The worker's delay or timer has to be created before the clock moves
-                await Task.Delay(50);
                 time.Advance(by);
-                advanced = true;
+                next = DateTime.UtcNow.AddMilliseconds(500);
             }
             await Task.Delay(10);
         }

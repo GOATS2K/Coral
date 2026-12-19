@@ -18,7 +18,16 @@ public record MusicFolderDto
 
     /// <summary>The folder's running scan, or null when none is running.</summary>
     public ScanJobProgress? Scan { get; init; }
+
+    /// <summary>
+    /// Set on the add response when Coral asks before the scan whether to use the GPU (more than 1,000 audio files and
+    /// a usable NVIDIA GPU). The scan waits for the answer: POST /api/gpu/download or POST /api/gpu/offer/decline.
+    /// </summary>
+    public GpuOfferDto? GpuOffer { get; init; }
 }
+
+/// <param name="DownloadBytes">The pinned download size, for "This needs X of space".</param>
+public record GpuOfferDto(long DownloadBytes);
 
 public record AddMusicFolderRequest(string Path);
 
@@ -40,8 +49,12 @@ public class MusicFoldersController : ControllerBase
     private readonly ILibraryService _libraryService;
     private readonly IScanReporter _scanReporter;
 
-    public MusicFoldersController(CoralDbContext context, ILibraryService libraryService, IScanReporter scanReporter)
+    private readonly GpuRuntimeService _gpu;
+
+    public MusicFoldersController(CoralDbContext context, ILibraryService libraryService, IScanReporter scanReporter,
+        GpuRuntimeService gpu)
     {
+        _gpu = gpu;
         _context = context;
         _libraryService = libraryService;
         _scanReporter = scanReporter;
@@ -56,7 +69,7 @@ public class MusicFoldersController : ControllerBase
     }
 
     [HttpPost]
-    [EndpointSummary("Adds a music folder and starts scanning it.")]
+    [EndpointSummary("Adds a music folder and starts scanning it, or holds the scan and sets gpuOffer when Coral asks about the GPU first.")]
     [ProducesResponseType<MusicFolderDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
@@ -72,13 +85,15 @@ public class MusicFoldersController : ControllerBase
             return Conflict(new ApiError("That folder has already been added."));
         }
 
-        var library = await _libraryService.AddMusicLibrary(request.Path);
+        var offer = _gpu.ShouldOffer(request.Path);
+        var library = await _libraryService.AddMusicLibrary(request.Path, holdScan: offer);
         if (library == null)
         {
             return BadRequest(new ApiError("Couldn't add that folder."));
         }
 
         var folder = (await LoadFolders()).Single(f => f.Id == library.Id);
+        if (offer) folder = folder with { GpuOffer = new GpuOfferDto(_gpu.Status().DownloadBytes) };
         return StatusCode(StatusCodes.Status201Created, folder);
     }
 

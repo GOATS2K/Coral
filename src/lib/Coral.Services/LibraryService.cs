@@ -47,7 +47,8 @@ namespace Coral.Services
         public Task<List<SimpleTrackDto>> GetRadioForTrack(Guid trackId, int limit = 50);
         public Task<List<AlbumRecommendationDto>> GetRecommendationsForAlbum(Guid albumId);
         public Task<List<MusicLibraryDto>> GetMusicLibraries();
-        public Task<MusicLibrary?> AddMusicLibrary(string path);
+        /// <param name="holdScan">Add it without scanning: the scan waits for the GPU offer's answer (MusicLibrary.ScanHeld).</param>
+        public Task<MusicLibrary?> AddMusicLibrary(string path, bool holdScan = false);
         public Task RemoveMusicLibrary(Guid libraryId);
         public Task<MusicLibrary?> GetMusicLibrary(Guid libraryId);
         Task<List<SimpleAlbumDto>> GetRecentlyAddedAlbums();
@@ -701,7 +702,7 @@ namespace Coral.Services
                 .ToListAsync();
         }
 
-        public async Task<MusicLibrary?> AddMusicLibrary(string path)
+        public async Task<MusicLibrary?> AddMusicLibrary(string path, bool holdScan = false)
         {
             try
             {
@@ -718,8 +719,14 @@ namespace Coral.Services
                                   AudioFiles = new List<AudioFile>()
                               };
 
+                library.ScanHeld = holdScan;
                 _context.MusicLibraries.Add(library);
                 await _context.SaveChangesAsync();
+                if (holdScan)
+                {
+                    _logger.LogInformation("Library added. Its scan waits for the GPU answer: {Path}", path);
+                    return library;
+                }
 
                 // Queue initial scan after adding library
                 var requestId = Guid.NewGuid();

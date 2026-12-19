@@ -100,12 +100,19 @@ public class TranscoderServiceConcurrencyTests : IDisposable
         factory.GetEncoder(Arg.Any<OutputFormat>()).Returns(encoder);
         var config = new ServerConfiguration
         {
-            Transcoding = new TranscodingSettings { MaxConcurrentJobs = workers, AbandonedStreamSeconds = 3600 }
+            Transcoding = new TranscodingSettings { AbandonedStreamSeconds = 3600 }
         };
-        var service = new TranscoderService(factory, NullLogger<TranscoderService>.Instance, Options.Create(config));
+        var service = new TranscoderService(factory, NullLogger<TranscoderService>.Instance, Options.Create(config), workers);
         _services.Add(service);
         return service;
     }
+
+    [Theory]
+    [InlineData(1, 8, 8)]   // an older or lower setting never holds transcodes back
+    [InlineData(8, 8, 8)]
+    [InlineData(12, 8, 12)] // a higher one still counts
+    public void WorkerCount_IsAtLeastOnePerCpuThread(int configured, int processorCount, int expected) =>
+        Assert.Equal(expected, TranscoderService.WorkerCount(configured, processorCount));
 
     private static TranscodingJobRequest FileRequest()
     {

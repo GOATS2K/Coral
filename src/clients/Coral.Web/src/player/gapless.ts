@@ -162,7 +162,8 @@ export class Gapless {
       log('next changed: dropping', this.entries.slice(keep).map((e) => e.item.track.title), 'from', from)
       for (const e of this.entries.slice(keep)) e.dropped = true
       this.entries = this.entries.slice(0, keep)
-      this.chunks = this.chunks.filter((c) => this.entries.includes(c.entry))
+      // The played tracks' segments stay on record, so their audio can be removed later.
+      this.chunks = this.chunks.filter((c) => !c.entry.dropped)
       if (this.lastInit && !this.entries.includes(this.lastInit)) this.lastInit = null
       void this.queue?.remove(from, Infinity).catch((e) => log('remove failed', e))
     }
@@ -271,7 +272,7 @@ export class Gapless {
     this.refused.add(e.item.key)
     for (const x of this.entries.slice(i)) x.dropped = true
     this.entries = this.entries.slice(0, i)
-    this.chunks = this.chunks.filter((c) => this.entries.includes(c.entry))
+    this.chunks = this.chunks.filter((c) => !c.entry.dropped)
     if (this.lastInit && !this.entries.includes(this.lastInit)) this.lastInit = null
     void this.queue?.remove(e.offset, Infinity).catch((err) => log('remove failed', err))
   }
@@ -361,22 +362,24 @@ export class Gapless {
   }
 
   /** Removes audio more than keepBehind seconds behind the playhead. True when it removed something. */
+  /**
+   * Removes whole segments that end more than `behind` seconds before the playhead. Only whole ones: a segment that
+   * is partly removed would still count as loaded, and a seek back into it (Previous) would wait for ever.
+   * The removal stops 1 ms before the first segment that stays, so rounding never takes its first frame.
+   */
   private async removePlayed(t: number, behind = limits.keepBehind) {
-    const b = this.queue?.buffered
     const until = t - behind
-    if (!b || !b.length || until <= 0 || b.start(0) >= until - 0.5) return false
-    log('removing played audio until', until.toFixed(3))
-    await this.queue!.remove(0, until)
-    this.forget(until)
+    if (until <= 0) return false
+    const gone = this.chunks.filter((c) => c.end <= until)
+    if (!gone.length) return false
+    const kept = this.chunks.filter((c) => c.end > until)
+    const end = Math.min(until, kept.length ? Math.min(...kept.map((c) => c.start)) - 0.001 : until)
+    if (end <= 0) return false
+    log('removing played audio until', end.toFixed(3))
+    await this.queue!.remove(0, end)
+    for (const c of gone) c.entry.appended.delete(c.index)
+    this.chunks = kept
     return true
-  }
-
-  private forget(until: number) {
-    this.chunks = this.chunks.filter((c) => {
-      if (c.end > until) return true
-      c.entry.appended.delete(c.index)
-      return false
-    })
   }
 
   private async refresh(e: Entry) {

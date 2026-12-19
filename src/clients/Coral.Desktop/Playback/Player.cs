@@ -66,12 +66,27 @@ public sealed partial class Player : ObservableObject
 
     private readonly TimeProvider _time;
 
+    /// <summary>The play heard here: logged with its id, and its listened seconds reported.</summary>
+    private readonly PlayReporter _plays;
+
     public Player(IAudioEngine engine, Func<ICoralApi?> api, TimeProvider? time = null)
     {
         _engine = engine;
         _api = api;
         _time = time ?? TimeProvider.System;
+        _plays = new PlayReporter(api);
     }
+
+    /// <summary>The play being reported (null: none), for tests.</summary>
+    internal Guid? PlayId => _plays.PlayId;
+
+    /// <summary>
+    /// Ends the play heard here and reports it (sign-out, before the session ends). The task never fails.
+    /// </summary>
+    public Task EndPlay() => _plays.End();
+
+    /// <summary>Quitting: reports the play heard here, waiting at most <paramref name="wait"/>.</summary>
+    public void EndPlayNow(TimeSpan wait) => _plays.EndNow(wait);
 
     /// <summary>The whole queue, autoplayed tracks included.</summary>
     public IReadOnlyList<QueueItem> Queue => _queue;
@@ -546,6 +561,7 @@ public sealed partial class Player : ObservableObject
         Position = seconds;
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.Seek, PositionMs: (int)(seconds * 1000)))) return;
         _engine.Seek(seconds);
+        _plays.Jumped();
         StartAudio(seconds);
         Seeked?.Invoke(this, EventArgs.Empty);
     }
@@ -611,6 +627,9 @@ public sealed partial class Player : ObservableObject
     /// <param name="play">False: load it paused at <paramref name="startAt"/>.</param>
     private void Load(int i, double startAt = 0, bool play = true)
     {
+        // Another track, or the same one again: the play before ends here. Part-way (carrying on from another
+        // device) starts no new play: the device it came from logged and reported it.
+        _plays.End();
         PlayingHere();
         var gen = ++_generation;
         Index = i;
@@ -627,7 +646,7 @@ public sealed partial class Player : ObservableObject
         _ = Start();
         _played.Add(item.Track.Id);
         LineUpAuto();
-        if (startAt <= 0) LogPlay(item);
+        if (startAt <= 0) _plays.Start(item);
         return;
 
         async Task Start()
@@ -779,9 +798,14 @@ public sealed partial class Player : ObservableObject
             case EngineEvent.Pause p:
                 // Idle mpv starts with pause=no: with nothing loaded that isn't playing.
                 Paused = p.Paused || Current is null;
+                if (p.Paused) _plays.Report();
                 break;
             case EngineEvent.TimePos t:
                 if (_awaitingFile) break;
+                // Repeat one loops the file in mpv: each time round is a new play.
+                if (Repeat == RepeatMode.One && Current is { } looped && _plays.LoopedBack(t.Seconds, Duration))
+                    _plays.Start(looped);
+                _plays.Heard(t.Seconds);
                 if (Starting && Math.Abs(t.Seconds - _startingFrom) > 0.05)
                 {
                     // Audio is flowing: the report that follows carries this exact position.
@@ -818,6 +842,7 @@ public sealed partial class Player : ObservableObject
                 if (idle.IsIdle && _loaded.Count <= 1 && Index is not null && !Buffering && Error is null)
                 {
                     // Played past the end of the queue.
+                    _plays.End();
                     _engine.SetPause(true);
                     Paused = true;
                     Position = 0;
@@ -830,6 +855,7 @@ public sealed partial class Player : ObservableObject
                 Error = "Can’t play this track · skipping";
                 Buffering = false;
                 Console.Error.WriteLine($"[Coral] can't play {Current?.Track.Id}: {err}");
+                _plays.End();
                 var gen = ++_generation;
                 _loaded = [];
                 _engine.Stop();
@@ -855,7 +881,7 @@ public sealed partial class Player : ObservableObject
                 _played.Add(_queue[n].Track.Id);
                 Changed();
                 LineUpAuto();
-                LogPlay(_queue[n]);
+                _plays.Start(_queue[n]);
                 AppendNext(_generation);
                 break;
         }
@@ -938,7 +964,6 @@ public sealed partial class Player : ObservableObject
         Reseed();
     }
 
-    /// <summary>Another device took over: stop playing here (the hub's Stop) and leave the state as it was.</summary>
     /// <summary>
     /// Sign-out: stops playback and forgets the queue, the track, where it was played from, what was played and the
     /// recommendations, so the next user to sign in sees none of it. Shuffle, repeat and volume are this computer's.
@@ -971,8 +996,10 @@ public sealed partial class Player : ObservableObject
         Changed();
     }
 
+    /// <summary>Stops playing here (another device plays now, or sign-out): the play heard here ends and is reported.</summary>
     public void Halt()
     {
+        _plays.End();
         _generation++;
         _loaded = [];
         _pendingStart = null;
@@ -1167,18 +1194,5 @@ public sealed partial class Player : ObservableObject
         OnPropertyChanged(nameof(UpNext));
         OnPropertyChanged(nameof(ShownRecommendations));
         QueueChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void LogPlay(QueueItem item)
-    {
-        if (_api() is not { } api) return;
-        _ = Log();
-        return;
-
-        async Task Log()
-        {
-            try { await api.LogPlay(item.Track.Id, item.Playlist); }
-            catch (CoralApiException e) { Console.Error.WriteLine($"[Coral] couldn't log a play: {e.Message}"); }
-        }
     }
 }

@@ -73,6 +73,9 @@ public sealed class KeyEstimator
     private static readonly int FirstBin = (int)Math.Ceiling(MinHz / HzPerBin);
     private static readonly int LastBin = Math.Min(Bins - 2, (int)Math.Floor(MaxHz / HzPerBin));
 
+    // The last bin whose dB level is read: by the peak search (bin k + 1) or its whitening mean (k + half width).
+    private static readonly int LastDbBin = Math.Min(Bins - 1, LastBin + Math.Max(1, WhitenHalfBins));
+
     private static readonly float[] Window = Enumerable.Range(0, FrameSize)
         .Select(i => (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / FrameSize)))
         .ToArray();
@@ -197,18 +200,20 @@ public sealed class KeyEstimator
 
         FrameFft.Transform(_re, _im);
 
-        // Power spectrum in dB, with a running sum for the whitening mean.
+        // Power spectrum in dB, with a running sum for the whitening mean. Only the bins the peak search and its
+        // whitening mean read get a dB value; the frame's loudest bin is found on the power, as dB is monotonic.
         _dbPrefix[0] = 0;
+        var topPower = 0.0;
         for (var k = 0; k < Bins; k++)
         {
             var power = (double)_re[k] * _re[k] + (double)_im[k] * _im[k];
+            if (k > 0 && power > topPower) topPower = power;
+            if (k > LastDbBin) continue;
             _db[k] = 10 * Math.Log10(power + 1e-10);
             _dbPrefix[k + 1] = _dbPrefix[k] + _db[k];
         }
 
-        var floorDb = double.MinValue;
-        for (var k = 1; k < Bins; k++) floorDb = Math.Max(floorDb, _db[k]);
-        floorDb -= FloorBelowTopDb;
+        var floorDb = 10 * Math.Log10(topPower + 1e-10) - FloorBelowTopDb;
 
         Array.Clear(_frame);
         for (var k = FirstBin; k <= LastBin; k++)

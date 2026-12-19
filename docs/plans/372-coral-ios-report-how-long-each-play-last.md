@@ -106,7 +106,7 @@ Nothing is missing on the server.
   threshold there.
 - Read the app's `playLog` lines and console for each POST and PUT, their ids and seconds, and 204s.
 - Check on the server that the counted plays count: `GET /api/history/albums/most-played` and `GET /api/history/artists/{artistId}/tracks`
-  played tracks include the tracks that passed the threshold, and leave out the one skipped after 3 s.
+  include the tracks that passed the threshold, and leave out the one skipped after 3 s.
 - The simulator has no lock screen command, so "screen locked" is checked as "in the background". The
   `beginBackgroundTask` wrapper is what keeps a locked phone sending.
 - Run the existing `CoralTests` to see nothing else broke.

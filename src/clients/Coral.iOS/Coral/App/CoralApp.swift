@@ -7,18 +7,25 @@ struct CoralApp: App {
     @State private var player: Player
     @State private var remote: RemoteControl
     @State private var accent = Accent()
+    @State private var volumeKeys: VolumeKeys
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let player = Player()
+        let remote = RemoteControl(player: player)
+        let keys = VolumeKeys(remote: remote, system: AudioSessionVolume())
+        // Playing here: the volume buttons are the iPhone's again before Player claims the session.
+        player.beforeClaim = { await keys.endNow() }
+        player.releaseSession = { keys.playerStopped() }
         _player = State(initialValue: player)
-        _remote = State(initialValue: RemoteControl(player: player))
+        _remote = State(initialValue: remote)
+        _volumeKeys = State(initialValue: keys)
     }
 
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if let design = TrackDetailsDesign.launched { design } else { root }
+            if let design = VolumePanelDesign.launched ?? TrackDetailsDesign.launched { design } else { root }
             #else
             root
             #endif
@@ -26,35 +33,50 @@ struct CoralApp: App {
     }
 
     private var root: some View {
-            RootView()
-                .environment(app)
-                .environment(player)
-                .environment(accent)
-                .environment(remote)
-                .onAppear {
-                    player.app = app; remote.app = app; app.remote = remote
-                    #if DEBUG
-                    let args = CommandLine.arguments
-                    if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") {
-                        app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"))
-                    }
-                    #endif
+        RootView()
+            .environment(app)
+            .environment(player)
+            .environment(accent)
+            .environment(remote)
+            .onAppear {
+                player.app = app; remote.app = app; app.remote = remote
+                #if DEBUG
+                let args = CommandLine.arguments
+                if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") {
+                    app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"))
                 }
-                // The Live Activity's Downloads (coral://downloads): Settings › Downloads.
-                .onOpenURL { url in
-                    guard url.scheme == "coral", url.host == "downloads", app.api != nil else { return }
-                    app.settingsOpensDownloads = true; app.accountOpen = true
+                #endif
+            }
+            // The Live Activity's Downloads (coral://downloads): Settings › Downloads.
+            .onOpenURL { url in
+                guard url.scheme == "coral", url.host == "downloads", app.api != nil else { return }
+                app.settingsOpensDownloads = true; app.accountOpen = true
+            }
+            // Play on: on the playback hub while signed in.
+            .task(id: app.api.map(ObjectIdentifier.init)) {
+                if let api = app.api { remote.connect(api: api) } else { remote.disconnect() }
+            }
+            // The volume buttons: watched while the app is open and another device with a volume plays.
+            .onChange(of: scenePhase, initial: true) { _, phase in volumeKeys.setActive(phase == .active) }
+            .onChange(of: remote.volume != nil) { _, on in
+                volumeKeys.update()
+                #if DEBUG
+                // Shots of the live panel (the simulator has no volume buttons): shown while a device with a volume
+                // plays, over Settings with -volume-panel-over-settings.
+                let args = CommandLine.arguments
+                if on, args.contains("-volume-panel-live") {
+                    remote.panelDuration = .seconds(3600)
+                    remote.showVolumePanel()
+                    if args.contains("-volume-panel-over-settings") { app.accountOpen = true }
                 }
-                // Play on: on the playback hub while signed in.
-                .task(id: app.api.map(ObjectIdentifier.init)) {
-                    if let api = app.api { remote.connect(api: api) } else { remote.disconnect() }
-                }
-                .onChange(of: scenePhase) { _, phase in
-                    guard phase == .active else { return }
-                    remote.foreground()
-                    // The library may have changed while the app was away (new albums, a rescan's regrouping).
-                    Task { await app.loadLibrary() }
-                }
+                #endif
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                remote.foreground()
+                // The library may have changed while the app was away (new albums, a rescan's regrouping).
+                Task { await app.loadLibrary() }
+            }
     }
 }
 
@@ -62,6 +84,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
+    @Environment(RemoteControl.self) private var remote
     @State private var screenH: CGFloat = 1000
 
     var body: some View {
@@ -108,6 +131,8 @@ struct RootView: View {
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.toast) }
         .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
+        // The volume panel, in its own window over everything (sheets and full-screen covers too).
+        .background { VolumePanelWindowInstaller(app: app, remote: remote, accent: accent) }
         .modifier(StatusBarScheme(scheme: app.heroStatusBar && !app.nowPlayingOpen && !app.searchOpen ? .dark : nil))
         .animation(Theme.ease, value: app.offline)
         .animation(Theme.ease, value: app.backOnline)

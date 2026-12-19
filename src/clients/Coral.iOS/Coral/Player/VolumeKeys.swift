@@ -9,6 +9,19 @@ import UIKit
 // slider of a hidden MPVolumeView (undocumented, option B of the plan); when that slider is missing, the iPhone's
 // volume moves with the presses (option A). The hidden MPVolumeView also keeps iOS's own volume display away.
 
+/// Runs `action` on the main actor once `duration` has passed. The app waits in real time (`VolumeTimer.real`);
+/// the tests pass a fake that runs the action when the test says so.
+typealias VolumeTimer = @MainActor (_ duration: Duration, _ action: @escaping @MainActor () -> Void) -> Void
+
+enum VolumeTimers {
+    static let real: VolumeTimer = { duration, action in
+        Task { @MainActor in
+            try? await Task.sleep(for: duration)
+            action()
+        }
+    }
+}
+
 /// Turns changes of the iPhone's volume into steps for the other device. It holds no volume: the base comes from
 /// RemoteControl (#306's hold, else the reported volume).
 struct VolumeButtonLogic {
@@ -112,12 +125,17 @@ struct VolumeButtonLogic {
     /// While another app's audio keeps the buttons with iOS, how often to look again. iOS tells an app without an
     /// active session nothing when that audio stops.
     var otherAudioCheck: Duration = .seconds(2)
-    private var waitingForOtherAudio: Task<Void, Never>?
+    private let timer: VolumeTimer
+    /// The other-audio check that is waiting, if any. A newer number (or nil) cancels an older one.
+    private var otherAudioWait: Int?
+    private var otherAudioWaits = 0
 
-    init(remote: RemoteControl, system: SystemVolume, now: @escaping () -> Date = Date.init) {
+    init(remote: RemoteControl, system: SystemVolume, now: @escaping () -> Date = Date.init,
+         timer: @escaping VolumeTimer = VolumeTimers.real) {
         self.remote = remote
         self.system = system
         self.now = now
+        self.timer = timer
         listen()
     }
 
@@ -130,16 +148,17 @@ struct VolumeButtonLogic {
         let want = VolumeButtonLogic.shouldWatch(remoteVolume: remote.volume, active: active, otherAudio: otherAudio)
         if want, !watching { start() } else if !want, watching { end() }
         // Only another app's audio is in the way: look again until it stops.
-        if otherAudio, active, remote.volume != nil { waitForOtherAudio() } else { waitingForOtherAudio?.cancel(); waitingForOtherAudio = nil }
+        if otherAudio, active, remote.volume != nil { waitForOtherAudio() } else { otherAudioWait = nil }
     }
 
     private func waitForOtherAudio() {
-        guard waitingForOtherAudio == nil else { return }
-        let wait = otherAudioCheck
-        waitingForOtherAudio = Task { [weak self] in
-            try? await Task.sleep(for: wait)
-            guard !Task.isCancelled, let self else { return }
-            self.waitingForOtherAudio = nil
+        guard otherAudioWait == nil else { return }
+        otherAudioWaits += 1
+        let wait = otherAudioWaits
+        otherAudioWait = wait
+        timer(otherAudioCheck) { [weak self] in
+            guard let self, self.otherAudioWait == wait else { return }
+            self.otherAudioWait = nil
             self.update()
         }
     }

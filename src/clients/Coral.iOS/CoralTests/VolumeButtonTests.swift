@@ -148,14 +148,15 @@ final class VolumeButtonTests: XCTestCase {
     func testWatchingStartsWhenAnotherAppsAudioStops() async throws {
         let h = Harness.make()
         h.system.otherAudio = true
-        h.keys.otherAudioCheck = .milliseconds(20)
         h.keys.setActive(true)
         await h.keys.settled()
         XCTAssertFalse(h.keys.watching)
+        XCTAssertEqual(h.timer.waits, [.seconds(2)], "no second look is waiting")
         // The other app stops. iOS tells Coral nothing (no session), so Coral looks again by itself.
         h.system.otherAudio = false
-        for _ in 0..<100 where !h.keys.watching { try await Task.sleep(for: .milliseconds(10)) }
+        h.timer.fireAll()
         XCTAssertTrue(h.keys.watching)
+        XCTAssertEqual(h.timer.waits, [], "it stops looking once it watches")
         await h.keys.settled()
         XCTAssertEqual(h.system.calls, ["activate", "observe"])
     }
@@ -256,6 +257,7 @@ enum Harness {
         let keys: VolumeKeys
         let system: FakeSystemVolume
         let clock: Clock
+        let timer: FakeTimer
         let box: SentBox
         var sent: [Double] { box.volumes }
     }
@@ -265,9 +267,9 @@ enum Harness {
     static func make(supportsVolume: Bool = true) -> Parts {
         let player = Player()
         let remote = RemoteControl(player: player)
-        // Long enough that no hold or panel ends by itself in a test: the tests end holds by generation.
-        remote.holdDuration = .seconds(3600)
-        remote.panelDuration = .seconds(3600)
+        // No hold, panel or other-audio check ends by itself: the tests end holds by generation, or fire the timer.
+        let timer = FakeTimer()
+        remote.volumeTimer = timer.start
         let box = SentBox()
         remote.commandSent = { c in if c.kind == .SetVolume, let v = c.volume { box.volumes.append(v) } }
         remote.devicesChanged([PlaybackDevice(id: "living", name: "Living room", kind: .Desktop, isOnline: true, isActive: true,
@@ -275,14 +277,30 @@ enum Harness {
         remote.stateChanged(state(revision: 1, active: "living", volume: 0.5))
         let system = FakeSystemVolume()
         let clock = Clock()
-        let keys = VolumeKeys(remote: remote, system: system, now: { clock.now })
-        return Parts(remote: remote, player: player, keys: keys, system: system, clock: clock, box: box)
+        let keys = VolumeKeys(remote: remote, system: system, now: { clock.now }, timer: timer.start)
+        return Parts(remote: remote, player: player, keys: keys, system: system, clock: clock, timer: timer, box: box)
     }
 
     static func state(revision: Int64, active: String?, volume: Double?) -> HubState {
         HubState(revision: revision, activeDeviceId: active, queueRevision: 0, currentItemId: nil, interlude: nil,
                  isPlaying: true, positionMs: 0, updatedAt: Date(), serverTime: Date(), shuffle: false,
                  unshuffledOrder: nil, repeat: .Off, autoplay: false, volume: volume, context: nil)
+    }
+}
+
+/// The volume code's timers, ended by the test: each wait is kept until `fireAll` runs it.
+@MainActor
+final class FakeTimer {
+    private var pending: [(duration: Duration, action: @MainActor () -> Void)] = []
+    /// The waits that have not run yet, oldest first.
+    var waits: [Duration] { pending.map(\.duration) }
+    var start: VolumeTimer { { [unowned self] duration, action in self.pending.append((duration, action)) } }
+
+    /// Runs every wait started so far (as if its time had passed). Waits they start stay for the next call.
+    func fireAll() {
+        let due = pending
+        pending = []
+        due.forEach { $0.action() }
     }
 }
 

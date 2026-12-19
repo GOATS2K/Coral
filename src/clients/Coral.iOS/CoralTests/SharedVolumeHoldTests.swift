@@ -85,27 +85,26 @@ final class SharedVolumeHoldTests: XCTestCase {
         XCTAssertFalse(h.remote.volumePanelShown)
     }
 
-    func testATouchKeepsThePanelAndItGoesAfterTheFingerLifts() async throws {
+    func testATouchKeepsThePanelAndItGoesAfterTheFingerLifts() async {
         let h = await watching()
-        h.remote.panelDuration = .milliseconds(50)
         press(h, from: 0.25)
         h.remote.holdVolumePanel(.touch, true) // a finger rests on the knob: no change is sent
-        try await Task.sleep(for: .milliseconds(200))
+        h.timer.fireAll() // the 2 s (and the 1 s hold) pass
         XCTAssertTrue(h.remote.volumePanelShown, "the panel went under the finger")
         h.remote.holdVolumePanel(.touch, false)
         XCTAssertTrue(h.remote.volumePanelShown)
-        for _ in 0..<100 where h.remote.volumePanelShown { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(h.timer.waits, [.seconds(2)], "the 2 s start again when the finger lifts")
+        h.timer.fireAll()
         XCTAssertFalse(h.remote.volumePanelShown, "the panel stayed after the finger lifted")
     }
 
-    func testVoiceOverAndATouchBothKeepThePanel() async throws {
+    func testVoiceOverAndATouchBothKeepThePanel() async {
         let h = await watching()
-        h.remote.panelDuration = .milliseconds(50)
         press(h, from: 0.25)
         h.remote.holdVolumePanel(.voiceOver, true)
         h.remote.holdVolumePanel(.touch, true)
         h.remote.holdVolumePanel(.touch, false)
-        try await Task.sleep(for: .milliseconds(200))
+        h.timer.fireAll()
         XCTAssertTrue(h.remote.volumePanelShown, "VoiceOver is still on the slider")
     }
 

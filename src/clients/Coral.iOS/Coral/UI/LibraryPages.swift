@@ -28,48 +28,36 @@ struct AlbumView: View {
             let w = geo.size.width
             let top = geo.safeAreaInsets.top
             ZStack(alignment: .top) {
-                // The glow sits under the art (330) and rides up with the panel (-120).
-                OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true) }
+                // The glow sits under the art (374) and rides up with the panel (-120).
+                OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 374 - y), page: true) }
                     .ignoresSafeArea()
+                // The art sits under the top bar, so the bar never covers it.
                 // Offline, the original when the download kept it, else the medium cover cards have cached.
                 Cover(url: ImageStore.fullSize(album?.artworks, api: app.api, offline: app.offline), radius: 0)
                     .frame(width: w, height: w)
                     .clipped()
-                    .overlay(alignment: .top) { ArtScrim() }
                     // The glass slides over the art; the art darkens as it is covered.
                     .overlay(OffsetReader(scroll: pageScroll) { y in ArtCover(progress: max(0, y / w)) })
-                    .ignoresSafeArea(edges: .top)
+                    .padding(.top, PageBar<AnyView>.height)
                     .accessibilityLabel(album.map { "Cover of \($0.name) by \($0.artistLine)" } ?? "")
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        Color.clear.frame(height: w - top)
+                        Color.clear.frame(height: PageBar<AnyView>.height + w)
                         panel(album)
-                            .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+                            .frame(maxWidth: .infinity, minHeight: geo.size.height - PageBar<AnyView>.height, alignment: .top)
                             .background(alignment: .top) { PanelGlass().padding(.bottom, -1200) }
                     }
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in
                     pageScroll.y = v
-                    let s = v > w - top - 52
+                    // Frosted once the panel reaches the bar.
+                    let s = v > w - 8
                     if s != scrolled { scrolled = s }
                 }
-                if scrolled {
-                    PageBar(back: app.backTitle(.album(id)), title: album?.name, frosted: true, menu: { menu(album) })
-                        .transition(.opacity)
-                } else {
-                    HStack {
-                        Button { app.path.removeLast() } label: { OverArtIcon(symbol: "chevron.left") }
-                            .buttonStyle(IconButtonStyle()).accessibilityLabel("Back")
-                        Spacer()
-                        OfflinePill()
-                        Spacer()
-                        Menu { menu(album) } label: { OverArtIcon(symbol: "ellipsis") }.tint(Theme.fg).accessibilityLabel("More options")
-                    }
-                    .padding(.horizontal, 16).frame(height: 44)
-                }
+                PageBar(back: app.backTitle(.album(id)), title: scrolled ? album?.name : nil, frosted: scrolled, menu: { menu(album) })
+                    .overlay { if !scrolled { OfflinePill() } }
             }
             .animation(.easeOut(duration: 0.18), value: scrolled)
-            .modifier(HeroStatusBar(overArt: !scrolled))
         }
         .overlay(alignment: .bottom) { BottomScrim() }
         .toolbar(.hidden, for: .navigationBar)
@@ -894,6 +882,8 @@ struct TrackMenuItems: View {
     let track: Track
     /// On the track's own album page, where Go to album would go nowhere.
     var onAlbumPage = false
+    /// A More like this row: Like and Dislike for what it was recommended from open the last group (task 324).
+    var rate: RateContext? = nil
 
     /// Play next, Add to queue, Start radio, Add to playlist, Download, Add to favourites, then the
     /// album and artists, then Track details, then Don't recommend this track.
@@ -950,6 +940,7 @@ struct TrackMenuItems: View {
         // Don't recommend / Recommend again: the last group. Offline the tap says why nothing changes. A system
         // menu draws no greyed item that still taps (opacity is ignored; only .disabled dims), so it looks as online.
         Divider()
+        if let rate { RateMenuItems(track: track, context: rate) }
         let hidden = app.recommendations.isHidden(track.id)
         Button {
             if hidden { app.recommendations.recommendAgain(track, player: player) } else { app.recommendations.hide(track, player: player) }
@@ -983,6 +974,8 @@ struct TrackMenuItems: View {
 /// Navigation bar: back button carrying the previous page's title (in the accent), an optional inline
 /// title, and More options or page controls. Frosted with a hairline once content is under it.
 struct PageBar<Trailing: View>: View {
+    /// The bar's height under the status bar.
+    static var height: CGFloat { 44 }
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
@@ -990,6 +983,9 @@ struct PageBar<Trailing: View>: View {
     let title: String?
     let frosted: Bool
     let trailing: Trailing
+    @State private var backWidth: CGFloat = 0
+    @State private var trailingWidth: CGFloat = 0
+    private var leadingWidth: CGFloat { min(110, 30 + backWidth) }
 
     init(back: String, title: String?, frosted: Bool, @ViewBuilder menu: () -> some View) where Trailing == AnyView {
         self.back = back; self.title = title; self.frosted = frosted
@@ -1007,8 +1003,12 @@ struct PageBar<Trailing: View>: View {
 
     var body: some View {
         let light = scheme == .light
-        // The inline title takes the room between the back button and the trailing controls.
-        HStack(spacing: 0) {
+        // The inline title is centred on the screen, clear of the wider of the back button and the trailing controls.
+        ZStack {
+            Text(title ?? "").font(.headline).lineLimit(1)
+                .padding(.horizontal, max(leadingWidth, trailingWidth) + 4)
+                .accessibilityAddTraits(.isHeader).accessibilityHidden(title == nil)
+            HStack(spacing: 0) {
                 Button { if !app.path.isEmpty { app.path.removeLast() } } label: {
                     HStack(spacing: 0) {
                         Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).frame(width: 30, height: 44)
@@ -1016,16 +1016,20 @@ struct PageBar<Trailing: View>: View {
                     }
                     // Tracks, Recently played: the back label in the page's text colour.
                     .foregroundStyle(Theme.fg)
-                    .frame(maxWidth: 110, alignment: .leading)
+                    // As wide as the label, up to 110pt.
+                    .frame(width: leadingWidth, alignment: .leading)
+                    .background(alignment: .leading) {
+                        Text(back).font(.body).fixedSize().hidden()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { backWidth = $0 }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Back to \(back)")
-                .layoutPriority(1)
-                Text(title ?? "").font(.headline).lineLimit(1)
-                    .frame(maxWidth: .infinity).padding(.horizontal, 4)
-                    .accessibilityAddTraits(.isHeader).accessibilityHidden(title == nil)
+                Spacer(minLength: 0)
                 trailing.foregroundStyle(Theme.fg)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trailingWidth = $0 }
+            }
         }
         .padding(.horizontal, 8)
         .frame(height: 44)

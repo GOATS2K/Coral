@@ -1,0 +1,21 @@
+# The GPU files Coral downloads (src/lib/Coral.Inference/GpuRuntime/gpu-runtime.json) come from nuget.org and NVIDIA's
+# redist site, never from us. This compares the pinned sizes and hashes with what those sites publish: NVIDIA's redist
+# manifests, and nuget.org's package metadata plus a HEAD for the size. Nothing is downloaded. Once a week, and by hand
+# (Actions › GPU runtime URLs › Run workflow).
+name: GPU runtime URLs
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Compare the pinned file with the published metadata
+      run: python3 -I src/tools/gpu-runtime/check_pins.py src/lib/Coral.Inference/GpuRuntime/gpu-runtime.json

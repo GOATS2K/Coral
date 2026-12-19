@@ -22,6 +22,24 @@ Signing uses `DEVELOPMENT_TEAM` in `project.yml`; Xcode must be signed in to tha
   `Player.swift` owns the queue and keeps mpv's playlist at [current, next] for gapless playback.
 - `Coral/UI`: screens and design tokens (`Theme.swift`).
 
+## Shoot a view
+
+`CoralTests/Shots/ViewShots.swift` shoots views with fake data in light and dark and saves PNGs. It hosts each view in
+its own window on the app's scene. The cases are in `CoralTests/Shots/ShotCases.swift`. Add one there for a new view
+or design case. The code is in the test target, so it is not in the app's release build.
+
+```bash
+xcodegen generate          # after adding a file
+kiruna-xcodebuild --cwd src/clients/Coral.iOS --test-env CORAL_SHOTS=<folder> --test-env CORAL_SHOT=track-details,now-playing \
+    -project Coral.xcodeproj -scheme Coral test -only-testing:CoralTests/ViewShots
+```
+
+- `CORAL_SHOTS`: the folder for `<name>-light.png` and `<name>-dark.png`. The test skips without it.
+- `CORAL_SHOT`: the case names, separated by commas. Without it, every case is shot.
+
+Outside kiruna, use `xcodebuild` with `TEST_RUNNER_CORAL_SHOTS` and `TEST_RUNNER_CORAL_SHOT`, and a simulator
+`-destination`.
+
 ## Version
 
 Settings › About shows the repo's `VERSION`, the commit and the commit's date. The build step "Coral build info"
@@ -41,8 +59,9 @@ SPEC=/path/to/openapi.json scripts/generate-client.sh   # from another spec, e.g
 ```
 
 Only the operations listed under `filter.operations` in `openapi/openapi-generator-config.yaml` are generated: add
-an endpoint's operationId there when the app needs it. The script runs `swift run`, which can't run inside
-another sandbox (such as an agent's); run it in a normal terminal.
+an endpoint's operationId there when the app needs it. SwiftPM's build folder and clones go to
+`$TMPDIR/coral-openapi-<hash>`, outside the repo, so the script also runs in kiruna's sandbox. `OPENAPI_BUILD`
+sets another folder.
 
 ## UI tests
 

@@ -236,6 +236,21 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/stream/tracks/{trackId}`.
     /// - Remark: Generated from `#/paths//api/stream/tracks/{trackId}/get(GetStream)`.
     func getStream(_ input: Operations.GetStream.Input) async throws -> Operations.GetStream.Output
+    /// The user's ratings, newest first. Pass seedTrackId or playlistId for one seed's ratings.
+    ///
+    /// - Remark: HTTP `GET /api/recommendations/ratings`.
+    /// - Remark: Generated from `#/paths//api/recommendations/ratings/get(TrackRatings)`.
+    func trackRatings(_ input: Operations.TrackRatings.Input) async throws -> Operations.TrackRatings.Output
+    /// Likes or dislikes a track for the seed it was recommended from. Rating again replaces the old rating.
+    ///
+    /// - Remark: HTTP `PUT /api/recommendations/ratings/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/recommendations/ratings/{trackId}/put(RateTrack)`.
+    func rateTrack(_ input: Operations.RateTrack.Input) async throws -> Operations.RateTrack.Output
+    /// Removes the rating of a track for one seed.
+    ///
+    /// - Remark: HTTP `DELETE /api/recommendations/ratings/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/recommendations/ratings/{trackId}/delete(ClearTrackRating)`.
+    func clearTrackRating(_ input: Operations.ClearTrackRating.Input) async throws -> Operations.ClearTrackRating.Output
     /// - Remark: HTTP `GET /api/tracks`.
     /// - Remark: Generated from `#/paths//api/tracks/get(Tracks)`.
     func tracks(_ input: Operations.Tracks.Input) async throws -> Operations.Tracks.Output
@@ -247,7 +262,7 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/tracks/{trackId}/radio`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/radio/get(RadioForTrack)`.
     func radioForTrack(_ input: Operations.RadioForTrack.Input) async throws -> Operations.RadioForTrack.Output
-    /// The server's version, commit and commit date. Commit and date are null for a build without git.
+    /// The server's version, commit and commit date, and the newest Coral release. Commit and date are null for a build without git. Latest is null when unknown or the update check is off.
     ///
     /// - Remark: HTTP `GET /api/Version`.
     /// - Remark: Generated from `#/paths//api/Version/get(ServerVersion)`.
@@ -827,6 +842,49 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// The user's ratings, newest first. Pass seedTrackId or playlistId for one seed's ratings.
+    ///
+    /// - Remark: HTTP `GET /api/recommendations/ratings`.
+    /// - Remark: Generated from `#/paths//api/recommendations/ratings/get(TrackRatings)`.
+    internal func trackRatings(
+        query: Operations.TrackRatings.Input.Query = .init(),
+        headers: Operations.TrackRatings.Input.Headers = .init()
+    ) async throws -> Operations.TrackRatings.Output {
+        try await trackRatings(Operations.TrackRatings.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Likes or dislikes a track for the seed it was recommended from. Rating again replaces the old rating.
+    ///
+    /// - Remark: HTTP `PUT /api/recommendations/ratings/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/recommendations/ratings/{trackId}/put(RateTrack)`.
+    internal func rateTrack(
+        path: Operations.RateTrack.Input.Path,
+        headers: Operations.RateTrack.Input.Headers = .init(),
+        body: Operations.RateTrack.Input.Body
+    ) async throws -> Operations.RateTrack.Output {
+        try await rateTrack(Operations.RateTrack.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Removes the rating of a track for one seed.
+    ///
+    /// - Remark: HTTP `DELETE /api/recommendations/ratings/{trackId}`.
+    /// - Remark: Generated from `#/paths//api/recommendations/ratings/{trackId}/delete(ClearTrackRating)`.
+    internal func clearTrackRating(
+        path: Operations.ClearTrackRating.Input.Path,
+        query: Operations.ClearTrackRating.Input.Query = .init(),
+        headers: Operations.ClearTrackRating.Input.Headers = .init()
+    ) async throws -> Operations.ClearTrackRating.Output {
+        try await clearTrackRating(Operations.ClearTrackRating.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
     /// - Remark: HTTP `GET /api/tracks`.
     /// - Remark: Generated from `#/paths//api/tracks/get(Tracks)`.
     internal func tracks(headers: Operations.Tracks.Input.Headers = .init()) async throws -> Operations.Tracks.Output {
@@ -856,7 +914,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// The server's version, commit and commit date. Commit and date are null for a build without git.
+    /// The server's version, commit and commit date, and the newest Coral release. Commit and date are null for a build without git. Latest is null when unknown or the update check is off.
     ///
     /// - Remark: HTTP `GET /api/Version`.
     /// - Remark: Generated from `#/paths//api/Version/get(ServerVersion)`.

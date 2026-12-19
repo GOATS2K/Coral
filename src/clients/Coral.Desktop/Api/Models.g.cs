@@ -399,6 +399,82 @@ public sealed record GenreDto
     public required string Name { get; init; }
 }
 
+public sealed record GpuDownloadDto
+{
+    [JsonPropertyName("item")]
+    public required string Item { get; init; }
+    [JsonPropertyName("index")]
+    public required int Index { get; init; }
+    [JsonPropertyName("count")]
+    public required int Count { get; init; }
+    [JsonPropertyName("doneBytes")]
+    public required long DoneBytes { get; init; }
+    [JsonPropertyName("totalBytes")]
+    public required long TotalBytes { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<GpuFailureDto>))]
+public enum GpuFailureDto
+{
+    Download,
+    Checksum,
+    Space,
+}
+
+public sealed record GpuFileDto
+{
+    [JsonPropertyName("title")]
+    public required string Title { get; init; }
+    [JsonPropertyName("does")]
+    public required string Does { get; init; }
+    [JsonPropertyName("owner")]
+    public required string Owner { get; init; }
+    [JsonPropertyName("source")]
+    public required string Source { get; init; }
+    [JsonPropertyName("bytes")]
+    public required long Bytes { get; init; }
+}
+
+public sealed record GpuOfferDto
+{
+    [JsonPropertyName("downloadBytes")]
+    public required long DownloadBytes { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<GpuStateDto>))]
+public enum GpuStateDto
+{
+    None,
+    DriverTooOld,
+    Available,
+    Downloading,
+    RestartNeeded,
+    InUse,
+    NotUsed,
+    Failed,
+    RemoveRestart,
+}
+
+public sealed record GpuStatusDto
+{
+    [JsonPropertyName("state")]
+    public required GpuStateDto State { get; init; }
+    [JsonPropertyName("gpu")]
+    public string? Gpu { get; init; }
+    [JsonPropertyName("minDriver")]
+    public required string MinDriver { get; init; }
+    [JsonPropertyName("downloadBytes")]
+    public required long DownloadBytes { get; init; }
+    [JsonPropertyName("files")]
+    public required IReadOnlyList<GpuFileDto> Files { get; init; }
+    [JsonPropertyName("download")]
+    public GpuDownloadDto? Download { get; init; }
+    [JsonPropertyName("reason")]
+    public GpuFailureDto? Reason { get; init; }
+    [JsonPropertyName("heldScans")]
+    public required int HeldScans { get; init; }
+}
+
 public sealed record InferenceConfigRequest
 {
     [JsonPropertyName("maxConcurrentInstances")]
@@ -421,6 +497,8 @@ public sealed record InferenceSettings
     public required bool CpuMemoryArena { get; init; }
     [JsonPropertyName("device")]
     public required InferenceDevice Device { get; init; }
+    [JsonPropertyName("gpuOfferDeclined")]
+    public required bool GpuOfferDeclined { get; init; }
 }
 
 public sealed record JwtSettings
@@ -523,6 +601,8 @@ public sealed record MusicFolderDto
     public required DateTimeOffset LastScan { get; init; }
     [JsonPropertyName("scan")]
     public ScanJobProgress? Scan { get; init; }
+    [JsonPropertyName("gpuOffer")]
+    public GpuOfferDto? GpuOffer { get; init; }
 }
 
 public sealed record MusicLibrary
@@ -539,6 +619,8 @@ public sealed record MusicLibrary
     public required DateTimeOffset LastScan { get; init; }
     [JsonPropertyName("watchForChanges")]
     public required bool WatchForChanges { get; init; }
+    [JsonPropertyName("scanHeld")]
+    public required bool ScanHeld { get; init; }
     [JsonPropertyName("audioFiles")]
     public required IReadOnlyList<AudioFile> AudioFiles { get; init; }
 }

@@ -3,7 +3,7 @@
 ## Goal
 Coral.Desktop tells the server how long each play was really heard, with the endpoints from #369:
 `POST /api/history/plays` with a new `id`, then `PUT /api/history/plays/{id}` with `listenedSeconds`. The server
-decides if the play counts (half the track or 4 minutes). No UI changes, no new copy.
+decides if the play counts (half the track or 4 minutes). No UI changes. Two log lines change (see Copy).
 
 ## What the server gives us (#369, merged)
 - `LogPlayRequest.Id` (`Guid?`): a GUID the app makes. The same id twice changes nothing.
@@ -43,7 +43,7 @@ there is one owner and no lock.
 - `End()`: `Report()`, then forgets the play. Later time-pos reports go nowhere until the next `Start`.
 - `EndNow(TimeSpan wait)`: for quitting. Sends the PUT on the thread pool and waits at most 500 ms.
 - A failed POST or PUT is caught (`CoralApiException` and `OperationCanceledException`) and written to the log
-  (`[Coral] couldn't report a play: …`). It never touches the player state. After a failed POST the play's PUTs are
+  (lines in Copy below). It never touches the player state. After a failed POST the play's PUTs are
   skipped, since the server doesn't know the id.
 
 ### Where `Player.cs` calls it
@@ -82,6 +82,11 @@ pressing Play again goes through `Load(i, 0)`, so it is a new play.
   `Player.Reset()` ends the play too, for the sign-outs that don't log out first.
 - `App.axaml.cs` `ShutdownRequested`: calls `player.EndPlayNow()` before the engine is disposed. It waits at most
   500 ms for the PUT. A play that reached the threshold was already reported then, so it counts in any case.
+
+## Copy
+Log lines only (the app log). Nothing on screen changes.
+- `[Coral] couldn't log a play: {message}` → `[Coral] Play log failed for {trackId} ({message})`
+- — → `[Coral] Play time report failed for {playId} ({message})`
 
 ## Files
 - `src/clients/Coral.Desktop/Api/CoralApi.cs`: `LogPlay` with an id, new `UpdatePlay`.

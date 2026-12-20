@@ -1,0 +1,42 @@
+import MediaPlayer
+
+/// What the lock screen, Control Center, the Dynamic Island and CarPlay show for the playing track, without the
+/// artwork. The same for local playback and for another device's playback (Play on): Player fills it from its state,
+/// which `mirror` sets from the hub in remote mode.
+struct NowPlayingInfo: Equatable {
+    var title: String
+    var artist: String
+    var album: String
+    var duration: Double
+    var elapsed: Double
+    /// 1 while it plays, 0 paused or loading. iOS moves the position on from `elapsed` at this rate.
+    var rate: Double
+    var playing: Bool
+
+    /// Nil when nothing is loaded: the info is cleared.
+    static func make(item: QueueItem?, duration: Double, position: Double, paused: Bool, buffering: Bool) -> NowPlayingInfo? {
+        guard let item else { return nil }
+        return NowPlayingInfo(title: item.track.title, artist: item.track.artistLine, album: item.track.album.name,
+                              duration: duration, elapsed: position, rate: paused || buffering ? 0 : 1, playing: !paused)
+    }
+
+    /// The keys for `MPNowPlayingInfoCenter.nowPlayingInfo` (artwork is added by Player).
+    var dictionary: [String: Any] {
+        [
+            MPMediaItemPropertyTitle: title,
+            MPMediaItemPropertyArtist: artist,
+            MPMediaItemPropertyAlbumTitle: album,
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
+            MPNowPlayingInfoPropertyPlaybackRate: rate,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+        ]
+    }
+}
+
+/// A lock screen, Control Center, headphone or CarPlay control. Player runs it like the in-app control, so in remote
+/// mode it becomes a hub command.
+enum LockScreenCommand: Equatable {
+    case play, pause, toggle, next, previous
+    case seek(to: Double)
+}

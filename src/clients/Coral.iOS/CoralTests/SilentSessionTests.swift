@@ -1,0 +1,160 @@
+import XCTest
+@testable import Coral
+
+/// Task 374: when Coral holds the silent session that keeps it the Now Playing app while another device plays.
+@MainActor
+final class SilentSessionTests: XCTestCase {
+    private let t0 = Date(timeIntervalSinceReferenceDate: 1000)
+
+    private func hold(remote: Bool = true, playing: Bool = true, pausedAt: Date? = nil, holding: Bool = false,
+                      otherAudio: Bool = false, interrupted: Bool = false, now: Date? = nil) -> Bool {
+        SilentSessionRule.shouldHold(remote: remote, playing: playing, pausedAt: pausedAt, holding: holding,
+                                     otherAudio: otherAudio, interrupted: interrupted, now: now ?? t0)
+    }
+
+    // MARK: The rule
+
+    func testHoldsWhileAnotherDevicePlays() {
+        XCTAssertTrue(hold())
+        XCTAssertFalse(hold(remote: false))
+    }
+
+    func testAnotherAppsAudioStopsAStartButNotAHold() {
+        XCTAssertFalse(hold(otherAudio: true))
+        XCTAssertTrue(hold(holding: true, otherAudio: true))
+    }
+
+    func testAnInterruptionEndsIt() {
+        XCTAssertFalse(hold(interrupted: true))
+        XCTAssertFalse(hold(holding: true, interrupted: true))
+    }
+
+    func testItStaysFiveMinutesAfterAPause() {
+        XCTAssertTrue(hold(playing: false, pausedAt: t0, holding: true, now: t0 + 299))
+        XCTAssertFalse(hold(playing: false, pausedAt: t0, holding: true, now: t0 + 300))
+        XCTAssertFalse(hold(playing: false, pausedAt: nil))
+    }
+
+    // MARK: RemoteControl and the session
+
+    func testAnotherDevicePlayingStartsTheSilence() async {
+        let h = RemoteFixture.make()
+        await h.player.silence.settled()
+        XCTAssertTrue(h.player.silence.holding)
+        XCTAssertEqual(h.output.calls, ["start"])
+    }
+
+    func testAnotherAppPlayingKeepsItOff() async {
+        let h = RemoteFixture.make(otherAudio: true)
+        await h.player.silence.settled()
+        XCTAssertFalse(h.player.silence.holding)
+        XCTAssertEqual(h.output.calls, [])
+    }
+
+    func testItStopsFiveMinutesAfterTheOtherDevicePaused() async {
+        let h = RemoteFixture.make()
+        var clock = Date()
+        h.remote.now = { clock }
+        h.remote.stateChanged(RemoteFixture.state(revision: 2, playing: false, serverTime: clock))
+        XCTAssertTrue(h.player.silence.holding)
+        clock += 301
+        h.remote.updateSilence()
+        await h.player.silence.settled()
+        XCTAssertFalse(h.player.silence.holding)
+        XCTAssertEqual(h.output.calls, ["start", "stop"])
+        // Playing again starts it again.
+        h.remote.stateChanged(RemoteFixture.state(revision: 3, playing: true, serverTime: clock))
+        await h.player.silence.settled()
+        XCTAssertEqual(h.output.calls, ["start", "stop", "start"])
+    }
+
+    func testACallStopsItAndItsEndStartsItAgain() async {
+        let h = RemoteFixture.make()
+        h.player.silence.interruptionBegan()
+        XCTAssertFalse(h.player.silence.holding)
+        // Hub updates during the call change nothing.
+        h.remote.stateChanged(RemoteFixture.state(revision: 2, positionMs: 70_000))
+        XCTAssertFalse(h.player.silence.holding)
+        h.player.silence.interruptionEnded(resume: true)
+        await h.player.silence.settled()
+        XCTAssertTrue(h.player.silence.holding)
+        XCTAssertEqual(h.output.calls, ["start", "stop", "start"])
+    }
+
+    func testAnotherAppTakingOverKeepsItOffUntilCoralIsOpenAgain() async {
+        let h = RemoteFixture.make()
+        h.player.silence.interruptionBegan()
+        h.player.silence.interruptionEnded(resume: false)
+        h.remote.stateChanged(RemoteFixture.state(revision: 2, positionMs: 70_000))
+        XCTAssertFalse(h.player.silence.holding)
+        h.remote.foreground()
+        await h.player.silence.settled()
+        XCTAssertTrue(h.player.silence.holding)
+    }
+
+    func testRemoteModeEndingStopsIt() async {
+        let h = RemoteFixture.make()
+        h.remote.stateChanged(RemoteFixture.state(revision: 2, active: nil))
+        await h.player.silence.settled()
+        XCTAssertFalse(h.player.silence.holding)
+        XCTAssertEqual(h.output.calls, ["start", "stop"])
+    }
+
+    func testSigningOutStopsIt() async {
+        let h = RemoteFixture.make()
+        h.remote.disconnect()
+        await h.player.silence.settled()
+        XCTAssertEqual(h.output.calls, ["start", "stop"])
+    }
+
+    // MARK: The volume buttons on the silence's session
+
+    private func keys(_ h: RemoteFixture.Parts) -> (VolumeKeys, FakeSystemVolume) {
+        let system = FakeSystemVolume()
+        let remote = h.remote
+        // A device with a volume, so the buttons are watched.
+        remote.devicesChanged([PlaybackDevice(id: "studio", name: "Studio Mac", kind: .Desktop, isOnline: true,
+                                              isActive: true, canPlay: true, supportsVolume: true, lastActiveAt: nil)])
+        let keys = VolumeKeys(remote: remote, system: system, timer: FakeTimer().start)
+        let silence = h.player.silence
+        silence.chain = { body in keys.chain(body) }
+        silence.afterStop = { await keys.silenceStopped() }
+        keys.sessionHeld = { silence.holding }
+        h.player.releaseSession = { keys.playerStopped() }
+        return (keys, system)
+    }
+
+    func testTheWatchUsesTheSilencesSession() async {
+        let h = RemoteFixture.make()
+        h.remote.stateChanged(RemoteFixture.state(revision: 2, positionMs: 62_000))
+        let (keys, system) = keys(h)
+        // The state carries the volume now.
+        h.remote.stateChanged(HubState(revision: 3, activeDeviceId: "studio", queueRevision: 1,
+                                       currentItemId: RemoteFixture.itemIds[0], interlude: nil, isPlaying: true,
+                                       positionMs: 63_000, updatedAt: Date(), serverTime: Date(), shuffle: false,
+                                       unshuffledOrder: nil, repeat: .Off, autoplay: false, volume: 0.5, context: nil))
+        keys.setActive(true)
+        await keys.settled()
+        XCTAssertEqual(system.calls, ["attach", "observe"])
+        // A halt while the silence holds leaves its session on.
+        h.player.halt()
+        keys.setActive(false)
+        await keys.settled()
+        XCTAssertEqual(system.calls, ["attach", "observe", "stopObserving", "detach"])
+    }
+
+    func testTheSilenceStoppingWhileWatchingGivesTheWatchItsOwnSession() async {
+        let h = RemoteFixture.make()
+        let (keys, system) = keys(h)
+        h.remote.stateChanged(HubState(revision: 2, activeDeviceId: "studio", queueRevision: 1,
+                                       currentItemId: RemoteFixture.itemIds[0], interlude: nil, isPlaying: true,
+                                       positionMs: 63_000, updatedAt: Date(), serverTime: Date(), shuffle: false,
+                                       unshuffledOrder: nil, repeat: .Off, autoplay: false, volume: 0.5, context: nil))
+        keys.setActive(true)
+        await keys.settled()
+        h.player.silence.interruptionBegan()
+        await keys.settled()
+        XCTAssertEqual(system.calls.suffix(1), ["activate"])
+        XCTAssertEqual(h.output.calls.suffix(1), ["stop"])
+    }
+}

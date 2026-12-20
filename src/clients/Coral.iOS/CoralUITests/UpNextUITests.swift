@@ -3,7 +3,7 @@ import XCTest
 /// Task 373 on a real server: Now playing's Up next lists only the tracks after the playing one. On the last track
 /// it says "This is the last track." with repeat off, and is empty with Repeat All or Repeat One.
 /// Needs CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN and CORAL_UPNEXT_ALBUM (an album id, a short album is quickest).
-/// Skips without them.
+/// Skips without them. CORAL_TEST_SHOTS saves screenshots.
 final class UpNextUITests: XCTestCase {
     private let lastLine = "This is the last track."
 
@@ -27,6 +27,14 @@ final class UpNextUITests: XCTestCase {
     private func waitGone(_ e: XCUIElement, _ message: String) {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: e)
         XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, message)
+    }
+
+    /// CORAL_TEST_SHOTS: a folder for screenshots of the states the test checks.
+    private func shot(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["CORAL_TEST_SHOTS"] else { return }
+        let url = URL(fileURLWithPath: dir).appending(path: "\(name).png")
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        XCTAssertNoThrow(try XCUIScreen.main.screenshot().pngRepresentation.write(to: url))
     }
 
     private func waitForValue(_ e: XCUIElement, _ value: String) {
@@ -60,6 +68,7 @@ final class UpNextUITests: XCTestCase {
         XCTAssertTrue(row(titles[1]).waitForExistence(timeout: 10), "track 2 isn't in Up next")
         XCTAssertFalse(row(titles[0]).exists, "the playing track has a row in Up next")
         XCTAssertFalse(app.staticTexts[lastLine].exists)
+        shot("upnext-first")
 
         // Next to the last track: nothing follows it, so the line shows.
         for t in titles.dropFirst() {
@@ -68,6 +77,7 @@ final class UpNextUITests: XCTestCase {
         }
         XCTAssertTrue(app.staticTexts[lastLine].waitForExistence(timeout: 5), "no last-track line")
         XCTAssertFalse(row(titles[titles.count - 2]).exists, "a played track has a row in Up next")
+        shot("upnext-last")
 
         // Repeat All, then Repeat One: the line goes and Up next stays empty (no row for track 1).
         let repeatButton = app.buttons["Repeat"]
@@ -79,6 +89,7 @@ final class UpNextUITests: XCTestCase {
         waitForValue(repeatButton, "One")
         XCTAssertFalse(app.staticTexts[lastLine].exists, "the last-track line shows with Repeat One")
         XCTAssertFalse(row(titles[0]).exists, "Up next went back to track 1 with Repeat One")
+        shot("upnext-last-repeat-one")
         repeatButton.tap()
         waitForValue(repeatButton, "Off")
         XCTAssertTrue(app.staticTexts[lastLine].waitForExistence(timeout: 5), "no last-track line with repeat off again")

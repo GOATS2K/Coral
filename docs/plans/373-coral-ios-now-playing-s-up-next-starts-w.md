@@ -38,8 +38,10 @@ and the playing track stay on the Queue page (See all), which does not change.
 - `src/clients/Coral.iOS/CoralTests/Shots/ShotCases.swift`: shot cases `up-next-before`, `up-next-after`,
   `up-next-last`, `up-next-repeat-all`, `up-next-repeat-one` (on this branch).
 - `docs/design/ios/README.md`: the Up next line.
-- `src/clients/Coral.iOS/CoralUITests/CoralUITests.swift`: only if a test looks for a played or playing row in
-  Up next.
+- `src/clients/Coral.iOS/Coral/Player/Player.swift`: `isLastTrack` (the last-track line's rule, unit tested).
+- `src/clients/Coral.iOS/CoralUITests/UpNextUITests.swift`: the new UI test (CORAL_UPNEXT_ALBUM, an album id).
+- `src/clients/Coral.iOS/CoralUITests/CoralUITests.swift`: `testNextChangesTrackInPlace` looked for the playing
+  track's row in Up next; it now looks for an Up next row (`upnext-row`) or the last-track line.
 
 ## Tests
 

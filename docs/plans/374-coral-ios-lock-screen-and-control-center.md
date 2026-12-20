@@ -199,6 +199,9 @@ iPhone after it, with Coral on a Mac or in a browser playing:
   and the next state starts it again. If the app is in the background, iOS may suspend it in between. Then the next
   lock screen tap wakes it and reconnects (as after a long pause).
 - `AudioEngineSilence` asks for a 0.1 s IO buffer and puts back the buffer size asked for before when it stops.
+- `AudioEngineSilence` builds a new engine on `AVAudioEngineConfigurationChange` (a new output such as AirPods or
+  CarPlay stops the engine), and claims the session again and builds one on a media services reset. Without it the
+  silence would stop, and iOS would suspend Coral.
 
 ### Simulator run (this branch)
 The probe UI test (in the work folder, not committed) and a fake "Studio Mac" on the hub:

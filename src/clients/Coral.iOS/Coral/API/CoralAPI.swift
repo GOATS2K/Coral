@@ -82,6 +82,22 @@ final class CoralAPI: Sendable {
         return try await run(client) { try await $0.login(body: .json(body)).ok.body.json }
     }
 
+    /// Whether this server lets this device sign in without a password (it's on the local network or Tailscale and
+    /// the server allows it). False when the server can't be reached.
+    static func localSignInAvailable(server: URL) async -> Bool {
+        let client = client(server, Session(tokens: nil, refresher: nil, onUnauthorized: nil))
+        let status = try? await run(client) { try await $0.getStatus().ok.body.json }
+        return status.map { !$0.requiresSetup && $0.localSignInAvailable == true } ?? false
+    }
+
+    /// Signs in as the server's owner without a password, like the web and desktop clients do on the local network.
+    static func localLogin(server: URL, deviceId: String?) async throws -> LoginResponse {
+        let client = client(server, Session(tokens: nil, refresher: nil, onUnauthorized: nil))
+        let device = Components.Schemas.DeviceInfo(name: await MainActor.run { UIDevice.current.name }, _type: .native, os: .iOS)
+        let body = Components.Schemas.LocalLoginRequest(device: device, deviceId: deviceId)
+        return try await run(client) { try await $0.localLogin(body: .json(body)).ok.body.json }
+    }
+
     /// For the offline check: asks /api/status with this client's own session and timeout (a real API path, not
     /// the server root). nil when the server answered at all; the cause otherwise.
     func probe() async -> (any Error)? {

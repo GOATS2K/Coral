@@ -251,6 +251,31 @@ final class DownloadStoreTests: XCTestCase {
         await store.close()
     }
 
+    /// A track row saved before a field was added still loads; one that can't be read keeps its download's rows.
+    func testTrackRowsThatDontDecodeKeepTheirRows() async throws {
+        var (store, d) = await open()
+        d.download(track: Self.track(1), artwork: nil, quality: "original")
+        d.download(track: Self.track(2), artwork: nil, quality: "original")
+        await store.close()
+
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(Self.track(2))) as? [String: Any])
+        old["sortIndex"] = nil; old["genres"] = nil
+        do {
+            let db = try Database(path: database)
+            try db.run("UPDATE download_entry SET track = ? WHERE track_id = ?", .blob(Data("{}".utf8)), .text("design-track-1"))
+            try db.run("UPDATE download_entry SET track = ? WHERE track_id = ?", .blob(try JSONSerialization.data(withJSONObject: old)), .text("design-track-2"))
+        }
+
+        (store, d) = await open()
+        XCTAssertEqual(d.items.map(\.id), ["track:design-track-2"], "the old track row reads; the broken download is left out")
+        XCTAssertEqual(d.items.first?.entries.count, 1)
+        d.removeTrack("design-track-2")
+        await store.close()
+        let db = try Database(path: database)
+        let left = try db.query("SELECT item_id FROM download_entry") { $0.text(0) ?? "" }
+        XCTAssertEqual(left, ["track:design-track-1"], "the broken download's row is still there")
+    }
+
     /// `-uitest-reset` removes everything at launch, before the first load ends.
     func testRemoveAllBeforeTheLoadEndsKeepsNothing() async throws {
         var (store, d) = await open()

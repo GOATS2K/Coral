@@ -163,7 +163,7 @@ private final class Owner {
     private func importIndex(_ db: Database) throws {
         guard let data = try? Data(contentsOf: index) else { return }
         guard let items = SavedJSON.decode([Item].self, from: data) else {
-            log.error("index.json can't be read; kept, not imported")
+            log.error("index.json not read. File kept.")
             return
         }
         let have = Set(try db.query("SELECT id FROM download_item") { $0.text(0) ?? "" })
@@ -182,17 +182,35 @@ private final class Owner {
         do {
             let files = try reconcile(db)
             var entries: [String: [Entry]] = [:]
+            // A download with a track that can't be read stays out of memory, so no write replaces its rows. A later
+            // build that reads it shows it again.
+            var unreadable: [String: Int] = [:]
             let decoder = JSONDecoder()
-            let rows = try db.query("SELECT item_id, track, container, size, status, link, error FROM download_entry ORDER BY item_id, position") { s -> (String, Entry)? in
-                guard let id = s.text(0), let blob = s.blob(1), let track = try? decoder.decode(Track.self, from: blob) else { return nil }
+            let rows = try db.query("SELECT item_id, track, container, size, status, link, error FROM download_entry ORDER BY item_id, position") { s -> (String, Entry?) in
+                let id = s.text(0) ?? ""
+                // As the import: a track saved before a field was added still reads.
+                guard let blob = s.blob(1), let track = SavedJSON.decode(Track.self, from: blob) else { return (id, nil) }
                 return (id, Entry(track: track, container: s.text(2), size: s.int64(3), status: s.text(4) ?? "Queued", link: s.text(5), error: s.text(6)))
             }
-            for case let (id, e)? in rows { entries[id, default: []].append(e) }
+            for (id, e) in rows {
+                if let e { entries[id, default: []].append(e) } else { unreadable[id, default: 0] += 1 }
+            }
+            for (id, n) in unreadable { log.error("download \(id, privacy: .public): \(n) tracks not read. Rows kept.") }
             let items = try db.query("SELECT scope, scope_id, title, kind, artist_line, artwork, quality, job_id, added FROM download_item ORDER BY seq DESC") { s -> Item? in
-                guard let scope = s.text(0).flatMap(Item.Scope.init(rawValue:)), let scopeId = s.text(1) else { return nil }
+                guard let scope = s.text(0).flatMap(Item.Scope.init(rawValue:)), let scopeId = s.text(1) else {
+                    log.error("a download with scope \(s.text(0) ?? "none", privacy: .public) not read. Row kept.")
+                    return nil
+                }
+                var artwork: Artwork?
+                if let blob = s.blob(5) {
+                    artwork = try? decoder.decode(Artwork.self, from: blob)
+                    // Only the cover is missing; the download still loads.
+                    if artwork == nil { log.error("cover of \(scope.rawValue, privacy: .public):\(scopeId, privacy: .public) not read.") }
+                }
                 var i = Item(scope: scope, scopeId: scopeId, title: s.text(2) ?? "", kind: s.text(3) ?? "", artistLine: s.text(4) ?? "",
-                             artwork: s.blob(5).flatMap { try? decoder.decode(Artwork.self, from: $0) }, quality: s.text(6) ?? "original",
+                             artwork: artwork, quality: s.text(6) ?? "original",
                              jobId: s.text(7), entries: [], added: Date(timeIntervalSince1970: s.double(8) ?? 0))
+                guard unreadable[i.id] == nil else { return nil }
                 i.entries = entries[i.id] ?? []
                 return i
             }

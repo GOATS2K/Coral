@@ -62,6 +62,9 @@ bind, step, transaction; about 150 lines).
 4. **Files are deleted off the main thread.** `remove`, `removeTrack`, a failed fetch and Remove all update
    `files` and `bytesOnDisk` at once, and send the files to delete to the store. Its task deletes them (Remove all:
    every file in the folder but index.json) next to their rows.
+4c. **Rows that can't be read keep their data.** Track rows are decoded with `SavedJSON.decode`, as the import
+   does. A download with a track row that still can't be read is logged and left out of memory, so no write
+   replaces its rows. A cover that can't be read is logged and the download loads without it.
 4b. **Total bytes on the phone is a stored number.** `bytesOnDisk` becomes a stored property: the sum of
    `files` sizes, changed when a file lands (+size) or is removed (−size), and 0 after Remove all. The three views
    read it as now, with no `FileManager` call. The `storage` bar's volume capacity call

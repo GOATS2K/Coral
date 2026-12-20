@@ -10,7 +10,7 @@ final class SettingsUITests: CoralUITestCase {
         func openAbout() {
             tapButton("Account", timeout: 20)
             app.swipeUp()
-            XCTAssertTrue(row("App").waitForExistence(timeout: 10), "no App row in About")
+            XCTAssertTrue(row("App").appears(within: 10), "no App row in About")
         }
         try debugLaunch(offline: false)
         openAbout()
@@ -37,25 +37,25 @@ final class SettingsUITests: CoralUITestCase {
         signIn()
         tapButton("Account")
         let any = { (p: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", p)).firstMatch }
-        XCTAssertTrue(any("Sessions").waitForExistence(timeout: 10))
+        XCTAssertTrue(any("Sessions").appears(within: 10))
         any("Sessions").tap()
         let mine = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', iOS app, now. Rename'")).firstMatch
-        XCTAssertTrue(mine.waitForExistence(timeout: 10), "no This iPhone row to rename")
+        XCTAssertTrue(mine.appears(within: 10), "no This iPhone row to rename")
         mine.tap()
         let field = app.textFields["Name"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.appears(within: 5))
         shot("rename-device")
         app.buttons["Clear"].tap()
         field.typeText("Kitchen iPhone")
         app.buttons["Save"].tap()
         let renamed = app.buttons["Kitchen iPhone, iOS app, now. Rename"]
-        XCTAssertTrue(renamed.waitForExistence(timeout: 10), "Sessions doesn't show the new name")
+        XCTAssertTrue(renamed.appears(within: 10), "Sessions doesn't show the new name")
         shot("rename-device-sessions")
         renamed.tap()
-        XCTAssertTrue(app.buttons["Clear"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Clear"].appears(within: 5))
         app.buttons["Clear"].tap()
         app.buttons["Save"].tap()
-        XCTAssertTrue(mine.waitForExistence(timeout: 10))
+        XCTAssertTrue(mine.appears(within: 10))
         XCTAssertFalse(renamed.exists, "clearing the name didn't restore it")
     }
 }

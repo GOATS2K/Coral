@@ -78,6 +78,17 @@ enum TestLibrary {
         throw XCTSkip("No track with a radio on this album. Set CORAL_TEST_RADIO_TRACK.")
     }
 
+    /// Whether the library has an album with this name.
+    static func hasAlbum(_ album: String, _ env: [String: String]) throws -> Bool {
+        let albums = try get("/api/albums/all", env) as? [[String: Any]] ?? []
+        return albums.contains { $0["name"] as? String == album }
+    }
+
+    /// Skips unless the library has these albums: exact content that only some test libraries have.
+    static func requireAlbums(_ names: [String], _ env: [String: String]) throws {
+        for name in names where try !hasAlbum(name, env) { throw XCTSkip("Needs the album \(name), which this library doesn't have.") }
+    }
+
     /// Whether the library has an artist with this name.
     static func hasArtist(_ artist: String, _ env: [String: String]) throws -> Bool {
         let albums = try get("/api/albums/all", env) as? [[String: Any]] ?? []

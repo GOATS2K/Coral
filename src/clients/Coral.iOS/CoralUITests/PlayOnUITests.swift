@@ -30,18 +30,18 @@ final class PlayOnUITests: CoralUITestCase {
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
         app.launch()
-        XCTAssertTrue(app.buttons["Open now playing"].waitForExistence(timeout: 20), "nothing played")
+        XCTAssertTrue(app.buttons["Open now playing"].appears(within: 20), "nothing played")
         app.buttons["Open now playing"].tap()
-        XCTAssertTrue(app.buttons["np-play"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["np-play"].appears(within: 10))
 
         // The Play on menu: this iPhone (ticked), then saturn.
         app.buttons["Play on"].tap()
-        XCTAssertTrue(app.buttons["saturn"].waitForExistence(timeout: 5), "saturn isn't in Play on")
+        XCTAssertTrue(app.buttons["saturn"].appears(within: 5), "saturn isn't in Play on")
         shot("play-on-menu")
         var mark = log().count
         app.buttons["saturn"].tap()
         let pill = app.buttons["Playing on saturn. Change where music plays"]
-        XCTAssertTrue(pill.waitForExistence(timeout: 10), "no saturn pill after Play on saturn")
+        XCTAssertTrue(pill.appears(within: 10), "no saturn pill after Play on saturn")
         XCTAssertTrue(saturnLogs("TakeOver play true", from: mark), "saturn wasn't asked to take over")
         shot("play-on-menu-elsewhere")
         app.buttons["Close Play on"].tap()
@@ -58,17 +58,17 @@ final class PlayOnUITests: CoralUITestCase {
         app.buttons["Close player"].tap()
         let mini = app.buttons["Second Tone, playing on saturn"].exists ? app.buttons["Second Tone, playing on saturn"]
             : app.buttons.matching(NSPredicate(format: "label ENDSWITH ', playing on saturn'")).firstMatch
-        XCTAssertTrue(mini.waitForExistence(timeout: 5), "the mini player doesn't say saturn")
+        XCTAssertTrue(mini.appears(within: 5), "the mini player doesn't say saturn")
         shot("play-on-mini-elsewhere")
 
         // Back to this iPhone.
         mini.tap()
-        XCTAssertTrue(pill.waitForExistence(timeout: 5))
+        XCTAssertTrue(pill.appears(within: 5))
         pill.tap()
         mark = log().count
         tapButton("This iPhone")
         XCTAssertTrue(saturnLogs("Stop", from: mark), "saturn wasn't stopped")
-        XCTAssertTrue(app.buttons["Play on"].waitForExistence(timeout: 10), "the pill stayed after This iPhone")
+        XCTAssertTrue(app.buttons["Play on"].appears(within: 10), "the pill stayed after This iPhone")
         app.buttons["Close Play on"].tap()
 
         // Transfer failed: saturn doesn't answer.
@@ -76,37 +76,37 @@ final class PlayOnUITests: CoralUITestCase {
         app.buttons["Play on"].tap()
         app.buttons["saturn"].tap()
         // Connecting: the spinner on saturn's row while it doesn't answer.
-        XCTAssertTrue(app.descendants(matching: .any)["Connecting to saturn"].waitForExistence(timeout: 3), "no connecting spinner")
+        XCTAssertTrue(app.descendants(matching: .any)["Connecting to saturn"].appears(within: 3), "no connecting spinner")
         shot("play-on-connecting")
-        XCTAssertTrue(banner("Couldn’t play on saturn").waitForExistence(timeout: 15), "no Couldn't play banner")
+        XCTAssertTrue(banner("Couldn’t play on saturn").appears(within: 15), "no Couldn't play banner")
         // Transfer failed: the menu closes so the banner isn't under its dimming.
-        XCTAssertTrue(app.buttons["Close Play on"].waitForNonExistence(timeout: 3), "Play on stayed open after the failure")
+        XCTAssertTrue(app.buttons["Close Play on"].disappears(within: 3), "Play on stayed open after the failure")
         shot("play-on-transfer-failed")
         fake("deaf off")
 
         // Went offline: saturn plays, then quits; after the server's 20 s grace the phone offers Play here.
         app.buttons["Play on"].tap()
         app.buttons["saturn"].tap()
-        XCTAssertTrue(pill.waitForExistence(timeout: 10))
+        XCTAssertTrue(pill.appears(within: 10))
         app.buttons["Close Play on"].tap()
         // A whole-request problem for another reason than NotDownloaded: one line.
         fake("problem none")
-        XCTAssertTrue(banner("Couldn’t play this on saturn").waitForExistence(timeout: 10), "no whole-request problem banner")
+        XCTAssertTrue(banner("Couldn’t play this on saturn").appears(within: 10), "no whole-request problem banner")
         shot("play-on-problem")
         fake("quit")
-        XCTAssertTrue(banner("saturn went offline").waitForExistence(timeout: 40), "no went offline banner")
+        XCTAssertTrue(banner("saturn went offline").appears(within: 40), "no went offline banner")
         shot("play-on-went-offline")
         // It stays when its text is tapped.
         banner("saturn went offline").tap()
         XCTAssertTrue(app.buttons["Play here"].exists, "tapping went offline dismissed it")
         app.buttons["Play here"].tap()
-        XCTAssertTrue(app.buttons["Play on"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Play on"].appears(within: 5))
         XCTAssertTrue(app.buttons["np-play"].wait(for: \.label, toEqual: "Pause", timeout: 10), "Play here didn't play")
         shot("play-on-played-here")
 
         // The Play on menu alone: nobody else online.
         app.buttons["Play on"].tap()
-        XCTAssertTrue(app.staticTexts["Open Coral on another device to play there."].waitForExistence(timeout: 5), "no alone line")
+        XCTAssertTrue(app.staticTexts["Open Coral on another device to play there."].appears(within: 5), "no alone line")
         shot("play-on-alone")
     }
 }

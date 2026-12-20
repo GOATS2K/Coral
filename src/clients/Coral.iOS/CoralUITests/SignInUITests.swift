@@ -9,12 +9,12 @@ final class SignInUITests: CoralUITestCase {
 
     func testWrongPasswordShowsError() {
         let server = app.textFields["server"]
-        XCTAssertTrue(server.waitForExistence(timeout: 10))
+        XCTAssertTrue(server.appears(within: 10))
         server.tap(); server.typeText(env["CORAL_TEST_SERVER"] ?? "http://localhost:5032")
         app.textFields["username"].tap(); app.textFields["username"].typeText("tester")
         typePassword("nope")
         app.buttons["Sign in"].tap()
-        XCTAssertTrue(app.staticTexts["Username or password is incorrect"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Username or password is incorrect"].appears(within: 10))
         shot("00-signin-error")
     }
 

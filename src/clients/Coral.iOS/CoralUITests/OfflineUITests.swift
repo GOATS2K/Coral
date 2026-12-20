@@ -5,24 +5,25 @@ final class OfflineUITests: CoralUITestCase {
     /// Offline, "Downloaded only" is on by default (its own setting), Home keeps only downloaded items, and
     /// turning the filter off offline is remembered offline without touching the online setting.
     func testOfflineDownloadedOnlyByDefault() throws {
+        try TestLibrary.requireAlbums(["Summer Sampler", "Glass Hours"], env)
         try downloadAlbums(["Summer Sampler", "Glass Hours"])
         // "New playlist" (on the Playlists page next door) is greyed offline by design: count music only.
         let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded' AND label != 'New playlist'"))
         let sort = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort:'")).firstMatch
         func albumsTab() {
             tapButton("Albums", timeout: 20)
-            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.waitForExistence(timeout: 10), "Summer Sampler isn't on the Albums tab")
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.appears(within: 10), "Summer Sampler isn't on the Albums tab")
         }
         func toggleDownloadedOnly() {
-            XCTAssertTrue(sort.waitForExistence(timeout: 5)); sort.tap()
+            XCTAssertTrue(sort.appears(within: 5)); sort.tap()
             let item = app.buttons["Downloaded only"].firstMatch
-            XCTAssertTrue(item.waitForExistence(timeout: 5)); item.tap()
-            _ = item.waitForNonExistence(timeout: 3)
+            XCTAssertTrue(item.appears(within: 5)); item.tap()
+            _ = item.disappears(within: 3)
         }
 
         try debugLaunch(offline: true)
-        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "not offline")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.waitForExistence(timeout: 10), "Home offline lost the downloaded album")
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.appears(within: 20), "not offline")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.appears(within: 10), "Home offline lost the downloaded album")
         XCTAssertEqual(greyed.count, 0, "Home offline shows albums that aren't downloaded")
         shot("offline-downloaded-only-home")
         albumsTab()
@@ -31,7 +32,7 @@ final class OfflineUITests: CoralUITestCase {
         XCTAssertEqual(greyed.count, 0, "offline Albums isn't downloaded-only by default: \(greyed.allElementsBoundByIndex.map(\.label))")
         shot("offline-downloaded-only-albums")
         toggleDownloadedOnly()
-        XCTAssertTrue(greyed.firstMatch.waitForExistence(timeout: 5), "turning Downloaded only off offline doesn't show everything greyed")
+        XCTAssertTrue(greyed.firstMatch.appears(within: 5), "turning Downloaded only off offline doesn't show everything greyed")
 
         try debugLaunch(offline: false)
         albumsTab()
@@ -40,34 +41,35 @@ final class OfflineUITests: CoralUITestCase {
 
         try debugLaunch(offline: true)
         albumsTab()
-        XCTAssertTrue(greyed.firstMatch.waitForExistence(timeout: 5), "the offline choice wasn't remembered")
+        XCTAssertTrue(greyed.firstMatch.appears(within: 5), "the offline choice wasn't remembered")
         toggleDownloadedOnly()  // back to the default
-        XCTAssertTrue(greyed.firstMatch.waitForNonExistence(timeout: 5), "Downloaded only didn't turn back on")
+        XCTAssertTrue(greyed.firstMatch.disappears(within: 5), "Downloaded only didn't turn back on")
     }
 
     /// Offline artist pages come from what's downloaded, like offline search: Juno Park is only credited on a track
     /// of the Summer Sampler compilation, so the page lists it under "Appears in"; Charli Brix is Glass Hours' album
     /// artist, so it's under Releases. Needs the scratch data (5042) and a debug session.
     func testOfflineArtistFromDownloads() throws {
+        try TestLibrary.requireAlbums(["Summer Sampler", "Glass Hours"], env)
         try downloadAlbums(["Summer Sampler", "Glass Hours"])
         try debugLaunch(offline: true)
         func search(_ text: String, prefix: String) -> XCUIElement { searchHit(text, prefix: prefix) }
-        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "not offline")
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.appears(within: 20), "not offline")
         search("Juno Park", prefix: "Juno Park").tap()
-        XCTAssertTrue(app.staticTexts["Appears in"].waitForExistence(timeout: 10), "a track-only artist has no Appears in offline")
+        XCTAssertTrue(app.staticTexts["Appears in"].appears(within: 10), "a track-only artist has no Appears in offline")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.exists, "the compilation isn't listed")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This artist isn’t downloaded'")).firstMatch.exists, "the page says the artist isn't downloaded")
         shot("offline-artist-appears-in")
         XCTAssertTrue(app.buttons["Play Juno Park"].firstMatch.isEnabled, "Play is off for a track-only artist")
         // See all works offline and opens the Discography on Appears in.
         app.buttons["See all Appears in"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Discography"].waitForExistence(timeout: 5), "See all didn't open the Discography offline")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.waitForExistence(timeout: 5), "the offline Discography doesn't list the compilation")
+        XCTAssertTrue(app.staticTexts["Discography"].appears(within: 5), "See all didn't open the Discography offline")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Summer Sampler'")).firstMatch.appears(within: 5), "the offline Discography doesn't list the compilation")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This artist isn’t downloaded'")).firstMatch.exists, "the Discography says the artist isn't downloaded")
         shot("offline-artist-discography")
 
         search("Charli Brix", prefix: "Charli Brix").tap()
-        XCTAssertTrue(app.staticTexts["Releases"].waitForExistence(timeout: 10), "the album artist has no Releases offline")
+        XCTAssertTrue(app.staticTexts["Releases"].appears(within: 10), "the album artist has no Releases offline")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Glass Hours'")).firstMatch.exists, "Glass Hours isn't listed")
         shot("offline-artist-releases")
     }
@@ -83,18 +85,18 @@ final class OfflineUITests: CoralUITestCase {
             let field = openSearch()
             field.enter(albumName, in: app)
             let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", albumName + " by", "Top result: " + albumName)).firstMatch
-            XCTAssertTrue(album.waitForExistence(timeout: 10))
+            XCTAssertTrue(album.appears(within: 10))
             if let shotFirst { settledShot(shotFirst) }
             album.tap()
-            XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 10), "the album page didn't open")
+            XCTAssertTrue(menus.element(boundBy: 1).appears(within: 10), "the album page didn't open")
             settle()
         }
         openAlbum()
-        XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 10))
+        XCTAssertTrue(menus.element(boundBy: 1).appears(within: 10))
         menus.element(boundBy: 1).tap()
-        if app.buttons["Download"].waitForExistence(timeout: 3) {
+        if app.buttons["Download"].appears(within: 3) {
             app.buttons["Download"].firstMatch.tap()
-            if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+            if app.buttons["download-confirm"].appears(within: 3) { app.buttons["download-confirm"].tap() }
             XCTAssertTrue(waitForTrackDownloaded(menus.element(boundBy: 1)), "the track didn't finish downloading")
         } else {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()  // already downloaded: close the menu
@@ -104,21 +106,20 @@ final class OfflineUITests: CoralUITestCase {
         app.launchArguments = ["-uitest-offline"]
         app.launch()
         let greyed = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Not downloaded'"))
-        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "no Offline pill")
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.appears(within: 20), "no Offline pill")
         settledShot("offline-home")
         tapButton("Albums")
-        XCTAssertTrue(app.buttons["sort-albums"].firstMatch.waitForExistence(timeout: 10), "Albums didn't open")
-        XCTAssertTrue(greyed.firstMatch.waitForExistence(timeout: 10), "nothing greyed on the Albums tab")
+        XCTAssertTrue(app.buttons["sort-albums"].firstMatch.appears(within: 10), "Albums didn't open")
+        XCTAssertTrue(greyed.firstMatch.appears(within: 10), "nothing greyed on the Albums tab")
         settledShot("offline-albums")
         XCTAssertGreaterThan(greyed.count, 0, "nothing greyed on the Albums tab")
         tapButton("Artists")
-        XCTAssertTrue(app.buttons["sort-artists"].firstMatch.waitForExistence(timeout: 10), "Artists didn't open")
+        XCTAssertTrue(app.buttons["sort-artists"].firstMatch.appears(within: 10), "Artists didn't open")
         settledShot("offline-artists")
         tapButton("Playlists")
-        XCTAssertTrue(app.staticTexts["Your playlists"].waitForExistence(timeout: 10), "offline Playlists hides the library rows")
+        // Offline, Playlists starts on Downloaded only (testOfflineDownloadedOnlyByDefault): New playlist stays.
+        XCTAssertTrue(app.buttons["New playlist"].firstMatch.appears(within: 10), "New playlist is gone offline")
         settledShot("offline-playlists")
-        XCTAssertTrue(app.staticTexts["Your playlists"].exists, "offline Playlists hides the library rows")
-        XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone offline")
 
         openAlbum(shotFirst: "offline-search")
         shot("offline-album")
@@ -130,11 +131,11 @@ final class OfflineUITests: CoralUITestCase {
         // A greyed track says why it doesn't play; so does Download offline.
         greyed.firstMatch.tap()
         let notDownloaded = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'n’t downloaded'")).firstMatch
-        XCTAssertTrue(notDownloaded.waitForExistence(timeout: 5), "no banner for a greyed track")
+        XCTAssertTrue(notDownloaded.appears(within: 5), "no banner for a greyed track")
         shot("offline-banner-track")
-        _ = notDownloaded.waitForNonExistence(timeout: 6)
+        _ = notDownloaded.disappears(within: 6)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Download'")).firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 5), "no banner for Download offline")
+        XCTAssertTrue(app.staticTexts["You’re offline"].appears(within: 5), "no banner for Download offline")
         shot("offline-banner-download")
     }
 
@@ -153,18 +154,18 @@ final class OfflineUITests: CoralUITestCase {
             app.launch()
         }
         launch(offline: false)
-        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20), "the library didn't load")
+        XCTAssertTrue(app.staticTexts["Recently added"].appears(within: 20), "the library didn't load")
         openTrackMenu(seed)
         tapButton("Go to album", timeout: 5)
-        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10), "the album didn't open")
+        XCTAssertTrue(app.buttons["More options"].firstMatch.appears(within: 10), "the album didn't open")
 
         launch(offline: true)
-        XCTAssertTrue(app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20), "no Offline pill")
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.appears(within: 20), "no Offline pill")
         openTrackMenu(seed)
-        XCTAssertTrue(app.buttons["Start radio"].waitForExistence(timeout: 5), "no Start radio offline")
+        XCTAssertTrue(app.buttons["Start radio"].appears(within: 5), "no Start radio offline")
         shot("radio-menu-offline")
         tapButton("Start radio", timeout: 5)
-        XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 5), "no offline banner")
+        XCTAssertTrue(app.staticTexts["You’re offline"].appears(within: 5), "no offline banner")
         XCTAssertTrue(app.staticTexts["You can start a radio when you’re back online."].exists, "wrong offline detail")
         shot("radio-offline-banner")
         XCTAssertFalse(app.buttons["Open now playing"].exists, "the queue changed offline")

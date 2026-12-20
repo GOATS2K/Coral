@@ -371,23 +371,29 @@ struct NowPlayingView: View {
         .padding(.horizontal, -10)
     }
 
-    /// One continuous list under the controls: the queue (played tracks in the secondary colour), then More like this.
+    /// One continuous list under the controls: Up next (the tracks after the playing one), then More like this.
+    /// The played tracks and the playing one are on the Queue page (See all).
     private var upNext: some View {
         // Autoplayed tracks aren't the user's queue: they show, highlighted, in More like this instead.
-        let mine = player.queue.enumerated().filter { !$0.element.auto }
+        let mine = player.queueRows
+        let start = player.upNextStart ?? mine.count
         // Also on a compilation, where the tracks' artists differ (as the Queue page shows them).
         let multiAlbum = Set(mine.map(\.element.track.album.id)).count > 1 || Set(mine.map(\.element.track.artistLine)).count > 1
         let autoplaying = player.current?.auto == true
         return LazyVStack(alignment: .leading, spacing: 0) {
             listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } })
             if player.context?.kind == .radio, let album = player.current?.track.album.id { playingFrom(album) }
-            ForEach(Array(mine.enumerated()), id: \.element.element.id) { n, e in
+            if player.isLastTrack {
+                Text("This is the last track.")
+                    .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
+            }
+            ForEach(Array(mine[start...].enumerated()), id: \.element.element.id) { n, e in
                 let (i, q) = (e.offset, e.element)
-                // The number is the track's place in the queue, never its album track number.
-                QueueRow(number: n + 1, title: q.track.title,
+                // The number is the track's place in the user's queue, never its album track number.
+                QueueRow(number: start + n + 1, title: q.track.title,
                          subtitle: multiAlbum ? q.track.artistLine : nil, duration: Int(q.track.durationInSeconds),
-                         playing: i == player.index, played: (player.index ?? 0) > i) { player.jump(to: i) }
-                    .modifier(SwipeToRemove(enabled: i != player.index) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
+                         playing: false, played: false) { player.jump(to: i) }
+                    .modifier(SwipeToRemove(enabled: true) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
             }
             // Offline, More like this is hidden (it's the server's).
             if !app.offline {

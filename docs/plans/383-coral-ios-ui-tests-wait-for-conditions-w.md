@@ -1,0 +1,132 @@
+# 383 Coral.iOS: UI tests wait for conditions, with no sleeps
+
+## Goal
+
+`docs/ios-code-rules.md` says UI tests never sleep. Today `CoralUITests/` has 300 sleeps:
+289 `sleep(n)`/`usleep(n)` in `CoralUITests.swift`, 5 in `RatingUITests.swift` and 6 `Thread.sleep` in
+`RatingDesignUITests.swift`. If every test runs, they add up to about 10 minutes of fixed waiting. A sleep that is
+too short also makes a test flaky on a slow machine.
+
+Each sleep becomes a wait for what the test needs next. `CoralUITests.swift` (2,441 lines, 55 tests in one class)
+is split into one file per feature with a shared base. No app behaviour changes, and nothing looks different.
+
+Done when:
+- `grep -rn 'sleep(' src/clients/Coral.iOS/CoralUITests` finds nothing (this also catches `usleep` and
+  `Thread.sleep(`).
+- Every UI test passes against the test server (`scripts/test-server.sh`, real music) three runs in a row.
+- The PR gives the suite's total time before (main) and after.
+
+## What the sleeps wait for today
+
+I read every sleep. They fall into these groups. Each group gets one fix.
+
+| Today | How many (about) | Wait for |
+|---|---|---|
+| `for _ in 0..<3 where !field.exists { tapButton("Search"); sleep(2) }`, then search, `album.tap(); sleep(3)` | ~25 tests | the existing `openSearch()` / `openAlbum(name)` helpers: they already wait for the field, the row and the album's Play button |
+| `app.buttons["Account"]…tap(); sleep(2)`, Appearance, scheme, back, Done, each with `sleep(1)` | 8 copies in the shot tests | one helper `setTheme(_ scheme:)` that waits for each screen's element before the next tap, and for the sheet to close |
+| `for _ in 0..<n where !x.isHittable { app.swipeUp(); sleep(1) }` | ~10 | helper `scrollTo(_ element, up:)`: swipe, then wait until the element is hittable or the screen stopped moving |
+| `np-next` / `Previous track` / a row tap, then `sleep(2…5)` | ~20 | `waitForChange(of: np-title, from: old)`: an `XCTNSPredicateExpectation` on the label |
+| playback runs: `sleep(6)`, read the seek value, `sleep(3)`, read again | testBrowsePlayAndControl and others | an expectation on the `Seek` element's value: first "not 0:00", then "different from the first value" |
+| a menu, sheet or page opens or closes, then `sleep(1…3)` | ~100 | `waitForExistence` on the element that comes next (the menu's item, the page's title or back button), or `waitForNonExistence` on what closes |
+| `sleep(n); shot(…)`: the screen must be still before a screenshot | ~90 | helper `settle()` (below) |
+| `sleep(15)` / `sleep(20)` after Download (testRemoveDownload, testOfflineLibrary) | 3 | the loop testDownloadedOnlyFilter already uses (open the track's ···, wait for "Remove download"), moved into a shared `waitForTrackDownloaded(row:)` |
+| `sleep(4) // let autoplay line up its track` | 1 | wait for the autoplay row in Up next on Now playing (it is already in the tree as a button; if not, see "App changes") |
+| `XCUIDevice` lock / home, then `sleep(2)` (testLockScreenControls, unlock) | 5 | SpringBoard's state: `springboard.wait(for: .runningForeground)` and the lock screen's Pause button |
+| `usleep(100_000)` / `usleep(200_000)` for a "mid-transition" shot (testNextChangesTrackInPlace, testMoreLikeThisTapPlaysInPlace) | 2 | the shot is taken as soon as the tap returns. These shots are only for looking at; nothing asserts on them |
+| `Thread.sleep(0.5)` between polls of the server's ratings (RatingUITests.waitForSaved) | 1 | the poll waits on the request's own expectation, with an overall deadline |
+| `Thread.sleep` before each design shot (RatingDesignUITests) | 6 | the case's element, then `settle()` |
+
+`settle()` waits until:
+1. no image is loading (the app's DEBUG hook, see below), and
+2. the screen stopped moving: two snapshots of the app's frame tree in a row, taken by an
+   `XCTNSPredicateExpectation`, are the same (scroll deceleration, sheet and push animations).
+It fails with a screenshot and the tree if the screen never settles within its timeout (10 s).
+
+A wait that checks that something does NOT happen uses an inverted expectation with a comment saying so. I found no
+sleep that does this today, so I expect none. Polling loops that already exist (`signIn`, `waitForHub`, `testLiveActivityStopInBackground`'s
+pixel poll with `RunLoop.run(until:)`) stay as they are: they wait for a condition with a deadline.
+
+## App changes
+
+Only what a test has nothing to wait on. Both are inside `#if DEBUG` or are accessibility-only, so nothing looks
+different and Release is unchanged.
+
+- **Images loading.** Covers load with a fade, and most shots wait for them today with `sleep(2…4)`. `ImageStore`
+  (`Coral/UI/Images.swift`) gets a DEBUG-only count of loads in flight, shown on a 1×1 clear element at the app's
+  root with identifier `uitest-images` and the count as its value. It is there only when the launch environment
+  has `CORAL_UITEST=1`, which the base class sets on every launch (RatingDesignUITests sets it too).
+  `settle()` waits for value `0`. The count changes once per cover load.
+- **Autoplay's next track.** Only if the Up next autoplay row has no element to wait on: an
+  `accessibilityIdentifier("autoplay-row")` on it.
+
+No other app file changes. If a sleep turns out to have nothing to wait on, I add an identifier the same way and
+list it in the PR.
+
+## Splitting the file
+
+`CoralUITests.swift` is removed. The new files, all in `src/clients/Coral.iOS/CoralUITests/`:
+
+| File | Class | Tests |
+|---|---|---|
+| `CoralUITestCase.swift` | `CoralUITestCase: XCTestCase` (no tests) | `setUp`, `tearDown`, `shot`, `signIn`, `waitForHub`, `openSearch`, `searchAlbum`, `openAlbum`, `tapButton`, `tapBack`, `tapWhenReady`, `tapLastMenuItem`, `openNowPlaying`, `openTrackMenu`, `debugLaunch`, `downloadAlbums`, the `XCUIElement.enter` and `clearAndType` extension, and the new `settle`, `setTheme`, `scrollTo`, `waitForChange`, `waitForTrackDownloaded` |
+| `SignInUITests.swift` | `SignInUITests` | testLaunchOnly, testWrongPasswordShowsError, testStaleTokenRefreshes |
+| `LibraryUITests.swift` | `LibraryUITests` | testDiscographyAllTypes, testLibraryRefreshAtLaunch, testArtistReleaseCount, testUntaggedDiscIsDiscOne, testVariousArtistsNotALink, testCollectionPages, testGoToAlbumFromSearch, testSearchFieldPosition, testAlbumGenreFirst, testFavouriteIsShared |
+| `PlaybackUITests.swift` | `PlaybackUITests` | testBrowsePlayAndControl, testTrackRadio, testPlayingContextPause, testMoreLikeThisTapPlaysInPlace, testNextChangesTrackInPlace, testMoreLikeThisShowMore, testGoToAlbumFromPlayer, testShuffleThenAutoplay, testAutoplay, testHideFromRecommendations, testEqBandElementsOnTheirDots, testLockScreenControls |
+| `QueueUITests.swift` | `QueueUITests` | testPlayNextUndo, testPreviousFromAutoplayGoesToQueue |
+| `DownloadsUITests.swift` | `DownloadsUITests` | testDownloadAlbum, testRemoveDownload, testDownloadedOnlyFilter, testLiveActivityShots, testLiveActivityStopInBackground |
+| `PlaylistsUITests.swift` | `PlaylistsUITests` | testPlaylistFlow, testPlaylistSwipeAndQueueBar, testNowPlayingAddToPlaylist |
+| `OfflineUITests.swift` | `OfflineUITests` | testOfflineDownloadedOnlyByDefault, testOfflineArtistFromDownloads, testOfflineLibrary, testTrackRadioOffline |
+| `PlayOnUITests.swift` | `PlayOnUITests` | testPlayOn |
+| `SettingsUITests.swift` | `SettingsUITests` | testAboutShowsVersions, testRenameDevice |
+| `ShotsUITests.swift` | `ShotsUITests` | the 13 screenshot tests (testShots…, testScreenshotBugs, testCopyScreens). The task's list has no group for them, so I add one |
+
+That is 55 tests, every name kept. Each file stays under 500 lines (`docs/ios-code-rules.md`); if one grows past it,
+it splits again by feature (for example `NowPlayingUITests`). `TestLibrary.swift`'s `extension CoralUITests`
+(albumToPlay, albumArtist) becomes `extension CoralUITestCase`. `RatingUITests`, `RatingDesignUITests` and
+`StalledServerUITests` keep their own classes and files. `xcodegen generate` after adding the files.
+
+Test ids change from `CoralUITests/CoralUITests/<test>` to `CoralUITests/<Class>/<test>`, so CI changes:
+- `.github/workflows/ios.yml`: `SMOKE_TESTS` lists `Class/test`
+  (`SignInUITests/testWrongPasswordShowsError`, `SignInUITests/testStaleTokenRefreshes`,
+  `DownloadsUITests/testDownloadAlbum`, `DownloadsUITests/testDownloadedOnlyFilter`,
+  `PlaylistsUITests/testPlaylistFlow`, `PlaybackUITests/testTrackRadio`), and the run step passes
+  `-only-testing:CoralUITests/$t`.
+- `scripts/ci-smoke-tests.sh`: its `downloads` list uses the same `Class/test` names.
+- `docs/ios-code-rules.md` line 74 ("not in `CoralUITests.swift`") and `README.md`'s UI test section name the base
+  file and the feature files.
+
+## How I test it
+
+The server is the `coral` service (`$KIRUNA_SERVICE_CORAL_URL`, real music) through `scripts/test-server.sh`, with
+`CORAL_TEST_MPV_AO=null`. I also pass `CORAL_TEST_ALBUM` and `CORAL_TEST_DEBUG_ALBUM` (an album from the server) so
+the shot tests that need them run, and `CORAL_TEST_SHOTS` so every test writes its screenshots.
+
+1. **Before.** `kiruna-main-checkout`, build for testing, run all UI tests there. Record each test's time from the
+   xcresult (`kiruna-xcresulttool`) and which pass, fail or skip on main.
+2. **After.** The same run on the branch, three times in a row. Every test that passes or skips on main passes or
+   skips the same way. A test that fails on main gets fixed if the failure is a sleep that was too short, else it
+   is listed in the PR.
+3. **Time.** The PR gives the suite's total time and each class's time, before and after.
+4. **Nothing looks different.**
+   - The before and after runs write the same screenshot names. I put pairs side by side (Home, an album, Now
+     playing, Settings, Downloads, offline) and check that they show the same screens. Pixels differ only where the
+     content changes by itself (playback time, the cover that plays).
+   - The app changes are DEBUG-only or an accessibility identifier. A `#Preview` of a changed view, before and
+     after, rendered on the simulator, shows it unchanged.
+   - No performance change, so no Time Profiler numbers. The image count runs only in DEBUG under UI tests.
+5. `grep -rn 'sleep(' src/clients/Coral.iOS/CoralUITests` finds nothing.
+
+The test server's token lasts one hour, and the full suite may run longer. I run the suite in parts (a few classes
+each, `-only-testing:CoralUITests/<Class>`) with a new token per part, and add up the times. Main has one class,
+so there I split by `-only-testing` lists of test names with the same grouping.
+
+## Open questions
+
+- **testPlayOn** needs the fake Play on device (`CORAL_TEST_FAKE_DIR`). Nothing in the repo starts it, so it skips
+  before and after. Its code has no sleeps, so it only moves to `PlayOnUITests.swift`.
+- **testStaleTokenRefreshes** needs `CORAL_TEST_PASSWORD`. The test server has no password, so it skips here. It has
+  no sleeps either; CI still runs it.
+- **Mid-transition shots** (`next-in-place-100ms`, `more-like-this-tap-mid`) were taken 100 and 200 ms after a tap.
+  With no sleep they are taken as soon as the tap returns. They are for looking at only. I keep their names.
+- **The images hook** is the one real app addition. If you would rather have no app change, `settle()` can wait on
+  the frames only, and the shot tests may then catch a cover mid-fade on a slow load.

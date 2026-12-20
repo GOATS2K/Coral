@@ -282,6 +282,8 @@ class CoralUITestCase: XCTestCase {
         XCTAssertTrue(mini.appears(within: 10), "no mini player after Play")
         mini.tap()
         XCTAssertTrue(app.buttons["np-play"].appears(within: 10))
+        // A tap while Now playing still slides in is lost.
+        settle()
     }
 
     /// Settings › Appearance › `scheme`, then back to the hub. Waits for each screen before the next tap.

@@ -361,19 +361,8 @@ struct DownloadsPage: View {
         let d = app.downloads
         let c = d.counts(i)
         let active = d.isActive(i)
-        return DownloadingRow(item: i, last: last, active: active, status: status(i, c, active: active),
+        return DownloadingRow(item: i, last: last, active: active, status: downloadStatus(app, i, c, active: active),
                               retry: d.failed.contains(i.id) || c.failed > 0)
-    }
-
-    private func status(_ i: Downloads.Item, _ c: Downloads.Counts, active: Bool) -> String {
-        if app.downloads.failed.contains(i.id) { return "Couldn’t reach the server" }
-        if c.failed > 0 { return "Couldn’t prepare \(plural(c.failed, "track"))" }
-        // An artist or a playlist has no artist line: its kind instead of an empty line.
-        if active { return i.artistLine.isEmpty ? i.kind : i.artistLine }
-        if c.preparing > 0 { return "Preparing · \(c.total - c.preparing) of \(c.total) ready" }
-        if i.jobId == nil { return "Preparing" }
-        if app.onMobile && !app.downloadOnMobile { return "Waiting for Wi-Fi" }
-        return "Waiting · \(byteSize(app.downloads.size(i)))"
     }
 
     private func doneRow(_ i: Downloads.Item, last: Bool) -> some View {
@@ -395,6 +384,18 @@ struct DownloadsPage: View {
         .accessibilityElement(children: .combine)
     }
 
+}
+
+/// A Downloading row's line under its title.
+@MainActor func downloadStatus(_ app: AppModel, _ i: Downloads.Item, _ c: Downloads.Counts, active: Bool) -> String {
+    if app.downloads.failed.contains(i.id) { return "Couldn’t reach the server" }
+    if c.failed > 0 { return "Couldn’t prepare \(plural(c.failed, "track"))" }
+    // An artist or a playlist has no artist line: its kind instead of an empty line.
+    if active { return i.artistLine.isEmpty ? i.kind : i.artistLine }
+    if c.preparing > 0 { return "Preparing · \(c.total - c.preparing) of \(c.total) ready" }
+    if i.jobId == nil { return "Preparing" }
+    if app.onMobile && !app.downloadOnMobile { return "Waiting for Wi-Fi" }
+    return "Waiting · \(byteSize(app.downloads.size(i)))"
 }
 
 /// The storage bar: Other is white .42 on dark, ink .42 on light.

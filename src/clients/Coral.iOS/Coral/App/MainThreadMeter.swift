@@ -36,3 +36,35 @@ enum MainThreadMeter {
     }
 }
 #endif
+
+#if DEBUG
+import SwiftUI
+
+/// `-perf-navigate`: opens the first artist on the Artists tab and goes back, CORAL_DEBUG_PERF_ROUNDS times (20),
+/// 1.5 s apart, writes "<unix time> push|pop|end" to CORAL_DEBUG_PERF_MARKS, and quits. The same pushes as a tap, without
+/// the UI test's own work in the app (accessibility snapshots), for MainThreadMeter's numbers.
+enum PerfNavigation {
+    @MainActor static func runIfAsked(app: AppModel) async {
+        let env = ProcessInfo.processInfo.environment
+        guard CommandLine.arguments.contains("-perf-navigate"), let path = env["CORAL_DEBUG_PERF_MARKS"] else { return }
+        FileManager.default.createFile(atPath: path, contents: nil)
+        guard let marks = FileHandle(forWritingAtPath: path) else { return }
+        func mark(_ what: String) { marks.write(Data("\(Date().timeIntervalSince1970) \(what)\n".utf8)) }
+        while app.artists.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        app.tab = .artists
+        try? await Task.sleep(for: .seconds(3))
+        guard let artist = app.artists.first else { return }
+        for _ in 0..<(Int(env["CORAL_DEBUG_PERF_ROUNDS"] ?? "") ?? 20) {
+            mark("push")
+            app.path.append(.artist(artist.id, artist.name))
+            try? await Task.sleep(for: .seconds(1.5))
+            mark("pop")
+            app.path.removeLast()
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+        mark("end")
+        // The run is over: quit, so `simctl launch --console` returns.
+        exit(0)
+    }
+}
+#endif

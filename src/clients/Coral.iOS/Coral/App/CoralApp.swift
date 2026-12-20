@@ -163,6 +163,7 @@ struct RootView: View {
         .background { LightingDriver() }
         #if DEBUG
         .task(id: app.api == nil) { await debugAutoplay(); await RatingDesign.apply(app: app, player: player) }
+        .task(id: app.api == nil) { if app.api != nil { await PerfNavigation.runIfAsked(app: app) } }
         #endif
     }
 

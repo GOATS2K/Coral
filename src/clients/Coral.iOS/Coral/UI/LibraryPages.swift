@@ -203,7 +203,7 @@ struct AlbumView: View {
             if let item = app.downloads.item(.album, album.id) {
                 Button(role: .destructive) { app.downloads.remove(item) } label: {
                     // Remove download is the slashed download glyph; Stop download cancels, so it keeps xmark.circle.
-                    if app.downloads.progress(item).complete {
+                    if app.downloads.counts(item).complete {
                         Label { Text("Remove download") } icon: { Image("download-slash") }
                     } else {
                         Label("Stop download", systemImage: "xmark.circle")
@@ -337,7 +337,7 @@ private struct AlbumTrackRow: View {
                 // The padding sits on the text, so the 44pt ··· doesn't make the row taller.
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                TrackDownloadMark(trackId: track.id, item: download, always: marked)
+                TrackDownloadMark(trackId: track.id, item: download, downloading: app.downloads.downloadingTrack == track.id, always: marked)
                 Text(fmt(Double(track.durationInSeconds))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
             }
             .contentShape(Rectangle())

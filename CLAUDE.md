@@ -212,6 +212,10 @@ Read the app's design rules before you change any UI.
   - Coral.Desktop: a headless render in `tests/clients/Coral.Desktop.Tests`: start from `ViewShell.Create()` (its fake API) and save `window.CaptureRenderedFrame()` as a PNG (the view tests do this when `CORAL_VIEW_OUT` is set). For real music, pass `await RealServer.SignIn()` (the `coral` server) to `ViewShell.Create`, as `RealServerViewTests` does.
 - Design images and boards never go in the repo. Screenshots live on the kiruna task.
 
+## Code rules
+
+- **Coral.iOS**: read `docs/ios-code-rules.md` before you change code in `src/clients/Coral.iOS` (views, state, concurrency, storage, network, audio, logging, tests).
+
 ## Development Workflow
 
 1. **Backend Changes**: After modifying controllers or DTOs, rebuild to regenerate OpenAPI spec, then run `bun generate-client` in src/clients/Coral.Web and `python3 -I src/clients/Coral.Desktop/Api/generate-models.py`, and commit `Models.g.cs` as the script writes it (never edit it by hand; CI checks it). Types Desktop writes by hand are listed in the script's `HAND_WRITTEN`.

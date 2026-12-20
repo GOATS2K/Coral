@@ -160,6 +160,10 @@ final class Downloads {
 
     /// Free and total space, read off the main thread (the Downloads page, when it opens and as files land).
     func readVolume() async {
+        #if DEBUG
+        // A design state keeps its own numbers.
+        if designFiles != nil { return }
+        #endif
         let v = await Task.detached(priority: .utility) { () -> Volume? in
             let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]
             guard let r = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: keys) else { return nil }
@@ -585,6 +589,9 @@ final class Downloads {
         downloadingTrack = downloading
         self.transfer = transfer
     }
+
+    /// A design state's free and total space.
+    func designVolume(free: Int64, total: Int64) { volume = Volume(free: free, total: total) }
 
     /// A file landing in a design state: the same change to `onDisk` as a real download.
     func designLand(_ track: String) {

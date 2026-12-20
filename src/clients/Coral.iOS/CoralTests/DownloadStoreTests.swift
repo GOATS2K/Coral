@@ -95,14 +95,14 @@ final class DownloadStoreTests: XCTestCase {
         // Nothing on the phone is downloaded again: the queue holds only items with a missing file.
         XCTAssertEqual(d.queue.map(\.id), ["artist:ar1", "album:a1", "track:t9"])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 4, "the audio files are untouched")
-        _ = await store.flush()
+        await store.close()
 
         // A second launch imports nothing, even with an index.json back in the folder.
         try writeOldIndex([Self.item(.album, "late", [Self.entry(30)])])
         (store, d) = await open()
         XCTAssertEqual(d.items, expected)
         XCTAssertFalse(FileManager.default.fileExists(atPath: indexJSON.path))
-        _ = await store.flush()
+        await store.close()
     }
 
     func testAnIndexJsonThatCantBeReadIsKept() async throws {
@@ -111,7 +111,7 @@ final class DownloadStoreTests: XCTestCase {
         XCTAssertTrue(d.items.isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: indexJSON.path), "kept for a later build")
         XCTAssertEqual(d.bytesOnDisk, 0, "index.json is no download")
-        _ = await store.flush()
+        await store.close()
     }
 
     func testDownloadsSurviveARelaunch() async throws {
@@ -123,7 +123,7 @@ final class DownloadStoreTests: XCTestCase {
         try write("design-track-2.audio", bytes: 321)
         d.landed("design-track-2", "audio", size: 321)
         let before = d.items
-        _ = await store.flush()
+        await store.close()
 
         (store, d) = await open()
         XCTAssertEqual(d.items.map(\.id), before.map(\.id))
@@ -136,11 +136,11 @@ final class DownloadStoreTests: XCTestCase {
 
         // A removed track is gone after the next launch too.
         d.removeTrack("design-track-2")
-        _ = await store.flush()
+        await store.close()
         (store, d) = await open()
         XCTAssertEqual(d.items.map(\.id), ["track:design-track-3", "track:design-track-1"])
         XCTAssertEqual(d.bytesOnDisk, 0)
-        _ = await store.flush()
+        await store.close()
     }
 
     func testAFinishedTrackWritesOneRowOffTheMainThread() async throws {
@@ -154,6 +154,7 @@ final class DownloadStoreTests: XCTestCase {
         XCTAssertEqual(after.writes - before.writes, 1)
         XCTAssertEqual(after.writesOnMain, 0, "no write ran on the main thread")
         XCTAssertGreaterThan(after.writes, 0)
+        await store.close()
     }
 
     func testBytesOnDiskFollowsTheFiles() async throws {
@@ -179,11 +180,31 @@ final class DownloadStoreTests: XCTestCase {
         d.removeAll()
         XCTAssertEqual(d.bytesOnDisk, 0)
         XCTAssertEqual(try folderBytes(), 0, "after Remove all")
-        _ = await store.flush()
+        await store.close()
         let (again, reopened) = await open()
         XCTAssertTrue(reopened.items.isEmpty)
         XCTAssertEqual(reopened.bytesOnDisk, 0)
-        _ = await again.flush()
+        await again.close()
+    }
+
+    /// `-uitest-reset` removes everything at launch, before the first load ends.
+    func testRemoveAllBeforeTheLoadEndsKeepsNothing() async throws {
+        var (store, d) = await open()
+        d.download(track: Self.track(1), artwork: nil, quality: "original")
+        try write("design-track-1.audio", bytes: 10)
+        d.landed("design-track-1", "audio", size: 10)
+        await store.close()
+
+        store = DownloadStore(database: database, folder: folder)
+        d = Downloads(store: store, folder: folder)
+        d.removeAll()
+        await d.ready()
+        await store.close()
+        XCTAssertTrue(d.items.isEmpty)
+        XCTAssertEqual(d.bytesOnDisk, 0)
+        (store, d) = await open()
+        XCTAssertTrue(d.items.isEmpty, "the rows are gone too")
+        await store.close()
     }
 
     func testTheFolderIsCheckedOncePerLaunch() async throws {
@@ -193,12 +214,12 @@ final class DownloadStoreTests: XCTestCase {
         // A row whose file is gone (a phone restored from a backup), and a file that has no row yet.
         d.landed("design-track-1", "audio", size: 10)
         try write("design-track-2.audio", bytes: 20)
-        _ = await store.flush()
+        await store.close()
 
         (store, d) = await open()
         XCTAssertNil(d.local("design-track-1"), "its file is gone")
         XCTAssertNotNil(d.local("design-track-2"), "its file is there")
         XCTAssertEqual(d.bytesOnDisk, 20)
-        _ = await store.flush()
+        await store.close()
     }
 }

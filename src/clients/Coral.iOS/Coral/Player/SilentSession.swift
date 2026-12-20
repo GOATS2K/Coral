@@ -160,8 +160,13 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
         bufferBefore = nil
         await Task.detached {
             let s = AVAudioSession.sharedInstance()
-            try? s.setActive(false, options: .notifyOthersOnDeactivation)
-            try? s.setPreferredIOBufferDuration(buffer)
+            // A failed deactivation leaves the session on and other apps are not told to resume: say so in the log.
+            do { try s.setActive(false, options: .notifyOthersOnDeactivation) } catch {
+                log.error("session end: \(error.localizedDescription, privacy: .public)")
+            }
+            do { try s.setPreferredIOBufferDuration(buffer) } catch {
+                log.error("buffer size: \(error.localizedDescription, privacy: .public)")
+            }
         }.value
     }
 
@@ -172,7 +177,10 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
             do {
                 try s.setCategory(.playback, mode: .default)
                 // The largest buffer iOS allows: the app wakes for audio about 10 times a second.
-                try? s.setPreferredIOBufferDuration(0.1)
+                do { try s.setPreferredIOBufferDuration(0.1) } catch {
+                    // The default buffer only wakes the app more often.
+                    log.error("buffer size: \(error.localizedDescription, privacy: .public)")
+                }
                 try s.setActive(true)
                 return true
             } catch {

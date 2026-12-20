@@ -23,6 +23,10 @@ enum ShotCases {
         Case("up-next-last") { UpNextDesign.Board(c: .last) },
         Case("up-next-repeat-all") { UpNextDesign.Board(c: .repeatAll) },
         Case("up-next-repeat-one") { UpNextDesign.Board(c: .repeatOne) },
+        Case("download-progress") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[0]) },
+        Case("download-progress-waiting") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[1]) },
+        Case("download-progress-last-track") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[2]) },
+        Case("download-progress-queue") { DownloadProgressDesign.QueueBoard() },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

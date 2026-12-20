@@ -77,6 +77,9 @@ The app must stay cheap to run: it plays for hours in the background, on a libra
 - Test hooks (launch arguments, environment variables) are inside `#if DEBUG`.
 - A performance change gives main-thread numbers before and after (`sample` or Time Profiler on the simulator,
   Release build).
+- While building, run only the UI test classes the change touches, plus what `scripts/ci-smoke-tests.sh` picks.
+  Run the full UI suite once, before the PR, only when the change touches the shared test helpers or app-wide
+  state, or the task asks for it.
 
 ## Designs and files
 

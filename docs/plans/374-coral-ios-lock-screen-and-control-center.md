@@ -195,9 +195,13 @@ iPhone after it, with Coral on a Mac or in a browser playing:
 - The silence runs in VolumeKeys' session chain (`VolumeKeys.chain`), wired in `CoralApp`. VolumeKeys has
   `sessionHeld`, `silenceStopped()`, and `SystemVolume.attach()`/`detach()` (the hidden volume view only).
 - `Player(silentOutput:)` takes a fake in tests. `RemoteControl.queueChanged` is no longer private, for the tests.
-- A hub drop (`disconnected()`) ends remote mode as before, so it also stops the silence. The hub reconnects at once
-  and the next state starts it again. If the app is in the background, iOS may suspend it in between. Then the next
-  lock screen tap wakes it and reconnects (as after a long pause).
+- A hub drop (`disconnected()`) ends remote mode as before, but a silence that holds stays for 60 s
+  (`SilentSessionRule.reconnectLimit`, `RemoteControl.droppedAt`). So a locked iPhone keeps running while the hub
+  reconnects (0, 2, 5, then every 10 s), and the next state carries on without a break. Sign out ends it at once.
+- When iOS refuses the session (`SilentOutput.start` returns false, for example a start from the background),
+  `SilentSession.holding` goes back to false and VolumeKeys takes its own `.ambient` session (`afterStop`). The next
+  hub update tries again. `AudioEngineSilence.stop` does nothing when it never claimed the session.
+- New log lines use `os.Logger` (subsystem `app.coral.ios`, categories `silence` and `play-on`).
 - `AudioEngineSilence` asks for a 0.1 s IO buffer and puts back the buffer size asked for before when it stops.
 - `AudioEngineSilence` builds a new engine on `AVAudioEngineConfigurationChange` (a new output such as AirPods or
   CarPlay stops the engine), and claims the session again and builds one on a media services reset. Without it the

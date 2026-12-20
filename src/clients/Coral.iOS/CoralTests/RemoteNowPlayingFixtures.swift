@@ -43,9 +43,10 @@ enum RemoteFixture {
     final class SentCommands { var all: [HubCommand] = [] }
 
     /// Another device plays track 1 of the queue at 61 s.
-    static func make(playing: Bool = true, otherAudio: Bool = false) -> Parts {
+    static func make(playing: Bool = true, otherAudio: Bool = false, startWorks: Bool = true) -> Parts {
         let output = FakeSilentOutput()
         output.otherAudio = otherAudio
+        output.startWorks = startWorks
         let player = Player(silentOutput: output)
         let remote = RemoteControl(player: player)
         let sent = SentCommands()
@@ -61,8 +62,10 @@ enum RemoteFixture {
 @MainActor
 final class FakeSilentOutput: SilentOutput {
     var otherAudio = false
+    /// False: iOS refuses the session (a start from the background).
+    var startWorks = true
     private(set) var calls: [String] = []
     var otherAudioPlaying: Bool { otherAudio }
-    func start() async { calls.append("start") }
+    func start() async -> Bool { calls.append(startWorks ? "start" : "start failed"); return startWorks }
     func stop() async { calls.append("stop") }
 }

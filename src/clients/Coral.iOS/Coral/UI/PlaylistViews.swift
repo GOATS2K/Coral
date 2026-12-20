@@ -112,7 +112,7 @@ struct PlaylistsPage: View {
     }
 
     private func downloaded(_ p: PlaylistSummary) -> Bool {
-        app.downloads.item(.playlist, p.id).map { app.downloads.progress($0).complete } ?? false
+        app.downloads.item(.playlist, p.id).map { app.downloads.counts($0).complete } ?? false
     }
 
     private func sorted(_ list: [PlaylistSummary]) -> [PlaylistSummary] {

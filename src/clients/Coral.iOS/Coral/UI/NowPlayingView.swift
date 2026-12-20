@@ -44,6 +44,8 @@ struct NowPlayingView: View {
             ZStack(alignment: .top) {
                 Wash(colors: accent.colors, glow: app.api?.url(player.current?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
                      settle: flight != nil || barHold != nil ? MoreLikeThisTap.settle : nil)
+                    // The Queue and the Equaliser cover it but leave it in the window: stop its dot grid.
+                    .environment(\.dotGridPaused, queueOpen || eqOpen)
                     .ignoresSafeArea()
                 art(w)
                 ScrollView(showsIndicators: false) {

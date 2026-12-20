@@ -212,6 +212,10 @@ iPhone after it, with Coral on a Mac or in a browser playing:
   the app (CI's `ui-smoke` crashed in `AudioEngineSilenceTests`). Now the start fails, gives the session back and
   reports it; a rebuild that finds no output tries again on the next route change. The engine restart tests skip
   where there is no output; the no-crash test runs everywhere.
+- Only a command that never reached the hub waits (`HubError.lostConnection`, or a socket error). A command the hub
+  refused is logged and not sent again. A waiting command keeps the time it first waited, so after 10 s it is
+  dropped however often the hub reconnects.
+- `AudioEngineSilence` logs a failed session end or buffer size change.
 - New log lines use `os.Logger` (subsystem `app.coral.ios`, categories `silence` and `play-on`).
 - `AudioEngineSilence` asks for a 0.1 s IO buffer and puts back the buffer size asked for before when it stops.
 - `AudioEngineSilence` builds a new engine on `AVAudioEngineConfigurationChange` (a new output such as AirPods or

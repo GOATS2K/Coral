@@ -33,4 +33,11 @@ final class LockScreenCommandTests: XCTestCase {
         for c: LockScreenCommand in [.pause, .seek(to: 30), .toggle] { h.player.lockScreen(c) }
         XCTAssertTrue(h.sent.all.isEmpty)
     }
+
+    /// Only a command that never reached the hub waits for a reconnect; one the hub refused is not sent again.
+    func testOnlyALostConnectionMakesACommandWait() {
+        XCTAssertTrue(RemoteControl.lostConnection(HubError(message: "Not connected", lostConnection: true)))
+        XCTAssertTrue(RemoteControl.lostConnection(URLError(.networkConnectionLost)))
+        XCTAssertFalse(RemoteControl.lostConnection(HubError(message: "No active player.")))
+    }
 }

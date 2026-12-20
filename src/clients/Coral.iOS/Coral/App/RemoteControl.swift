@@ -345,23 +345,35 @@ final class RemoteControl {
         }
     }
 
-    private func send(_ c: HubCommand) {
+    /// `since`: when the command first had to wait (it keeps that time through every retry).
+    private func send(_ c: HubCommand, since: Date? = nil) {
         if let commandSent { commandSent(c); return }
         guard let hub else { return }
         // Just woken from a suspension (a lock screen tap): the socket may be gone. Reconnect, then send.
-        guard hub.fresh else { return wait(c) }
+        guard hub.fresh else { return wait(c, since: since) }
         Task {
             do { try await hub.invoke("Command", c) } catch {
                 console("playback hub command \(c.kind): \(error)")
-                wait(c)
+                // Only a command that never reached the hub waits. One the hub refused stays refused.
+                if Self.lostConnection(error) { wait(c, since: since) }
             }
         }
     }
 
-    private func wait(_ c: HubCommand) {
+    /// The call never reached the hub: the connection was down or dropped, or the socket could not send.
+    static func lostConnection(_ error: any Error) -> Bool {
+        guard let e = error as? HubError else { return true }
+        return e.lostConnection
+    }
+
+    private func wait(_ c: HubCommand, since: Date? = nil) {
+        let at = since ?? now()
+        guard now().timeIntervalSince(at) < Self.commandWait else {
+            return Self.log.info("dropped waiting \(c.kind.rawValue, privacy: .public)")
+        }
         Self.log.info("\(c.kind.rawValue, privacy: .public) waits for the hub")
         let first = waiting.isEmpty
-        waiting.append((c, now()))
+        waiting.append((c, at))
         // One reconnect for a burst of commands.
         guard first, let hub else { return }
         if hub.connected { hub.restart() } else { hub.nudge() }
@@ -376,7 +388,7 @@ final class RemoteControl {
                 Self.log.info("dropped waiting \(w.command.kind.rawValue, privacy: .public)")
                 continue
             }
-            send(w.command)
+            send(w.command, since: w.at)
         }
     }
 

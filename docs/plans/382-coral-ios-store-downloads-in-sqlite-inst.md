@@ -59,7 +59,10 @@ bind, step, transaction; about 150 lines).
    one write. `Downloads.index(_:)` reads `files` in place of `fileExists`, so a rebuild after a file lands builds
    no URL and touches no file. `local(_:)` builds the one URL it returns from the map.
    `onDisk` stays as the change signal views observe.
-4. **Total bytes on the phone is a stored number.** `bytesOnDisk` becomes a stored property: the sum of
+4. **Files are deleted off the main thread.** `remove`, `removeTrack`, a failed fetch and Remove all update
+   `files` and `bytesOnDisk` at once, and send the files to delete to the store. Its task deletes them (Remove all:
+   every file in the folder but index.json) next to their rows.
+4b. **Total bytes on the phone is a stored number.** `bytesOnDisk` becomes a stored property: the sum of
    `files` sizes, changed when a file lands (+size) or is removed (−size), and 0 after Remove all. The three views
    read it as now, with no `FileManager` call. The `storage` bar's volume capacity call
    (`DownloadsView.swift:306`) is also a resource-value read in a view body; it moves into the same model as a value

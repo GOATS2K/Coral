@@ -179,16 +179,20 @@ final class DownloadStoreTests: XCTestCase {
         XCTAssertEqual(d.bytesOnDisk, try folderBytes(), "after a download")
 
         d.removeTrack("design-track-2")
-        XCTAssertEqual(d.bytesOnDisk, 4_000)
+        XCTAssertEqual(d.bytesOnDisk, 4_000, "at once, before the file is gone")
+        _ = await store.flush()
         XCTAssertEqual(d.bytesOnDisk, try folderBytes(), "after a removed track")
 
         d.remove(try XCTUnwrap(d.item(.track, "design-track-1")))
         XCTAssertEqual(d.bytesOnDisk, 3_000)
+        _ = await store.flush()
         XCTAssertEqual(d.bytesOnDisk, try folderBytes(), "after a removed download")
 
         d.removeAll()
         XCTAssertEqual(d.bytesOnDisk, 0)
+        let stats = await store.flush()
         XCTAssertEqual(try folderBytes(), 0, "after Remove all")
+        XCTAssertEqual(stats.writesOnMain, 0, "the files were deleted off the main thread")
         await store.close()
         let (again, reopened) = await open()
         XCTAssertTrue(reopened.items.isEmpty)

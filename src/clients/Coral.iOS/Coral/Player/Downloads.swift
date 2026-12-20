@@ -138,20 +138,24 @@ final class Downloads {
         store?.send(.landed(.init(track: track, container: container, size: size)))
     }
 
-    /// Deletes the entries' files and their rows.
+    /// The entries' files are off the phone from now on: `files` and `bytesOnDisk` change at once, and the store's
+    /// task deletes the files and their rows, off the main thread.
     private func deleteFiles(_ entries: [Entry]) {
-        var gone: [DownloadStore.File] = []
+        var gone: [DownloadStore.File] = [], seen = Set<String>(), changed = false
         for e in entries {
             let c = Self.container(e)
-            try? FileManager.default.removeItem(at: file(e))
-            guard let size = files[e.track.id]?[c] else { continue }
+            // Every entry's file, recorded or not (a failed fetch leaves the error body under the file's name).
+            guard seen.insert("\(e.track.id).\(c)").inserted else { continue }
+            let size = files[e.track.id]?[c] ?? 0
+            gone.append(.init(track: e.track.id, container: c, size: size))
+            guard files[e.track.id]?[c] != nil else { continue }
             files[e.track.id]?[c] = nil
             if files[e.track.id]?.isEmpty == true { files[e.track.id] = nil }
             bytesOnDisk -= size
-            gone.append(.init(track: e.track.id, container: c, size: size))
+            changed = true
         }
+        if changed { onDisk += 1 }
         guard !gone.isEmpty else { return }
-        onDisk += 1
         store?.send(.deleted(gone))
     }
 
@@ -445,9 +449,7 @@ final class Downloads {
         }
         items = []
         failed.removeAll()
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name != "index.json" {
-            try? FileManager.default.removeItem(at: folder.appending(path: name))
-        }
+        // The store's task empties the folder and the tables, off the main thread.
         files = [:]
         bytesOnDisk = 0
         onDisk += 1

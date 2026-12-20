@@ -101,19 +101,21 @@ No copy changes.
     tabs' colours as they were. A tab switch brings the new tab up to date.
   - An observation test: `withObservationTracking` on a hidden tab's `Accent` and `TabPath` does not fire on a push
     and relight in another tab.
-- **Re-evaluation check** (local only, not committed): `Self._logChanges()` in `HubView`, `HomePage`, `AlbumView`
-  and `ArtistView`. Open an artist and go back on the visible tab, and count which tabs' views log. Before: all four.
+- **Re-evaluation check** (local only, not committed): `Self._printChanges()` in the hub, tab, page and pill views. Open an artist and go back on the visible tab, and count which tabs' views log. Before: all four.
   After: only the visible tab's views.
 - **Main-thread numbers**, before (`kiruna-main-checkout`) and after, same method:
-  - A Release build on the task's simulator, signed in to the coral service with `scripts/test-server.sh`.
-  - A UI test (Release configuration, its own file, no sleeps) opens an artist from Artists and goes back 10 times,
-    then an album 10 times.
-  - `sample <pid> 30 1` during the run. Per transition, report the main-thread ms in SwiftUI graph updates, in layout
-    and in the Core Animation commit, and the total.
+  - `sample` and Instruments can't attach from the agent sandbox. So a DEBUG-only `MainThreadMeter`
+    (`CORAL_DEBUG_MAIN_THREAD_LOG`) logs the app's main-thread CPU time every 50 ms, and `scripts/perf-report.py`
+    splits it per push and pop.
+  - The pushes come from `-perf-navigate` (DEBUG): it shows every tab, then opens the first artist with a cover and
+    goes back 20 times, 1.5 s apart, with `-autoplay-album` playing. A UI test's own accessibility queries cost the
+    app more main-thread time than the change, so the in-app driver gives the cleaner number.
+    `NavigationPerfUITests` (skipped unless `CORAL_TEST_PERF=1`) drives the same through taps.
+  - Built in Release with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG`, so the debug session and these hooks work.
   - The coral library is smaller than saturn's 28,742 tracks. The numbers compare before and after, and say so.
 - **Looks unchanged**: simulator screenshots against the coral service of Home, an artist page, an album page and back
-  on Home, dark and light, before and after. A `#Preview` and a `ShotCases` case with fake data for the hub and an
-  album page with a lit accent. Existing UI tests and `ViewShots` pass.
+  on Home, dark and light, before and after. A `#Preview` and a `ShotCases` case (`lighting-hidden-tab`) with fake
+  data: Home's hub lit by a page cover next to the hidden Artists hub, which keeps the playing cover's colour. Existing UI tests and `ViewShots` pass.
 
 ## Design
 
@@ -130,3 +132,31 @@ design. The before and after screenshots above show that the looks match.
 - `Accent` stays in `UI/Theme.swift`. The code rules want models out of `Coral/UI`. Moving it is a pure move and can
   come with this task if wanted.
 - Device numbers (hitches, thermal) need a USB Instruments run on the iPhone. This task gives simulator numbers only.
+
+## Results
+
+Simulator (iPhone, iOS 27.2), coral service (31 albums, 337 artists), playing an album, every tab shown once.
+
+View bodies re-evaluated per push or pop (`_printChanges`, Debug):
+
+| | Before | After |
+|---|---|---|
+| `RootView` | 2 | 0 |
+| `HubView` (all four tabs) | 4 | 0 |
+| `HomePage`, `AlbumsPage`, `PlaylistsPage` | 1 each | 0 |
+| `ArtistsPage`, `ArtistsSortButton` | 2 each | 0 |
+| `TabStackView` (visible tab), `LightingDriver` | | 1 each |
+
+Main-thread CPU per transition (Release, `-perf-navigate`, 19 of each), the first 0.6 s after the push or pop minus
+the steady load of the same 0.6 s later in the window (the dot grid and the mini player):
+
+| | Before | After |
+|---|---|---|
+| Push (open the artist) | 68 ms | 55 ms |
+| Pop (back to the hub) | 74 ms | 37 ms |
+
+Whole 1.5 s windows: push 224 → 200 ms, pop 195 → 167 ms (median). The saving grows with the library: hidden hubs no
+longer filter and lay out their lists.
+
+Found on the way, for follow-up tasks: the breathing `DotGrid` redraws its `Canvas` 12 times a second and the mini
+player redraws with every position update, about 60–90 ms of main-thread time per second while the hub is on screen.

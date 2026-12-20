@@ -139,10 +139,16 @@ private final class Owner {
             let db = try Database(path: path)
             try db.exec(Self.schema)
             if db.userVersion < 1 { try db.setUserVersion(1) }
-            try importIndex(db)
+            // Kept even when the import fails, so this session's changes still land.
             self.db = db
         } catch {
             log.error("open failed: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+        guard let db else { return nil }
+        do { try importIndex(db) } catch {
+            // index.json stays (or was written and not deleted): the next launch imports what is new in it.
+            log.error("import failed: \(String(describing: error), privacy: .public)")
         }
         return db
     }

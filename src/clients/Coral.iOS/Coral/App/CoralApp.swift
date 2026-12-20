@@ -116,6 +116,8 @@ struct RootView: View {
                 }
                 .tabViewBottomAccessory(isEnabled: player.current != nil) { MiniPlayer() }
                 .tint(accent.coral)
+                // Now playing covers the tabs but leaves them in the window: stop their dot grids.
+                .environment(\.dotGridPaused, app.nowPlayingOpen)
                 if app.nowPlayingOpen && player.current != nil {
                     // Move by the full screen height: .move(edge:) only moves by the frame inside the safe
                     // area, which left the part under the status bar showing at the bottom.

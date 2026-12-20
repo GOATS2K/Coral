@@ -37,8 +37,9 @@ main is 831 commits past the branch's base. What that changes:
      enabled with only the server address.
    - A refused local sign-in (403, a new `APIError.forbidden`) shows the error under the group on the password
      field. Other failures keep their own messages.
-   - From the design check: `local` turns off as soon as the address changes; the server field's return key is Go
-     when local sign-in is on; Sign in gets a VoiceOver hint then; a new error is announced to VoiceOver.
+   - From the design check: `local` turns off as soon as the address changes; Sign in gets a VoiceOver hint then;
+     a new error is announced to VoiceOver. The server field's return key stays Next: iOS does not change the key
+     while the field is being typed in, so a Go key for local sign-in showed Next and signed in.
    - Small internal init that sets the starting server, `local` and `error`, so `#Preview` and ShotCases can show
      exact states. The app keeps using `SignInView()`.
    - `#Preview`s: empty; server typed and local sign-in available (Sign in enabled); local sign-in refused (error).

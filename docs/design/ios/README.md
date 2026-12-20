@@ -392,7 +392,9 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Under the art on the Wash: title (title bold) and ♡, the artist in the cover-tinted secondary, the seek bar with
   elapsed and "-remaining" times, then shuffle, previous, the big play button, next, repeat.
 - Repeat cycles Off, All, One. One shows a 14pt accent "1" badge on the glyph.
-- Up next (header with "See all") lists the next tracks with their queue positions. The playing track shows the bars.
+- Up next (header with "See all") lists the tracks after the playing one with their queue positions. The played
+  tracks and the playing one are on the Queue page. Nothing after the playing track and repeat off: "This is the
+  last track." in the secondary colour. With repeat on, Up next is empty.
 - While a radio plays: "Playing from <title> radio ›" under the Up next header in the secondary colour, a 44pt
   target. It opens the playing track's album.
 - More like this with the ∞ Autoplay switch: a 36pt circle whose edge sits on the 16pt margin, lit when on, dimmed

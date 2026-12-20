@@ -18,10 +18,18 @@ enum ShotCases {
         Case("track-details-estimated") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.estimated, artwork: nil)) },
         Case("track-details-nothing") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.bare, artwork: nil)) },
         Case("now-playing") { TrackDetailsDesign.NowPlayingDesign(track: TrackDetailsDesign.full) },
+        Case("up-next-before") { UpNextDesign.Board(c: .before) },
+        Case("up-next-after") { UpNextDesign.Board(c: .after) },
+        Case("up-next-last") { UpNextDesign.Board(c: .last) },
+        Case("up-next-repeat-all") { UpNextDesign.Board(c: .repeatAll) },
+        Case("up-next-repeat-one") { UpNextDesign.Board(c: .repeatOne) },
         Case("download-progress") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[0]) },
         Case("download-progress-waiting") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[1]) },
         Case("download-progress-last-track") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[2]) },
         Case("download-progress-queue") { DownloadProgressDesign.QueueBoard() },
+        Case("dot-grid") { ZStack { Theme.ground; DotGrid(phase: 0) }.ignoresSafeArea() },
+        Case("dot-grid-out") { ZStack { Theme.ground; DotGrid(phase: 1) }.ignoresSafeArea() },
+        Case("dot-grid-reduce-motion") { ZStack { Theme.ground; DotGrid(reduceMotion: true) }.ignoresSafeArea() },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

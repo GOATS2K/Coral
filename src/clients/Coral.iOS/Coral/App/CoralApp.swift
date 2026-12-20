@@ -46,6 +46,7 @@ struct CoralApp: App {
             .onAppear {
                 player.app = app; remote.app = app; app.remote = remote
                 #if DEBUG
+                UITestProbe.install()
                 let args = CommandLine.arguments
                 if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") {
                     app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"))
@@ -121,6 +122,8 @@ struct RootView: View {
                 }
                 .tabViewBottomAccessory(isEnabled: player.current != nil) { MiniPlayer() }
                 .tint(accent.coral)
+                // Now playing covers the tabs but leaves them in the window: stop their dot grids.
+                .environment(\.dotGridPaused, app.nowPlayingOpen)
                 if app.nowPlayingOpen && player.current != nil {
                     // Move by the full screen height: .move(edge:) only moves by the frame inside the safe
                     // area, which left the part under the status bar showing at the bottom.
@@ -197,7 +200,8 @@ struct RootView: View {
                     .containerBackground(.clear, for: .navigation)
                 }
         }
-        .background { AppBackground(active: app.tab == s) }
+        // A page on the stack covers the background with its own Wash.
+        .background { AppBackground(active: app.tab == s && (app.paths[s] ?? []).isEmpty) }
     }
 
     #if DEBUG
@@ -233,7 +237,7 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
     }
 }
 
-/// The ground, the breathing dot grid and the cover glow behind a tab's pages. Only the visible tab animates.
+/// The ground, the breathing dot grid and the cover glow behind a tab's pages. Only the visible tab's hub animates.
 struct AppBackground: View {
     @Environment(AppModel.self) private var app
     let active: Bool

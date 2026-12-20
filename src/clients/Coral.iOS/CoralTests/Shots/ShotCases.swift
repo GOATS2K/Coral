@@ -27,6 +27,7 @@ enum ShotCases {
         Case("download-progress-waiting") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[1]) },
         Case("download-progress-last-track") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[2]) },
         Case("download-progress-queue") { DownloadProgressDesign.QueueBoard() },
+        Case("downloads-page") { DownloadProgressDesign.PageBoard() },
         Case("dot-grid") { ZStack { Theme.ground; DotGrid(phase: 0) }.ignoresSafeArea() },
         Case("dot-grid-out") { ZStack { Theme.ground; DotGrid(phase: 1) }.ignoresSafeArea() },
         Case("dot-grid-reduce-motion") { ZStack { Theme.ground; DotGrid(reduceMotion: true) }.ignoresSafeArea() },

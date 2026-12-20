@@ -131,18 +131,15 @@ private final class Owner {
             track_id TEXT NOT NULL, container TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (track_id, container));
         """
 
-    /// Opens the database once: creates the tables and imports index.json (user_version 0 → 1).
+    /// Opens the database once: creates the tables (user_version 1) and imports an index.json it finds.
     private func open() -> Database? {
         if opened { return db }
         opened = true
         do {
             let db = try Database(path: path)
             try db.exec(Self.schema)
-            if db.userVersion < 1 { try importIndex(db) }
-            if db.userVersion >= 1, FileManager.default.fileExists(atPath: index.path) {
-                // Imported on an earlier launch that ended before the delete.
-                try? FileManager.default.removeItem(at: index)
-            }
+            if db.userVersion < 1 { try db.setUserVersion(1) }
+            try importIndex(db)
             self.db = db
         } catch {
             log.error("open failed: \(String(describing: error), privacy: .public)")
@@ -150,10 +147,11 @@ private final class Owner {
         return db
     }
 
-    /// The old list, written into the tables in one transaction. Deleted only once that is committed. An
+    /// The old list, written into the tables in one transaction, then deleted. A download already in the tables is
+    /// kept as it is, so an import that ran before (a launch that ended before the delete) adds nothing twice. An
     /// index.json that can't be read stays, and the import runs again on the next launch.
     private func importIndex(_ db: Database) throws {
-        guard let data = try? Data(contentsOf: index) else { try db.setUserVersion(1); return }
+        guard let data = try? Data(contentsOf: index) else { return }
         guard let items = SavedJSON.decode([Item].self, from: data) else {
             log.error("index.json can't be read; kept, not imported")
             return
@@ -162,7 +160,6 @@ private final class Owner {
         try db.transaction {
             // index.json is newest first: the first item gets the highest number.
             for i in items.reversed() where !have.contains(i.id) { try add(i, db) }
-            try db.setUserVersion(1)
         }
         try FileManager.default.removeItem(at: index)
         log.info("imported \(items.count) downloads from index.json")

@@ -1,0 +1,163 @@
+# 374. Coral.iOS: lock screen and Control Center while controlling another device (Play on)
+
+## Goal
+While this iPhone controls another device through Play on (`Player.isRemote`), the lock screen, Control Center, the
+Dynamic Island, headphone buttons and CarPlay show what the other device plays and control it. Play, pause, next,
+previous and seeking become hub commands, as the in-app controls do. Title, artist, album, cover, duration and
+position come from the hub state, and the position keeps moving between updates. When remote mode ends, the Now
+Playing info goes back to local playback or is cleared. The volume buttons (`VolumeKeys`) keep working.
+
+## What the code does today (read, and tried on the simulator)
+- `RemoteControl.stateChanged` → `mirrorNow` → `Player.mirror`, which already calls `updateNowPlaying()`. So the
+  Now Playing info is already filled in remote mode: title, artist, album, cover, duration, position and rate 1 while
+  the other device plays. iOS moves the position on by itself from the rate, so `tick` does not need to write it.
+- The `MPRemoteCommandCenter` handlers call `setPaused`, `toggle`, `next`, `previous` and `seek`. In remote mode each
+  of these already sends a hub command (`Player.send`).
+- What is missing is on a real iPhone: iOS shows an app's Now Playing info only while that app is the Now Playing
+  app, and `enterRemote()` calls `halt()`, which ends Coral's audio session. A suspended app also loses its hub
+  socket, so the info freezes and the controls do nothing until the app runs again.
+
+### Simulator test (iPhone simulator, this branch = main)
+A fake second device (a Node script on the hub in the task's work folder, signed in as "Studio Mac") played Liquid
+Swords. The phone app was started fresh, never played, and went into remote mode. Then a scratch UI test locked the
+simulator and took screenshots.
+- The lock screen and the Dynamic Island (compact and expanded) showed the cover, "Liquid Swords", "GZA" and a
+  moving position (2:02 → 2:42 over 40 s, matching the other device).
+- Tapping the lock screen's Pause (found by its accessibility id) sent `Pause` to the fake device at once.
+- The app stayed running and on the hub for 45 s while locked.
+- The simulator draws no transport buttons and no Control Center media module, also for local playback. So the
+  boards can only show the lock screen and the Dynamic Island.
+
+The simulator is more lenient than an iPhone. It made Coral the Now Playing app with no playing session (the only
+active session was VolumeKeys' mixable `.ambient` one), and it does not suspend apps the way a phone does. I have no
+iPhone here, so the device behaviour below comes from Apple's docs and how other apps behave. It must be checked on
+a phone before the PR (see Tests).
+
+### What iOS needs on a phone
+- Apple ("Becoming a now playable app", `MPNowPlayingInfoCenter`): the app becomes the Now Playing app when it plays
+  audio with a non-mixable session category (`.playback` without `.mixWithOthers`), has remote command handlers and
+  sets `nowPlayingInfo`. A mixable or inactive session never makes it the Now Playing app.
+- After an app stops playing, iOS keeps it as the Now Playing app (paused) until another app plays or the system
+  drops it after a while. So a phone that played Coral and then moved the music to the Mac keeps showing Coral's
+  info. A phone that never played Coral shows nothing.
+- An app that plays no audio is suspended a few seconds after it leaves the screen. Its WebSocket dies. iOS still
+  wakes the Now Playing app in the background to deliver a lock screen command, but the info shown until then is
+  stale (a track change on the Mac is not seen, the bar runs past the end).
+- Other apps: Spotify keeps its lock screen controls while it controls another device (Connect). It is widely
+  reported to do this by playing silence on the phone. Google's Cast SDK for iOS suspends the cast session when the
+  sender app goes to the background (`suspendSessionsWhenBackgrounded`), because iOS suspends it. I found no public
+  API that makes an app the Now Playing app without an active audio session (`MPNowPlayingSession` needs an
+  `AVPlayer` that plays).
+
+**So a silent audio session is the only way to meet the whole goal on a phone.** As the task asks, the user decides.
+
+## Options (user's choice)
+
+### A. Silent session while controlling (recommended)
+While this iPhone is in remote mode and the other device plays, Coral holds a `.playback` session and plays digital
+silence (no sound). Coral is then the Now Playing app, stays running in the background, and the hub stays connected.
+- Lock screen, Control Center, Island, headphones and CarPlay show the other device and control it at once. Track
+  changes on the other device show within the hub's delay.
+- It starts only when no other app is playing audio (`isOtherAudioPlaying`), as VolumeKeys does. Opening Coral
+  while a podcast plays on the phone does not stop the podcast.
+- It stops when: the other device has been paused for 5 minutes, remote mode ends, another app starts playing
+  (interruption or `silenceSecondaryAudioHint`), a call starts, or the user signs out. After a call it starts again
+  if the other device still plays.
+- Battery: the audio hardware stays on and the app wakes for each audio buffer (set to the largest IO buffer,
+  about 0.1 s, to wake less). No decoding and no network for audio. I expect about the cost of playing a downloaded
+  track with the screen off, roughly 1% an hour, plus the hub's 15 s keep-alive. I cannot measure it without an
+  iPhone; I will measure it on a phone with Xcode's energy report before the PR and put the number in the PR.
+- Risk: App Store review rule 2.5.4 allows background audio only for audible content. Spotify ships this, but a
+  review could still reject it. Coral is self-hosted and not on the App Store today.
+- While the silence plays, another app that starts audio takes over (Coral's session is non-mixable, the other app
+  interrupts it), and Coral lets go.
+
+### B. No silent audio
+Keep the session off. Coral shows the other device on the lock screen only when it played on this iPhone before
+(it stays the Now Playing app after `halt`). In the background the info freezes. A lock screen tap wakes the app;
+it reconnects to the hub (about 1 to 2 s) and then sends the command. A phone that opened Coral while the Mac was
+already playing shows nothing on the lock screen. No battery cost.
+
+The rest of this plan is for A. With B, the silent session and its VolumeKeys changes are left out; the rest stays.
+
+## What changes
+
+### `Coral/Player/NowPlayingInfo.swift` (new)
+- `struct NowPlayingInfo: Equatable` (pure): title, artist line, album, duration, elapsed, rate, and paused or
+  playing. `static func make(item: QueueItem?, duration:, position:, paused:, buffering:) -> NowPlayingInfo?`.
+  Nil clears the info. `var dictionary: [String: Any]` builds the `MPNowPlayingInfoCenter` keys.
+- `Player.updateNowPlaying()` uses it; artwork stays in Player. No behaviour change for local playback.
+
+### `Coral/Player/SilentSession.swift` (new)
+- `struct SilentSessionRule` (pure, unit-tested): `shouldHold(remote:, remotePlaying:, pausedSince:, otherAudio:,
+  interrupted:, now:) -> Bool` with the 5 minute pause limit.
+- `protocol SilentOutput` with `start() async` and `stop() async`, so tests run without audio.
+- `final class AudioEngineSilence: SilentOutput`: sets `.playback` (non-mixable), a large IO buffer, activates the
+  session off the main thread, and runs an `AVAudioEngine` with an `AVAudioSourceNode` that writes zeros. Stop ends
+  the engine and the session (`.notifyOthersOnDeactivation`).
+
+### `Coral/Player/Player.swift`
+- `Player` owns the silent session (code rule: Player owns the audio session). New `holdSilence(_ on: Bool)` that
+  RemoteControl calls; it runs in the same chain as VolumeKeys' session work, so a stop never overtakes a start.
+- `load` stops the silence before mpv claims the session (`beforeClaim`), so TakeOver and Play here play as today.
+- `halt()` leaves the session alone while the silence should hold.
+- `setupRemoteCommands()` calls one `lockScreen(_ command: LockScreenCommand)` method (play, pause, toggle, next,
+  previous, seek(to:)), which calls the existing controls. Tests call it directly.
+- The interruption handler: in remote mode, a call ends the silence; its end starts it again if the rule says so.
+- `clearNowPlaying()`: empties the mirrored queue and clears the info (used on sign out).
+
+### `Coral/App/RemoteControl.swift`
+- After each state change, compute the rule and call `player.holdSilence`. Track `pausedSince` from `HubState`.
+- `disconnect()` (sign out) calls `player.clearNowPlaying()`. A hub drop (`disconnected()`) keeps today's paused
+  mirror, so the lock screen's Play carries on here as the in-app Play does.
+- A command sent while the hub is not connected (woken from suspension) waits up to 10 s and goes out after
+  `Register`. Older ones are dropped and logged.
+- Remote mode ends: TakeOver or Play here → local playback fills the info as today. The other device stops or goes
+  offline → the info shows its last track paused (today's mirror), and Play on the lock screen plays it here.
+
+### `Coral/Player/VolumeKeys.swift`
+- While the silent session holds, VolumeKeys watches `outputVolume` on that session: it does not switch to
+  `.ambient` and does not end the session. When the silence stops while VolumeKeys watches, it starts its own
+  `.ambient` session as today. Existing `VolumeButtonTests` keep passing; new cases cover the switch.
+
+### Docs
+- `docs/design/ios/README.md`, "Lock screen, Control Center and CarPlay", add: "While another device plays, they show
+  its track and control it."
+- `src/clients/Coral.iOS/README.md`: how to test Play on with a second device on the lock screen.
+
+## Copy
+No new text on screen. The lock screen shows the track's title and artist as for local playback. No device name:
+the system Now Playing view has no field for it, and putting it in the artist line would also change what Siri and
+CarPlay read (see open questions).
+
+Docs line, checked against the copy rule: — → "While another device plays, they show its track and control it."
+
+## Designs
+The lock screen and Control Center are system UI and the plan adds no UI, so the boards are simulator screenshots
+with real music from the test server: the lock screen and the expanded Dynamic Island while "Studio Mac" plays
+Liquid Swords. The simulator already shows the same on main (it is lenient, see above), so before and after look
+the same there. On a phone, before shows nothing. The simulator draws no Control Center media module and no
+transport buttons.
+
+## Tests
+Unit tests (CoralTests, fake data, no server):
+- `NowPlayingInfoTests`: hub state → Now Playing. Feed `RemoteControl` a `HubQueue` and `HubState` (playing at
+  61 s, an interlude, paused, no current item, no active device) and check `NowPlayingInfo` title, artist, album,
+  duration, elapsed and rate. Position brought up to now from `serverTime`/`updatedAt`. Remote mode ends → local
+  info or nil. Sign out → nil.
+- `LockScreenCommandTests`: in remote mode each `LockScreenCommand` sends the right `HubCommand` through
+  `commandSent` (play → Play, pause → Pause, toggle while playing → Pause, next → Next, previous → Previous,
+  seek(to: 90) → Seek 90000 ms). In local mode none is sent.
+- `SilentSessionRuleTests`: holds while remote and playing; not when other audio plays; stops 5 min after pause;
+  stops on interruption and when remote mode ends; a fake `SilentOutput` sees start and stop in order.
+- `VolumeButtonTests`: new cases for watching on the silent session.
+
+Manual on an iPhone (before the PR): lock screen, Control Center, Island and AirPods controls while the Mac plays;
+locked for 10 minutes with a track change on the Mac; a call during remote mode; Spotify started while Coral holds
+silence; battery with Xcode's energy report over 30 minutes.
+
+## Open questions
+1. A or B? (A recommended.)
+2. Should the lock screen name the other device (for example "GZA · Studio Mac" as the artist line)? I recommend
+   no.
+3. 5 minutes after the other device pauses, Coral lets the session go. Is that the right length?

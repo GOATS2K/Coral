@@ -11,10 +11,12 @@ final class RatingUITests: XCTestCase {
     private func saved() throws -> [[String]] {
         var req = URLRequest(url: URL(string: server + "/api/recommendations/ratings")!)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.timeoutInterval = 10
+        // A semaphore, not an XCTest expectation: waitForSaved calls this from inside XCTWaiter's predicate.
         var out: Data?
-        let done = expectation(description: "ratings")
-        URLSession.shared.dataTask(with: req) { d, _, _ in out = d; done.fulfill() }.resume()
-        wait(for: [done], timeout: 10)
+        let done = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: req) { d, _, _ in out = d; done.signal() }.resume()
+        done.wait()
         let list = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(out)) as? [[String: Any]])
         return list.map { r in
             [((r["track"] as? [String: Any])?["title"] as? String) ?? "", r["rating"] as? String ?? "",
@@ -22,12 +24,14 @@ final class RatingUITests: XCTestCase {
         }
     }
 
-    /// Asks the server again, as soon as each answer comes, until the check holds (10 s at most).
+    /// Waits until the server's ratings pass the check (10 s at most).
     private func waitForSaved(_ check: ([[String]]) -> Bool, _ message: String) throws {
-        let deadline = Date().addingTimeInterval(10)
-        repeat {
-            if check(try saved()) { return }
-        } while Date() < deadline
+        // XCTWaiter re-checks the predicate on its own schedule, so this doesn't send requests back to back.
+        let completed = withoutActuallyEscaping(check) { check in
+            let isSaved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in (try? self.saved()).map(check) ?? false }, object: nil)
+            return XCTWaiter().wait(for: [isSaved], timeout: 10) == .completed
+        }
+        if completed { return }
         XCTFail("\(message): \(try saved())")
     }
 

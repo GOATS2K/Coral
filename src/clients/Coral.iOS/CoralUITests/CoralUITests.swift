@@ -1109,8 +1109,9 @@ final class CoralUITests: XCTestCase {
         usleep(100_000); shot("next-in-place-100ms")
         sleep(3); shot("next-in-place-after")
         XCTAssertNotEqual(title.label, before, "the track didn't change")
-        let playing = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2, ' OR label BEGINSWITH %@", title.label)).firstMatch
-        XCTAssertTrue(playing.exists, "Up next lost its rows")
+        // Up next lists the tracks after the new one (task 373), or says the album ended.
+        let next = app.buttons.matching(identifier: "upnext-row").firstMatch
+        XCTAssertTrue(next.exists || app.staticTexts["This is the last track."].exists, "Up next lost its rows")
     }
 
     /// Go to album from a search track menu leaves search and opens the album.
@@ -1447,7 +1448,8 @@ final class CoralUITests: XCTestCase {
             shot(shotName + "-menu")
             app.buttons["Downloaded only"].tap()
             let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label ENDSWITH 'Showing downloaded only'"), object: sort)
-            XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 5), .completed, "\(tab)'s sort button doesn't say it's filtered")
+            // 15 s: on a busy CI runner one look at the button took 8 s, so a 5 s wait ended before its first answer.
+            XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 15), .completed, "\(tab)'s sort button doesn't say it's filtered")
             shot(shotName)
         }
         filterOn("Albums", shotName: "downloaded-only-albums")

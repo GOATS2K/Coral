@@ -1,3 +1,4 @@
+import OSLog
 import QuartzCore
 import SwiftUI
 import UIKit
@@ -66,7 +67,11 @@ final class DotGridView: UIView {
     private let grid = CALayer()
     private var paused = false
     private var phase: Double?
+    private var breathing = false
     private static let breathKey = "breath"
+    /// How many copies breathe now, logged when it changes (a check that covered copies stop).
+    private static var breathingCount = 0
+    private static let log = Logger(subsystem: "app.coral.ios", category: "dotgrid")
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -151,6 +156,12 @@ final class DotGridView: UIView {
             grid.add(breath, forKey: Self.breathKey)
         }
         CATransaction.commit()
+        let now = grid.animation(forKey: Self.breathKey) != nil
+        if now != breathing {
+            breathing = now
+            Self.breathingCount += now ? 1 : -1
+            Self.log.debug("dot grids breathing: \(Self.breathingCount)")
+        }
     }
 }
 

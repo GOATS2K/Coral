@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Observation
 
 // Play on (docs/plans/remote-control-api.md, draft 4): connects this iPhone's Player to the user's other devices
@@ -133,6 +134,11 @@ final class RemoteControl {
     /// after the hub is back if they are under `commandWait` old.
     @ObservationIgnored private var waiting: [(command: HubCommand, at: Date)] = []
     static let commandWait: TimeInterval = 10
+    /// Task 374's lines: waiting commands and the silence across a hub drop.
+    nonisolated static let log = Logger(subsystem: "app.coral.ios", category: "play-on")
+    /// When the hub dropped while another device played (nil: it did not, or it is back). The silence stays for
+    /// `SilentSessionRule.reconnectLimit` after it.
+    @ObservationIgnored private(set) var droppedAt: Date?
 
     init(player: Player) {
         self.player = player
@@ -167,7 +173,10 @@ final class RemoteControl {
         hub = nil
         disconnected()
         waiting = []
-        // Signed out: the other device's track leaves the lock screen too.
+        // Signed out: no reconnect is coming, so the silence ends now, and the other device's track leaves the lock
+        // screen too.
+        droppedAt = nil
+        updateSilence()
         if wasRemote { player.clearNowPlaying() }
         devices = []
         state = nil
@@ -205,8 +214,10 @@ final class RemoteControl {
             revision = -1
             let s = snapshot.state
             queueChanged(snapshot.queue)
+            droppedAt = nil
             stateChanged(s)
             sendWaiting()
+            updateSilence()
             // Still playing here: tell everyone.
             queueDirty = true
             if !player.isRemote, !player.paused { localChanged(queue: true) }
@@ -219,6 +230,9 @@ final class RemoteControl {
         connected = false
         app?.hubConnected = false
         connecting = nil
+        // A drop while another device played: the silence stays a while so a locked iPhone is still running when the
+        // hub is back.
+        if player.isRemote { droppedAt = now() }
         // Can't reach the player any more: stop sending into the void and show it paused here.
         if player.isRemote {
             player.remote = nil
@@ -345,7 +359,7 @@ final class RemoteControl {
     }
 
     private func wait(_ c: HubCommand) {
-        console("playback hub: \(c.kind) waits for the hub")
+        Self.log.info("\(c.kind.rawValue, privacy: .public) waits for the hub")
         let first = waiting.isEmpty
         waiting.append((c, now()))
         // One reconnect for a burst of commands.
@@ -359,7 +373,7 @@ final class RemoteControl {
         waiting = []
         for w in due {
             guard now().timeIntervalSince(w.at) < Self.commandWait, player.isRemote else {
-                console("playback hub: dropped waiting \(w.command.kind)")
+                Self.log.info("dropped waiting \(w.command.kind.rawValue, privacy: .public)")
                 continue
             }
             send(w.command)
@@ -367,6 +381,11 @@ final class RemoteControl {
     }
 
     // MARK: Silence (task 374)
+
+    #if DEBUG
+    /// Tests: the hub connection dropped (a network switch, a missed keep-alive).
+    func hubDroppedForTesting() { disconnected() }
+    #endif
 
     /// Holds the silent session while another device plays, and for 5 minutes after it paused.
     func updateSilence() {
@@ -378,15 +397,20 @@ final class RemoteControl {
             silence.clearInterruption()
         }
         let playing = state?.isPlaying == true
+        let reconnecting = droppedAt.map { now().timeIntervalSince($0) < SilentSessionRule.reconnectLimit } ?? false
         let hold = SilentSessionRule.shouldHold(remote: remote, playing: playing, pausedAt: remotePausedAt,
                                                 holding: silence.holding, otherAudio: silence.otherAudioPlaying,
-                                                interrupted: silence.interrupted, now: now())
+                                                interrupted: silence.interrupted, reconnecting: reconnecting, now: now())
         silence.set(hold)
-        // Paused and holding: look again when the 5 minutes are over.
+        // Holding while paused or while the hub is away: look again when that time is over.
         silenceVersion += 1
-        guard hold, !playing, let pausedAt = remotePausedAt else { return }
+        let until: Date? = if !hold { nil }
+            else if !remote { droppedAt.map { $0.addingTimeInterval(SilentSessionRule.reconnectLimit) } }
+            else if !playing { remotePausedAt.map { $0.addingTimeInterval(SilentSessionRule.pauseLimit) } }
+            else { nil }
+        guard let until else { return }
         let version = silenceVersion
-        let wait = pausedAt.addingTimeInterval(SilentSessionRule.pauseLimit).timeIntervalSince(now())
+        let wait = until.timeIntervalSince(now())
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, wait) + 0.5))
             guard let self, version == self.silenceVersion else { return }

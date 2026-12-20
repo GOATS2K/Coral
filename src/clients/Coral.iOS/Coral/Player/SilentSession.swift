@@ -1,4 +1,7 @@
 import AVFoundation
+import os
+
+private let log = Logger(subsystem: "app.coral.ios", category: "silence")
 
 // Task 374: while this iPhone controls another device (Play on), iOS shows the lock screen, Control Center and Dynamic
 // Island controls only for the app that holds a playing, non-mixable audio session, and suspends an app that plays
@@ -14,9 +17,15 @@ enum SilentSessionRule {
     ///   iPhone's clock. holding: the silence plays now. otherAudio: another app plays (only stops a start; while
     ///   Coral holds its session, another app that starts interrupts it). interrupted: a call or another app took the
     ///   session and did not give it back.
+    /// How long the silence stays across a hub drop, so a locked iPhone is not suspended before the hub is back.
+    static let reconnectLimit: TimeInterval = 60
+
+    ///   reconnecting: the hub dropped while another device played, under `reconnectLimit` ago. It only keeps a
+    ///   silence that holds; it never starts one.
     static func shouldHold(remote: Bool, playing: Bool, pausedAt: Date?, holding: Bool, otherAudio: Bool,
-                           interrupted: Bool, now: Date) -> Bool {
-        guard remote, !interrupted else { return false }
+                           interrupted: Bool, reconnecting: Bool = false, now: Date) -> Bool {
+        guard !interrupted else { return false }
+        guard remote else { return holding && reconnecting }
         if !holding, otherAudio { return false }
         if playing { return true }
         guard let pausedAt else { return false }
@@ -27,8 +36,9 @@ enum SilentSessionRule {
 /// The sound side of the silence, behind a protocol so the tests run without audio.
 @MainActor protocol SilentOutput: AnyObject {
     var otherAudioPlaying: Bool { get }
-    /// Claims a non-mixable `.playback` session and plays silence.
-    func start() async
+    /// Claims a non-mixable `.playback` session and plays silence. False when iOS refused the session (a start from
+    /// the background, another app holding it): nothing is held then.
+    func start() async -> Bool
     /// Stops the silence and ends the session.
     func stop() async
 }
@@ -51,6 +61,8 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
     var chain: SessionChain
     private let output: SilentOutput
     private var work: Task<Void, Never>?
+    /// Counts starts, so a failed start only clears `holding` when no later start is waiting.
+    private var starts = 0
 
     var otherAudioPlaying: Bool { output.otherAudioPlaying }
 
@@ -63,9 +75,17 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
     func set(_ on: Bool) {
         guard on != holding else { return }
         holding = on
-        console("silent session: \(on ? "start" : "stop")")
+        log.info("\(on ? "start" : "stop", privacy: .public)")
         if on {
-            chain { [output] in await output.start() }
+            starts += 1
+            let start = starts
+            chain { [output, weak self] in
+                guard !(await output.start()), let self else { return }
+                // No session: the volume buttons take their own (afterStop), and the next hub update tries again.
+                log.error("start failed")
+                if self.holding, start == self.starts { self.holding = false }
+                await self.afterStop?()
+            }
         } else {
             chain { [output, weak self] in
                 await output.stop()
@@ -114,16 +134,19 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
 
     var otherAudioPlaying: Bool { AVAudioSession.sharedInstance().isOtherAudioPlaying }
 
-    func start() async {
-        guard !holding else { return }
+    func start() async -> Bool {
+        guard !holding else { return true }
         bufferBefore = AVAudioSession.sharedInstance().preferredIOBufferDuration
-        guard await Self.activate() else { return }
+        guard await Self.activate() else { bufferBefore = nil; return false }
         holding = true
         observe()
         build()
+        return true
     }
 
     func stop() async {
+        // Never claimed (the start failed): nothing of ours to end.
+        guard holding else { return }
         holding = false
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
@@ -149,7 +172,7 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
                 try s.setActive(true)
                 return true
             } catch {
-                console("silent session: \(error)")
+                log.error("session: \(error.localizedDescription, privacy: .public)")
                 return false
             }
         }.value
@@ -169,7 +192,7 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
         do {
             try engine.start()
         } catch {
-            console("silent session: engine \(error)")
+            log.error("engine: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -183,7 +206,7 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
                 // queue: .main, so this runs on the main thread.
                 MainActor.assumeIsolated {
                     guard let self, self.holding, changed === self.engine else { return }
-                    console("silent session: output changed, restarting")
+                    log.info("output changed, restarting")
                     self.build()
                 }
             },
@@ -191,7 +214,7 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
                 // queue: .main, so this runs on the main thread.
                 MainActor.assumeIsolated {
                     guard let self, self.holding else { return }
-                    console("silent session: media services reset, restarting")
+                    log.info("media services reset, restarting")
                     self.engine = nil
                     Task {
                         guard await Self.activate(), self.holding else { return }

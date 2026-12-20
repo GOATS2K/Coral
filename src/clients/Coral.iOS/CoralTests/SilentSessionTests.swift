@@ -35,6 +35,15 @@ final class SilentSessionTests: XCTestCase {
         XCTAssertFalse(hold(playing: false, pausedAt: nil))
     }
 
+    func testAHubDropOnlyKeepsASilenceThatHolds() {
+        XCTAssertTrue(SilentSessionRule.shouldHold(remote: false, playing: false, pausedAt: nil, holding: true,
+                                                   otherAudio: false, interrupted: false, reconnecting: true, now: t0))
+        XCTAssertFalse(SilentSessionRule.shouldHold(remote: false, playing: false, pausedAt: nil, holding: false,
+                                                    otherAudio: false, interrupted: false, reconnecting: true, now: t0))
+        XCTAssertFalse(SilentSessionRule.shouldHold(remote: false, playing: false, pausedAt: nil, holding: true,
+                                                    otherAudio: false, interrupted: false, reconnecting: false, now: t0))
+    }
+
     // MARK: RemoteControl and the session
 
     func testAnotherDevicePlayingStartsTheSilence() async {
@@ -113,6 +122,55 @@ final class SilentSessionTests: XCTestCase {
         XCTAssertEqual(h.output.calls, ["start", "stop"])
     }
 
+    func testAHubDropKeepsItForAMinute() async {
+        let h = RemoteFixture.make()
+        var clock = Date()
+        h.remote.now = { clock }
+        h.remote.hubDroppedForTesting()
+        XCTAssertFalse(h.player.isRemote)
+        XCTAssertTrue(h.player.silence.holding)
+        clock += 61
+        h.remote.updateSilence()
+        await h.player.silence.settled()
+        XCTAssertFalse(h.player.silence.holding)
+        XCTAssertEqual(h.output.calls, ["start", "stop"])
+    }
+
+    func testTheHubBackInTimeKeepsItWithoutABreak() async {
+        let h = RemoteFixture.make()
+        var clock = Date()
+        h.remote.now = { clock }
+        h.remote.hubDroppedForTesting()
+        clock += 5
+        // Back on the hub: the other device still plays.
+        h.remote.stateChanged(RemoteFixture.state(revision: 2, serverTime: clock))
+        XCTAssertTrue(h.player.isRemote)
+        clock += 120
+        h.remote.updateSilence()
+        await h.player.silence.settled()
+        XCTAssertTrue(h.player.silence.holding)
+        XCTAssertEqual(h.output.calls, ["start"])
+    }
+
+    func testAFailedStartLetsGoSoTheVolumeButtonsTakeTheirOwnSession() async {
+        let output = FakeSilentOutput()
+        output.startWorks = false
+        let silence = SilentSession(output: output)
+        var tookBack = false
+        silence.afterStop = { tookBack = true }
+        silence.set(true)
+        XCTAssertTrue(silence.holding)
+        await silence.settled()
+        XCTAssertFalse(silence.holding)
+        XCTAssertTrue(tookBack)
+        // The next hub update tries again.
+        output.startWorks = true
+        silence.set(true)
+        await silence.settled()
+        XCTAssertTrue(silence.holding)
+        XCTAssertEqual(output.calls, ["start failed", "start"])
+    }
+
     func testSigningOutStopsIt() async {
         let h = RemoteFixture.make()
         h.remote.disconnect()
@@ -154,6 +212,24 @@ final class SilentSessionTests: XCTestCase {
         keys.setActive(false)
         await keys.settled()
         XCTAssertEqual(system.calls, ["attach", "observe", "stopObserving", "detach"])
+    }
+
+    func testAFailedStartLeavesTheWatchItsOwnSession() async {
+        let h = RemoteFixture.make(startWorks: false)
+        await h.player.silence.settled()
+        XCTAssertFalse(h.player.silence.holding)
+        let (keys, system) = keys(h)
+        h.remote.stateChanged(HubState(revision: 2, activeDeviceId: "studio", queueRevision: 1,
+                                       currentItemId: RemoteFixture.itemIds[0], interlude: nil, isPlaying: true,
+                                       positionMs: 63_000, updatedAt: Date(), serverTime: Date(), shuffle: false,
+                                       unshuffledOrder: nil, repeat: .Off, autoplay: false, volume: 0.5, context: nil))
+        keys.setActive(true)
+        await keys.settled()
+        // The hub update tried the silence again and it failed again: the watch has its own .ambient session.
+        XCTAssertFalse(h.player.silence.holding)
+        XCTAssertTrue(system.calls.contains("activate"))
+        XCTAssertFalse(system.calls.contains("attach"))
+        XCTAssertEqual(system.calls.last, "observe")
     }
 
     func testTheSilenceStoppingWhileWatchingGivesTheWatchItsOwnSession() async {

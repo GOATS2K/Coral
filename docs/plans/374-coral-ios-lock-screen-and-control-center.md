@@ -186,6 +186,28 @@ iPhone after it, with Coral on a Mac or in a browser playing:
 7. Battery: in Settings › Battery, note Coral's share after 30 minutes locked while the Mac plays (or use Xcode's
    energy report). A result far above 1% an hour is a bug to report on the task.
 
+## As built
+- `SilentSessionRule.shouldHold` also takes `holding`: another app's audio only blocks a start. While Coral holds its
+  non-mixable session, another app that starts playing interrupts it, which ends the silence.
+- `SilentSession` keeps `interrupted` until the interruption ends with "resume" (a call), the app is opened again
+  with no other audio playing, or remote mode ends. So the next hub update does not take the session back from a
+  podcast app.
+- The silence runs in VolumeKeys' session chain (`VolumeKeys.chain`), wired in `CoralApp`. VolumeKeys has
+  `sessionHeld`, `silenceStopped()`, and `SystemVolume.attach()`/`detach()` (the hidden volume view only).
+- `Player(silentOutput:)` takes a fake in tests. `RemoteControl.queueChanged` is no longer private, for the tests.
+- A hub drop (`disconnected()`) ends remote mode as before, so it also stops the silence. The hub reconnects at once
+  and the next state starts it again. If the app is in the background, iOS may suspend it in between. Then the next
+  lock screen tap wakes it and reconnects (as after a long pause).
+- `AudioEngineSilence` asks for a 0.1 s IO buffer and puts back the buffer size asked for before when it stops.
+
+### Simulator run (this branch)
+The probe UI test (in the work folder, not committed) and a fake "Studio Mac" on the hub:
+- The phone played an album, then Studio Mac started playing: the app logged `playback hub ← Stop`, `silent session:
+  start`, `volume buttons: watching`. The lock screen showed Studio Mac's track. Lock screen Pause and Next reached
+  Studio Mac as `Pause` and `Next`.
+- The phone opened while Studio Mac played: the same, and Play in the app went out as `PlayTracks`.
+- No engine or session errors in the app log.
+
 ## Open questions
 1. Should the lock screen name the other device (for example "GZA · Studio Mac" as the artist line)? I recommend
    no.

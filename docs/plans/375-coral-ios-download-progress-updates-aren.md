@@ -25,36 +25,54 @@ the simulator with the same playlist, Release build.
    there (bytes since the start of the file / seconds, once past 0.5 s, as now). The clock is passed in, so unit
    tests drive it with fake times. Its state sits in a `Mutex` (Synchronization, iOS 18+; the app targets 26.1):
    KVO can call from URLSession's queues, and the code there is synchronous, so no lock is held across an `await`.
-2. **One observed value per tick.** `written: [String: Int64]` and `speed: Double` become one
-   `private(set) var transfer: Transfer?` (`track`, `bytes`, `speed`). One tick is one write and one invalidation,
-   where it was two. `fetch` sets it to `Transfer(track, 0, 0)` at the start (the server can hold the request
-   while it transcodes) and to `nil` when the file lands, fails or is cancelled. A file landing still bumps
-   `onDisk` once, so the finished state shows at once.
+2. **Two observed values: the track once per file, the bytes per tick.** `written: [String: Int64]` and
+   `speed: Double` are replaced by:
+   - `private(set) var downloadingTrack: String?`: the track downloading now. `fetch` sets it at the start (the
+     server can hold the request while it transcodes) and clears it when the file lands, fails or is cancelled.
+     It changes once per file.
+   - `private(set) var transfer: Transfer?` (`bytes`, `speed`): written once per tick, in one step. Only the
+     views below read it.
+   A file landing still bumps `onDisk` once, so the finished state shows at once.
 3. **One main-actor hop per tick.** `onBytes` gets the throttled value and `fetch` hops to the main actor with
-   it. Ticks that arrive after the file was stopped are dropped, as now (check the track still matches).
-4. **Readers follow the rename.** `progress(_:)`, `DownloadPill`, `DownloadCircle` (through `progress`),
-   `TrackDownloadMark`, the Downloads page rows and `LiveDownloads.state()` read `transfer` in place of
-   `written` / `speed`. What they draw stays the same.
+   it. Ticks that arrive after the file was stopped are dropped, as now (check `downloadingTrack` still matches).
+4. **Only three views read bytes and speed.** `DownloadPill`, `DownloadCircle` and the progress text of the
+   Downloads page (its ring, the "n / m downloaded • speed" line, the time left and the bar) read `transfer`.
+   Everything else reads values that change at most once per file:
+   - `progress(_:)` keeps the byte fraction, for those three views. A new `counts(_:)` gives done, total,
+     preparing and failed without bytes. `complete`, `downloading`, `done`, `queue`, the album menu
+     (`LibraryPages.swift:206`) and the playlist list (`PlaylistViews.swift:115`) use it, so they no longer
+     redraw per tick.
+   - The Downloads page's downloading row gets plain values (title, status line, `active: Bool`). Its ring, text
+     and bar move into a small view of their own, `DownloadingProgress`, so only that view redraws per tick.
+   - Track rows get a plain `downloading: Bool`: the list reads `downloadingTrack` and passes
+     `downloadingTrack == track.id` to `TrackDownloadMark` (`CollectionPages.swift:72`,
+     `PlaylistViews.swift:565`, `LibraryPages.swift:340`).
+   - `LiveDownloads.state()` reads `downloadingTrack` and `transfer` from its own once-a-second loop, as now.
+   What they draw stays the same.
 5. **Previews.** A `#Preview` for `DownloadPill` and the Downloads page's downloading row, with fake data:
    downloading at a speed, waiting for the server (0 bytes, no speed), and the last track of an item. Same cases
-   in `CoralTests/Shots/ShotCases.swift`. For that, `Downloads` gets a `#if DEBUG` way to set `items` and
-   `transfer` from fake data (no files, no server).
+   in `CoralTests/Shots/ShotCases.swift`. For that, `Downloads` gets a `#if DEBUG` way to set `items`,
+   `downloadingTrack` and `transfer` from fake data (no files, no server).
 
 No copy changes: every line on screen stays as it is.
 
 ## Files
 
-- `Coral/Player/Downloads.swift`: `transfer`, `fetch`, `download(_:to:…)`, `progress(_:)`, a DEBUG fake-state hook.
+- `Coral/Player/Downloads.swift`: `downloadingTrack`, `transfer`, `fetch`, `download(_:to:…)`, `progress(_:)`,
+  `counts(_:)`, a DEBUG fake-state hook.
 - `Coral/Player/DownloadProgress.swift` (new): `Transfer`, `DownloadProgressThrottle`. Then `xcodegen generate`.
-- `Coral/Player/LiveDownloads.swift`: reads `transfer`.
-- `Coral/UI/DownloadsView.swift`: readers of `written` / `speed`; `#Preview`s.
+- `Coral/Player/LiveDownloads.swift`: reads `downloadingTrack` and `transfer`.
+- `Coral/UI/DownloadsView.swift`: `DownloadPill`, `DownloadCircle`, `TrackDownloadMark(downloading:)`, the
+  downloading row and the new `DownloadingProgress`; `#Preview`s.
+- `Coral/UI/LibraryPages.swift`, `Coral/UI/PlaylistViews.swift`, `Coral/UI/CollectionPages.swift`: `counts(_:)` and
+  the plain `downloading` value for track rows.
 - `CoralTests/DownloadProgressTests.swift` (new), `CoralTests/Shots/ShotCases.swift`.
 
 ## How I test it
 
 - **Unit tests** (`DownloadProgressTests`, fake clock): the first count passes; counts within 0.25 s are dropped;
   the next one after 0.25 s passes; 1,000 chunks over 2 s give at most 9 values; speed is 0 before 0.5 s and
-  bytes/seconds after. Run with the existing CoralTests scheme.
+  bytes/seconds after; `counts(_:)` gives the same done, total, preparing and failed as `progress(_:)`. Run with the existing CoralTests scheme.
 - **Main-thread numbers, before and after.** Release build on this task's simulator, signed in to the coral
   service with `scripts/test-server.sh`. On the service, make one playlist of the same tracks for both runs
   (large files, quality Original), so the download lasts well over 30 s. Before: `kiruna-main-checkout`, build

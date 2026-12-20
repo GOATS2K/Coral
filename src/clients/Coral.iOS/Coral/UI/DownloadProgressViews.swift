@@ -187,6 +187,53 @@ enum DownloadProgressDesign {
         return app
     }
 
+    /// A queue of three, newest first as the app keeps them: one waiting, one the server couldn't fully prepare,
+    /// and the one downloading (the oldest). Titles from the coral service's test library.
+    @MainActor static func queueApp() -> AppModel {
+        let app = AppModel()
+        let downloading = item(cases[0])
+        func other(_ id: String, _ title: String, _ artist: String, first: Int, failed: Int) -> Downloads.Item {
+            var i = downloading
+            i.scopeId = id; i.title = title; i.artistLine = artist
+            i.entries = (1...10).map { n in
+                Downloads.Entry(track: track(first + n), container: "flac", size: 30_000_000,
+                                status: n <= failed ? "Failed" : "Ready")
+            }
+            return i
+        }
+        let items = [other("design-waiting", "Musique Concrete", "Calibre", first: 100, failed: 0),
+                     other("design-failed", "Liquid Swords", "GZA", first: 200, failed: 2),
+                     downloading]
+        app.downloads.design(items: items, onDisk: Set(downloading.entries.prefix(3).map(\.track.id)),
+                             downloading: downloading.entries[3].track.id, transfer: Transfer(bytes: 4_200_000, speed: 4_200_000))
+        return app
+    }
+
+    /// The pill and the Downloading list built as the Downloads page builds them.
+    struct QueueBoard: View {
+        var body: some View {
+            let app = DownloadProgressDesign.queueApp()
+            let d = app.downloads
+            VStack(alignment: .leading, spacing: 24) {
+                HStack { Text("Albums").font(.largeTitle.bold()); Spacer(); DownloadPill() }
+                SettingsSection("Downloading") {
+                    SettingsCard {
+                        ForEach(d.downloading) { i in
+                            let c = d.counts(i), active = d.isActive(i)
+                            DownloadingRow(item: i, last: i.id == d.downloading.last?.id, active: active,
+                                           status: downloadStatus(app, i, c, active: active), retry: d.failed.contains(i.id) || c.failed > 0)
+                        }
+                    }
+                }
+                Spacer()
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.ground.ignoresSafeArea())
+            .environment(app)
+        }
+    }
+
     /// The pill as on a library page, and the Downloading list as in Settings › Downloads.
     struct Board: View {
         let c: Case
@@ -214,5 +261,6 @@ enum DownloadProgressDesign {
 #Preview("Downloading") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[0]).environment(Accent()) }
 #Preview("Waiting for the server") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[1]).environment(Accent()) }
 #Preview("Last track") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[2]).environment(Accent()) }
+#Preview("Queue") { DownloadProgressDesign.QueueBoard().environment(Accent()) }
 #Preview("Downloading, light") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[0]).environment(Accent()).preferredColorScheme(.light) }
 #endif

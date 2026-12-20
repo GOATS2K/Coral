@@ -66,7 +66,7 @@ sets another folder.
 ## UI tests
 
 `CoralUITests/` has one class per feature (`SignInUITests`, `LibraryUITests`, `PlaybackUITests`, `QueueUITests`,
-`MoreLikeThisUITests`, `DownloadsUITests`, `PlaylistsUITests`, `OfflineUITests`, `PlayOnUITests`, `SettingsUITests`,
+`MoreLikeThisUITests`, `UpNextUITests`, `DownloadsUITests`, `PlaylistsUITests`, `OfflineUITests`, `PlayOnUITests`, `SettingsUITests`,
 and the screenshot runs `ShotsUITests` and `PageShotsUITests`). They share `CoralUITestCase` (the launch and sign-in) and
 `UITestWaiting.swift` (the waits). The tests never sleep. `settle()` waits until no cover loads (the app's `UITestProbe`, on with
 `CORAL_UITEST=1`) and the screen is still. Run one class with `-only-testing:CoralUITests/<Class>`.

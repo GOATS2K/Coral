@@ -60,8 +60,13 @@ No copy changes: every line on screen stays as it is.
   (large files, quality Original), so the download lasts well over 30 s. Before: `kiruna-main-checkout`, build
   and run main. After: this branch. In both, start the playlist download, then `sample <pid> 30` on the app.
   Report: share of main-thread samples outside the run loop wait (busy %), samples in `DownloadPill.body`, and
-  main-actor progress updates per second (a DEBUG counter logged once a second, removed before the last commit
-  if it is noise).
+  main-actor progress updates per second. That rate is counted in the Release build itself: each main-actor
+  progress write emits an `os_signpost` event (`OSSignposter`, subsystem `app.coral.ios`, category `downloads`),
+  which costs next to nothing when no one records it and stays in the app. I read the rate with
+  `xctrace record --template Logging` or from the signpost count over the same 30 s; if the trace can't reach
+  the app, I count the signposts with `log show`. Main has no signpost, so for the before number I add the same
+  signpost to main's two writes (`written`, `speed`) in the `kiruna-main-checkout` copy only, never committed. Any
+  log line in the new code uses `os.Logger`, never `NSLog`, `print` or `console`.
 - **Screenshots:** the previews / shot cases, light and dark; and the simulator against the coral service with
   real music: a library tab with the pill, the playlist page's circle, and Settings › Downloads while it runs.
 - Existing CoralTests and the download UI smoke test (`testDownloadAlbum`) still pass.
@@ -70,7 +75,8 @@ No copy changes: every line on screen stays as it is.
 
 - `sample` from this task's sandbox may not see the simulator's app process (the app is started by
   `kiruna-simctl`, outside the sandbox). If it can't, I'll try `xctrace` the same way; if both fail, I'll report
-  the DEBUG update counter and main-thread hang time from inside the app, and say that `sample` was blocked.
+  the update rate from a Release-build `os.Logger` line (one line every 10 s with the count of progress writes,
+  read with `log show` on the simulator), and say that `sample` was blocked.
 - 0.25 s (4 a second) is my pick for "a few times a second". The ring and speed still look live at that rate.
 - The code rules also ask for a background `URLSession` for downloads and `os.Logger` in place of `NSLog`. Both
   are left for their own tasks; this one only changes how often progress reaches the screen.

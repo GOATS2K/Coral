@@ -73,6 +73,7 @@ list it in the PR.
 | File | Class | Tests |
 |---|---|---|
 | `CoralUITestCase.swift` | `CoralUITestCase: XCTestCase` (no tests) | `setUp`, `tearDown`, `shot`, `signIn`, `waitForHub`, `openSearch`, `searchAlbum`, `openAlbum`, `tapButton`, `tapBack`, `tapWhenReady`, `tapLastMenuItem`, `openNowPlaying`, `openTrackMenu`, `debugLaunch`, `downloadAlbums`, the `XCUIElement.enter` and `clearAndType` extension, and the new `settle`, `setTheme`, `scrollTo`, `waitForLabel`, `waitForValue`, `settledShot`, `lockAndWake`, `waitForTrackDownloaded` |
+| `UITestWaiting.swift` | (no class) | the global `waitUntil` and the `XCUIApplication` and `XCUIElement` helpers (`settle`, `scrollTo`, `appears`, `disappears`, `enter`), moved out of the base file to keep it under 500 lines |
 | `SignInUITests.swift` | `SignInUITests` | testLaunchOnly, testWrongPasswordShowsError, testStaleTokenRefreshes |
 | `LibraryUITests.swift` | `LibraryUITests` | testDiscographyAllTypes, testLibraryRefreshAtLaunch, testArtistReleaseCount, testUntaggedDiscIsDiscOne, testVariousArtistsNotALink, testCollectionPages, testGoToAlbumFromSearch, testSearchFieldPosition, testAlbumGenreFirst, testFavouriteIsShared |
 | `PlaybackUITests.swift` | `PlaybackUITests` | testBrowsePlayAndControl, testTrackRadio, testPlayingContextPause, testShuffleThenAutoplay, testAutoplay, testEqBandElementsOnTheirDots, testLockScreenControls |

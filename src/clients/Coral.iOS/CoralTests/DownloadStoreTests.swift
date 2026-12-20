@@ -1,0 +1,204 @@
+import XCTest
+@testable import Coral
+
+/// The downloads in the app database: the one-time import of index.json, a relaunch, one row per finished track,
+/// and the bytes on the phone. Each test has its own database and Downloads folder in a temporary folder.
+@MainActor
+final class DownloadStoreTests: XCTestCase {
+    private typealias Item = Downloads.Item
+    private typealias Entry = Downloads.Entry
+
+    private var root: URL!
+    private var folder: URL { root.appending(path: "Downloads", directoryHint: .isDirectory) }
+    private var database: URL { root.appending(path: "Coral.sqlite") }
+    private var indexJSON: URL { folder.appending(path: "index.json") }
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appending(path: "DownloadStoreTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
+
+    private static func track(_ n: Int) -> Track { DownloadProgressDesign.track(n) }
+
+    private static func entry(_ n: Int, container: String? = "flac", status: String = "Ready", error: String? = nil) -> Entry {
+        Entry(track: track(n), container: container, size: Int64(n) * 100, status: status, link: "https://coral/l/\(n)", error: error)
+    }
+
+    private static func item(_ scope: Item.Scope, _ id: String, jobId: String? = "job", _ entries: [Entry]) -> Item {
+        Item(scope: scope, scopeId: id, title: "Title \(id)", kind: "Album", artistLine: "Artist", artwork: nil, quality: "original",
+             jobId: jobId, entries: entries, added: Date(timeIntervalSince1970: 1_700_000_000))
+    }
+
+    /// Newest first, as index.json kept them. The playlist holds track 2 twice; track 5 has no container.
+    private static let saved: [Item] = [
+        item(.track, "t9", [entry(9)]),
+        item(.playlist, "p1", [entry(2), entry(3, status: "Failed", error: "HTTP 500"), entry(2), entry(5, container: nil)]),
+        item(.album, "a1", [entry(1), entry(2), entry(4, status: "Transcoding")]),
+        item(.artist, "ar1", jobId: nil, []),
+    ]
+
+    private func write(_ name: String, bytes: Int) throws {
+        try Data(repeating: 7, count: bytes).write(to: folder.appending(path: name))
+    }
+
+    /// The files in the folder and their sizes, as the old `bytesOnDisk` counted them.
+    private func folderBytes() throws -> Int64 {
+        try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])
+            .filter { $0.lastPathComponent != "index.json" }
+            .reduce(0) { $0 + Int64(try $1.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) }
+    }
+
+    private func open() async -> (DownloadStore, Downloads) {
+        let store = DownloadStore(database: database, folder: folder)
+        let d = Downloads(store: store, folder: folder)
+        await d.ready()
+        return (store, d)
+    }
+
+    /// index.json as an older build wrote it: tracks without `sortIndex` or `genres` (task 152).
+    private func writeOldIndex(_ items: [Item]) throws {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(items)) as? [[String: Any]])
+        for k in json.indices {
+            var entries = json[k]["entries"] as? [[String: Any]] ?? []
+            for j in entries.indices {
+                var t = entries[j]["track"] as? [String: Any] ?? [:]
+                t["sortIndex"] = nil; t["genres"] = nil
+                entries[j]["track"] = t
+            }
+            json[k]["entries"] = entries
+        }
+        try JSONSerialization.data(withJSONObject: json).write(to: indexJSON)
+    }
+
+    func testIndexJsonIsImportedOnceAndDeleted() async throws {
+        try writeOldIndex(Self.saved)
+        try write("design-track-1.flac", bytes: 1_000)
+        try write("design-track-2.flac", bytes: 2_000)
+        try write("design-track-5.audio", bytes: 500)
+        // Track 9's file is at another quality than its entry: kept and counted, but not this entry's file.
+        try write("design-track-9.m4a", bytes: 900)
+        let expected = try XCTUnwrap(SavedJSON.decode([Item].self, from: Data(contentsOf: indexJSON)))
+
+        var (store, d) = await open()
+        XCTAssertEqual(d.items, expected, "every download and entry, in the same order")
+        XCTAssertEqual(d.items.map(\.id), ["track:t9", "playlist:p1", "album:a1", "artist:ar1"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: indexJSON.path), "index.json is deleted after the import")
+        for n in [1, 2, 5] { XCTAssertNotNil(d.local("design-track-\(n)"), "track \(n) stays on the phone") }
+        XCTAssertNil(d.local("design-track-9"))
+        XCTAssertNil(d.local("design-track-4"))
+        XCTAssertEqual(d.bytesOnDisk, 4_400)
+        XCTAssertEqual(d.bytesOnDisk, try folderBytes())
+        XCTAssertEqual(d.counts(d.items[1]), Downloads.Counts(done: 3, total: 4, preparing: 0, failed: 1))
+        XCTAssertEqual(d.counts(d.items[2]), Downloads.Counts(done: 2, total: 3, preparing: 1, failed: 0))
+        // Nothing on the phone is downloaded again: the queue holds only items with a missing file.
+        XCTAssertEqual(d.queue.map(\.id), ["artist:ar1", "album:a1", "track:t9"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 4, "the audio files are untouched")
+        _ = await store.flush()
+
+        // A second launch imports nothing, even with an index.json back in the folder.
+        try writeOldIndex([Self.item(.album, "late", [Self.entry(30)])])
+        (store, d) = await open()
+        XCTAssertEqual(d.items, expected)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: indexJSON.path))
+        _ = await store.flush()
+    }
+
+    func testAnIndexJsonThatCantBeReadIsKept() async throws {
+        try Data("not json".utf8).write(to: indexJSON)
+        let (store, d) = await open()
+        XCTAssertTrue(d.items.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: indexJSON.path), "kept for a later build")
+        XCTAssertEqual(d.bytesOnDisk, 0, "index.json is no download")
+        _ = await store.flush()
+    }
+
+    func testDownloadsSurviveARelaunch() async throws {
+        var (store, d) = await open()
+        d.download(track: Self.track(1), artwork: nil, quality: "original")
+        d.download(track: Self.track(2), artwork: nil, quality: "aac:320")
+        d.download(track: Self.track(3), artwork: nil, quality: "original")
+        d.mark("track:design-track-1", "design-track-1", error: "HTTP 500")
+        try write("design-track-2.audio", bytes: 321)
+        d.landed("design-track-2", "audio", size: 321)
+        let before = d.items
+        _ = await store.flush()
+
+        (store, d) = await open()
+        XCTAssertEqual(d.items.map(\.id), before.map(\.id))
+        XCTAssertEqual(d.items.map(\.quality), ["original", "aac:320", "original"])
+        XCTAssertEqual(d.items[2].entries.first?.status, "Failed")
+        XCTAssertEqual(d.items[2].entries.first?.error, "HTTP 500")
+        XCTAssertNotNil(d.local("design-track-2"))
+        XCTAssertTrue(d.counts(d.items[1]).complete)
+        XCTAssertEqual(d.bytesOnDisk, 321)
+
+        // A removed track is gone after the next launch too.
+        d.removeTrack("design-track-2")
+        _ = await store.flush()
+        (store, d) = await open()
+        XCTAssertEqual(d.items.map(\.id), ["track:design-track-3", "track:design-track-1"])
+        XCTAssertEqual(d.bytesOnDisk, 0)
+        _ = await store.flush()
+    }
+
+    func testAFinishedTrackWritesOneRowOffTheMainThread() async throws {
+        let (store, d) = await open()
+        d.download(track: Self.track(1), artwork: nil, quality: "original")
+        let before = await store.flush()
+        try write("design-track-1.audio", bytes: 64)
+        d.landed("design-track-1", "audio", size: 64)
+        let after = await store.flush()
+        XCTAssertEqual(after.changes - before.changes, 1, "one row")
+        XCTAssertEqual(after.writes - before.writes, 1)
+        XCTAssertEqual(after.writesOnMain, 0, "no write ran on the main thread")
+        XCTAssertGreaterThan(after.writes, 0)
+    }
+
+    func testBytesOnDiskFollowsTheFiles() async throws {
+        let (store, d) = await open()
+        d.download(track: Self.track(1), artwork: nil, quality: "original")
+        d.download(track: Self.track(2), artwork: nil, quality: "original")
+        d.download(track: Self.track(3), artwork: nil, quality: "original")
+        for (n, size) in [(1, 1_000), (2, 2_000), (3, 3_000)] {
+            try write("design-track-\(n).audio", bytes: size)
+            d.landed("design-track-\(n)", "audio", size: Int64(size))
+        }
+        XCTAssertEqual(d.bytesOnDisk, 6_000)
+        XCTAssertEqual(d.bytesOnDisk, try folderBytes(), "after a download")
+
+        d.removeTrack("design-track-2")
+        XCTAssertEqual(d.bytesOnDisk, 4_000)
+        XCTAssertEqual(d.bytesOnDisk, try folderBytes(), "after a removed track")
+
+        d.remove(try XCTUnwrap(d.item(.track, "design-track-1")))
+        XCTAssertEqual(d.bytesOnDisk, 3_000)
+        XCTAssertEqual(d.bytesOnDisk, try folderBytes(), "after a removed download")
+
+        d.removeAll()
+        XCTAssertEqual(d.bytesOnDisk, 0)
+        XCTAssertEqual(try folderBytes(), 0, "after Remove all")
+        _ = await store.flush()
+        let (again, reopened) = await open()
+        XCTAssertTrue(reopened.items.isEmpty)
+        XCTAssertEqual(reopened.bytesOnDisk, 0)
+        _ = await again.flush()
+    }
+
+    func testTheFolderIsCheckedOncePerLaunch() async throws {
+        var (store, d) = await open()
+        d.download(track: Self.track(1), artwork: nil, quality: "original")
+        d.download(track: Self.track(2), artwork: nil, quality: "original")
+        // A row whose file is gone (a phone restored from a backup), and a file that has no row yet.
+        d.landed("design-track-1", "audio", size: 10)
+        try write("design-track-2.audio", bytes: 20)
+        _ = await store.flush()
+
+        (store, d) = await open()
+        XCTAssertNil(d.local("design-track-1"), "its file is gone")
+        XCTAssertNotNil(d.local("design-track-2"), "its file is there")
+        XCTAssertEqual(d.bytesOnDisk, 20)
+        _ = await store.flush()
+    }
+}

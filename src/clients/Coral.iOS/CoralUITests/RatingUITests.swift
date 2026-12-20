@@ -22,11 +22,12 @@ final class RatingUITests: XCTestCase {
         }
     }
 
+    /// Asks the server again, as soon as each answer comes, until the check holds (10 s at most).
     private func waitForSaved(_ check: ([[String]]) -> Bool, _ message: String) throws {
-        for _ in 0..<20 {
+        let deadline = Date().addingTimeInterval(10)
+        repeat {
             if check(try saved()) { return }
-            Thread.sleep(forTimeInterval: 0.5)
-        }
+        } while Date() < deadline
         XCTFail("\(message): \(try saved())")
     }
 
@@ -41,6 +42,7 @@ final class RatingUITests: XCTestCase {
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = s
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = t
         app.launchEnvironment["MPV_AO"] = "null"
+        app.launchEnvironment["CORAL_UITEST"] = "1"
         app.launch()
         XCTAssertTrue(app.buttons["Open now playing"].waitForExistence(timeout: 20), "nothing played")
         app.buttons["Open now playing"].tap()
@@ -50,15 +52,17 @@ final class RatingUITests: XCTestCase {
         XCTAssertFalse(app.buttons["rate-like"].exists, "an album track has Like")
 
         let rows = app.buttons.matching(identifier: "similar-row")
-        for _ in 0..<4 where !(rows.element(boundBy: 1).exists && rows.element(boundBy: 1).isHittable) { app.swipeUp(); sleep(1) }
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 20), "no More like this rows")
+        app.scrollTo(rows.element(boundBy: 1), swipes: 4)
         let rec = rows.element(boundBy: 1)
         XCTAssertTrue(rec.waitForExistence(timeout: 10), "no More like this rows")
         let picked = rec.label.components(separatedBy: ", ").first ?? ""
         try waitForSaved({ !$0.contains { $0[0] == picked } }, "\(picked) was rated before the test")
         rec.tap()
-        sleep(2)
+        XCTAssertTrue(title.wait(for: \.label, toEqual: picked, timeout: 10), "\(picked) didn't start")
         app.buttons["Back to the top"].firstMatch.tap()
-        sleep(2)
+        XCTAssertTrue(waitUntil(timeout: 5) { title.isHittable }, "Back to the top didn't scroll up")
+        app.settle()
         XCTAssertEqual(title.label, picked)
 
         let like = app.buttons["rate-like"], dislike = app.buttons["rate-dislike"]
@@ -92,11 +96,12 @@ final class RatingUITests: XCTestCase {
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = s
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = t
         app.launchEnvironment["CORAL_DESIGN_PLAYLIST"] = playlist
+        app.launchEnvironment["CORAL_UITEST"] = "1"
         app.launch()
         XCTAssertTrue(app.staticTexts["More like this"].waitForExistence(timeout: 20))
         let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add ' AND label ENDSWITH ' to this playlist'")).firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 10), "no recommendations")
-        for _ in 0..<4 where !add.isHittable { app.swipeUp(); sleep(1) }
+        app.scrollTo(add, swipes: 4)
         let title = String(add.label.dropFirst(4).dropLast(17))
         let more = app.buttons["More options for \(title)"].firstMatch
         more.tap()

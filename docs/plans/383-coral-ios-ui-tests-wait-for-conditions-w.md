@@ -25,7 +25,7 @@ I read every sleep. They fall into these groups. Each group gets one fix.
 | `for _ in 0..<3 where !field.exists { tapButton("Search"); sleep(2) }`, then search, `album.tap(); sleep(3)` | ~25 tests | the existing `openSearch()` / `openAlbum(name)` helpers: they already wait for the field, the row and the album's Play button |
 | `app.buttons["Account"]…tap(); sleep(2)`, Appearance, scheme, back, Done, each with `sleep(1)` | 8 copies in the shot tests | one helper `setTheme(_ scheme:)` that waits for each screen's element before the next tap, and for the sheet to close |
 | `for _ in 0..<n where !x.isHittable { app.swipeUp(); sleep(1) }` | ~10 | helper `scrollTo(_ element, up:)`: swipe, then wait until the element is hittable or the screen stopped moving |
-| `np-next` / `Previous track` / a row tap, then `sleep(2…5)` | ~20 | `waitForChange(of: np-title, from: old)`: an `XCTNSPredicateExpectation` on the label |
+| `np-next` / `Previous track` / a row tap, then `sleep(2…5)` | ~20 | `waitForLabel(of: np-title, toLeave: old)`: an `XCTNSPredicateExpectation` on the label |
 | playback runs: `sleep(6)`, read the seek value, `sleep(3)`, read again | testBrowsePlayAndControl and others | an expectation on the `Seek` element's value: first "not 0:00", then "different from the first value" |
 | a menu, sheet or page opens or closes, then `sleep(1…3)` | ~100 | `waitForExistence` on the element that comes next (the menu's item, the page's title or back button), or `waitForNonExistence` on what closes |
 | `sleep(n); shot(…)`: the screen must be still before a screenshot | ~90 | helper `settle()` (below) |
@@ -33,14 +33,17 @@ I read every sleep. They fall into these groups. Each group gets one fix.
 | `sleep(4) // let autoplay line up its track` | 1 | wait for the autoplay row in Up next on Now playing (it is already in the tree as a button; if not, see "App changes") |
 | `XCUIDevice` lock / home, then `sleep(2)` (testLockScreenControls, unlock) | 5 | SpringBoard's state: `springboard.wait(for: .runningForeground)` and the lock screen's Pause button |
 | `usleep(100_000)` / `usleep(200_000)` for a "mid-transition" shot (testNextChangesTrackInPlace, testMoreLikeThisTapPlaysInPlace) | 2 | the shot is taken as soon as the tap returns. These shots are only for looking at; nothing asserts on them |
-| `Thread.sleep(0.5)` between polls of the server's ratings (RatingUITests.waitForSaved) | 1 | the poll waits on the request's own expectation, with an overall deadline |
+| `Thread.sleep(0.5)` between polls of the server's ratings (RatingUITests.waitForSaved) | 1 | the poll asks again as soon as each answer comes, with a 10 s deadline |
 | `Thread.sleep` before each design shot (RatingDesignUITests) | 6 | the case's element, then `settle()` |
 
 `settle()` waits until:
 1. no image is loading (the app's DEBUG hook, see below), and
 2. the screen stopped moving: two snapshots of the app's frame tree in a row, taken by an
    `XCTNSPredicateExpectation`, are the same (scroll deceleration, sheet and push animations).
-It fails with a screenshot and the tree if the screen never settles within its timeout (10 s).
+If the screen still moves after its timeout (10 s), it logs that and goes on: the screenshots it is for are only
+looked at, and an assertion after it checks what the test needs. `settle()`, `scrollTo()` and a global
+`waitUntil(timeout:_:)` (an `XCTNSPredicateExpectation` on a closure) are on `XCUIApplication`, so the Rating tests,
+which are not `CoralUITestCase`s, use them too.
 
 A wait that checks that something does NOT happen uses an inverted expectation with a comment saying so. I found no
 sleep that does this today, so I expect none. Polling loops that already exist (`signIn`, `waitForHub`, `testLiveActivityStopInBackground`'s
@@ -51,13 +54,14 @@ pixel poll with `RunLoop.run(until:)`) stay as they are: they wait for a conditi
 Only what a test has nothing to wait on. Both are inside `#if DEBUG` or are accessibility-only, so nothing looks
 different and Release is unchanged.
 
-- **Images loading.** Covers load with a fade, and most shots wait for them today with `sleep(2…4)`. `ImageStore`
-  (`Coral/UI/Images.swift`) gets a DEBUG-only count of loads in flight, shown on a 1×1 clear element at the app's
-  root with identifier `uitest-images` and the count as its value. It is there only when the launch environment
-  has `CORAL_UITEST=1`, which the base class sets on every launch (RatingDesignUITests sets it too).
-  `settle()` waits for value `0`. The count changes once per cover load.
-- **Autoplay's next track.** Only if the Up next autoplay row has no element to wait on: an
-  `accessibilityIdentifier("autoplay-row")` on it.
+- **Covers loading.** Covers load with a fade, and most shots wait for them today with `sleep(2…4)`. `Cover`
+  (`Coral/UI/Images.swift`) counts the loads it is waiting for, inside `#if DEBUG`, in `UITestProbe`
+  (`Coral/App/UITestProbe.swift`, all DEBUG). The probe shows the count on a 1 pt clear view with identifier
+  `uitest-covers`, in a window of its own that takes no touches, so a sheet over the app doesn't hide it from the
+  tests. It is there only when the launch environment has `CORAL_UITEST=1`, which the base class sets on every
+  launch (the Rating tests set it too). `settle()` waits for value `0`. The count changes once per cover load.
+- **Autoplay's next track.** It needs nothing new: autoplay lines up its track as soon as More like this has
+  loaded, so the tests wait for the first `similar-row`.
 
 No other app file changes. If a sleep turns out to have nothing to wait on, I add an identifier the same way and
 list it in the PR.
@@ -68,17 +72,19 @@ list it in the PR.
 
 | File | Class | Tests |
 |---|---|---|
-| `CoralUITestCase.swift` | `CoralUITestCase: XCTestCase` (no tests) | `setUp`, `tearDown`, `shot`, `signIn`, `waitForHub`, `openSearch`, `searchAlbum`, `openAlbum`, `tapButton`, `tapBack`, `tapWhenReady`, `tapLastMenuItem`, `openNowPlaying`, `openTrackMenu`, `debugLaunch`, `downloadAlbums`, the `XCUIElement.enter` and `clearAndType` extension, and the new `settle`, `setTheme`, `scrollTo`, `waitForChange`, `waitForTrackDownloaded` |
+| `CoralUITestCase.swift` | `CoralUITestCase: XCTestCase` (no tests) | `setUp`, `tearDown`, `shot`, `signIn`, `waitForHub`, `openSearch`, `searchAlbum`, `openAlbum`, `tapButton`, `tapBack`, `tapWhenReady`, `tapLastMenuItem`, `openNowPlaying`, `openTrackMenu`, `debugLaunch`, `downloadAlbums`, the `XCUIElement.enter` and `clearAndType` extension, and the new `settle`, `setTheme`, `scrollTo`, `waitForLabel`, `waitForValue`, `settledShot`, `lockAndWake`, `waitForTrackDownloaded` |
 | `SignInUITests.swift` | `SignInUITests` | testLaunchOnly, testWrongPasswordShowsError, testStaleTokenRefreshes |
 | `LibraryUITests.swift` | `LibraryUITests` | testDiscographyAllTypes, testLibraryRefreshAtLaunch, testArtistReleaseCount, testUntaggedDiscIsDiscOne, testVariousArtistsNotALink, testCollectionPages, testGoToAlbumFromSearch, testSearchFieldPosition, testAlbumGenreFirst, testFavouriteIsShared |
-| `PlaybackUITests.swift` | `PlaybackUITests` | testBrowsePlayAndControl, testTrackRadio, testPlayingContextPause, testMoreLikeThisTapPlaysInPlace, testNextChangesTrackInPlace, testMoreLikeThisShowMore, testGoToAlbumFromPlayer, testShuffleThenAutoplay, testAutoplay, testHideFromRecommendations, testEqBandElementsOnTheirDots, testLockScreenControls |
+| `PlaybackUITests.swift` | `PlaybackUITests` | testBrowsePlayAndControl, testTrackRadio, testPlayingContextPause, testShuffleThenAutoplay, testAutoplay, testEqBandElementsOnTheirDots, testLockScreenControls |
+| `MoreLikeThisUITests.swift` | `MoreLikeThisUITests` | testMoreLikeThisTapPlaysInPlace, testNextChangesTrackInPlace, testMoreLikeThisShowMore, testGoToAlbumFromPlayer, testHideFromRecommendations (split from Playback to keep the file under 500 lines) |
 | `QueueUITests.swift` | `QueueUITests` | testPlayNextUndo, testPreviousFromAutoplayGoesToQueue |
 | `DownloadsUITests.swift` | `DownloadsUITests` | testDownloadAlbum, testRemoveDownload, testDownloadedOnlyFilter, testLiveActivityShots, testLiveActivityStopInBackground |
 | `PlaylistsUITests.swift` | `PlaylistsUITests` | testPlaylistFlow, testPlaylistSwipeAndQueueBar, testNowPlayingAddToPlaylist |
 | `OfflineUITests.swift` | `OfflineUITests` | testOfflineDownloadedOnlyByDefault, testOfflineArtistFromDownloads, testOfflineLibrary, testTrackRadioOffline |
 | `PlayOnUITests.swift` | `PlayOnUITests` | testPlayOn |
 | `SettingsUITests.swift` | `SettingsUITests` | testAboutShowsVersions, testRenameDevice |
-| `ShotsUITests.swift` | `ShotsUITests` | the 13 screenshot tests (testShots…, testScreenshotBugs, testCopyScreens). The task's list has no group for them, so I add one |
+| `ShotsUITests.swift` | `ShotsUITests` | testShotsAlbumHero, testShotsTopBars, testShotsGlassSurfaces, testScreenshotBugs, testShotsNowPlaying, testShotsHomeScrolled, testShotsPullToSearch, testShotsCantPlay. The task's list has no group for the screenshot tests, so I add one |
+| `PageShotsUITests.swift` | `PageShotsUITests` | testShotsLibraryPages, testShotsLibraryTabs, testShotsSettings, testShotsSearch, testCopyScreens (split from Shots to keep the file under 500 lines) |
 
 That is 55 tests, every name kept.
 

@@ -102,6 +102,7 @@ struct AlbumView: View {
                                 Text(album.artistLine).font(.callout).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("album-artist")
                         } else if !album.artistLine.isEmpty {
                             // A compilation's line ("Various Artists", or many album artists) is plain text.
                             Text(album.artistLine).font(.callout).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)

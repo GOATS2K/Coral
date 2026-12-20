@@ -114,8 +114,8 @@ struct SignInView: View {
             VStack(spacing: 0) {
                 row(.server, icon: "field-server", divider: true) {
                     TextField("", text: $server, prompt: prompt("Server"))
-                        .keyboardType(.URL).textContentType(.URL).submitLabel(localSignIn ? .go : .next).accessibilityIdentifier("server")
-                        .onSubmit { if localSignIn { Task { await signIn() } } else { field = .username } }
+                        .keyboardType(.URL).textContentType(.URL).submitLabel(.next).accessibilityIdentifier("server")
+                        .onSubmit { field = .username }
                 }
                 row(.username, icon: "field-user", divider: true) {
                     TextField("", text: $username, prompt: prompt("Username"))

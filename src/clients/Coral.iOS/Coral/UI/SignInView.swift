@@ -81,10 +81,14 @@ struct SignInView: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: compact)
         .environment(\.colorScheme, .dark)
         .modifier(StatusBarScheme(scheme: .dark))
+        .onChange(of: error?.message) { _, message in
+            if let message { AccessibilityNotification.Announcement(message).post() }
+        }
         .task(id: server) {
-            // Ask once typing pauses.
+            // Ask once typing pauses. Until the answer, Sign in needs a username and password.
             guard asksServer else { return }
-            guard let url = CoralAPI.normalize(server) else { local = false; return }
+            local = false
+            guard let url = CoralAPI.normalize(server) else { return }
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             let available = await CoralAPI.localSignInAvailable(server: url)
@@ -110,8 +114,8 @@ struct SignInView: View {
             VStack(spacing: 0) {
                 row(.server, icon: "field-server", divider: true) {
                     TextField("", text: $server, prompt: prompt("Server"))
-                        .keyboardType(.URL).textContentType(.URL).submitLabel(.next).accessibilityIdentifier("server")
-                        .onSubmit { field = .username }
+                        .keyboardType(.URL).textContentType(.URL).submitLabel(localSignIn ? .go : .next).accessibilityIdentifier("server")
+                        .onSubmit { if localSignIn { Task { await signIn() } } else { field = .username } }
                 }
                 row(.username, icon: "field-user", divider: true) {
                     TextField("", text: $username, prompt: prompt("Username"))
@@ -167,6 +171,7 @@ struct SignInView: View {
             }
             .buttonStyle(PressStyle())
             .disabled(busy || !filled)
+            .accessibilityHint(localSignIn ? "Signs in without a password on this network" : "")
             .padding(.top, 16)
         }
     }
@@ -221,9 +226,9 @@ struct SignInView: View {
             try await app.signIn(server: server, username: username, password: password)
         } catch APIError.unreachable {
             error = SignInError(field: .server, message: "Can’t reach this server")
-        } catch let error where wasLocal {
+        } catch APIError.forbidden(let message) where wasLocal {
             // The server refused it after all (it turned local sign-in off, or this address isn't trusted).
-            console("local sign in failed: \(error)")
+            console("local sign in refused: \(message)")
             local = false
             self.error = SignInError(field: .password, message: "Enter your username and password")
         } catch APIError.unauthorized {

@@ -120,6 +120,25 @@ the shot tests that need them run, and `CORAL_TEST_SHOTS` so every test writes i
 2. **After.** The same run on the branch, three times in a row. Every test that passes or skips on main passes or
    skips the same way. A test that fails on main gets fixed if the failure is a sleep that was too short, else it
    is listed in the PR.
+
+   Found while building it: on this server main fails 15 of the 59 UI tests, none of them for a sleep. The task's
+   done line is "every UI test passes", so the tests are fixed (test code only):
+   - A row the lazy list hasn't drawn yet (the album's last track, Autoplay under a 27-track Up next): scroll to it.
+   - The Account sheet has no Dark button any more: Appearance › Dark.
+   - Offline Playlists starts on Downloaded only: check New playlist in place of the library rows.
+   - The screenshot tests expected a session left by an earlier run (CORAL_TEST_NO_RESET=1): they sign in when it
+     isn't set (`signInForShots`). Play no longer opens Now playing: they open it from the mini player. The EPs
+     chip shows only when the artist has EPs.
+   - RatingUITests split a row's label at its first comma: it takes the pick's title from Now playing.
+     RatingDesignUITests makes its shot folder.
+   - The tests for the old scratch library's albums (Summer Sampler, Glass Hours) skip when the library hasn't got
+     them (`TestLibrary.requireAlbums`), as the Coral Test Artist tests already do.
+   The Rating tests need an album whose first track has recommendations: `CORAL_DESIGN_ALBUM` is Sublimation
+   (Deluxe Edition) on the coral service.
+
+   XCTest's `waitForExistence` and predicate expectations check first after about a second, so every wait cost a
+   second even when the element was there. `waitUntil`, `appears(within:)` and `disappears(within:)` check every
+   0.1 s and replace them in `CoralUITests/`.
 3. **Time.** The PR gives the suite's total time and each class's time, before and after.
 4. **Nothing looks different.**
    - The before and after runs write the same screenshot names. I put pairs side by side (Home, an album, Now

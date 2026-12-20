@@ -138,7 +138,10 @@ the shot tests that need them run, and `CORAL_TEST_SHOTS` so every test writes i
 
    XCTest's `waitForExistence` and predicate expectations check first after about a second, so every wait cost a
    second even when the element was there. `waitUntil`, `appears(within:)` and `disappears(within:)` check every
-   0.1 s and replace them in `CoralUITests/`.
+   0.1 s and replace them in `CoralUITests/`. Faster waits showed two taps that came too early: a tap while Now
+   playing or a page still slides in is lost, and an album page's download circle and track menus do nothing until
+   the album's tracks have loaded (Play shows before, from the library list). `openNowPlaying` settles, and
+   `openAlbum` waits for the first track row ("1, <title>, 4:38") and settles (CI's testDownloadAlbum).
 3. **Time.** The PR gives the suite's total time and each class's time, before and after.
 4. **Nothing looks different.**
    - The before and after runs write the same screenshot names. I put pairs side by side (Home, an album, Now

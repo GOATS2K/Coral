@@ -1018,20 +1018,23 @@ final class Player {
 
     // MARK: Audio session: calls, Siri, unplugged headphones
 
+    /// A call, Siri or another app took the session (`began`), or gave it back. While the silence holds or waits on an
+    /// interruption, it is the silence's: that includes the minute after a hub drop, when this iPhone is no longer in
+    /// remote mode but the silence still holds.
+    func interruption(began: Bool, resume: Bool) {
+        if isRemote || silence.holding || silence.interrupted {
+            if began { if silence.holding { silence.interruptionBegan() } } else { silence.interruptionEnded(resume: resume) }
+            return
+        }
+        if began { setPaused(true) } else if resume { setPaused(false) }
+    }
+
     private func observeSession() {
         let nc = NotificationCenter.default
         nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             let resume = (n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map { AVAudioSession.InterruptionOptions(rawValue: $0).contains(.shouldResume) } ?? false
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                // Another device plays: a call or another app's audio takes the silence's session.
-                if self.isRemote {
-                    if type == .began { if self.silence.holding { self.silence.interruptionBegan() } } else { self.silence.interruptionEnded(resume: resume) }
-                    return
-                }
-                if type == .began { self.setPaused(true) } else if resume { self.setPaused(false) }
-            }
+            MainActor.assumeIsolated { self?.interruption(began: type == .began, resume: resume) }
         }
         nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
             guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,

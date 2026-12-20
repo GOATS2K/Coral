@@ -201,6 +201,9 @@ iPhone after it, with Coral on a Mac or in a browser playing:
 - When iOS refuses the session (`SilentOutput.start` returns false, for example a start from the background),
   `SilentSession.holding` goes back to false and VolumeKeys takes its own `.ambient` session (`afterStop`). The next
   hub update tries again. `AudioEngineSilence.stop` does nothing when it never claimed the session.
+- `Player.interruption(began:resume:)` gives an interruption to the silence while remote, while the silence holds
+  (the minute after a hub drop) or while it waits on an interruption. During that minute RemoteControl also keeps
+  the interruption and the pause clock, so a call during a hub drop ends the silence and its end starts it again.
 - New log lines use `os.Logger` (subsystem `app.coral.ios`, categories `silence` and `play-on`).
 - `AudioEngineSilence` asks for a 0.1 s IO buffer and puts back the buffer size asked for before when it stops.
 - `AudioEngineSilence` builds a new engine on `AVAudioEngineConfigurationChange` (a new output such as AirPods or

@@ -152,6 +152,28 @@ final class SilentSessionTests: XCTestCase {
         XCTAssertEqual(h.output.calls, ["start"])
     }
 
+    func testACallAfterAHubDropStopsItAndTheHubComingBackStartsItAfterTheCall() async {
+        let h = RemoteFixture.make()
+        var clock = Date()
+        h.remote.now = { clock }
+        h.remote.hubDroppedForTesting()
+        XCTAssertFalse(h.player.isRemote)
+        XCTAssertTrue(h.player.silence.holding)
+        // A call: the silence lets go (iOS stopped the engine), and this iPhone's paused queue stays paused.
+        h.player.interruption(began: true, resume: false)
+        XCTAssertFalse(h.player.silence.holding)
+        XCTAssertTrue(h.player.silence.interrupted)
+        // The hub is back during the call: nothing starts.
+        clock += 5
+        h.remote.stateChanged(RemoteFixture.state(revision: 2, serverTime: clock))
+        XCTAssertFalse(h.player.silence.holding)
+        // The call ends: the silence starts again.
+        h.player.interruption(began: false, resume: true)
+        await h.player.silence.settled()
+        XCTAssertTrue(h.player.silence.holding)
+        XCTAssertEqual(h.output.calls, ["start", "stop", "start"])
+    }
+
     func testAFailedStartLetsGoSoTheVolumeButtonsTakeTheirOwnSession() async {
         let output = FakeSilentOutput()
         output.startWorks = false

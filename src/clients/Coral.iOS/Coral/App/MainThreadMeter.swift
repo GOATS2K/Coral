@@ -40,9 +40,10 @@ enum MainThreadMeter {
 #if DEBUG
 import SwiftUI
 
-/// `-perf-navigate`: opens the first artist on the Artists tab and goes back, CORAL_DEBUG_PERF_ROUNDS times (20),
-/// 1.5 s apart, writes "<unix time> push|pop|end" to CORAL_DEBUG_PERF_MARKS, and quits. The same pushes as a tap, without
-/// the UI test's own work in the app (accessibility snapshots), for MainThreadMeter's numbers.
+/// `-perf-navigate`: shows each tab, then opens the first artist with a cover on the Artists tab and goes back,
+/// CORAL_DEBUG_PERF_ROUNDS times (20), 1.5 s apart. It writes "<unix time> push|pop|end" to CORAL_DEBUG_PERF_MARKS
+/// and quits. The same pushes as a tap, without the UI test's own work in the app (accessibility snapshots), for
+/// MainThreadMeter's numbers. With -autoplay-album, going back to the hub relights it with the playing cover.
 enum PerfNavigation {
     @MainActor static func runIfAsked(app: AppModel) async {
         let env = ProcessInfo.processInfo.environment
@@ -51,9 +52,13 @@ enum PerfNavigation {
         guard let marks = FileHandle(forWritingAtPath: path) else { return }
         func mark(_ what: String) { marks.write(Data("\(Date().timeIntervalSince1970) \(what)\n".utf8)) }
         while app.artists.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
-        app.tab = .artists
-        try? await Task.sleep(for: .seconds(3))
-        guard let artist = app.artists.first else { return }
+        // Every tab once, as after a while of use: each tab's hub is built.
+        for tab in [Section.home, .albums, .playlists, .artists] {
+            app.tab = tab
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+        // An artist with a cover, so the page lights the screen.
+        guard let artist = app.artists.first(where: { $0.albums.contains { $0.artworks != nil } }) else { return }
         for _ in 0..<(Int(env["CORAL_DEBUG_PERF_ROUNDS"] ?? "") ?? 20) {
             mark("push")
             app.path.append(.artist(artist.id, artist.name))

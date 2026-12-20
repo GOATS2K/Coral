@@ -44,14 +44,15 @@ jobs:
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'coral-ios-vm' }}
     timeout-minutes: 60
     env:
+      # Class/test in the CoralUITests target.
       SMOKE_TESTS: >-
-        testWrongPasswordShowsError
-        testLocalSignIn
-        testStaleTokenRefreshes
-        testDownloadAlbum
-        testDownloadedOnlyFilter
-        testPlaylistFlow
-        testTrackRadio
+        SignInUITests/testWrongPasswordShowsError
+        SignInUITests/testLocalSignIn
+        SignInUITests/testStaleTokenRefreshes
+        DownloadsUITests/testDownloadAlbum
+        DownloadsUITests/testDownloadedOnlyFilter
+        PlaylistsUITests/testPlaylistFlow
+        PlaybackUITests/testTrackRadio
     steps:
       - uses: actions/checkout@v4
 
@@ -172,7 +173,7 @@ jobs:
           TEST_RUNNER_CORAL_TEST_MPV_AO: "null"
         run: |
           only=()
-          for t in $SMOKE_RUN; do only+=("-only-testing:CoralUITests/CoralUITests/$t"); done
+          for t in $SMOKE_RUN; do only+=("-only-testing:CoralUITests/$t"); done
           only+=(-only-testing:CoralTests)   # the unit tests (no server needed)
           # The radio tests run in a session given by token. Access tokens last an hour and the build comes
           # between the server's start and here, so sign in now. With no UI tests there's no server to sign in to.

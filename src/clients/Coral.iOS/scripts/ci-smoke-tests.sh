@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prints the UI smoke tests a change needs, one name per line, from the files changed between two commits.
+# Prints the UI smoke tests a change needs, one Class/test per line, from the files changed between two commits.
 # Usage: ci-smoke-tests.sh <base sha> <head sha> <all smoke tests...>
 #
 # - The screens, the app model, resources, the UI tests, the project, the CI scripts, the server and this
@@ -13,7 +13,7 @@ set -uo pipefail
 base=$1 head=$2
 shift 2
 all=("$@")
-downloads=(testDownloadAlbum testDownloadedOnlyFilter)
+downloads=(DownloadsUITests/testDownloadAlbum DownloadsUITests/testDownloadedOnlyFilter)
 
 print() { printf '%s\n' "$@"; exit 0; }
 

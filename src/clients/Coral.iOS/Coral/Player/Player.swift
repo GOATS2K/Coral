@@ -249,6 +249,7 @@ final class Player {
 
     /// Another device took over (the hub's Stop): stop playing here and let the audio session go.
     func halt() {
+        endPlay()
         generation += 1
         loaded = []
         mpv.command(["stop"])
@@ -286,6 +287,7 @@ final class Player {
 
     init() {
         mpv.onEvent = { [weak self] in self?.handle($0) }
+        playSink = { [weak self] in self?.app?.api.map(APIPlaySink.init) }
         let mpv = mpv
         equalizer.apply = { mpv.setAudioFilter($0) }
         mpv.setAudioFilter(equalizer.filter)
@@ -294,9 +296,27 @@ final class Player {
         observeSession()
     }
 
-    private func logPlay(_ item: QueueItem) {
-        let body = Components.Schemas.LogPlayRequest(trackId: item.track.id, playlistId: item.playlist)
-        Task { _ = try? await app?.api?.run { try await $0.logPlay(body: .json(body)).noContent } }
+    // MARK: Plays
+
+    /// The play heard on this iPhone: logged with its own id, and its listened seconds reported (PlayReport). Nil
+    /// while another device plays, and for a track picked up part-way from another device (that device logged it).
+    @ObservationIgnored private var play: PlayReport?
+    /// Where plays go. Nil (no server): nothing is logged. Tests set a fake.
+    @ObservationIgnored var playSink: () -> PlaySink? = { nil }
+    /// The play being reported, for tests.
+    var playId: UUID? { play?.id }
+
+    /// A track starts from its beginning (or loops under repeat one): ends the play before, logs a new one.
+    private func startPlay(_ item: QueueItem) {
+        endPlay()
+        guard let sink = playSink() else { return }
+        play = PlayReport(item, sink: sink)
+    }
+
+    /// The play ends (another track, the end of the queue, another device took over): reports it and forgets it.
+    private func endPlay() {
+        play?.report()
+        play = nil
     }
 
     // MARK: Public controls
@@ -536,6 +556,7 @@ final class Player {
         position = seconds
         if send(HubCommand(kind: .Seek, positionMs: Int(seconds * 1000))) { return }
         defer { changed?(false) }
+        play?.jumped()
         wait(from: seconds)
         mpv.command(["seek", String(seconds), "absolute"])
         updateNowPlaying()
@@ -552,6 +573,8 @@ final class Player {
     @ObservationIgnored private var loadedAt = Date.distantPast
 
     private func load(_ i: Int, at start: Double = 0, play: Bool = true) {
+        // Another track, or the same one again: the play before ends here.
+        endPlay()
         loadedAt = Date()
         trace("load start \(i): \(queue[i].track.title)")
         defer { trace("load end") }
@@ -589,7 +612,7 @@ final class Player {
         played.insert(item.track.id)
         lineUpAuto()
         // A track picked up part-way from another device was logged there.
-        if start == 0 { logPlay(item) }
+        if start == 0 { startPlay(item) }
     }
 
     /// Queue up the following track in mpv so it starts gaplessly.
@@ -720,12 +743,14 @@ final class Player {
         switch e {
         case .pause(let p):
             paused = p
+            if p { play?.report() }
             updateNowPlaying()
         case .timePos(let t):
             // mpv reports many times a second; a quarter second is plenty for the seek bar and keeps
             // the main thread free while scrolling.
             if Date().timeIntervalSince(loadedAt) < 3, t - position > 5 { trace("time-pos jumped \(position) → \(t) right after a track change") }
             if waiting, !paused, t > waitingFrom + 0.05 { position = t; waiting = false }
+            heard(t)
             if abs(t - position) >= 0.25 || t < position { position = t }
         case .duration(let d):
             if d > 0 { duration = d; updateNowPlaying() }
@@ -737,6 +762,7 @@ final class Player {
                 // Gapless off: nothing was appended, so start the next song now.
                 if app?.gapless == false, error == nil, let n = nextIndex(after: cur) { return load(n) }
                 // Played past the end of the queue. Pause mpv too, so its pause state matches ours.
+                endPlay()
                 mpv.setPause(true)
                 paused = true
                 position = 0
@@ -751,6 +777,7 @@ final class Player {
                 canSkipError = true
                 buffering = false
                 console("mpv end-file error: \(err)")
+                endPlay()
                 if let i = index {
                     let t = queue[i].track
                     couldNotPlay?(t)
@@ -791,10 +818,31 @@ final class Player {
             app?.remember(queue[n].track)
             played.insert(queue[n].track.id)
             lineUpAuto()
-            logPlay(queue[n])
+            startPlay(queue[n])
             appendNext(generation)
         }
     }
+
+    /// Counts a position from mpv toward the play's listened time. Until audio flows after a load or seek
+    /// (`waiting`), positions are only starting points.
+    private func heard(_ t: Double) {
+        guard let p = play else { return }
+        if waiting { return p.jumped() }
+        // Repeat one loops the file in mpv: each time round is a new play.
+        if repeatMode == .one, let item = current, p.loopedBack(t, duration: duration) {
+            startPlay(item)
+            play?.heard(t)
+            return
+        }
+        p.heard(t)
+    }
+
+    #if DEBUG
+    /// Tests: feeds an mpv event as if mpv sent it.
+    func handleForTesting(_ e: MPV.Event) { handle(e) }
+    /// Tests: mpv's playlist as if the next track had been appended for gapless playback.
+    func setLoadedForTesting(_ l: [Int]) { loaded = l }
+    #endif
 
     // MARK: Autoplay
 

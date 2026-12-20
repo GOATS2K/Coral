@@ -222,7 +222,7 @@ struct TabStackView: View {
 
 /// A tab's own accent, and its tint: a hidden tab keeps the colours it had, so it doesn't redraw when another tab's
 /// page changes them.
-private struct TabAccent: ViewModifier {
+struct TabAccent: ViewModifier {
     let accent: Accent
     func body(content: Content) -> some View {
         content.environment(accent).tint(accent.coral)

@@ -22,6 +22,7 @@ enum ShotCases {
         Case("download-progress-waiting") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[1]) },
         Case("download-progress-last-track") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[2]) },
         Case("download-progress-queue") { DownloadProgressDesign.QueueBoard() },
+        Case("lighting-hidden-tab") { LightingDesign.Board() },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

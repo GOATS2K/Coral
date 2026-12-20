@@ -112,7 +112,7 @@ struct PlaylistsPage: View {
     }
 
     private func downloaded(_ p: PlaylistSummary) -> Bool {
-        app.downloads.item(.playlist, p.id).map { app.downloads.progress($0).complete } ?? false
+        app.downloads.item(.playlist, p.id).map { app.downloads.counts($0).complete } ?? false
     }
 
     private func sorted(_ list: [PlaylistSummary]) -> [PlaylistSummary] {
@@ -562,7 +562,7 @@ private struct PlaylistTrackRow: View {
                         Text(t.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    TrackDownloadMark(trackId: t.id, item: nil, always: marked)
+                    TrackDownloadMark(trackId: t.id, item: nil, downloading: app.downloads.downloadingTrack == t.id, always: marked)
                     Text(fmt(Double(t.durationInSeconds))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
                 }
                 .contentShape(Rectangle())

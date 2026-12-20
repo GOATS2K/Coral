@@ -96,7 +96,7 @@ final class OfflineUITests: CoralUITestCase {
         menus.element(boundBy: 1).tap()
         if app.buttons["Download"].appears(within: 3) {
             app.buttons["Download"].firstMatch.tap()
-            if app.buttons["download-confirm"].appears(within: 3) { app.buttons["download-confirm"].tap() }
+            confirmDownloadIfAsked()
             XCTAssertTrue(waitForTrackDownloaded(menus.element(boundBy: 1)), "the track didn't finish downloading")
         } else {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()  // already downloaded: close the menu

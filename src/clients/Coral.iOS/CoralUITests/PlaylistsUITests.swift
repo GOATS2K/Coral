@@ -159,7 +159,7 @@ final class PlaylistsUITests: CoralUITestCase {
         }
         XCTAssertTrue(menuButton("Download").appears(within: 5), "no Download in More options")
         menuButton("Download").tap()
-        if app.buttons["download-confirm"].appears(within: 3) { app.buttons["download-confirm"].tap() }
+        confirmDownloadIfAsked()
         // Wait until the track is on the phone: the menu then offers Remove download.
         let deadline = Date().addingTimeInterval(60)
         var downloaded = false

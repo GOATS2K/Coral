@@ -97,10 +97,18 @@ final class DownloadStoreTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 4, "the audio files are untouched")
         await store.close()
 
-        // A second launch imports nothing, even with an index.json back in the folder.
-        try writeOldIndex([Self.item(.album, "late", [Self.entry(30)])])
+        // A second launch imports nothing again.
         (store, d) = await open()
         XCTAssertEqual(d.items, expected)
+        await store.close()
+
+        // An index.json back in the folder (an older build ran in between) adds only the downloads that are new.
+        var again = Self.saved
+        again[0].title = "Changed"
+        try writeOldIndex([Self.item(.album, "late", [Self.entry(30)])] + again)
+        (store, d) = await open()
+        XCTAssertEqual(d.items.map(\.id), ["album:late"] + expected.map(\.id))
+        XCTAssertEqual(d.items[1].title, "Title t9", "a download already in the database stays as it is")
         XCTAssertFalse(FileManager.default.fileExists(atPath: indexJSON.path))
         await store.close()
     }

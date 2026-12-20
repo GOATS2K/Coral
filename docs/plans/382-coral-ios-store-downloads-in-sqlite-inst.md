@@ -68,16 +68,18 @@ bind, step, transaction; about 150 lines).
    front of the loaded items. At load, the store lists the Downloads folder once and drops `download_file` rows
    whose file is gone (a phone restored from a backup keeps the database but not the excluded music folder). That
    is one listing per launch, off main.
-6. **Import index.json once.** At first open (`user_version` 0 → 1), if `Downloads/index.json` exists:
+6. **Import index.json once.** When the database opens and `Downloads/index.json` exists:
    - decode it with `SavedJSON.decode([Item].self, …)` as today;
-   - check each entry's file once (`<track id>.<container or "audio">`, as `file(_:)` does) and record the ones
-     that exist with their size;
-   - write items, entries and files in one transaction, set `user_version` to 1, commit;
+   - write the downloads that are not in the tables yet, with their tracks, in one transaction, and commit;
    - then delete index.json.
+   The files come from the launch check (5): one row per file in the folder, with its size.
    If index.json can't be decoded, it is kept, the import is skipped and logged, and the app starts with no
-   downloads (as today). A crash after the commit and before the delete only leaves a file that the next launch
-   deletes without importing it again (the version is already 1). Audio files stay where they are, so nothing is
-   downloaded again: the imported entries keep their status and links, and their files are in `files`.
+   downloads (as today). An index.json found on a later launch (a crash before the delete, or an older build that
+   ran in between) adds only the downloads that are new, so nothing is added twice. `user_version` 1 marks the
+   tables. Audio files stay where they are, so nothing is downloaded again: the imported entries keep their status
+   and links, and their files are in `files`.
+   (Changed while building: the first version skipped any index.json once the version was 1. An older build that
+   ran in between would then lose its new downloads.)
 7. **`design(...)`** (DEBUG) takes the fake files with sizes and sets `files` and `bytesOnDisk` the normal way.
    It writes nothing to the database.
 8. `Downloads.Item` and `Entry` stay `Codable` (the import and `SavedJSONTests` use it). Names, endpoints and
@@ -136,10 +138,48 @@ Copy: no line changes (— no new copy).
 - `AppModel` history: a JSON blob in `UserDefaults` ("history").
 All would gain from rows in the same database.
 
+## Results
+
+- **Tests:** CoralTests 160 passed, 1 skipped (ViewShots without a folder). New `DownloadStoreTests` (7):
+  - `testIndexJsonIsImportedOnceAndDeleted`: an old index.json (no `sortIndex`/`genres`) with an album, a playlist
+    holding a track twice, a track and an artist. Same items, order and entries; index.json deleted; audio files
+    untouched; the queue holds only the downloads with a missing file. A second launch imports nothing. An
+    index.json back in the folder adds only its new download.
+  - `testAnIndexJsonThatCantBeReadIsKept`, `testDownloadsSurviveARelaunch`, `testBytesOnDiskFollowsTheFiles`
+    (after a download, a removed track, a removed download and Remove all, against the folder's real sizes),
+    `testTheFolderIsCheckedOncePerLaunch`, `testRemoveAllBeforeTheLoadEndsKeepsNothing` (the UI tests' reset).
+  - `testAFinishedTrackWritesOneRowOffTheMainThread`: one landed file changes 1 row (`sqlite3_total_changes`),
+    and no write ran on the main thread.
+- **Release build:** `-configuration Release build` succeeds with `import SQLite3` (no package, no linker flag).
+- **Main thread per finished file, 28,760 tracks in 20 downloads, half on the phone** (an uncommitted timing test,
+  Release flags as in #379, simulator): main's `save()` plus the rebuild with a file check per entry
+  **~680 ms** (668–687 ms over 5 runs); this branch **~18 ms** (18.2–18.9 ms), with 0 writes on main.
+- **Main thread during a large playlist download** (`DownloadMeter`, Release flags as in #379, "Everything" with
+  all 596 tracks of the coral service, through an 8 MB/s proxy, about one file a second, 80 s per page):
+
+  | Page | main | this branch |
+  |---|---|---|
+  | Playlist page (596 rows, circle) | 23.6% (97 files) | 22.7% (86 files) |
+  | Settings › Downloads | 15.1%, rising 1.0 → 1.75 s per 10 s | 13.7%, 1.1 → 1.5 s per 10 s |
+
+  The library is small, so the gap here is small. The per-file cost above is what grows with the downloads.
+  The UI test waits without UI queries while it measures: on main, its accessibility snapshots alone kept the main
+  thread 99% busy.
+- `sample` was not run (gap host-sandbox-blocks-sample).
+- **Upgrade from main's build** (simulator): main's `testDownloadAlbum` left index.json with "All Eyez On Me"
+  (27 tracks, 288,019,284 bytes with index.json). This branch installed over it: index.json deleted, the album in
+  the database with 27 entries, 27 file rows totalling 287,991,028 bytes (the folder without index.json), and the
+  album "On this iPhone" with nothing to download. A relaunch after a fresh download lists it again with the same
+  288 MB.
+- **Shots:** "Downloads page" preview and shot case `downloads-page`; simulator shots against the coral service
+  (upgrade, download, relaunch).
+
 ## Open questions
 
-- Load at launch becomes async, so for a moment after launch the app may show no downloads (offline greys
-  albums). The load is one query, a few milliseconds. If it shows in the screenshots, I load synchronously from
-  SQLite in init (no JSON of the whole list) and say so.
+- Load at launch is async. It did not show in the screenshots, so it stays async.
+- A downgrade to a build without the database, then Remove there, then this build again: the old build clears
+  only index.json and the folder, so the database still lists those downloads and they download again. Only
+  TestFlight builds can downgrade.
+- `DownloadSheet` (the quality sheet) still reads the free space in its body. It is outside this task's views.
 - The size recorded is the real file size on the phone, which can differ a little from the server's
   `fileSizeInBytes` used for progress. The storage numbers use the real size, as the folder scan did.

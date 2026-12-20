@@ -30,8 +30,8 @@ simulator and took screenshots.
 
 The simulator is more lenient than an iPhone. It made Coral the Now Playing app with no playing session (the only
 active session was VolumeKeys' mixable `.ambient` one), and it does not suspend apps the way a phone does. I have no
-iPhone here, so the device behaviour below comes from Apple's docs and how other apps behave. It must be checked on
-a phone before the PR (see Tests).
+iPhone here, so the device behaviour below comes from Apple's docs and how other apps behave. The agent can't check it on a phone.
+The user checks it on their iPhone after the PR (see Tests).
 
 ### What iOS needs on a phone
 - Apple ("Becoming a now playable app", `MPNowPlayingInfoCenter`): the app becomes the Now Playing app when it plays
@@ -81,8 +81,8 @@ silence (no sound). Coral is then the Now Playing app, as Spotify is during Conn
   0.1 s) to wake less. There is no decoding and no audio over the network.
 - I expect about the cost of playing a downloaded track with the screen off, roughly 1% an hour, plus the hub's 15 s
   keep-alive. It costs nothing while the other device is paused for over 5 minutes or Coral is not controlling.
-- I cannot measure it without an iPhone. I will measure it on a phone with Xcode's energy report over 30 minutes
-  before the PR and put the number in the PR.
+- The agent cannot measure it without an iPhone. The PR states the estimate as unmeasured. The user measures it
+  on their phone after the PR (see Tests).
 - App Store review rule 2.5.4 allows background audio for audible content. Spotify ships this, but a review could
   still question it. Coral is self-hosted and not on the App Store today.
 
@@ -158,9 +158,18 @@ Unit tests (CoralTests, fake data, no server):
   stops on interruption and when remote mode ends; a fake `SilentOutput` sees start and stop in order.
 - `VolumeButtonTests`: new cases for watching on the silent session.
 
-Manual on an iPhone (before the PR): lock screen, Control Center, Island and AirPods controls while the Mac plays;
-locked for 10 minutes with a track change on the Mac; a call during remote mode; Spotify started while Coral holds
-silence; battery with Xcode's energy report over 30 minutes.
+The PR does not wait for a phone. The agent runs the unit tests and the simulator checks above (lock screen,
+Dynamic Island, a lock screen tap reaching the other device). The PR lists these steps for the user to run on their
+iPhone after it, with Coral on a Mac or in a browser playing:
+1. Start playback on the Mac, open Coral on the phone, lock it. The lock screen shows the Mac's track. Pause, next,
+   previous and seek on the lock screen change the Mac's playback.
+2. Open Control Center and the Dynamic Island, and press play/pause on AirPods. Each controls the Mac.
+3. Leave the phone locked for 10 minutes and skip a track on the Mac. The lock screen shows the new track.
+4. Take a call while the Mac plays. After the call, the lock screen shows the Mac again.
+5. Play another app's audio on the phone. It plays, and its controls take over the lock screen.
+6. Move playback to the phone with Play on. The lock screen shows local playback.
+7. Battery: in Settings › Battery, note Coral's share after 30 minutes locked while the Mac plays (or use Xcode's
+   energy report). A result far above 1% an hour is a bug to report on the task.
 
 ## Open questions
 1. Should the lock screen name the other device (for example "GZA · Studio Mac" as the artist line)? I recommend

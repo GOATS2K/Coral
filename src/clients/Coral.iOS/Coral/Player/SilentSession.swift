@@ -140,7 +140,11 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
         guard await Self.activate() else { bufferBefore = nil; return false }
         holding = true
         observe()
-        build()
+        guard build() else {
+            // No output to play to: give the session back, so the volume buttons can take their own.
+            await stop()
+            return false
+        }
         return true
     }
 
@@ -178,21 +182,31 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
         }.value
     }
 
-    /// A new engine at the output's current sample rate, started. Replaces the one before.
-    private func build() {
+    /// A new engine at the output's current sample rate, started. Replaces the one before. False when there is no
+    /// output (sample rate 0, as on a simulator without a sound device or in the middle of a route change): connecting
+    /// then raises an Objective-C exception that would end the app.
+    @discardableResult
+    private func build() -> Bool {
         engine?.stop()
         engine = nil
         let engine = AVAudioEngine()
         let format = engine.outputNode.inputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0,
+              let mono = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 1) else {
+            log.error("no audio output (\(format.sampleRate, privacy: .public) Hz, \(format.channelCount, privacy: .public) channels)")
+            return false
+        }
         let source = Silence.node()
         engine.attach(source)
-        engine.connect(source, to: engine.mainMixerNode, format: AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 1))
+        engine.connect(source, to: engine.mainMixerNode, format: mono)
         // Set before the start: a configuration change that comes at once must find it.
         self.engine = engine
         do {
             try engine.start()
+            return true
         } catch {
             log.error("engine: \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 
@@ -207,6 +221,16 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
                 MainActor.assumeIsolated {
                     guard let self, self.holding, changed === self.engine else { return }
                     log.info("output changed, restarting")
+                    self.build()
+                }
+            },
+            // A rebuild found no output (mid route change): there is no engine left to post a change, so the next
+            // route change tries again.
+            nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                // queue: .main, so this runs on the main thread.
+                MainActor.assumeIsolated {
+                    guard let self, self.holding, self.engine == nil else { return }
+                    log.info("route changed with no engine, restarting")
                     self.build()
                 }
             },

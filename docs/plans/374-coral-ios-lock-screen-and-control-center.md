@@ -207,6 +207,11 @@ iPhone after it, with Coral on a Mac or in a browser playing:
 - `Player.mirror` loads the cover again when the current item's artwork changes. On a fresh launch the first hub
   state can come before the library loaded, so the lock screen showed the no-cover tile until the track changed
   (main does this too; found in the before and after screenshots). The next hub state with the cover fixes it.
+- `AudioEngineSilence` checks the output's format before it connects the engine. With no output (sample rate 0, as on
+  CI's simulator without a sound device, or mid route change) `connect` raises an Objective-C exception that ended
+  the app (CI's `ui-smoke` crashed in `AudioEngineSilenceTests`). Now the start fails, gives the session back and
+  reports it; a rebuild that finds no output tries again on the next route change. The engine restart tests skip
+  where there is no output; the no-crash test runs everywhere.
 - New log lines use `os.Logger` (subsystem `app.coral.ios`, categories `silence` and `play-on`).
 - `AudioEngineSilence` asks for a 0.1 s IO buffer and puts back the buffer size asked for before when it stops.
 - `AudioEngineSilence` builds a new engine on `AVAudioEngineConfigurationChange` (a new output such as AirPods or

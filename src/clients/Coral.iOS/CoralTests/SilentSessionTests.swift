@@ -271,13 +271,30 @@ final class SilentSessionTests: XCTestCase {
 }
 
 /// The real silence on the simulator: a new output (AirPods, CarPlay) stops the engine, and it must start again.
+/// CI's simulator has no sound device: there the start must fail cleanly (no crash) and the restart tests skip.
 @MainActor
 final class AudioEngineSilenceTests: XCTestCase {
-    func testAConfigurationChangeStartsTheSilenceAgain() async throws {
+    /// Starts the silence, or skips when this machine has no audio output.
+    private func started() async throws -> AudioEngineSilence {
         let silence = AudioEngineSilence()
-        await silence.start()
-        defer { Task { await silence.stop() } }
-        let first = try XCTUnwrap(silence.engineForTesting, "no engine: the session could not start here")
+        let ok = await silence.start()
+        XCTAssertEqual(ok, silence.engineForTesting != nil)
+        if !ok { throw XCTSkip("No audio output on this machine: the silence can't play here.") }
+        return silence
+    }
+
+    func testAStartWithNoOutputFailsWithoutACrash() async {
+        let silence = AudioEngineSilence()
+        let ok = await silence.start()
+        // With an output it plays; without one (CI) it reports the failure and holds nothing.
+        XCTAssertEqual(ok, silence.engineForTesting?.isRunning == true)
+        await silence.stop()
+        XCTAssertNil(silence.engineForTesting)
+    }
+
+    func testAConfigurationChangeStartsTheSilenceAgain() async throws {
+        let silence = try await started()
+        let first = try XCTUnwrap(silence.engineForTesting)
         // What iOS does on a route change: the engine stops and posts the change.
         first.stop()
         NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: first)
@@ -286,11 +303,11 @@ final class AudioEngineSilenceTests: XCTestCase {
         let next = try XCTUnwrap(silence.engineForTesting)
         XCTAssertFalse(next === first)
         XCTAssertTrue(next.isRunning)
+        await silence.stop()
     }
 
     func testAChangeAfterTheStopDoesNothing() async throws {
-        let silence = AudioEngineSilence()
-        await silence.start()
+        let silence = try await started()
         let first = try XCTUnwrap(silence.engineForTesting)
         await silence.stop()
         NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: first)

@@ -61,8 +61,10 @@ Three shared observations fan every navigation out to all tabs:
 - A tab switch copies the current colours into the newly visible tab with the same animation. Only the tab coming on
   screen updates. The tab you leave stops following. This is what the screen shows today: the hidden tab's colour is
   never on screen.
-- Pages call `lighting.lightPage(…)` in place of `accent.lightPage(…)` (about 10 call sites in `LibraryPages`,
-  `CollectionPages`, `PlaylistViews`). `NowPlayingView` sets `lighting.nextChange`.
+- Pages call `lighting.lightPage(…, in: section)` in place of `accent.lightPage(…)`, with their own tab from
+  `\.tabSection` (about 10 call sites in `LibraryPages`, `CollectionPages`, `PlaylistViews`). A page in a hidden tab
+  (a reload, a favourite changed in Now playing) only saves its cover for when its tab is shown again.
+  `NowPlayingView` sets `lighting.nextChange`.
 
 ### 4. Colours computed once per change (`UI/Theme.swift`)
 

@@ -42,9 +42,11 @@ final class Lighting {
         }
     }
 
-    /// A library page lights its tab with its own cover.
-    func lightPage(_ url: URL?) {
-        pages[visible] = url
+    /// A library page in `section` lights its tab with its own cover. A page in a hidden tab (a reload, a favourite
+    /// changed from Now playing) only saves its cover for when its tab is shown again.
+    func lightPage(_ url: URL?, in section: Section) {
+        pages[section] = url
+        guard section == visible else { return }
         light(url)
     }
 

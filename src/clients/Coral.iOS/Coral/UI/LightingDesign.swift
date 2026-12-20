@@ -34,7 +34,7 @@ enum LightingDesign {
                 try? await Task.sleep(for: .milliseconds(100))
                 lighting.update(tab: .home, atRoot: true, nowPlayingOpen: false, playing: LightingDesign.playing)
                 lighting.update(tab: .home, atRoot: false, nowPlayingOpen: false, playing: LightingDesign.playing)
-                lighting.lightPage(LightingDesign.page)
+                lighting.lightPage(LightingDesign.page, in: .home)
             }
         }
 

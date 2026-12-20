@@ -127,7 +127,7 @@ enum TestLibrary {
     }
 }
 
-extension CoralUITests {
+extension CoralUITestCase {
     /// The album to play (see TestLibrary.album). Skips when there is no server to read it from.
     /// Not named test…: XCTest would run it as a test.
     func albumToPlay() throws -> String {

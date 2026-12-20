@@ -51,6 +51,7 @@ bind, step, transaction; about 150 lines).
    | `mark` (a track failed) | 1 entry row |
    | file landed | **1 `download_file` row** |
    | `remove`, `removeTrack`, `stopQueue` | the rows of that item or track, and the file rows of deleted files |
+   | `mark` and `removeTrack` | every entry of the track in a download (a playlist can hold it twice), in memory too |
    | `removeAll` | every row |
 3. **What is on the phone is a map, filled when a file lands.** `Downloads` keeps
    `files: [trackId: OnDisk(container, size)]` in memory, loaded with the items. `fetch` gets the file's size in the
@@ -78,6 +79,8 @@ bind, step, transaction; about 150 lines).
    ran in between) adds only the downloads that are new, so nothing is added twice. `user_version` 1 marks the
    tables. Audio files stay where they are, so nothing is downloaded again: the imported entries keep their status
    and links, and their files are in `files`.
+   An import that fails (its transaction, or the delete of index.json) is logged. The connection stays open, so
+   the session's changes are still written, and the next launch imports what is new in index.json.
    (Changed while building: the first version skipped any index.json once the version was 1. An older build that
    ran in between would then lose its new downloads.)
 7. **`design(...)`** (DEBUG) takes the fake files with sizes and sets `files` and `bytesOnDisk` the normal way.
@@ -140,14 +143,17 @@ All would gain from rows in the same database.
 
 ## Results
 
-- **Tests:** CoralTests 160 passed, 1 skipped (ViewShots without a folder). New `DownloadStoreTests` (7):
+- **Tests:** CoralTests 160 passed, 1 skipped (ViewShots without a folder). New `DownloadStoreTests` (9):
   - `testIndexJsonIsImportedOnceAndDeleted`: an old index.json (no `sortIndex`/`genres`) with an album, a playlist
     holding a track twice, a track and an artist. Same items, order and entries; index.json deleted; audio files
     untouched; the queue holds only the downloads with a missing file. A second launch imports nothing. An
     index.json back in the folder adds only its new download.
   - `testAnIndexJsonThatCantBeReadIsKept`, `testDownloadsSurviveARelaunch`, `testBytesOnDiskFollowsTheFiles`
     (after a download, a removed track, a removed download and Remove all, against the folder's real sizes),
-    `testTheFolderIsCheckedOncePerLaunch`, `testRemoveAllBeforeTheLoadEndsKeepsNothing` (the UI tests' reset).
+    `testTheFolderIsCheckedOncePerLaunch`, `testRemoveAllBeforeTheLoadEndsKeepsNothing` (the UI tests' reset),
+    `testRemoveTrackTakesEveryEntryOfIt` (a track twice in a playlist, also after a relaunch),
+    `testChangesLandWhenIndexJsonCantBeDeleted` (a read-only folder: the change after the import is written).
+    Both new tests failed on the code before the review fixes.
   - `testAFinishedTrackWritesOneRowOffTheMainThread`: one landed file changes 1 row (`sqlite3_total_changes`),
     and no write ran on the main thread.
 - **Release build:** `-configuration Release build` succeeds with `import SQLite3` (no package, no linker flag).

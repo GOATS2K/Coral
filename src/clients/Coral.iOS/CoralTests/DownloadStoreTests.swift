@@ -195,6 +195,37 @@ final class DownloadStoreTests: XCTestCase {
         await again.close()
     }
 
+    /// A playlist holding a track twice loses both entries, in memory and in its rows.
+    func testRemoveTrackTakesEveryEntryOfIt() async throws {
+        try writeOldIndex([Self.item(.playlist, "p1", [Self.entry(1), Self.entry(2), Self.entry(1)])])
+        var (store, d) = await open()
+        d.removeTrack("design-track-1")
+        XCTAssertEqual(d.items.first?.entries.map(\.track.id), ["design-track-2"])
+        await store.close()
+        (store, d) = await open()
+        XCTAssertEqual(d.items.first?.entries.map(\.track.id), ["design-track-2"], "the same after a relaunch")
+        await store.close()
+    }
+
+    /// The import commits but index.json can't be deleted: the connection stays, so later changes are written.
+    func testChangesLandWhenIndexJsonCantBeDeleted() async throws {
+        try writeOldIndex([Self.item(.album, "a1", [Self.entry(1)])])
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        var (store, d) = await open()
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: indexJSON.path), "the delete failed")
+        XCTAssertEqual(d.items.map(\.id), ["album:a1"])
+        d.download(track: Self.track(2), artwork: nil, quality: "original")
+        let stats = await store.flush()
+        XCTAssertEqual(stats.writes, 1)
+        await store.close()
+
+        (store, d) = await open()
+        XCTAssertEqual(d.items.map(\.id), ["track:design-track-2", "album:a1"], "the change landed and nothing is added twice")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: indexJSON.path))
+        await store.close()
+    }
+
     /// `-uitest-reset` removes everything at launch, before the first load ends.
     func testRemoveAllBeforeTheLoadEndsKeepsNothing() async throws {
         var (store, d) = await open()

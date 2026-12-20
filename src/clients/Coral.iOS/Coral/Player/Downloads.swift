@@ -422,9 +422,11 @@ final class Downloads {
     func removeTrack(_ trackId: String) {
         var gone: [Entry] = []
         for k in items.indices.reversed() {
-            guard let j = items[k].entries.firstIndex(where: { $0.track.id == trackId }) else { continue }
-            gone.append(items[k].entries[j])
-            items[k].entries.remove(at: j)
+            // Every entry of the track (a playlist can hold it twice), as the row delete does.
+            let entries = items[k].entries.filter { $0.track.id == trackId }
+            guard !entries.isEmpty else { continue }
+            gone += entries
+            items[k].entries.removeAll { $0.track.id == trackId }
             if items[k].entries.isEmpty { items.remove(at: k) }
         }
         deleteFiles(gone)

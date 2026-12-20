@@ -25,6 +25,7 @@ filter:
     - RecommendationsForTrack
     - RadioForTrack
     - LogPlay
+    - UpdatePlay
     - GetCurrentUser
     - ChangePassword
     - GetDevices

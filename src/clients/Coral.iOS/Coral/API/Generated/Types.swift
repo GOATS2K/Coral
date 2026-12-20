@@ -24,6 +24,13 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/Auth/status`.
     /// - Remark: Generated from `#/paths//api/Auth/status/get(GetStatus)`.
     func getStatus(_ input: Operations.GetStatus.Input) async throws -> Operations.GetStatus.Output
+    /// Sign in without a password, from this machine or the local network.
+    ///
+    /// For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must name the server by IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). 403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.
+    ///
+    /// - Remark: HTTP `POST /api/Auth/local`.
+    /// - Remark: Generated from `#/paths//api/Auth/local/post(LocalLogin)`.
+    func localLogin(_ input: Operations.LocalLogin.Input) async throws -> Operations.LocalLogin.Output
     /// - Remark: HTTP `POST /api/Auth/login`.
     /// - Remark: Generated from `#/paths//api/Auth/login/post(Login)`.
     func login(_ input: Operations.Login.Input) async throws -> Operations.Login.Output
@@ -336,6 +343,21 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//api/Auth/status/get(GetStatus)`.
     internal func getStatus(headers: Operations.GetStatus.Input.Headers = .init()) async throws -> Operations.GetStatus.Output {
         try await getStatus(Operations.GetStatus.Input(headers: headers))
+    }
+    /// Sign in without a password, from this machine or the local network.
+    ///
+    /// For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must name the server by IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). 403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.
+    ///
+    /// - Remark: HTTP `POST /api/Auth/local`.
+    /// - Remark: Generated from `#/paths//api/Auth/local/post(LocalLogin)`.
+    internal func localLogin(
+        headers: Operations.LocalLogin.Input.Headers = .init(),
+        body: Operations.LocalLogin.Input.Body
+    ) async throws -> Operations.LocalLogin.Output {
+        try await localLogin(Operations.LocalLogin.Input(
+            headers: headers,
+            body: body
+        ))
     }
     /// - Remark: HTTP `POST /api/Auth/login`.
     /// - Remark: Generated from `#/paths//api/Auth/login/post(Login)`.

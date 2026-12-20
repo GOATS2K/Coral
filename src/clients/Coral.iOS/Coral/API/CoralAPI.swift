@@ -94,6 +94,22 @@ final class CoralAPI: Sendable {
         return try await run(client) { try await $0.login(body: .json(body)).ok.body.json }
     }
 
+    /// Whether this server lets this device sign in without a password (it's on the local network or Tailscale and
+    /// the server allows it). False when the server can't be reached.
+    static func localSignInAvailable(server: URL) async -> Bool {
+        let client = client(server, Session(tokens: nil, refresher: nil, onUnauthorized: nil))
+        let status = try? await run(client) { try await $0.getStatus().ok.body.json }
+        return status.map { !$0.requiresSetup && $0.localSignInAvailable } ?? false
+    }
+
+    /// Signs in as the server's owner without a password, like the web and desktop clients do on the local network.
+    static func localLogin(server: URL, deviceId: String?) async throws -> LoginResponse {
+        let client = client(server, Session(tokens: nil, refresher: nil, onUnauthorized: nil), transport: signInTransport)
+        let device = Components.Schemas.DeviceInfo(name: await MainActor.run { UIDevice.current.name }, _type: .native, os: .iOS)
+        let body = Components.Schemas.LocalLoginRequest(device: device, deviceId: deviceId)
+        return try await run(client) { try await $0.localLogin(body: .json(body)).ok.body.json }
+    }
+
     /// The offline check's limit: a dead or trickling link counts as down after this long (two probes, 2 s apart).
     static let probeTimeout: Double = 4
     /// A page's first load (album, playlist, Tracks): after this long the page keeps what's on the phone.

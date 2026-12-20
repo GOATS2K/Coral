@@ -8,6 +8,7 @@ filter:
   operations:
     - GetStatus
     - Login
+    - LocalLogin
     - Logout
     - AllAlbums
     - Album

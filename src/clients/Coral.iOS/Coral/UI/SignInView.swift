@@ -4,18 +4,42 @@ import SwiftUI
 /// This screen is always dark.
 struct SignInView: View {
     @Environment(AppModel.self) private var app
-    @State private var server = UserDefaults.standard.string(forKey: "server") ?? ""
-    @State private var username = UserDefaults.standard.string(forKey: "username") ?? ""
+    @State private var server: String
+    @State private var username: String
     @State private var password = ""
     @State private var showPassword = false
     @State private var error: SignInError?
     @State private var busy = false
+    /// The server lets this device in without a password (local network or Tailscale): Sign in works with only
+    /// the server address, like the web and desktop clients.
+    @State private var local: Bool
+    /// False in previews and shots: they keep their starting state.
+    private let asksServer: Bool
     @FocusState private var field: Field?
     @Namespace private var ns
     enum Field { case server, username, password }
 
     /// Which field an error points at (outlined) and the one line under the group.
     struct SignInError { let field: Field?; let message: String }
+
+    /// The app's sign-in screen: the last server, and the last username unless that was a local sign-in.
+    init() {
+        let d = UserDefaults.standard
+        self.init(server: d.string(forKey: "server") ?? "",
+                  username: d.bool(forKey: "localSignIn") ? "" : d.string(forKey: "username") ?? "", asksServer: true)
+    }
+
+    /// A given state, for previews and shots.
+    init(server: String, username: String = "", local: Bool = false, error: SignInError? = nil, asksServer: Bool = false) {
+        self.asksServer = asksServer
+        _server = State(initialValue: server)
+        _username = State(initialValue: username)
+        _local = State(initialValue: local)
+        _error = State(initialValue: error)
+    }
+
+    /// Sign in without a password: the server allows it and both fields are empty.
+    private var localSignIn: Bool { local && username.isEmpty && password.isEmpty }
 
     // Sign in colours.
     static let coral = Color(uiColor: UIColor(hex: 0xFF6B5E))
@@ -24,7 +48,7 @@ struct SignInView: View {
     static let text = Color(uiColor: UIColor(hex: 0xEEF2F6))
     static let alert = Color(uiColor: UIColor(hex: 0xFF9B90))
 
-    private var filled: Bool { !server.isEmpty && !username.isEmpty && !password.isEmpty }
+    private var filled: Bool { !server.isEmpty && (localSignIn || !username.isEmpty && !password.isEmpty) }
     /// With the keyboard up the mark shrinks into a header.
     private var compact: Bool { field != nil }
 
@@ -57,6 +81,15 @@ struct SignInView: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: compact)
         .environment(\.colorScheme, .dark)
         .modifier(StatusBarScheme(scheme: .dark))
+        .task(id: server) {
+            // Ask once typing pauses.
+            guard asksServer else { return }
+            guard let url = CoralAPI.normalize(server) else { local = false; return }
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            let available = await CoralAPI.localSignInAvailable(server: url)
+            if !Task.isCancelled { local = available }
+        }
     }
 
     private var mark: some View {
@@ -183,10 +216,16 @@ struct SignInView: View {
             error = SignInError(field: .server, message: "Enter a valid server address")
             return
         }
+        let wasLocal = localSignIn
         do {
             try await app.signIn(server: server, username: username, password: password)
         } catch APIError.unreachable {
             error = SignInError(field: .server, message: "Can’t reach this server")
+        } catch let error where wasLocal {
+            // The server refused it after all (it turned local sign-in off, or this address isn't trusted).
+            console("local sign in failed: \(error)")
+            local = false
+            self.error = SignInError(field: .password, message: "Enter your username and password")
         } catch APIError.unauthorized {
             error = SignInError(field: .password, message: "Username or password is incorrect")
         } catch APIError.needsSetup {
@@ -238,3 +277,10 @@ struct SignInView: View {
     }
 }
 
+
+#Preview("Empty") { SignInView(server: "").environment(AppModel()) }
+#Preview("Local sign-in") { SignInView(server: "http://192.168.1.20:5031", local: true).environment(AppModel()) }
+#Preview("Local sign-in refused") {
+    SignInView(server: "http://192.168.1.20:5031",
+               error: .init(field: .password, message: "Enter your username and password")).environment(AppModel())
+}

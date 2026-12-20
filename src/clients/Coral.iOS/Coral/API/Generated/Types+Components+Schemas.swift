@@ -787,6 +787,29 @@ extension Components {
                 case maxConcurrentInstances
             }
         }
+        /// - Remark: Generated from `#/components/schemas/LocalLoginRequest`.
+        internal struct LocalLoginRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalLoginRequest/device`.
+            internal var device: Components.Schemas.DeviceInfo
+            /// - Remark: Generated from `#/components/schemas/LocalLoginRequest/deviceId`.
+            internal var deviceId: Swift.String?
+            /// Creates a new `LocalLoginRequest`.
+            ///
+            /// - Parameters:
+            ///   - device:
+            ///   - deviceId:
+            internal init(
+                device: Components.Schemas.DeviceInfo,
+                deviceId: Swift.String? = nil
+            ) {
+                self.device = device
+                self.deviceId = deviceId
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case device
+                case deviceId
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/LogPlayRequest`.
         internal struct LogPlayRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/LogPlayRequest/id`.

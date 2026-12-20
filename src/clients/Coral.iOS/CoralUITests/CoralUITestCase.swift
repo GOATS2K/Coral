@@ -242,6 +242,12 @@ class CoralUITestCase: XCTestCase {
         }
         if !play.exists { shot("no-album-page"); print(app.debugDescription) }
         XCTAssertTrue(play.exists, "\(name)'s page didn't open")
+        // Play shows at once, from the library list; the download circle and the track menus work only once the
+        // album's tracks have loaded ("1, <title>, 4:38"), and a tap while the page slides in is lost.
+        let track = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+, .*")).firstMatch
+        if !track.appears(within: 15) { shot("no-album-tracks"); print(app.debugDescription) }
+        XCTAssertTrue(track.exists, "\(name)'s tracks didn't load")
+        settle()
     }
 
     /// Searches for any result starting with `prefix` (or the Top result card for `text`) and returns it.

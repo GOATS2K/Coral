@@ -391,13 +391,14 @@ final class RemoteControl {
     func updateSilence() {
         let silence = player.silence
         let remote = player.isRemote && playingOn != nil
-        if !remote {
-            // A later remote session starts its own pause clock.
+        let reconnecting = droppedAt.map { now().timeIntervalSince($0) < SilentSessionRule.reconnectLimit } ?? false
+        // Remote mode is over (and no reconnect is awaited): a later remote session starts its own pause clock, and an
+        // interruption no longer counts. During the minute after a hub drop, both stay.
+        if !remote, !reconnecting {
             remotePausedAt = nil
             silence.clearInterruption()
         }
         let playing = state?.isPlaying == true
-        let reconnecting = droppedAt.map { now().timeIntervalSince($0) < SilentSessionRule.reconnectLimit } ?? false
         let hold = SilentSessionRule.shouldHold(remote: remote, playing: playing, pausedAt: remotePausedAt,
                                                 holding: silence.holding, otherAudio: silence.otherAudioPlaying,
                                                 interrupted: silence.interrupted, reconnecting: reconnecting, now: now())

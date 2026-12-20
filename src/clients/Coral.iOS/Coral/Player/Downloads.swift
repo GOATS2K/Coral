@@ -48,6 +48,8 @@ final class Downloads {
     #if DEBUG
     /// How many times the cache was built (tests).
     @ObservationIgnored private(set) var cacheBuilds = 0
+    /// The tracks `design(...)` puts on the phone: the cache checks these in place of files.
+    @ObservationIgnored private var designFiles: Set<String>?
     #endif
     /// The track downloading now. Changes once per file, so rows and lists can read it.
     private(set) var downloadingTrack: String?
@@ -169,7 +171,11 @@ final class Downloads {
         // Reading both keeps views that ask up to date: a finished file or a change to the items.
         _ = onDisk; _ = items
         if let cache { return cache }
+        #if DEBUG
+        let x = designFiles.map { files in Self.index(items) { files.contains($0.deletingPathExtension().lastPathComponent) } } ?? Self.index(items)
+        #else
         let x = Self.index(items)
+        #endif
         cache = x
         #if DEBUG
         cacheBuilds += 1
@@ -478,10 +484,17 @@ final class Downloads {
     /// Previews and shot cases: downloads in a fixed state, with `onDisk` as the tracks on the phone. Writes no
     /// files and saves nothing.
     func design(items: [Item], onDisk files: Set<String>, downloading: String?, transfer: Transfer?) {
+        designFiles = files
+        // Setting items clears the cache (its didSet), so the next read builds it, as after any change.
         self.items = items
-        cache = Self.index(items) { files.contains($0.deletingPathExtension().lastPathComponent) }
         downloadingTrack = downloading
         self.transfer = transfer
+    }
+
+    /// A file landing in a design state: the same change to `onDisk` as a real download.
+    func designLand(_ track: String) {
+        designFiles?.insert(track)
+        onDisk += 1
     }
     #endif
 

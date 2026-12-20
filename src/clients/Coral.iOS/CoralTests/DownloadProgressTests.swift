@@ -166,14 +166,25 @@ final class DownloadSummaryTests: XCTestCase {
 
     func testTheSummaryIsBuiltOncePerChange() {
         let d = downloads(downloading: "design-track-5", bytes: 1)
-        let builds = d.cacheBuilds
+        let half = Self.mixed[2]
         for _ in 0..<1_000 {
             if let cur = d.queue.first { _ = d.progress(cur); _ = d.isActive(cur) }
-            _ = d.counts(Self.mixed[1]); _ = d.downloading; _ = d.done; _ = d.isOnDisk(Self.mixed[2].entries[0])
+            _ = d.counts(Self.mixed[1]); _ = d.downloading; _ = d.done; _ = d.isOnDisk(half.entries[0])
         }
-        XCTAssertEqual(d.cacheBuilds, builds, "reads use the summary design() built")
+        XCTAssertEqual(d.cacheBuilds, 1, "1,000 reads, one build")
+
+        // A file landing (onDisk's didSet) clears it.
+        d.designLand("design-track-5")
+        XCTAssertEqual(d.counts(half).done, 2, "the landed file counts")
+        XCTAssertEqual(d.progress(half).bytesDone, 4_000 + 5_000 + 1)
+        _ = d.queue; _ = d.isActive(half)
+        XCTAssertEqual(d.cacheBuilds, 2, "one build after a file lands")
+
+        // A change to the items (items' didSet) clears it.
         d.design(items: Array(Self.mixed.dropFirst()), onDisk: Self.files, downloading: nil, transfer: nil)
-        XCTAssertEqual(d.queue.map(\.scopeId), ["other-quality", "half"], "a change gives a new summary")
+        XCTAssertEqual(d.queue.map(\.scopeId), ["other-quality", "half"], "the removed item is gone")
+        _ = d.counts(half); _ = d.downloading
+        XCTAssertEqual(d.cacheBuilds, 3, "one build after the items change")
     }
 
     /// What the pill does per redraw (1,000 times), against 28,760 tracks in 20 downloads, half on the phone.

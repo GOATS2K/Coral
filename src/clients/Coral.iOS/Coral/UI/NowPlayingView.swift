@@ -1328,7 +1328,7 @@ enum UpNextDesign {
         @State private var player = Player()
         let c: Case
 
-        /// Track 4 plays; the last track for the empty states; track 12 to show Repeat All going back to track 1.
+        /// Track 4 plays; the last track for the empty states; track 12 under Repeat All (only 13 follows).
         private var playing: Int {
             switch c {
             case .before, .after: 3
@@ -1337,12 +1337,8 @@ enum UpNextDesign {
             }
         }
 
-        /// What plays next: the tracks after the playing one, then under Repeat All the queue from track 1.
-        private var rows: [Int] {
-            if c == .before { return Array(queue.indices) }
-            let after = Array(playing + 1 ..< queue.count)
-            return c == .repeatAll ? after + Array(0 ..< playing) : after
-        }
+        /// The tracks after the playing one, with or without repeat.
+        private var rows: [Int] { c == .before ? Array(queue.indices) : Array(playing + 1 ..< queue.count) }
 
         var body: some View {
             VStack(alignment: .leading, spacing: 0) {
@@ -1353,8 +1349,9 @@ enum UpNextDesign {
                 }
                 .padding(.bottom, 6)
                 .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
-                if rows.isEmpty {
-                    Text(c == .repeatOne ? "This track repeats." : "This is the last track.")
+                // Only with repeat off: with Repeat All or Repeat One on, Up next stays empty under the header.
+                if rows.isEmpty, c == .last {
+                    Text("This is the last track.")
                         .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
                 }
                 ForEach(rows, id: \.self) { i in
@@ -1379,6 +1376,8 @@ enum UpNextDesign {
             .foregroundStyle(Theme.fg)
             .background { ZStack { Theme.ground; PanelGlass() }.ignoresSafeArea() }
             .environment(player)
+            // Repeat on dims the Autoplay switch, as in the app.
+            .onAppear { player.repeatMode = c == .repeatAll ? .all : c == .repeatOne ? .one : .off }
         }
     }
 }

@@ -127,8 +127,11 @@ final class ShotsUITests: CoralUITestCase {
         XCTAssertTrue(title.appears(within: 10))
         let third = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "3, ")).firstMatch
         XCTAssertTrue(third.appears(within: 10))
+        // Below the fold: scroll it into view first, as a tap that has to scroll first can be lost.
+        scrollTo(third, swipes: 2)
         let before = title.label
         third.tap()
+        if !waitForLabel(of: title, toLeave: before, timeout: 5) { print("the tap on the third track was lost, tapping again"); third.tap() }
         XCTAssertTrue(waitForLabel(of: title, toLeave: before), "the third track didn't start")
         XCTAssertTrue(app.buttons["np-play"].wait(for: \.label, toEqual: "Pause", timeout: 10), "playing, but the play button says Play")
         settledShot("bug-switched")

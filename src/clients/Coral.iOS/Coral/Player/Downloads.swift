@@ -51,10 +51,13 @@ final class Downloads {
     /// `localIndex` (the Airplane Mode freeze: rebuilt on every call, per artist row, they took seconds).
     @ObservationIgnored private var localTrackList: [Track] = []
     @ObservationIgnored private var localArtistIds: Set<String> = []
-    /// Bytes written for the file downloading now, by track.
-    private(set) var written: [String: Int64] = [:]
-    /// The download speed in bytes per second, averaged over the current file.
-    private(set) var speed: Double = 0
+    /// The track downloading now. Changes once per file, so rows and lists can read it.
+    private(set) var downloadingTrack: String?
+    /// Bytes and speed of that file, a few times a second (`DownloadProgressThrottle`). Only the views that draw
+    /// progress read it: DownloadPill, DownloadCircle and the Downloads page's DownloadingProgress.
+    private(set) var transfer: Transfer?
+    /// The last speed, kept for the next file's first half second (when its own speed isn't known yet).
+    @ObservationIgnored private var lastSpeed: Double = 0
     /// Items whose job couldn't be created (the server is unreachable or refused).
     private(set) var failed: Set<String> = []
 
@@ -63,6 +66,7 @@ final class Downloads {
     /// The file transfer running now, so Stop and Cancel can end it (it doesn't follow Task cancellation).
     @ObservationIgnored private var current: (track: String, task: URLSessionTask)?
     @ObservationIgnored private lazy var live = LiveDownloads(self)
+    @ObservationIgnored private let meter = DownloadMeter()
 
     nonisolated static let dir: URL = {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -145,6 +149,16 @@ final class Downloads {
 
     // MARK: Progress
 
+    /// An item's tracks by state. Changes once per file at most, so lists and menus can read it.
+    struct Counts: Equatable {
+        var done = 0
+        var total = 0
+        /// Tracks the server is still transcoding (or hasn't started).
+        var preparing = 0
+        var failed = 0
+        var complete: Bool { done == total && total > 0 }
+    }
+
     struct Progress {
         var done: Int
         var total: Int
@@ -157,22 +171,38 @@ final class Downloads {
         var fraction: Double { bytesTotal > 0 ? min(1, Double(bytesDone) / Double(bytesTotal)) : total > 0 ? Double(done) / Double(total) : 0 }
     }
 
-    func progress(_ i: Item) -> Progress {
-        var p = Progress(done: 0, total: i.entries.count, bytesDone: 0, bytesTotal: 0, preparing: 0, failed: 0)
+    func counts(_ i: Item) -> Counts {
+        var c = Counts(total: i.entries.count)
         for e in i.entries {
-            p.bytesTotal += e.size ?? 0
-            if isOnDisk(e) { p.done += 1; p.bytesDone += e.size ?? 0; continue }
-            p.bytesDone += written[e.track.id] ?? 0
+            if isOnDisk(e) { c.done += 1; continue }
             switch e.status {
-            case "Failed", "Unavailable": p.failed += 1
-            case "Queued", "Transcoding": p.preparing += 1
+            case "Failed", "Unavailable": c.failed += 1
+            case "Queued", "Transcoding": c.preparing += 1
             default: break
             }
         }
+        return c
+    }
+
+    /// Counts and bytes. Reads `transfer` only for the item downloading now, so only its views redraw per tick.
+    func progress(_ i: Item) -> Progress {
+        let c = counts(i)
+        var p = Progress(done: c.done, total: c.total, bytesDone: 0, bytesTotal: 0, preparing: c.preparing, failed: c.failed)
+        for e in i.entries {
+            p.bytesTotal += e.size ?? 0
+            if isOnDisk(e) { p.bytesDone += e.size ?? 0 }
+        }
+        if let t = downloadingTrack, i.entries.contains(where: { $0.track.id == t }) { p.bytesDone += transfer?.bytes ?? 0 }
         return p
     }
 
-    var downloading: [Item] { items.filter { !progress($0).complete } }
+    /// Whether the file downloading now belongs to the item.
+    func isActive(_ i: Item) -> Bool {
+        guard let t = downloadingTrack else { return false }
+        return i.entries.contains { $0.track.id == t }
+    }
+
+    var downloading: [Item] { items.filter { !counts($0).complete } }
 
     /// The Live Activity's queue, oldest first: items with a file still to fetch (or no job yet). One whose tracks
     /// the server couldn't prepare stays in Downloading with Retry, but isn't waited on.
@@ -195,7 +225,7 @@ final class Downloads {
         }
         save()
     }
-    var done: [Item] { items.filter { progress($0).complete } }
+    var done: [Item] { items.filter { counts($0).complete } }
 
     /// Bytes this app's downloads take on disk.
     var bytesOnDisk: Int64 {
@@ -268,7 +298,7 @@ final class Downloads {
     private func cancelTransfer(of i: Item) {
         guard let c = current, i.entries.contains(where: { $0.track.id == c.track }) else { return }
         c.task.cancel()
-        written[c.track] = nil
+        finish(c.track)
         current = nil
     }
 
@@ -326,12 +356,21 @@ final class Downloads {
     func run() {
         live.wake()
         guard runner == nil else { return }
+        meter.start()
         runner = Task { [weak self] in
             while let self, let next = self.nextEntry() {
                 await self.fetch(next.item, next.entry)
             }
+            self?.meter.stop()
             self?.runner = nil
         }
+    }
+
+    /// Ends the track's progress (its file landed, failed or was cancelled).
+    private func finish(_ track: String) {
+        guard downloadingTrack == track else { return }
+        downloadingTrack = nil
+        transfer = nil
     }
 
     private func nextEntry() -> (item: String, entry: Entry)? {
@@ -347,19 +386,21 @@ final class Downloads {
     private func fetch(_ itemId: String, _ e: Entry) async {
         guard let link = e.link, let url = app?.api?.rebase(link) ?? URL(string: link) else { return }
         let dest = file(e)
-        let started = Date.now
         let track = e.track.id
         // Active from the start: the server can hold the request while it transcodes, before any byte arrives.
-        written[track] = 0
+        downloadingTrack = track
+        transfer = Transfer(bytes: 0, speed: lastSpeed)
+        let throttle = DownloadProgressThrottle(started: ProcessInfo.processInfo.systemUptime)
         do {
-            let resp = try await Self.download(url, to: dest, onStart: { [weak self] task in
-                Task { @MainActor in if self?.written[track] != nil { self?.current = (track, task) } }
-            }) { [weak self] bytes in
+            let resp = try await Self.download(url, to: dest, throttle: throttle, onStart: { [weak self] task in
+                Task { @MainActor in if self?.downloadingTrack == track { self?.current = (track, task) } }
+            }) { [weak self] t in
                 Task { @MainActor in
-                    guard let self, self.written[track] != nil else { return }
-                    self.written[track] = bytes
-                    let s = Date.now.timeIntervalSince(started)
-                    if s > 0.5 { self.speed = Double(bytes) / s }
+                    guard let self, self.downloadingTrack == track else { return }
+                    let speed = t.speed > 0 ? t.speed : self.lastSpeed
+                    self.lastSpeed = speed
+                    self.transfer = Transfer(bytes: t.bytes, speed: speed)
+                    self.meter.progressWritten()
                 }
             }
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -368,18 +409,18 @@ final class Downloads {
                 console("\(e.track.title): HTTP \(code)")
                 PlayLog.add("download \(e.track.id) “\(e.track.title)” from \(PlayLog.strip(url)): HTTP \(code)")
                 // An expired link, or a job the server forgot: plan again.
+                finish(track)
                 if code == 403 || code == 404 || code == 410 { await createJob(itemId) } else { mark(itemId, track, error: "HTTP \(code)") }
-                written[track] = nil
                 return
             }
             if current?.track == track { current = nil }
             onDisk += 1
             console("saved \(dest.lastPathComponent)")
-            written[track] = nil
+            finish(track)
             save()
         } catch {
             if current?.track == track { current = nil }
-            written[track] = nil
+            finish(track)
             // Stop or Cancel ended it: nothing to retry.
             if (error as? URLError)?.code == .cancelled { console("\(e.track.title): cancelled"); return }
             console("\(e.track.title): \(error.localizedDescription)")
@@ -398,11 +439,24 @@ final class Downloads {
     /// Picks up where the app left off (called once signed in).
     #if DEBUG
     func liveDemo(waiting: Bool) { live.demo(waiting: waiting) }
+
+    /// Previews and shot cases: downloads in a fixed state, with `onDisk` as the tracks on the phone. Writes no
+    /// files and saves nothing.
+    func design(items: [Item], onDisk files: Set<String>, downloading: String?, transfer: Transfer?) {
+        self.items = items
+        let x = Self.index(items) { files.contains($0.deletingPathExtension().lastPathComponent) }
+        localIndex = x.files
+        localAlbums = x.albums
+        localTrackList = x.tracks
+        localArtistIds = x.artists
+        downloadingTrack = downloading
+        self.transfer = transfer
+    }
     #endif
 
     func resume() {
         failed.removeAll()
-        for i in items where i.jobId == nil || !progress(i).complete {
+        for i in items where i.jobId == nil || !counts(i).complete {
             if i.jobId == nil { Task { await createJob(i.id) } }
         }
         run()
@@ -412,11 +466,12 @@ final class Downloads {
 }
 
 extension Downloads {
-    /// Downloads to `dest`, reporting bytes received as they come. URLSession's async download(from:delegate:)
-    /// never calls the delegate's didWriteData (checked: 0 calls on a 40 MB file), which left every row at
-    /// "Waiting" with no progress; a download task's countOfBytesReceived does report (238 updates).
-    nonisolated static func download(_ url: URL, to dest: URL, onStart: @escaping @Sendable (URLSessionTask) -> Void,
-                                     onBytes: @escaping @Sendable (Int64) -> Void) async throws -> URLResponse {
+    /// Downloads to `dest`, reporting bytes received through `throttle` (a few times a second). URLSession's async
+    /// download(from:delegate:) never calls the delegate's didWriteData (checked: 0 calls on a 40 MB file), which left
+    /// every row at "Waiting" with no progress; a download task's countOfBytesReceived does report, once per chunk.
+    nonisolated static func download(_ url: URL, to dest: URL, throttle: DownloadProgressThrottle,
+                                     onStart: @escaping @Sendable (URLSessionTask) -> Void,
+                                     onProgress: @escaping @Sendable (Transfer) -> Void) async throws -> URLResponse {
         let box = ObservationBox()
         defer { box.observation?.invalidate() }
         return try await withCheckedThrowingContinuation { c in
@@ -430,7 +485,9 @@ extension Downloads {
                     c.resume(returning: resp)
                 } catch { c.resume(throwing: error) }
             }
-            box.observation = task.observe(\.countOfBytesReceived) { t, _ in onBytes(t.countOfBytesReceived) }
+            box.observation = task.observe(\.countOfBytesReceived) { t, _ in
+                if let p = throttle.take(t.countOfBytesReceived, at: ProcessInfo.processInfo.systemUptime) { onProgress(p) }
+            }
             onStart(task)
             task.resume()
         }

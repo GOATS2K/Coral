@@ -203,7 +203,7 @@ struct AlbumView: View {
             if let item = app.downloads.item(.album, album.id) {
                 Button(role: .destructive) { app.downloads.remove(item) } label: {
                     // Remove download is the slashed download glyph; Stop download cancels, so it keeps xmark.circle.
-                    if app.downloads.progress(item).complete {
+                    if app.downloads.counts(item).complete {
                         Label { Text("Remove download") } icon: { Image("download-slash") }
                     } else {
                         Label("Stop download", systemImage: "xmark.circle")

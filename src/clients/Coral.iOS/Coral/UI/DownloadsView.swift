@@ -203,7 +203,9 @@ struct DownloadCircle: View {
     }
 }
 
-/// A track row's state: ↓ once on the phone, a small ring while it downloads.
+/// A track row's state: ↓ once on the phone, a small ring while it downloads. It reads `downloadingTrack` (once per
+/// file) itself, so only this mark redraws when the next file starts (a 194-row playlist page doing it per row
+/// kept the main thread 28% busy; here 16%).
 struct TrackDownloadMark: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
@@ -218,7 +220,7 @@ struct TrackDownloadMark: View {
             if app.downloads.local(trackId) != nil {
                 Image(systemName: "arrow.down.to.line").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent.secondary)
                     .accessibilityLabel("Downloaded")
-            } else if app.downloads.written[trackId] != nil {
+            } else if app.downloads.downloadingTrack == trackId {
                 Spinner(diameter: 12, line: 1.8).accessibilityLabel("Downloading")
             }
         }
@@ -351,70 +353,24 @@ struct DownloadsPage: View {
             .font(.footnote).foregroundStyle(accent.secondary).monospacedDigit()
     }
 
-    private func art(_ i: Downloads.Item) -> some View {
-        Cover(url: app.api?.url(i.artwork?.small ?? i.artwork?.medium), radius: 8).frame(width: 48, height: 48)
-    }
+    private func art(_ i: Downloads.Item) -> some View { DownloadArt(item: i) }
 
-    @ViewBuilder private func downloadingRow(_ i: Downloads.Item, last: Bool) -> some View {
+    /// The row's text and state, worked out here (they change once per file); its progress is drawn by
+    /// DownloadingProgress, the only part that redraws while the file comes in.
+    private func downloadingRow(_ i: Downloads.Item, last: Bool) -> some View {
         let d = app.downloads
-        let p = d.progress(i)
-        let active = i.entries.contains { d.written[$0.track.id] != nil }
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                art(i)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(i.title).font(.body).lineLimit(1)
-                    Text(status(i, p, active: active)).font(.subheadline).foregroundStyle(accent.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                if d.failed.contains(i.id) || p.failed > 0 {
-                    Button("Retry") { d.retry(i) }.font(.body).foregroundStyle(accent.coral).padding(8)
-                        .accessibilityLabel("Retry \(i.title)")
-                } else {
-                    Button { d.remove(i) } label: {
-                        if active {
-                            // A 44pt glass circle, a 3pt ring 1.5pt in, and a 5.5pt stop square.
-                            ZStack {
-                                Circle().fill(PagePill.glass(scheme == .light))
-                                Circle().strokeBorder(PagePill.glassEdge(scheme == .light), lineWidth: 1)
-                                Circle().stroke(StorageColor.ringTrack, lineWidth: 3).padding(3)
-                                Circle().trim(from: 0, to: p.fraction).stroke(accent.coral, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                                    .rotationEffect(.degrees(-90)).padding(3)
-                                RoundedRectangle(cornerRadius: 1.1).fill(Theme.fg).frame(width: 5.5, height: 5.5)
-                            }
-                            .frame(width: 44, height: 44)
-                        } else {
-                            Image(systemName: "xmark").font(.system(size: 20, weight: .regular))
-                                .foregroundStyle(SettingsColor.value).frame(width: 44, height: 44)
-                        }
-                    }
-                    .accessibilityLabel(active ? "Downloading \(i.title), \(Int(p.fraction * 100)) percent. Stop" : "Cancel \(i.title)")
-                }
-            }
-            .padding(.top, active ? 12 : 0).padding(.trailing, active ? 12 : 6)
-            .frame(minHeight: active ? nil : 64)
-            if active {
-                HStack {
-                    Text("\(p.done) / \(p.total) downloaded\(d.speed > 0 ? " • \(byteSize(Int64(d.speed)))/s" : "")")
-                    Spacer()
-                    if d.speed > 0, p.bytesTotal > p.bytesDone { Text(downloadTimeLeft(Double(p.bytesTotal - p.bytesDone) / d.speed)) }
-                }
-                .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
-                .padding(.trailing, 16).padding(.top, 10)
-                ScanBar(fraction: p.fraction, height: 4).padding(.top, 6).padding(.bottom, 14).padding(.trailing, 16)
-            }
-        }
-        .padding(.leading, 16)
-        // The line starts at the text, as in the list below.
-        .overlay(alignment: .bottom) { if !last { SettingsColor.line.frame(height: 0.5).padding(.leading, active ? -16 : 76) } }
+        let c = d.counts(i)
+        let active = d.isActive(i)
+        return DownloadingRow(item: i, last: last, active: active, status: status(i, c, active: active),
+                              retry: d.failed.contains(i.id) || c.failed > 0)
     }
 
-    private func status(_ i: Downloads.Item, _ p: Downloads.Progress, active: Bool) -> String {
+    private func status(_ i: Downloads.Item, _ c: Downloads.Counts, active: Bool) -> String {
         if app.downloads.failed.contains(i.id) { return "Couldn’t reach the server" }
-        if p.failed > 0 { return "Couldn’t prepare \(plural(p.failed, "track"))" }
+        if c.failed > 0 { return "Couldn’t prepare \(plural(c.failed, "track"))" }
         // An artist or a playlist has no artist line: its kind instead of an empty line.
         if active { return i.artistLine.isEmpty ? i.kind : i.artistLine }
-        if p.preparing > 0 { return "Preparing · \(p.total - p.preparing) of \(p.total) ready" }
+        if c.preparing > 0 { return "Preparing · \(c.total - c.preparing) of \(c.total) ready" }
         if i.jobId == nil { return "Preparing" }
         if app.onMobile && !app.downloadOnMobile { return "Waiting for Wi-Fi" }
         return "Waiting · \(byteSize(app.downloads.size(i)))"
@@ -453,35 +409,4 @@ enum StorageColor {
 /// The quality sheet's card: #1A1F26 on dark; the light ground on light.
 enum SheetColor {
     static let card = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0xECF1F6) : UIColor(hex: 0x1A1F26) })
-}
-
-/// While something downloads, a glass pill at the top of the library pages with the progress ring
-/// and the speed; it opens Settings › Downloads.
-struct DownloadPill: View {
-    @Environment(AppModel.self) private var app
-    @Environment(Accent.self) private var accent
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let d = app.downloads
-        if let cur = d.queue.first, cur.entries.contains(where: { d.written[$0.track.id] != nil }) {
-            let p = d.progress(cur)
-            Button { app.settingsOpensDownloads = true; app.accountOpen = true } label: {
-                HStack(spacing: 5) {
-                    // Dark: track white .22, text #C9D0D8; light: ink .126 and the cover-tinted secondary.
-                    DownloadRing(fraction: p.fraction, track: scheme == .light ? StorageColor.ringTrack : DownloadInk.track, glyph: Theme.fg)
-                    if d.speed > 0 { Text(downloadSpeed(d.speed)).monospacedDigit() }
-                }
-                .font(.footnote.weight(.semibold)).foregroundStyle(scheme == .light ? accent.secondary : DownloadInk.dim)
-                .padding(.leading, 4).padding(.trailing, 10).frame(minHeight: 28)
-                .background(Capsule().fill(.ultraThinMaterial))
-                .overlay(Capsule().strokeBorder(PagePill.glassEdge(scheme == .light), lineWidth: 1))
-                .frame(height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel("Downloading \(p.done) of \(p.total) tracks" + (d.speed > 0 ? ", \(downloadSpeed(d.speed))" : ""))
-            .accessibilityHint("Open downloads")
-            .transition(.opacity)
-        }
-    }
 }

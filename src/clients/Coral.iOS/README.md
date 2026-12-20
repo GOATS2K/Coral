@@ -105,6 +105,16 @@ The radio tests' `CORAL_TEST_RADIO_TRACK` and `CORAL_TEST_RADIO_NONE` are in `<w
 start downloads the embedding model from cdn.nectarine.sh. Run the smoke tests with `CORAL_TEST_ALBUM=CI Fixture
 Album`, the password and a token, as the workflow does.
 
+## Play on and the lock screen
+
+While another device plays (Play on), Coral plays silence on the phone (`Player/SilentSession.swift`) so iOS keeps it
+the Now Playing app and keeps it running. The lock screen, Control Center, Dynamic Island, headphones and CarPlay then
+show that device's track and send it commands. To try it on the simulator, play on another device signed in as the
+same user (the web app on the test server, or a script on the playback hub), open Coral, and lock the simulator from a
+UI test with `XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))`. The simulator does not draw the
+transport buttons, but they are springboard buttons ("Pause", "Next Track") that a UI test can tap. Battery and
+background behaviour need a real iPhone.
+
 ## Notes from tasks
 
 - CORAL_TEST_THEME for the iOS UI tests must be capitalised ("Light" or "Dark", the ThemeChoice raw values); "light" silently falls back to dark. A SwiftUI system Menu ignores .opacity on an item's label: only .disabled dims an item, and a disabled item takes no tap.

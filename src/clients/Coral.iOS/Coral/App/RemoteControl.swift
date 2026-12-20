@@ -346,8 +346,10 @@ final class RemoteControl {
 
     private func wait(_ c: HubCommand) {
         console("playback hub: \(c.kind) waits for the hub")
+        let first = waiting.isEmpty
         waiting.append((c, now()))
-        guard let hub else { return }
+        // One reconnect for a burst of commands.
+        guard first, let hub else { return }
         if hub.connected { hub.restart() } else { hub.nudge() }
     }
 
@@ -370,7 +372,11 @@ final class RemoteControl {
     func updateSilence() {
         let silence = player.silence
         let remote = player.isRemote && playingOn != nil
-        if !remote { silence.clearInterruption() }
+        if !remote {
+            // A later remote session starts its own pause clock.
+            remotePausedAt = nil
+            silence.clearInterruption()
+        }
         let playing = state?.isPlaying == true
         let hold = SilentSessionRule.shouldHold(remote: remote, playing: playing, pausedAt: remotePausedAt,
                                                 holding: silence.holding, otherAudio: silence.otherAudioPlaying,

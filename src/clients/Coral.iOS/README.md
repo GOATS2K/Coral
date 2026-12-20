@@ -67,8 +67,8 @@ sets another folder.
 
 `CoralUITests/` has one class per feature (`SignInUITests`, `LibraryUITests`, `PlaybackUITests`, `QueueUITests`,
 `MoreLikeThisUITests`, `DownloadsUITests`, `PlaylistsUITests`, `OfflineUITests`, `PlayOnUITests`, `SettingsUITests`,
-and the screenshot runs `ShotsUITests` and `PageShotsUITests`). They share `CoralUITestCase`: the launch, sign-in and
-the waits. The tests never sleep. `settle()` waits until no cover loads (the app's `UITestProbe`, on with
+and the screenshot runs `ShotsUITests` and `PageShotsUITests`). They share `CoralUITestCase` (the launch and sign-in) and
+`UITestWaiting.swift` (the waits). The tests never sleep. `settle()` waits until no cover loads (the app's `UITestProbe`, on with
 `CORAL_UITEST=1`) and the screen is still. Run one class with `-only-testing:CoralUITests/<Class>`.
 
 The simulator can't play sound when the Mac's output is unavailable (e.g. lid closed), so `CORAL_TEST_MPV_AO=null`

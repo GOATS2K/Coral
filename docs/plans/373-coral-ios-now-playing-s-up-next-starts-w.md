@@ -9,7 +9,7 @@ and the playing track stay on the Queue page (See all), which does not change.
 
 - `NowPlayingView.upNext` lists the user's queue rows from `player.upNextStart` on (already in `Player`, with tests
   in `PlayerQueueTests`). Autoplayed items stay out, as today.
-- Numbers stay the queue position (the user chose this; it matches the design rules and the Queue page). With track
+- Numbers stay the queue position (it matches the design rules and the Queue page). With track
   4 playing, the first row is 5.
 - Rows no longer need the played or playing state in Now playing. `QueueRow` keeps them for its track-change fade:
   when the playing track moves on, the row that starts playing leaves Up next.
@@ -65,4 +65,9 @@ server returns them). Up next rows have no covers, so the board shows none. Stat
 
 ## Open questions
 
-None. The user chose queue positions for the numbers.
+None.
+
+Numbering was asked and answered in the first plan run. docs/design/ios/README.md says Up next shows queue
+positions, so the task said to ask. The question went to the user through ask_questions: "The iOS design rules say
+Up next shows each track's queue position. With track 4 playing, which numbers should Up next show?" with the
+options "5, 6, 7…" (queue positions) and "1, 2, 3…" (count from the next track). The user picked "5, 6, 7…".

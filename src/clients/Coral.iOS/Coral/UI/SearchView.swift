@@ -36,7 +36,7 @@ struct SearchView: View {
         .onAppear { focused = true }
         // A track menu's Go to album / Go to artist pushes onto search's (stackless) path; leave search
         // so the page opens on the section's stack, as results do.
-        .onChange(of: app.paths[.search]?.count ?? 0) { _, n in if n > 0, app.searchOpen { close() } }
+        .onChange(of: app.stacks[.search]!.routes.count) { _, n in if n > 0, app.searchOpen { close() } }
         .task(id: "\(query) \(app.offline)") { await search() }
         .onChange(of: term) { _, t in if t.isEmpty { filter = .all } }
         .onChange(of: filter) { page = SearchPage() }
@@ -375,8 +375,8 @@ struct SearchView: View {
     /// selected tab, which has no stack of its own: it moves onto the section's stack.
     private func close() {
         focused = false
-        let opened = app.paths[.search] ?? []
-        app.paths[.search] = nil
+        let opened = app.stacks[.search]!.routes
+        app.stacks[.search]!.routes = []
         app.searchOpen = false
         app.path += opened
     }

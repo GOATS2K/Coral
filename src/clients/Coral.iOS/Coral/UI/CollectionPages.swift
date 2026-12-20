@@ -7,6 +7,7 @@ import SwiftUI
 /// A large-title page: the bar shows the title once it scrolls under it.
 struct CollectionPage<Content: View, Trailing: View>: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.tabSection) private var section
     @Environment(Accent.self) private var accent
     let route: Route
     let title: String
@@ -31,7 +32,7 @@ struct CollectionPage<Content: View, Trailing: View>: View {
                     withAnimation(.easeOut(duration: 0.18)) { scrolled = v }
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    PageBar(back: app.backTitle(route), title: scrolled ? title : nil, frosted: scrolled, trailing: trailing)
+                    PageBar(back: app.backTitle(route, in: section), title: scrolled ? title : nil, frosted: scrolled, trailing: trailing)
                 }
             }
         }
@@ -128,6 +129,7 @@ struct PageSegments<Value: Hashable>: View {
 // MARK: Favourites
 
 struct FavouritesView: View {
+    @Environment(Lighting.self) private var lighting: Lighting?
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
@@ -172,7 +174,7 @@ struct FavouritesView: View {
                 status(loaded: artists != nil, empty: list.isEmpty, hint: "No favourite artists yet. Tap ♡ on any artist.")
             }
         }
-        .onAppear { accent.lightPage(app.api?.url(tracks?.first.flatMap { app.artwork($0.album.id) }?.medium)) }
+        .onAppear { lighting?.lightPage(app.api?.url(tracks?.first.flatMap { app.artwork($0.album.id) }?.medium)) }
         .task { await load() }
         // A heart changed elsewhere: follow it.
         .onChange(of: app.favourites.version) { Task { await load() } }
@@ -209,7 +211,7 @@ struct FavouritesView: View {
             if (error as? APIError)?.isNetwork == true { app.requestFailed() }
             self.error = error.localizedDescription
         }
-        accent.lightPage(app.api?.url(tracks?.first.flatMap { app.artwork($0.album.id) }?.medium))
+        lighting?.lightPage(app.api?.url(tracks?.first.flatMap { app.artwork($0.album.id) }?.medium))
     }
 }
 
@@ -353,6 +355,7 @@ struct TracksView: View {
 typealias RecentlyPlayed = Components.Schemas.RecentlyPlayedDto
 
 struct RecentlyPlayedView: View {
+    @Environment(Lighting.self) private var lighting: Lighting?
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @State private var items: [RecentlyPlayed]?
@@ -402,13 +405,14 @@ struct RecentlyPlayedView: View {
         // Task 105: the first-load limit (4 s), then the page error.
         do { items = try await app.api?.run(timeout: CoralAPI.firstLoadTimeout) { try await $0.recentlyPlayed(query: .init(limit: 60)).ok.body.json } }
         catch { if !Task.isCancelled { self.error = error.localizedDescription } }
-        accent.lightPage(app.api?.url(items?.first?.artworks.first?.medium))
+        lighting?.lightPage(app.api?.url(items?.first?.artworks.first?.medium))
     }
 }
 
 // MARK: Recently added
 
 struct RecentlyAddedView: View {
+    @Environment(Lighting.self) private var lighting: Lighting?
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
 
@@ -422,7 +426,7 @@ struct RecentlyAddedView: View {
             }
             if albums.isEmpty { LibraryStatus().padding(.top, 20) }
         }
-        .onAppear { accent.lightPage(app.api?.url(albums.first?.artworks?.medium)) }
+        .onAppear { lighting?.lightPage(app.api?.url(albums.first?.artworks?.medium)) }
     }
 
     static func added(_ a: Album) -> Date? {

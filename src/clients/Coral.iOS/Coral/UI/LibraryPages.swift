@@ -6,7 +6,9 @@ import UIKit
 // MARK: Album
 
 struct AlbumView: View {
+    @Environment(Lighting.self) private var lighting: Lighting?
     @Environment(AppModel.self) private var app
+    @Environment(\.tabSection) private var section
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     let id: String
@@ -54,7 +56,7 @@ struct AlbumView: View {
                     let s = v > w - 8
                     if s != scrolled { scrolled = s }
                 }
-                PageBar(back: app.backTitle(.album(id)), title: scrolled ? album?.name : nil, frosted: scrolled, menu: { menu(album) })
+                PageBar(back: app.backTitle(.album(id), in: section), title: scrolled ? album?.name : nil, frosted: scrolled, menu: { menu(album) })
                     .overlay { if !scrolled { OfflinePill() } }
             }
             .animation(.easeOut(duration: 0.18), value: scrolled)
@@ -64,7 +66,7 @@ struct AlbumView: View {
         .sheet(isPresented: $downloadSheet) {
             if let album, let detail { DownloadSheet(album: album, tracks: sorted(detail)) }
         }
-        .onAppear { accent.lightPage(app.api?.url(album?.artworks?.medium)) }
+        .onAppear { lighting?.lightPage(app.api?.url(album?.artworks?.medium)) }
         // A failed load tries again when the network comes back; a loaded page doesn't.
         .onChange(of: app.networkReturned) { if !loader.loaded, !app.offline { reload += 1 } }
         .task(id: "\(reload) \(app.offline)") {
@@ -85,7 +87,7 @@ struct AlbumView: View {
             ordered = []
             ordered = detail.map(sorted) ?? []
             if loader.loaded, let detail { app.offlineLibrary.save(detail) }
-            accent.lightPage(api.url(detail?.artworks?.medium))
+            lighting?.lightPage(api.url(detail?.artworks?.medium))
             similar = (await recs ?? []).map(\.album).filter { $0.id != id }
         }
     }
@@ -372,7 +374,9 @@ private struct AlbumTrackRow: View {
 /// Artist page: name and favourite, Play / Shuffle, the four newest releases, See discography, your most played
 /// songs, then Featured in / Remixer in / Appears in rails.
 struct ArtistView: View {
+    @Environment(Lighting.self) private var lighting: Lighting?
     @Environment(AppModel.self) private var app
+    @Environment(\.tabSection) private var section
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     /// The id and name the page was opened with (a saved or queued id may name an artist since merged away).
@@ -468,7 +472,7 @@ struct ArtistView: View {
                     withAnimation(.easeOut(duration: 0.18)) { scrolled = v }
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    PageBar(back: app.backTitle(.artist(requestedId, requestedName)), title: scrolled ? name : nil, frosted: scrolled, menu: { menu(releases) })
+                    PageBar(back: app.backTitle(.artist(requestedId, requestedName), in: section), title: scrolled ? name : nil, frosted: scrolled, menu: { menu(releases) })
                 }
             }
         }
@@ -477,11 +481,11 @@ struct ArtistView: View {
         .sheet(isPresented: $downloadSheet) {
             DownloadSheet(title: name, tracks: nil) { downloadArtist($0) }
         }
-        .onAppear { accent.lightPage(app.api?.url(Self.cover(releases)?.medium)) }
+        .onAppear { lighting?.lightPage(app.api?.url(Self.cover(releases)?.medium)) }
         .task(id: "\(reload) \(app.offline)") {
             guard !app.offline else { return }
             do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: requestedId)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
-            if let d = detail { accent.lightPage(app.api?.url(Self.cover(d.releases)?.medium)) }
+            if let d = detail { lighting?.lightPage(app.api?.url(Self.cover(d.releases)?.medium)) }
         }
     }
 
@@ -660,7 +664,9 @@ struct ReleaseGroup {
 /// Appears in), newest first. Chips only filter: picking one collapses the row to ✕ and that chip. A chip shows
 /// only for a group with releases; with a single group there are no chips.
 struct DiscographyView: View {
+    @Environment(Lighting.self) private var lighting: Lighting?
     @Environment(AppModel.self) private var app
+    @Environment(\.tabSection) private var section
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     let id: String
@@ -742,17 +748,17 @@ struct DiscographyView: View {
                     withAnimation(.easeOut(duration: 0.18)) { scrolled = v }
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    PageBar(back: app.backTitle(.discography(id, name, filter: opened)), title: scrolled ? "Discography" : nil, frosted: scrolled, trailing: { controls })
+                    PageBar(back: app.backTitle(.discography(id, name, filter: opened), in: section), title: scrolled ? "Discography" : nil, frosted: scrolled, trailing: { controls })
                 }
             }
         }
         .overlay(alignment: .bottom) { BottomScrim() }
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { accent.lightPage(app.api?.url(ArtistView.cover(app.artists.first { $0.id == id }?.albums ?? [])?.medium)) }
+        .onAppear { lighting?.lightPage(app.api?.url(ArtistView.cover(app.artists.first { $0.id == id }?.albums ?? [])?.medium)) }
         .task(id: "\(reload) \(app.offline)") {
             guard !app.offline else { return }
             do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
-            if let d = detail { accent.lightPage(app.api?.url(ArtistView.cover(d.releases)?.medium)) }
+            if let d = detail { lighting?.lightPage(app.api?.url(ArtistView.cover(d.releases)?.medium)) }
         }
     }
 
@@ -977,6 +983,7 @@ struct PageBar<Trailing: View>: View {
     /// The bar's height under the status bar.
     static var height: CGFloat { 44 }
     @Environment(AppModel.self) private var app
+    @Environment(\.tabSection) private var section
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     let back: String
@@ -1009,7 +1016,7 @@ struct PageBar<Trailing: View>: View {
                 .padding(.horizontal, max(leadingWidth, trailingWidth) + 4)
                 .accessibilityAddTraits(.isHeader).accessibilityHidden(title == nil)
             HStack(spacing: 0) {
-                Button { if !app.path.isEmpty { app.path.removeLast() } } label: {
+                Button { let stack = app.stacks[section]!; if !stack.routes.isEmpty { stack.routes.removeLast() } } label: {
                     HStack(spacing: 0) {
                         Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).frame(width: 30, height: 44)
                         Text(back).font(.body).lineLimit(1)

@@ -14,6 +14,7 @@ final class PlayerQueueTests: XCTestCase {
 
     override func tearDown() async throws {
         player.shuffle = false
+        player.repeatMode = .off
         player = nil
     }
 
@@ -73,6 +74,37 @@ final class PlayerQueueTests: XCTestCase {
         XCTAssertEqual(player.queueRows.count, 30)
         XCTAssertFalse(player.queueRows.contains { $0.element.auto })
         XCTAssertEqual(upNext.first, "Track 11")
+    }
+
+    /// Task 373: repeat does not change Up next. It never goes back to the first track.
+    func testRepeatAllKeepsUpNextAfterThePlayingTrack() {
+        player.play(tracks: tracks, at: 28, from: "Test")
+        player.repeatMode = .all
+        XCTAssertEqual(upNext, ["Track 30"])
+        player.repeatMode = .one
+        XCTAssertEqual(upNext, ["Track 30"])
+    }
+
+    /// Task 373: "This is the last track." shows on the last track with repeat off, and not with repeat on.
+    func testLastTrackLine() {
+        XCTAssertFalse(player.isLastTrack, "nothing plays")
+        player.play(tracks: tracks, at: 9, from: "Test")
+        XCTAssertFalse(player.isLastTrack)
+        player.play(tracks: tracks, at: 29, from: "Test")
+        XCTAssertTrue(player.isLastTrack)
+        XCTAssertTrue(upNext.isEmpty)
+        player.repeatMode = .all
+        XCTAssertFalse(player.isLastTrack)
+        player.repeatMode = .one
+        XCTAssertFalse(player.isLastTrack)
+    }
+
+    /// A More like this pick after the last queued track is not the user's queue: nothing follows it, so the line shows.
+    func testLastTrackWithAutoplayedItemAfter() {
+        player.play(tracks: tracks, at: 29, from: "Test")
+        player.playRecommendation(Self.track(99))
+        XCTAssertEqual(player.current?.track.title, "Track 99")
+        XCTAssertTrue(player.isLastTrack)
     }
 
     func testNothingPlayingOrNothingNext() {

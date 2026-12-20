@@ -1,0 +1,38 @@
+#if DEBUG
+import Darwin
+import Foundation
+
+/// Main-thread CPU time for performance runs (NavigationPerfUITests). `sample` and Instruments need rights a sandboxed
+/// agent doesn't have, so the app measures itself: with CORAL_DEBUG_MAIN_THREAD_LOG set to a file, a background
+/// thread appends "<unix time> <main-thread CPU ms>" every 50 ms. On the simulator the path is on the Mac.
+enum MainThreadMeter {
+    /// Call on the main thread.
+    static func startIfAsked() {
+        guard let path = ProcessInfo.processInfo.environment["CORAL_DEBUG_MAIN_THREAD_LOG"] else { return }
+        let main = mach_thread_self()
+        FileManager.default.createFile(atPath: path, contents: nil)
+        guard let file = FileHandle(forWritingAtPath: path) else { return }
+        let thread = Thread {
+            while true {
+                file.write(Data("\(Date().timeIntervalSince1970) \(cpuMilliseconds(main))\n".utf8))
+                usleep(50_000)
+            }
+        }
+        thread.qualityOfService = .utility
+        thread.start()
+    }
+
+    /// The thread's user and system time so far.
+    static func cpuMilliseconds(_ thread: thread_act_t) -> Double {
+        var info = thread_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<thread_basic_info>.size / MemoryLayout<integer_t>.size)
+        let ok = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { thread_info(thread, thread_flavor_t(THREAD_BASIC_INFO), $0, &count) }
+        }
+        guard ok == KERN_SUCCESS else { return -1 }
+        let user = Double(info.user_time.seconds) * 1000 + Double(info.user_time.microseconds) / 1000
+        let system = Double(info.system_time.seconds) * 1000 + Double(info.system_time.microseconds) / 1000
+        return user + system
+    }
+}
+#endif

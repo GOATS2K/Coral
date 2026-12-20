@@ -58,6 +58,8 @@ final class Downloads {
     #if DEBUG
     /// How many times the cache was built (tests).
     @ObservationIgnored private(set) var cacheBuilds = 0
+    /// The tracks the runner started to fetch, in order (tests).
+    @ObservationIgnored private(set) var fetchesStarted: [String] = []
     /// The tracks `design(...)` puts on the phone: the cache checks these in place of files.
     @ObservationIgnored private var designFiles: Set<String>?
     #endif
@@ -478,12 +480,17 @@ final class Downloads {
     }
 
     private func apply(_ job: SyncJob, to id: String) {
-        guard let k = items.firstIndex(where: { $0.id == id }) else { return }
-        items[k].jobId = job.id
-        items[k].entries = job.tracks.map { t in
+        apply(jobId: job.id, entries: job.tracks.map { t in
             Entry(track: Track(t.track), container: t.container, size: t.fileSizeInBytes, status: t.status.rawValue, link: t.link, error: t.error)
-        }
-        store?.send(.entries(item: id, jobId: job.id, items[k].entries))
+        }, to: id)
+    }
+
+    /// The job's id and tracks on the item. Internal for tests (a job without a server).
+    func apply(jobId: String, entries: [Entry], to id: String) {
+        guard let k = items.firstIndex(where: { $0.id == id }) else { return }
+        items[k].jobId = jobId
+        items[k].entries = entries
+        store?.send(.entries(item: id, jobId: jobId, entries))
     }
 
     // MARK: Runner
@@ -494,6 +501,8 @@ final class Downloads {
         guard runner == nil else { return }
         meter.start()
         runner = Task { [weak self] in
+            // What's on the phone comes with the load: before it, every file would look missing and download again.
+            await self?.ready()
             while let self, let next = self.nextEntry() {
                 await self.fetch(next.item, next.entry)
             }
@@ -523,6 +532,9 @@ final class Downloads {
         guard let link = e.link, let url = app?.api?.rebase(link) ?? URL(string: link) else { return }
         let dest = file(e)
         let track = e.track.id
+        #if DEBUG
+        fetchesStarted.append(track)
+        #endif
         // Active from the start: the server can hold the request while it transcodes, before any byte arrives.
         downloadingTrack = track
         transfer = Transfer(bytes: 0, speed: lastSpeed)
@@ -579,6 +591,9 @@ final class Downloads {
     /// Picks up where the app left off (called once signed in).
     #if DEBUG
     func liveDemo(waiting: Bool) { live.demo(waiting: waiting) }
+
+    /// Waits for the runner to end (tests).
+    func runnerEnded() async { await runner?.value }
 
     /// Previews and shot cases: downloads in a fixed state, with `onDisk` as the tracks on the phone. Writes no
     /// files and saves nothing.

@@ -31,21 +31,30 @@ enum DotGridPhase {
         return t < half ? t / half : 2 - t / half
     }
 
+    /// The breath to hold still, or nil to breathe. Reduce Motion holds the grid at rest (20pt, .85).
+    static func held(phase: Double?, reduceMotion: Bool) -> Double? {
+        phase ?? (reduceMotion ? 0 : nil)
+    }
+
     static func scale(_ p: Double) -> CGFloat { 1 + (maxScale - 1) * p }
     static func opacity(_ p: Double) -> Float { maxOpacity - (maxOpacity - minOpacity) * Float(p) }
 }
 
 /// Starlight Dynamics dot grid: two offset 20pt lattices that slowly breathe (30s, alternating).
 /// The dots are drawn once as a tile; Core Animation scales and fades the layer. A copy out of the window
-/// (a page under another, an inactive tab) or paused stops animating.
+/// (a page under another, an inactive tab) or paused stops animating. With Reduce Motion on, it rests still.
 struct DotGrid: View {
     var paused = false
     /// A fixed breath (0…1) for previews and shots, so they do not move.
     var phase: Double? = nil
+    /// Previews and shots set Reduce Motion here; nil follows the system setting.
+    var reduceMotion: Bool? = nil
     @Environment(\.dotGridPaused) private var covered
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     var body: some View {
-        DotGridRepresentable(paused: paused || covered, phase: phase)
+        DotGridRepresentable(paused: paused || covered,
+                             phase: DotGridPhase.held(phase: phase, reduceMotion: reduceMotion ?? systemReduceMotion))
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -175,4 +184,8 @@ final class DotGridView: UIView {
 
 #Preview("Dot grid, breathing") {
     ZStack { Theme.ground; DotGrid() }.ignoresSafeArea()
+}
+
+#Preview("Dot grid, Reduce Motion") {
+    ZStack { Theme.ground; DotGrid(reduceMotion: true) }.ignoresSafeArea()
 }

@@ -28,4 +28,10 @@ final class DotGridTests: XCTestCase {
         let t = DotGridPhase.elapsed(at: Date(timeIntervalSinceReferenceDate: -10))
         XCTAssertEqual(t, 50, accuracy: 1e-9)
     }
+
+    func testReduceMotionRestsAtTwentyPoints() {
+        XCTAssertEqual(DotGridPhase.held(phase: nil, reduceMotion: true), 0)
+        XCTAssertNil(DotGridPhase.held(phase: nil, reduceMotion: false))
+        XCTAssertEqual(DotGridPhase.held(phase: 1, reduceMotion: true), 1, "a preview's fixed phase wins")
+    }
 }

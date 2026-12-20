@@ -42,10 +42,14 @@ Equaliser, and pages further down the stack.
      playing's Wash stays in the window under them. Now playing sets `\.dotGridPaused` on its own Wash while
      `queueOpen || eqOpen`. The Equaliser opens from Now playing's menu, so it never sits over the Queue.
    - The app in the background: Core Animation does not render, so nothing to do.
-3. **Callers stay as they are**: `Wash`, `AppBackground`, `SignInView`, the sign-in `CoralApp` copy and
+3. **Reduce Motion** (the user's answer to the open question): the grid does not breathe. It holds the resting
+   state (20pt, opacity .85) with no animation. `DotGrid` reads `\.accessibilityReduceMotion`, so it follows the
+   setting live; `DotGridPhase.held(phase:reduceMotion:)` picks the held breath. A `reduceMotion` argument lets
+   previews and shots turn it on. `docs/design/ios/README.md` says so where it describes the grid's motion.
+4. **Callers stay as they are**: `Wash`, `AppBackground`, `SignInView`, the sign-in `CoralApp` copy and
    `VolumePanel`'s `FakePage` (`paused: true`, a still grid at the clock's current phase, as today).
-4. **Previews and shots**: `#Preview`s of `DotGrid` alone (dark, light, and breathing).
-   `dot-grid` and `dot-grid-out` cases in `CoralTests/Shots/ShotCases.swift`. Paused at a fixed phase so shots are stable
+5. **Previews and shots**: `#Preview`s of `DotGrid` alone (dark, light, breathing, and Reduce Motion).
+   `dot-grid`, `dot-grid-out` and `dot-grid-reduce-motion` cases in `CoralTests/Shots/ShotCases.swift`. Paused at a fixed phase so shots are stable
    (a `phase` argument, used by previews and shots only).
 
 ## Files
@@ -55,7 +59,8 @@ Equaliser, and pages further down the stack.
 - `Coral/App/CoralApp.swift`: set `.environment(\.dotGridPaused, app.nowPlayingOpen)` on the tab content;
   `AppBackground` active only while its stack is at the hub.
 - `Coral/UI/NowPlayingView.swift`: set `.environment(\.dotGridPaused, queueOpen || eqOpen)` on Now playing's Wash.
-- `CoralTests/Shots/ShotCases.swift`: the `dot-grid` and `dot-grid-out` cases.
+- `CoralTests/Shots/ShotCases.swift`: the `dot-grid`, `dot-grid-out` and `dot-grid-reduce-motion` cases.
+- `docs/design/ios/README.md`: the grid rests still with Reduce Motion on.
 - `CoralUITests/DotGridUITests.swift` (new): walks album, artist, a second album, Now playing, Queue and Equalizer
   on a real server and shoots each (skips without a server).
 - `Coral/UI/LibraryPages.swift`: an `album-artist` identifier on the album page's artist line, for that test.
@@ -64,7 +69,8 @@ Equaliser, and pages further down the stack.
 
 ## How it is tested
 
-- Unit test: the phase function gives the same progress as today's formula at 0, 15, 30, 45 and 60 s.
+- Unit test: the phase function gives the same progress as today's formula at 0, 15, 30, 45 and 60 s, and Reduce
+  Motion holds it at rest.
 - Look: before (main, `kiruna-main-checkout`) and after screenshots of the grid preview at a fixed phase, and of an
   album and artist page and Now playing on the simulator against `$KIRUNA_SERVICE_CORAL_URL`
   (`scripts/test-server.sh`), dark and light.
@@ -85,8 +91,7 @@ above only compare before and after.
 
 ## Open questions
 
-- Reduce Motion: today the grid breathes with Reduce Motion on. The plan keeps that (it is a 60 s drift, not a
-  move). Should it stay still with Reduce Motion on?
+- Reduce Motion: answered. The grid rests still (see 3).
 - `sample` on the simulator app runs on the host; if the sandbox does not let it read the app's process, the
   numbers come from Instruments' Time Profiler (`xctrace`) instead, or the user runs the one `sample` line.
 - Device numbers (hitches, heat) need a USB Instruments run on the iPhone; this task gives simulator numbers only.

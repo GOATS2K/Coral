@@ -28,7 +28,9 @@ final class DownloadStore: Sendable {
         /// A track taken off the phone, from every download (a download left with no tracks goes too).
         case removeTrack(String)
         case landed(File)
+        /// Files taken off the phone: deleted from the folder, with their rows.
         case deleted([File])
+        /// Remove all: every row, and every file in the folder.
         case clear
     }
 
@@ -108,6 +110,8 @@ private final class Owner {
             db = nil
             k.resume()
         case .change(let ch):
+            // The files go even when the database can't open.
+            deleteFiles(for: ch)
             guard let db = open() else { return }
             stats.writes += 1
             if pthread_main_np() != 0 { stats.writesOnMain += 1 }
@@ -270,6 +274,20 @@ private final class Owner {
             try db.transaction {
                 try db.exec("DELETE FROM download_entry; DELETE FROM download_item; DELETE FROM download_file")
             }
+        }
+    }
+
+    /// The folder side of a change: the files it takes off the phone.
+    private func deleteFiles(for c: DownloadStore.Change) {
+        let fm = FileManager.default
+        switch c {
+        case .deleted(let files):
+            for f in files { try? fm.removeItem(at: folder.appending(path: "\(f.track).\(f.container)")) }
+        case .clear:
+            for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where name != "index.json" {
+                try? fm.removeItem(at: folder.appending(path: name))
+            }
+        default: break
         }
     }
 

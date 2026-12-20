@@ -35,7 +35,10 @@ main is 831 commits past the branch's base. What that changes:
 4. **SignInView.swift** (from the branch, adjusted):
    - `.task(id: server)` asks the server once typing pauses (400 ms). When it allows local sign-in, Sign in is
      enabled with only the server address.
-   - A refused local sign-in shows the error under the group on the password field.
+   - A refused local sign-in (403, a new `APIError.forbidden`) shows the error under the group on the password
+     field. Other failures keep their own messages.
+   - From the design check: `local` turns off as soon as the address changes; the server field's return key is Go
+     when local sign-in is on; Sign in gets a VoiceOver hint then; a new error is announced to VoiceOver.
    - Small internal init that sets the starting server, `local` and `error`, so `#Preview` and ShotCases can show
      exact states. The app keeps using `SignInView()`.
    - `#Preview`s: empty; server typed and local sign-in available (Sign in enabled); local sign-in refused (error).
@@ -49,6 +52,7 @@ main is 831 commits past the branch's base. What that changes:
   — → "When the server allows local sign-in, Sign in works with only the server address."
 - docs/design/ios/README.md, the error list, a new line after "Username or password is incorrect":
   — → "Enter your username and password"
+- VoiceOver hint on Sign in, only when local sign-in is on: — → "Signs in without a password on this network"
 - No other copy changes.
 
 ## Files

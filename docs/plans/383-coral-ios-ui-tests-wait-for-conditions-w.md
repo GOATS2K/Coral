@@ -89,12 +89,11 @@ list it in the PR.
 
 That is 55 tests, every name kept.
 
-Task 373 (in QA) adds one more UI test to `CoralUITests.swift`: Up next starts after the playing track, the
-last-track line, and repeat. Its test belongs in `PlaybackUITests.swift`.
-- If 373 merges first: I rebase on it and move its test into `PlaybackUITests.swift` with its name kept. Its sleeps
-  become waits like the rest. The count is then 56, and the three runs include it.
-- If this task merges first: 373 adds its test to `PlaybackUITests.swift`, on `CoralUITestCase`, with no sleeps.
-  I say so on the PR.
+Task 373 merged first. Its test, testUpNextStartsAfterThePlayingTrack, came in its own file and class
+(`UpNextUITests.swift`, as the code rules ask for a new feature) with no sleeps, so it stays there as main has it.
+Its two edits to the old `CoralUITests.swift` move to the split files: testNextChangesTrackInPlace checks Up next by
+its `upnext-row` identifier or the last-track line (MoreLikeThisUITests), and testDownloadedOnlyFilter waits 15 s for
+the sort button (DownloadsUITests).
  Each file stays under 500 lines (`docs/ios-code-rules.md`); if one grows past it,
 it splits again by feature (for example `NowPlayingUITests`). `TestLibrary.swift`'s `extension CoralUITests`
 (albumToPlay, albumArtist) becomes `extension CoralUITestCase`. `RatingUITests`, `RatingDesignUITests` and

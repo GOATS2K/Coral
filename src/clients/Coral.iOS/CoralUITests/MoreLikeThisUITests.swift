@@ -52,8 +52,10 @@ final class MoreLikeThisUITests: CoralUITestCase {
         shot("next-in-place-100ms")
         XCTAssertTrue(waitForLabel(of: title, toLeave: before), "the track didn't change")
         settledShot("next-in-place-after")
-        let playing = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2, ' OR label BEGINSWITH %@", title.label)).firstMatch
-        XCTAssertTrue(playing.appears(within: 5), "Up next lost its rows")
+        // Up next lists the tracks after the new one (task 373), or says the album ended.
+        let next = app.buttons.matching(identifier: "upnext-row").firstMatch
+        let lastLine = app.staticTexts["This is the last track."]
+        XCTAssertTrue(waitUntil(timeout: 5) { next.exists || lastLine.exists }, "Up next lost its rows")
     }
 
     /// More like this shows 10, and Show more adds the next 10.

@@ -562,7 +562,7 @@ private struct PlaylistTrackRow: View {
                         Text(t.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    TrackDownloadMark(trackId: t.id, item: nil, downloading: app.downloads.downloadingTrack == t.id, always: marked)
+                    TrackDownloadMark(trackId: t.id, item: nil, always: marked)
                     Text(fmt(Double(t.durationInSeconds))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
                 }
                 .contentShape(Rectangle())

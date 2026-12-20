@@ -337,7 +337,7 @@ private struct AlbumTrackRow: View {
                 // The padding sits on the text, so the 44pt ··· doesn't make the row taller.
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                TrackDownloadMark(trackId: track.id, item: download, downloading: app.downloads.downloadingTrack == track.id, always: marked)
+                TrackDownloadMark(trackId: track.id, item: download, always: marked)
                 Text(fmt(Double(track.durationInSeconds))).font(.footnote).monospacedDigit().foregroundStyle(accent.secondary)
             }
             .contentShape(Rectangle())

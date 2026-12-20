@@ -173,7 +173,8 @@ enum DownloadProgressDesign {
     static func item(_ c: Case) -> Downloads.Item {
         Downloads.Item(scope: .album, scopeId: "design-album", title: "A Little While Longer", kind: "Album",
                        artistLine: "Lenzman", artwork: nil, quality: "original", jobId: "design-job",
-                       entries: (1...12).map { Downloads.Entry(track: track($0), container: "flac", size: 30_000_000, status: "Ready", link: "/x") },
+                       // No links: the real runner fetches only entries with a link, so it leaves this state alone.
+                       entries: (1...12).map { Downloads.Entry(track: track($0), container: "flac", size: 30_000_000, status: "Ready") },
                        added: .now)
     }
 

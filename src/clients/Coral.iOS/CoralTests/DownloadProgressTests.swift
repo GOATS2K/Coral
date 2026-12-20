@@ -55,6 +55,7 @@ final class DownloadCountsTests: XCTestCase {
         XCTAssertFalse(counts.complete)
         XCTAssertEqual(p.bytesDone, 3 * 30_000_000 + 4_200_000, "files on the phone and the bytes in flight")
         XCTAssertTrue(d.isActive(i))
+        XCTAssertEqual(d.transfer?.speed, 4_200_000)
     }
 
     func testOtherItemsGetNoBytesInFlight() {
@@ -62,7 +63,7 @@ final class DownloadCountsTests: XCTestCase {
         let downloading = d.items[0]
         var other = downloading
         other.scopeId = "other"
-        other.entries = [Downloads.Entry(track: DownloadProgressDesign.track(99), container: "flac", size: 1_000, status: "Ready", link: "/x")]
+        other.entries = [Downloads.Entry(track: DownloadProgressDesign.track(99), container: "flac", size: 1_000, status: "Ready")]
         d.design(items: [downloading, other], onDisk: [], downloading: downloading.entries[0].track.id,
                  transfer: Transfer(bytes: 500, speed: 1))
         XCTAssertEqual(d.progress(other).bytesDone, 0)

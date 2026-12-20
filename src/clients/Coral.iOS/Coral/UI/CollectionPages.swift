@@ -69,7 +69,7 @@ struct LibraryTrackRow: View {
                         Text(track.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if marked { TrackDownloadMark(trackId: track.id, item: nil, downloading: app.downloads.downloadingTrack == track.id, always: true) }
+                    if marked { TrackDownloadMark(trackId: track.id, item: nil, always: true) }
                 }
                 .contentShape(Rectangle())
             }

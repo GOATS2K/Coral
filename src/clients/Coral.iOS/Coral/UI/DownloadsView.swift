@@ -203,14 +203,14 @@ struct DownloadCircle: View {
     }
 }
 
-/// A track row's state: ↓ once on the phone, a small ring while it downloads.
+/// A track row's state: ↓ once on the phone, a small ring while it downloads. It reads `downloadingTrack` (once per
+/// file) itself, so only this mark redraws when the next file starts (a 194-row playlist page doing it per row
+/// kept the main thread 28% busy; here 16%).
 struct TrackDownloadMark: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     let trackId: String
     let item: Downloads.Item?
-    /// Its file is downloading now (the row reads `downloadingTrack`, which changes once per file).
-    let downloading: Bool
     /// A page showing what's on the phone (its load failed) marks every downloaded row, as offline.
     var always = false
 
@@ -220,7 +220,7 @@ struct TrackDownloadMark: View {
             if app.downloads.local(trackId) != nil {
                 Image(systemName: "arrow.down.to.line").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent.secondary)
                     .accessibilityLabel("Downloaded")
-            } else if downloading {
+            } else if app.downloads.downloadingTrack == trackId {
                 Spinner(diameter: 12, line: 1.8).accessibilityLabel("Downloading")
             }
         }

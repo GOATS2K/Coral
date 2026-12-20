@@ -42,11 +42,13 @@ the simulator with the same playlist, Release build.
      preparing and failed without bytes. `complete`, `downloading`, `done`, `queue`, the album menu
      (`LibraryPages.swift:206`) and the playlist list (`PlaylistViews.swift:115`) use it, so they no longer
      redraw per tick.
-   - The Downloads page's downloading row gets plain values (title, status line, `active: Bool`). Its ring, text
-     and bar move into a small view of their own, `DownloadingProgress`, so only that view redraws per tick.
-   - Track rows get a plain `downloading: Bool`: the list reads `downloadingTrack` and passes
-     `downloadingTrack == track.id` to `TrackDownloadMark` (`CollectionPages.swift:72`,
-     `PlaylistViews.swift:565`, `LibraryPages.swift:340`).
+   - The Downloads page's downloading row (`DownloadingRow`) gets plain values (title, status line,
+     `active: Bool`, `retry: Bool`). Its ring (`DownloadingRing`) and its numbers and bar
+     (`DownloadingProgress`) are small views of their own, so only they redraw per tick.
+   - Track rows get plain values (`trackId`, `marked`). The row's small `TrackDownloadMark` reads
+     `downloadingTrack` itself, so only the mark redraws when the next file starts. (Built first as a
+     `downloading: Bool` that each row worked out: on the 194-track playlist page every row then redrew once per
+     file, and the main thread was 28% busy. With the read in the mark, it is 16%.)
    - `LiveDownloads.state()` reads `downloadingTrack` and `transfer` from its own once-a-second loop, as now.
    What they draw stays the same.
 5. **Previews.** A `#Preview` for `DownloadPill` and the Downloads page's downloading row, with fake data:
@@ -61,11 +63,14 @@ No copy changes: every line on screen stays as it is.
 - `Coral/Player/Downloads.swift`: `downloadingTrack`, `transfer`, `fetch`, `download(_:to:…)`, `progress(_:)`,
   `counts(_:)`, a DEBUG fake-state hook.
 - `Coral/Player/DownloadProgress.swift` (new): `Transfer`, `DownloadProgressThrottle`. Then `xcodegen generate`.
+- `Coral/Player/DownloadMeter.swift` (new): while downloads run, one `os.Logger` line every 10 s with the
+  progress updates and the main thread's CPU time, and an `os_signpost` event per update (see below).
 - `Coral/Player/LiveDownloads.swift`: reads `downloadingTrack` and `transfer`.
-- `Coral/UI/DownloadsView.swift`: `DownloadPill`, `DownloadCircle`, `TrackDownloadMark(downloading:)`, the
-  downloading row and the new `DownloadingProgress`; `#Preview`s.
-- `Coral/UI/LibraryPages.swift`, `Coral/UI/PlaylistViews.swift`, `Coral/UI/CollectionPages.swift`: `counts(_:)` and
-  the plain `downloading` value for track rows.
+- `Coral/UI/DownloadProgressViews.swift` (new, DownloadsView.swift is near 500 lines): `DownloadPill`,
+  `DownloadingRow`, `DownloadingRing`, `DownloadingProgress`, `DownloadArt`; the fake data and `#Preview`s.
+- `Coral/UI/DownloadsView.swift`: the Downloads page uses `DownloadingRow`; `TrackDownloadMark` reads
+  `downloadingTrack`.
+- `Coral/UI/LibraryPages.swift`, `Coral/UI/PlaylistViews.swift`: `counts(_:)`.
 - `CoralTests/DownloadProgressTests.swift` (new), `CoralTests/Shots/ShotCases.swift`.
 
 ## How I test it
@@ -73,28 +78,28 @@ No copy changes: every line on screen stays as it is.
 - **Unit tests** (`DownloadProgressTests`, fake clock): the first count passes; counts within 0.25 s are dropped;
   the next one after 0.25 s passes; 1,000 chunks over 2 s give at most 9 values; speed is 0 before 0.5 s and
   bytes/seconds after; `counts(_:)` gives the same done, total, preparing and failed as `progress(_:)`. Run with the existing CoralTests scheme.
-- **Main-thread numbers, before and after.** Release build on this task's simulator, signed in to the coral
-  service with `scripts/test-server.sh`. On the service, make one playlist of the same tracks for both runs
-  (large files, quality Original), so the download lasts well over 30 s. Before: `kiruna-main-checkout`, build
-  and run main. After: this branch. In both, start the playlist download, then `sample <pid> 30` on the app.
-  Report: share of main-thread samples outside the run loop wait (busy %), samples in `DownloadPill.body`, and
-  main-actor progress updates per second. That rate is counted in the Release build itself: each main-actor
-  progress write emits an `os_signpost` event (`OSSignposter`, subsystem `app.coral.ios`, category `downloads`),
-  which costs next to nothing when no one records it and stays in the app. I read the rate with
-  `xctrace record --template Logging` or from the signpost count over the same 30 s; if the trace can't reach
-  the app, I count the signposts with `log show`. Main has no signpost, so for the before number I add the same
-  signpost to main's two writes (`written`, `speed`) in the `kiruna-main-checkout` copy only, never committed. Any
-  log line in the new code uses `os.Logger`, never `NSLog`, `print` or `console`.
+- **Main-thread numbers, before and after.** Release build on this task's simulator. `sample` and `xctrace`
+  can't attach to the simulator's processes from this task's sandbox ("no appropriate privileges"), so the app
+  measures itself: `DownloadMeter` logs, every 10 s while downloads run, the main-actor progress updates and the
+  main thread's own CPU time (`thread_info`), read with `kiruna-simctl spawn … log show`. Main has no meter, so
+  the before run adds the same file and three hook lines to a `kiruna-main-checkout` copy, never committed.
+  Setup, the same for both runs: a password user on the coral service, a playlist of the first 8 albums
+  (194 tracks, 1.77 GB, Original), and a TCP proxy that limits each connection to 8 MB/s (on localhost the
+  download would end in seconds). A UI test that is not committed signs in through the proxy, removes the
+  last run's download, starts this one and stays 40 s on the playlist page, then 40 s on the Playlists page
+  (with the pill). Tools and how to rerun them: `work/README.md` in the task folder. Any log line in the new
+  code uses `os.Logger`, never `NSLog`, `print` or `console`.
 - **Screenshots:** the previews / shot cases, light and dark; and the simulator against the coral service with
   real music: a library tab with the pill, the playlist page's circle, and Settings › Downloads while it runs.
 - Existing CoralTests and the download UI smoke test (`testDownloadAlbum`) still pass.
 
 ## Open questions
 
-- `sample` from this task's sandbox may not see the simulator's app process (the app is started by
-  `kiruna-simctl`, outside the sandbox). If it can't, I'll try `xctrace` the same way; if both fail, I'll report
-  the update rate from a Release-build `os.Logger` line (one line every 10 s with the count of progress writes,
-  read with `log show` on the simulator), and say that `sample` was blocked.
+- `sample` and `xctrace` were blocked (see above), so there is no per-function split such as time in
+  `DownloadPill.body`. The meter gives the totals.
+- What the playlist page still spends (about 16%) is once per file (about one a second here): every row's mark
+  asks `local()`, the local index is rebuilt with a file check per track, and `save()` writes index.json on the
+  main thread. Task 382 (SQLite) changes how downloads are stored. That cost is left for it.
 - 0.25 s (4 a second) is my pick for "a few times a second". The ring and speed still look live at that rate.
 - The code rules also ask for a background `URLSession` for downloads and `os.Logger` in place of `NSLog`. Both
   are left for their own tasks; this one only changes how often progress reaches the screen.

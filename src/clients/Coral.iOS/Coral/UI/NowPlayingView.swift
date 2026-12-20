@@ -393,6 +393,7 @@ struct NowPlayingView: View {
                 QueueRow(number: start + n + 1, title: q.track.title,
                          subtitle: multiAlbum ? q.track.artistLine : nil, duration: Int(q.track.durationInSeconds),
                          playing: false, played: false) { player.jump(to: i) }
+                    .accessibilityIdentifier("upnext-row")
                     .modifier(SwipeToRemove(enabled: true) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
             }
             // Offline, More like this is hidden (it's the server's).

@@ -1,0 +1,77 @@
+# 376: Coral.iOS DotGrid redraws 12 times a second
+
+## Goal
+
+The dot grid ("Starlight Dynamics") keeps its look: two offset 20pt lattices of 1pt dots in dot1 and dot2,
+breathing to 23pt and back over 60 s, opacity .85 down to .30. But it is drawn once and Core Animation moves it.
+Copies that are covered or off screen do not animate. Idle main-thread CPU on an album page drops to near zero.
+
+Today `DotGrid` (`Coral/UI/Theme.swift:270`) is a `TimelineView(.animation(minimumInterval: 1/12))` around a
+`Canvas` that builds ~2,000 ellipse paths every frame. The tab backgrounds pause it, but every `Wash`
+(`Coral/UI/NowPlayingView.swift:499`) runs its own unpaused copy: album, artist, playlist, Now playing, Queue,
+Equaliser, and pages further down the stack.
+
+## What changes
+
+1. **`DotGrid` becomes a `UIViewRepresentable`** around a small `DotGridView: UIView` (same file or a new
+   `Coral/UI/DotGrid.swift`, since Theme.swift is a token file).
+   - The layer's contents are a pattern: one 20 × 20pt tile with a dot1 dot and a dot2 dot half a cell apart,
+     drawn once at the screen scale with `UIGraphicsImageRenderer`, set as
+     `backgroundColor = UIColor(patternImage:)`. The tile is drawn again only when the colour scheme changes
+     (`registerForTraitChanges([UITraitUserInterfaceStyle.self])`), so dot1/dot2 follow light and dark.
+   - **Breathing**: two `CABasicAnimation`s on the layer, `transform.scale` 1 → 1.15 (20pt → 23pt) with the anchor
+     at the top left (as today, the lattice grows from 0,0, so the grid always covers the view), and `opacity` .85 → .30. Linear, 30 s, autoreverses,
+     repeats forever. This matches today's triangle wave. `beginTime` is set from the wall clock
+     (`t mod 60`) so all copies stay in step, as they are today, and a copy that restarts picks up where the clock is.
+   - One small difference: scaling the image grows the dots from 1pt to 1.15pt at the widest point. At 1pt this
+     is not visible; the before and after screenshots will show it.
+2. **Covered and off-screen copies stop.**
+   - `didMoveToWindow`: no window (a page under another in the navigation stack, an inactive tab, a closed cover)
+     removes the animations; back in a window adds them again at the clock's phase. UIKit takes covered pages and
+     inactive tabs out of the window, so this handles the stack and tabs. This is checked on the simulator with a log
+     line in the build (removed before commit) and noted in the result.
+   - Now playing is an overlay in the root `ZStack` (`CoralApp.swift:122`), so the pages under it stay in the window.
+     A new environment value `\.dotGridPaused` is set on the `TabView` while `app.nowPlayingOpen`; `DotGrid`
+     reads it (plus its own `paused` argument) and stops the animation. `AppBackground` keeps passing
+     `!active || app.nowPlayingOpen`.
+   - The app in the background: Core Animation does not render, so nothing to do.
+3. **Callers stay as they are**: `Wash`, `AppBackground`, `SignInView`, the sign-in `CoralApp` copy and
+   `VolumePanel`'s `FakePage` (`paused: true`, a still grid at the clock's current phase, as today).
+4. **Previews and shots**: a `#Preview` of `DotGrid` alone (dark and light), and of `Wash` with fake cover colours.
+   A `DotGrid` case in `CoralTests/Shots/ShotCases.swift`. Paused at a fixed phase so shots are stable
+   (a `phase` argument, used by previews and shots only).
+
+## Files
+
+- `Coral/UI/Theme.swift`: `DotGrid` moves out (or is replaced in place).
+- `Coral/UI/DotGrid.swift` (new): `DotGrid`, `DotGridView`, the `dotGridPaused` environment value, previews.
+- `Coral/App/CoralApp.swift`: set `.environment(\.dotGridPaused, app.nowPlayingOpen)` on the tab content.
+- `CoralTests/Shots/ShotCases.swift`: the `DotGrid` case.
+- `CoralTests/DotGridTests.swift` (new): the phase maths (wall clock → progress, begin time) as a plain function.
+- `project.yml` stays; run `xcodegen generate` for the new files.
+
+## How it is tested
+
+- Unit test: the phase function gives the same progress as today's formula at 0, 15, 30, 45 and 60 s.
+- Look: before (main, `kiruna-main-checkout`) and after screenshots of the grid preview at a fixed phase, and of an
+  album and artist page and Now playing on the simulator against `$KIRUNA_SERVICE_CORAL_URL`
+  (`scripts/test-server.sh`), dark and light.
+- Covered copies: push album → artist → album and check, with a temporary log, that only the top page animates;
+  open Now playing and check the page under it stops.
+- Performance: Release build on the simulator, signed in, sitting idle on an album page for 10 s. `sample <pid> 10`
+  on main and on the branch; compare main-thread samples outside the run loop wait, and whether
+  `RB::Path::Flattener::cubeto` and `Canvas` frames are gone. Same for an artist page two levels deep.
+- The existing unit and UI smoke tests pass.
+
+## Design
+
+The look does not change, and there is no new screen, state or copy. So there is no design step. The screenshots
+above only compare before and after.
+
+## Open questions
+
+- Reduce Motion: today the grid breathes with Reduce Motion on. The plan keeps that (it is a 60 s drift, not a
+  move). Should it stay still with Reduce Motion on?
+- `sample` on the simulator app runs on the host; if the sandbox does not let it read the app's process, the
+  numbers come from Instruments' Time Profiler (`xctrace`) instead, or the user runs the one `sample` line.
+- Device numbers (hitches, heat) need a USB Instruments run on the iPhone; this task gives simulator numbers only.

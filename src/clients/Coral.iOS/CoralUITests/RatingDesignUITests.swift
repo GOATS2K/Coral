@@ -65,7 +65,11 @@ final class RatingDesignUITests: XCTestCase {
                 try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(c)-\(theme.lowercased()).png"))
                 if c == "liked" || c == "list" {
                     // What VoiceOver reads: the rate buttons and the rows.
-                    let lines = app.descendants(matching: .any).allElementsBoundByIndex
+                    // Read from one snapshot: asking for each of the app's hundreds of elements took minutes.
+                    var all: [XCUIElementSnapshot] = []
+                    func walk(_ e: XCUIElementSnapshot) { all.append(e); e.children.forEach(walk) }
+                    walk(try app.snapshot())
+                    let lines = all
                         .filter { ["Like", "Dislike", "Rate this track"].contains($0.label) || $0.label.contains("Liked") || $0.label.contains("Disliked") }
                         .map { "\($0.elementType.rawValue) \($0.label) selected=\($0.isSelected)" }
                     try lines.joined(separator: "\n").write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(c)-\(theme.lowercased())-a11y.txt"), atomically: true, encoding: .utf8)

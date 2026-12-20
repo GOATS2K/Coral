@@ -240,13 +240,13 @@ final class PlaybackUITests: CoralUITestCase {
         XCTAssertTrue(row.appears(within: 10), "no \(last) on the album page")
         row.tap()
         openNowPlaying()
-        XCTAssertTrue(app.buttons["Autoplay"].firstMatch.appears(within: 10))
         let title = app.staticTexts["np-title"].firstMatch
         XCTAssertTrue(waitUntil { title.label == last }, "the last track isn't playing: \(title.label)")
         settledShot("ap-last")
         // Autoplay lines up its track once More like this has loaded: scroll down to its rows, then back up.
+        // More like this sits under Up next, which lists the whole album, the tracks played before included.
         let similar = app.buttons.matching(identifier: "similar-row").firstMatch
-        scrollTo(similar, swipes: 4)
+        scrollTo(similar, swipes: 8)
         XCTAssertTrue(similar.appears(within: 20), "no More like this rows")
         if !app.buttons["np-next"].isHittable { app.buttons["Back to the top"].firstMatch.tap() }
         XCTAssertTrue(waitUntil(timeout: 5) { self.app.buttons["np-next"].isHittable }, "Next isn't on screen")

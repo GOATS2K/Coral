@@ -48,6 +48,7 @@ final class DownloadStore: Sendable {
         case change(Change)
         case load(CheckedContinuation<Loaded, Never>)
         case flush(CheckedContinuation<Stats, Never>)
+        case close(CheckedContinuation<Void, Never>)
     }
 
     private let input: AsyncStream<Command>.Continuation
@@ -74,6 +75,10 @@ final class DownloadStore: Sendable {
 
     /// Waits for the changes sent before (tests).
     func flush() async -> Stats { await withCheckedContinuation { input.yield(.flush($0)) } }
+
+    /// Writes what was sent and closes the connection (tests, before their folder is deleted). Later changes are
+    /// dropped.
+    func close() async { await withCheckedContinuation { input.yield(.close($0)) } }
 }
 
 /// Owns the connection. Only the store's task uses it.
@@ -99,6 +104,9 @@ private final class Owner {
         case .flush(let k):
             stats.changes = db?.totalChanges ?? 0
             k.resume(returning: stats)
+        case .close(let k):
+            db = nil
+            k.resume()
         case .change(let ch):
             guard let db = open() else { return }
             stats.writes += 1

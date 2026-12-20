@@ -428,6 +428,9 @@ final class Downloads {
     }
 
     func removeAll() {
+        // Before the first load ended (UI tests reset at launch): the saved list must not come back after this.
+        loading?.cancel()
+        loading = nil
         for i in items {
             cancelTransfer(of: i)
             cancelJob(i)

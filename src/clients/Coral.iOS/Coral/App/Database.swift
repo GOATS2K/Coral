@@ -26,6 +26,8 @@ final class Database {
             throw Failure(description: "open \(path.lastPathComponent): \(msg)")
         }
         db = h
+        // Wait for another connection's lock (a test's earlier store closing) for up to 5 s.
+        sqlite3_busy_timeout(h, 5_000)
         try exec("PRAGMA journal_mode = WAL")
         try exec("PRAGMA synchronous = NORMAL")
         try exec("PRAGMA foreign_keys = ON")

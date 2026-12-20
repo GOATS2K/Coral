@@ -65,7 +65,8 @@ bind, step, transaction; about 150 lines).
    (`DownloadsView.swift:306`) is also a resource-value read in a view body; it moves into the same model as a value
    read once when the page appears (`.task`), so no file call is left in those views.
 5. **Load off the main thread.** `Downloads.init` starts the load in the store's task and sets `items` and `files`
-   once it returns. `resume()` and `run()` wait for the load. A download started before the load ends is added in
+   once it returns. `resume()` and `run()` wait for the load, and so does Stop in the Live Activity (iOS can launch
+   Coral just to run it). A download started before the load ends is added in
    front of the loaded items. At load, the store lists the Downloads folder once and drops `download_file` rows
    whose file is gone (a phone restored from a backup keeps the database but not the excluded music folder). That
    is one listing per launch, off main.
@@ -143,7 +144,7 @@ All would gain from rows in the same database.
 
 ## Results
 
-- **Tests:** CoralTests 160 passed, 1 skipped (ViewShots without a folder). New `DownloadStoreTests` (9):
+- **Tests:** CoralTests 160 passed, 1 skipped (ViewShots without a folder). New `DownloadStoreTests` (10):
   - `testIndexJsonIsImportedOnceAndDeleted`: an old index.json (no `sortIndex`/`genres`) with an album, a playlist
     holding a track twice, a track and an artist. Same items, order and entries; index.json deleted; audio files
     untouched; the queue holds only the downloads with a missing file. A second launch imports nothing. An
@@ -154,6 +155,8 @@ All would gain from rows in the same database.
     `testRemoveTrackTakesEveryEntryOfIt` (a track twice in a playlist, also after a relaunch),
     `testChangesLandWhenIndexJsonCantBeDeleted` (a read-only folder: the change after the import is written).
     Both new tests failed on the code before the review fixes.
+    `testStopAtLaunchStopsTheSavedQueue` (Stop right after launch, before the load ends, stops the saved queue;
+    it failed with Stop called before the load).
   - `testAFinishedTrackWritesOneRowOffTheMainThread`: one landed file changes 1 row (`sqlite3_total_changes`),
     and no write ran on the main thread.
 - **Release build:** `-configuration Release build` succeeds with `import SQLite3` (no package, no linker flag).

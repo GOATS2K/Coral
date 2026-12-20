@@ -105,6 +105,8 @@ final class Downloads {
         }
         // Set at launch: iOS may start Coral in the background just to run Stop (before any download started here).
         StopDownloadsIntent.stop = { [weak self] in
+            // A launch just for Stop: the saved queue must be loaded, or Stop finds nothing and resume() downloads it.
+            await self?.ready()
             self?.stopQueue()
             await self?.live.endNow()
         }

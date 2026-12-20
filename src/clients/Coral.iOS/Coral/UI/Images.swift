@@ -117,6 +117,10 @@ struct Cover: View {
                     if let d = crossfade, image != nil { withAnimation(.easeOut(duration: d)) { image = c } } else { image = c }
                     return
                 }
+                #if DEBUG
+                UITestProbe.coverLoading()
+                defer { UITestProbe.coverLoaded() }
+                #endif
                 let img = await ImageStore.shared.image(url)
                 if img == nil { missing = true }
                 withAnimation(.easeOut(duration: crossfade ?? 0.25)) { image = img }

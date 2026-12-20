@@ -28,8 +28,10 @@ main is 831 commits past the branch's base. What that changes:
    `LocalLoginRequest`.
 2. **CoralAPI.swift** (from the branch): `localSignInAvailable(server:)` reads `/api/Auth/status`;
    `localLogin(server:deviceId:)` posts the device like `login` does.
-3. **AppModel.signIn** (from the branch): local sign-in when the password is empty, else password sign-in. Logs
-   "local sign in" in AuthLog.
+3. **AppModel.signIn** (from the branch, adjusted): local sign-in when username and password are both empty, else
+   password sign-in. Logs "local sign in" in AuthLog. It saves `localSignIn` in UserDefaults; after a local
+   sign-in the sign-in screen leaves the username empty (it would otherwise show the owner's name and turn local
+   sign-in off). `-uitest-reset` clears it.
 4. **SignInView.swift** (from the branch, adjusted):
    - `.task(id: server)` asks the server once typing pauses (400 ms). When it allows local sign-in, Sign in is
      enabled with only the server address.

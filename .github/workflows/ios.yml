@@ -46,6 +46,7 @@ jobs:
     env:
       SMOKE_TESTS: >-
         testWrongPasswordShowsError
+        testLocalSignIn
         testStaleTokenRefreshes
         testDownloadAlbum
         testDownloadedOnlyFilter

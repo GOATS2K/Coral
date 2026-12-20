@@ -1674,6 +1674,26 @@ final class CoralUITests: XCTestCase {
         shot("00-signin-error")
     }
 
+    /// A server on the local network signs in with only its address (POST /api/Auth/local), like web and desktop.
+    func testLocalSignIn() {
+        let server = app.textFields["server"]
+        XCTAssertTrue(server.waitForExistence(timeout: 10))
+        server.enter(env["CORAL_TEST_SERVER"] ?? "http://localhost:5032", in: app)
+        let signInButton = app.buttons["Sign in"]
+        // Sign in turns on once the app has asked the server (400 ms after typing stops).
+        XCTAssertTrue(signInButton.wait(for: \.isEnabled, toEqual: true, timeout: 15), "Sign in stayed off with only the address")
+        shot("00-signin-local")
+        signInButton.tap()
+        let hub = app.buttons["Account"]
+        if !hub.waitForExistence(timeout: 60) {
+            shot("signin-local-failed")
+            let error = app.staticTexts["signin-error"]
+            XCTFail("hub did not appear" + (error.exists ? "; the app says: \(error.label)" : ""))
+        }
+        waitForHub()
+        shot("01-signed-in-local")
+    }
+
     func testBrowsePlayAndControl() throws {
         let albumName = try albumToPlay(), artist = try albumArtist()
         signIn()

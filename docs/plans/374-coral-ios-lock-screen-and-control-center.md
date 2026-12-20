@@ -204,6 +204,9 @@ iPhone after it, with Coral on a Mac or in a browser playing:
 - `Player.interruption(began:resume:)` gives an interruption to the silence while remote, while the silence holds
   (the minute after a hub drop) or while it waits on an interruption. During that minute RemoteControl also keeps
   the interruption and the pause clock, so a call during a hub drop ends the silence and its end starts it again.
+- `Player.mirror` loads the cover again when the current item's artwork changes. On a fresh launch the first hub
+  state can come before the library loaded, so the lock screen showed the no-cover tile until the track changed
+  (main does this too; found in the before and after screenshots). The next hub state with the cover fixes it.
 - New log lines use `os.Logger` (subsystem `app.coral.ios`, categories `silence` and `play-on`).
 - `AudioEngineSilence` asks for a 0.1 s IO buffer and puts back the buffer size asked for before when it stops.
 - `AudioEngineSilence` builds a new engine on `AVAudioEngineConfigurationChange` (a new output such as AirPods or

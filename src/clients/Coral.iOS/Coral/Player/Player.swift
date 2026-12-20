@@ -200,6 +200,9 @@ final class Player {
         defer { mirroring = false }
         let queueChanged = queue.map(\.id) != s.items.map(\.id)
         let trackChanged = current?.id != s.index.flatMap { s.items.indices.contains($0) ? s.items[$0].id : nil }
+        // The first hub state can come before the library loaded, so its item had no cover yet: a later one with the
+        // cover loads it (the lock screen showed the no-cover tile until the track changed).
+        let artworkChanged = current?.artwork != s.index.flatMap { s.items.indices.contains($0) ? s.items[$0].artwork : nil }
         generation += 1
         loaded = []
         queue = s.items
@@ -216,7 +219,7 @@ final class Player {
         autoplay = s.autoplay
         context = s.context
         source = s.source
-        if trackChanged, let item = current { loadArtwork(item) } else { updateNowPlaying() }
+        if trackChanged || artworkChanged, let item = current { loadArtwork(item) } else { updateNowPlaying() }
         if queueChanged { reseed() }
     }
 

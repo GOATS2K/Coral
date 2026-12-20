@@ -276,6 +276,30 @@ final class DownloadStoreTests: XCTestCase {
         XCTAssertEqual(left, ["track:design-track-1"], "the broken download's row is still there")
     }
 
+    /// A download planned before the first load ends: the runner waits for the load, so a file already on the phone
+    /// is not fetched again.
+    func testTheRunnerWaitsForTheLoad() async throws {
+        var (store, d) = await open()
+        d.download(track: Self.track(1), artwork: nil, quality: "original")
+        try write("design-track-1.flac", bytes: 10)
+        d.landed("design-track-1", "flac", size: 10)
+        await store.close()
+
+        store = DownloadStore(database: database, folder: folder)
+        d = Downloads(store: store, folder: folder)
+        // The same track downloaded again at launch, and the server's plan for it (a port with nothing on it).
+        d.download(track: Self.track(1), artwork: nil, quality: "original")
+        var e = Self.entry(1)
+        e.link = "http://127.0.0.1:9/never"
+        d.apply(jobId: "job", entries: [e], to: "track:design-track-1")
+        d.run()
+        await d.ready()
+        await d.runnerEnded()
+        XCTAssertEqual(d.fetchesStarted, [], "the file on the phone isn't fetched again")
+        XCTAssertNotNil(d.local("design-track-1"))
+        await store.close()
+    }
+
     /// `-uitest-reset` removes everything at launch, before the first load ends.
     func testRemoveAllBeforeTheLoadEndsKeepsNothing() async throws {
         var (store, d) = await open()

@@ -161,7 +161,8 @@ All would gain from rows in the same database.
     `testRemoveTrackTakesEveryEntryOfIt` (a track twice in a playlist, also after a relaunch),
     `testChangesLandWhenIndexJsonCantBeDeleted` (a read-only folder: the change after the import is written).
     Both new tests failed on the code before the review fixes.
-    `testStopAtLaunchStopsTheSavedQueue` (Stop right after launch, before the load ends, stops the saved queue;
+    `testTheRunnerWaitsForTheLoad` (a track planned again before the load ends is not fetched again; it failed
+    with the runner not waiting), `testStopAtLaunchStopsTheSavedQueue` (Stop right after launch, before the load ends, stops the saved queue;
     it failed with Stop called before the load).
   - `testAFinishedTrackWritesOneRowOffTheMainThread`: one landed file changes 1 row (`sqlite3_total_changes`),
     and no write ran on the main thread.

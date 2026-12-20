@@ -194,7 +194,8 @@ struct RootView: View {
                     .containerBackground(.clear, for: .navigation)
                 }
         }
-        .background { AppBackground(active: app.tab == s) }
+        // A page on the stack covers the background with its own Wash.
+        .background { AppBackground(active: app.tab == s && (app.paths[s] ?? []).isEmpty) }
     }
 
     #if DEBUG
@@ -230,7 +231,7 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
     }
 }
 
-/// The ground, the breathing dot grid and the cover glow behind a tab's pages. Only the visible tab animates.
+/// The ground, the breathing dot grid and the cover glow behind a tab's pages. Only the visible tab's hub animates.
 struct AppBackground: View {
     @Environment(AppModel.self) private var app
     let active: Bool

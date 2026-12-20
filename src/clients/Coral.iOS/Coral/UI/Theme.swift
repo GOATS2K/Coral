@@ -254,37 +254,6 @@ extension View {
     func glass(radius: CGFloat) -> some View { glass(RoundedRectangle(cornerRadius: radius, style: .continuous)) }
 }
 
-/// Starlight Dynamics dot grid: two offset 20pt lattices that slowly breathe (30s, alternating).
-struct DotGrid: View {
-    var paused = false
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 12, paused: paused)) { tl in
-            let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60)
-            let p = t < 30 ? t / 30 : 2 - t / 30
-            let size = 20 + 3 * p
-            Canvas { ctx, sz in
-                var a = Path(), b = Path()
-                var y = 0.0
-                while y < sz.height + size {
-                    var x = 0.0
-                    while x < sz.width + size {
-                        a.addEllipse(in: CGRect(x: x - 0.5, y: y - 0.5, width: 1, height: 1))
-                        b.addEllipse(in: CGRect(x: x + size / 2 - 0.5, y: y + size / 2 - 0.5, width: 1, height: 1))
-                        x += size
-                    }
-                    y += size
-                }
-                ctx.fill(a, with: .color(Theme.dot1))
-                ctx.fill(b, with: .color(Theme.dot2))
-            }
-            .opacity(0.85 - 0.55 * p)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 /// The cover as light source behind the hub: a blurred, saturated, upside-down copy in the top left
 /// at .35. Crossfades when it changes.
 struct CoverGlow: View {

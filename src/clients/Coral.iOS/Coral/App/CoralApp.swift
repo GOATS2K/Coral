@@ -45,6 +45,7 @@ struct CoralApp: App {
             .onAppear {
                 player.app = app; remote.app = app; app.remote = remote
                 #if DEBUG
+                UITestProbe.install()
                 let args = CommandLine.arguments
                 if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") {
                     app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"))
@@ -122,6 +123,8 @@ struct RootView: View {
                 }
                 .tabViewBottomAccessory(isEnabled: player.current != nil) { MiniPlayer() }
                 .modifier(ChromeTint())
+                // Now playing covers the tabs but leaves them in the window: stop their dot grids.
+                .environment(\.dotGridPaused, app.nowPlayingOpen)
                 if app.nowPlayingOpen && player.current != nil {
                     // Move by the full screen height: .move(edge:) only moves by the frame inside the safe
                     // area, which left the part under the status bar showing at the bottom.
@@ -214,6 +217,7 @@ struct TabStackView: View {
                     .containerBackground(.clear, for: .navigation)
                 }
         }
+        // A page on the stack covers the background with its own Wash.
         .background { AppBackground(section: section) }
         .modifier(TabAccent(accent: lighting.tabs[section]!))
         .environment(\.tabSection, section)
@@ -271,18 +275,18 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
     }
 }
 
-/// The ground, the breathing dot grid and the cover glow behind a tab's pages. Only the visible tab animates.
+/// The ground, the breathing dot grid and the cover glow behind a tab's pages. Only the visible tab's hub animates.
 struct AppBackground: View {
     @Environment(AppModel.self) private var app
     private let section: Section?
     private let active: Bool
     init(active: Bool) { section = nil; self.active = active }
-    /// Behind a tab: it animates while the tab is selected.
+    /// Behind a tab: it animates while the tab is selected and at its root (a page covers it with its own Wash).
     init(section: Section) { self.section = section; active = false }
     var body: some View {
         ZStack {
             Theme.ground
-            DotGrid(paused: !(section.map { app.tab == $0 } ?? active) || app.nowPlayingOpen)
+            DotGrid(paused: !(section.map { app.tab == $0 && app.stacks[$0]!.routes.isEmpty } ?? active) || app.nowPlayingOpen)
             CoverGlow()
         }
         .ignoresSafeArea()

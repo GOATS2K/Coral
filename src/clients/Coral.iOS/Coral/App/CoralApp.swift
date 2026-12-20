@@ -11,6 +11,9 @@ struct CoralApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        #if DEBUG
+        MainThreadMeter.startIfAsked()
+        #endif
         let player = Player()
         let remote = RemoteControl(player: player)
         let keys = VolumeKeys(remote: remote, system: AudioSessionVolume())

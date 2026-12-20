@@ -155,6 +155,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Bottom scrim**: content fades into the ground behind the mini player and the tab bar.
 - **Dot grid** ("Starlight Dynamics"): two offset 20pt lattices of 1pt dots in dot1 and dot2, breathing to 23pt and
   back over 60 s, opacity .85 down to .30. It sits on the ground of every page.
+  Reduce Motion: the grid rests still at 20pt and .85. It follows the setting while the app is open.
 - **Cover glow** behind Home and the tabs: the playing cover, blurred, upside down, 560pt wide, in the top left, at
   .35 on dark and .22 on light. It crossfades over 1.2 s when the cover changes.
 
@@ -553,7 +554,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   accent title fade in over 200 ms once it lands. The accent and Wash settle over 600 ms, cubic-bezier(.2,.8,.2,1).
 - Equaliser bars: three 3pt bars bouncing out of phase over 1.1 s. Paused, they rest low (.35 of the height).
 - The cover glow behind Home crossfades over 1.2 s.
-- The dot grid breathes over 60 s.
+- The dot grid breathes over 60 s. With Reduce Motion on, it stays still at rest.
 - Spinners turn once a second.
 
 ## Accessibility

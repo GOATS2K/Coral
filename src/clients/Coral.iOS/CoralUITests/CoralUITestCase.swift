@@ -90,7 +90,7 @@ class CoralUITestCase: XCTestCase {
             return
         }
         let server = app.textFields["server"]
-        XCTAssertTrue(server.waitForExistence(timeout: 10))
+        XCTAssertTrue(server.appears(within: 10))
         // enter() waits for the keyboard and checks the text took: a dropped key in the address is a "Can't reach".
         server.enter(env["CORAL_TEST_SERVER"] ?? "http://localhost:5032", in: app)
         app.textFields["username"].enter(env["CORAL_TEST_USER"] ?? "tester", in: app)
@@ -115,13 +115,19 @@ class CoralUITestCase: XCTestCase {
                 // Not signing in and no hub for 5 s since the last tap: the tap was lost or the sign-in failed.
                 if Date().timeIntervalSince(lastTap) > 5 { print("sign-in attempt \(attempts) ended without the hub, trying again"); submit(retype: false); continue }
             }
-            _ = hub.waitForExistence(timeout: 0.5)
+            _ = hub.appears(within: 0.5)
         }
         if !hub.exists { shot("signin-failed"); print(app.debugDescription) }
         let shown = signInError.exists ? signInError.label : lastError
         XCTAssertTrue(hub.exists, "hub did not appear after \(attempts) sign-in attempts" + (shown.map { "; the app says: \($0)" } ?? "; no error shown"))
-        XCTAssertTrue(server.waitForNonExistence(timeout: 5), "the sign-in screen stayed over the hub")
+        XCTAssertTrue(server.disappears(within: 5), "the sign-in screen stayed over the hub")
         waitForHub()
+    }
+
+    /// The screenshot runs: in the session of an earlier run with CORAL_TEST_NO_RESET=1, else signed in now.
+    func signInForShots() {
+        if env["CORAL_TEST_NO_RESET"] == nil { signIn() } else { XCTAssertTrue(app.buttons["Account"].firstMatch.appears(within: 20), "not signed in") }
+        settle()
     }
 
     /// iOS's Save Password prompt, wherever it is (the app's own tree or SpringBoard's): taps Not Now if it's up.
@@ -154,7 +160,7 @@ class CoralUITestCase: XCTestCase {
                 retries += 1; print("Home couldn't load the library (\(lastError ?? "no message")), Try again (\(retries))")
                 tryAgain.tap()
             }
-            _ = recent.waitForExistence(timeout: 0.5)
+            _ = recent.appears(within: 0.5)
         }
         shot("library-failed"); print(app.debugDescription)
         let shown = loadError.exists ? loadError.label : lastError
@@ -166,7 +172,7 @@ class CoralUITestCase: XCTestCase {
     func typePassword(_ pw: String) {
         let f = app.secureTextFields["password"]
         f.tap()
-        _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        _ = app.keyboards.firstMatch.appears(within: 5)
         f.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: pw.count * 2 + 4))
         f.typeText(pw)
     }
@@ -194,7 +200,7 @@ class CoralUITestCase: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         while !field.exists, Date() < deadline {
             tapButton("Search", timeout: max(1, deadline.timeIntervalSinceNow))
-            _ = field.waitForExistence(timeout: 3)
+            _ = field.appears(within: 3)
         }
         if !field.exists { shot("no-search-field"); print(app.debugDescription) }
         XCTAssertTrue(field.exists, "search didn't open")
@@ -217,7 +223,7 @@ class CoralUITestCase: XCTestCase {
             tries += 1
             if tries > 1 { print("no \(name) in search after try \(tries - 1), searching again") }
             field.enter(name, in: app)
-            _ = row.waitForExistence(timeout: min(15, max(1, deadline.timeIntervalSinceNow)))
+            _ = row.appears(within: min(15, max(1, deadline.timeIntervalSinceNow)))
         }
         if !row.exists { shot("no-search-result"); print(app.debugDescription) }
         XCTAssertTrue(row.exists, "no search result for \(name) after \(tries) searches")
@@ -231,7 +237,7 @@ class CoralUITestCase: XCTestCase {
         let play = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Play " + name, "Pause " + name)).firstMatch
         let deadline = Date().addingTimeInterval(30)
         row.tap()
-        while !play.waitForExistence(timeout: 5), Date() < deadline {
+        while !play.appears(within: 5), Date() < deadline {
             if row.exists, row.isHittable { print("album page didn't open, tapping \(name) again"); row.tap() }
         }
         if !play.exists { shot("no-album-page"); print(app.debugDescription) }
@@ -242,10 +248,10 @@ class CoralUITestCase: XCTestCase {
     func searchHit(_ text: String, prefix: String) -> XCUIElement {
         let field = searchField
         tapButton("Search", timeout: 20)
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.appears(within: 5))
         field.enter(text, in: app)
         let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", prefix, "Top result: " + text)).firstMatch
-        XCTAssertTrue(hit.waitForExistence(timeout: 10), "no search result for \(text)")
+        XCTAssertTrue(hit.appears(within: 10), "no search result for \(text)")
         return hit
     }
 
@@ -255,12 +261,12 @@ class CoralUITestCase: XCTestCase {
         // Search may be open already (a second track): its tab button then sits under the keyboard, and "Search"
         // would only match the keyboard's Search key.
         if !(field.exists && field.isHittable) { tapButton("Search", timeout: 20) }
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.appears(within: 5))
         field.enter(title, in: app)
         // A lone match shows as the Top result card, which has no ··· menu; the Tracks scope lists it as a row.
         tapButton("Tracks", timeout: 10)
         // Offline, search starts on Downloaded only.
-        if app.buttons["Show everything"].waitForExistence(timeout: 2) { app.buttons["Show everything"].tap() }
+        if app.buttons["Show everything"].appears(within: 2) { app.buttons["Show everything"].tap() }
         tapButton("More options for \(title)", timeout: 10)
     }
 
@@ -273,9 +279,9 @@ class CoralUITestCase: XCTestCase {
     /// Play no longer opens Now playing; tap the mini player.
     func openNowPlaying() {
         let mini = app.buttons["Open now playing"].firstMatch
-        XCTAssertTrue(mini.waitForExistence(timeout: 10), "no mini player after Play")
+        XCTAssertTrue(mini.appears(within: 10), "no mini player after Play")
         mini.tap()
-        XCTAssertTrue(app.buttons["np-play"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["np-play"].appears(within: 10))
     }
 
     /// Settings › Appearance › `scheme`, then back to the hub. Waits for each screen before the next tap.
@@ -287,9 +293,9 @@ class CoralUITestCase: XCTestCase {
         settle()
         app.navigationBars.buttons.firstMatch.tap()
         let done = app.buttons["Done"].firstMatch
-        XCTAssertTrue(appearance.waitForExistence(timeout: 5), "Settings didn't come back")
+        XCTAssertTrue(appearance.appears(within: 5), "Settings didn't come back")
         tapWhenReady(done, "Done in Settings")
-        XCTAssertTrue(done.waitForNonExistence(timeout: 5), "Settings stayed open")
+        XCTAssertTrue(done.disappears(within: 5), "Settings stayed open")
         settle()
     }
 
@@ -297,7 +303,7 @@ class CoralUITestCase: XCTestCase {
 
     /// Waits for an element, then taps it. Fails with the element's description if it never comes.
     func tapWhenReady(_ element: XCUIElement, timeout: TimeInterval = 10, _ what: String) {
-        if !element.waitForExistence(timeout: timeout) { shot("missing"); print(app.debugDescription) }
+        if !element.appears(within: timeout) { shot("missing"); print(app.debugDescription) }
         XCTAssertTrue(element.exists, "no \(what)")
         element.tap()
     }
@@ -306,7 +312,7 @@ class CoralUITestCase: XCTestCase {
     /// below the visible part as hittable: on the CI VM the track menu ended at y 612 with Remove from playlist at
     /// 611–679, and the tap closed the menu instead. Scrolling the menu to its end first brings the item into view.
     func tapLastMenuItem(_ element: XCUIElement, _ what: String) {
-        if !element.waitForExistence(timeout: 10) { shot("missing"); print(app.debugDescription) }
+        if !element.appears(within: 10) { shot("missing"); print(app.debugDescription) }
         XCTAssertTrue(element.exists, "no \(what)")
         let menu = app.collectionViews.containing(NSPredicate(format: "label == %@", element.label)).firstMatch
         if menu.exists { menu.swipeUp() }
@@ -325,7 +331,7 @@ class CoralUITestCase: XCTestCase {
             if app.buttons["Not Now"].exists { app.buttons["Not Now"].tap() }
             dismissSwipeTypingTip()
             if let b = matches.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { b.tap(); return }
-            _ = matches.firstMatch.waitForExistence(timeout: 0.25)
+            _ = matches.firstMatch.appears(within: 0.25)
         } while Date() < deadline
         shot("no-tappable-" + label)
         print(app.debugDescription)
@@ -338,7 +344,7 @@ class CoralUITestCase: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
             if let b = back.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { b.tap(); return }
-            _ = back.firstMatch.waitForExistence(timeout: 0.25)
+            _ = back.firstMatch.appears(within: 0.25)
         } while Date() < deadline
         shot("no-tappable-back")
         XCTFail("no tappable back button")
@@ -357,7 +363,7 @@ class CoralUITestCase: XCTestCase {
         while Date() < deadline {
             if a.exists { return a }
             if b.exists { return b }
-            _ = a.waitForExistence(timeout: 0.25)
+            _ = a.appears(within: 0.25)
         }
         return nil
     }
@@ -369,12 +375,12 @@ class CoralUITestCase: XCTestCase {
     func waitForTrackDownloaded(_ menu: XCUIElement, tries: Int = 10) -> Bool {
         let remove = app.buttons["Remove download"]
         for _ in 0..<tries {
-            XCTAssertTrue(menu.waitForExistence(timeout: 5))
+            XCTAssertTrue(menu.appears(within: 5))
             menu.tap()
-            let done = remove.waitForExistence(timeout: 3)
+            let done = remove.appears(within: 3)
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
-            if done { _ = remove.waitForNonExistence(timeout: 3); return true }
-            _ = remove.waitForExistence(timeout: 3)
+            if done { _ = remove.disappears(within: 3); return true }
+            _ = remove.appears(within: 3)
         }
         return false
     }
@@ -385,20 +391,20 @@ class CoralUITestCase: XCTestCase {
         for album in albums {
             searchHit(album, prefix: album).tap()
             let more = app.buttons["More options"].firstMatch
-            XCTAssertTrue(more.waitForExistence(timeout: 10))
+            XCTAssertTrue(more.appears(within: 10))
             more.tap()
             let download = app.buttons["Download"].firstMatch
-            if download.waitForExistence(timeout: 3) {
+            if download.appears(within: 3) {
                 download.tap()
-                if app.buttons["download-confirm"].waitForExistence(timeout: 3) { app.buttons["download-confirm"].tap() }
+                if app.buttons["download-confirm"].appears(within: 3) { app.buttons["download-confirm"].tap() }
                 // Done when the album's menu offers Remove download.
                 var done = false
                 for _ in 0..<15 where !done {
-                    XCTAssertTrue(more.waitForExistence(timeout: 5))
+                    XCTAssertTrue(more.appears(within: 5))
                     more.tap()
-                    done = app.buttons["Remove download"].waitForExistence(timeout: 2)
+                    done = app.buttons["Remove download"].appears(within: 2)
                     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
-                    if !done { _ = app.buttons["Remove download"].waitForExistence(timeout: 2) }
+                    if !done { _ = app.buttons["Remove download"].appears(within: 2) }
                 }
                 XCTAssertTrue(done, "\(album) didn't finish downloading")
             } else {
@@ -429,40 +435,60 @@ class CoralUITestCase: XCTestCase {
     }
 }
 
-/// Waits until `condition` is true. The condition is checked now, then polled by XCTest.
+/// Waits until `condition` is true, checking it every 0.1 s (and returning as soon as it holds), at most `timeout`.
+/// XCTest's own predicate expectations check about once a second, which made each wait last a second or more.
 @discardableResult
-func waitUntil(timeout: TimeInterval = 10, _ condition: @escaping () -> Bool) -> Bool {
-    if condition() { return true }
-    let e = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)
-    return XCTWaiter().wait(for: [e], timeout: timeout) == .completed
+func waitUntil(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while true {
+        if condition() { return true }
+        if Date() >= deadline { return false }
+        // The poll interval: the run loop keeps running meanwhile.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+    }
 }
 
 extension XCUIApplication {
     /// Waits until no cover is loading (the app's UITestProbe) and nothing on screen moves: two snapshots of the
-    /// element frames in a row are the same (scrolling, a sheet or a page sliding in). Text frames are left out, as
-    /// the playback time changes every second. Logs and goes on if the screen still moves after `timeout`:
+    /// element frames in a row are the same (scrolling, a sheet or a page sliding in). Logs and goes on, with what
+    /// moved, if the screen still moves after `timeout`:
     /// the screenshots it is for are only looked at.
     func settle(timeout: TimeInterval = 10) {
-        let covers = descendants(matching: .any)["uitest-covers"]
-        var last: [CGRect]?
+        var last: [Placed]?, previous: [Placed] = [], loading = "?"
         let still = waitUntil(timeout: timeout) {
-            if covers.exists, (covers.value as? String ?? "0") != "0" { last = nil; return false }
-            let now = self.frames()
-            defer { last = now }
+            let (now, covers) = self.placed()
+            loading = covers ?? "no probe"
+            if let covers, covers != "0" { last = nil; return false }
+            defer { previous = last ?? []; last = now }
             return now == last
         }
-        if !still { print("settle: the screen still moves (or a cover still loads) after \(timeout) s") }
+        if !still {
+            let moving = zip(previous, last ?? []).filter { $0 != $1 }.prefix(3).map { "\($0.1)" }
+            print("settle: still moving after \(timeout) s (covers loading: \(loading)): \(moving)")
+        }
     }
 
-    private func frames() -> [CGRect] {
-        guard let root = try? snapshot() else { return [] }
-        var out: [CGRect] = []
+    /// An element and where it is, for settle().
+    struct Placed: Equatable, CustomStringConvertible {
+        let type: XCUIElement.ElementType, id: String, label: String, frame: CGRect
+        var description: String { "\(type.rawValue) \(id) '\(label)' \(frame)" }
+    }
+
+    /// One snapshot: where everything is, and the probe's count of covers loading (nil without the probe).
+    private func placed() -> ([Placed], String?) {
+        guard let root = try? snapshot() else { return ([], nil) }
+        var out: [Placed] = [], covers: String?
         func walk(_ e: XCUIElementSnapshot) {
-            if e.elementType != .staticText { out.append(e.frame) }
+            if e.identifier == "uitest-covers" { covers = e.value as? String; return }
+            // Left out: text (the playback time changes every second) and the playing track's bars, which move all
+            // the time while it plays.
+            if e.elementType != .staticText, e.label != "Playing" {
+                out.append(Placed(type: e.elementType, id: e.identifier, label: e.label, frame: e.frame))
+            }
             e.children.forEach(walk)
         }
         walk(root)
-        return out
+        return (out, covers)
     }
 
     /// Swipes the screen (up by default) until the element can be tapped, at most `swipes` times.
@@ -480,12 +506,21 @@ extension XCUIApplication {
 extension String { func repeated(_ n: Int) -> String { String(repeating: self, count: n) } }
 
 extension XCUIElement {
+    /// Waits until the element exists, checking every 0.1 s. XCTest's waitForExistence checks first after about a
+    /// second, so it took a second even for an element that was already there.
+    @discardableResult
+    func appears(within timeout: TimeInterval) -> Bool { waitUntil(timeout: timeout) { exists } }
+
+    /// Waits until the element is gone, checking every 0.1 s (see appears).
+    @discardableResult
+    func disappears(within timeout: TimeInterval) -> Bool { waitUntil(timeout: timeout) { !exists } }
+
     /// Focuses the field, waits for the keyboard (keys typed before it's up are dropped: CI typed "e Album" for
     /// "CI Fixture Album"), replaces the text and checks it took, retyping up to twice.
     func enter(_ text: String, in app: XCUIApplication) {
         for _ in 0..<3 {
             tap()
-            _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+            _ = app.keyboards.firstMatch.appears(within: 5)
             clearAndType(text)
             if value as? String == text { return }
         }

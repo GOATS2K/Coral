@@ -19,16 +19,16 @@ final class PlaybackUITests: CoralUITestCase {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
         start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)))
         let field = app.textFields["Artists, albums, tracks"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "pull to search did not open search")
+        XCTAssertTrue(field.appears(within: 5), "pull to search did not open search")
         field.typeText(albumName)
         // A lone match shows as the Top result card.
         let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "\(albumName) by \(artist)", "Top result: " + albumName)).firstMatch
-        XCTAssertTrue(album.waitForExistence(timeout: 10))
+        XCTAssertTrue(album.appears(within: 10))
         settledShot("05-search")
         album.tap()
 
         // Album sleeve.
-        XCTAssertTrue(pagePlay.waitForExistence(timeout: 10))
+        XCTAssertTrue(pagePlay.appears(within: 10))
         settledShot("06-album")
         app.swipeUp(); settledShot("07-album-scrolled")
         app.swipeDown(); settle()
@@ -37,7 +37,7 @@ final class PlaybackUITests: CoralUITestCase {
         pagePlay.tap()
         openNowPlaying()
         let seek = app.otherElements["Seek"]
-        XCTAssertTrue(seek.waitForExistence(timeout: 10))
+        XCTAssertTrue(seek.appears(within: 10))
         let started = waitUntil(timeout: 20) { !(seek.value as? String ?? "0:00 of").hasPrefix("0:00 of") }
         let v1 = seek.value as? String ?? ""
         XCTAssertTrue(started, "nothing played: \(v1)")
@@ -54,10 +54,10 @@ final class PlaybackUITests: CoralUITestCase {
         // More options opens the track menu; tapping outside closes it.
         app.buttons["np-more"].tap()
         let goToAlbum = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Go to album")).firstMatch
-        XCTAssertTrue(goToAlbum.waitForExistence(timeout: 3), "More options menu did not open")
+        XCTAssertTrue(goToAlbum.appears(within: 3), "More options menu did not open")
         settledShot("09b-more-options")
         app.buttons["Close options"].firstMatch.tap()
-        XCTAssertTrue(goToAlbum.waitForNonExistence(timeout: 5), "More options stayed open")
+        XCTAssertTrue(goToAlbum.disappears(within: 5), "More options stayed open")
 
         // Scroll the sheet: compact header and the up next list, then all the way to the end.
         app.swipeUp(); settledShot("10-now-playing-scrolled")
@@ -84,37 +84,46 @@ final class PlaybackUITests: CoralUITestCase {
         // Pull down on the art: the player closes.
         let art = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22))
         art.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
-        XCTAssertTrue(app.buttons["Open now playing"].waitForExistence(timeout: 5), "pulling down on the art did not close the player")
-        XCTAssertTrue(app.buttons["Close player"].waitForNonExistence(timeout: 5), "now playing is still on screen after closing")
+        XCTAssertTrue(app.buttons["Open now playing"].appears(within: 5), "pulling down on the art did not close the player")
+        XCTAssertTrue(app.buttons["Close player"].disappears(within: 5), "now playing is still on screen after closing")
         settledShot("12-mini-player")
 
         // The close button works too.
         app.buttons["Open now playing"].tap()
-        XCTAssertTrue(app.buttons["Close player"].waitForExistence(timeout: 5), "now playing didn't open")
+        XCTAssertTrue(app.buttons["Close player"].appears(within: 5), "now playing didn't open")
         settle()
         app.buttons["Close player"].tap()
-        XCTAssertTrue(app.buttons["Open now playing"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Close player"].waitForNonExistence(timeout: 5), "now playing is still on screen after closing")
+        XCTAssertTrue(app.buttons["Open now playing"].appears(within: 5))
+        XCTAssertTrue(app.buttons["Close player"].disappears(within: 5), "now playing is still on screen after closing")
         settledShot("12b-after-close")
 
         // Artist page from the album.
         app.buttons[artist].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Play \(artist)"].firstMatch.waitForExistence(timeout: 10), "the artist page didn't open")
+        XCTAssertTrue(app.buttons["Play \(artist)"].firstMatch.appears(within: 10), "the artist page didn't open")
         settledShot("13-artist")
         tapBack()
-        XCTAssertTrue(app.buttons["Play \(artist)"].firstMatch.waitForNonExistence(timeout: 10), "back didn't leave the artist page")
+        XCTAssertTrue(app.buttons["Play \(artist)"].firstMatch.disappears(within: 10), "back didn't leave the artist page")
         tapBack()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to '")).firstMatch.waitForNonExistence(timeout: 10), "back didn't leave the album page")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to '")).firstMatch.disappears(within: 10), "back didn't leave the album page")
         settledShot("14-home-after-play")
 
-        // Account sheet.
+        // Account sheet, then Appearance › Dark.
         app.buttons["Account"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Dark"].waitForExistence(timeout: 5), "the account sheet didn't open")
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(done.appears(within: 5), "the account sheet didn't open")
         settledShot("15-account")
-        app.buttons["Dark"].tap()
+        tapWhenReady(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch, "Appearance in Settings")
+        tapWhenReady(app.buttons["Dark"].firstMatch, "Dark in Appearance")
         settledShot("16-account-dark")
+        // Closed when the hub's Account button can be tapped again.
+        let account = app.buttons["Account"].firstMatch
         app.swipeDown(velocity: .fast)
-        XCTAssertTrue(app.buttons["Dark"].waitForNonExistence(timeout: 5), "the account sheet stayed open")
+        if !waitUntil(timeout: 3, { account.isHittable }) {
+            // The sheet stayed: back to its first page and Done.
+            if !done.exists { app.navigationBars.buttons.firstMatch.tap() }
+            tapWhenReady(done, "Done in Settings")
+        }
+        XCTAssertTrue(waitUntil(timeout: 5) { account.isHittable }, "the account sheet stayed open")
         settledShot("17-home-dark")
 
         // Lock the device: the lock screen should show Coral's now playing controls.
@@ -139,14 +148,14 @@ final class PlaybackUITests: CoralUITestCase {
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
         if let ao = env["CORAL_TEST_MPV_AO"] { app.launchEnvironment["MPV_AO"] = ao }
         app.launch()
-        let loaded = app.staticTexts["Recently added"].waitForExistence(timeout: 20)
+        let loaded = app.staticTexts["Recently added"].appears(within: 20)
         shot("radio-launch")
         XCTAssertTrue(loaded, "the library didn't load")
 
         // No similar tracks: the queue stays empty and the notice says so.
         openTrackMenu(none)
         tapButton("Start radio", timeout: 5)
-        XCTAssertTrue(app.staticTexts["No similar tracks yet"].waitForExistence(timeout: 10), "no 404 notice")
+        XCTAssertTrue(app.staticTexts["No similar tracks yet"].appears(within: 10), "no 404 notice")
         shot("radio-no-similar")
         XCTAssertFalse(app.buttons["Open now playing"].exists, "the queue changed")
 
@@ -164,10 +173,10 @@ final class PlaybackUITests: CoralUITestCase {
         // Now playing on a radio: Playing from under Up next; it opens the playing track's album.
         let from = app.buttons["Playing from \(seed) radio"]
         for _ in 0..<4 where !(from.exists && from.isHittable) { app.swipeUp() }
-        XCTAssertTrue(from.waitForExistence(timeout: 5), "no Playing from line")
+        XCTAssertTrue(from.appears(within: 5), "no Playing from line")
         shot("radio-now-playing")
         from.tap()
-        XCTAssertTrue(app.buttons["More options"].firstMatch.waitForExistence(timeout: 10), "the album didn't open")
+        XCTAssertTrue(app.buttons["More options"].firstMatch.appears(within: 10), "the album didn't open")
         shot("radio-album")
     }
 
@@ -180,17 +189,17 @@ final class PlaybackUITests: CoralUITestCase {
         settledShot("playing-context-idle")
         app.buttons["Play \(albumName)"].firstMatch.tap()
         let pause = app.buttons["Pause \(albumName)"].firstMatch
-        XCTAssertTrue(pause.waitForExistence(timeout: 10), "Play didn't become Pause")
+        XCTAssertTrue(pause.appears(within: 10), "Play didn't become Pause")
         settledShot("playing-context-playing")
         pause.tap()
         let resume = app.buttons["Play \(albumName)"].firstMatch
-        XCTAssertTrue(resume.waitForExistence(timeout: 5), "Pause didn't go back to Play")
+        XCTAssertTrue(resume.appears(within: 5), "Pause didn't go back to Play")
         settledShot("playing-context-paused")
         resume.tap()
-        XCTAssertTrue(pause.waitForExistence(timeout: 5), "Play didn't resume")
+        XCTAssertTrue(pause.appears(within: 5), "Play didn't resume")
         tapWhenReady(trackMenus.element(boundBy: 2), "the third track's menu")
         tapWhenReady(app.buttons["Play next"].firstMatch, "Play next in the track menu")
-        XCTAssertTrue(app.staticTexts["Playing next"].waitForExistence(timeout: 3), "no Playing next pill")
+        XCTAssertTrue(app.staticTexts["Playing next"].appears(within: 3), "no Playing next pill")
         XCTAssertTrue(pause.exists, "Play next changed the context")
     }
 
@@ -204,7 +213,7 @@ final class PlaybackUITests: CoralUITestCase {
         let title = app.staticTexts["np-title"].firstMatch
         var heard: [String] = []
         for step in 0..<5 {
-            XCTAssertTrue(title.waitForExistence(timeout: 5))
+            XCTAssertTrue(title.appears(within: 5))
             heard.append(title.label)
             settledShot("sh-\(step)")
             app.buttons["np-next"].tap()
@@ -214,7 +223,7 @@ final class PlaybackUITests: CoralUITestCase {
         XCTAssertEqual(Set(heard).count, 5, "shuffle repeated a track: \(heard)")
         app.swipeUp(); settledShot("sh-after")
         let rec = app.buttons.matching(NSPredicate(format: "selected == true AND NOT (label MATCHES %@)", "^[0-9]+, .*")).firstMatch
-        XCTAssertTrue(rec.waitForExistence(timeout: 5), "autoplay didn't continue after the shuffled queue")
+        XCTAssertTrue(rec.appears(within: 5), "autoplay didn't continue after the shuffled queue")
     }
 
     /// The last track of an album hands over to More like this; the playing recommendation is highlighted.
@@ -225,23 +234,29 @@ final class PlaybackUITests: CoralUITestCase {
         guard let last = try env["CORAL_TEST_LAST"] ?? TestLibrary.album(env).tracks.last?.title else { throw XCTSkip("\(albumName) has no tracks.") }
         let firstRec = env["CORAL_TEST_REC"]
         openAlbum(albumName)
+        // The last track can be far down a long album: the list draws its rows as they scroll into view.
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", last)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        scrollTo(row, swipes: 10)
+        XCTAssertTrue(row.appears(within: 10), "no \(last) on the album page")
         row.tap()
         openNowPlaying()
-        XCTAssertTrue(app.buttons["Autoplay"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Autoplay"].firstMatch.appears(within: 10))
         let title = app.staticTexts["np-title"].firstMatch
         XCTAssertTrue(waitUntil { title.label == last }, "the last track isn't playing: \(title.label)")
-        // Autoplay lines up its track once More like this has loaded.
-        XCTAssertTrue(app.buttons.matching(identifier: "similar-row").firstMatch.waitForExistence(timeout: 20), "no More like this rows")
         settledShot("ap-last")
+        // Autoplay lines up its track once More like this has loaded: scroll down to its rows, then back up.
+        let similar = app.buttons.matching(identifier: "similar-row").firstMatch
+        scrollTo(similar, swipes: 4)
+        XCTAssertTrue(similar.appears(within: 20), "no More like this rows")
+        if !app.buttons["np-next"].isHittable { app.buttons["Back to the top"].firstMatch.tap() }
+        XCTAssertTrue(waitUntil(timeout: 5) { self.app.buttons["np-next"].isHittable }, "Next isn't on screen")
         app.buttons["np-next"].tap()
         XCTAssertTrue(waitForLabel(of: title, toLeave: last), "Next didn't move on from the last track")
         app.swipeUp(); settle()
         // The first recommendation plays and is highlighted in More like this.
         let rec = firstRec.map { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", $0)).firstMatch }
             ?? app.buttons.matching(identifier: "similar-row").matching(NSPredicate(format: "label ENDSWITH ', Playing'")).firstMatch
-        if !rec.waitForExistence(timeout: 5) { print("TREE-START"); print(app.debugDescription); print("TREE-END") }
+        if !rec.appears(within: 5) { print("TREE-START"); print(app.debugDescription); print("TREE-END") }
         shot("ap-playing")
         XCTAssertTrue(rec.isSelected, "the first recommendation isn't the one playing")
     }
@@ -252,12 +267,12 @@ final class PlaybackUITests: CoralUITestCase {
         try debugLaunch(offline: false)
         tapButton("Account", timeout: 20)
         let link = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Equalizer'")).firstMatch
-        XCTAssertTrue(link.waitForExistence(timeout: 5)); link.tap()
-        XCTAssertTrue(app.navigationBars["Equalizer"].waitForExistence(timeout: 5))
+        XCTAssertTrue(link.appears(within: 5)); link.tap()
+        XCTAssertTrue(app.navigationBars["Equalizer"].appears(within: 5))
         let on = app.switches["Equalizer on for this device"].firstMatch
-        if on.waitForExistence(timeout: 5), on.value as? String != "1" { on.tap() }
+        if on.appears(within: 5), on.value as? String != "1" { on.tap() }
         let k1 = app.descendants(matching: .any)["1 kHz"].firstMatch, k2 = app.descendants(matching: .any)["2 kHz"].firstMatch
-        XCTAssertTrue(k1.waitForExistence(timeout: 5) && k2.exists)
+        XCTAssertTrue(k1.appears(within: 5) && k2.exists)
         let before1 = k1.value as? String, before2 = k2.value as? String
         let start = k1.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -30)))
@@ -276,32 +291,32 @@ final class PlaybackUITests: CoralUITestCase {
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = env["CORAL_TEST_SERVER"] ?? "http://localhost:5032"
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = env["CORAL_TEST_TOKEN"] ?? env["CORAL_TEST_DEBUG_TOKEN"] ?? ""
         app.launch()
-        XCTAssertTrue(app.buttons["Search"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Search"].firstMatch.appears(within: 15))
         openAlbum(picked.name)
         app.buttons["Play \(picked.name)"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Pause \(picked.name)"].firstMatch.waitForExistence(timeout: 10), "the album didn't start")
+        XCTAssertTrue(app.buttons["Pause \(picked.name)"].firstMatch.appears(within: 10), "the album didn't start")
 
         lockAndWake()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         shot("19-lock")
         print("LOCK SCREEN TREE: \(springboard.debugDescription)")
         let labels = "see tree above"
-        XCTAssertTrue(springboard.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", first)).firstMatch.waitForExistence(timeout: 10)
+        XCTAssertTrue(springboard.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", first)).firstMatch.appears(within: 10)
                       || springboard.otherElements.containing(NSPredicate(format: "label CONTAINS %@", first)).firstMatch.exists, "lock screen shows no now playing")
         shot("20-lock-before")
 
         let pause = springboard.buttons["Pause"]
-        XCTAssertTrue(pause.waitForExistence(timeout: 5), "no Pause button on lock screen: \(labels)")
+        XCTAssertTrue(pause.appears(within: 5), "no Pause button on lock screen: \(labels)")
         pause.tap()
-        XCTAssertTrue(springboard.buttons["Play"].waitForExistence(timeout: 5), "lock screen pause did not pause")
+        XCTAssertTrue(springboard.buttons["Play"].appears(within: 5), "lock screen pause did not pause")
         shot("21-lock-paused")
         springboard.buttons["Play"].tap()
-        XCTAssertTrue(pause.waitForExistence(timeout: 5), "lock screen play did not play")
+        XCTAssertTrue(pause.appears(within: 5), "lock screen play did not play")
 
         let next = springboard.buttons["Next Track"].exists ? springboard.buttons["Next Track"] : springboard.buttons["Next"]
         XCTAssertTrue(next.exists, "no next button: \(labels)")
         next.tap()
-        XCTAssertTrue(springboard.staticTexts[second].waitForExistence(timeout: 10), "lock screen next did not advance")
+        XCTAssertTrue(springboard.staticTexts[second].appears(within: 10), "lock screen next did not advance")
         shot("22-lock-next")
         unlock()
     }

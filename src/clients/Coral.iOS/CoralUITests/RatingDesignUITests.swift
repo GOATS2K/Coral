@@ -11,6 +11,7 @@ final class RatingDesignUITests: XCTestCase {
               let album = env["CORAL_DESIGN_ALBUM"], let dir = env["CORAL_DESIGN_SHOTS"] else {
             throw XCTSkip("needs CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN, CORAL_DESIGN_ALBUM and CORAL_DESIGN_SHOTS")
         }
+        try FileManager.default.createDirectory(at: URL(fileURLWithPath: dir), withIntermediateDirectories: true)
         let cases = (env["CORAL_DESIGN_CASES"] ?? "unrated,liked,disliked,album,list,failed,menu").split(separator: ",").map(String.init)
         for theme in ["Dark", "Light"] {
             for c in cases {
@@ -25,28 +26,28 @@ final class RatingDesignUITests: XCTestCase {
                 app.launch()
                 if c.hasPrefix("playlist") {
                     // The playlist page, scrolled to More like this.
-                    XCTAssertTrue(app.staticTexts["More like this"].waitForExistence(timeout: 20))
+                    XCTAssertTrue(app.staticTexts["More like this"].appears(within: 20))
                     app.settle()
                     app.swipeUp()
                     app.settle()
                     if c == "playlist-menu" {
                         let liked = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Liked'")).firstMatch
-                        XCTAssertTrue(liked.waitForExistence(timeout: 10), "no liked row")
+                        XCTAssertTrue(liked.appears(within: 10), "no liked row")
                         let title = liked.label.components(separatedBy: ", ").first ?? ""
                         app.buttons["More options for \(title)"].firstMatch.tap()
-                        XCTAssertTrue(app.buttons["Like"].firstMatch.waitForExistence(timeout: 5), "the row's menu didn't open")
+                        XCTAssertTrue(app.buttons["Like"].firstMatch.appears(within: 5), "the row's menu didn't open")
                         app.settle()
                     }
-                } else if !app.staticTexts["np-title"].waitForExistence(timeout: 20) {
+                } else if !app.staticTexts["np-title"].appears(within: 20) {
                     XCTFail("Now playing did not open")
                 } else if c == "menu" {
                     // The second More like this row was liked by the design case.
                     let liked = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Liked'")).firstMatch
-                    XCTAssertTrue(liked.waitForExistence(timeout: 10), "no liked row")
+                    XCTAssertTrue(liked.appears(within: 10), "no liked row")
                     app.settle()
                     let title = liked.label.components(separatedBy: ", ").first ?? ""
                     app.buttons["More options for \(title)"].firstMatch.tap()
-                    XCTAssertTrue(app.buttons["Like"].firstMatch.waitForExistence(timeout: 5), "the row's menu didn't open")
+                    XCTAssertTrue(app.buttons["Like"].firstMatch.appears(within: 5), "the row's menu didn't open")
                     app.settle()
                 } else {
                     // What the case shows last: the rated rows, the failed notice, or the rate buttons.
@@ -57,7 +58,7 @@ final class RatingDesignUITests: XCTestCase {
                     case "album": ready = app.staticTexts["np-title"]
                     default: ready = app.buttons["rate-like"]
                     }
-                    XCTAssertTrue(ready.waitForExistence(timeout: 15), "\(c) didn't show")
+                    XCTAssertTrue(ready.appears(within: 15), "\(c) didn't show")
                     app.settle()
                 }
                 let png = XCUIScreen.main.screenshot().pngRepresentation

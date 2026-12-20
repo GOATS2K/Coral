@@ -37,13 +37,16 @@ main is 831 commits past the branch's base. What that changes:
    - Small internal init that sets the starting server, `local` and `error`, so `#Preview` and ShotCases can show
      exact states. The app keeps using `SignInView()`.
    - `#Preview`s: empty; server typed and local sign-in available (Sign in enabled); local sign-in refused (error).
-5. **docs/design/ios/README.md**, Sign in section: say that Sign in works with only the server address when the
-   server allows local sign-in, and add the new error line.
+5. **docs/design/ios/README.md**, Sign in section: one new bullet and one new error line, both listed under Copy.
 
 ### Copy
 
 - "Please enter your username and password" (branch) → "Enter your username and password". main already changed
   "Please enter a valid server address" to "Enter a valid server address", so this matches it.
+- docs/design/ios/README.md, Sign in section, a new bullet after "The disabled Sign in text is at 58% opacity.":
+  — → "When the server allows local sign-in, Sign in works with only the server address."
+- docs/design/ios/README.md, the error list, a new line after "Username or password is incorrect":
+  — → "Enter your username and password"
 - No other copy changes.
 
 ## Files

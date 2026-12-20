@@ -56,7 +56,7 @@ final class StalledServerUITests: XCTestCase {
             app.launch()
         }
         let started = Date()
-        let offline = await MainActor.run { app.buttons["Offline"].firstMatch.waitForExistence(timeout: 20) }
+        let offline = await MainActor.run { app.buttons["Offline"].firstMatch.appears(within: 20) }
         let took = Date().timeIntervalSince(started)
         await MainActor.run {
             let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

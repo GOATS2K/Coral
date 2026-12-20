@@ -66,7 +66,7 @@ struct AlbumView: View {
         .sheet(isPresented: $downloadSheet) {
             if let album, let detail { DownloadSheet(album: album, tracks: sorted(detail)) }
         }
-        .onAppear { lighting?.lightPage(app.api?.url(album?.artworks?.medium)) }
+        .onAppear { lighting?.lightPage(app.api?.url(album?.artworks?.medium), in: section) }
         // A failed load tries again when the network comes back; a loaded page doesn't.
         .onChange(of: app.networkReturned) { if !loader.loaded, !app.offline { reload += 1 } }
         .task(id: "\(reload) \(app.offline)") {
@@ -87,7 +87,7 @@ struct AlbumView: View {
             ordered = []
             ordered = detail.map(sorted) ?? []
             if loader.loaded, let detail { app.offlineLibrary.save(detail) }
-            lighting?.lightPage(api.url(detail?.artworks?.medium))
+            lighting?.lightPage(api.url(detail?.artworks?.medium), in: section)
             similar = (await recs ?? []).map(\.album).filter { $0.id != id }
         }
     }
@@ -481,11 +481,11 @@ struct ArtistView: View {
         .sheet(isPresented: $downloadSheet) {
             DownloadSheet(title: name, tracks: nil) { downloadArtist($0) }
         }
-        .onAppear { lighting?.lightPage(app.api?.url(Self.cover(releases)?.medium)) }
+        .onAppear { lighting?.lightPage(app.api?.url(Self.cover(releases)?.medium), in: section) }
         .task(id: "\(reload) \(app.offline)") {
             guard !app.offline else { return }
             do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: requestedId)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
-            if let d = detail { lighting?.lightPage(app.api?.url(Self.cover(d.releases)?.medium)) }
+            if let d = detail { lighting?.lightPage(app.api?.url(Self.cover(d.releases)?.medium), in: section) }
         }
     }
 
@@ -754,11 +754,11 @@ struct DiscographyView: View {
         }
         .overlay(alignment: .bottom) { BottomScrim() }
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { lighting?.lightPage(app.api?.url(ArtistView.cover(app.artists.first { $0.id == id }?.albums ?? [])?.medium)) }
+        .onAppear { lighting?.lightPage(app.api?.url(ArtistView.cover(app.artists.first { $0.id == id }?.albums ?? [])?.medium), in: section) }
         .task(id: "\(reload) \(app.offline)") {
             guard !app.offline else { return }
             do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
-            if let d = detail { lighting?.lightPage(app.api?.url(ArtistView.cover(d.releases)?.medium)) }
+            if let d = detail { lighting?.lightPage(app.api?.url(ArtistView.cover(d.releases)?.medium), in: section) }
         }
     }
 

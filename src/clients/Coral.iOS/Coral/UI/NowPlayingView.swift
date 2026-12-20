@@ -1305,19 +1305,20 @@ struct ModeCircle: View {
 // MARK: Design
 
 #if DEBUG
-/// The board for Up next in Now playing: before (the whole queue) and after (only the tracks after the playing one),
-/// with fake data. ShotCases shoots these cases; the #Previews below show them in Xcode.
+/// The board for Up next in Now playing: before (the whole queue) and after (only what plays after the playing
+/// track), with tracks from the coral test library (Burial, Untrue). ShotCases shoots these cases.
 enum UpNextDesign {
-    enum Case { case before, after, last }
+    enum Case { case before, after, last, repeatAll, repeatOne }
 
     static let titles: [(String, Int)] = [
-        ("Open Water", 301), ("Low Tide", 274), ("Paper Lanterns", 318), ("Glasshouse", 296), ("Night Signals", 342),
-        ("Copper Sky", 265), ("Slow Burn", 310), ("Harbour Lights", 287), ("Afterglow", 333), ("Last Train Home", 351),
+        ("Untitled", 50), ("Archangel", 242), ("Near Dark", 239), ("Ghost Hardware", 297), ("Endorphin", 181),
+        ("Etched Headplate", 364), ("In McDonalds", 131), ("Untrue", 381), ("Shell Of Light", 285), ("Dog Shelter", 183),
+        ("Homeless", 325), ("UK", 104), ("Raver", 300),
     ]
     static let queue: [QueueItem] = titles.enumerated().map { n, t in
-        QueueItem(track: Track(id: "t\(n)", title: t.0, durationInSeconds: Int32(t.1), trackNumber: Int32(n + 1), discNumber: 1, sortIndex: Int32(n),
-                               album: .init(id: "a1", name: "Night Signals"),
-                               artists: [.init(id: "r1", name: "Lenzman", favorited: false, role: .main)],
+        QueueItem(track: Track(id: "t\(n)", title: t.0, durationInSeconds: Int32(t.1), trackNumber: Int32(n + 1), discNumber: 1,
+                               sortIndex: Int32(n), album: .init(id: "a1", name: "Untrue"),
+                               artists: [.init(id: "r1", name: "Burial", favorited: false, role: .main)],
                                genres: [], favorited: false, format: .init(sampleRate: 44100, bitrate: 1000)),
                   artwork: nil)
     }
@@ -1327,8 +1328,21 @@ enum UpNextDesign {
         @State private var player = Player()
         let c: Case
 
-        /// Track 4 plays, or the last track for the empty state.
-        private var playing: Int { c == .last ? queue.count - 1 : 3 }
+        /// Track 4 plays; the last track for the empty states; track 12 to show Repeat All going back to track 1.
+        private var playing: Int {
+            switch c {
+            case .before, .after: 3
+            case .last, .repeatOne: queue.count - 1
+            case .repeatAll: queue.count - 2
+            }
+        }
+
+        /// What plays next: the tracks after the playing one, then under Repeat All the queue from track 1.
+        private var rows: [Int] {
+            if c == .before { return Array(queue.indices) }
+            let after = Array(playing + 1 ..< queue.count)
+            return c == .repeatAll ? after + Array(0 ..< playing) : after
+        }
 
         var body: some View {
             VStack(alignment: .leading, spacing: 0) {
@@ -1339,15 +1353,15 @@ enum UpNextDesign {
                 }
                 .padding(.bottom, 6)
                 .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
-                let rows = Array(queue.enumerated()).filter { c == .before || $0.offset > playing }
                 if rows.isEmpty {
-                    Text("This is the last track.")
+                    Text(c == .repeatOne ? "This track repeats." : "This is the last track.")
                         .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
                 }
-                ForEach(rows, id: \.element.id) { i, q in
+                ForEach(rows, id: \.self) { i in
+                    let q = queue[i]
                     // The number is the track's place in the queue, as before.
                     QueueRow(number: i + 1, title: q.track.title, subtitle: nil, duration: Int(q.track.durationInSeconds),
-                             playing: i == playing, played: i < playing) {}
+                             playing: i == playing, played: c == .before && i < playing) {}
                         .modifier(SwipeToRemove(enabled: i != playing) {})
                 }
                 HStack(alignment: .center) {
@@ -1372,4 +1386,6 @@ enum UpNextDesign {
 #Preview("Up next before") { UpNextDesign.Board(c: .before).environment(AppModel()).environment(Accent()) }
 #Preview("Up next after") { UpNextDesign.Board(c: .after).environment(AppModel()).environment(Accent()) }
 #Preview("Up next last track") { UpNextDesign.Board(c: .last).environment(AppModel()).environment(Accent()) }
+#Preview("Up next repeat all") { UpNextDesign.Board(c: .repeatAll).environment(AppModel()).environment(Accent()) }
+#Preview("Up next repeat one") { UpNextDesign.Board(c: .repeatOne).environment(AppModel()).environment(Accent()) }
 #endif

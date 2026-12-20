@@ -21,6 +21,8 @@ enum ShotCases {
         Case("up-next-before") { UpNextDesign.Board(c: .before) },
         Case("up-next-after") { UpNextDesign.Board(c: .after) },
         Case("up-next-last") { UpNextDesign.Board(c: .last) },
+        Case("up-next-repeat-all") { UpNextDesign.Board(c: .repeatAll) },
+        Case("up-next-repeat-one") { UpNextDesign.Board(c: .repeatOne) },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

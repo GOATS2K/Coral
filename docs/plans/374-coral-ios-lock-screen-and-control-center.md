@@ -49,13 +49,12 @@ a phone before the PR (see Tests).
   API that makes an app the Now Playing app without an active audio session (`MPNowPlayingSession` needs an
   `AVPlayer` that plays).
 
-**So a silent audio session is the only way to meet the whole goal on a phone.** As the task asks, the user decides.
+**So Coral does what Spotify does: it plays silence while it controls another device.** No public API makes an
+app the Now Playing app without an active audio session, so this is the approach that works. The user approved it.
 
-## Options (user's choice)
-
-### A. Silent session while controlling (recommended)
+## Approach: a silent session while controlling
 While this iPhone is in remote mode and the other device plays, Coral holds a `.playback` session and plays digital
-silence (no sound). Coral is then the Now Playing app, stays running in the background, and the hub stays connected.
+silence (no sound). Coral is then the Now Playing app, as Spotify is during Connect.
 - Lock screen, Control Center, Island, headphones and CarPlay show the other device and control it at once. Track
   changes on the other device show within the hub's delay.
 - It starts only when no other app is playing audio (`isOtherAudioPlaying`), as VolumeKeys does. Opening Coral
@@ -63,22 +62,29 @@ silence (no sound). Coral is then the Now Playing app, stays running in the back
 - It stops when: the other device has been paused for 5 minutes, remote mode ends, another app starts playing
   (interruption or `silenceSecondaryAudioHint`), a call starts, or the user signs out. After a call it starts again
   if the other device still plays.
-- Battery: the audio hardware stays on and the app wakes for each audio buffer (set to the largest IO buffer,
-  about 0.1 s, to wake less). No decoding and no network for audio. I expect about the cost of playing a downloaded
-  track with the screen off, roughly 1% an hour, plus the hub's 15 s keep-alive. I cannot measure it without an
-  iPhone; I will measure it on a phone with Xcode's energy report before the PR and put the number in the PR.
-- Risk: App Store review rule 2.5.4 allows background audio only for audible content. Spotify ships this, but a
-  review could still reject it. Coral is self-hosted and not on the App Store today.
-- While the silence plays, another app that starts audio takes over (Coral's session is non-mixable, the other app
-  interrupts it), and Coral lets go.
+- Another app that starts audio takes over (Coral's session is non-mixable, so the other app interrupts it), and
+  Coral lets go.
 
-### B. No silent audio
-Keep the session off. Coral shows the other device on the lock screen only when it played on this iPhone before
-(it stays the Now Playing app after `halt`). In the background the info freezes. A lock screen tap wakes the app;
-it reconnects to the hub (about 1 to 2 s) and then sends the command. A phone that opened Coral while the Mac was
-already playing shows nothing on the lock screen. No battery cost.
+### In the background
+- While the silence plays, iOS keeps Coral running with the screen off or locked. The hub socket stays up, so state
+  changes keep coming and commands go out at once.
+- After the silence stops (the other device paused for 5 minutes, or another app plays), iOS suspends Coral a few
+  seconds later and the socket closes. The lock screen keeps the last track, paused, while Coral stays the Now
+  Playing app. A lock screen tap wakes Coral in the background. It reconnects to the hub (about 1 to 2 s) and sends
+  the command then (see RemoteControl below). If the other device resumed on its own meanwhile, the phone learns it
+  when it reconnects.
+- Once another app plays, iOS moves the controls to that app. Coral shows on the lock screen again the next time it
+  holds the silence or plays.
 
-The rest of this plan is for A. With B, the silent session and its VolumeKeys changes are left out; the rest stays.
+### Battery
+- The audio hardware stays on and the app wakes for each audio buffer. Coral asks for the largest IO buffer (about
+  0.1 s) to wake less. There is no decoding and no audio over the network.
+- I expect about the cost of playing a downloaded track with the screen off, roughly 1% an hour, plus the hub's 15 s
+  keep-alive. It costs nothing while the other device is paused for over 5 minutes or Coral is not controlling.
+- I cannot measure it without an iPhone. I will measure it on a phone with Xcode's energy report over 30 minutes
+  before the PR and put the number in the PR.
+- App Store review rule 2.5.4 allows background audio for audible content. Spotify ships this, but a review could
+  still question it. Coral is self-hosted and not on the App Store today.
 
 ## What changes
 
@@ -157,7 +163,6 @@ locked for 10 minutes with a track change on the Mac; a call during remote mode;
 silence; battery with Xcode's energy report over 30 minutes.
 
 ## Open questions
-1. A or B? (A recommended.)
-2. Should the lock screen name the other device (for example "GZA · Studio Mac" as the artist line)? I recommend
+1. Should the lock screen name the other device (for example "GZA · Studio Mac" as the artist line)? I recommend
    no.
-3. 5 minutes after the other device pauses, Coral lets the session go. Is that the right length?
+2. 5 minutes after the other device pauses, Coral lets the session go. Is that the right length?

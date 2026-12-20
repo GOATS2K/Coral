@@ -171,6 +171,12 @@ final class Player {
         guard let i = index else { return nil }
         return queueRows.firstIndex { $0.offset > i }
     }
+    /// Up next shows "This is the last track.": a track plays, nothing of the user's follows it and repeat is off.
+    /// With repeat on, Up next stays empty: it never goes back to the first track.
+    var isLastTrack: Bool {
+        guard let i = index, repeatMode == .off else { return false }
+        return !queue[(i + 1)...].contains { !$0.auto }
+    }
 
     /// Sends a control to the playing device. False when this iPhone plays (the caller carries on locally).
     private func send(_ command: HubCommand) -> Bool {

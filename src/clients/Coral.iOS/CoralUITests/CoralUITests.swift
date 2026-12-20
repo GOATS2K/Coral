@@ -58,6 +58,11 @@ final class CoralUITests: XCTestCase {
     /// - "Signing in" (the button while the request runs): keep waiting. CI sign-ins take 20 s and more.
     /// - the wrong-password error: a dropped keystroke (a secure field reads back empty), so retype the password.
     /// - "Sign in" again with no hub: the tap was lost or the request failed (timeout, server busy), so tap again.
+    /// The screenshot tests reuse the session from an earlier run with CORAL_TEST_NO_RESET; otherwise they sign in.
+    func signInUnlessKept() {
+        if env["CORAL_TEST_NO_RESET"] == nil { signIn() }
+    }
+
     func signIn() {
         if env["CORAL_TEST_PASSWORD"] == nil, let token = env["CORAL_TEST_DEBUG_TOKEN"] ?? env["CORAL_TEST_TOKEN"],
            let server = env["CORAL_TEST_SERVER"] {
@@ -680,6 +685,7 @@ final class CoralUITests: XCTestCase {
 
     /// Online: downloads whole albums (Summer Sampler and Glass Hours on the scratch data), waiting for each.
     private func downloadAlbums(_ albums: [String]) throws {
+        try TestLibrary.requireAlbums(albums, env)
         try debugLaunch(offline: false)
         for album in albums {
             searchHit(album, prefix: album).tap()
@@ -777,6 +783,7 @@ final class CoralUITests: XCTestCase {
     /// Glass Hours' "Glass 3" is on disc 1 and the rest are untagged.
     func testUntaggedDiscIsDiscOne() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        try TestLibrary.requireAlbums(["Glass Hours"], env)
         app.terminate()
         app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
@@ -798,6 +805,7 @@ final class CoralUITests: XCTestCase {
     /// On a compilation, "Various Artists" is plain text and the album menu has no Go to for it.
     func testVariousArtistsNotALink() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        try TestLibrary.requireAlbums(["Summer Sampler"], env)
         app.terminate()
         app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
@@ -1386,7 +1394,8 @@ final class CoralUITests: XCTestCase {
         shot("offline-artists")
         tapButton("Playlists"); sleep(2)
         shot("offline-playlists")
-        XCTAssertTrue(app.staticTexts["Your playlists"].exists, "offline Playlists hides the library rows")
+        // Downloaded only is on by default offline: New playlist, then only downloaded playlists, no library rows.
+        XCTAssertFalse(app.staticTexts["Your playlists"].exists, "offline Playlists shows the library rows with Downloaded only on")
         XCTAssertTrue(app.buttons["New playlist"].firstMatch.exists, "New playlist is gone offline")
 
         openAlbum(shotFirst: "offline-search")
@@ -1618,11 +1627,20 @@ final class CoralUITests: XCTestCase {
         XCTAssertTrue(album.waitForExistence(timeout: 10))
         album.tap(); sleep(3)
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", last)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        // A long album's last row is below the fold and the list only builds rows on screen: scroll down to it.
+        var albumSwipes = 0
+        while !(row.waitForExistence(timeout: 2) && row.isHittable) && albumSwipes < 10 { app.swipeUp(); albumSwipes += 1 }
+        XCTAssertTrue(row.exists && row.isHittable, "no row for \(last) on the \(albumName) page")
         row.tap()
         openNowPlaying()
-        XCTAssertTrue(app.buttons["Autoplay"].firstMatch.waitForExistence(timeout: 10))
+        // The switch sits beside More like this, under Up next.
+        let autoplay = app.buttons["Autoplay"].firstMatch
+        var swipes = 0
+        while !autoplay.waitForExistence(timeout: 2) && swipes < 6 { app.swipeUp(); swipes += 1 }
+        XCTAssertTrue(autoplay.exists, "no Autoplay switch")
         sleep(4); shot("ap-last")
+        for _ in 0..<swipes { app.swipeDown() }
+        XCTAssertTrue(app.buttons["np-next"].waitForExistence(timeout: 5))
         app.buttons["np-next"].tap(); sleep(5)
         app.swipeUp(); sleep(1)
         // The first recommendation plays and is highlighted in More like this.
@@ -1771,9 +1789,10 @@ final class CoralUITests: XCTestCase {
         // Account sheet.
         app.buttons["Account"].firstMatch.tap(); sleep(1)
         shot("15-account")
-        app.buttons["Dark"].tap(); sleep(1)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
+        app.buttons["Dark"].firstMatch.tap(); sleep(1)
         shot("16-account-dark")
-        app.swipeDown(velocity: .fast); sleep(1)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["Done"].firstMatch.tap(); sleep(1)
         shot("17-home-dark")
 
         // Lock the device: the lock screen should show Coral's now playing controls.
@@ -1957,6 +1976,7 @@ extension CoralUITests {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
         sleep(1)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.tap()
+        openNowPlaying()
         XCTAssertTrue(app.otherElements["Seek"].waitForExistence(timeout: 10))
         sleep(5); shot("\(tag)-np")
         if env["CORAL_TEST_PLAYON"] != nil {
@@ -2039,6 +2059,7 @@ extension CoralUITests {
         let albumName = try albumToPlay()
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         let tag = env["CORAL_TEST_TAG"] ?? "h"
+        signInUnlessKept()
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20))
         sleep(3)
         app.buttons["Account"].firstMatch.tap(); sleep(2)
@@ -2055,6 +2076,7 @@ extension CoralUITests {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.waitForExistence(timeout: 10))
         sleep(1)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch.tap()
+        openNowPlaying()
         XCTAssertTrue(app.otherElements["Seek"].waitForExistence(timeout: 10))
         sleep(4); shot("\(tag)-np")
         app.buttons["More options"].firstMatch.tap(); sleep(1); shot("\(tag)-menu")
@@ -2072,6 +2094,7 @@ extension CoralUITests {
     /// Run with CORAL_TEST_NO_RESET=1 after a run that signed in.
     func testShotsPullToSearch() throws {
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
+        signInUnlessKept()
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20))
         sleep(3)
         app.buttons["Account"].firstMatch.tap(); sleep(2)
@@ -2186,6 +2209,7 @@ extension CoralUITests {
     func testShotsLibraryTabs() throws {
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         let tag = env["CORAL_TEST_TAG"] ?? "tabs"
+        signInUnlessKept()
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3)
         app.buttons["Account"].firstMatch.tap(); sleep(2)
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
@@ -2206,6 +2230,7 @@ extension CoralUITests {
     func testShotsSettings() throws {
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         let tag = env["CORAL_TEST_TAG"] ?? "set"
+        signInUnlessKept()
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3)
         app.buttons["Account"].firstMatch.tap(); sleep(2); shot("\(tag)-settings0")
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)
@@ -2261,6 +2286,7 @@ extension CoralUITests {
     func testShotsSearch() throws {
         let scheme = env["CORAL_TEST_SCHEME"] ?? "Dark"
         let tag = env["CORAL_TEST_TAG"] ?? "search"
+        signInUnlessKept()
         XCTAssertTrue(app.buttons["Account"].firstMatch.waitForExistence(timeout: 20)); sleep(3)
         app.buttons["Account"].firstMatch.tap(); sleep(2)
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch.tap(); sleep(1)

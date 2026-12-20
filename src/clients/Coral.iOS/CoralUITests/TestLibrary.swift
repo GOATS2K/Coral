@@ -84,6 +84,17 @@ enum TestLibrary {
         return albums.contains { ($0["artists"] as? [[String: Any]] ?? []).contains { $0["name"] as? String == artist } }
     }
 
+    /// Whether the library has an album with this name.
+    static func hasAlbum(_ name: String, _ env: [String: String]) throws -> Bool {
+        let albums = try get("/api/albums/all", env) as? [[String: Any]] ?? []
+        return albums.contains { $0["name"] as? String == name }
+    }
+
+    /// Skips unless the library has every one of these albums (fixtures only some scratch libraries have).
+    static func requireAlbums(_ names: [String], _ env: [String: String]) throws {
+        for name in names where try !hasAlbum(name, env) { throw XCTSkip("Needs the album \(name), which this library doesn't have.") }
+    }
+
     private static func token(_ server: URL, _ env: [String: String]) throws -> String {
         if let t = env["CORAL_TEST_DEBUG_TOKEN"] ?? env["CORAL_TEST_TOKEN"], !t.isEmpty { return t }
         if let cachedToken { return cachedToken }

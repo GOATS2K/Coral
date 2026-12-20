@@ -160,5 +160,6 @@ the steady load of the same 0.6 s later in the window (the dot grid and the mini
 Whole 1.5 s windows: push 224 → 200 ms, pop 195 → 167 ms (median). The saving grows with the library: hidden hubs no
 longer filter and lay out their lists.
 
-Found on the way, for follow-up tasks: the breathing `DotGrid` redraws its `Canvas` 12 times a second and the mini
-player redraws with every position update, about 60–90 ms of main-thread time per second while the hub is on screen.
+Found on the way: the breathing `DotGrid` redrew its `Canvas` 12 times a second (task 376, merged before this one,
+moved it to Core Animation), and the mini player redraws with every position update. Together they were about
+60–90 ms of main-thread time per second while the hub was on screen in these runs.

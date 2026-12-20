@@ -60,8 +60,8 @@ final class LiveDownloads {
         var waiting: String?
         if let app = d.app, app.onMobile, !app.downloadOnMobile { waiting = "Waiting for Wi-Fi" }
         else if d.failed.contains(cur.id) { waiting = "Waiting for the server" }
-        let active = waiting == nil && cur.entries.contains { d.written[$0.track.id] != nil }
-        let speed = active ? (d.speed / 1e5).rounded() * 1e5 : 0   // 0.1 MB/s steps: fewer updates
+        let active = waiting == nil && d.isActive(cur)
+        let speed = active ? ((d.transfer?.speed ?? 0) / 1e5).rounded() * 1e5 : 0   // 0.1 MB/s steps: fewer updates
         let left = active && speed > 0 && p.bytesTotal > p.bytesDone ? Double(p.bytesTotal - p.bytesDone) / speed : nil
         return State(title: cur.title, artist: cur.artistLine.isEmpty ? cur.kind : cur.artistLine, more: queue.count - 1,
                      done: p.done, total: p.total, fraction: (p.fraction * 100).rounded(.down) / 100, speed: speed,

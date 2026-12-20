@@ -1,5 +1,6 @@
 import XCTest
 @testable import Coral
+import CoralIntents
 
 /// The downloads in the app database: the one-time import of index.json, a relaunch, one row per finished track,
 /// and the bytes on the phone. Each test has its own database and Downloads folder in a temporary folder.
@@ -223,6 +224,26 @@ final class DownloadStoreTests: XCTestCase {
         (store, d) = await open()
         XCTAssertEqual(d.items.map(\.id), ["track:design-track-2", "album:a1"], "the change landed and nothing is added twice")
         XCTAssertFalse(FileManager.default.fileExists(atPath: indexJSON.path))
+        await store.close()
+    }
+
+    /// iOS can launch Coral just to run Stop: Stop waits for the saved queue, so nothing is downloaded after it.
+    func testStopAtLaunchStopsTheSavedQueue() async throws {
+        var (store, d) = await open()
+        d.download(track: Self.track(1), artwork: nil, quality: "original")
+        d.download(track: Self.track(2), artwork: nil, quality: "original")
+        try write("design-track-2.audio", bytes: 20)
+        d.landed("design-track-2", "audio", size: 20)
+        await store.close()
+
+        store = DownloadStore(database: database, folder: folder)
+        d = Downloads(store: store, folder: folder)
+        let stop = try XCTUnwrap(StopDownloadsIntent.stop)
+        await stop()
+        XCTAssertEqual(d.items.map(\.id), ["track:design-track-2"], "the finished track stays, the waiting one goes")
+        await store.close()
+        (store, d) = await open()
+        XCTAssertEqual(d.items.map(\.id), ["track:design-track-2"], "the same after a relaunch")
         await store.close()
     }
 

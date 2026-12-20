@@ -25,8 +25,9 @@ simulator and took screenshots.
   moving position (2:02 → 2:42 over 40 s, matching the other device).
 - Tapping the lock screen's Pause (found by its accessibility id) sent `Pause` to the fake device at once.
 - The app stayed running and on the hub for 45 s while locked.
-- The simulator draws no transport buttons and no Control Center media module, also for local playback. So the
-  boards can only show the lock screen and the Dynamic Island.
+- The simulator draws no transport buttons (they exist and take taps) and no Control Center media module, also for
+  local playback. So the boards show the lock screen and the Dynamic Island, with the buttons drawn in (see
+  Designs).
 
 The simulator is more lenient than an iPhone. It made Coral the Now Playing app with no playing session (the only
 active session was VolumeKeys' mixable `.ambient` one), and it does not suspend apps the way a phone does. I have no
@@ -142,8 +143,22 @@ Docs line, checked against the copy rule: — → "While another device plays, t
 The lock screen and Control Center are system UI and the plan adds no UI, so the boards are simulator screenshots
 with real music from the test server: the lock screen and the expanded Dynamic Island while "Studio Mac" plays
 Liquid Swords. The simulator already shows the same on main (it is lenient, see above), so before and after look
-the same there. On a phone, before shows nothing. The simulator draws no Control Center media module and no
-transport buttons.
+the same there. On a phone, before shows nothing.
+
+### The media controls on the boards
+The simulator does not draw the Now Playing transport glyphs (previous, play/pause, next), also for local playback,
+in both `XCUIScreen` and `simctl io` screenshots. The buttons are there: the accessibility tree lists them, and a tap
+on Pause reached the other device. iOS reports these frames (points):
+- Lock screen: Previous Track (103.7, 688), Pause (179, 688), Next Track (254.7, 688), Playback Destination
+  (330, 688), each 44 × 44.
+- Dynamic Island, expanded: Previous Track (108.7, 151), Pause (179, 151), Next Track (249.7, 151), Playback
+  Destination (320, 151).
+
+So the boards have the SF Symbols `backward.fill`, `pause.fill` and `forward.fill` drawn in white at those frames.
+Everything else on them is the simulator's own render. On a phone iOS draws these buttons itself. Coral does not
+change them. The script that draws them is in the task's work folder and is not committed. The simulator also draws
+no Control Center media module, so there is no Control Center board. On a phone it shows the same title, artist,
+cover, position and buttons as the lock screen.
 
 ## Tests
 Unit tests (CoralTests, fake data, no server):

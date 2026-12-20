@@ -171,3 +171,32 @@ final class SilentSessionTests: XCTestCase {
         XCTAssertEqual(h.output.calls.suffix(1), ["stop"])
     }
 }
+
+/// The real silence on the simulator: a new output (AirPods, CarPlay) stops the engine, and it must start again.
+@MainActor
+final class AudioEngineSilenceTests: XCTestCase {
+    func testAConfigurationChangeStartsTheSilenceAgain() async throws {
+        let silence = AudioEngineSilence()
+        await silence.start()
+        defer { Task { await silence.stop() } }
+        let first = try XCTUnwrap(silence.engineForTesting, "no engine: the session could not start here")
+        // What iOS does on a route change: the engine stops and posts the change.
+        first.stop()
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: first)
+        // The observer runs on the main queue: give it a turn.
+        for _ in 0..<40 where silence.engineForTesting === first { try await Task.sleep(for: .milliseconds(50)) }
+        let next = try XCTUnwrap(silence.engineForTesting)
+        XCTAssertFalse(next === first)
+        XCTAssertTrue(next.isRunning)
+    }
+
+    func testAChangeAfterTheStopDoesNothing() async throws {
+        let silence = AudioEngineSilence()
+        await silence.start()
+        let first = try XCTUnwrap(silence.engineForTesting)
+        await silence.stop()
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: first)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(silence.engineForTesting)
+    }
+}

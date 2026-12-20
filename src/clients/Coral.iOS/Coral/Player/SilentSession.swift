@@ -106,16 +106,41 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
 /// The real silence: an AVAudioEngine whose only source writes zeros. No file, no decoding, no network.
 @MainActor final class AudioEngineSilence: SilentOutput {
     private var engine: AVAudioEngine?
+    /// Between a start that got the session and the next stop.
+    private var holding = false
+    private var observers: [NSObjectProtocol] = []
     /// The buffer size asked for before the silence, put back when it stops (mpv's playback uses it).
     private var bufferBefore: TimeInterval?
 
     var otherAudioPlaying: Bool { AVAudioSession.sharedInstance().isOtherAudioPlaying }
 
     func start() async {
-        guard engine == nil else { return }
-        // Off the main thread: setActive can block it.
+        guard !holding else { return }
         bufferBefore = AVAudioSession.sharedInstance().preferredIOBufferDuration
-        let ok = await Task.detached { () -> Bool in
+        guard await Self.activate() else { return }
+        holding = true
+        observe()
+        build()
+    }
+
+    func stop() async {
+        holding = false
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        engine?.stop()
+        engine = nil
+        let buffer = bufferBefore ?? 0
+        bufferBefore = nil
+        await Task.detached {
+            let s = AVAudioSession.sharedInstance()
+            try? s.setActive(false, options: .notifyOthersOnDeactivation)
+            try? s.setPreferredIOBufferDuration(buffer)
+        }.value
+    }
+
+    /// Claims the non-mixable session. Off the main thread: setActive can block it.
+    private static func activate() async -> Bool {
+        await Task.detached { () -> Bool in
             let s = AVAudioSession.sharedInstance()
             do {
                 try s.setCategory(.playback, mode: .default)
@@ -128,31 +153,59 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
                 return false
             }
         }.value
-        guard ok else { return }
+    }
+
+    /// A new engine at the output's current sample rate, started. Replaces the one before.
+    private func build() {
+        engine?.stop()
+        engine = nil
         let engine = AVAudioEngine()
         let format = engine.outputNode.inputFormat(forBus: 0)
         let source = Silence.node()
         engine.attach(source)
         engine.connect(source, to: engine.mainMixerNode, format: AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 1))
+        // Set before the start: a configuration change that comes at once must find it.
+        self.engine = engine
         do {
             try engine.start()
-            self.engine = engine
         } catch {
             console("silent session: engine \(error)")
         }
     }
 
-    func stop() async {
-        engine?.stop()
-        engine = nil
-        let buffer = bufferBefore ?? 0
-        bufferBefore = nil
-        await Task.detached {
-            let s = AVAudioSession.sharedInstance()
-            try? s.setActive(false, options: .notifyOthersOnDeactivation)
-            try? s.setPreferredIOBufferDuration(buffer)
-        }.value
+    /// A new output (AirPods, CarPlay, a speaker) stops the engine; a media services reset drops the session too.
+    /// Either way the silence starts again, or iOS would suspend Coral.
+    private func observe() {
+        let nc = NotificationCenter.default
+        observers = [
+            nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] n in
+                let changed = n.object as AnyObject?
+                // queue: .main, so this runs on the main thread.
+                MainActor.assumeIsolated {
+                    guard let self, self.holding, changed === self.engine else { return }
+                    console("silent session: output changed, restarting")
+                    self.build()
+                }
+            },
+            nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+                // queue: .main, so this runs on the main thread.
+                MainActor.assumeIsolated {
+                    guard let self, self.holding else { return }
+                    console("silent session: media services reset, restarting")
+                    self.engine = nil
+                    Task {
+                        guard await Self.activate(), self.holding else { return }
+                        self.build()
+                    }
+                }
+            },
+        ]
     }
+
+    #if DEBUG
+    /// Tests: the engine playing the silence now.
+    var engineForTesting: AVAudioEngine? { engine }
+    #endif
 }
 
 /// Not on the main actor: the render block runs on the audio thread.

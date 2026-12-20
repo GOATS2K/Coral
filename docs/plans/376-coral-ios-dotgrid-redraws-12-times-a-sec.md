@@ -34,6 +34,10 @@ Equaliser, and pages further down the stack.
      A new environment value `\.dotGridPaused` is set on the `TabView` while `app.nowPlayingOpen`; `DotGrid`
      reads it (plus its own `paused` argument) and stops the animation. `AppBackground` keeps passing
      `!active || app.nowPlayingOpen`.
+   - Queue and Equaliser are overlays in Now playing's own `ZStack` (`NowPlayingView.swift:83-89`), so Now
+     playing's Wash stays in the window under them. Now playing sets `\.dotGridPaused` on its own Wash while
+     `queueOpen || eqOpen`. If the Equaliser can open over the Queue, the Queue's Wash gets the same value for
+     `eqOpen`.
    - The app in the background: Core Animation does not render, so nothing to do.
 3. **Callers stay as they are**: `Wash`, `AppBackground`, `SignInView`, the sign-in `CoralApp` copy and
    `VolumePanel`'s `FakePage` (`paused: true`, a still grid at the clock's current phase, as today).
@@ -46,6 +50,7 @@ Equaliser, and pages further down the stack.
 - `Coral/UI/Theme.swift`: `DotGrid` moves out (or is replaced in place).
 - `Coral/UI/DotGrid.swift` (new): `DotGrid`, `DotGridView`, the `dotGridPaused` environment value, previews.
 - `Coral/App/CoralApp.swift`: set `.environment(\.dotGridPaused, app.nowPlayingOpen)` on the tab content.
+- `Coral/UI/NowPlayingView.swift`: set `.environment(\.dotGridPaused, queueOpen || eqOpen)` on Now playing's Wash.
 - `CoralTests/Shots/ShotCases.swift`: the `DotGrid` case.
 - `CoralTests/DotGridTests.swift` (new): the phase maths (wall clock → progress, begin time) as a plain function.
 - `project.yml` stays; run `xcodegen generate` for the new files.
@@ -57,7 +62,8 @@ Equaliser, and pages further down the stack.
   album and artist page and Now playing on the simulator against `$KIRUNA_SERVICE_CORAL_URL`
   (`scripts/test-server.sh`), dark and light.
 - Covered copies: push album → artist → album and check, with a temporary log, that only the top page animates;
-  open Now playing and check the page under it stops.
+  open Now playing and check the page under it stops; open the Queue and the Equaliser and check Now playing's
+  Wash stops under each, and starts again when they close.
 - Performance: Release build on the simulator, signed in, sitting idle on an album page for 10 s. `sample <pid> 10`
   on main and on the branch; compare main-thread samples outside the run loop wait, and whether
   `RB::Path::Flattener::cubeto` and `Canvas` frames are gone. Same for an artist page two levels deep.

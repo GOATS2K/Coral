@@ -68,6 +68,19 @@ final class SilentSessionTests: XCTestCase {
         XCTAssertEqual(h.output.calls, ["start", "stop", "start"])
     }
 
+    func testANewRemoteSessionStartsItsOwnPauseClock() async {
+        let h = RemoteFixture.make()
+        var clock = Date()
+        h.remote.now = { clock }
+        h.remote.stateChanged(RemoteFixture.state(revision: 2, playing: false, serverTime: clock))
+        // The other device stops; much later it is back, paused a moment ago.
+        h.remote.stateChanged(RemoteFixture.state(revision: 3, active: nil, playing: false, serverTime: clock))
+        clock += 600
+        h.remote.stateChanged(RemoteFixture.state(revision: 4, playing: false, age: 1, serverTime: clock))
+        XCTAssertTrue(h.player.isRemote)
+        XCTAssertTrue(h.player.silence.holding)
+    }
+
     func testACallStopsItAndItsEndStartsItAgain() async {
         let h = RemoteFixture.make()
         h.player.silence.interruptionBegan()

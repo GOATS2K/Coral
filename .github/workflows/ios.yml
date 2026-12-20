@@ -2,7 +2,9 @@ name: iOS
 
 # Builds the iOS app and all its UI tests, then runs a smoke subset against a throwaway Coral API
 # with a generated library of tones, analysed so track radio works (src/clients/Coral.iOS/scripts/ci-server.sh).
-# The full suite runs locally.
+# The full suite runs locally. A change runs only the smoke tests its files need (scripts/ci-smoke-tests.sh):
+# every one for screens, the app model, UI tests, the server or this workflow; the download tests for Coral/Player;
+# none for the rest (logging, API client, widgets, docs), which still builds and runs the unit tests.
 # Pull requests and main only: a push trigger on every branch ran each PR commit twice.
 # A pull request runs only when the app or this workflow changes. Main also runs on server changes, so a server
 # change that breaks the app shows in the run right after the merge.
@@ -52,6 +54,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # A manual run, or a base it can't fetch, runs every smoke test.
+      - name: Pick the smoke tests
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          picked=$(src/clients/Coral.iOS/scripts/ci-smoke-tests.sh "$BASE" "$GITHUB_SHA" $SMOKE_TESTS)
+          picked=$(echo $picked)
+          echo "SMOKE_RUN=$picked" >> "$GITHUB_ENV"
+          echo "::notice::UI smoke tests: ${picked:-none (build and unit tests only)}"
+
       # GitHub's images name it Xcode_27.0.app, the VM Xcode.app or Xcode-27.0.app, so pick by the version inside.
       # DEVELOPER_DIR in place of sudo xcode-select: it works without sudo on both machines.
       - name: Use the newest Xcode
@@ -64,11 +76,13 @@ jobs:
           DEVELOPER_DIR="$xcode/Contents/Developer" xcodebuild -version
 
       - uses: actions/setup-dotnet@v4
+        if: env.SMOKE_RUN != ''
         with:
           dotnet-version: 11.0.x
 
       # On the VM Homebrew's bin may be missing from the runner's PATH.
       - name: Install ffmpeg
+        if: env.SMOKE_RUN != ''
         run: |
           if ! command -v ffmpeg && [ -x /opt/homebrew/bin/brew ]; then
             echo /opt/homebrew/bin >> "$GITHUB_PATH"
@@ -77,21 +91,25 @@ jobs:
           command -v ffmpeg || brew install ffmpeg
 
       - name: Build the API
+        if: env.SMOKE_RUN != ''
         run: dotnet build src/server/Coral.Api -p:SkipSwaggerGen=true -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
 
       # The models the server downloads on first start: the embedding model, the mood models and DEAM (it checks
       # each file's SHA-256 itself). The key is those SHA-256s, so an edit elsewhere in InferenceService.cs keeps the
       # cache: a cold start downloads every model again from Coral's CDN.
       - name: Model cache key
+        if: env.SMOKE_RUN != ''
         id: models
         run: echo "key=models-$(grep -oE '"[0-9a-f]{64}"' src/lib/Coral.Services/InferenceService.cs | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@v4
+        if: env.SMOKE_RUN != ''
         with:
           path: ${{ runner.temp }}/coral/data/Models
           key: ${{ steps.models.outputs.key }}
 
       - name: Start the test server
+        if: env.SMOKE_RUN != ''
         run: |
           password=$(openssl rand -hex 16)
           echo "::add-mask::$password"
@@ -153,15 +171,18 @@ jobs:
           TEST_RUNNER_CORAL_TEST_MPV_AO: "null"
         run: |
           only=()
-          for t in $SMOKE_TESTS; do only+=("-only-testing:CoralUITests/CoralUITests/$t"); done
+          for t in $SMOKE_RUN; do only+=("-only-testing:CoralUITests/CoralUITests/$t"); done
           only+=(-only-testing:CoralTests)   # the unit tests (no server needed)
           # The radio tests run in a session given by token. Access tokens last an hour and the build comes
-          # between the server's start and here, so sign in now.
-          token=$(curl -fsS -X POST http://127.0.0.1:5035/api/auth/login -H 'Content-Type: application/json' \
-            -d "{\"username\":\"tester\",\"password\":\"$CORAL_TEST_PASSWORD\",\"device\":{\"name\":\"CI radio\",\"type\":\"Native\",\"os\":\"MacOS\"}}" |
-            python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')
-          [ -n "$token" ] || { echo "::error::couldn't sign in to the test server"; exit 1; }
-          echo "::add-mask::$token"
+          # between the server's start and here, so sign in now. With no UI tests there's no server to sign in to.
+          token=
+          if [ -n "$SMOKE_RUN" ]; then
+            token=$(curl -fsS -X POST http://127.0.0.1:5035/api/auth/login -H 'Content-Type: application/json' \
+              -d "{\"username\":\"tester\",\"password\":\"$CORAL_TEST_PASSWORD\",\"device\":{\"name\":\"CI radio\",\"type\":\"Native\",\"os\":\"MacOS\"}}" |
+              python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')
+            [ -n "$token" ] || { echo "::error::couldn't sign in to the test server"; exit 1; }
+            echo "::add-mask::$token"
+          fi
           TEST_RUNNER_CORAL_TEST_PASSWORD="$CORAL_TEST_PASSWORD" \
           TEST_RUNNER_CORAL_TEST_DEBUG_TOKEN="$token" \
           TEST_RUNNER_CORAL_TEST_RADIO_TRACK="$CORAL_TEST_RADIO_TRACK" \

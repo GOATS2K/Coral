@@ -24,6 +24,13 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/Auth/status`.
     /// - Remark: Generated from `#/paths//api/Auth/status/get(GetStatus)`.
     func getStatus(_ input: Operations.GetStatus.Input) async throws -> Operations.GetStatus.Output
+    /// Sign in without a password, from this machine or the local network.
+    ///
+    /// For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must name the server by IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). 403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.
+    ///
+    /// - Remark: HTTP `POST /api/Auth/local`.
+    /// - Remark: Generated from `#/paths//api/Auth/local/post(LocalLogin)`.
+    func localLogin(_ input: Operations.LocalLogin.Input) async throws -> Operations.LocalLogin.Output
     /// - Remark: HTTP `POST /api/Auth/login`.
     /// - Remark: Generated from `#/paths//api/Auth/login/post(Login)`.
     func login(_ input: Operations.Login.Input) async throws -> Operations.Login.Output
@@ -290,6 +297,21 @@ extension APIProtocol {
     internal func getStatus(headers: Operations.GetStatus.Input.Headers = .init()) async throws -> Operations.GetStatus.Output {
         try await getStatus(Operations.GetStatus.Input(headers: headers))
     }
+    /// Sign in without a password, from this machine or the local network.
+    ///
+    /// For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must name the server by IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). 403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.
+    ///
+    /// - Remark: HTTP `POST /api/Auth/local`.
+    /// - Remark: Generated from `#/paths//api/Auth/local/post(LocalLogin)`.
+    internal func localLogin(
+        headers: Operations.LocalLogin.Input.Headers = .init(),
+        body: Operations.LocalLogin.Input.Body
+    ) async throws -> Operations.LocalLogin.Output {
+        try await localLogin(Operations.LocalLogin.Input(
+            headers: headers,
+            body: body
+        ))
+    }
     /// - Remark: HTTP `POST /api/Auth/login`.
     /// - Remark: Generated from `#/paths//api/Auth/login/post(Login)`.
     internal func login(
@@ -463,8 +485,14 @@ extension APIProtocol {
     }
     /// - Remark: HTTP `POST /api/favorites/tracks/{trackId}`.
     /// - Remark: Generated from `#/paths//api/favorites/tracks/{trackId}/post(FavoriteTrack)`.
-    internal func favoriteTrack(path: Operations.FavoriteTrack.Input.Path) async throws -> Operations.FavoriteTrack.Output {
-        try await favoriteTrack(Operations.FavoriteTrack.Input(path: path))
+    internal func favoriteTrack(
+        path: Operations.FavoriteTrack.Input.Path,
+        headers: Operations.FavoriteTrack.Input.Headers = .init()
+    ) async throws -> Operations.FavoriteTrack.Output {
+        try await favoriteTrack(Operations.FavoriteTrack.Input(
+            path: path,
+            headers: headers
+        ))
     }
     /// - Remark: HTTP `DELETE /api/favorites/tracks/{trackId}`.
     /// - Remark: Generated from `#/paths//api/favorites/tracks/{trackId}/delete(RemoveFavoriteTrack)`.
@@ -478,8 +506,14 @@ extension APIProtocol {
     }
     /// - Remark: HTTP `POST /api/favorites/albums/{albumId}`.
     /// - Remark: Generated from `#/paths//api/favorites/albums/{albumId}/post(FavoriteAlbum)`.
-    internal func favoriteAlbum(path: Operations.FavoriteAlbum.Input.Path) async throws -> Operations.FavoriteAlbum.Output {
-        try await favoriteAlbum(Operations.FavoriteAlbum.Input(path: path))
+    internal func favoriteAlbum(
+        path: Operations.FavoriteAlbum.Input.Path,
+        headers: Operations.FavoriteAlbum.Input.Headers = .init()
+    ) async throws -> Operations.FavoriteAlbum.Output {
+        try await favoriteAlbum(Operations.FavoriteAlbum.Input(
+            path: path,
+            headers: headers
+        ))
     }
     /// - Remark: HTTP `DELETE /api/favorites/albums/{albumId}`.
     /// - Remark: Generated from `#/paths//api/favorites/albums/{albumId}/delete(RemoveFavoriteAlbum)`.
@@ -493,8 +527,14 @@ extension APIProtocol {
     }
     /// - Remark: HTTP `POST /api/favorites/artists/{artistId}`.
     /// - Remark: Generated from `#/paths//api/favorites/artists/{artistId}/post(FavoriteArtist)`.
-    internal func favoriteArtist(path: Operations.FavoriteArtist.Input.Path) async throws -> Operations.FavoriteArtist.Output {
-        try await favoriteArtist(Operations.FavoriteArtist.Input(path: path))
+    internal func favoriteArtist(
+        path: Operations.FavoriteArtist.Input.Path,
+        headers: Operations.FavoriteArtist.Input.Headers = .init()
+    ) async throws -> Operations.FavoriteArtist.Output {
+        try await favoriteArtist(Operations.FavoriteArtist.Input(
+            path: path,
+            headers: headers
+        ))
     }
     /// - Remark: HTTP `DELETE /api/favorites/artists/{artistId}`.
     /// - Remark: Generated from `#/paths//api/favorites/artists/{artistId}/delete(RemoveFavoriteArtist)`.

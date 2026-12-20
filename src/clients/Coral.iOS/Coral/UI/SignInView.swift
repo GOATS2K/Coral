@@ -10,6 +10,9 @@ struct SignInView: View {
     @State private var showPassword = false
     @State private var error: SignInError?
     @State private var busy = false
+    /// The server lets this device in without a password (local network or Tailscale): Sign in works with the
+    /// password left empty, like the web and desktop clients.
+    @State private var local = false
     @FocusState private var field: Field?
     @Namespace private var ns
     enum Field { case server, username, password }
@@ -24,7 +27,7 @@ struct SignInView: View {
     static let text = Color(uiColor: UIColor(hex: 0xEEF2F6))
     static let alert = Color(uiColor: UIColor(hex: 0xFF9B90))
 
-    private var filled: Bool { !server.isEmpty && !username.isEmpty && !password.isEmpty }
+    private var filled: Bool { !server.isEmpty && (local || !username.isEmpty && !password.isEmpty) }
     /// R18LoginTyping: with the keyboard up the mark shrinks into a header.
     private var compact: Bool { field != nil }
 
@@ -57,6 +60,14 @@ struct SignInView: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: compact)
         .environment(\.colorScheme, .dark)
         .modifier(StatusBarScheme(scheme: .dark))
+        .task(id: server) {
+            local = false
+            // Ask once typing pauses, not on every key.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let url = CoralAPI.normalize(server) else { return }
+            let available = await CoralAPI.localSignInAvailable(server: url)
+            if !Task.isCancelled { local = available }
+        }
     }
 
     private var mark: some View {
@@ -186,6 +197,9 @@ struct SignInView: View {
             try await app.signIn(server: server, username: username, password: password)
         } catch APIError.unreachable {
             error = SignInError(field: .server, message: "Can’t reach this server")
+        } catch let error where password.isEmpty {
+            console("local sign in failed: \(error)")
+            self.error = SignInError(field: .password, message: "Please enter your username and password")
         } catch APIError.unauthorized {
             error = SignInError(field: .password, message: "Username or password is incorrect")
         } catch APIError.needsSetup {

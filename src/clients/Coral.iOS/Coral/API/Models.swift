@@ -79,7 +79,8 @@ extension Track {
     init(_ t: Components.Schemas.TrackDto) {
         self.init(
             id: t.id, title: t.title, durationInSeconds: t.durationInSeconds, trackNumber: t.trackNumber, discNumber: t.discNumber,
-            album: .init(id: t.album.id, name: t.album.name), artists: t.artists, genre: t.genre, favorited: t.favorited, format: t.format
+            sortIndex: t.sortIndex, album: .init(id: t.album.id, name: t.album.name), artists: t.artists, genre: t.genre,
+            genres: t.genres, favorited: t.favorited, format: t.format
         )
     }
 }

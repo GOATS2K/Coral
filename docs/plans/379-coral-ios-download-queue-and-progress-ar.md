@@ -54,7 +54,9 @@ Copy: no line changes (— no new copy).
 
 - `src/clients/Coral.iOS/Coral/Player/Downloads.swift`: the container map, `Summary`, and the reads above.
 - `src/clients/Coral.iOS/CoralTests/DownloadProgressTests.swift`: new unit tests (below).
-- `src/clients/Coral.iOS/CoralTests/OfflineFirstTests.swift`: only if the index's result type changes shape.
+- `src/clients/Coral.iOS/Coral/UI/DownloadsView.swift`: the Downloading row's status line moves out of
+  `DownloadsPage` into `downloadStatus(_:_:_:active:)`, so the "Queue" preview builds its rows with the page's
+  own lines. The lines are the same.
 - `src/clients/Coral.iOS/Coral/UI/DownloadProgressViews.swift`: one more design case and `#Preview`, "Queue": an
   item downloading, one waiting and one that failed, in the pill and the Downloading list. Its rows use the
   page's existing status lines.
@@ -85,6 +87,26 @@ Copy: no line changes (— no new copy).
   simulator against the coral service (`scripts/test-server.sh`) with real music: a library tab with the pill,
   the playlist page's circle, and Settings › Downloads while it runs.
 - Existing CoralTests and the download UI smoke test (`testDownloadAlbum`) still pass.
+
+## Results
+
+- **Per redraw** (`DownloadSummaryTests.testPillReadsAgainstALargeLibrary`, 28,760 fake tracks in 20 downloads,
+  1,000 pill reads, Debug, simulator): main **485 ms**, this branch **0.8 ms**. That is about 485 µs per pill
+  redraw on main and under 1 µs here.
+- **Main thread during a download** (`DownloadMeter`, 194-track playlist through the 8 MB/s proxy). The average of
+  the three steady 10 s windows on each page:
+
+  | Page | main | this branch |
+  |---|---|---|
+  | Playlist page (circle and rows) | 18.1% | 12.9% |
+  | Playlists page (pill) | 10.9% | 6.0% |
+
+  The windows with a page change (60–80%) include the UI test's own accessibility queries, so they are left out.
+  The 194-track library is small. The gap grows with the number of downloaded tracks (see the timing test).
+- Build for these runs: `-configuration Release ENABLE_TESTABILITY=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG`.
+  CoralTests uses `@testable` and `#if DEBUG` types, so a plain Release `build-for-testing` fails. The code is
+  optimized (-O, whole module) as in Release, and the DEBUG flag lets the UI test sign in with a token.
+- `sample` was not run (gap host-sandbox-blocks-sample).
 
 ## Open questions
 

@@ -18,6 +18,9 @@ enum ShotCases {
         Case("track-details-estimated") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.estimated, artwork: nil)) },
         Case("track-details-nothing") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.bare, artwork: nil)) },
         Case("now-playing") { TrackDetailsDesign.NowPlayingDesign(track: TrackDetailsDesign.full) },
+        Case("up-next-before") { UpNextDesign.Board(c: .before) },
+        Case("up-next-after") { UpNextDesign.Board(c: .after) },
+        Case("up-next-last") { UpNextDesign.Board(c: .last) },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

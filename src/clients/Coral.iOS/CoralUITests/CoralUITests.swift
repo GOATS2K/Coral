@@ -1448,7 +1448,8 @@ final class CoralUITests: XCTestCase {
             shot(shotName + "-menu")
             app.buttons["Downloaded only"].tap()
             let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label ENDSWITH 'Showing downloaded only'"), object: sort)
-            XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 5), .completed, "\(tab)'s sort button doesn't say it's filtered")
+            // 15 s: on a busy CI runner one look at the button took 8 s, so a 5 s wait ended before its first answer.
+            XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 15), .completed, "\(tab)'s sort button doesn't say it's filtered")
             shot(shotName)
         }
         filterOn("Albums", shotName: "downloaded-only-albums")

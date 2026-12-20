@@ -63,7 +63,7 @@ main is 831 commits past the branch's base. What that changes:
 - `src/clients/Coral.iOS/Coral/API/CoralAPI.swift`
 - `src/clients/Coral.iOS/Coral/App/AppModel.swift`
 - `src/clients/Coral.iOS/Coral/UI/SignInView.swift`
-- `src/clients/Coral.iOS/CoralUITests/CoralUITests.swift`
+- `src/clients/Coral.iOS/CoralUITests/SignInUITests.swift`
 - `src/clients/Coral.iOS/CoralTests/Shots/ShotCases.swift`
 - `.github/workflows/ios.yml` (add the new test to `SMOKE_TESTS`)
 - `docs/design/ios/README.md`
@@ -93,9 +93,7 @@ main is 831 commits past the branch's base. What that changes:
   as it is. I keep it, and the design check may ask for more.
 - A refused local sign-in cannot happen against the coral service or CI's server (both allow it), so that state
   is checked in #Preview only, with no UI test.
-- #383 (PR #236) splits CoralUITests.swift into class files and names smoke tests Class/test. It had not merged
-  when this was built (origin/main b3e5cb20), so `testLocalSignIn` is in CoralUITests.swift and SMOKE_TESTS. If
-  #383 merges first, the merge moves it to SignInUITests.swift and lists it as `SignInUITests/testLocalSignIn`.
-  `scripts/ci-smoke-tests.sh` picks every smoke test for a change in Coral/UI, Coral/App or CoralUITests, so
-  sign-in changes run it either way.
+- #383 (PR #236) split CoralUITests.swift into class files and merged first. `testLocalSignIn` is in
+  SignInUITests.swift and in SMOKE_TESTS as `SignInUITests/testLocalSignIn`. `scripts/ci-smoke-tests.sh` picks
+  every smoke test for a change in Coral/UI, Coral/App or CoralUITests, so sign-in changes run it.
 - The PR opens from this task's branch (kiruna opens it after review). `ios-local-sign-in` stays as it is on origin.

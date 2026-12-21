@@ -264,11 +264,12 @@ final class AppModel {
     /// The tab bar's selection. Each library section keeps its own navigation stack.
     var tab: Section = .home { didSet { if tab != .search { lastTab = tab } } }
     private(set) var lastTab: Section = .home
-    var paths: [Section: [Route]] = [:]
-    /// The navigation stack of the visible tab.
+    /// Each tab's navigation stack, search's too. The dictionary never changes, only the stacks in it.
+    let stacks: [Section: TabPath] = Dictionary(uniqueKeysWithValues: Section.allCases.map { ($0, TabPath()) })
+    /// The navigation stack of the visible tab (for actions: a view that shows a stack reads its own tab's).
     var path: [Route] {
-        get { paths[tab] ?? [] }
-        set { paths[tab] = newValue }
+        get { stacks[tab]!.routes }
+        set { stacks[tab]!.routes = newValue }
     }
 
     /// The title a page shows in its navigation bar, and that the page above it carries on its back button (HIG).
@@ -285,9 +286,10 @@ final class AppModel {
         }
     }
 
-    /// The back button's label on `r`: the page underneath it, or the tab's own title.
-    func backTitle(_ r: Route) -> String {
-        guard let i = path.lastIndex(of: r), i > 0 else { return (tab == .search ? lastTab : tab).title }
+    /// The back button's label on `r` in `section`'s stack: the page underneath it, or the tab's own title.
+    func backTitle(_ r: Route, in section: Section) -> String {
+        let path = stacks[section]!.routes
+        guard let i = path.lastIndex(of: r), i > 0 else { return (section == .search ? lastTab : section).title }
         return title(path[i - 1])
     }
     /// Search is the tab bar's search tab; closing it goes back to the section you came from.
@@ -410,7 +412,7 @@ final class AppModel {
         Keychain.set(nil, for: "refreshToken")
         self.api = nil
         albums = []; albumsById = [:]; artists = []; role = nil
-        paths = [:]
+        for s in stacks.values { s.routes = [] }
         tab = .home
         accountOpen = false
     }

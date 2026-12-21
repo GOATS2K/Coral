@@ -197,7 +197,9 @@ struct PlaylistArt: View {
 // MARK: A playlist
 
 struct UserPlaylistView: View {
+    @Environment(Lighting.self) private var lighting: Lighting?
     @Environment(AppModel.self) private var app
+    @Environment(\.tabSection) private var section
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
@@ -242,7 +244,7 @@ struct UserPlaylistView: View {
                     if s != scrolled { scrolled = s }
                 }
                 if scrolled {
-                    PageBar(back: app.backTitle(.userPlaylist(id)), title: p?.name, frosted: true) { bar(p, overArt: false) }
+                    PageBar(back: app.backTitle(.userPlaylist(id), in: section), title: p?.name, frosted: true) { bar(p, overArt: false) }
                         .transition(.opacity)
                 } else {
                     HStack(spacing: 8) {
@@ -264,13 +266,13 @@ struct UserPlaylistView: View {
             Task { await app.playlists.delete(id); if app.path.last == .userPlaylist(id) { app.path.removeLast() } }
         }
         .sheet(isPresented: $addingMusic) { AddMusicSheet(playlistId: id, name: p?.name ?? "playlist") }
-        .onAppear { if let p = app.playlists.local(id) { accent.lightPage(app.api?.url(p.artworks.first?.medium)) } }
+        .onAppear { if let p = app.playlists.local(id) { lighting?.lightPage(app.api?.url(p.artworks.first?.medium), in: section) } }
         // A failed open tries again when the network comes back, or when the app is back online.
         .onChange(of: app.networkReturned) { if app.playlists.openFailed.contains(id), !app.offline { reload += 1 } }
         .task(id: "\(reload) \(app.offline)") {
             let p = await app.playlists.open(id)
             if !editing { name = p?.name ?? "" }
-            accent.lightPage(app.api?.url(p?.artworks.first?.medium))
+            lighting?.lightPage(app.api?.url(p?.artworks.first?.medium), in: section)
             if !app.offline, recs == nil { recs = await app.playlists.recommendations(id) }
             #if DEBUG
             RatingDesign.ratePlaylistRecs(recs ?? [], playlist: id, app: app)

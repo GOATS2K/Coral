@@ -33,6 +33,7 @@ enum ShotCases {
                        error: .init(field: .password, message: "Enter your username and password"))
         },
         Case("download-progress-queue") { DownloadProgressDesign.QueueBoard() },
+        Case("lighting-hidden-tab") { LightingDesign.Board() },
         Case("downloads-page") { DownloadProgressDesign.PageBoard() },
         Case("dot-grid") { ZStack { Theme.ground; DotGrid(phase: 0) }.ignoresSafeArea() },
         Case("dot-grid-out") { ZStack { Theme.ground; DotGrid(phase: 1) }.ignoresSafeArea() },

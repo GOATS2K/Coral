@@ -6,11 +6,14 @@ struct CoralApp: App {
     @State private var app = AppModel()
     @State private var player: Player
     @State private var remote: RemoteControl
-    @State private var accent = Accent()
+    @State private var lighting = Lighting()
     @State private var volumeKeys: VolumeKeys
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        #if DEBUG
+        MainThreadMeter.startIfAsked()
+        #endif
         let player = Player()
         let remote = RemoteControl(player: player)
         let keys = VolumeKeys(remote: remote, system: AudioSessionVolume())
@@ -36,7 +39,8 @@ struct CoralApp: App {
         RootView()
             .environment(app)
             .environment(player)
-            .environment(accent)
+            .environment(lighting)
+            .environment(lighting.chrome)
             .environment(remote)
             .onAppear {
                 player.app = app; remote.app = app; app.remote = remote
@@ -84,7 +88,7 @@ struct CoralApp: App {
 struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
-    @Environment(Accent.self) private var accent
+    @Environment(Lighting.self) private var lighting
     @Environment(RemoteControl.self) private var remote
     @State private var screenH: CGFloat = 1000
 
@@ -104,7 +108,7 @@ struct RootView: View {
                 TabView(selection: $app.tab) {
                     ForEach(Section.library, id: \.self) { s in
                         // Outline icons, a touch heavier when selected.
-                        Tab(s.title, image: s.tabImage + (app.tab == s ? "-on" : ""), value: s) { stack(s) }
+                        Tab(s.title, image: s.tabImage + (app.tab == s ? "-on" : ""), value: s) { TabStackView(section: s) }
                     }
                     Tab(Section.search.title, image: Section.search.tabImage, value: Section.search, role: Self.searchRole) {
                         NavigationStack {
@@ -112,11 +116,13 @@ struct RootView: View {
                                 .toolbar(.hidden, for: .navigationBar)
                                 .containerBackground(.clear, for: .navigation)
                         }
-                        .background { AppBackground(active: app.tab == .search) }
+                        .background { AppBackground(section: .search) }
+                        .modifier(TabAccent(accent: lighting.tabs[.search]!))
+                        .environment(\.tabSection, .search)
                     }
                 }
                 .tabViewBottomAccessory(isEnabled: player.current != nil) { MiniPlayer() }
-                .tint(accent.coral)
+                .modifier(ChromeTint())
                 // Now playing covers the tabs but leaves them in the window: stop their dot grids.
                 .environment(\.dotGridPaused, app.nowPlayingOpen)
                 if app.nowPlayingOpen && player.current != nil {
@@ -135,7 +141,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
         // The volume panel, in its own window over everything (sheets and full-screen covers too).
-        .background { VolumePanelWindowInstaller(app: app, remote: remote, accent: accent) }
+        .background { VolumePanelWindowInstaller(app: app, remote: remote, accent: lighting.chrome) }
         .modifier(StatusBarScheme(scheme: app.heroStatusBar && !app.nowPlayingOpen && !app.searchOpen ? .dark : nil))
         .animation(Theme.ease, value: app.offline)
         .animation(Theme.ease, value: app.backOnline)
@@ -157,12 +163,10 @@ struct RootView: View {
             DownloadSheet(title: t.title, tracks: [t]) { q in app.downloads.download(track: t, artwork: app.artwork(t.album.id), quality: q) }
         }
         // The hub and Now playing are lit by what's playing; album and artist pages light themselves.
-        .onChange(of: lightSource) { _, _ in relight() }
-        // Closing Now playing over a library page: the page's own cover lights it again.
-        .onChange(of: app.nowPlayingOpen) { _, open in if !open, !app.path.isEmpty { accent.light(accent.page) } }
-        .onAppear { relight() }
+        .background { LightingDriver() }
         #if DEBUG
         .task(id: app.api == nil) { await debugAutoplay(); await RatingDesign.apply(app: app, player: player) }
+        .task(id: app.api == nil) { if app.api != nil { await PerfNavigation.runIfAsked(app: app) } }
         #endif
     }
 
@@ -172,10 +176,28 @@ struct RootView: View {
         if #available(iOS 27, *) { .prominent } else { .search }
     }
 
-    /// One library section's navigation stack. Its root is the swipeable hub, opened at this section.
-    private func stack(_ s: Section) -> some View {
-        NavigationStack(path: Binding(get: { app.paths[s] ?? [] }, set: { app.paths[s] = $0 })) {
-            HubView(section: s)
+    #if DEBUG
+    /// `-autoplay-album <id>` starts an album on launch, for testing playback without the UI.
+    private func debugAutoplay() async {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "-autoplay-album"), i + 1 < args.count, let api = app.api,
+              let d = try? await api.run({ try await $0.album(path: .init(albumId: args[i + 1])).ok.body.json }) else { return }
+        player.play(tracks: Track.albumOrder(d.tracks), from: d.name)
+    }
+    #endif
+}
+
+/// One library section's navigation stack. Its root is the swipeable hub, opened at this section.
+/// Its only input is the section, so a pass of RootView skips it; it redraws when its own stack or accent changes.
+struct TabStackView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Lighting.self) private var lighting
+    let section: Section
+
+    var body: some View {
+        @Bindable var stack = app.stacks[section]!
+        NavigationStack(path: $stack.routes) {
+            HubView(section: section)
                 .toolbar(.hidden, for: .navigationBar)
                 // Let the dot grid and cover glow show through the navigation and tab containers.
                 .containerBackground(.clear, for: .navigation)
@@ -196,27 +218,48 @@ struct RootView: View {
                 }
         }
         // A page on the stack covers the background with its own Wash.
-        .background { AppBackground(active: app.tab == s && (app.paths[s] ?? []).isEmpty) }
+        .background { AppBackground(section: section) }
+        .modifier(TabAccent(accent: lighting.tabs[section]!))
+        .environment(\.tabSection, section)
+    }
+}
+
+/// A tab's own accent, and its tint: a hidden tab keeps the colours it had, so it doesn't redraw when another tab's
+/// page changes them.
+struct TabAccent: ViewModifier {
+    let accent: Accent
+    func body(content: Content) -> some View {
+        content.environment(accent).tint(accent.coral)
+    }
+}
+
+/// The tab bar's tint, in a modifier of its own so a colour change redraws only it.
+private struct ChromeTint: ViewModifier {
+    @Environment(Accent.self) private var accent
+    func body(content: Content) -> some View { content.tint(accent.coral) }
+}
+
+/// Tells `Lighting` what the screen shows. Its own view, so a push or pop re-evaluates only it.
+private struct LightingDriver: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Player.self) private var player
+    @Environment(Lighting.self) private var lighting
+
+    private struct Source: Equatable {
+        let tab: Section
+        let atRoot: Bool
+        let nowPlayingOpen: Bool
+        let playing: URL?
     }
 
-    #if DEBUG
-    /// `-autoplay-album <id>` starts an album on launch, for testing playback without the UI.
-    private func debugAutoplay() async {
-        let args = CommandLine.arguments
-        guard let i = args.firstIndex(of: "-autoplay-album"), i + 1 < args.count, let api = app.api,
-              let d = try? await api.run({ try await $0.album(path: .init(albumId: args[i + 1])).ok.body.json }) else { return }
-        player.play(tracks: Track.albumOrder(d.tracks), from: d.name)
-    }
-    #endif
-
-    private var lightSource: String {
-        "\(app.nowPlayingOpen)|\(app.path.count)|\(player.current?.artwork?.medium ?? "")"
-    }
-
-    private func relight() {
-        if app.nowPlayingOpen || app.path.isEmpty {
-            accent.light(app.api?.url(player.current?.artwork?.medium))
-        }
+    var body: some View {
+        let source = Source(tab: app.tab, atRoot: app.stacks[app.tab]!.routes.isEmpty, nowPlayingOpen: app.nowPlayingOpen,
+                            playing: app.api?.url(player.current?.artwork?.medium))
+        Color.clear
+            .onChange(of: source, initial: true) { _, s in
+                lighting.update(tab: s.tab, atRoot: s.atRoot, nowPlayingOpen: s.nowPlayingOpen, playing: s.playing)
+            }
+            .accessibilityHidden(true)
     }
 }
 
@@ -235,11 +278,15 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
 /// The ground, the breathing dot grid and the cover glow behind a tab's pages. Only the visible tab's hub animates.
 struct AppBackground: View {
     @Environment(AppModel.self) private var app
-    let active: Bool
+    private let section: Section?
+    private let active: Bool
+    init(active: Bool) { section = nil; self.active = active }
+    /// Behind a tab: it animates while the tab is selected and at its root (a page covers it with its own Wash).
+    init(section: Section) { self.section = section; active = false }
     var body: some View {
         ZStack {
             Theme.ground
-            DotGrid(paused: !active || app.nowPlayingOpen)
+            DotGrid(paused: !(section.map { app.tab == $0 && app.stacks[$0]!.routes.isEmpty } ?? active) || app.nowPlayingOpen)
             CoverGlow()
         }
         .ignoresSafeArea()

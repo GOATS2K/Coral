@@ -7,7 +7,8 @@ import Foundation
 /// thread appends "<unix time> <main-thread CPU ms>" every 50 ms. On the simulator the path is on the Mac.
 enum MainThreadMeter {
     /// Call on the main thread.
-    static func startIfAsked() {
+    @MainActor static func startIfAsked() {
+        startLaunchLogIfAsked()
         logSearchesIfAsked()
         logCachesIfAsked()
         guard let path = ProcessInfo.processInfo.environment["CORAL_DEBUG_MAIN_THREAD_LOG"] else { return }
@@ -49,6 +50,39 @@ enum MainThreadMeter {
                 file.write(Data("\(Date().timeIntervalSince1970) \(CoverColors.searchCount)\n".utf8))
             }
         }
+    }
+
+    /// With CORAL_DEBUG_LAUNCH_LOG set to a file, `mark` appends "<what> <seconds since the process started> <main-thread
+    /// CPU ms>" (launch runs: "first-frame" and "library", the first frame with the tabs).
+    @MainActor private static var launchLog: FileHandle?
+    @MainActor private static var mainThread: thread_act_t = 0
+    @MainActor private static var marked: Set<String> = []
+
+    /// As early as possible.
+    @MainActor static func startLaunchLogIfAsked() {
+        guard launchLog == nil, let path = ProcessInfo.processInfo.environment["CORAL_DEBUG_LAUNCH_LOG"] else { return }
+        mainThread = mach_thread_self()
+        FileManager.default.createFile(atPath: path, contents: nil)
+        launchLog = FileHandle(forWritingAtPath: path)
+    }
+
+    /// Writes `what` once, on the main thread's next turn (after the frame drawn in this one is committed).
+    @MainActor static func mark(_ what: String) {
+        guard let file = launchLog, marked.insert(what).inserted else { return }
+        DispatchQueue.main.async {
+            let line = String(format: "%@ %.3f %.1f\n", what, Date().timeIntervalSince1970 - processStart(), cpuMilliseconds(mainThread))
+            file.write(Data(line.utf8))
+        }
+    }
+
+    /// When this process started (seconds since 1970).
+    static func processStart() -> Double {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.size
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { return 0 }
+        let t = info.kp_proc.p_un.__p_starttime
+        return Double(t.tv_sec) + Double(t.tv_usec) / 1_000_000
     }
 
     /// The thread's user and system time so far.

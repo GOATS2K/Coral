@@ -228,11 +228,18 @@ final class AppModel {
     let recommendations = Recommendations()
     /// Like and Dislike on recommended tracks (task 324).
     let ratings = Ratings()
-    let playlists = Playlists()
+    let playlists: Playlists
     /// Every track (the Tracks page), loaded when first needed.
     let library = LibraryTracks()
     /// The downloaded music shown while offline, and the saved album list and details it's built from.
-    let offlineLibrary = OfflineLibrary()
+    let offlineLibrary: OfflineLibrary
+    /// Where the history, album details, lists and playlists are saved (nil: nothing is loaded or saved).
+    @ObservationIgnored let store: LibraryStore?
+    /// The saved library is on screen. Until then, signed in, the root draws only the background, so an empty
+    /// Home never flashes before it.
+    private(set) var restored = false
+    /// The launch's load of the saved library (loadLibrary waits for it, so it compares with what's saved).
+    @ObservationIgnored private var restoring: Task<Void, Never>?
     /// New playlist and Add to playlist, presented over everything.
     var newPlaylist: NewPlaylistRequest?
     var addToPlaylist: Track?
@@ -266,11 +273,21 @@ final class AppModel {
     /// `albums` in each Albums tab sort, built once per change.
     let albumOrder = AlbumOrder()
     /// What was played on this phone, and Home's lists from it.
-    let listening = Listening()
+    let listening: Listening
     /// The server's artist list as last loaded (nil until a server that has it answers).
     @ObservationIgnored private var artistList: [ArtistListItem]?
+    /// The server's album list as last loaded, in its order (what the store keeps).
+    @ObservationIgnored private var serverAlbums: [Album] = []
+    /// `albums` and `artists` show `serverAlbums` and `artistList` (false until the first lists are set).
+    @ObservationIgnored private var listsShown = false
+    /// Bumped on sign out: a library load that ends after it writes nothing.
+    @ObservationIgnored private var libraryGeneration = 0
     private(set) var libraryError: String?
-    private(set) var loading = false
+    @ObservationIgnored private var loading = false
+    #if DEBUG
+    /// A preview or shot case set its own albums or artists: the saved ones don't replace them.
+    @ObservationIgnored private var designed = false
+    #endif
 
     /// The tab bar's selection. Each library section keeps its own navigation stack.
     var tab: Section = .home { didSet { if tab != .search { lastTab = tab } } }
@@ -311,7 +328,16 @@ final class AppModel {
     var accountOpen = false
     var nowPlayingOpen = false
 
-    init() {
+    init(store: LibraryStore? = .app) {
+        #if DEBUG
+        FakeStores.writeIfAsked()
+        #endif
+        self.store = store
+        listening = Listening(store: store)
+        playlists = Playlists(store: store)
+        offlineLibrary = OfflineLibrary(store: store)
+        // After the -uitest-reset clear below is sent, and on every way out of init.
+        defer { restore() }
         downloads.app = self
         favourites.app = self
         recommendations.app = self
@@ -365,9 +391,8 @@ final class AppModel {
         #endif
         AuthLog.add("launch, server \(server.isEmpty ? "none" : "set")")
         if let url = CoralAPI.normalize(server), let token = Keychain.get("token") {
-            // Last launch's album list, so a launch with no server still lists what's downloaded.
-            artistList = OfflineLibrary.savedArtists()
-            setAlbums(OfflineLibrary.savedAlbums())
+            // Last launch's album list comes from the store (restore), so a launch with no server still lists
+            // what's downloaded.
             api = makeAPI(url, token)
             AuthLog.add("restored session")
             downloads.resume()
@@ -375,6 +400,54 @@ final class AppModel {
             // removed keep stale ids and their covers break (the saved list stays if the server can't be reached).
             Task { await loadLibrary() }
         }
+    }
+
+    /// Loads the saved library off the main thread and shows it in one step: the history first (the album order
+    /// reads it), then the album and artist lists (signed in only, as before), the details and the playlists.
+    private func restore() {
+        guard let store else { restored = true; return }
+        // A sign-out during the load deletes these rows: the old account's lists and playlists are then not shown or
+        // kept as the next sign-in's base. (The history stays on sign-out, so it always applies.)
+        let generation = libraryGeneration
+        restoring = Task {
+            let l = await store.load()
+            listening.apply(l.history)
+            if generation == libraryGeneration, serverAlbums.isEmpty, !designedLists {
+                // What the rows hold, so the first load compares with them (signed out too: a later sign-in then
+                // writes only what differs).
+                serverAlbums = l.albums
+                artistList = l.artists
+                if api != nil {
+                    let lists = await Task.detached(priority: .userInitiated) { LibraryLists.build(l.albums, artistList: l.artists) }.value
+                    if generation == libraryGeneration { show(lists) }
+                }
+            }
+            if generation == libraryGeneration {
+                offlineLibrary.apply(details: l.details, pinned: l.pinned)
+                playlists.apply(list: l.playlists, favourites: l.favourites, details: l.playlistDetails)
+            } else {
+                // The covers stay on the phone after a sign-out, and so does their list.
+                offlineLibrary.apply(details: [:], pinned: l.pinned)
+            }
+            restored = true
+            #if DEBUG
+            MainThreadMeter.mark("restored")
+            #endif
+            restoring = nil
+            // Once per launch, with the downloads loaded: album details kept by nothing go.
+            Task {
+                await downloads.ready()
+                await offlineLibrary.prune()
+            }
+        }
+    }
+
+    private var designedLists: Bool {
+        #if DEBUG
+        designed
+        #else
+        false
+        #endif
     }
 
     private func makeAPI(_ url: URL, _ token: String) -> CoralAPI {
@@ -414,17 +487,25 @@ final class AppModel {
         favourites.reset()
         recommendations.reset()
         ratings.reset()
-        playlists.reset()
         library.reset()
-        offlineLibrary.reset()
         Task { _ = try? await api.run { try await $0.logout() } }
         Keychain.set(nil, for: "token")
         Keychain.set(nil, for: "refreshToken")
         self.api = nil
-        albums = []; albumsById = [:]; artists = []; role = nil
+        role = nil
+        forgetLibrary()
         for s in stacks.values { s.routes = [] }
         tab = .home
         accountOpen = false
+    }
+
+    /// Sign out's part for the saved library: the lists, album details and playlists go, in memory and in the store,
+    /// and a load or restore still running writes nothing (internal for CoralTests).
+    func forgetLibrary() {
+        playlists.reset()
+        offlineLibrary.reset()
+        albums = []; albumsById = [:]; artists = []
+        serverAlbums = []; artistList = nil; listsShown = false; libraryGeneration += 1
     }
 
     /// Offline-first loading: shows `local` at once, then asks the server for at most `firstLoadTimeout`.
@@ -438,46 +519,72 @@ final class AppModel {
 
     func loadLibrary() async {
         guard let api, !loading else { return }
-        loading = true
-        defer { loading = false }
-        do {
-            if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
+        if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
+        let loaded = await loadLibrary {
             let all = try await api.run { try await $0.allAlbums().ok.body.json }
             // Every artist the server lists, with release counts and artwork. A server without it
             // (or a failed call) keeps the last list, or the album artists.
-            if let list = try? await api.run({ try await $0.artists(query: .init(limit: 100_000)).ok.body.json.data }) {
-                artistList = list
-                OfflineLibrary.save(artists: list)
+            let list = try? await api.run { try await $0.artists(query: .init(limit: 100_000)).ok.body.json.data }
+            return .init(albums: all, artists: list)
+        }
+        // As before: only after a load that reached the server, so offline sends nothing that's sure to fail.
+        guard loaded else { return }
+        Task { await offlineLibrary.sync() }
+        Task { await recommendations.load() }
+    }
+
+    /// The server's lists, as `loadLibrary` fetches them.
+    struct LibraryAnswer: Sendable {
+        var albums: [Album]
+        /// nil: the server has no artist list (or the call failed).
+        var artists: [ArtistListItem]?
+    }
+
+    /// `loadLibrary` with the request passed in (tests give their own). The answer is compared with what's shown off
+    /// the main thread: when nothing changed, nothing is assigned and nothing is written. True when the lists loaded
+    /// (false: another load was running, the fetch failed, or a sign-out came in between).
+    @discardableResult
+    func loadLibrary(fetch: @escaping @Sendable () async throws -> LibraryAnswer) async -> Bool {
+        guard !loading else { return false }
+        loading = true
+        defer { loading = false }
+        await restoring?.value
+        let generation = libraryGeneration
+        do {
+            let answer = try await fetch()
+            let oldAlbums = serverAlbums, oldList = artistList, shown = listsShown
+            let newList = answer.artists ?? oldList
+            let refresh = await Task.detached(priority: .userInitiated) {
+                LibraryRefresh.make(oldAlbums: oldAlbums, newAlbums: answer.albums, oldArtists: oldList, newArtists: newList, show: !shown)
+            }.value
+            guard generation == libraryGeneration else { return false }
+            if let d = refresh.albums { store?.send(.albums(d)) }
+            if let d = refresh.artists { store?.send(.artists(d)) }
+            if let lists = refresh.lists {
+                serverAlbums = answer.albums
+                artistList = newList
+                show(lists)
             }
-            setAlbums(all)
-            console("library loaded, \(all.count) albums, \(artistList?.count ?? 0) listed artists")
-            OfflineLibrary.save(albums: all)
-            libraryError = nil
-            Task { await offlineLibrary.sync() }
-            Task { await recommendations.load() }
+            console("library loaded, \(answer.albums.count) albums, \(newList?.count ?? 0) listed artists\(refresh.lists == nil ? ", unchanged" : "")")
+            if libraryError != nil { libraryError = nil }
+            return true
         } catch {
-            libraryError = error.localizedDescription
+            guard generation == libraryGeneration else { return false }
+            let e = error.localizedDescription
+            if libraryError != e { libraryError = e }
+            return false
         }
     }
 
-    private func setAlbums(_ all: [Album]) {
-        albums = all.sorted { $0.createdAt > $1.createdAt }
-        albumsById = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var groups: [String: (String, [Album])] = [:]
-        for a in all {
-            for ar in a.artists {
-                groups[ar.id, default: (ar.name, [])].1.append(a)
-            }
-        }
-        let byYear = { (v: [Album]) in v.sorted { $0.releaseYear > $1.releaseYear } }
-        let built: [LibraryArtist] = if let artistList {
-            artistList.map { LibraryArtist(id: $0.id, name: $0.name, albums: byYear(groups[$0.id]?.1 ?? []),
-                                           releaseCount: Int($0.releaseCount), artwork: $0.artwork) }
-        } else {
-            groups.map { id, v in LibraryArtist(id: id, name: v.0, albums: byYear(v.1)) }
-        }
-        artists = built.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    /// Sets the lists built off the main thread, in one step each.
+    private func show(_ lists: LibraryLists) {
+        listsShown = true
+        albumsById = lists.albumsById
+        albums = lists.albums
+        artists = lists.artists
     }
+
+    private func setAlbums(_ all: [Album]) { show(LibraryLists.build(all, artistList: artistList)) }
 
     func artwork(_ albumId: String) -> Artwork? { albumsById[albumId]?.artworks }
 
@@ -495,9 +602,9 @@ final class AppModel {
     var downloadedArtistIds: Set<String> { downloads.localArtists }
     #if DEBUG
     /// Previews and shot cases: a fixed artist list, no server.
-    func design(artists: [LibraryArtist]) { self.artists = artists }
+    func design(artists: [LibraryArtist]) { designed = true; self.artists = artists }
     /// Previews and shot cases: a fixed album list (and its artists), no server.
-    func design(albums: [Album]) { setAlbums(albums) }
+    func design(albums: [Album]) { designed = true; setAlbums(albums) }
     #endif
     func hasFiles(artist id: String) -> Bool { downloadedArtistIds.contains(id) }
 
@@ -528,6 +635,50 @@ final class AppModel {
         let now = Date().timeIntervalSince1970
         listening.remember(track, at: now)
         albumOrder.played(track.album.id, at: now)
+    }
+}
+
+/// The library's lists as the app shows them, built from the server's albums and artist list. Built off the main
+/// thread.
+struct LibraryLists: Sendable {
+    var albums: [Album]
+    var albumsById: [String: Album]
+    var artists: [LibraryArtist]
+
+    nonisolated static func build(_ all: [Album], artistList: [ArtistListItem]?) -> LibraryLists {
+        let albumsById = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var groups: [String: (String, [Album])] = [:]
+        for a in all {
+            for ar in a.artists {
+                groups[ar.id, default: (ar.name, [])].1.append(a)
+            }
+        }
+        let byYear = { (v: [Album]) in v.sorted { $0.releaseYear > $1.releaseYear } }
+        let built: [LibraryArtist] = if let artistList {
+            artistList.map { LibraryArtist(id: $0.id, name: $0.name, albums: byYear(groups[$0.id]?.1 ?? []),
+                                           releaseCount: Int($0.releaseCount), artwork: $0.artwork) }
+        } else {
+            groups.map { id, v in LibraryArtist(id: id, name: v.0, albums: byYear(v.1)) }
+        }
+        return LibraryLists(albums: all.sorted { $0.createdAt > $1.createdAt }, albumsById: albumsById,
+                            artists: built.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })
+    }
+}
+
+/// What a library load changes: the rows to write, and the lists to show (nil when nothing changed).
+struct LibraryRefresh: Sendable {
+    var albums: RowDiff<Album>?
+    var artists: RowDiff<ArtistListItem>?
+    var lists: LibraryLists?
+
+    /// `show`: build the lists even when nothing changed (none are on screen yet).
+    nonisolated static func make(oldAlbums: [Album], newAlbums: [Album], oldArtists: [ArtistListItem]?, newArtists: [ArtistListItem]?,
+                                 show: Bool = false) -> LibraryRefresh {
+        var r = LibraryRefresh()
+        if oldAlbums != newAlbums { r.albums = .make(old: oldAlbums, new: newAlbums, id: \.id) }
+        if oldArtists != newArtists, let newArtists { r.artists = .make(old: oldArtists ?? [], new: newArtists, id: \.id) }
+        if show || oldAlbums != newAlbums || oldArtists != newArtists { r.lists = LibraryLists.build(newAlbums, artistList: newArtists) }
+        return r
     }
 }
 

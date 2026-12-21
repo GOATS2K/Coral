@@ -34,16 +34,10 @@ final class PlaylistOrderTests: XCTestCase {
         XCTAssertEqual(Playlists.sort(list, by: "recent").map(\.id), ["2", "1", "3", "4"])
     }
 
-    private func tempFile() -> URL {
-        FileManager.default.temporaryDirectory.appending(path: "playlists-\(UUID().uuidString).json")
-    }
-
-    /// A playlist the server sends out of order is stored, returned and saved in position order.
+    /// A playlist the server sends out of order is stored and returned in position order.
     func testOpenStoresEntriesInPositionOrder() async throws {
-        let file = tempFile()
-        defer { try? FileManager.default.removeItem(at: file) }
-        let app = AppModel()
-        let store = Playlists(file: file)
+        let app = AppModel(store: nil)
+        let store = Playlists(store: nil)
         store.app = app
         let sent = playlist([2, 0, 1])
         let p = await store.open("p") { sent }
@@ -52,13 +46,10 @@ final class PlaylistOrderTests: XCTestCase {
         XCTAssertEqual(store.local("p")?.tracks.map(\.track.id), sent.orderedTracks.map(\.id))
     }
 
-    /// Playlists saved by an older version, out of order, load in position order.
-    func testTheSavedFileLoadsInPositionOrder() throws {
-        let file = tempFile()
-        defer { try? FileManager.default.removeItem(at: file) }
-        let saved = Playlists.Saved(list: [], favourites: nil, details: ["p": playlist([3, 1, 0, 2])])
-        try JSONEncoder().encode(saved).write(to: file)
-        let store = Playlists(file: file)
+    /// Playlists saved out of order load in position order.
+    func testSavedPlaylistsLoadInPositionOrder() {
+        let store = Playlists(store: nil)
+        store.apply(list: [], favourites: nil, details: ["p": playlist([3, 1, 0, 2])])
         XCTAssertEqual(store.details["p"]?.tracks.map(\.position), [0, 1, 2, 3])
         XCTAssertEqual(store.list, [])
     }

@@ -11,75 +11,52 @@ final class OfflineLibrary {
 
     /// Album details by id, saved when an album page loads or a download needs it.
     private(set) var details: [String: AlbumDetail] = [:]
+    /// Covers kept on the phone (their medium path), so `sync` fetches only the new ones.
+    @ObservationIgnored private var pinned: Set<String> = []
+    /// Albums whose page loaded since launch: a prune that runs later doesn't drop them from memory.
+    @ObservationIgnored private var openedNow: Set<String> = []
+    @ObservationIgnored private let store: LibraryStore?
+    /// Album details not opened for this long are pruned, unless a download has a track from the album.
+    nonisolated static let keepUnopened: TimeInterval = 90 * 86_400
+    /// Starts empty: `apply` sets what's saved once the store has loaded it, off the main thread.
+    init(store: LibraryStore?) { self.store = store }
 
-    private static let dir: URL = {
-        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: "Offline", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
-        return d
-    }()
-    private static var albumsFile: URL { dir.appending(path: "albums.json") }
-    private static var detailsFile: URL { dir.appending(path: "details.json") }
-    private static var artistsFile: URL { dir.appending(path: "artists.json") }
-
-    init() {
-        if let d = try? Data(contentsOf: Self.detailsFile), let saved = SavedJSON.decode([String: AlbumDetail].self, from: d) {
-            details = saved
-        }
+    /// What's saved, at launch. Details saved since launch stay.
+    func apply(details saved: [String: AlbumDetail], pinned: Set<String>) {
+        self.pinned.formUnion(pinned)
+        details = saved.merging(details) { _, new in new }
     }
 
     // MARK: Saving
 
-    /// The album list as last loaded, for a launch with no server.
-    static func savedAlbums() -> [Album] {
-        guard let d = try? Data(contentsOf: albumsFile) else { return [] }
-        return (try? JSONDecoder().decode([Album].self, from: d)) ?? []
-    }
-
-    static func save(albums: [Album]) {
-        let file = albumsFile
-        Task.detached(priority: .utility) {
-            if let d = try? JSONEncoder().encode(albums) { try? d.write(to: file, options: .atomic) }
-        }
-    }
-
-    /// The artist list as last loaded, so offline still lists every artist.
-    static func savedArtists() -> [ArtistListItem]? {
-        guard let d = try? Data(contentsOf: artistsFile) else { return nil }
-        return try? JSONDecoder().decode([ArtistListItem].self, from: d)
-    }
-
-    static func save(artists: [ArtistListItem]) {
-        let file = artistsFile
-        Task.detached(priority: .utility) {
-            if let d = try? JSONEncoder().encode(artists) { try? d.write(to: file, options: .atomic) }
-        }
-    }
-
     /// Keeps an album's details (every album page that loads), so offline it lists all its tracks.
     func save(_ d: AlbumDetail) {
-        guard details[d.id] != d else { return }
-        details[d.id] = d
-        persist()
+        let now = Date().timeIntervalSince1970
+        let first = openedNow.insert(d.id).inserted
+        if details[d.id] != d {
+            details[d.id] = d
+            store?.send(.detail(d, opened: now))
+        } else if first {
+            // Once per launch: when the page was last opened, for pruning.
+            store?.send(.opened(d.id, at: now))
+        }
     }
 
-    private func persist() {
-        let snapshot = details, file = Self.detailsFile
-        Task.detached(priority: .utility) {
-            if let d = try? JSONEncoder().encode(snapshot) { try? d.write(to: file, options: .atomic) }
-        }
+    /// Once per launch, after the downloads have loaded: drops details in no download, not opened for 90 days.
+    func prune(now: Double = Date().timeIntervalSince1970) async {
+        guard let store, let app else { return }
+        let keep = Set(app.downloads.items.flatMap(\.entries).map(\.track.album.id))
+        let gone = await store.prune(keep: keep, before: now - Self.keepUnopened)
+        for id in gone where !openedNow.contains(id) { details[id] = nil }
     }
 
     /// Online: fetches the details of downloaded albums not saved yet, and keeps their covers and the
-    /// downloads' own (playlists) on the phone.
+    /// downloads' own (playlists) on the phone. Covers kept by an earlier sync are skipped.
     func sync() async {
         guard let app, let api = app.api else { return }
         var art = albumIds.compactMap { app.albumsById[$0]?.artworks } + app.downloads.items.compactMap(\.artwork)
         art += app.downloads.items.flatMap(\.entries).compactMap { app.albumsById[$0.track.album.id]?.artworks }
-        var seen = Set<String>()
-        for a in art where seen.insert(a.medium).inserted {
-            for path in [a.small, a.medium, a.original] { if let u = api.url(path) { await ImageStore.shared.pin(u) } }
-        }
+        await pin(art, url: { api.url($0) }) { await ImageStore.shared.pin($0) }
         // Every album a download has a track from (its files may still be on the way).
         let wanted = Set(app.downloads.items.flatMap(\.entries).map(\.track.album.id))
         for id in wanted where details[id] == nil {
@@ -88,10 +65,26 @@ final class OfflineLibrary {
         }
     }
 
+    /// Keeps the covers not kept yet on the phone, every size. One counts as kept once all its sizes are; a failed
+    /// one is tried again on the next sync.
+    func pin(_ art: [Artwork], url: (String) -> URL?, pin: (URL) async -> Bool) async {
+        var seen = Set<String>()
+        for a in art where !pinned.contains(a.medium) && seen.insert(a.medium).inserted {
+            var all = true
+            for path in [a.small, a.medium, a.original] {
+                if let u = url(path) { if await !pin(u) { all = false } } else { all = false }
+            }
+            if all {
+                pinned.insert(a.medium)
+                store?.send(.pinned([a.medium]))
+            }
+        }
+    }
+
+    /// Sign out: the album and artist lists and the details go.
     func reset() {
         details = [:]
-        try? FileManager.default.removeItem(at: Self.albumsFile)
-        try? FileManager.default.removeItem(at: Self.detailsFile)
+        store?.send(.clearLibrary)
     }
 
     // MARK: What's downloaded

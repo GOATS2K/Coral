@@ -69,11 +69,13 @@ actor ImageStore {
     }
 
     /// Saves a cover for offline use (a download's), fetching it if it isn't saved yet.
-    func pin(_ url: URL) async {
+    /// True when the cover is on the phone (already, or now).
+    @discardableResult
+    func pin(_ url: URL) async -> Bool {
         let f = Self.pinnedFile(url)
-        guard !FileManager.default.fileExists(atPath: f.path),
-              let (data, r) = try? await session.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200 else { return }
-        try? data.write(to: f, options: .atomic)
+        if FileManager.default.fileExists(atPath: f.path) { return true }
+        guard let (data, r) = try? await session.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200 else { return false }
+        return (try? data.write(to: f, options: .atomic)) != nil
     }
 
     func image(_ url: URL) async -> UIImage? {

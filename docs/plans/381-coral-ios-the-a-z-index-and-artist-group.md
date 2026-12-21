@@ -22,8 +22,8 @@ The code rules say a new domain gets its own model and models stay out of `Coral
   `groups: [String: [LibraryArtist]]` (each group in the list's A to Z order).
   - `static func letter(_ name: String) -> String` moves here from `ArtistsPage.letter`, unchanged.
     `CollectionPages.swift:326,345` (the Songs index) call it here.
-  - `static func build(_ artists: [LibraryArtist]) -> (ArtistGroups, letterById: [String: String])` folds each name once.
-  - `func keeping(_ ids: Set<String>, letterById:) -> ArtistGroups` filters the groups to those ids and drops empty
+  - `static func build(_ artists: [LibraryArtist]) -> ArtistGroups` folds each name once.
+  - `func keeping(_ ids: Set<String>) -> ArtistGroups` filters the already-made groups to those ids and drops empty
     letters, with no folding.
 - `@MainActor @Observable final class ArtistIndex`:
   - `private(set) var all: ArtistGroups`: set by `update(artists:)`.
@@ -42,6 +42,8 @@ The code rules say a new domain gets its own model and models stay out of `Coral
     copy. Today's code reverses the list and then groups it, which gives the same order.
   - The empty checks and the jump logic stay as they are and read `shown`.
 - `ArtistsPage.letters(_:)` and `ArtistsPage.letter(_:)` go away.
+- `ArtistListRow` read its picture through `app.artistCover(id)`, a search over all artists for each row. It reads
+  `artist.cover` (a new `LibraryArtist.cover`, which `artistCover` uses too). Found while building; same body rule.
 
 ### Fake data for previews
 
@@ -76,7 +78,7 @@ No copy changes. Every label stays as it is ("Nothing downloaded yet", "Show all
   `artists-nothing-downloaded`), shot in light and dark with `ViewShots`.
 - **Simulator screenshots** against `$KIRUNA_SERVICE_CORAL_URL` (`scripts/test-server.sh`): the Artists tab A to Z, Z
   to A, after a jump on the rail, and with Downloaded only, before (`kiruna-main-checkout`) and after. They should
-  match.
+  match. A local UI test drives the taps; it is not committed.
 - **Main-thread numbers**, before (`kiruna-main-checkout`) and after, driven by `-perf-navigate` (open an artist and
   back, 20 times, as in task 377):
   - The build: Release (optimised) with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG`, because `-perf-navigate`
@@ -101,3 +103,25 @@ No copy changes. Every label stays as it is ("Nothing downloaded yet", "Show all
   on, as it does today. After this change such a redraw is one set compare and no folding. Keeping hidden tabs from
   following download progress is assumed to be its own task (the open question in 377's plan).
 - `AlbumsPage.body` sorts and filters albums the same way. Assumed out of scope; it can use the same pattern later.
+
+## Results
+
+- **Main-thread numbers.** `sample` was blocked: "sample cannot examine process … because you do not have appropriate
+  privileges". So the numbers come from `MainThreadMeter` and `scripts/perf-report.py`. Both builds were Release with
+  `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG` (for the `-perf-navigate` driver), base 0fdd9236 against this branch,
+  two runs each of 19 push and pop pairs on the coral service (337 artists), playing an album:
+
+  | | Before | After |
+  |---|---|---|
+  | Push (open an artist), median | 119 / 128 ms | 120 / 127 ms |
+  | Pop (back to Artists), median | 79 / 76 ms | 80 / 76 ms |
+
+  The same within noise: 337 names fold in well under 1 ms. The cost grows with the artist count.
+- **Cost that left each redraw**, from `ArtistIndexTests` on an optimised (Release) test build: building the groups
+  for 5,000 artists takes 3.0 ms. The old body did that work about three times per redraw of the hub and page (rail
+  letters, page groups, page letters). A body's read now takes about 0.1 µs.
+- **Screens.** Simulator shots on the coral service, before and after, match: A to Z, Z to A, Downloaded only
+  ("Nothing downloaded yet"), and a rail jump to M. ViewShots wrote the four new cases in light and dark.
+- **Tests.** All 247 unit tests pass (1 skipped: ViewShots without CORAL_SHOTS). `LibraryUITests`, `OfflineUITests` and
+  the CI smoke tests pass on the coral service, with skips for tests that need another library or a password.
+  `testDownloadAlbum` found the sign-in screen once at launch, then passed on its own.

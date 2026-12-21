@@ -87,4 +87,63 @@ final class NavigationPerfUITests: CoralUITestCase {
         }
         mark("end")
     }
+
+    /// Task 386: opens every album in the library one after another, for the cache sizes and the app's memory.
+    /// CORAL_TEST_PERF_DIR gets cache.txt (DEBUG): "<unix time> <footprint MB> <glows> <cover colours>" each second,
+    /// and marks.txt: "<unix time> album <n>". CORAL_TEST_GLOW_LIMIT and CORAL_TEST_COLOR_LIMIT lower the caches'
+    /// limits, so a small library reaches them. CORAL_TEST_MAX_ALBUMS opens fewer albums. With CORAL_TEST_PLAYLIST, ends on that playlist's page, shot as "playlist" (CORAL_TEST_SHOTS).
+    func testOpenEveryAlbum() throws {
+        guard env["CORAL_TEST_PERF"] != nil else { throw XCTSkip("A measurement run only. Set CORAL_TEST_PERF=1.") }
+        guard env["CORAL_TEST_SERVER"] != nil, env["CORAL_TEST_DEBUG_TOKEN"] ?? env["CORAL_TEST_TOKEN"] != nil else {
+            throw XCTSkip(TestLibrary.needsServer)
+        }
+        if let dir = env["CORAL_TEST_PERF_DIR"] {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            app.launchEnvironment["CORAL_DEBUG_CACHE_LOG"] = dir + "/cache.txt"
+            if let n = env["CORAL_TEST_GLOW_LIMIT"] { app.launchEnvironment["CORAL_DEBUG_GLOW_LIMIT"] = n }
+            if let n = env["CORAL_TEST_COLOR_LIMIT"] { app.launchEnvironment["CORAL_DEBUG_COLOR_LIMIT"] = n }
+            // CORAL_TEST_THEME (Light, Dark or System) sets the app's appearance, for the playlist shot.
+            if let theme = env["CORAL_TEST_THEME"] { app.launchArguments += ["-theme", theme] }
+            FileManager.default.createFile(atPath: dir + "/marks.txt", contents: nil)
+            marks = FileHandle(forWritingAtPath: dir + "/marks.txt")
+            app.launch()   // again, with the log
+        }
+        signIn()
+        // Every album row on the Albums tab ("<name>, <artist> · <year>"), top to bottom: open it, go back, and swipe on
+        // when the visible ones are done.
+        let names = try TestLibrary.albumNames(env)
+        tapButton("Albums")
+        let cards = app.buttons.matching(NSCompoundPredicate(orPredicateWithSubpredicates: names.flatMap { name in
+            [NSPredicate(format: "label BEGINSWITH %@", name + ", "), NSPredicate(format: "label BEGINSWITH %@", name + " by ")]
+        }))
+        XCTAssertTrue(cards.firstMatch.appears(within: 20), "no album cards")
+        var seen = Set<String>(), idleSwipes = 0
+        let most = Int(env["CORAL_TEST_MAX_ALBUMS"] ?? "") ?? .max   // fewer, for a quick playlist shot
+        while idleSwipes < 3, seen.count < most {
+            let next = cards.allElementsBoundByIndex.first { $0.exists && $0.isHittable && !seen.contains($0.label) }
+            guard let card = next else {
+                app.swipeUp(velocity: .slow)
+                idleSwipes += 1
+                continue
+            }
+            idleSwipes = 0
+            seen.insert(card.label)
+            card.tap()
+            let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to '")).firstMatch
+            XCTAssertTrue(back.appears(within: 10), "\(card.label) didn't open")
+            _ = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+, .*")).firstMatch.appears(within: 10)
+            mark("album \(seen.count)")
+            tapBack()
+            XCTAssertTrue(cards.firstMatch.appears(within: 10), "back didn't reach Albums")
+        }
+        print("NavigationPerfUITests: opened \(seen.count) albums")
+        if let name = env["CORAL_TEST_PLAYLIST"] {
+            tapButton("Playlists")
+            tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).firstMatch, name)
+            let back = app.buttons.matching(NSPredicate(format: "label == 'Back' OR label BEGINSWITH 'Back to '")).firstMatch
+            XCTAssertTrue(back.appears(within: 10), "no playlist page")
+            settledShot("playlist")
+        }
+        mark("end")
+    }
 }

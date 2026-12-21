@@ -222,7 +222,7 @@ struct UserPlaylistView: View {
             let w = geo.size.width
             let top = geo.safeAreaInsets.top
             ZStack(alignment: .top) {
-                OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true) }
+                OffsetReader(scroll: pageScroll) { y in Wash(glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 330 - y), page: true) }
                     .ignoresSafeArea()
                 PlaylistArt(artworks: p?.artworks ?? [])
                     .frame(width: w, height: w).clipped()

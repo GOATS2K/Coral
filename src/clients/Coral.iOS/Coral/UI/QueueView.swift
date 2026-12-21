@@ -19,7 +19,7 @@ struct QueueView: View {
         GeometryReader { geo in
             let w = geo.size.width
             ZStack(alignment: .topLeading) {
-                Wash(colors: accent.colors, glow: app.api?.url(player.current?.artwork?.medium),
+                Wash(glow: app.api?.url(player.current?.artwork?.medium),
                      height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
                     .ignoresSafeArea()
                 List {

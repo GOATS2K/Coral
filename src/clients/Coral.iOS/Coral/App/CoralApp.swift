@@ -85,7 +85,9 @@ struct RootView: View {
             }
             if app.api == nil {
                 SignInView().transition(.opacity)
-            } else {
+            } else if app.restored {
+                // Signed in, the tabs wait for the saved library (a few ms after launch), so an empty Home never
+                // shows first. Until then only the ground is drawn, the launch screen's colour.
                 TabView(selection: $app.tab) {
                     ForEach(Section.library, id: \.self) { s in
                         // Outline icons, a touch heavier when selected.
@@ -106,6 +108,9 @@ struct RootView: View {
                 .modifier(ChromeTint())
                 // Now playing covers the tabs but leaves them in the window: stop their dot grids.
                 .environment(\.dotGridPaused, app.nowPlayingOpen)
+                #if DEBUG
+                .onAppear { MainThreadMeter.mark("library") }
+                #endif
                 if app.nowPlayingOpen && player.current != nil {
                     // Move by the full screen height: .move(edge:) only moves by the frame inside the safe
                     // area, which left the part under the status bar showing at the bottom.
@@ -144,6 +149,7 @@ struct RootView: View {
         // The hub and Now playing are lit by what's playing; album and artist pages light themselves.
         .background { LightingDriver() }
         #if DEBUG
+        .onAppear { MainThreadMeter.mark("first-frame") }
         .task(id: app.api == nil) { await debugAutoplay(); await RatingDesign.apply(app: app, player: player) }
         .task(id: app.api == nil) { if app.api != nil { await PerfNavigation.runIfAsked(app: app) } }
         #endif

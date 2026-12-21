@@ -132,8 +132,6 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   dark, ink .091 on light).
 - Cover-tinted secondary text (Now playing artist, notices, card captions on album pages): hsl(h 16% 82%) on dark,
   hsl(h 18% 30%) on light.
-- Accent text on the dark glass over art (the Play on pill): hsl(h 85% 72%), raised so 15pt text keeps 4.5:1 on the
-  .55 glass over a white cover.
 - The Wash behind Now playing and the album pages: the cover's colour runs down from the art and fades into the
   ground. Stops at 0, 390 and 600pt of an 844pt screen, then the ground at 844. Dark: relative luminance at most
   .075, .055 and .032. Light: at least .52, .58 and .66. Album, artist and discography pages in light use fixed
@@ -211,8 +209,10 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Play and Shuffle** on album, playlist and artist pages: two equal 44pt pills across the page, 17pt semibold.
   Play is in the accent with onCoral text. Shuffle is glass. On the page the queue was started from, Play shows Pause
   while playing and resumes while paused. The Queue page's Play pill follows the same rule.
-- **Big play button** (Now playing): a 58pt accent circle with an onCoral glyph and the accent glow below
-  (radius 15, y 10). Previous and Next are 48pt, shuffle and repeat 44pt.
+- **Big play button** (Now playing): a 60pt accent circle with a 24pt onCoral glyph and the accent glow centred on it
+  (radius 10). Previous and Next are 30pt glyphs in 48pt targets, shuffle and repeat 21pt medium in 44pt targets, all
+  in the text colour (lit when on). The row looks level only when the glow is centred and the side glyphs are smaller
+  than Previous and Next.
 - **Pill button** (Try again, Skip, Recommend again, empty-state actions): 32pt high in a 44pt target, 15pt semibold,
   14pt side padding, glass fill with a light top edge.
 - **Glass pill** (See discography, Show more): 40 to 44pt, 15 to 17pt semibold. "Show more" is centred, at least
@@ -387,11 +387,14 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Various Artists is never an artist: no link, no page, no Go to.
 
 ### Now playing
-- A 44pt top bar: Close (chevron down) on the left, the playing source's title (headline) in the middle, Play on and
-  More options on the right, as plain glyphs. The square cover sits under it. The open menus draw the bar's buttons
-  in the same place over their scrim.
-- Under the art on the Wash: title (title bold) and ♡, the artist in the cover-tinted secondary, the seek bar with
-  elapsed and "-remaining" times, then shuffle, previous, the big play button, next, repeat.
+- A 44pt top bar: Close (chevron down) on the left, the playing source's title (headline) in the middle, More options
+  on the right, as plain glyphs. The open menu draws the bar's buttons in the same place over its scrim.
+- The cover sits 12pt under the bar, 24pt in from each edge: radius 14, a soft shadow (black .4 on dark, .18 on
+  light, radius 26, y 14). Paused, it shrinks to 94% over 600 ms.
+- Everything under the cover keeps the same 24pt margins, on the Wash: title (title bold, one line) and ♡, the artist
+  in the cover-tinted secondary, the seek bar with elapsed and "-remaining" times, then shuffle, previous, the big
+  play button, next, repeat. Under them a row of two 44pt icons: Queue (`list.bullet`, 19pt medium, secondary) on the
+  left, Play on on the right. Up next starts 36pt below.
 - Repeat cycles Off, All, One. One shows a 14pt accent "1" badge on the glyph.
 - Up next (header with "See all") lists the tracks after the playing one with their queue positions. The played
   tracks and the playing one are on the Queue page. Nothing after the playing track and repeat off: "This is the
@@ -432,10 +435,12 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   ··· moves a track into the queue. Show more has 16pt below it.
 
 ### Play on
-- The Play on button shows the devices glyph. While another Coral device or an AirPlay speaker plays, it is a pill
-  with the device name in the accent, on the .82 dark fill in both modes.
-- The menu (More options' style, follows light and dark): "Play on", This iPhone, then the user's other Coral devices
-  that are online (never offline ones), then AirPlay & Bluetooth with a chevron, which opens the system route picker.
+- The Play on button sits under the controls on Now playing, on the right: the devices glyph (22pt) in the secondary
+  colour. While another Coral device or an AirPlay speaker plays, the device name follows the glyph (footnote
+  semibold), both in the accent text colour.
+- It opens a system sheet as tall as its list, with a grabber (follows light and dark): "Play on" (headline,
+  centred), This iPhone, then the user's other Coral devices that are online (never offline ones), then AirPlay &
+  Bluetooth with a chevron, which opens the system route picker.
 - The playing device has a tick and, if it has one, a volume slider under it: a 4pt track, ink fill, 20pt white knob.
 - A device being switched to shows a spinner for up to 10 seconds.
 - Alone: "Open Coral on another device to play there." in 15/20, lined up with the device names, not tappable.
@@ -444,20 +449,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   the Coral tab there, then try again." Nothing downloaded there: "Nothing here is downloaded on <device>" /
   "Download it there, then try again." Other whole-request problems: "Couldn’t play this on <device>". A track that
   could not play: "A track couldn’t play on <device>" / "Skipped to the next track." With nothing playing anywhere,
-  the title alone. The menu closes when a transfer fails.
-
-### Volume panel
-- While this iPhone controls another device that has a volume and Coral is open, the volume buttons step that
-  device's volume by 1/16 and show the volume panel. Otherwise the buttons change the iPhone's volume.
-- The Play on menu's card, 300pt wide, centred, 8pt under the safe area, over everything (Now playing's top circles
-  too). Line 1 (44pt): the device glyph, the name (callout, one line), the percent (footnote, monospaced, secondary).
-  Line 2 (40pt): Play on's volume slider, lined up under the name.
-- Comes: 12pt down and in over 250 ms. Goes: 2 s after the last press or slider change, out over 300 ms. A swipe up
-  closes it. Reduce Motion: a 200 ms crossfade.
-- VoiceOver: the first press announces "Volume on <device>, <n> percent". The slider reads "Volume on <device>" and
-  "<n> percent". The panel stays while VoiceOver is on the slider.
-- A press, the panel's slider and Play on's slider share one hold: the value set here shows until 1 s after the last
-  change, then the device's report.
+  the title alone. The sheet closes when a transfer fails.
 
 ### Equalizer
 - Opened from More options, with "Now playing" as the back button. One 10-band curve per output device.

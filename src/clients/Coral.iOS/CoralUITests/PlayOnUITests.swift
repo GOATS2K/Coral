@@ -34,7 +34,7 @@ final class PlayOnUITests: CoralUITestCase {
         app.buttons["Open now playing"].tap()
         XCTAssertTrue(app.buttons["np-play"].appears(within: 10))
 
-        // The Play on menu: this iPhone (ticked), then saturn.
+        // The Play on sheet: this iPhone (ticked), then saturn.
         app.buttons["Play on"].tap()
         XCTAssertTrue(app.buttons["saturn"].appears(within: 5), "saturn isn't in Play on")
         shot("play-on-menu")
@@ -44,7 +44,7 @@ final class PlayOnUITests: CoralUITestCase {
         XCTAssertTrue(pill.appears(within: 10), "no saturn pill after Play on saturn")
         XCTAssertTrue(saturnLogs("TakeOver play true", from: mark), "saturn wasn't asked to take over")
         shot("play-on-menu-elsewhere")
-        app.buttons["Close Play on"].tap()
+        app.closePlayOn()
         shot("play-on-playing-elsewhere")
 
         // Playing elsewhere: the controls drive saturn.
@@ -69,7 +69,7 @@ final class PlayOnUITests: CoralUITestCase {
         tapButton("This iPhone")
         XCTAssertTrue(saturnLogs("Stop", from: mark), "saturn wasn't stopped")
         XCTAssertTrue(app.buttons["Play on"].appears(within: 10), "the pill stayed after This iPhone")
-        app.buttons["Close Play on"].tap()
+        app.closePlayOn()
 
         // Transfer failed: saturn doesn't answer.
         fake("deaf")
@@ -79,8 +79,8 @@ final class PlayOnUITests: CoralUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["Connecting to saturn"].appears(within: 3), "no connecting spinner")
         shot("play-on-connecting")
         XCTAssertTrue(banner("Couldn’t play on saturn").appears(within: 15), "no Couldn't play banner")
-        // Transfer failed: the menu closes so the banner isn't under its dimming.
-        XCTAssertTrue(app.buttons["Close Play on"].disappears(within: 3), "Play on stayed open after the failure")
+        // Transfer failed: the sheet closes so the banner isn't under it.
+        XCTAssertTrue(app.staticTexts["play-on-title"].disappears(within: 3), "Play on stayed open after the failure")
         shot("play-on-transfer-failed")
         fake("deaf off")
 
@@ -88,7 +88,7 @@ final class PlayOnUITests: CoralUITestCase {
         app.buttons["Play on"].tap()
         app.buttons["saturn"].tap()
         XCTAssertTrue(pill.appears(within: 10))
-        app.buttons["Close Play on"].tap()
+        app.closePlayOn()
         // A whole-request problem for another reason than NotDownloaded: one line.
         fake("problem none")
         XCTAssertTrue(banner("Couldn’t play this on saturn").appears(within: 10), "no whole-request problem banner")
@@ -104,7 +104,7 @@ final class PlayOnUITests: CoralUITestCase {
         XCTAssertTrue(app.buttons["np-play"].wait(for: \.label, toEqual: "Pause", timeout: 10), "Play here didn't play")
         shot("play-on-played-here")
 
-        // The Play on menu alone: nobody else online.
+        // The Play on sheet alone: nobody else online.
         app.buttons["Play on"].tap()
         XCTAssertTrue(app.staticTexts["Open Coral on another device to play there."].appears(within: 5), "no alone line")
         shot("play-on-alone")

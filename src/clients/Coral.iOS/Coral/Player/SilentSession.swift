@@ -43,10 +43,6 @@ enum SilentSessionRule {
     func stop() async
 }
 
-/// Runs a piece of audio session work after the work before it. In the app this is VolumeKeys' chain, so the
-/// silence, the volume buttons' session and Player's release never overtake one another.
-typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> Void
-
 /// Starts and stops the silence. Player owns it; RemoteControl decides with `SilentSessionRule`.
 @MainActor final class SilentSession {
     /// The silence plays (or is about to). Changes at once; the session follows in the chain.
@@ -54,11 +50,8 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
     /// A call or another app took the session. Cleared when the interruption ends with "resume", when the app comes
     /// back on screen, or when remote mode ends.
     private(set) var interrupted = false
-    /// Runs after the silence stopped, in the chain (VolumeKeys takes the session back if it watches).
-    var afterStop: (@MainActor () async -> Void)?
     /// An interruption began or ended: RemoteControl decides again.
     var changed: (() -> Void)?
-    var chain: SessionChain
     private let output: SilentOutput
     private var work: Task<Void, Never>?
     /// Counts starts, so a failed start only clears `holding` when no later start is waiting.
@@ -68,8 +61,6 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
 
     init(output: SilentOutput) {
         self.output = output
-        chain = { _ in }
-        chain = { [weak self] body in self?.ownChain(body) }
     }
 
     func set(_ on: Bool) {
@@ -81,16 +72,12 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
             let start = starts
             chain { [output, weak self] in
                 guard !(await output.start()), let self else { return }
-                // No session: the volume buttons take their own (afterStop), and the next hub update tries again.
+                // No session: the next hub update tries again.
                 log.error("start failed")
                 if self.holding, start == self.starts { self.holding = false }
-                await self.afterStop?()
             }
         } else {
-            chain { [output, weak self] in
-                await output.stop()
-                await self?.afterStop?()
-            }
+            chain { [output] in await output.stop() }
         }
     }
 
@@ -117,7 +104,9 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
     /// Waits for the session work so far (tests; the app's chain has its own).
     func settled() async { await work?.value }
 
-    private func ownChain(_ body: @escaping @MainActor () async -> Void) {
+    /// Runs audio session work after the work before it, so the silence's start and stop and Player's release
+    /// (`halt`) never overtake one another.
+    func chain(_ body: @escaping @MainActor () async -> Void) {
         let previous = work
         work = Task { await previous?.value; await body() }
     }
@@ -141,7 +130,7 @@ typealias SessionChain = @MainActor (@escaping @MainActor () async -> Void) -> V
         holding = true
         observe()
         guard build() else {
-            // No output to play to: give the session back, so the volume buttons can take their own.
+            // No output to play to: give the session back.
             await stop()
             return false
         }

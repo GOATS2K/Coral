@@ -84,6 +84,8 @@ final class Downloads {
     @ObservationIgnored let transport: DownloadTransport?
     /// The session's tasks, by track: started here, or still running from before a relaunch.
     @ObservationIgnored var flights: [String: Flight] = [:]
+    /// Keeps Coral running while it downloads (the app's Downloads only; see `DownloadsAwake`).
+    @ObservationIgnored private(set) var awake: DownloadsAwake?
     @ObservationIgnored var nextSeq = 0
     /// When a byte last came (or a task started or ended), for the idle limit.
     @ObservationIgnored var lastByte: TimeInterval = 0
@@ -126,6 +128,7 @@ final class Downloads {
         self.store = store
         self.folder = folder
         self.transport = transport
+        if let link = transport as? DownloadLink { awake = DownloadsAwake(link: link) }
         if store != nil || transport != nil {
             loading = Task { [weak self] in
                 let loaded = await store?.load()

@@ -103,7 +103,8 @@ Fixes, by cause:
   thread. A unit test checks that a `run` from the main actor decodes off it. `run(timeout:)` already takes a
   `@Sendable` closure and stays.
 - **`CoralUITests`**: `CoralUITestCase` becomes `@MainActor`, so every test class on it is too.
-  `StalledServerUITests`'s `nonisolated(unsafe) var waiting` becomes a `Mutex`.
+  `StalledServerUITests`'s `nonisolated(unsafe) var waiting` becomes a `Mutex`, and so do its held connections, so
+  its `SilentServer` is `Sendable` with no `@unchecked`.
 - **`LiveDownloads`**: the `Activity` handles are passed as their ids, and the activity is looked up where it is
   used, or the update runs in a `Task` that owns the handle.
 - **Statics**: `RemoteControl.real` and `StopDownloadsIntent.stop` become `@MainActor static`.
@@ -115,7 +116,8 @@ Fixes, by cause:
   - `DownloadLink`, `DownloadSession`, `FakeTransport`: keep `@unchecked` with their comment (they have one).
   - `Images.swift` `NSCache`s: drop `nonisolated(unsafe)` if the SDK marks `NSCache` `Sendable`, else a comment
     ("NSCache is thread-safe").
-  - `Theme.swift:87` `searchCount`: becomes `@MainActor static var` (it is only used on the main thread).
+  - `Theme.swift:87` `searchCount`: reads an `Atomic<Int>`. `playingLight` is nonisolated, so a search can run off
+    the main thread, and `@MainActor` would not fit it.
   - The 11 `MainActor.assumeIsolated`: each one gets the comment `// queue: .main (or a main run loop timer /
     UIKit's expiry handler), so this runs on the main thread.` where it lacks one. They stay, because a
     `Task { @MainActor in }` would run the handler later, and an interruption or route change must be handled
@@ -131,6 +133,8 @@ Fixes, by cause:
 - `MPV.deinit` sets `stopping` and calls `mpv_wakeup(handle)`. The loop sees `stopping` on the wakeup (or
   `MPV_EVENT_SHUTDOWN`), leaves, and calls `mpv_terminate_destroy(handle)` on the event thread itself. libmpv
   forbids destroying a handle while another thread waits on it, so only the thread that waits destroys it.
+  After its loop it waits for `stop()` to signal that it made its last call on the handle (`mpv_wakeup`), then
+  destroys it.
   The thread then ends.
 - `emit` dispatches to the main queue with `[weak owner]`, so no event reaches a `Player` that is gone.
 - DEBUG only: `MPV.alive` (an `Atomic<Int>`): +1 in `init`, −1 after `mpv_terminate_destroy`, for the tests.

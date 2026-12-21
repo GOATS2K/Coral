@@ -223,37 +223,9 @@ function userRoutes(server: MockServer): Routes {
     ['DELETE', /^\/api\/favorites\/albums\/([^/]+)$/, (m) => { favourites.delete(m[1]); return { status: 204 } }],
     ['GET', /^\/api\/favorites\/tracks$/, () => ({ json: { ...newPlaylist(), id: '00000000-0000-4000-8000-0000000000c2', name: 'Favourites', tracks: [], trackCount: 0 } })],
     ['GET', /^\/api\/favorites\/artists$/, () => ({ json: [] })],
-    // Like / Dislike: server.ratings is the stored list, newest first.
-    ['GET', /^\/api\/recommendations\/ratings$/, (_, __, url) => {
-      const seed = url.searchParams.get('seedTrackId'), playlist = url.searchParams.get('playlistId')
-      return { json: server.ratings.filter((r) => (!seed || r.seedTrackId === seed) && (!playlist || r.playlistId === playlist)).map(ratingDto) }
-    }],
-    ['PUT', /^\/api\/recommendations\/ratings\/([^/]+)$/, (m, body) => {
-      const b = body as S['SetTrackRatingDto']
-      if (!b.seedTrackId === !b.playlistId) return { status: 400 }
-      const r: MockRating = { trackId: m[1], rating: b.rating, source: b.source, seedTrackId: b.seedTrackId ?? null, playlistId: b.playlistId ?? null }
-      server.ratings = [r, ...server.ratings.filter((x) => !sameRating(x, r))]
-      return { json: ratingDto(r) }
-    }],
-    ['DELETE', /^\/api\/recommendations\/ratings\/([^/]+)$/, (m, _, url) => {
-      const r = { trackId: m[1], seedTrackId: url.searchParams.get('seedTrackId'), playlistId: url.searchParams.get('playlistId') }
-      const before = server.ratings.length
-      server.ratings = server.ratings.filter((x) => !sameRating(x, r))
-      return { status: server.ratings.length < before ? 200 : 404 }
-    }],
     ['GET', /^\/api\/favorites\/summary$/, () => ({ json: { tracks: 0, albums: favourites.size, artists: 0 } satisfies S['FavoritesSummaryDto'] })],
   ]
 }
-
-/** A Like or Dislike the mock stores, for one track and seed (a seed track or a playlist). */
-export type MockRating = { trackId: string; rating: S['TrackRatingValue']; source: S['TrackRatingSource']; seedTrackId: string | null; playlistId: string | null }
-type RatingKey = Pick<MockRating, 'trackId' | 'seedTrackId' | 'playlistId'>
-const sameRating = (a: RatingKey, b: RatingKey) => a.trackId === b.trackId && (a.seedTrackId ?? null) === (b.seedTrackId ?? null) && (a.playlistId ?? null) === (b.playlistId ?? null)
-const ratingDto = (r: MockRating): S['TrackRatingDto'] => ({
-  track: tracksById.get(r.trackId)!, rating: r.rating, source: r.source,
-  seedTrack: r.seedTrackId ? tracksById.get(r.seedTrackId) : null, playlist: r.playlistId ? { id: r.playlistId, name: 'Playlist' } : null,
-  ratedAt: '2026-12-17T12:00:00Z',
-})
 
 /** The GPU files' status in a state, with the pinned Linux files. */
 export function gpuStatus(state: S['GpuStateDto'], more: Partial<S['GpuStatusDto']> = {}): S['GpuStatusDto'] {
@@ -278,7 +250,7 @@ type Hold = { re: RegExp; count: number; release: () => void; held: Promise<void
  * The test's handle on the mocked server: `hold(path)` keeps the next answers for a path back until released and
  * counts the requests; `fail(path, status, times)` answers the next ones with an error. `setup` makes the server
  * ask for first-run setup; `folders` are its music folders. `role` is the signed-in user's; `analysed` lists the
- * tracks and albums asked to be analysed again; `ratings` holds the Like and Dislike ratings.
+ * tracks and albums asked to be analysed again.
  */
 export class MockServer {
   holds: Hold[] = []
@@ -286,8 +258,6 @@ export class MockServer {
   folders: S['MusicFolderDto'][] = []
   role: S['UserRole'] = 'Admin'
   analysed: string[] = []
-  /** Like / Dislike ratings, newest first. */
-  ratings: MockRating[] = []
   /** The GPU files' status: no NVIDIA GPU unless a test sets one (gpuStatus). */
   gpu: S['GpuStatusDto'] = gpuStatus('None')
   /** Adding a music folder answers gpuOffer. */

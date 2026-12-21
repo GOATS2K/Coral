@@ -7,15 +7,12 @@ namespace Coral.Desktop.Playback;
 /// <summary>One entry in the play queue.</summary>
 /// <param name="Auto">Played by autoplay from More like this, not queued by the user: the queue lists leave it out.</param>
 /// <param name="Playlist">The user playlist it was played from: plays are logged against it.</param>
-/// <param name="Seed">A More like this click or an autoplay item: the track it was recommended from (Like and Dislike).</param>
-public sealed record QueueItem(SimpleTrackDto Track, ArtworkDto? Artwork, bool Auto = false, Guid? Playlist = null, RateSeed? Seed = null)
+/// <param name="Seed">A More like this click or an autoplay item: the track it was recommended from.</param>
+public sealed record QueueItem(SimpleTrackDto Track, ArtworkDto? Artwork, bool Auto = false, Guid? Playlist = null, Guid? Seed = null)
 {
     /// <summary>The entry's id (the hub's itemId): new for every entry, or the one another device gave it.</summary>
     public Guid Id { get; init; } = Guid.NewGuid();
 }
-
-/// <summary>What a recommended track was recommended from, for Like and Dislike: the seed track and how it came.</summary>
-public sealed record RateSeed(Guid TrackId, TrackRatingSource Source);
 
 /// <summary>A whole player state, to show another device's playback or to carry on with it here.</summary>
 /// <param name="Position">Seconds into the current entry.</param>
@@ -273,19 +270,8 @@ public sealed partial class Player : ObservableObject
     /// <summary>The track a More like this track was recommended from, or null.</summary>
     public Guid? SeedFor(Guid trackId) => _seedOf.TryGetValue(trackId, out var seed) ? seed : null;
 
-    /// <summary>
-    /// What the playing track can be rated for: its queue item's seed (a More like this click or an autoplay item), or
-    /// a radio's first track. Null for anything else, and for the seed track itself.
-    /// </summary>
-    public RateSeed? PlayingSeed => Current switch
-    {
-        { Seed: { } seed } c when seed.TrackId != c.Track.Id => seed,
-        { Seed: null } c when Context is { Kind: PlaybackContextKind.Radio, Id: var id } && id != c.Track.Id => new(id, TrackRatingSource.Radio),
-        _ => null,
-    };
-
-    private RateSeed? Seeded(Guid trackId, TrackRatingSource source) =>
-        (SeedFor(trackId) ?? Current?.Track.Id) is { } seed && seed != trackId ? new(seed, source) : null;
+    private Guid? Seeded(Guid trackId) =>
+        (SeedFor(trackId) ?? Current?.Track.Id) is { } seed && seed != trackId ? seed : null;
 
     public bool CanShowMore => Recommendations.Count > RecommendationsShown && RecommendationsShown < RecommendationsMax;
 
@@ -369,7 +355,7 @@ public sealed partial class Player : ObservableObject
     {
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.PlayInterlude, TrackIds: [track.Id]))) return;
         if (Blocked(PlayTracks([new QueueItem(track, artwork)], 0, null))) return;
-        var item = new QueueItem(track, artwork, Auto: true, Seed: Seeded(track.Id, TrackRatingSource.MoreLikeThis));
+        var item = new QueueItem(track, artwork, Auto: true, Seed: Seeded(track.Id));
         if (Index is not { } i)
         {
             Play([item with { Auto = false }]);
@@ -1131,7 +1117,7 @@ public sealed partial class Player : ObservableObject
         var t = Recommendations.FirstOrDefault(r => !_played.Contains(r.Id) && r.Id != _queue[i].Track.Id);
         if (t is not null)
         {
-            _queue.Add(new QueueItem(t, null, Auto: true, Seed: Seeded(t.Id, TrackRatingSource.Autoplay)));
+            _queue.Add(new QueueItem(t, null, Auto: true, Seed: Seeded(t.Id)));
             Changed();
             if (_loaded.Count > 0) RefreshNext();
             return;

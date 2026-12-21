@@ -77,14 +77,17 @@ No copy changes. Every label stays as it is ("Nothing downloaded yet", "Show all
 - **Simulator screenshots** against `$KIRUNA_SERVICE_CORAL_URL` (`scripts/test-server.sh`): the Artists tab A to Z, Z
   to A, after a jump on the rail, and with Downloaded only, before (`kiruna-main-checkout`) and after. They should
   match.
-- **Main-thread numbers**, before (`kiruna-main-checkout`) and after, on a Release build, driven by `-perf-navigate`
-  (open an artist and back, 20 times, as in task 377):
+- **Main-thread numbers**, before (`kiruna-main-checkout`) and after, driven by `-perf-navigate` (open an artist and
+  back, 20 times, as in task 377):
+  - The build: Release (optimised) with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG`, because `-perf-navigate`
+    (`PerfNavigation` in `MainThreadMeter.swift`) is under `#if DEBUG`. The same build settings for before and after,
+    and for both methods below.
   - First try `sample <pid> 10` on the app in the simulator while `-perf-navigate` runs, and read the main thread's
     samples in `ArtistsPage.body`, `HubView.pages` and `String.folding`, before and after.
-  - Only if `sample` is blocked (the open gap host-sandbox-blocks-sample), fall back to 377's method: a Release build
-    with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG`, `MainThreadMeter` (`CORAL_DEBUG_MAIN_THREAD_LOG`) and
-    `scripts/perf-report.py`, in ms per push and pop.
-  - The PR says which method gave the numbers, and the error if `sample` was blocked.
+  - Only if `sample` is blocked (the open gap host-sandbox-blocks-sample), fall back to `MainThreadMeter`
+    (`CORAL_DEBUG_MAIN_THREAD_LOG`) and `scripts/perf-report.py` on that same build, in ms per push and pop.
+  - The PR says which method gave the numbers, the error if `sample` was blocked, and that the Release build had the
+    DEBUG flag for the driver.
   - The coral library has 337 artists, far fewer than saturn's, so the saving there is small. The unit test's timing
     of a 5,000-artist build gives the cost that leaves each redraw.
 - **Existing tests**: `LibraryUITests`, `OfflineUITests` (Artists with Downloaded only) and what `scripts/ci-smoke-tests.sh`

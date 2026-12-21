@@ -193,16 +193,16 @@ final class LocalFallbackTests: XCTestCase {
         let items = [Self.item(.album, "a1", [Self.track(1), Self.track(2, artists: ["ar2"])]),
                      Self.item(.playlist, "p1", [Self.track(2, artists: ["ar2"]), Self.track(3, album: "a2", artists: ["ar3"])])]
         let onDisk: Set<String> = ["t1", "t3"]
-        let x = Downloads.index(items) { onDisk.contains($0.deletingPathExtension().lastPathComponent) }
+        let x = Downloads.index(items) { t, _ in onDisk.contains(t) }
         XCTAssertEqual(x.tracks.map(\.id), ["t1", "t3"])
         XCTAssertEqual(x.albums, ["a1", "a2"])
         XCTAssertEqual(x.artists, ["ar1", "ar3"], "only artists of downloaded tracks")
-        XCTAssertEqual(Set(x.files.keys), onDisk)
+        XCTAssertEqual(Set(x.containers.keys), onDisk)
     }
 
     func testIndexSameAsThePerCallComputation() {
         let items = (0..<20).map { i in Self.item(.album, "a\(i)", (0..<10).map { Self.track(i * 10 + $0, album: "a\(i)", artists: ["ar\($0)"]) }) }
-        let x = Downloads.index(items) { _ in true }
+        let x = Downloads.index(items) { _, _ in true }
         // The old OfflineLibrary.tracks / downloadedArtistIds, rebuilt on every call.
         var seen = Set<String>()
         let old = items.flatMap(\.entries).map(\.track).filter { seen.insert($0.id).inserted }
@@ -216,7 +216,7 @@ final class LocalFallbackTests: XCTestCase {
         let items = (0..<200).map { i in Self.item(.album, "a\(i)", (0..<10).map { Self.track(i * 10 + $0, album: "a\(i)", artists: ["ar\(i * 10 + $0)"]) }) }
         let artists = (0..<2000).map { "ar\($0 * 2)" }
         measure {
-            let x = Downloads.index(items) { _ in true }
+            let x = Downloads.index(items) { _, _ in true }
             XCTAssertEqual(artists.filter { x.artists.contains($0) }.count, 1000)
         }
     }
@@ -285,17 +285,17 @@ final class IndexChangeTests: XCTestCase {
     func testAddingAndRemovingADownloadChangesTheArtists() {
         let first = LocalFallbackTests.item(.album, "a1", [LocalFallbackTests.track(1, artists: ["ar1"])])
         let added = LocalFallbackTests.item(.album, "a2", [LocalFallbackTests.track(2, album: "a2", artists: ["ar2"])])
-        XCTAssertEqual(Downloads.index([first]) { _ in true }.artists, ["ar1"])
-        XCTAssertEqual(Downloads.index([first, added]) { _ in true }.artists, ["ar1", "ar2"], "added")
-        XCTAssertEqual(Downloads.index([added]) { _ in true }.artists, ["ar2"], "removed")
+        XCTAssertEqual(Downloads.index([first]) { _, _ in true }.artists, ["ar1"])
+        XCTAssertEqual(Downloads.index([first, added]) { _, _ in true }.artists, ["ar1", "ar2"], "added")
+        XCTAssertEqual(Downloads.index([added]) { _, _ in true }.artists, ["ar2"], "removed")
     }
 
     func testAFileLandingAddsItsTrack() {
         let item = LocalFallbackTests.item(.album, "a1", [LocalFallbackTests.track(1), LocalFallbackTests.track(2, artists: ["ar2"])])
         var onDisk: Set<String> = ["t1"]
-        XCTAssertEqual(Downloads.index([item]) { onDisk.contains($0.deletingPathExtension().lastPathComponent) }.tracks.map(\.id), ["t1"])
+        XCTAssertEqual(Downloads.index([item]) { t, _ in onDisk.contains(t) }.tracks.map(\.id), ["t1"])
         onDisk.insert("t2")
-        let x = Downloads.index([item]) { onDisk.contains($0.deletingPathExtension().lastPathComponent) }
+        let x = Downloads.index([item]) { t, _ in onDisk.contains(t) }
         XCTAssertEqual(x.tracks.map(\.id), ["t1", "t2"])
         XCTAssertTrue(x.artists.contains("ar2"))
     }

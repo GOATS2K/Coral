@@ -269,7 +269,9 @@ final class LibraryOwner {
         try db.query("SELECT value FROM library_value WHERE key = ?", .text(key)) { $0.blob(0) }.first ?? nil
     }
 
+    /// Writes the value only when it changed (the favourites summary comes with every playlist load).
     func setValue(_ key: String, _ data: Data?, _ db: Database) throws {
+        guard try value(key, db) != data else { return }
         if let data { try db.run("INSERT OR REPLACE INTO library_value (key, value) VALUES (?, ?)", .text(key), .blob(data)) }
         else { try db.run("DELETE FROM library_value WHERE key = ?", .text(key)) }
     }

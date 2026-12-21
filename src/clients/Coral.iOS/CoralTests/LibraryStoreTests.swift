@@ -249,6 +249,11 @@ final class LibraryStoreTests: XCTestCase {
         do { let v = await changed(); XCTAssertEqual(v, 1, "only the changed entry") }
         s.send(.playlist(edited))
         do { let v = await changed(); XCTAssertEqual(v, 0, "the same playlist writes nothing") }
+        let favourites = Components.Schemas.FavoritesSummaryDto(tracks: 1, albums: 0, artists: 0)
+        s.send(.playlists([Self.summary("p1")], favourites: favourites))
+        do { let v = await changed(); XCTAssertEqual(v, 3, "the summary, the saved mark and the favourites") }
+        s.send(.playlists([Self.summary("p1")], favourites: favourites))
+        do { let v = await changed(); XCTAssertEqual(v, 0, "the same list writes nothing") }
         do { let v = await s.flush().writesOnMain; XCTAssertEqual(v, 0) }
     }
 

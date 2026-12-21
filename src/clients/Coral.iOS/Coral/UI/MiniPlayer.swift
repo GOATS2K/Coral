@@ -101,6 +101,8 @@ enum MiniPlayerDesign {
         case .loading: player.handleForTesting(.buffering(true))
         case .failed: player.handleForTesting(.endFile(error: "design"))
         }
+        // mpv's own first events (paused, position 0) arrive later; a player in remote mode leaves them out.
+        player.remote = { _ in }
         return player
     }
 

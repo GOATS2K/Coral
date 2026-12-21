@@ -30,9 +30,6 @@ public static class Converters
     /// Offline: .4 for anything with nothing on disk. Values: the store's Offline and Version (so it re-reads),
     /// then the item's menu target.
     /// </summary>
-    /// <summary>The chosen Like or Dislike: screen readers hear "Selected".</summary>
-    public static readonly IValueConverter Selected = new FuncValueConverter<bool, string?>(on => on ? "Selected" : null);
-
     /// <summary>Server-only actions dim to .4 offline.</summary>
     public static readonly IValueConverter DimWhen = new FuncValueConverter<bool, double>(b => b ? 0.4 : 1.0);
 

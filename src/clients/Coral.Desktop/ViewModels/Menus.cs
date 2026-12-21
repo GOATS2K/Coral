@@ -16,8 +16,6 @@ public sealed record MenuEntry(string Label, string? Icon = null, Action? Pick =
     public bool IsSeparator { get; init; }
     public IReadOnlyList<MenuEntry>? Children { get; init; }
     public IReadOnlyList<Uri>? Mosaic { get; init; }
-    /// <summary>The chosen Like or Dislike: the glyph is filled, and screen readers hear "Selected".</summary>
-    public bool Filled { get; init; }
     /// <summary>Sort menus: a checkmark column, ticked on the current order.</summary>
     public bool? Checked { get; init; }
     /// <summary>13px secondary text at the item's right edge (Go to album's album, an artist's role).</summary>

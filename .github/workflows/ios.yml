@@ -57,7 +57,11 @@ jobs:
           green=false
           if [ "${{ github.event_name }}" = push ]; then
             tree=$(gh api "repos/${{ github.repository }}/git/commits/${{ github.sha }}" --jq .tree.sha)
-            n=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=ios-green-$tree" --jq '[.artifacts[] | select(.expired | not)] | length')
+            # Only artifacts from this repository's own branches: a fork's pull request runs the fork's copy of this
+            # workflow, which could upload the name without testing anything.
+            repo_id=${{ github.repository_id }}
+            n=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=ios-green-$tree" \
+              --jq "[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == $repo_id)] | length")
             if [ "${n:-0}" -gt 0 ]; then
               green=true
               echo "::notice::Tree $tree already passed in a pull request's run: skipping the iOS tests"
@@ -251,16 +255,17 @@ jobs:
           exit $status
 
       # Marks the tree as tested for main's run after the merge (the "tested" job). Only a pull request's run with
-      # every smoke test: main's run can pick more tests than the PR's (a push of several merges).
+      # every smoke test (main's run can pick more tests than the PR's: a push of several merges), from a branch of
+      # this repository (the "tested" job ignores forks' artifacts too).
       - name: Note the tested tree
-        if: success() && github.event_name == 'pull_request' && env.SMOKE_ALL == '1'
+        if: success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && env.SMOKE_ALL == '1'
         run: |
           mkdir -p "$RUNNER_TEMP/green"
           git rev-parse HEAD^{tree} > "$RUNNER_TEMP/green/tree"
           echo "TESTED_TREE=$(cat "$RUNNER_TEMP/green/tree")" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
-        if: success() && github.event_name == 'pull_request' && env.SMOKE_ALL == '1'
+        if: success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && env.SMOKE_ALL == '1'
         with:
           name: ios-green-${{ env.TESTED_TREE }}
           path: ${{ runner.temp }}/green/tree

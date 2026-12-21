@@ -18,7 +18,7 @@ custom_rules:
   # Logging: os.Logger (Log.*) only. Tests may print to the test log.
   no_print:
     name: "No print or NSLog"
-    included: '/(Coral|CoralIntents|CoralWidgets|Shared)/.*\.swift$'
+    included: '/Coral\.iOS/(Coral|CoralIntents|CoralWidgets|Shared)/.*\.swift$'
     regex: '(?<![\w.])(print|debugPrint|NSLog|console|trace)\('
     excluded_match_kinds: [comment, comment.mark, comment.url, doccomment, doccomment.field, string]
     message: "Use os.Logger (Log.*)."
@@ -27,7 +27,7 @@ custom_rules:
   # UI tests wait for a condition (docs/ios-ui-tests.md).
   no_sleep_in_ui_tests:
     name: "No sleep in UI tests"
-    included: '/CoralUITests/.*\.swift$'
+    included: '/Coral\.iOS/CoralUITests/.*\.swift$'
     regex: '(?<![\w.])(sleep|usleep)\(|Thread\.sleep|Task\.sleep'
     excluded_match_kinds: [comment, comment.mark, comment.url, doccomment, doccomment.field, string]
     message: "UI tests wait for a condition (waitUntil, appears)."

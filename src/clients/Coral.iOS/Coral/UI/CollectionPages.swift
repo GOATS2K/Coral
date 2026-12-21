@@ -323,7 +323,7 @@ struct TracksView: View {
 
     private func filtered(_ all: [Track]) -> [Track] {
         // A to Z, then # (names that don't start with a letter), as on Artists.
-        let hashLast: (Track) -> Bool = { ArtistsPage.letter(sort == "artist" ? $0.artistLine : $0.title) == "#" }
+        let hashLast: (Track) -> Bool = { ArtistGroups.letter(sort == "artist" ? $0.artistLine : $0.title) == "#" }
         let sorted = sort == "artist"
             ? all.sorted { a, b in
                 let c = a.artistLine.localizedStandardCompare(b.artistLine)
@@ -342,7 +342,7 @@ struct TracksView: View {
     static func groups(_ tracks: [Track], by sort: String) -> [Group] {
         var out: [Group] = []
         for (i, t) in tracks.enumerated() {
-            let l = ArtistsPage.letter(sort == "artist" ? t.artistLine : t.title)
+            let l = ArtistGroups.letter(sort == "artist" ? t.artistLine : t.title)
             if out.last?.letter == l { out[out.count - 1] = Group(letter: l, tracks: out[out.count - 1].tracks + [(i, t)]) }
             else { out.append(Group(letter: l, tracks: [(i, t)])) }
         }

@@ -47,6 +47,10 @@ enum ShotCases {
         Case("dot-grid") { ZStack { Theme.ground; DotGrid(phase: 0) }.ignoresSafeArea() },
         Case("dot-grid-out") { ZStack { Theme.ground; DotGrid(phase: 1) }.ignoresSafeArea() },
         Case("dot-grid-reduce-motion") { ZStack { Theme.ground; DotGrid(reduceMotion: true) }.ignoresSafeArea() },
+        Case("artists-a-z") { ArtistsDesign.Board(c: .aToZ) },
+        Case("artists-z-a") { ArtistsDesign.Board(c: .zToA) },
+        Case("artists-downloaded") { ArtistsDesign.Board(c: .downloaded) },
+        Case("artists-nothing-downloaded") { ArtistsDesign.Board(c: .nothingDownloaded) },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

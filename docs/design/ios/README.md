@@ -234,7 +234,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
      (`text.line.last.and.arrowtriangle.forward`), Start radio (`dot.radiowaves.left.and.right`), Add to playlist
      (`text.badge.plus`), Download (`arrow.down.to.line`) or Remove download (the slashed glyph), Add to favourites.
   2. Go to album, then Go to artist. These labels are fixed in every track menu. Several artists open an Artists
-     submenu. No Go to album on the track's own album page. Never offer Various Artists.
+     submenu with every credited artist (main, then guests, then remixers), each with their role under the name. No Go to album on the track's own album page. Never offer Various Artists.
   3. Track details (`pianokeys`), in its own group. It opens the Track details sheet.
   4. On More like this rows (Now playing, Queue, the playlist page): Like and Dislike (`hand.thumbsup`,
      `hand.thumbsdown`; a check and the filled glyph when chosen). Then Don't recommend this track

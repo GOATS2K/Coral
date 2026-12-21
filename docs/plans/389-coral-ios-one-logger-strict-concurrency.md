@@ -78,10 +78,11 @@ enum Log {
 - Privacy: titles, ids, counts and error text are `privacy: .public`, so they can be read off a device. No line
   interpolates a token, the hub URL (it carries the token) or a stream link; a link is logged only through
   `PlayLog.strip`. The review of the change checks each line for this.
-- Log text stays the same. Only the prefixes go, since the category now says it:
-  - `[Downloads] Stop: ending %d Live Activities` → `Stop: ending %d Live Activities`
-  - `[Downloads] Stop: ended; %d left active` → `Stop: ended; %d left active`
-  - `[Downloads] Live Activity: %@` → `Live Activity: %@`
+- Log text stays the same. The prefixes go, since the category now says it. The lines that change are also
+  reworded to follow the copy rule (no semicolons, no colon before an explanation):
+  - `[Downloads] Stop: ending %d Live Activities` → `Stop ends %d Live Activities.`
+  - `[Downloads] Stop: ended; %d left active` → `Stop ended. %d still active.`
+  - `[Downloads] Live Activity: %@` → `Live Activity update failed. %@`
   - `[Downloads] Stop intent in %@, handler %@` → `Stop intent in %@, handler %@`
   - `[Prefetch] prefetched <id>` → `prefetched <id>`
   - `[Coral] TRACE  12.3 ms <s>` → `12.3 ms <s>`
@@ -162,8 +163,9 @@ Tests:
   `swiftlint` on `PATH`.
 - `.github/workflows/ios.yml`: one new step in the `ui-smoke` job, before the build: download SwiftLint's
   `portable_swiftlint.zip` at a pinned version with a SHA-256 check (as XcodeGen is fetched), then
-  `scripts/lint.sh`. It takes a few seconds and adds no job. `scripts/ci-smoke-tests.sh` treats `.swiftlint.yml`
-  and `scripts/lint.sh` like the other CI scripts.
+  `scripts/lint.sh`. It takes a few seconds and adds no job. The step runs in every ui-smoke job.
+  `scripts/ci-smoke-tests.sh` is not changed: `.swiftlint.yml` and `scripts/lint.sh` fall under its "anything
+  else" case, so a lint-only change runs the build and the unit tests and no UI smoke tests.
 - Tests may keep `print` for their diagnostics (they show in the test log). See the open questions.
 - No formatter: swift-format or SwiftLint's autocorrect would rewrite every file for no gain in this task.
 
@@ -176,11 +178,11 @@ Tests:
 ## Files
 
 - New: `Coral/App/Log.swift`, `CoralTests/MPVShutdownTests.swift`, `.swiftlint.yml`, `scripts/lint.sh`.
-- Changed: `project.yml`, `.github/workflows/ios.yml`, `scripts/ci-smoke-tests.sh`, `Coral/Player/MPV.swift`,
+- Changed: `project.yml`, `.github/workflows/ios.yml`, `Coral/Player/MPV.swift`,
   `Coral/Player/Player.swift`, `Coral/API/CoralAPI.swift`, every file with a `console`/`trace`/`NSLog`/`print` or a
   concurrency warning (about 30 in `Coral/`, `CoralIntents/`), `CoralUITests/CoralUITestCase.swift` and a few UI
   test files, the 7 unit test files with a `Player()`, `docs/ios-code-rules.md`, `README.md`.
-- Not changed: `Coral/API/Generated`, packages, any view's layout or copy.
+- Not changed: `Coral/API/Generated`, `scripts/ci-smoke-tests.sh`, packages, any view's layout or copy.
 
 ## How it is tested
 

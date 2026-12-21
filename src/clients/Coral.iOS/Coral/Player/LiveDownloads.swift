@@ -1,4 +1,6 @@
-import ActivityKit
+// @preconcurrency: ActivityKit's `Activity` is not marked Sendable, so passing one to its own `update` or `end` (which
+// are nonisolated async) counts as sending it. Coral holds and calls its activities only from this main-actor model.
+@preconcurrency import ActivityKit
 import UIKit
 
 /// Keeps the download Live Activity in step with the queue: started with the first download, updated

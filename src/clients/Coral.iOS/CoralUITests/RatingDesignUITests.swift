@@ -4,6 +4,7 @@ import XCTest
 /// menu with Like checked. Needs CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN, CORAL_DESIGN_ALBUM (an album whose first
 /// track has recommendations) and CORAL_DESIGN_SHOTS (the folder for the PNGs). Skips without them. The playlist
 /// cases also need CORAL_DESIGN_PLAYLIST.
+@MainActor
 final class RatingDesignUITests: XCTestCase {
     func testDesignShots() throws {
         let env = ProcessInfo.processInfo.environment

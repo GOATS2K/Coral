@@ -31,9 +31,11 @@ final class DownloadsAwake {
         Self.current = self
         let c = NotificationCenter.default
         c.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            // queue: .main, so this runs on the main thread.
             MainActor.assumeIsolated { self?.leftScreen() }
         }
         c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            // queue: .main, so this runs on the main thread.
             MainActor.assumeIsolated { self?.link.startsInApp = true }
         }
     }
@@ -66,6 +68,7 @@ final class DownloadsAwake {
         // Continued processing tasks may register after launch, each identifier once.
         let id = "\(Self.prefix).\(UUID().uuidString)"
         let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: .main) { t in
+            // using: .main, so iOS calls the launch handler on the main thread.
             MainActor.assumeIsolated {
                 guard let t = t as? BGContinuedProcessingTask, let me = DownloadsAwake.current else {
                     t.setTaskCompleted(success: false)

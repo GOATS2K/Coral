@@ -27,7 +27,7 @@ final class PlayerQueueTests: XCTestCase {
               format: .init(sampleRate: 44100, bitrate: 1000))
     }
 
-    private let tracks = (1...30).map(PlayerQueueTests.track)
+    private let tracks = (1...30).map { PlayerQueueTests.track($0) }
 
     private func start(_ context: PlaybackContext, shuffled: Bool) {
         player.shuffle = shuffled

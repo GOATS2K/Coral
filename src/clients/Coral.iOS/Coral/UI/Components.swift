@@ -384,7 +384,8 @@ struct FloatingBack: View {
 func highlight(_ text: String, _ term: String, _ color: Color) -> Text {
     guard !term.isEmpty, let r = text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) else { return Text(text) }
     var a = AttributedString(text)
-    if let ar = Range(r, in: a) { a[ar].foregroundColor = color }
+    // By the attribute's type: the `.foregroundColor` key path is not Sendable.
+    if let ar = Range(r, in: a) { a[ar][AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = color }
     return Text(a)
 }
 

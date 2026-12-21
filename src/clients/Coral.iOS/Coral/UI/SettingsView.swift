@@ -869,7 +869,8 @@ typealias MusicFolder = Components.Schemas.MusicFolderDto
 typealias SoundAnalysis = Components.Schemas.SoundAnalysisStatusDto
 
 /// Polls an endpoint while a page is open: every 2 s while something is running, every 10 s otherwise.
-private func poll(every busy: @escaping () -> Bool, _ load: @escaping () async -> Void) async {
+@MainActor
+private func poll(every busy: @escaping @MainActor () -> Bool, _ load: @escaping @MainActor () async -> Void) async {
     while !Task.isCancelled {
         await load()
         try? await Task.sleep(for: .seconds(busy() ? 2 : 10))

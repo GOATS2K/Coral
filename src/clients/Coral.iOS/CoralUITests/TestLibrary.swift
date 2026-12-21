@@ -21,6 +21,7 @@ struct LibraryTrack {
 
 /// Reads the test server's library with a session token (sessionToken). Results are kept for the whole run: the library
 /// doesn't change.
+@MainActor
 enum TestLibrary {
     private static var cachedAlbum: LibraryAlbum?
     private static var cachedRadioTrack: String?
@@ -160,21 +161,41 @@ enum TestLibrary {
     private static func send(_ request: URLRequest) throws -> Any {
         var request = request
         request.timeoutInterval = 60
+        let reply = TestHTTP.send(request)
+        if let error = reply.error { throw error }
+        let status = (reply.response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200, let data = reply.data else {
+            throw NSError(domain: "TestLibrary", code: status,
+                          userInfo: [NSLocalizedDescriptionKey: "\(request.url?.path ?? "") answered \(status)"])
+        }
+        return try JSONSerialization.jsonObject(with: data)
+    }
+}
+
+/// A request that blocks until its answer. A semaphore, not an XCTest expectation: some callers run inside
+/// XCTWaiter's predicate.
+enum TestHTTP {
+    struct Reply: Sendable {
+        var data: Data?
+        var response: URLResponse?
+        var error: (any Error)?
+    }
+
+    static func send(_ request: URLRequest) -> Reply {
+        let box = ReplyBox()
         let done = DispatchSemaphore(value: 0)
-        var result: Result<Any, Error> = .failure(URLError(.unknown))
         URLSession.shared.dataTask(with: request) { data, response, error in
-            defer { done.signal() }
-            if let error { result = .failure(error); return }
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard status == 200, let data else {
-                result = .failure(NSError(domain: "TestLibrary", code: status,
-                                          userInfo: [NSLocalizedDescriptionKey: "\(request.url?.path ?? "") answered \(status)"]))
-                return
-            }
-            result = Result { try JSONSerialization.jsonObject(with: data) }
+            box.reply = Reply(data: data, response: response, error: error)
+            done.signal()
         }.resume()
         done.wait()
-        return try result.get()
+        return box.reply
+    }
+
+    // @unchecked Sendable: written once by the data task's handler before `signal()`, read only after `wait()`, and
+    // the semaphore orders the two.
+    private final class ReplyBox: @unchecked Sendable {
+        var reply = Reply(error: URLError(.unknown))
     }
 }
 

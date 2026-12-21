@@ -214,10 +214,10 @@ enum SilentSessionRule {
         let nc = NotificationCenter.default
         observers = [
             nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] n in
-                let changed = n.object as AnyObject?
+                let changed = (n.object as AnyObject?).map(ObjectIdentifier.init)
                 // queue: .main, so this runs on the main thread.
                 MainActor.assumeIsolated {
-                    guard let self, self.holding, changed === self.engine else { return }
+                    guard let self, self.holding, changed == self.engine.map(ObjectIdentifier.init) else { return }
                     log.info("output changed, restarting")
                     self.build()
                 }

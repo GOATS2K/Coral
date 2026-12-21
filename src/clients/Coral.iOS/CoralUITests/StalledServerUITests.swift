@@ -5,9 +5,12 @@ import XCTest
 /// Before, every request waited out a 15 s idle limit (and had no total limit), and the app needed two failed
 /// probes to go offline: 30 s and more of spinners. Now the probe gives up after 4 s, so the app shows Offline
 /// within a few seconds. Needs no Coral server: the test runs its own silent listener.
+@MainActor
 final class StalledServerUITests: XCTestCase {
     /// Accepts every connection and holds it open, sending nothing.
-    private final class SilentServer {
+    // @unchecked Sendable: `held` is read and written on `queue` only (the listener's handlers run there, `accepted`
+    // reads through `queue.sync`); `listener` and `queue` are set once in init.
+    private final class SilentServer: @unchecked Sendable {
         let listener: NWListener
         private var held: [NWConnection] = []
         private let queue = DispatchQueue(label: "silent-server")
@@ -47,24 +50,20 @@ final class StalledServerUITests: XCTestCase {
         let server = try SilentServer()
         let port = try await server.start()
         defer { server.stop() }
-        let app = await XCUIApplication()
-        await MainActor.run {
-            app.launchArguments = ["-uitest-reset"]
-            app.launchEnvironment["CORAL_DEBUG_SERVER"] = "http://127.0.0.1:\(port)"
-            app.launchEnvironment["CORAL_DEBUG_TOKEN"] = "stalled"
-            if let ao = ProcessInfo.processInfo.environment["CORAL_TEST_MPV_AO"] { app.launchEnvironment["MPV_AO"] = ao }
-            app.launch()
-        }
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest-reset"]
+        app.launchEnvironment["CORAL_DEBUG_SERVER"] = "http://127.0.0.1:\(port)"
+        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = "stalled"
+        if let ao = ProcessInfo.processInfo.environment["CORAL_TEST_MPV_AO"] { app.launchEnvironment["MPV_AO"] = ao }
+        app.launch()
         let started = Date()
-        let offline = await MainActor.run { app.buttons["Offline"].firstMatch.appears(within: 20) }
+        let offline = app.buttons["Offline"].firstMatch.appears(within: 20)
         let took = Date().timeIntervalSince(started)
-        await MainActor.run {
-            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-            shot.name = "stalled-server-offline"
-            shot.lifetime = .keepAlways
-            add(shot)
-            app.terminate()
-        }
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "stalled-server-offline"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.terminate()
         XCTAssertGreaterThan(server.accepted, 0, "the app never reached the silent server")
         XCTAssertTrue(offline, "no Offline pill after 20 s against a server that never answers")
         // Two 4 s probes, 2 s apart, plus launch: well under the old 30 s and more.

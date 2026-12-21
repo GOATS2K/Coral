@@ -66,7 +66,7 @@ struct RemoteBanner: Identifiable, Equatable {
 
 /// Runs `action` on the main actor once `duration` has passed. The app waits in real time (`VolumeTimers.real`);
 /// the tests pass a fake that runs the action when the test says so.
-typealias VolumeTimer = @MainActor (_ duration: Duration, _ action: @escaping @MainActor () -> Void) -> Void
+typealias VolumeTimer = @MainActor @Sendable (_ duration: Duration, _ action: @escaping @MainActor () -> Void) -> Void
 
 enum VolumeTimers {
     static let real: VolumeTimer = { duration, action in

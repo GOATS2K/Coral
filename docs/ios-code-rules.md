@@ -70,8 +70,8 @@ The app must stay cheap to run: it plays for hours in the background, on a libra
 ## Tests
 
 - Logic lives in plain types that unit tests can drive with fake data and no server.
-- UI tests never sleep. Wait for an element or a condition (`waitForExistence`, an expectation, the helpers in
-  `CoralUITests/CoralUITestCase.swift`: `waitUntil`, `settle` before a screenshot).
+- UI tests follow `docs/ios-ui-tests.md`: they never sleep, tap only what can be tapped (`tapWhenReady`,
+  `tap(_:opens:)`), and start signed in through a token unless sign-in is what they test.
 - UI tests are one file and class per feature, on `CoralUITestCase` (the launch and the shared helpers). A new
   feature's UI tests go in a file of their own.
 - Test hooks (launch arguments, environment variables) are inside `#if DEBUG`.

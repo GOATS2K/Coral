@@ -121,6 +121,17 @@ Built on this branch and shown for approval:
   trailing regions and the titles in the center region, about 9pt below the cover's middle. Stop keeps its 36pt
   circle at the same place, with a 44pt target. The Island is a few points taller. This applies to every state
   (downloading, waiting, stale). `testLiveActivityStopInBackground` still passes.
+- **Shot cases** (`CoralTests/Shots/ShotCases.swift`, as `docs/ios-code-rules.md` asks): the widget's views are
+  compiled only into the CoralWidgets extension, and CoralTests runs inside the app, so today it can't draw them.
+  The build moves `DownloadCard` (card, titles, stats, cover) and the expanded Island's cover row (a new
+  `DownloadCard.IslandRow`: cover, titles, Stop) from `CoralWidgets.swift` to `Shared/DownloadActivity.swift`, which
+  the app and the extension both compile. The `Button(intent:)` for Stop needs `CoralIntents`, which the app already
+  links. Nothing about the look changes. Then four cases, on the Live Activity's dark tint:
+  - `live-card` and `live-card-stale`: the Lock Screen card, downloading and stale.
+  - `live-island-row` and `live-island-row-stale`: the expanded Island's cover row with its stats line, on black.
+  The Island's outline, its region layout and the compact and minimal Islands are drawn only by SpringBoard, so
+  those stay in `DownloadsUITests.testLiveActivityShots` (live, waiting, stale). The `#Preview` moves to Shared with
+  the views.
 - The Lock Screen card already centres its titles on the cover and is unchanged. Its downloading and waiting looks
   match before and after.
 
@@ -140,7 +151,9 @@ No other screen changes. The Downloads page, the pill and the rows look as today
 - `Coral/Player/Downloads.swift`: the runner on the session, relaunch pick-up, cancel, progress per track.
 - `Coral/Player/LiveDownloads.swift`: stale date, `updated`, the resend each minute, keep an earlier activity.
 - `Coral/API/CoralAPI.swift`: remove `NetworkLimits.downloads`.
-- `Shared/DownloadActivity.swift`, `CoralWidgets/CoralWidgets.swift`: the stale look (done).
+- `Shared/DownloadActivity.swift`, `CoralWidgets/CoralWidgets.swift`: the stale look (done); `DownloadCard` and the
+  Island row move to Shared for the shot cases.
+- `CoralTests/Shots/ShotCases.swift`: `live-card`, `live-card-stale`, `live-island-row`, `live-island-row-stale`.
 - `Coral/UI/DownloadProgressViews.swift`: only if the design helpers need the new `Transfer` shape (no look change).
 - `CoralTests/DownloadSessionTests.swift` (new), `CoralTests/DownloadStoreTests.swift`.
 - `CoralUITests/DownloadsUITests.swift`: the stale shot (done), the background download test.

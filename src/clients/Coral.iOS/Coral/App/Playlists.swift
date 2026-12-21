@@ -22,40 +22,32 @@ final class Playlists {
     private(set) var openFailed: Set<String> = []
     @ObservationIgnored weak var app: AppModel?
 
-    /// The list as last loaded, for offline.
-    /// Task 105: opened playlists are saved too, so a page opens at once on a poor network and offline.
+    /// What older builds kept in Offline/playlists.json; `LibraryImport` reads it once.
     struct Saved: Codable {
         var list: [PlaylistSummary]
         var favourites: Components.Schemas.FavoritesSummaryDto?
         var details: [String: Playlist]?
     }
-    static var defaultFile: URL {
-        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Offline", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
-        return d.appending(path: "playlists.json")
-    }
 
-    /// Where the list is saved (tests give their own file).
-    @ObservationIgnored private let file: URL
+    /// Where the list and the opened playlists are saved (task 105: a page opens at once on a poor network and
+    /// offline). Tests give their own store, or none.
+    @ObservationIgnored private let store: LibraryStore?
+    #if DEBUG
+    @ObservationIgnored private var designed = false
+    #endif
 
-    init(file: URL? = nil) {
-        self.file = file ?? Self.defaultFile
-        if let d = try? Data(contentsOf: self.file), let s = SavedJSON.decode(Saved.self, from: d) {
-            list = s.list; favourites = s.favourites; details = (s.details ?? [:]).mapValues(Self.ordered)
-        }
-    }
+    /// Starts empty: `apply` sets what's saved once the store has loaded it, off the main thread.
+    init(store: LibraryStore?) { self.store = store }
 
-    /// One serial queue for every write and the sign-out delete, so they land in the order they were made: an
-    /// older snapshot never overwrites a newer one, and nothing is written back after `reset()`.
-    private static let writer = DispatchQueue(label: "app.coral.playlists-save", qos: .utility)
-
-    /// Writes the list and the opened playlists, off the main thread, in order.
-    private func persist() {
-        guard let list else { return }
-        let saved = Saved(list: list, favourites: favourites, details: details), file = self.file
-        Self.writer.async {
-            if let d = try? JSONEncoder().encode(saved) { try? d.write(to: file, options: .atomic) }
-        }
+    /// What's saved, at launch. A list or playlist loaded since launch stays.
+    func apply(list saved: [PlaylistSummary]?, favourites savedFavourites: Components.Schemas.FavoritesSummaryDto?, details savedDetails: [String: Playlist]) {
+        #if DEBUG
+        if designed { return }
+        #endif
+        if list == nil, let saved { list = saved }
+        if favourites == nil, let savedFavourites { favourites = savedFavourites }
+        let fresh = savedDetails.filter { details[$0.key] == nil }.mapValues(Self.ordered)
+        if !fresh.isEmpty { details.merge(fresh) { old, _ in old } }
     }
 
     /// What a playlist page shows before (or without) the server: the playlist as last opened, or one built from
@@ -86,7 +78,7 @@ final class Playlists {
             error = nil
         } catch { self.error = error.localizedDescription }
         favourites = await summary ?? favourites
-        persist()
+        if let list { store?.send(.playlists(list, favourites: favourites)) }
     }
 
     /// Asks the server for a playlist, for at most `firstLoadTimeout`. Offline it doesn't ask: the page shows
@@ -104,7 +96,7 @@ final class Playlists {
             let p = Self.ordered(try await fetch())
             details[id] = p
             openFailed.remove(id)
-            persist()
+            store?.send(.playlist(p))
             return p
         } catch {
             guard !Task.isCancelled else { return local(id) }
@@ -130,6 +122,7 @@ final class Playlists {
         guard let api = app?.api else { return }
         list?.removeAll { $0.id == id }
         details[id] = nil
+        store?.send(.removePlaylist(id))
         do { _ = try await api.run { try await $0.deletePlaylist(path: .init(playlistId: id)).noContent } } catch { self.error = error.localizedDescription }
         await load()
     }
@@ -206,6 +199,7 @@ final class Playlists {
             let p = Self.ordered(try await api.run(call))
             details[p.id] = p
             openFailed.remove(p.id)
+            store?.send(.playlist(p))
             error = nil
             await load()
             return p
@@ -218,14 +212,13 @@ final class Playlists {
 
     #if DEBUG
     /// Previews and shot cases: an opened playlist, no server.
-    func design(_ p: Playlist) { details[p.id] = Self.ordered(p) }
+    func design(_ p: Playlist) { designed = true; details[p.id] = Self.ordered(p) }
     #endif
 
     func reset() {
         list = nil; details = [:]; openFailed = []; favourites = nil
-        // After any write still queued, so the old account's playlists don't come back on disk.
-        let file = self.file
-        Self.writer.async { try? FileManager.default.removeItem(at: file) }
+        // After any write still queued (the store writes in order), so the old account's playlists don't come back.
+        store?.send(.clearPlaylists)
     }
 }
 

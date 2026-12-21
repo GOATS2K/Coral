@@ -42,6 +42,10 @@ final class LiveDownloads {
 
     /// Starts the once-a-second updates if they aren't running.
     func wake() {
+        #if DEBUG
+        // A demo stays as set (the first load's wake would end it: the queue is empty).
+        if demoing { return }
+        #endif
         guard ticker == nil else { return }
         ticker = Task { [weak self] in
             while let self, !Task.isCancelled {
@@ -57,8 +61,11 @@ final class LiveDownloads {
     #if DEBUG
     /// UI tests (-uitest-live-demo / -uitest-live-waiting / -uitest-live-stale): the activity in a fixed state, for
     /// screenshots. Stale: sent 3 minutes ago, stale 4 s after it starts (iOS refuses a start that is stale already).
+    private var demoing = false
+
     func demo(waiting: Bool, stale: Bool = false) {
-        ticker?.cancel()
+        demoing = true
+        ticker?.cancel(); ticker = nil
         let s = State(title: "A Little While Longer", artist: "Lenzman", more: waiting ? 0 : 2, done: 5, total: 8, fraction: 0.62,
                       speed: waiting ? 0 : 4.2e6, secondsLeft: waiting ? nil : 40, waiting: waiting ? "Waiting for Wi-Fi" : nil, art: nil,
                       updated: .now.addingTimeInterval(stale ? -180 : 0))
@@ -68,6 +75,9 @@ final class LiveDownloads {
 
     /// One update now (the session woke Coral: a file finished or failed, or every event was delivered).
     func refresh() async {
+        #if DEBUG
+        if demoing { return }
+        #endif
         guard ticker == nil else { return }   // the loop runs (Coral is open): it updates on its own
         await show(await state(), resend: false)
     }

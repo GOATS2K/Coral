@@ -117,7 +117,10 @@ final class MPV: @unchecked Sendable {
                 if let msg = ev.data?.assumingMemoryBound(to: mpv_event_log_message.self).pointee {
                     console("mpv[\(String(cString: msg.prefix))] \(String(cString: msg.text).trimmingCharacters(in: .newlines))")
                 }
-            case MPV_EVENT_START_FILE, MPV_EVENT_SEEK, MPV_EVENT_PLAYBACK_RESTART:
+            case MPV_EVENT_START_FILE:
+                // A new file: a start left from the file before (a wait that never ended) goes.
+                throttle.reset(from: takeExpected(), newFile: true)
+            case MPV_EVENT_SEEK, MPV_EVENT_PLAYBACK_RESTART:
                 throttle.reset(from: takeExpected())
             case MPV_EVENT_FILE_LOADED:
                 throttle.reset(from: takeExpected())

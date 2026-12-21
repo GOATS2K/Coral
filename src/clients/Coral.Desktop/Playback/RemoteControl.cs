@@ -367,11 +367,6 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         Tick();
     }
 
-    /// <summary>
-    /// A mirrored item's seed (Like and Dislike): the interlude came from More like this, an auto item from autoplay.
-    /// The hub carries only the seed track.
-    /// </summary>
-
     /// <summary>Shows the server's state in the player, with the position brought up to now.</summary>
     private void MirrorNow(bool? playing = null)
     {

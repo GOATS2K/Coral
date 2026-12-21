@@ -3,6 +3,8 @@ import UIKit
 
 @main
 struct CoralApp: App {
+    /// iOS hands the download session's events to the app delegate.
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var app = AppModel()
     @State private var player: Player
     @State private var remote: RemoteControl
@@ -20,6 +22,11 @@ struct CoralApp: App {
         // Playing here: the volume buttons are the iPhone's again before Player claims the session.
         player.beforeClaim = { await keys.endNow() }
         player.releaseSession = { keys.playerStopped() }
+        // The silence while another device plays (task 374) shares the volume buttons' session work, so neither
+        // ends the other's session; the watch uses the silence's session while it holds.
+        player.silence.chain = { body in keys.chain(body) }
+        player.silence.afterStop = { await keys.silenceStopped() }
+        keys.sessionHeld = { player.silence.holding }
         _player = State(initialValue: player)
         _remote = State(initialValue: remote)
         _volumeKeys = State(initialValue: keys)
@@ -47,8 +54,8 @@ struct CoralApp: App {
                 #if DEBUG
                 UITestProbe.install()
                 let args = CommandLine.arguments
-                if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") {
-                    app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"))
+                if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") || args.contains("-uitest-live-stale") {
+                    app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"), stale: args.contains("-uitest-live-stale"))
                 }
                 #endif
             }

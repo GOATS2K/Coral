@@ -203,7 +203,7 @@ struct DownloadCircle: View {
     }
 }
 
-/// A track row's state: ↓ once on the phone, a small ring while it downloads. It reads `downloadingTrack` (once per
+/// A track row's state: ↓ once on the phone, a small ring while it downloads. It reads `downloadingTracks` (once per
 /// file) itself, so only this mark redraws when the next file starts (a 194-row playlist page doing it per row
 /// kept the main thread 28% busy; here 16%).
 struct TrackDownloadMark: View {
@@ -220,7 +220,7 @@ struct TrackDownloadMark: View {
             if app.downloads.local(trackId) != nil {
                 Image(systemName: "arrow.down.to.line").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent.secondary)
                     .accessibilityLabel("Downloaded")
-            } else if app.downloads.downloadingTrack == trackId {
+            } else if app.downloads.downloadingTracks.contains(trackId) {
                 Spinner(diameter: 12, line: 1.8).accessibilityLabel("Downloading")
             }
         }

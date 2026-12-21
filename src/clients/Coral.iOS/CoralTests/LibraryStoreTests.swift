@@ -397,6 +397,23 @@ final class LibraryStoreTests: XCTestCase {
         do { let v = await s.flush().changes - before; XCTAssertEqual(v, 1) }
     }
 
+    /// The saved rows are what the first load compares with, shown or not: the same answer shows the lists and
+    /// writes nothing.
+    func testTheFirstLoadComparesWithTheSavedRows() async {
+        let s = store()
+        _ = await s.load()
+        let albums = (0..<20).map { Self.album("a\($0)", created: Double($0)) }
+        let artists = [Self.artist("ar1", name: "Burial")]
+        s.send(.albums(.make(old: [], new: albums, id: \.id)))
+        s.send(.artists(.make(old: [], new: artists, id: \.id)))
+        let writes = await s.flush().writes
+        let app = AppModel(store: s)
+        await app.loadLibrary { .init(albums: albums, artists: artists) }
+        XCTAssertEqual(app.albums.count, 20)
+        XCTAssertEqual(app.artists.map(\.id), ["ar1"])
+        do { let v = await s.flush().writes; XCTAssertEqual(v, writes, "the same rows are not written again") }
+    }
+
     func testAFailedArtistListKeepsTheLastOne() async {
         let app = AppModel(store: nil)
         let artists = [Self.artist("ar1", name: "Burial", releases: 3)]

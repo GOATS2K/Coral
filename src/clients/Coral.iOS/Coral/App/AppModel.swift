@@ -276,6 +276,8 @@ final class AppModel {
     @ObservationIgnored private var artistList: [ArtistListItem]?
     /// The server's album list as last loaded, in its order (what the store keeps).
     @ObservationIgnored private var serverAlbums: [Album] = []
+    /// `albums` and `artists` show `serverAlbums` and `artistList` (false until the first lists are set).
+    @ObservationIgnored private var listsShown = false
     /// Bumped on sign out: a library load that ends after it writes nothing.
     @ObservationIgnored private var libraryGeneration = 0
     private(set) var libraryError: String?
@@ -405,11 +407,15 @@ final class AppModel {
         restoring = Task {
             let l = await store.load()
             listening.apply(l.history)
-            if api != nil, serverAlbums.isEmpty, !designedLists {
-                let lists = await Task.detached(priority: .userInitiated) { LibraryLists.build(l.albums, artistList: l.artists) }.value
+            if serverAlbums.isEmpty, !designedLists {
+                // What the rows hold, so the first load compares with them (signed out too: a later sign-in then
+                // writes only what differs).
                 serverAlbums = l.albums
                 artistList = l.artists
-                show(lists)
+                if api != nil {
+                    let lists = await Task.detached(priority: .userInitiated) { LibraryLists.build(l.albums, artistList: l.artists) }.value
+                    show(lists)
+                }
             }
             offlineLibrary.apply(details: l.details, pinned: l.pinned)
             playlists.apply(list: l.playlists, favourites: l.favourites, details: l.playlistDetails)
@@ -479,7 +485,7 @@ final class AppModel {
         Keychain.set(nil, for: "refreshToken")
         self.api = nil
         albums = []; albumsById = [:]; artists = []; role = nil
-        serverAlbums = []; artistList = nil; libraryGeneration += 1
+        serverAlbums = []; artistList = nil; listsShown = false; libraryGeneration += 1
         for s in stacks.values { s.routes = [] }
         tab = .home
         accountOpen = false
@@ -525,10 +531,10 @@ final class AppModel {
         let generation = libraryGeneration
         do {
             let answer = try await fetch()
-            let oldAlbums = serverAlbums, oldList = artistList
+            let oldAlbums = serverAlbums, oldList = artistList, shown = listsShown
             let newList = answer.artists ?? oldList
             let refresh = await Task.detached(priority: .userInitiated) {
-                LibraryRefresh.make(oldAlbums: oldAlbums, newAlbums: answer.albums, oldArtists: oldList, newArtists: newList)
+                LibraryRefresh.make(oldAlbums: oldAlbums, newAlbums: answer.albums, oldArtists: oldList, newArtists: newList, show: !shown)
             }.value
             guard generation == libraryGeneration else { return }
             if let d = refresh.albums { store?.send(.albums(d)) }
@@ -549,6 +555,7 @@ final class AppModel {
 
     /// Sets the lists built off the main thread, in one step each.
     private func show(_ lists: LibraryLists) {
+        listsShown = true
         albumsById = lists.albumsById
         albums = lists.albums
         artists = lists.artists
@@ -641,11 +648,13 @@ struct LibraryRefresh: Sendable {
     var artists: RowDiff<ArtistListItem>?
     var lists: LibraryLists?
 
-    nonisolated static func make(oldAlbums: [Album], newAlbums: [Album], oldArtists: [ArtistListItem]?, newArtists: [ArtistListItem]?) -> LibraryRefresh {
+    /// `show`: build the lists even when nothing changed (none are on screen yet).
+    nonisolated static func make(oldAlbums: [Album], newAlbums: [Album], oldArtists: [ArtistListItem]?, newArtists: [ArtistListItem]?,
+                                 show: Bool = false) -> LibraryRefresh {
         var r = LibraryRefresh()
         if oldAlbums != newAlbums { r.albums = .make(old: oldAlbums, new: newAlbums, id: \.id) }
         if oldArtists != newArtists, let newArtists { r.artists = .make(old: oldArtists ?? [], new: newArtists, id: \.id) }
-        if oldAlbums != newAlbums || oldArtists != newArtists { r.lists = LibraryLists.build(newAlbums, artistList: newArtists) }
+        if show || oldAlbums != newAlbums || oldArtists != newArtists { r.lists = LibraryLists.build(newAlbums, artistList: newArtists) }
         return r
     }
 }

@@ -62,13 +62,19 @@ final class Equalizer {
     /// Set when playback moves to a device whose equalizer is on; the banner clears it.
     var announced: String?
     @ObservationIgnored var apply: ((String) -> Void)?
+    @ObservationIgnored private var routeObserver: (any NSObjectProtocol)?
 
     init() {
         curves = (UserDefaults.standard.data(forKey: "equalizer").flatMap { try? JSONDecoder().decode([String: Curve].self, from: $0) }) ?? [:]
         routeChanged()
-        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            // queue: .main, so this runs on the main thread.
             MainActor.assumeIsolated { self?.routeChanged() }
         }
+    }
+
+    isolated deinit {
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
     }
 
     var currentCurve: Curve? { curves[current] }

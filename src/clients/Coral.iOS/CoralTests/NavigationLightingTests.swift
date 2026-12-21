@@ -1,4 +1,5 @@
 import Observation
+import Synchronization
 import XCTest
 @testable import Coral
 
@@ -25,10 +26,10 @@ final class NavigationLightingTests: XCTestCase {
 
     /// True when `read` (an observed property of `object`) is told about a change while `change` runs.
     private func changes(_ read: @escaping () -> Void, during change: () async -> Void) async -> Bool {
-        var fired = false
-        withObservationTracking(read) { fired = true }
+        let fired = Fired()
+        withObservationTracking(read) { fired.value.store(true, ordering: .relaxed) }
         await change()
-        return fired
+        return fired.value.load(ordering: .relaxed)
     }
 
     // MARK: Navigation
@@ -185,4 +186,9 @@ final class NavigationLightingTests: XCTestCase {
         a.set(colors: hue(200))
         XCTAssertNotEqual(a.coral, first)
     }
+}
+
+/// Set by an observation's change handler, which may run on any thread.
+private final class Fired: Sendable {
+    let value = Atomic<Bool>(false)
 }

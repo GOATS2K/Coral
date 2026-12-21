@@ -38,8 +38,12 @@ Nothing may look different. No copy changes.
     screen elapsed time after a pause or a stall).
   - A `nil` time-pos (no file) is sent as 0, as today, and resets the throttle.
 - `MPV.loop` runs each `time-pos` through the throttle before `emit`. Other events are unchanged.
-- `Player.handle(.timePos)` drops its own `abs(t - position) >= 0.25` check and sets `position = t`. `heard(t)`
-  gets 0.25 s steps, which `PlayClock` already handles (`maxStep` is 5 s; the tests feed 0.25 s steps).
+- `Player.handle(.timePos)` keeps its `abs(t - position) >= 0.25` check only while `waiting`, so a late value
+  from the track before or a keyframe just before a seek target leaves the seek bar where it is, as today.
+  Otherwise it sets `position = t`, so a flushed value lands exactly. `heard(t)` gets 0.25 s steps, which
+  `ListenedClock` already handles (`maxStep` is 5 s; the tests feed 0.25 s steps).
+- `MPV.loop` also resets the throttle when mpv reports a resume (`pause` false), so the first movement after a
+  resume goes out at once.
 - Applies in the foreground too. The seek bar already moved in 0.25 s steps, so nothing looks different.
 
 ### 2. Mini player's progress line in its own view
@@ -49,7 +53,9 @@ Nothing may look different. No copy changes.
   `buffering`. Same layout, colours, sweep, and accessibility label and value ("Track progress", "N percent").
 - `MiniPlayer.body` then reads only `current`, `error`, `canSkipError`, `buffering`, `paused` and the Play on
   device, so it runs on track, pause, buffering and error changes only.
-- Add `#Preview`s and `ShotCases` cases for the mini player with fake data: playing, paused, loading, can't play.
+- Add `#Preview`s and `ShotCases` cases for the mini player with fake data: playing, paused, loading, can't play
+  (`MiniPlayerDesign`, in a tab bar with the app's tabs). `ChromeTint` (CoralApp.swift) loses `private` so the
+  design board tints its tab bar as the app does.
 
 ### 3. Lock screen info follows every state change
 
@@ -59,6 +65,12 @@ Nothing may look different. No copy changes.
   while `mirroring`; `mirror` already calls it once at the end). This covers buffering ending, `.fileLoaded`,
   `paused` set after `loadfile`, and `waiting` ending with the first real position.
 - `updateNowPlaying()` keeps the last info it wrote and skips the write when the info and the cover are the same.
+  The `.pause` handler no longer writes on its own (the `paused` `didSet` does), so a repeated mpv pause event
+  writes nothing.
+- A track change (`load`, and mpv moving on to the appended track) holds the writes while it sets the index,
+  position, buffering and waiting, and writes once when they are all set. Without it the lock screen got a short
+  "rate 1" for the new track before "rate 0".
+- A `.debug` log line (`app.coral.ios`, category `nowplaying`) for each write: elapsed, rate, playing.
 - The `MPMediaItemArtwork` is built only when the cover image changes (kept with the image it was made from).
 - A `#if DEBUG` read-only `publishedNowPlaying` (the last info written) for the unit tests.
 
@@ -72,7 +84,8 @@ Not in scope: the interruption handler (`observeSession`).
 - `Coral/Player/NowPlayingInfo.swift`
 - `Coral/UI/MiniPlayer.swift` (new, moved from `Coral/UI/NowPlayingView.swift`)
 - `Coral/UI/NowPlayingView.swift` (the move)
-- `CoralTests/PositionThrottleTests.swift` (new), `CoralTests/NowPlayingInfoTests.swift`,
+- `Coral/App/CoralApp.swift` (`ChromeTint` not private)
+- `CoralTests/PositionThrottleTests.swift` (new), `CoralTests/PlayerNowPlayingTests.swift` (new),
   `CoralTests/Shots/ShotCases.swift`
 - `Coral.xcodeproj` (after `xcodegen generate`)
 - This plan, with the results.
@@ -115,3 +128,41 @@ Not in scope: the interruption handler (`observeSession`).
   throttle and `handleForTesting`, and checks that `waiting` ends on the first value 0.05 s past `waitingFrom`.
 - I assume the 0.25 s is a step in the track's position (as the main-thread check today), not wall time. At normal
   speed they are the same.
+
+## Results
+
+- **Unit tests:** all 258 CoralTests pass (one skipped, as on main), with the new `PositionThrottleTests` (9) and
+  `PlayerNowPlayingTests` (9).
+- **Main thread, before and after.** Release build (`-configuration Release ENABLE_TESTABILITY=YES
+  SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG`, as #379), All Eyez On Me from the coral service, mpv's null output,
+  about 40 s on Home and 40 s in the background. An uncommitted counter logged every 10 s:
+
+  | per second | main | this branch |
+  |---|---|---|
+  | positions reaching the main thread, foreground | 17.7 | 3.5 |
+  | positions reaching the main thread, background | 17.7 | 3.5 |
+  | `MiniPlayer.body` runs while playing (foreground) | 3.6 | 0 |
+  | `MiniPlayer.body` runs in the background | 3.5 | 0 |
+
+  mpv reports about every 57 ms, so 0.25 s of position comes in steps of about 0.28 s: 3.5 a second.
+  `sample` was not run (gap host-sandbox-blocks-sample): the sandbox cannot see the simulator's app process.
+- **Stall.** A local TCP proxy (45 KB/s, a 285 kbps MP3) held all bytes for 15 s, 20 s into the track; mpv
+  stalled for about 9.5 s. Then the app was read, the simulator locked, and the lock screen's "Track position"
+  read:
+
+  | | app before lock | lock screen | app after unlock |
+  |---|---|---|---|
+  | main | 0:34 | 0:47 | 0:40 |
+  | this branch | 0:34 | 0:37 | 0:40 |
+
+  On main the lock screen ran on through the stall and was ahead by the stall's length. On this branch the log
+  shows `elapsed 26.49 rate 0` when the stall began and `elapsed 26.49 rate 1` when it ended.
+- **Nothing looks different.** The mini player shot cases on main (the same design code copied in, never
+  committed) and on this branch are the same pixel for pixel in light and dark (playing, paused, can't play;
+  loading differs only in the spinner's angle). Simulator shots against the coral service, main and branch, light
+  and dark: Home with the mini player and Now Playing look the same.
+- **UI tests** against the coral service: `PlaybackUITests` (5 pass, `testTrackRadio` skipped: no track without a
+  radio here), `StalledServerUITests`, `SignInUITests` (2), `DownloadsUITests` (2) and
+  `PlaylistsUITests/testPlaylistFlow` pass. `SessionUITests/testStaleTokenRefreshes` skips (no password).
+  `PlaybackUITests/testAutoplay` fails ("Next didn't move on from the last track") on main too, with this library.
+

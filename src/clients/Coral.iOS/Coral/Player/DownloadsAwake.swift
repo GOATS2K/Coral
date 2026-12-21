@@ -3,9 +3,11 @@ import os
 import UIKit
 
 /// Keeps Coral running while downloads go on, so they stay in Coral's own session (full speed, the Live Activity
-/// updated each second): a continued processing task (iOS 26), asked for while Coral is on screen. iOS shows its own
-/// progress for it. Without one (refused, or ended by iOS or the user), the transfers move to the background session
-/// (`DownloadLink.handOver()`) when Coral leaves the screen or the task ends.
+/// updated each second). Music playing here, or Play on's silence, already keeps Coral running; otherwise a continued
+/// processing task (iOS 26) does, asked for while Coral is on screen. iOS shows its own progress card for that task
+/// next to the Live Activity, so it is asked for only when nothing else keeps Coral running. With neither (the
+/// task refused or ended, or the music stopped off screen), the transfers move to the background session
+/// (`DownloadLink.handOver()`), as iOS suspends Coral a few seconds later.
 @MainActor
 final class DownloadsAwake {
     /// Info.plist's BGTaskSchedulerPermittedIdentifiers holds "<this>.*"; each request adds its own suffix.
@@ -15,13 +17,17 @@ final class DownloadsAwake {
     private static weak var current: DownloadsAwake?
 
     private let link: DownloadLink
+    private unowned let downloads: Downloads
+    /// The item the task shows: at the end it gets its final count.
+    private var item: String?
     private var task: BGContinuedProcessingTask?
     /// A request is with iOS and hasn't started yet.
     private var asked = false
     private var shown: (title: String, subtitle: String)?
 
-    init(link: DownloadLink) {
+    init(link: DownloadLink, downloads: Downloads) {
         self.link = link
+        self.downloads = downloads
         Self.current = self
         let c = NotificationCenter.default
         c.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -35,6 +41,8 @@ final class DownloadsAwake {
     /// Each second while anything is queued (from the Live Activity's loop), and nil once the queue is empty.
     func follow(_ s: DownloadActivityAttributes.ContentState?) {
         guard let s else { return end() }
+        item = downloads.queue.first?.id
+        let onScreen = UIApplication.shared.applicationState == .active
         let title = s.title, subtitle = "\(s.done) of \(s.total) tracks"
         if let task {
             task.progress.completedUnitCount = Int64(s.fraction * 1000)
@@ -42,8 +50,13 @@ final class DownloadsAwake {
                 task.updateTitle(title, subtitle: subtitle)
                 shown = (title, subtitle)
             }
-        } else if !asked, UIApplication.shared.applicationState == .active {
-            ask(title: title, subtitle: subtitle)
+        } else if keptRunning {
+            // Music or Play on: no task, so no second card.
+        } else if onScreen {
+            if !asked { ask(title: title, subtitle: subtitle) }
+        } else if link.inAppCount > 0 {
+            // Off screen, and the music or Play on just stopped: iOS suspends Coral in a few seconds.
+            link.handOver()
         }
     }
 
@@ -100,14 +113,27 @@ final class DownloadsAwake {
     private func end() {
         asked = false
         guard let task else { return }
+        // Updated once a second, the subtitle can be a file or two behind when the last files land at once (iOS
+        // showed "63 of 65 tracks" done): it gets the item's final count.
+        if let item, let i = downloads.items.first(where: { $0.id == item }) {
+            let p = downloads.progress(i)
+            task.updateTitle(i.title, subtitle: "\(p.done) of \(p.total) tracks")
+        }
+        self.item = nil
         task.progress.completedUnitCount = task.progress.totalUnitCount
         task.setTaskCompleted(success: true)
         self.task = nil
     }
 
+    /// Music playing here, or Play on's silence: iOS keeps Coral running for them.
+    private var keptRunning: Bool {
+        guard let p = downloads.app?.player else { return false }
+        return !p.paused || p.silence.holding
+    }
+
     /// Coral left the screen. With no task keeping it running, iOS suspends it in a few seconds.
     private func leftScreen() {
-        guard task == nil else { return }
+        guard task == nil, !keptRunning else { return }
         link.handOver()
     }
 }

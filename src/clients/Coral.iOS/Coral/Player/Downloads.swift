@@ -128,7 +128,7 @@ final class Downloads {
         self.store = store
         self.folder = folder
         self.transport = transport
-        if let link = transport as? DownloadLink { awake = DownloadsAwake(link: link) }
+        if let link = transport as? DownloadLink { awake = DownloadsAwake(link: link, downloads: self) }
         if store != nil || transport != nil {
             loading = Task { [weak self] in
                 let loaded = await store?.load()

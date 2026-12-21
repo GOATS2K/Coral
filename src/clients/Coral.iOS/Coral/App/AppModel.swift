@@ -85,6 +85,8 @@ final class AppModel {
     @ObservationIgnored private var noNetwork = false
     /// Told when the network path comes and goes, so the playback hub drops or reconnects at once.
     @ObservationIgnored weak var remote: RemoteControl?
+    /// Downloads ask whether music or Play on keeps Coral running (`DownloadsAwake`).
+    @ObservationIgnored weak var player: Player?
 
     /// Asks the server every 30 seconds while online, every 8 while not, and whenever the network changes.
     func watchServer() {

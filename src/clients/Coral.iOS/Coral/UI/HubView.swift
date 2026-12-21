@@ -5,7 +5,6 @@ import SwiftUI
 /// bar switches to it, so the bar and the swipe always agree.
 struct HubView: View {
     @Environment(AppModel.self) private var app
-    @Environment(Accent.self) private var accent
     let section: Section
     @State private var page: Int?
     @State private var pull: CGFloat = 0
@@ -30,17 +29,6 @@ struct HubView: View {
         .task { if app.albums.isEmpty { await app.loadLibrary() } }
     }
 
-    private var avatar: some View {
-        Button { app.accountOpen = true } label: {
-            Text(String(app.username.prefix(1)).uppercased())
-                .font(.subheadline.weight(.semibold)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
-                .frame(width: 32, height: 32).background(Circle().fill(accent.coral))
-                .frame(width: 44, height: 44)
-        }
-        .buttonStyle(IconButtonStyle())
-        .accessibilityLabel("Account")
-    }
-
     /// Account avatar on the right of a 44pt bar, then the section's large title (34/41 bold).
     private func header(_ s: Section) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -54,7 +42,7 @@ struct HubView: View {
                 case .playlists: PlaylistsControls()
                 default: EmptyView()
                 }
-                avatar.padding(.trailing, -8)
+                AccountAvatar().padding(.trailing, -8)
             }
             .frame(height: 44)
             Text(s.title).font(.largeTitle.weight(.bold)).tracking(-0.7).frame(height: 41)
@@ -71,8 +59,7 @@ struct HubView: View {
         return VStack(spacing: 6) {
             ZStack {
                 if ready {
-                    Circle().fill(accent.coral).frame(width: 44, height: 44)
-                        .shadow(color: accent.coralGlow, radius: 9, y: 6)
+                    PullReadyCircle()
                 } else {
                     // `.lg` glass: tint, a 1pt ring, a lit top edge and a soft drop shadow.
                     let ink = Color(red: 17 / 255, green: 24 / 255, blue: 33 / 255)
@@ -141,7 +128,7 @@ struct HubView: View {
         let light = scheme == .light
         return ZStack {
             Text(s.title).font(.headline).accessibilityAddTraits(.isHeader)
-            HStack { Spacer(); avatar }
+            HStack { Spacer(); AccountAvatar() }
         }
         .padding(.leading, 16).padding(.trailing, 8)
         .frame(height: 44)
@@ -164,6 +151,43 @@ struct HubView: View {
             .ignoresSafeArea(edges: .bottom)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+// The hub's accent reads, each in a view of its own: a colour change redraws them and leaves the hub and its pages.
+
+/// The account button: the user's initial on an accent circle.
+private struct AccountAvatar: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Accent.self) private var accent
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        Button { app.accountOpen = true } label: {
+            Text(String(app.username.prefix(1)).uppercased())
+                .font(.subheadline.weight(.semibold)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
+                .frame(width: 32, height: 32).background(Circle().fill(accent.coral))
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(IconButtonStyle())
+        .accessibilityLabel("Account")
+    }
+}
+
+/// Pull to search past the threshold: the accent circle.
+private struct PullReadyCircle: View {
+    @Environment(Accent.self) private var accent
+    var body: some View {
+        Circle().fill(accent.coral).frame(width: 44, height: 44)
+            .shadow(color: accent.coralGlow, radius: 9, y: 6)
+    }
+}
+
+/// The accent "See all".
+private struct SeeAllButton: View {
+    @Environment(Accent.self) private var accent
+    let action: () -> Void
+    var body: some View {
+        Button("See all", action: action).font(.body).foregroundStyle(accent.litText)
     }
 }
 
@@ -199,7 +223,6 @@ struct PullScroll<Content: View>: View {
 // MARK: Sections
 
 struct HomePage: View {
-    @Environment(Accent.self) private var accent
     @Environment(AppModel.self) private var app
     @State private var discover: [AlbumRecommendation] = []
     @State private var discoverFrom: Album?
@@ -223,8 +246,7 @@ struct HomePage: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text("Recently added").font(.title2.weight(.bold)).tracking(-0.2).accessibilityAddTraits(.isHeader)
                         Spacer()
-                        Button("See all") { app.path.append(Route.recentlyAdded) }
-                            .font(.body).foregroundStyle(accent.litText)
+                        SeeAllButton { app.path.append(Route.recentlyAdded) }
                             .accessibilityLabel("See all recently added")
                             .accessibilityIdentifier("home-recently-added")
                     }

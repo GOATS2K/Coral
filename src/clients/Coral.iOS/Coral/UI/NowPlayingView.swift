@@ -5,6 +5,7 @@ import SwiftUI
 /// Now playing: full-bleed square art, a glass panel attached below it over the cover's Wash, one continuous list
 /// (Up next, then More like this). Scrolling up turns the top bar into a compact header; pull down to close.
 struct NowPlayingView: View {
+    @Environment(Lighting.self) private var lighting: Lighting?
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(RemoteControl.self) private var remote
@@ -204,7 +205,7 @@ struct NowPlayingView: View {
         let img = url.flatMap { ImageStore.shared.cached($0) } ?? NoCoverArt.image
         // The old cover stays in the bar until the copy lands on it (the copy's completion swaps it under it).
         barHold = app.api?.url(player.current?.artwork?.small)
-        accent.nextChange = MoreLikeThisTap.settle
+        lighting?.nextChange = MoreLikeThisTap.settle
         flight = CoverFlight.Request(image: img, from: rect, to: barArt)
         // This pass only starts the flight; the new track (and the re-render it costs) comes on the next one.
         trace("flight set")

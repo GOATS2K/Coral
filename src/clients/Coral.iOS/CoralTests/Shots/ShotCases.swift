@@ -26,6 +26,12 @@ enum ShotCases {
         Case("download-progress") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[0]) },
         Case("download-progress-waiting") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[1]) },
         Case("download-progress-last-track") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[2]) },
+        Case("sign-in-empty") { SignInView(server: "") },
+        Case("sign-in-local") { SignInView(server: "http://192.168.1.20:5031", local: true) },
+        Case("sign-in-local-refused") {
+            SignInView(server: "http://192.168.1.20:5031",
+                       error: .init(field: .password, message: "Enter your username and password"))
+        },
         Case("download-progress-queue") { DownloadProgressDesign.QueueBoard() },
         Case("downloads-page") { DownloadProgressDesign.PageBoard() },
         Case("live-card") { DownloadCardDesign.Card() },

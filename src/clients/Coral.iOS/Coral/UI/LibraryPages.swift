@@ -31,7 +31,7 @@ struct AlbumView: View {
             let top = geo.safeAreaInsets.top
             ZStack(alignment: .top) {
                 // The glow sits under the art (374) and rides up with the panel (-120).
-                OffsetReader(scroll: pageScroll) { y in Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 374 - y), page: true) }
+                OffsetReader(scroll: pageScroll) { y in Wash(glow: accent.glow, height: geo.size.height + top + geo.safeAreaInsets.bottom, glowY: max(-120, 374 - y), page: true) }
                     .ignoresSafeArea()
                 // The art sits under the top bar, so the bar never covers it.
                 // Offline, the original when the download kept it, else the medium cover cards have cached.
@@ -408,7 +408,7 @@ struct ArtistView: View {
         let playable = !offline || releases.contains { app.downloads.hasAlbum($0.id) } || !others.isEmpty
         GeometryReader { geo in
             ZStack(alignment: .top) {
-                Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
+                Wash(glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
                     .ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -704,7 +704,7 @@ struct DiscographyView: View {
         }
         GeometryReader { geo in
             ZStack(alignment: .top) {
-                Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
+                Wash(glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
                     .ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {

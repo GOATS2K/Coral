@@ -70,6 +70,11 @@ enum TestLibrary {
         throw XCTSkip("No album with three tracks in this library.")
     }
 
+    /// Every album's name.
+    static func albumNames(_ env: [String: String]) throws -> [String] {
+        (try get("/api/albums/all", env) as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+    }
+
     /// A track with similar tracks on other albums: CORAL_TEST_RADIO_TRACK when set, else the first of the album's
     /// tracks whose radio has more than the seed.
     static func radioTrack(_ env: [String: String]) throws -> String {

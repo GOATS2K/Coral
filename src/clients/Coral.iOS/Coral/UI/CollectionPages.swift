@@ -120,10 +120,11 @@ struct PageSegments<Value: Hashable>: View {
     }
 }
 
-@MainActor private func startPlaying(_ player: Player, _ tracks: [Track], at i: Int = 0, shuffled: Bool = false, from source: String) {
+@MainActor private func startPlaying(_ player: Player, _ tracks: [Track], at i: Int = 0, shuffled: Bool = false, from source: String,
+                                     context: PlaybackContext) {
     guard !tracks.isEmpty else { return }
     player.shuffle = shuffled
-    player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: source)
+    player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: source, context: context)
 }
 
 // MARK: Favourites
@@ -149,13 +150,13 @@ struct FavouritesView: View {
             case .tracks:
                 let list = tracks ?? []
                 if !list.isEmpty {
-                    PlayShuffle(name: "Favourites", play: { startPlaying(player, list, from: "Favourites") },
-                                shuffle: { startPlaying(player, list, shuffled: true, from: "Favourites") }, fill: true)
+                    PlayShuffle(name: "Favourites", play: { startPlaying(player, list, from: "Favourites", context: .favourites) },
+                                shuffle: { startPlaying(player, list, shuffled: true, from: "Favourites", context: .favourites) }, fill: true)
                         .padding(.top, 14).padding(.bottom, 4)
                 }
                 LazyVStack(spacing: 0) {
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
-                        LibraryTrackRow(track: t) { startPlaying(player, list, at: i, from: "Favourites") }
+                        LibraryTrackRow(track: t) { startPlaying(player, list, at: i, from: "Favourites", context: .favourites) }
                     }
                 }
                 status(loaded: tracks != nil, empty: list.isEmpty, hint: "No favourite tracks yet. Tap ♡ on Now playing or in any track’s ··· menu.")
@@ -315,8 +316,8 @@ struct TracksView: View {
                 Text(plural(shown.tracks.count, "track")).font(.subheadline).foregroundStyle(accent.secondary)
                     .monospacedDigit().padding(.top, local && library.tracksError != nil && !app.offline ? 16 : 12)
                 if !shown.tracks.isEmpty {
-                    PlayShuffle(name: "all tracks", play: { startPlaying(player, shown.tracks, from: "Tracks") },
-                                shuffle: { startPlaying(player, shown.tracks, shuffled: true, from: "Tracks") }, fill: true)
+                    PlayShuffle(name: "all tracks", play: { startPlaying(player, shown.tracks, from: "Tracks", context: .tracks) },
+                                shuffle: { startPlaying(player, shown.tracks, shuffled: true, from: "Tracks", context: .tracks) }, fill: true)
                         .padding(.top, 12)
                 }
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
@@ -325,7 +326,7 @@ struct TracksView: View {
                             .frame(height: 38, alignment: .bottom).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
                         // Keyed by track: keyed by place in the list, a search showed the old list's rows in places.
                         ForEach(shown.rows(g)) { r in
-                            LibraryTrackRow(track: r.track, marked: local) { startPlaying(player, shown.tracks, at: r.index, from: "Tracks") }
+                            LibraryTrackRow(track: r.track, marked: local) { startPlaying(player, shown.tracks, at: r.index, from: "Tracks", context: .tracks) }
                         }
                     }
                 }

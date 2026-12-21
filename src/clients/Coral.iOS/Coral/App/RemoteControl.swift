@@ -33,6 +33,8 @@ extension Player {
             case .artist: return HubContext(kind: .Artist, id: c.id)
             // The hub has no Radio kind: a radio goes as Other with its seed track, no name (as web and desktop).
             case .radio: return HubContext(kind: .Other, id: c.id)
+            case .favourites: return HubContext(kind: .Favorites, name: source)
+            case .tracks: return HubContext(kind: .Tracks, name: source)
             }
         }
         if let playlist { return HubContext(kind: .Playlist, id: playlist) }
@@ -41,7 +43,10 @@ extension Player {
 
     /// The page another device's queue came from, where this app has one (its Play turns into Pause).
     static func context(_ c: HubContext?) -> PlaybackContext? {
-        guard let c, let id = c.id else { return nil }
+        guard let c else { return nil }
+        if c.kind == .Favorites { return .favourites }
+        if c.kind == .Tracks { return .tracks }
+        guard let id = c.id else { return nil }
         switch c.kind {
         case .Album: return .album(id)
         case .Playlist: return .playlist(id)

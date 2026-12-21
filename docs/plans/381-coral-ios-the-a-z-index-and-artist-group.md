@@ -133,6 +133,10 @@ No copy changes. Every label stays as it is ("Nothing downloaded yet", "Show all
   tests"). No UI test ran. The unit tests passed.
 - **Attempt 2:** `testTrackRadio` failed with "no tappable More options for First Tone". CI's tree at the failure
   shows Search with the Tracks chip on and only the paging spinner, 21 s after the tap, with no rows.
+- **The row was never built.** The failure's tree (in the job log) has no "More options for First Tone" element at all,
+  and no Index rail: Search has none. It shows the chips, then one "Loading" spinner at y 204, which is the Tracks
+  list's paging spinner. So the Tracks list for "First Tone" had not loaded. This task's changes (ArtistIndex, the
+  Artists page, the rail's letters, `ArtistGroups.letter` on the Songs index) are not on that screen.
 - **What was wrong in Search's paging** (`SearchView.loadPage`, from before this task). Each chip list was loaded by a
   task keyed only by `page.offset`, and every new list starts at offset 0. A load for an older query (clearing "Short
   Tone" sends one for "Short Ton") could still write into the newer list. If it failed or was cancelled, it set

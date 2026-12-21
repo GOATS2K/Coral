@@ -513,7 +513,13 @@ final class LibraryTracks {
         if loading == nil || force {
             loading = Task {
                 do {
-                    let all = try await api.run { try await $0.tracks().ok.body.json }
+                    var all = try await api.run { try await $0.tracks().ok.body.json }
+                    #if DEBUG
+                    // Performance runs: CORAL_DEBUG_TRACK_COPIES repeats the answer (new ids), for a library of saturn's size.
+                    if let n = Int(ProcessInfo.processInfo.environment["CORAL_DEBUG_TRACK_COPIES"] ?? ""), n > 1 {
+                        all = (0..<n).flatMap { c in all.map { t in var t = t; if c > 0 { t.id += "-\(c)" }; return t } }
+                    }
+                    #endif
                     tracks = all.map(Track.init).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
                     tracksError = nil
                 } catch { tracksError = error.localizedDescription }

@@ -49,7 +49,9 @@ cat > "$OUT/ExportOptions.plist" <<EOF
 EOF
 
 echo "Exporting ($DESTINATION)"
-xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$OUT/export" \
+# The export runs /usr/bin/rsync (openrsync), which starts its other end as the first rsync on PATH. Homebrew's
+# rsync 3.x rejects openrsync's -E ("Copy failed"), so the system tools go first.
+PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$OUT/export" \
   -exportOptionsPlist "$OUT/ExportOptions.plist" -allowProvisioningUpdates ${AUTH[@]+"${AUTH[@]}"} \
   > "$OUT/export.log" 2>&1 || { tail -40 "$OUT/export.log"; echo "Export failed; full log: $OUT/export.log"; exit 1; }
 

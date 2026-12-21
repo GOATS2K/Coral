@@ -20,9 +20,27 @@ actor ImageStore {
         return URLSession(configuration: c)
     }()
 
-    init() { memory.countLimit = 400 }
+    /// At most 400 covers and 64 MB of decoded pixels: one 1200 × 1200 cover is about 5.5 MB, so the count alone let
+    /// memory grow with every cover seen. A cover pushed out loads again from the disk cache.
+    static let countLimit = 400
+    static let costLimit = 64 << 20
+
+    init(countLimit: Int = ImageStore.countLimit, costLimit: Int = ImageStore.costLimit) {
+        memory.countLimit = countLimit
+        memory.totalCostLimit = costLimit
+    }
 
     nonisolated func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
+
+    /// The decoded image's size in bytes: width × height × 4 × scale².
+    nonisolated static func cost(_ img: UIImage) -> Int {
+        Int(img.size.width * img.scale) * Int(img.size.height * img.scale) * 4
+    }
+
+    /// Keeps a decoded cover, counted by its bytes.
+    nonisolated func remember(_ img: UIImage, for url: URL) {
+        memory.setObject(img, forKey: url as NSURL, cost: Self.cost(img))
+    }
 
     /// Covers of downloaded albums, kept on the phone (the URLCache only holds what was viewed, and evicts).
     private static let pinned: URL = {
@@ -73,7 +91,7 @@ actor ImageStore {
         inflight[url] = t
         let img = await t.value
         inflight[url] = nil
-        if let img { memory.setObject(img, forKey: url as NSURL) }
+        if let img { remember(img, for: url) }
         return img
     }
 }

@@ -27,7 +27,9 @@ Task 377 (merged) already moved most of the `Accent` colours into `Accent.Palett
 5. **The cover colour cache** is now `Lighting.cache: [URL: CoverColors]` (`App/Lighting.swift:21`). It moved there
    from `Accent.cache` in 377, and it still only grows.
 
-`ImageStore` already has `countLimit = 400`. The other dynamic providers in the app pick between fixed colours.
+`ImageStore` has `countLimit = 400` and no byte limit. One decoded 1200 × 1200 cover is about 5.5 MB, so it can hold
+about 2 GB: the memory run below shows the app growing about 9 MB per album. The other dynamic providers in the app
+pick between fixed colours.
 
 ## What changes
 
@@ -47,6 +49,10 @@ Task 377 (merged) already moved most of the `Accent` colours into `Accent.Palett
 - **`Lighting.cache`** becomes a `CoverColorCache` with a limit of 256 covers. It drops the cover used longest ago
   when it is full. It is a small plain type in `Coral/App/CoverColorCache.swift` with its own unit tests. A dropped
   cover is extracted again from `ImageStore` the next time it lights the screen.
+- **`ImageStore`** (`UI/Images.swift`) keeps `countLimit = 400` and gets `totalCostLimit = 64 MB`. Each cover is
+  stored with its decoded size as the cost: width × height × 4 × scale² (`ImageStore.cost`). A cover pushed out loads
+  again from the disk cache (URLCache or the pinned file) the next time it shows. Nothing on screen changes.
+  `ImageStoreTests` checks the cost and that the cache stays under its byte limit. (Asked by the user during review.)
 - **DEBUG counter**: `CoverColors.searchCount` (inside `#if DEBUG`) counts calls to the two lightness searches and
   `playingLight`. With `CORAL_DEBUG_SEARCH_LOG` set, `MainThreadMeter` logs it twice a second. It shows where
   searches run.
@@ -118,11 +124,7 @@ No new or changed screens. Every screen must look the same, and the screenshots 
 
 - The limits (64 glows, 256 cover colours) are my pick. The glow limit is about 6 MB. The colour cache costs almost
   nothing, but it now has a limit as the task asks.
-- **Memory still grows with the covers seen**, by about 9 MB per album, before and after this change. The glow and
-  colour caches now stop at their limits, but they were not the cause. `ImageStore` keeps up to 400 decoded full-size
-  covers (`countLimit = 400`, no cost limit), which can reach about 2 GB. A `totalCostLimit` in bytes on
-  `ImageStore` would cap it, but it changes when covers decode again while scrolling. That needs its own measurement,
-  so it is left for a follow-up task.
+- `ImageStore`'s 64 MB is the user's pick. Covers past it decode again from disk when they come back on screen.
 - `Accent.hsl(_:_:)` (the empty playlist's field) still builds a fixed `Color` on each read. It has no search and no
   provider, so it stays.
 - `Accent` and `CoverColors` stay in `UI/Theme.swift`. Moving them to `Coral/App` is a pure move. It can come with
@@ -162,13 +164,16 @@ cover colours held, read after album 10, 20 and 31:
 | After, run 1 | 129 MB, 17, 9 | 211 MB, 37, 19 | 372 MB, 61, 31 |
 | After, run 2 | 124 MB, 17, 9 | 193 MB, 37, 19 | 332 MB, 59, 30 |
 | After, limits 16 and 8 | 137 MB, 16, 8 | 212 MB, 16, 8 | 351 MB, 16, 8 |
+| After, with `ImageStore`'s 64 MB limit | 148 MB, 19, 10 | 177 MB, 39, 20 | 184 MB, 59, 30 |
 
 - Before, both caches grow by one or two entries with each album, with no end. After, they stop at their limits:
   16 glows and 8 colours in the third run. With the real limits (64 and 256) this library stays under them.
-- The footprint still grows by about 9 MB per album in every run, also when the glow cache stops at 16. So the
-  glows (about 100 KB each) were not what made memory grow. The likely cause is `ImageStore`: it keeps up to 400
-  decoded covers, and one 1200 × 1200 cover is about 5.5 MB. This task did not measure or change `ImageStore`. See
-  the open question below.
+- Without a byte limit on `ImageStore`, the footprint grew by about 9 MB per album in every run, also when the glow
+  cache stopped at 16. The glows (about 100 KB each) were not what made memory grow. `ImageStore`'s decoded covers
+  were: with its 64 MB limit the footprint levels off at about 175–190 MB after 15 albums (peak 193 MB, before 370 MB)
+  and stays there.
+- The playlist page after the run (its covers load again from disk) matches the run without the limit: mean pixel
+  difference 0.24 of 255.
 
 **Looks.**
 - ViewShots before and after, light and dark: `wash`, `now-playing`, `track-details` and `lighting-hidden-tab` (dark)

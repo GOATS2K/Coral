@@ -24,19 +24,23 @@ final class Playlists {
 
     /// The list as last loaded, for offline.
     /// Task 105: opened playlists are saved too, so a page opens at once on a poor network and offline.
-    private struct Saved: Codable {
+    struct Saved: Codable {
         var list: [PlaylistSummary]
         var favourites: Components.Schemas.FavoritesSummaryDto?
         var details: [String: Playlist]?
     }
-    private static var file: URL {
+    static var defaultFile: URL {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Offline", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d.appending(path: "playlists.json")
     }
 
-    init() {
-        if let d = try? Data(contentsOf: Self.file), let s = SavedJSON.decode(Saved.self, from: d) {
+    /// Where the list is saved (tests give their own file).
+    @ObservationIgnored private let file: URL
+
+    init(file: URL? = nil) {
+        self.file = file ?? Self.defaultFile
+        if let d = try? Data(contentsOf: self.file), let s = SavedJSON.decode(Saved.self, from: d) {
             list = s.list; favourites = s.favourites; details = (s.details ?? [:]).mapValues(Self.ordered)
         }
     }
@@ -48,7 +52,7 @@ final class Playlists {
     /// Writes the list and the opened playlists, off the main thread, in order.
     private func persist() {
         guard let list else { return }
-        let saved = Saved(list: list, favourites: favourites, details: details), file = Self.file
+        let saved = Saved(list: list, favourites: favourites, details: details), file = self.file
         Self.writer.async {
             if let d = try? JSONEncoder().encode(saved) { try? d.write(to: file, options: .atomic) }
         }
@@ -89,10 +93,16 @@ final class Playlists {
     /// `local(id)`. A failure keeps what's saved and marks the playlist in `openFailed`.
     @discardableResult
     func open(_ id: String) async -> Playlist? {
-        guard let app, let api = app.api, !app.offline else { return local(id) }
+        guard let api = app?.api else { return local(id) }
+        return await open(id) { try await api.run(timeout: CoralAPI.firstLoadTimeout) { try await $0.getPlaylist(path: .init(playlistId: id)).ok.body.json } }
+    }
+
+    /// `open` with the request passed in (tests give their own).
+    func open(_ id: String, fetch: @escaping @Sendable () async throws -> Playlist) async -> Playlist? {
+        guard let app, !app.offline else { return local(id) }
         do {
-            let p = try await api.run(timeout: CoralAPI.firstLoadTimeout) { try await $0.getPlaylist(path: .init(playlistId: id)).ok.body.json }
-            details[id] = Self.ordered(p)
+            let p = Self.ordered(try await fetch())
+            details[id] = p
             openFailed.remove(id)
             persist()
             return p
@@ -214,7 +224,7 @@ final class Playlists {
     func reset() {
         list = nil; details = [:]; openFailed = []; favourites = nil
         // After any write still queued, so the old account's playlists don't come back on disk.
-        let file = Self.file
+        let file = self.file
         Self.writer.async { try? FileManager.default.removeItem(at: file) }
     }
 }

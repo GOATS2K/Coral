@@ -15,12 +15,13 @@ final class Listening {
     /// Each library artist's place in the A to Z list.
     @ObservationIgnored private var position: [String: Int] = [:]
 
-    /// Whether the history is the phone's (loaded and saved). Tests use one that is neither.
-    @ObservationIgnored private let saved: Bool
+    /// Where the history is loaded from and saved to: the phone's settings. Tests give their own store, or none
+    /// for a history that is neither loaded nor saved.
+    @ObservationIgnored private let store: UserDefaults?
 
-    init(saved: Bool = true) {
-        self.saved = saved
-        history = saved ? History.load() : History()
+    init(store: UserDefaults? = .standard) {
+        self.store = store
+        history = store.map { History.load(from: $0) } ?? History()
         lastAlbum = history.lastAlbum
     }
 
@@ -44,7 +45,7 @@ final class Listening {
         history.songInfo[track.id] = track
         history.lastAlbum = track.album.id
         history.albumPlayed[track.album.id] = time
-        if saved { history.save() }
+        if let store { history.save(to: store) }
         if lastAlbum != track.album.id { lastAlbum = track.album.id }
         if ranked != rankedArtists { rankedArtists = ranked }
     }
@@ -59,7 +60,7 @@ final class Listening {
     #if DEBUG
     /// UI tests start with no history.
     func reset() {
-        UserDefaults.standard.removeObject(forKey: "history")
+        store?.removeObject(forKey: History.key)
         history = History()
         lastAlbum = nil
         rankedArtists = []
@@ -124,12 +125,14 @@ struct History: Codable {
     }
 
     /// Always upgraded first: `init(from:)` drops songs that don't decode instead of failing (task 152).
-    static func load() -> History {
-        guard let d = UserDefaults.standard.data(forKey: "history"), let h = try? JSONDecoder().decode(History.self, from: SavedJSON.upgrade(d)) else { return History() }
+    static let key = "history"
+
+    static func load(from store: UserDefaults) -> History {
+        guard let d = store.data(forKey: key), let h = try? JSONDecoder().decode(History.self, from: SavedJSON.upgrade(d)) else { return History() }
         return h
     }
 
-    func save() {
-        if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: "history") }
+    func save(to store: UserDefaults) {
+        if let d = try? JSONEncoder().encode(self) { store.set(d, forKey: Self.key) }
     }
 }

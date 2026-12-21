@@ -501,8 +501,11 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Live Activity: lock screen card with the cover, title, "Lenzman · 2 more after this", "5 / 8 downloaded
   • 4.2 MB/s", "40 s left", and a bar in the accent. The card tint is rgba(18,20,24,.75).
 - Waiting: "Waiting for Wi-Fi" or "Waiting for the server", "5 / 8", a grey .55 bar and the pause ring.
-- Dynamic Island: compact shows the ring and the percent; minimal shows the ring. Expanded: the cover row with a 36pt
-  Stop circle at its end, then the stats and the bar. Insets about 25pt at the sides, 18pt above the cover and 24pt
+- Stale (the numbers are 2 minutes old: Coral is suspended and the downloads go on without it): "Updated 14:32" in
+  the phone's time format, "5 / 8", a grey .55 bar, and the ring grey with its down arrow. The compact percent is dim.
+- Dynamic Island: compact shows the ring and the percent; minimal shows the ring. Expanded: the cover row (cover,
+  title and artist line centred on the cover, and a 36pt Stop circle with a 44pt target at its end), then the stats
+  and the bar. Insets about 25pt at the sides, 18pt above the cover and 24pt
   below the bar. The system's corners win. Tapping the Island opens Downloads.
 - Stop cancels the current item and everything after it. The activity ends when the queue is empty.
 - A cover with no art: a white .10 tile with `music.note` in #C9D0D8 (48pt on the lock screen, 52pt in the Island,

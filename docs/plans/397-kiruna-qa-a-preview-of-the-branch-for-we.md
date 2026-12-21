@@ -118,7 +118,6 @@ machine, for the PR text:
 - Whatever kiruna's preview spec asks for preview ports (a range for `$PORT` and how it is published to the user).
   I will write the exact machine.yml lines in the PR if the operator or the plan review gives me the format;
   otherwise the PR names what is needed in words.
-- About 2 GB of memory for one preview (Coral.Api plus `vite preview`).
 
 ## Test
 

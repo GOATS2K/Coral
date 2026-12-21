@@ -15,6 +15,10 @@
 # Sign in without a password: POST /api/auth/local from the box (the run network is private). It needs the Host
 # header to be an IP, localhost or a trusted name, hence TrustedHostNames=coral (on the Mac the URL is an IP, which
 # needs no trusted name). No password is in the repo.
+#
+# QA (kiruna #396): a task stops at Ready for QA only when its area has a preview or a deploy, for the user to try.
+# web and server: `preview:` runs .kiruna/preview-web.sh, the branch's Coral.Web and Coral.Api on $PORT, signed in.
+# ios: `deploy: ios` installs the branch on the iPhone (satellite's hook). desktop has neither yet.
 x-coral-service: &coral
   image: ghcr.io/goats2k/coral:latest
   ports: [5000]
@@ -39,6 +43,21 @@ x-coral-lib: &coral-lib
     /coral-lib/config: config         # copied for each run
     /coral-lib/data: data             # copied for each run
 
+# The preview: the branch's Coral.Web (vite preview) and Coral.Api (.kiruna/scratch-api.sh) on a fresh copy of
+# coral-lib, on $PORT until stopped. The page signs in without a password. See .kiruna/README.md.
+x-coral-preview: &coral-preview
+  command: .kiruna/preview-web.sh
+  data: coral-lib
+  mounts:
+    /music: { from: music, ro: true }             # where the library was registered
+    /coral-lib/config: { from: config, ro: true } # scratch-api.sh copies config and data, so read-only is enough
+    /coral-lib/data: { from: data, ro: true }
+  env:
+    CORAL_PREVIEW: "1" # vite preview answers the preview link's host name
+    KIRUNA: "1"        # the proxy sends the API's own origin, so the page signs in by itself
+  ready: { http: /api/health } # through the proxy: answers when both the web client and the API are up
+  timeout: 900 # the first start builds Coral.Api and Coral.Web
+
 areas:
   server:
     paths:
@@ -53,6 +72,8 @@ areas:
     image: ghcr.io/goats2k/coral-agent:latest
     setup: .kiruna/setup-server.sh
     data: *coral-lib
+    preview: *coral-preview # API changes are tried through the web client
+    qa: true # waits as Ready for QA with a preview of the branch
     services:
       coral: *coral
   web:
@@ -60,7 +81,8 @@ areas:
     image: ghcr.io/goats2k/coral-agent:latest # has dotnet, so web tasks can run a scratch API and bun generate-client
     setup: .kiruna/setup-web.sh
     data: *coral-lib
-    qa: true # client change: waits as Ready for QA (screenshots) before the PR
+    preview: *coral-preview
+    qa: true # waits as Ready for QA with a preview of the branch
     services:
       coral: *coral
   ios:
@@ -70,7 +92,10 @@ areas:
     needs: [os:macos, xcode]
     setup: .kiruna/setup-ios.sh
     data: *coral-lib
-    qa: true # client change: waits as Ready for QA (screenshots) before the PR
+    # Install on iPhone at QA: satellite's machine.yml maps ios to /Users/jpg/.kiruna/hooks/coral-ios-device.sh
+    # (check, install <checkout>), the same script as the post-merge hook. The operator sets it up.
+    deploy: ios
+    qa: true # waits as Ready for QA until the user tried it on the iPhone
     services:
       coral: *coral # the app and the UI tests in the simulator (src/clients/Coral.iOS/scripts/test-server.sh)
   desktop:
@@ -81,6 +106,7 @@ areas:
     image: ghcr.io/goats2k/coral-agent:latest
     setup: .kiruna/setup-desktop.sh
     data: *coral-lib
-    qa: true # client change: waits as Ready for QA (screenshots) before the PR
+    # No qa: the desktop app has no preview or deploy yet, so its tasks go to the PR after review (kiruna #396).
+    # Add qa: true back with a deploy when there is one.
     services:
       coral: *coral # the headless view tests draw real screens with it (RealServer in Coral.Desktop.Tests)

@@ -715,9 +715,10 @@ final class Downloads {
             lastByte = now()
             setTransfer()
         case .finished(let id, let tag, let status, let size):
-            if flights[tag.track]?.id == id { flights[tag.track] = nil }
+            let current = flights[tag.track]?.id == id
+            if current { flights[tag.track] = nil }
             lastByte = now()
-            await finished(tag, status: status, size: size)
+            await finished(tag, status: status, size: size, current: current)
             flightsChanged()
             run()
         case .failed(let id, let tag, let cancelled, let message):
@@ -739,13 +740,17 @@ final class Downloads {
     }
 
     /// The server's answer for a file.
-    private func finished(_ tag: DownloadTag, status: Int, size: Int64) async {
+    /// `current`: the task is the track's flight (started here or adopted at launch). A file is kept from any task;
+    /// an error only counts from the current one. A cancelled or replaced task (its link expired with the others)
+    /// would plan the item again, or fail a track whose new task runs.
+    private func finished(_ tag: DownloadTag, status: Int, size: Int64, current: Bool) async {
         let entry = items.first { $0.id == tag.item }?.entries.first { $0.track.id == tag.track && Self.container($0) == tag.container }
         let wantedElsewhere = items.contains { $0.entries.contains { $0.track.id == tag.track && Self.container($0) == tag.container } }
         guard status == 200 else {
             let title = entry?.track.title ?? tag.track
             Self.log.error("\(title, privacy: .public): HTTP \(status)")
             PlayLog.add("download \(tag.track) “\(title)”: HTTP \(status)")
+            guard current else { return }
             guard entry != nil else { return }
             // An expired link, or a job the server forgot: plan again.
             if status == 403 || status == 404 || status == 410 { await replan(tag.item) } else { mark(tag.item, tag.track, error: "HTTP \(status)") }

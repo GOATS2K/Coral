@@ -58,6 +58,9 @@ with `staleDate: nil`, so it keeps showing the last speed and time left as if li
 - **Expired links (403, 404, 410):** as today, the item is planned again (`createJob`) and its new links replace the
   old ones. In the background, `createJob` runs in the wake time iOS gives; new tasks may then wait (discretionary).
 - **Other HTTP codes:** the track is marked Failed, as today.
+- An error answer counts only from the track's current task (started here or picked up at launch). When the links
+  expire, both running tasks get a 403: the first plans the item again and replaces the other, whose late 403 (or
+  any answer from a replaced task) changes nothing. A file from any task is kept.
 - **Network errors:** the item goes to `failed` ("Waiting for the server"), as today, and `resume()` tries again when
   the app comes back.
 - **The 90 s idle limit:** `timeoutIntervalForRequest = 90` on the session. If the background session retries in

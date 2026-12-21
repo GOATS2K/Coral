@@ -216,6 +216,30 @@ final class DownloadSessionTests: XCTestCase {
         await store.close()
     }
 
+    /// Both running tasks get a 403 when the links expire: the item is planned again once, and the late 403 and
+    /// a late 500 from replaced tasks change nothing.
+    func testAnswersFromReplacedTasksChangeNothing() async throws {
+        let t = FakeTransport()
+        let (store, d) = await open(t)
+        album(d, "a", [1, 2])
+        await run(d)
+        let old = t.started.map(\.id)
+        t.emit(.finished(id: old[0], tag: tag("track:design-track-1", 1), status: 403, size: 0))
+        t.emit(.finished(id: old[1], tag: tag("track:design-track-1", 2), status: 403, size: 0))
+        await drain(t)
+        await d.runnerEnded()
+        XCTAssertEqual(t.cancelled, [old[1]], "the replan cancels the other old task once")
+        XCTAssertEqual(t.started.dropFirst(2).map(\.tag.track), ["design-track-1", "design-track-2"], "planned again once")
+        let new = t.started.dropFirst(2).map(\.id)
+        t.emit(.finished(id: old[1], tag: tag("track:design-track-1", 2), status: 500, size: 0))
+        await drain(t)
+        XCTAssertEqual(t.cancelled, [old[1]], "the new tasks keep running")
+        XCTAssertNil(d.items[0].entries[1].error, "a replaced task's error doesn't fail the track")
+        XCTAssertEqual(d.downloadingTracks, Set(["design-track-1", "design-track-2"]))
+        XCTAssertEqual(new.count, 2)
+        await store.close()
+    }
+
     func testANetworkErrorMakesTheItemWaitAndACancelChangesNothing() async throws {
         let t = FakeTransport()
         let (store, d) = await open(t)

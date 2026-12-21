@@ -1,7 +1,10 @@
 import XCTest
 
-/// Signing in: the sign-in screen, a wrong password, a refreshed token.
+/// Signing in: the sign-in screen, a wrong password, a local sign-in. A refreshed token: SessionUITests.
 final class SignInUITests: CoralUITestCase {
+    /// These tests are about signing in.
+    override class var startsOnSignIn: Bool { true }
+
     /// Measures XCTest's own per-test overhead (launch and teardown) with nothing in between.
     func testLaunchOnly() {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
@@ -35,19 +38,5 @@ final class SignInUITests: CoralUITestCase {
         }
         waitForHub()
         shot("01-signed-in-local")
-    }
-
-    /// A lapsed access token is renewed with the refresh token, without signing out.
-    func testStaleTokenRefreshes() throws {
-        // The debug session has no refresh token: this needs a session signed in with a password.
-        guard env["CORAL_TEST_PASSWORD"] != nil else { throw XCTSkip("Needs CORAL_TEST_PASSWORD. The test server has no password.") }
-        signIn()
-        app.terminate()
-        app.launchArguments = ["-uitest-stale-token"]
-        app.launch()
-        // Refreshed: the library loads with the new token. Signed out: waitForHub fails on the sign-in screen.
-        waitForHub()
-        XCTAssertFalse(app.textFields["server"].exists, "signed out instead of refreshing")
-        shot("refresh-hub")
     }
 }

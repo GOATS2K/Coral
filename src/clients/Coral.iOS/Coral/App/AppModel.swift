@@ -345,7 +345,8 @@ final class AppModel {
         playlists.app = self
         library.app = self
         offlineLibrary.app = self
-        network.pathUpdateHandler = { [weak self] path in
+        // @Sendable: the monitor calls this on its own queue.
+        network.pathUpdateHandler = { @Sendable [weak self] path in
             let mobile = path.isExpensive || path.isConstrained, up = path.status == .satisfied
             Task { @MainActor in await self?.networkPath(up: up, mobile: mobile) }
         }

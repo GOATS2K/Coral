@@ -244,7 +244,8 @@ final class PlaybackHub {
         let message = #"{"type":1,"invocationId":"\#(id)","target":\#(target),"arguments":[\#(encoded.joined(separator: ","))]}"#
         return try await withCheckedThrowingContinuation { c in
             pending[id] = c
-            socket.send(.string(message + String(Self.separator))) { [weak self] error in
+            // @Sendable: URLSession calls this on its own queue, never on the main actor.
+            socket.send(.string(message + String(Self.separator))) { @Sendable [weak self] error in
                 guard let error else { return }
                 Task { @MainActor in self?.pending.removeValue(forKey: id)?.resume(throwing: error) }
             }
@@ -320,7 +321,7 @@ final class PlaybackHub {
                 socket.cancel(with: .goingAway, reason: nil)
                 return
             }
-            socket.send(.string(#"{"type":6}"# + String(Self.separator))) { _ in }
+            socket.send(.string(#"{"type":6}"# + String(Self.separator))) { @Sendable _ in }
         }
     }
 

@@ -16,8 +16,8 @@ packages:
     from: 1.4.0
 settings:
   base:
-    SWIFT_VERSION: "5.0"
-    SWIFT_STRICT_CONCURRENCY: complete
+    # Swift 6 language mode: complete concurrency checking, data races are errors.
+    SWIFT_VERSION: "6.0"
     CODE_SIGN_STYLE: Automatic
 targets:
   Coral:

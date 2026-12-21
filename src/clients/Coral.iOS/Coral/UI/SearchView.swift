@@ -386,7 +386,8 @@ struct SearchView: View {
         Group {
             if page.hasMore {
                 Spinner().frame(maxWidth: .infinity).padding(.vertical, 20)
-                    .task(id: page.offset) { await loadPage() }
+                    // Keyed by the list too: a new query or chip starts its own load, even at the same offset.
+                    .task(id: "\(page.list) \(page.offset)") { await loadPage() }
             }
         }
     }
@@ -399,22 +400,18 @@ struct SearchView: View {
             page.hasMore = false
             return
         }
-        guard !term.isEmpty, filter != .all, let api = app.api else { return }
+        // Every query and chip has a new page, so a page with nothing to load stops its spinner.
+        guard !term.isEmpty, filter != .all, let api = app.api else { page.hasMore = false; return }
         let type: Components.Schemas.SearchType = switch filter {
         case .songs: .tracks
         case .albums: .albums
         case .artists: .artists
         case .all: .all
         }
-        let offset = page.offset
-        guard let res = try? await api.run({ try await $0.search(query: .init(query: term, offset: Int32(offset), limit: 100, _type: type)).ok.body.json })
-        else { page.hasMore = false; return }
-        guard offset == page.offset else { return }
-        page.tracks += res.data.tracks
-        page.albums += res.data.albums
-        page.artists += res.data.artists
-        page.offset = offset + 100
-        page.hasMore = res.availableRecords > 0 && res.resultCount > 0
+        let list = page.list, offset = page.offset, query = term
+        let res = try? await api.run({ try await $0.search(query: .init(query: query, offset: Int32(offset), limit: 100, _type: type)).ok.body.json })
+        guard !Task.isCancelled else { return }
+        page.take(res, list: list, offset: offset)
     }
 
     private func search() async {
@@ -440,12 +437,26 @@ struct SearchView: View {
 }
 
 /// One chip's list, filled page by page.
-private struct SearchPage {
+struct SearchPage {
     var tracks: [Components.Schemas.TrackDto] = []
     var albums: [Album] = []
     var artists: [ArtistRef] = []
     var offset = 0
     var hasMore = true
+    /// New for each query and chip. A load checks it after its request, so an answer for another list is dropped.
+    let list = UUID()
+
+    /// A load's answer for `list` at `offset` (nil: the request failed). An answer for an older list or offset (a
+    /// query or chip that changed while it ran) leaves the page alone.
+    mutating func take(_ res: Components.Schemas.SearchResultPaginatedCustomData?, list: UUID, offset: Int) {
+        guard list == self.list, offset == self.offset else { return }
+        guard let res else { hasMore = false; return }
+        tracks += res.data.tracks
+        albums += res.data.albums
+        artists += res.data.artists
+        self.offset = offset + 100
+        hasMore = res.availableRecords > 0 && res.resultCount > 0
+    }
 }
 
 /// The Top result card's item, as the server ranks it.

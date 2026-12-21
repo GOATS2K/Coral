@@ -1,10 +1,12 @@
 import Foundation
 import Synchronization
 
-/// The file downloading now: bytes written and the speed in bytes per second, averaged over the file.
+/// The files downloading now: bytes written and the speed in bytes per second, averaged over each file and added
+/// up. `tracks` holds each file's bytes, so an item counts only its own.
 struct Transfer: Equatable, Sendable {
     var bytes: Int64
     var speed: Double
+    var tracks: [String: Int64] = [:]
 }
 
 /// Lets a file's byte counts through at most once per `interval`, so progress reaches the main actor a few times a

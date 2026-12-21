@@ -247,7 +247,8 @@ final class AppModel {
         didSet { UserDefaults.standard.set(downloadOnMobile, forKey: "downloadOnMobile"); downloads.mobileChanged() }
     }
     /// On mobile data or in Low Data Mode.
-    private(set) var onMobile = false { didSet { if !onMobile { downloads.run() } } }
+    /// Both ways: on Wi-Fi the downloads go on; on mobile data their rows say "Waiting for Wi-Fi" (or go on).
+    private(set) var onMobile = false { didSet { if onMobile != oldValue { downloads.run() } } }
     @ObservationIgnored private let network = NWPathMonitor()
     var quality: StreamQuality { onMobile ? mobileQuality : wifiQuality }
     /// The signed-in user's role on the server, once known (Settings shows the Server section to admins).

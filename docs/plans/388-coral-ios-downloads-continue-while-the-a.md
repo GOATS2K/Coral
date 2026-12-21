@@ -67,7 +67,8 @@ with `staleDate: nil`, so it keeps showing the last speed and time left as if li
   waits for `ready()`, so the session's tasks are known.
 - **Waiting for Wi-Fi:** each request sets `allowsExpensiveNetworkAccess` and `allowsConstrainedNetworkAccess` to
   the "Download on mobile data" setting. On mobile data the tasks wait in iOS and the app shows "Waiting for Wi-Fi"
-  from its own check (`app.onMobile && !app.downloadOnMobile`), as today. When the setting changes, the tasks that
+  from its own check (`app.onMobile && !app.downloadOnMobile`), as today. While it waits, no task counts as downloading
+  (`downloadingTracks` is empty), so the rows, the pill and the track marks look as today. When the setting changes, the tasks that
   have not finished are cancelled and created again with the new value.
 - **Progress:** `downloadingTrack: String?` becomes `downloadingTracks`: the session's 2 oldest tasks (the ones it
   runs) and any task that gets bytes. The other queued tasks wait in the session and show no ring. `transfer` keeps

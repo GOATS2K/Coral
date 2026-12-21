@@ -357,8 +357,12 @@ final class DownloadSessionTests: XCTestCase {
         d.checkIdle()
         XCTAssertTrue(t.cancelled.isEmpty)
         XCTAssertTrue(d.failed.isEmpty, "it still waits for Wi-Fi")
+        XCTAssertTrue(d.downloadingTracks.isEmpty, "iOS holds them: no ring, the rows say Waiting for Wi-Fi")
+        XCTAssertFalse(d.isActive(d.items[0]))
         // Wi-Fi again: the 90 s start from now.
         d.onMobileOverride = false
+        await run(d)
+        XCTAssertEqual(d.downloadingTracks, ["design-track-1"], "on Wi-Fi it downloads again")
         clock += 5
         d.checkIdle()
         XCTAssertTrue(t.cancelled.isEmpty)

@@ -389,8 +389,14 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 ### Now playing
 - A 44pt top bar: Close (chevron down) on the left, the playing source's title (headline) in the middle, More options
   on the right, as plain glyphs. The open menu draws the bar's buttons in the same place over its scrim.
+- The title opens the page the queue was started from: the album, playlist or artist; a radio opens its track's
+  album. Favourites and Tracks open their pages. With no such page (search, Recently played) it does nothing.
+- Once the cover scrolls up under the bar, the bar gets the top scrim over full-bleed art (fading in over 200 ms), and
+  its glyphs, title and the status bar turn light, as on album pages.
 - The cover sits 12pt under the bar, 24pt in from each edge: radius 14, a soft shadow (black .4 on dark, .18 on
-  light, radius 26, y 14). Paused, it shrinks to 94% over 600 ms.
+  light, radius 26, y 14). Paused, it shrinks to 94% over 600 ms. A swipe down anywhere on the cover closes the
+  player: the whole player follows the finger and slides away past 120pt or on a quick flick, else springs back.
+  Pulling down from the top of the panel does the same.
 - Everything under the cover keeps the same 24pt margins, on the Wash: title (title bold, one line) and ♡, the artist
   in the cover-tinted secondary, the seek bar with elapsed and "-remaining" times, then shuffle, previous, the big
   play button, next, repeat. Under them a row of two 44pt icons: Queue (`list.bullet`, 19pt medium, secondary) on the
@@ -398,11 +404,15 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Repeat cycles Off, All, One. One shows a 14pt accent "1" badge on the glyph.
 - Up next (header with "See all") lists the tracks after the playing one with their queue positions. The played
   tracks and the playing one are on the Queue page. Nothing after the playing track and repeat off: "This is the
-  last track." in the secondary colour. With repeat on, Up next is empty.
+  last track." in the secondary colour. With repeat on, Up next is empty. When nothing of the user's follows the
+  playing track and More like this plays next (a More like this track plays, or ∞ autoplay is on), Up next and that
+  line are left out: More like this comes first.
 - While a radio plays: "Playing from <title> radio ›" under the Up next header in the secondary colour, a 44pt
   target. It opens the playing track's album.
 - More like this with the ∞ Autoplay switch: a 36pt circle whose edge sits on the 16pt margin, lit when on, dimmed
-  while repeat is on. A tapped row plays now and does not join the queue. "Show more" adds 10 more, up to 90.
+  while repeat is on. A tapped row plays now and does not join the queue. Next then plays the next More like this
+  track; Up next waits until the user picks from it, uses Play next, or More like this runs out. "Show more" adds 10
+  more, up to 90.
 - Loading: a 2pt ring spins around the play button and a glow sweeps the seek track. "Can’t reach your Coral server.
   Retrying…" shows 24pt under the controls and 28pt over Up next.
 - Can't play: "Can’t play this track. The file may be missing or damaged. Skipping to the next one…". It skips on its

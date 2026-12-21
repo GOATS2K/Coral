@@ -107,6 +107,51 @@ final class PlayerQueueTests: XCTestCase {
         XCTAssertTrue(player.isLastTrack)
     }
 
+    /// After a More like this tap, Next plays the next More like this track; Up next waits.
+    func testNextStaysInMoreLikeThisAfterATap() {
+        start(.album("a1"), shuffled: false)
+        player.setRecommendationsForTesting([Self.track(97), Self.track(98), Self.track(99)])
+        player.playRecommendation(Self.track(98))
+        XCTAssertEqual(player.current?.track.title, "Track 98")
+        XCTAssertEqual(upNext.first, "Track 11")
+        player.next()
+        XCTAssertEqual(player.current?.track.title, "Track 97")
+        XCTAssertEqual(upNext.first, "Track 11", "Up next waits")
+        player.next()
+        XCTAssertEqual(player.current?.track.title, "Track 99")
+        // More like this has run out: Up next carries on.
+        player.next()
+        XCTAssertEqual(player.current?.track.title, "Track 11")
+        player.next()
+        XCTAssertEqual(player.current?.track.title, "Track 12")
+    }
+
+    /// Picking from Up next ends the More like this run.
+    func testPickingFromUpNextEndsTheRun() {
+        start(.album("a1"), shuffled: false)
+        player.setRecommendationsForTesting([Self.track(97), Self.track(98), Self.track(99)])
+        player.playRecommendation(Self.track(97))
+        let row = try! XCTUnwrap(player.queueRows.first { $0.element.track.title == "Track 13" })
+        player.jump(to: row.offset)
+        XCTAssertEqual(player.current?.track.title, "Track 13")
+        let i = try! XCTUnwrap(player.index)
+        XCTAssertFalse(player.queue[(i + 1)...].contains { $0.auto }, "nothing lined up")
+        player.next()
+        XCTAssertEqual(player.current?.track.title, "Track 14")
+    }
+
+    /// Play next after a tap: that track plays next, then Up next.
+    func testPlayNextEndsTheRun() {
+        start(.album("a1"), shuffled: false)
+        player.setRecommendationsForTesting([Self.track(97), Self.track(98), Self.track(99)])
+        player.playRecommendation(Self.track(97))
+        player.playNext(Self.track(50))
+        player.next()
+        XCTAssertEqual(player.current?.track.title, "Track 50")
+        player.next()
+        XCTAssertEqual(player.current?.track.title, "Track 11")
+    }
+
     func testNothingPlayingOrNothingNext() {
         XCTAssertNil(player.upNextStart)
         player.play(tracks: tracks, at: 29, from: "Test")

@@ -15,6 +15,8 @@ struct NowPlayingView: View {
     /// Scroll offset lives outside the view's state so scrolling only redraws what depends on it.
     @State private var offset = SheetScroll()
     @State private var scrolled = false
+    /// The cover has scrolled up under the top bar: the bar gets the art scrim and light glyphs.
+    @State private var artUnderBar = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// A More like this tap: the compact bar's art slot, and a copy of a tapped recommendation's cover flying to it.
     @State private var barArt: CGRect = .zero
@@ -49,6 +51,10 @@ struct NowPlayingView: View {
                         art(w).padding(.top, Self.barHeight + 12)
                         panel
                     }
+                    // Inside the scroll view, so it can find it.
+                    .background(PullToClose(
+                        moved: { offset.pull = $0 },
+                        ended: { t, v in endPull(t, velocity: v, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom) }))
                 }
                 .scrollPosition($scroll)
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
@@ -56,10 +62,9 @@ struct NowPlayingView: View {
                     // The compact bar comes once the cover has scrolled away.
                     let s = y > w - 24
                     if s != scrolled { scrolled = s }
-                }
-                .onScrollPhaseChange { old, new in
-                    // Pulling down past the top (on the art or the panel) closes the player.
-                    if old == .interacting, new != .interacting, offset.y < -60 { app.nowPlayingOpen = false }
+                    // The cover starts 12pt under the bar.
+                    let u = y > 6
+                    if u != artUnderBar { withAnimation(.easeOut(duration: 0.2)) { artUnderBar = u } }
                 }
                 if scrolled { compactHeader } else { topBar }
                 // The flying cover is a Core Animation view, so the re-render the new track causes can't
@@ -95,11 +100,12 @@ struct NowPlayingView: View {
             }
             .coordinateSpace(.named("np"))
         }
+        .modifier(PullOffset(scroll: offset))
         .sheet(isPresented: $playOnOpen) { PlayOnSheet() }
         // A failed transfer closes Play on, so its banner shows.
         .onChange(of: remote.transferFailures) { _, _ in playOnOpen = false }
         // Light: ink status bar over the light compact bar.
-        .modifier(StatusBarScheme(scheme: queueOpen && queueCompact ? scheme : menuOpen ? .dark : nil))
+        .modifier(StatusBarScheme(scheme: queueOpen && queueCompact ? scheme : menuOpen || (artUnderBar && !scrolled) ? .dark : nil))
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             elsewhere = PlayOn.elsewhere()
         }
@@ -150,17 +156,57 @@ struct NowPlayingView: View {
             .accessibilityIdentifier("np-more")
         }
         // The title is an overlay, so it never widens the bar: centred on the screen, between the two buttons.
+        // It opens the page the queue was started from.
         .overlay {
-            Text(player.source).font(.headline).lineLimit(1)
-                .padding(.horizontal, 48)
-                .frame(maxWidth: .infinity)
-                .allowsHitTesting(false)
-                .accessibilityLabel("Playing from \(player.source)")
-                .accessibilityHidden(player.source.isEmpty)
+            let route = sourceRoute
+            Button { if let route { openSource(route) } } label: {
+                Text(player.source).font(.headline).lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 48)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("Playing from \(player.source)")
+            .accessibilityHint(route == nil ? "" : "Opens it")
+            .accessibilityHidden(player.source.isEmpty)
         }
-        .foregroundStyle(Theme.fg)
+        // Over the cover the bar reads as on album pages: the art scrim and light glyphs.
+        .foregroundStyle(artUnderBar ? Theme.onArt : Theme.fg)
         .padding(.horizontal, 8)
         .frame(height: Self.barHeight)
+        .background(alignment: .top) {
+            ArtScrim().opacity(artUnderBar ? 1 : 0).ignoresSafeArea(edges: .top).allowsHitTesting(false)
+        }
+    }
+
+    /// The pull let go: far (120pt) or fast enough, the player slides the rest of the way down and only then
+    /// closes, with no second animation, so it is gone before it can be opened again. Else it springs back.
+    private func endPull(_ t: CGFloat, velocity v: CGFloat, height: CGFloat) {
+        guard t > 0 else { return }
+        guard t > 120 || v > 800 else { return withAnimation(.spring(duration: 0.35)) { offset.pull = 0 } }
+        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) { offset.pull = height } completion: {
+            var tr = Transaction()
+            tr.disablesAnimations = true
+            withTransaction(tr) { app.nowPlayingOpen = false }
+        }
+    }
+
+    /// The page the queue was started from: the album, playlist, artist, Favourites or Tracks. A radio has no page:
+    /// its track's album, as "Playing from" does.
+    private var sourceRoute: Route? {
+        guard let c = player.context else { return nil }
+        switch c.kind {
+        case .album: return .album(c.id)
+        case .playlist: return .userPlaylist(c.id)
+        case .artist: return .artist(c.id, player.source)
+        case .radio: return player.current.map { .album($0.track.album.id) }
+        case .favourites: return .playlist
+        case .tracks: return .tracks
+        }
+    }
+
+    private func openSource(_ route: Route) {
+        app.nowPlayingOpen = false
+        if app.path.last != route { app.path.append(route) }
     }
 
 
@@ -390,10 +436,14 @@ struct NowPlayingView: View {
         // Also on a compilation, where the tracks' artists differ (as the Queue page shows them).
         let multiAlbum = Set(mine.map(\.element.track.album.id)).count > 1 || Set(mine.map(\.element.track.artistLine)).count > 1
         let autoplaying = player.current?.auto == true
+        // Nothing of the user's after the playing track, and More like this plays next (a More like this track
+        // plays, or autoplay is on): no Up next at all.
+        let fromSimilar = autoplaying || (player.autoplay && player.repeatMode == .off && !app.offline)
+        let showUpNext = !(fromSimilar && start >= mine.count)
         return LazyVStack(alignment: .leading, spacing: 0) {
-            listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } })
+            if showUpNext { listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } }) }
             if player.context?.kind == .radio, let album = player.current?.track.album.id { playingFrom(album) }
-            if player.isLastTrack {
+            if player.isLastTrack, showUpNext {
                 Text("This is the last track.")
                     .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
             }
@@ -934,7 +984,85 @@ struct BufferSweep: View {
     }
 }
 
-@Observable final class SheetScroll { var y: CGFloat = 0 }
+@Observable final class SheetScroll {
+    var y: CGFloat = 0
+    /// Now playing pulled down from the top: how far the whole player follows the finger.
+    var pull: CGFloat = 0
+}
+
+/// Moves Now playing down by the pull, reading it in a modifier of its own so a drag frame doesn't redraw the page.
+struct PullOffset: ViewModifier {
+    let scroll: SheetScroll
+    func body(content: Content) -> some View { content.offset(y: scroll.pull) }
+}
+
+/// Pull down to close, as a UIKit pan on the scroll view it sits in, working alongside the scroll view's own pan.
+/// It starts only on a downward drag with the scroll view at the top, measures in the window (the player it moves
+/// would shift its own coordinates), and always reports the end, cancelled touches too, which a SwiftUI drag over a
+/// scroll view does not. The scroll view doesn't bounce, so the page moves as one.
+struct PullToClose: UIViewRepresentable {
+    let moved: (CGFloat) -> Void
+    /// Translation and velocity down, in points and points per second.
+    let ended: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator() -> Pan { Pan() }
+    func makeUIView(context: Context) -> UIView {
+        let v = Finder()
+        v.pan = context.coordinator
+        return v
+    }
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.moved = moved
+        context.coordinator.ended = ended
+    }
+
+    final class Pan: NSObject, UIGestureRecognizerDelegate {
+        var moved: (CGFloat) -> Void = { _ in }
+        var ended: (CGFloat, CGFloat) -> Void = { _, _ in }
+        weak var scroll: UIScrollView?
+        lazy var recognizer: UIPanGestureRecognizer = {
+            let r = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
+            r.delegate = self
+            return r
+        }()
+
+        @objc func pan(_ r: UIPanGestureRecognizer) {
+            let t = max(0, r.translation(in: nil).y)
+            switch r.state {
+            case .changed: moved(t)
+            case .ended: ended(t, r.velocity(in: nil).y)
+            case .cancelled, .failed: ended(t, 0)
+            default: break
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let scroll, let r = g as? UIPanGestureRecognizer else { return false }
+            let v = r.velocity(in: nil)
+            // At the top, give or take 4pt: after opening, the list rests 1.3pt under it (seen on an iPhone 15 Pro
+            // Max), and a strict test made every first swipe only scroll that last bit. The pull then pins it there.
+            let top = -scroll.adjustedContentInset.top
+            guard scroll.contentOffset.y <= top + 4, v.y > abs(v.x) else { return false }
+            scroll.contentOffset.y = top
+            return true
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    private final class Finder: UIView {
+        weak var pan: Pan?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var v = superview
+            while let s = v, !(s is UIScrollView) { v = s.superview }
+            guard let scroll = v as? UIScrollView, let pan, pan.scroll !== scroll else { return }
+            scroll.bounces = false
+            pan.scroll = scroll
+            scroll.addGestureRecognizer(pan.recognizer)
+        }
+    }
+}
 
 /// Reads a page's scroll offset in a view of its own, so a scroll frame redraws only what follows the
 /// offset (the wash's glow, the art's dimming) and not the page with its track list.

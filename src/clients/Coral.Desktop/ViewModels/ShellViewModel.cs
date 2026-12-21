@@ -194,7 +194,6 @@ public sealed partial class ShellViewModel : ObservableObject
         GoHome();
         _ = LoadSidebar();
         _ = LoadExcludedTracks();
-        ClearRatings();
         WarnIfNoAudio();
     }
 
@@ -237,7 +236,6 @@ public sealed partial class ShellViewModel : ObservableObject
         Playlists.Clear();
         IsAdmin = false;
         ClearExcluded();
-        ClearRatings();
         Username = "";
         _history.Clear();
         _at = -1;

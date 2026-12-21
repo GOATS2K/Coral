@@ -60,12 +60,6 @@ public interface ICoralApi
     Task ExcludeTrack(Guid trackId, CancellationToken ct = default);
     /// <summary>"Recommend this track again" / "Recommend again".</summary>
     Task IncludeTrack(Guid trackId, CancellationToken ct = default);
-    /// <summary>The user's Like / Dislike ratings, newest first: one seed track's or one playlist's.</summary>
-    Task<IReadOnlyList<TrackRatingDto>> TrackRatings(Guid? seedTrackId, Guid? playlistId, CancellationToken ct = default);
-    /// <summary>Like or Dislike a recommended track for its seed. Rating again replaces the old rating.</summary>
-    Task<TrackRatingDto> RateTrack(Guid trackId, SetTrackRatingDto rating, CancellationToken ct = default);
-    /// <summary>Removes a track's rating for one seed track or playlist.</summary>
-    Task ClearTrackRating(Guid trackId, Guid? seedTrackId, Guid? playlistId, CancellationToken ct = default);
     Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default);
     /// <param name="playId">A new GUID for this play: <see cref="UpdatePlay"/> reports its listened time.</param>
     Task LogPlay(Guid trackId, Guid? playlistId, Guid? playId = null, CancellationToken ct = default);
@@ -336,18 +330,6 @@ public sealed class CoralApi : ICoralApi
 
     public Task IncludeTrack(Guid trackId, CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/recommendations/excluded-tracks/{trackId}"), ct);
-
-    public Task<IReadOnlyList<TrackRatingDto>> TrackRatings(Guid? seedTrackId, Guid? playlistId, CancellationToken ct = default) =>
-        Get<IReadOnlyList<TrackRatingDto>>($"api/recommendations/ratings{RatingQuery(seedTrackId, playlistId)}", ct);
-
-    public Task<TrackRatingDto> RateTrack(Guid trackId, SetTrackRatingDto rating, CancellationToken ct = default) =>
-        Call<TrackRatingDto>(HttpMethod.Put, $"api/recommendations/ratings/{trackId}", rating, ct);
-
-    public Task ClearTrackRating(Guid trackId, Guid? seedTrackId, Guid? playlistId, CancellationToken ct = default) =>
-        Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/recommendations/ratings/{trackId}{RatingQuery(seedTrackId, playlistId)}"), ct);
-
-    private static string RatingQuery(Guid? seedTrackId, Guid? playlistId) =>
-        seedTrackId is { } s ? $"?seedTrackId={s}" : playlistId is { } p ? $"?playlistId={p}" : "";
 
     public Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default) =>
         Get<StreamDto>($"api/stream/tracks/{trackId}?delivery={Uri.EscapeDataString(delivery)}&quality={Uri.EscapeDataString(quality)}", ct);

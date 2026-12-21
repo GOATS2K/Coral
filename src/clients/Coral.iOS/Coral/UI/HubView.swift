@@ -89,7 +89,7 @@ struct HubView: View {
             LazyHStack(spacing: 0) {
                 page(.home) { HomePage() }
                 page(.artists) { ArtistsPage(jump: artistJump) }
-                    .overlay(alignment: .trailing) { LetterIndex(letters: ArtistsPage.letters(app.artists)) { artistJump = $0 } }
+                    .overlay(alignment: .trailing) { LetterIndex(letters: app.artistIndex.all.letters) { artistJump = $0 } }
                 page(.albums) { AlbumsPage() }
                 page(.playlists) { PlaylistsPage() }
             }

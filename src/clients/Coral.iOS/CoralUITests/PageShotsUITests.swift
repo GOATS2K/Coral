@@ -4,6 +4,9 @@ import XCTest
 /// for review and fail only when a screen can't be reached. They sign in, or keep an earlier run's session with
 /// CORAL_TEST_NO_RESET=1.
 final class PageShotsUITests: CoralUITestCase {
+    /// The screenshots show the signed-in user's name.
+    override class var startsOnSignIn: Bool { true }
+
     /// Screenshots: album, artist and discography pages, signed in (signInForShots). CORAL_TEST_ALBUM picks the album, CORAL_TEST_SCHEME the appearance, CORAL_TEST_TAG the shot prefix.
     func testShotsLibraryPages() throws {
         let albumName = try albumToPlay()

@@ -19,8 +19,11 @@ enum UITestProbe {
     }()
     private static var coversLoading = 0 { didSet { view.accessibilityValue = "\(coversLoading)" } }
 
-    /// Adds the probe's window to the app's scene, once.
+    /// Adds the probe's window to the app's scene, once. With CORAL_UITEST_ANIMATIONS=off (the UI tests' default) it
+    /// also turns off UIKit's animations: pushes, sheets and menus appear at once, so XCUITest's wait for the app to go
+    /// idle after each step is shorter. SwiftUI's own animations still run.
     static func install() {
+        if enabled, ProcessInfo.processInfo.environment["CORAL_UITEST_ANIMATIONS"] == "off" { UIView.setAnimationsEnabled(false) }
         guard enabled, window == nil,
               let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
         let w = UIWindow(windowScene: scene)

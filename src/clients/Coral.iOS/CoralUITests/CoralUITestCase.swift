@@ -6,23 +6,46 @@ import XCTest
 /// The album comes from the library unless CORAL_TEST_ALBUM names one (TestLibrary).
 ///
 /// The base of every feature's UI tests (SignInUITests, LibraryUITests, PlaybackUITests, …). It has no tests itself.
-/// The tests never sleep: they wait for the element or condition they need next (the helpers below).
+/// How to write one: docs/ios-ui-tests.md. In short: the tests never sleep, they tap only what can be tapped
+/// (tapWhenReady, tap(_:until:)), and they start signed in through a token unless sign-in is what they test.
 class CoralUITestCase: XCTestCase {
     let env = ProcessInfo.processInfo.environment
     var app: XCUIApplication!
     var shots: URL?
+    /// Whether the app started in a session from TestLibrary.sessionToken (see startsOnSignIn).
+    private(set) var tokenSession = false
+
+    /// True for a class that tests signing in, or whose screenshots show the signed-in user: its tests start on the
+    /// sign-in screen and signIn() types the password. Every other test starts signed in through a token, which skips
+    /// about 10 s of typing and iOS's "Save Password?" sheet. That sheet runs outside the app, a test can't dismiss it,
+    /// and while it's up nothing can be tapped (main's runs failed on it).
+    class var startsOnSignIn: Bool { false }
 
     override func setUp() {
         continueAfterFailure = false
         shots = env["CORAL_TEST_SHOTS"].map { URL(fileURLWithPath: $0) }
         app = XCUIApplication()
         // CORAL_TEST_NO_RESET keeps the signed-in session from the previous run (for screenshot runs).
-        app.launchArguments = env["CORAL_TEST_NO_RESET"] == nil ? ["-uitest-reset"] : []
+        let reset = env["CORAL_TEST_NO_RESET"] == nil
+        app.launchArguments = reset ? ["-uitest-reset"] : []
         if let ao = env["CORAL_TEST_MPV_AO"] { app.launchEnvironment["MPV_AO"] = ao }
         // The app shows how many covers are loading (UITestProbe), for settle().
         app.launchEnvironment["CORAL_UITEST"] = "1"
+        // UIKit's animations off (UITestProbe): each step's wait for the app to go idle is shorter. CORAL_TEST_ANIMATIONS=1
+        // keeps them, to watch a run or to test an animation.
+        if env["CORAL_TEST_ANIMATIONS"] != "1" { app.launchEnvironment["CORAL_UITEST_ANIMATIONS"] = "off" }
+        if reset, !Self.startsOnSignIn, let server = env["CORAL_TEST_SERVER"], let token = TestLibrary.sessionToken(env) {
+            app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
+            app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
+            tokenSession = true
+        }
+        prepareLaunch()
         app.launch()
     }
+
+    /// Changes the launch before setUp launches the app (arguments, environment), for a class whose tests all start
+    /// the same special way. Relaunching in the test instead costs about 6 s.
+    func prepareLaunch() {}
 
     /// Experiment (test speed-up): end each test by terminating the app ourselves, so it doesn't get killed
     /// from outside after the test, which XCTest may treat as a crash to wait for.
@@ -73,22 +96,14 @@ class CoralUITestCase: XCTestCase {
 
     // MARK: Signing in
 
-    /// Signs in and waits for a usable hub (see waitForHub). With no CORAL_TEST_PASSWORD but a token (the test server
-    /// signs in without a password, scripts/test-server.sh), it starts the app in the debug session instead.
+    /// Waits for a usable hub (see waitForHub) in the token session setUp started, or on the sign-in screen (a class
+    /// with startsOnSignIn, or no token) signs in with the password first.
     /// Typing a password waits on what the sign-in screen shows, not a clock:
     /// - "Signing in" (the button while the request runs): keep waiting. CI sign-ins take 20 s and more.
     /// - the wrong-password error: a dropped keystroke (a secure field reads back empty), so retype the password.
     /// - "Sign in" again with no hub: the tap was lost or the request failed (timeout, server busy), so tap again.
     func signIn() {
-        if env["CORAL_TEST_PASSWORD"] == nil, let token = env["CORAL_TEST_DEBUG_TOKEN"] ?? env["CORAL_TEST_TOKEN"],
-           let server = env["CORAL_TEST_SERVER"] {
-            app.terminate()
-            app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
-            app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
-            app.launch()
-            waitForHub()
-            return
-        }
+        if tokenSession { waitForHub(); return }
         let server = app.textFields["server"]
         XCTAssertTrue(server.appears(within: 10))
         // enter() waits for the keyboard and checks the text took: a dropped key in the address is a "Can't reach".
@@ -150,11 +165,11 @@ class CoralUITestCase: XCTestCase {
         let loadError = app.staticTexts["library-error"]
         var retries = 0, lastError: String?
         while Date() < deadline {
-            if app.textFields["server"].exists { shot("signed-out"); XCTFail("signed out: the sign-in screen is showing"); return }
-            dismissSavePassword()
             // The sign-in keyboard can still be sliding away: a tab tapped during that animation is lost.
             if recent.exists, !app.keyboards.firstMatch.exists,
                search.allElementsBoundByIndex.contains(where: { $0.isHittable }) { return }
+            if app.textFields["server"].exists { shot("signed-out"); XCTFail("signed out: the sign-in screen is showing"); return }
+            dismissInterruptions()
             if loadError.exists { lastError = loadError.label }
             if tryAgain.exists, tryAgain.isHittable {
                 retries += 1; print("Home couldn't load the library (\(lastError ?? "no message")), Try again (\(retries))")
@@ -179,7 +194,7 @@ class CoralUITestCase: XCTestCase {
 
     /// A debug session (CORAL_DEBUG_TOKEN), online or forced offline, in CORAL_TEST_THEME.
     func debugLaunch(offline: Bool) throws {
-        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        guard let server = env["CORAL_TEST_SERVER"], let token = TestLibrary.sessionToken(env) else { throw XCTSkip("needs a debug session") }
         app.terminate()
         app.launchArguments = (offline ? ["-uitest-offline"] : []) + (env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? [])
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
@@ -235,13 +250,7 @@ class CoralUITestCase: XCTestCase {
     func openAlbum(_ name: String) {
         let row = searchAlbum(name)
         let play = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Play " + name, "Pause " + name)).firstMatch
-        let deadline = Date().addingTimeInterval(30)
-        row.tap()
-        while !play.appears(within: 5), Date() < deadline {
-            if row.exists, row.isHittable { print("album page didn't open, tapping \(name) again"); row.tap() }
-        }
-        if !play.exists { shot("no-album-page"); print(app.debugDescription) }
-        XCTAssertTrue(play.exists, "\(name)'s page didn't open")
+        tap(row, opens: play, timeout: 30, "\(name) in search")
         // Play shows at once, from the library list; the download circle and the track menus work only once the
         // album's tracks have loaded ("1, <title>, 4:38"), and a tap while the page slides in is lost.
         let track = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+, .*")).firstMatch
@@ -271,8 +280,10 @@ class CoralUITestCase: XCTestCase {
         field.enter(title, in: app)
         // A lone match shows as the Top result card, which has no ··· menu; the Tracks scope lists it as a row.
         tapButton("Tracks", timeout: 10)
-        // Offline, search starts on Downloaded only.
-        if app.buttons["Show everything"].appears(within: 2) { app.buttons["Show everything"].tap() }
+        // Offline, search starts on Downloaded only: wait for the row or Show everything, whichever comes (waiting a
+        // fixed 2 s for Show everything cost every online test that much).
+        let row = app.buttons["More options for \(title)"].firstMatch, everything = app.buttons["Show everything"]
+        if waitForEither(row, everything, timeout: 10) == everything { tapWhenReady(everything, "Show everything in search") }
         tapButton("More options for \(title)", timeout: 10)
     }
 
@@ -309,10 +320,26 @@ class CoralUITestCase: XCTestCase {
 
     // MARK: Taps
 
-    /// Waits for an element, then taps it. Fails with the element's description if it never comes.
+    /// What iOS can put over the app that a test can dismiss: the swipe typing tip, and after a password sign-in the
+    /// Save Password prompt where it's in a tree the test can see (it often isn't, which is why tests start in a token
+    /// session). A token session skips that look: it queries SpringBoard, which takes a while on CI.
+    func dismissInterruptions() {
+        if !tokenSession { dismissSavePassword() }
+        dismissSwipeTypingTip()
+    }
+
+    /// Waits until the element can be tapped (it exists and is on screen, not covered), then taps it once. An element
+    /// can exist long before that: still sliding in, off screen, or under a sheet, and XCUITest then taps nothing
+    /// (hit point {-1, -1}: main's testDownloadAlbum failed so). For a tap that opens something, use tap(_:until:).
     func tapWhenReady(_ element: XCUIElement, timeout: TimeInterval = 10, _ what: String) {
-        if !element.appears(within: timeout) { shot("missing"); print(app.debugDescription) }
-        XCTAssertTrue(element.exists, "no \(what)")
+        // Interruptions are looked for only when the element isn't ready: each look is a query (0.1–0.2 s).
+        let ready = waitUntil(timeout: timeout) {
+            if element.exists, element.isHittable { return true }
+            dismissInterruptions()
+            return false
+        }
+        if !ready { shot("missing"); print(app.debugDescription) }
+        XCTAssertTrue(ready, element.exists ? "\(what) is there but can't be tapped" : "no \(what)")
         element.tap()
     }
 
@@ -322,7 +349,34 @@ class CoralUITestCase: XCTestCase {
         let confirm = app.buttons["download-confirm"]
         guard confirm.appears(within: 3) else { return }
         settle()
-        confirm.tap()
+        tapWhenReady(confirm, "Download in the quality sheet")
+    }
+
+    /// Taps the element, once it can be tapped, until `outcome` holds: for a tap that opens something (a sheet, a
+    /// page, a menu). A tap that lands while the screen still moves does nothing, so it taps again after 3 s, but only
+    /// while the outcome hasn't come and the element is still there to tap. Only where a second tap is harmless: not for
+    /// toggles (Play, Like), which it would undo, nor for actions (Delete, Add, Download), which it would repeat when the
+    /// first is just slow; use tapWhenReady for those. Returns whether the outcome came; fails the test if it didn't.
+    @discardableResult
+    func tap(_ element: XCUIElement, until outcome: () -> Bool, timeout: TimeInterval = 20, _ what: String) -> Bool {
+        var taps = 0
+        let done = waitUntil(timeout: timeout) {
+            if outcome() { return true }
+            guard element.exists, element.isHittable else { dismissInterruptions(); return false }
+            if taps > 0 { print("\(what): nothing after tap \(taps), tapping again") }
+            taps += 1
+            element.tap()
+            return waitUntil(timeout: 3, outcome)
+        }
+        if !done { shot("no-outcome"); print(app.debugDescription) }
+        XCTAssertTrue(done, taps == 0 ? "\(what): never tappable" : "\(what): nothing after \(taps) taps")
+        return done
+    }
+
+    /// tap(_:until:) for a tap that brings up `target`.
+    @discardableResult
+    func tap(_ element: XCUIElement, opens target: XCUIElement, timeout: TimeInterval = 20, _ what: String) -> Bool {
+        tap(element, until: { target.exists }, timeout: timeout, what)
     }
 
     /// Taps the last item of a context menu. A menu taller than its space scrolls, and XCUITest still counts an item
@@ -344,10 +398,8 @@ class CoralUITestCase: XCTestCase {
                               : app.buttons.matching(identifier: label)
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
-            // iOS's "Save Password?" prompt can come up seconds after sign-in and cover everything.
-            if app.buttons["Not Now"].exists { app.buttons["Not Now"].tap() }
-            dismissSwipeTypingTip()
             if let b = matches.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { b.tap(); return }
+            dismissInterruptions()
             _ = matches.firstMatch.appears(within: 0.25)
         } while Date() < deadline
         shot("no-tappable-" + label)
@@ -372,6 +424,19 @@ class CoralUITestCase: XCTestCase {
     func dismissSwipeTypingTip() {
         let tip = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Speed up your typing'")).firstMatch
         if tip.exists, app.buttons["Continue"].exists { app.buttons["Continue"].tap() }
+    }
+
+    /// The labels of the buttons on screen, in order, from one snapshot. Reading `allElementsBoundByIndex` asks
+    /// XCUITest once per button (29 queries, 1.5 s, for a track menu).
+    func buttonLabels() -> [String] {
+        guard let root = try? app.snapshot() else { return [] }
+        var labels: [String] = []
+        func walk(_ e: XCUIElementSnapshot) {
+            if e.elementType == .button { labels.append(e.label) }
+            e.children.forEach(walk)
+        }
+        walk(root)
+        return labels
     }
 
     /// Waits until one of two elements exists; returns it, or nil on timeout.

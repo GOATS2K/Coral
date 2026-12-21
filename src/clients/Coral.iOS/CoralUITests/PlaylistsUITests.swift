@@ -11,14 +11,8 @@ final class PlaylistsUITests: CoralUITestCase {
         tapButton("Playlists")
         XCTAssertTrue(newPlaylist.appears(within: 10), "Playlists didn't open")
         shot("pl-tab")
-        // A tap that lands while the tab is still settling opens nothing (a cold simulator's first run did that), so
-        // tap again until the sheet's field is there.
         let field = app.textFields["Playlist name"].firstMatch
-        let opened = waitUntil(timeout: 15) {
-            if newPlaylist.exists, newPlaylist.isHittable { newPlaylist.tap() }
-            return field.appears(within: 3)
-        }
-        XCTAssertTrue(opened, "New playlist didn't open")
+        tap(newPlaylist, opens: field, "New playlist")
         field.enter(name, in: app)
         shot("pl-new")
         tapWhenReady(app.buttons["Create"].firstMatch, "Create in New playlist")
@@ -30,12 +24,12 @@ final class PlaylistsUITests: CoralUITestCase {
         let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '")).firstMatch
         XCTAssertTrue(more.appears(within: 10), "no track menus on \(albumName)'s page")
         let trackTitle = String(more.label.dropFirst("More options for ".count))
-        more.tap()
-        tapWhenReady(app.buttons["Add to playlist"].firstMatch, "Add to playlist in the track menu")
+        let addTo = app.buttons["Add to playlist"].firstMatch
+        tap(more, opens: addTo, "the first track's menu")
         let target = app.buttons["Add to \(name)"].firstMatch
-        XCTAssertTrue(target.appears(within: 10), "the new playlist isn't in Add to playlist")
+        tap(addTo, opens: target, "Add to playlist in the track menu")
         shot("pl-addto")
-        target.tap()
+        tapWhenReady(target, "the new playlist in Add to playlist")
         XCTAssertTrue(target.disappears(within: 10), "Add to playlist stayed open")
 
         // It's in the playlist: back to the Playlists tab's root (the new playlist's page is still on its stack).
@@ -50,27 +44,26 @@ final class PlaylistsUITests: CoralUITestCase {
         XCTAssertTrue(listed, "the new playlist isn't listed")
         let oneTrack = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '1 track'"), object: row)
         XCTAssertEqual(XCTWaiter().wait(for: [oneTrack], timeout: 10), .completed, "the playlist row says \(row.label)")
-        row.tap()
         let entry = app.buttons["More options for \(trackTitle)"].firstMatch
-        XCTAssertTrue(entry.appears(within: 10), "the track isn't on the playlist page")
+        tap(row, opens: entry, "the new playlist's row")
         shot("pl-page")
-        entry.tap()
-        tapLastMenuItem(app.buttons["Remove from playlist"].firstMatch, "Remove from playlist in the track menu")
+        let removeItem = app.buttons["Remove from playlist"].firstMatch
+        tap(entry, opens: removeItem, "the track's menu on the playlist page")
+        tapLastMenuItem(removeItem, "Remove from playlist in the track menu")
         XCTAssertTrue(entry.disappears(within: 10), "removing the only track didn't empty the playlist")
         XCTAssertTrue(app.buttons["Add music"].firstMatch.appears(within: 10), "no Add music on the empty playlist")
         shot("pl-removed")
 
         // Add music: search in the sheet, +, Done.
-        app.buttons["Add music"].firstMatch.tap()
         let find = app.textFields.firstMatch
-        XCTAssertTrue(find.appears(within: 5))
+        tap(app.buttons["Add music"].firstMatch, opens: find, "Add music")
         find.enter(albumName, in: app)
         // Add music's rows: "Add <title>", then "<title>, added". The page behind has its own "Add music".
         let plus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add ' AND label != 'Add music'")).firstMatch
         XCTAssertTrue(plus.appears(within: 20), "no results in Add music")
         let added = String(plus.label.dropFirst("Add ".count))
-        plus.tap()
-        XCTAssertTrue(app.buttons["\(added), added"].firstMatch.appears(within: 5), "the + didn't turn into a tick")
+        tapWhenReady(plus, "the + in Add music")
+        XCTAssertTrue(app.buttons["\(added), added"].firstMatch.appears(within: 10), "the + didn't turn into a tick")
         shot("pl-addmusic")
         tapWhenReady(app.buttons["Done"].firstMatch, "Done in Add music")
         XCTAssertTrue(app.buttons["More options for \(added)"].firstMatch.appears(within: 10), "Add music didn't add the track")
@@ -82,7 +75,7 @@ final class PlaylistsUITests: CoralUITestCase {
         let confirm = app.buttons["sheet-action"]
         XCTAssertTrue(confirm.appears(within: 5), "no delete sheet")
         shot("pl-delete-sheet")
-        confirm.tap()
+        tapWhenReady(confirm, "Delete in the delete sheet")
         XCTAssertTrue(app.buttons["Add music"].firstMatch.disappears(within: 10), "the deleted playlist's page stayed open")
         XCTAssertTrue(row.disappears(within: 10), "the playlist is still listed")
         shot("pl-deleted")

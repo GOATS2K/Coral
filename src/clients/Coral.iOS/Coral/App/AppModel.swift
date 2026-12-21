@@ -35,6 +35,8 @@ struct LibraryArtist: Identifiable, Hashable {
     /// "N releases" from the server's count. An older server without the artist list gives no count; then the album
     /// list's albums are counted.
     var countText: String { plural(releaseCount ?? albums.count, "release") }
+    /// The server's artist artwork, or the first album cover.
+    var cover: Artwork? { artwork ?? albums.first { $0.artworks != nil }?.artworks }
 }
 
 enum Route: Hashable {
@@ -256,7 +258,9 @@ final class AppModel {
 
     private(set) var albums: [Album] = []
     private(set) var albumsById: [String: Album] = [:]
-    private(set) var artists: [LibraryArtist] = []
+    private(set) var artists: [LibraryArtist] = [] { didSet { artistIndex.update(artists: artists) } }
+    /// `artists` grouped by letter for the Artists tab, built once per change to the list.
+    let artistIndex = ArtistIndex()
     /// The server's artist list as last loaded (nil until a server that has it answers).
     @ObservationIgnored private var artistList: [ArtistListItem]?
     private(set) var libraryError: String?
@@ -484,6 +488,10 @@ final class AppModel {
     /// Cached with the downloads' index (the Airplane Mode freeze: rebuilt per artist row, it was millions of steps
     /// per render with a big library).
     var downloadedArtistIds: Set<String> { downloads.localArtists }
+    #if DEBUG
+    /// Previews and shot cases: a fixed artist list, no server.
+    func design(artists: [LibraryArtist]) { self.artists = artists }
+    #endif
     func hasFiles(artist id: String) -> Bool { downloadedArtistIds.contains(id) }
 
     /// Offline, downloading needs the server: a tap on Download says so (shared copy with desktop). True when offline.
@@ -503,8 +511,7 @@ final class AppModel {
     func greyed(artist id: String) -> Bool { offline && !hasFiles(artist: id) }
 
     func artistCover(_ artistId: String) -> Artwork? {
-        guard let a = artists.first(where: { $0.id == artistId }) else { return nil }
-        return a.artwork ?? a.albums.first { $0.artworks != nil }?.artworks
+        artists.first(where: { $0.id == artistId })?.cover
     }
 
     // MARK: Listening history, kept on this phone only (as in the prototype).

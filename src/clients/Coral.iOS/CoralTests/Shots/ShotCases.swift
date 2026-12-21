@@ -17,6 +17,7 @@ enum ShotCases {
         Case("track-details") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.full, artwork: nil)) },
         Case("track-details-estimated") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.estimated, artwork: nil)) },
         Case("track-details-nothing") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.bare, artwork: nil)) },
+        Case("wash") { WashDesign.Board() },
         Case("now-playing") { TrackDetailsDesign.NowPlayingDesign(track: TrackDetailsDesign.full) },
         Case("up-next-before") { UpNextDesign.Board(c: .before) },
         Case("up-next-after") { UpNextDesign.Board(c: .after) },
@@ -39,9 +40,17 @@ enum ShotCases {
         Case("live-card-stale") { DownloadCardDesign.Card(stale: true) },
         Case("live-island-row") { DownloadCardDesign.IslandRow() },
         Case("live-island-row-stale") { DownloadCardDesign.IslandRow(stale: true) },
+        Case("mini-player-playing") { MiniPlayerDesign.Board(c: .playing) },
+        Case("mini-player-paused") { MiniPlayerDesign.Board(c: .paused) },
+        Case("mini-player-loading") { MiniPlayerDesign.Board(c: .loading) },
+        Case("mini-player-failed") { MiniPlayerDesign.Board(c: .failed) },
         Case("dot-grid") { ZStack { Theme.ground; DotGrid(phase: 0) }.ignoresSafeArea() },
         Case("dot-grid-out") { ZStack { Theme.ground; DotGrid(phase: 1) }.ignoresSafeArea() },
         Case("dot-grid-reduce-motion") { ZStack { Theme.ground; DotGrid(reduceMotion: true) }.ignoresSafeArea() },
+        Case("artists-a-z") { ArtistsDesign.Board(c: .aToZ) },
+        Case("artists-z-a") { ArtistsDesign.Board(c: .zToA) },
+        Case("artists-downloaded") { ArtistsDesign.Board(c: .downloaded) },
+        Case("artists-nothing-downloaded") { ArtistsDesign.Board(c: .nothingDownloaded) },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

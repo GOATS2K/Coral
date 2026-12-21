@@ -75,5 +75,7 @@ export default defineConfig({
     ...(kiruna && { allowedHosts: ['kiruna-render', hostname()] }),
     proxy,
   },
-  preview: { proxy },
+  // kiruna's QA preview (.kiruna/preview-web.sh sets CORAL_PREVIEW=1) is opened by a host name the box can't know.
+  // It serves a throwaway copy of the test library, so it answers any host name.
+  preview: { proxy, ...(process.env.CORAL_PREVIEW === '1' && { allowedHosts: true }) },
 })

@@ -105,7 +105,9 @@ ignore `CORAL_Paths__Data`. On the Mac kiruna gives the real folders in `KIRUNA_
 and `KIRUNA_DATA_CORAL_LIB_DATA`. Without those or the box paths, `CORAL_LIB=<folder>` (with `music/`, `config/`,
 `data/`) is used, for a run by hand.
 
-Use it for every screenshot or check of the branch's API changes:
+Use it for every screenshot or check of the branch's API changes. The QA preview (`.kiruna/preview-web.sh`, below)
+starts it too.
+
 
 ```bash
 .kiruna/scratch-api.sh                   # prints Coral: <url>, Token:, PID:, the bun dev and check lines, Stop:
@@ -126,6 +128,29 @@ The library already has key, BPM, mood and embeddings. For a fresh analysis run,
 the copy and wait until `GET /api/sound-analysis` says `analysing: false`. Analysis runs in the server, so the skipped
 Essentia build does not matter. `tests/Content` stays for unit and e2e tests, CI, and first-run or empty-library
 states.
+
+## QA: preview and Install on iPhone
+
+A task stops at Ready for QA only when its area has a `preview:` or a `deploy:` (kiruna #396). The user tries the
+change there before the PR.
+
+- **web and server: a preview.** `.kiruna/preview-web.sh` runs the branch's Coral.Web and Coral.Api on `$PORT` until
+  it is stopped. It runs `setup-web.sh`, builds Coral.Web, starts the API with `scratch-api.sh` (a fresh copy of
+  coral-lib on its own port) and serves the build with `vite preview`, which proxies `/api` and `/hubs` to the API.
+  With `KIRUNA=1` the proxy sends the API's own origin, so the page signs in without a password by any host name.
+  `CORAL_PREVIEW=1` lets Vite answer any host name. kiruna waits for `/api/health` on `$PORT`, which answers when both
+  are up. SIGTERM or Ctrl-C stops both and removes the data copy. Server tasks get the same preview, since API
+  changes are tried through the web client.
+
+  ```bash
+  PORT=5180 .kiruna/preview-web.sh   # then open http://<this machine>:5180, Ctrl-C stops it
+  ```
+
+  The first start builds Coral.Api and Coral.Web (a few minutes in a box).
+- **ios: Install on iPhone.** `deploy: ios`. On satellite, machine.yml maps it to
+  `/Users/jpg/.kiruna/hooks/coral-ios-device.sh` (`check`, `install <checkout>`), the same script as the post-merge
+  hook. The operator sets it up.
+- **desktop**: no preview or deploy yet, so its tasks have no QA step and go to the PR after review.
 
 ## Tests in a box with little memory
 

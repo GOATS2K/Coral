@@ -576,7 +576,7 @@ final class Downloads {
         guard let transport else { return }
         let mobile = mobileAllowed
         var room = Self.maxQueued - flights.count
-        var started = false
+        var started = 0
         for i in items.reversed() where room > 0 && i.jobId != nil && !failed.contains(i.id) && !replanning.contains(i.id) {
             for e in i.entries where room > 0 && flights[e.track.id] == nil && wanted(e) {
                 guard let link = e.link, let url = app?.api?.rebase(link) ?? URL(string: link) else { continue }
@@ -587,10 +587,13 @@ final class Downloads {
                 fetchesStarted.append(e.track.id)
                 #endif
                 room -= 1
-                started = true
+                started += 1
             }
         }
-        if started { lastByte = now() }
+        if started > 0 {
+            lastByte = now()
+            Self.log.notice("started \(started) downloads, \(self.flights.count) in the session")
+        }
         flightsChanged()
     }
 

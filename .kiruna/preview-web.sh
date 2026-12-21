@@ -18,25 +18,38 @@ if [ -z "${PORT:-}" ]; then
 fi
 export KIRUNA=1 CORAL_PREVIEW=1
 
+# Everything this preview starts lives under its own TMPDIR: scratch-api.sh makes its data copy there, so stop() finds
+# the API by that folder (scratch-api.sh's /tmp/coral-scratch-<pid>.dir), also when the preview is stopped while
+# the API is still building or starting.
+tmp=$(cd "$(mktemp -d /tmp/coral-preview.XXXXXX)" && pwd -P) # pwd -P: /tmp is /private/tmp on a Mac
+starter="" web=""
+stop() {
+  trap - EXIT INT TERM
+  echo "Stopping the preview."
+  for child in $starter $web; do kill "$child" 2>/dev/null || true; done
+  for dir in /tmp/coral-scratch-*.dir; do
+    [ -f "$dir" ] || continue
+    case "$(cat "$dir" 2>/dev/null)" in
+      "$tmp"/*) pid=${dir#/tmp/coral-scratch-}; "$root/.kiruna/scratch-api.sh" stop "${pid%.dir}" > /dev/null ;;
+    esac
+  done
+  rm -rf "$tmp"
+}
+trap stop EXIT
+trap 'exit 0' INT TERM
+
 bash .kiruna/setup-web.sh
 
 echo "Building Coral.Web."
 (cd src/clients/Coral.Web && bun run build)
 
 echo "Starting Coral.Api."
-out=$(.kiruna/scratch-api.sh)
-url=$(sed -n 's/^Coral: //p' <<< "$out")
-pid=$(sed -n 's/^PID: //p' <<< "$out")
-
-web=""
-stop() {
-  trap - EXIT INT TERM
-  echo "Stopping the preview."
-  [ -n "$web" ] && kill "$web" 2>/dev/null || true
-  "$root/.kiruna/scratch-api.sh" stop "$pid" > /dev/null
-}
-trap stop EXIT
-trap 'exit 0' INT TERM
+# In the background, so a signal stops the preview at once (bash runs traps only between commands, or in wait).
+TMPDIR="$tmp" .kiruna/scratch-api.sh > "$tmp/scratch-api.out" &
+starter=$!
+wait "$starter"
+starter=""
+url=$(sed -n 's/^Coral: //p' "$tmp/scratch-api.out")
 
 echo "Coral preview on port $PORT."
 cd src/clients/Coral.Web

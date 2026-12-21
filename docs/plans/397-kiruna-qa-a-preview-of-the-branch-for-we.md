@@ -38,8 +38,9 @@ One new script, `.kiruna/preview-web.sh`, started with `PORT` set:
    secret, free port, waits on `/api/health`, signs in once). The script reads `Coral:` and `PID:` from its output.
 4. In the foreground (no exec, so the trap runs): `vite preview --host 0.0.0.0 --port $PORT --strictPort` with `CORAL_API=<scratch url>`
    and `KIRUNA=1`. Vite's `preview.proxy` already is the `/api` and `/hubs` proxy (vite.config.ts).
-5. A `trap` on EXIT, INT and TERM runs `.kiruna/scratch-api.sh stop <pid>`, so stopping the preview stops the API
-   and removes its `/tmp` copy.
+5. A `trap` on EXIT, INT and TERM, set before anything starts, runs `.kiruna/scratch-api.sh stop <pid>`, so stopping
+   the preview stops the API and removes its `/tmp` copy. scratch-api.sh runs in the background with its own
+   `TMPDIR`, and the trap finds the API by that folder, so this also works while the API is still building.
 
 **Sign-in.** With `KIRUNA=1`, the proxy sends the API's own origin (`changeOrigin` and the `origin` header), and
 the API sees the request from 127.0.0.1. So `POST /api/auth/local` passes `LocalSignInPolicy` whatever host name

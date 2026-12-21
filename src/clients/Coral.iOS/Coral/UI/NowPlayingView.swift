@@ -73,7 +73,7 @@ struct NowPlayingView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false).accessibilityHidden(true).zIndex(4)
                 if menuOpen {
-                    MoreOptionsMenu(open: $menuOpen, onFindSimilar: { scrollToSimilar() },
+                    MoreOptionsMenu(open: $menuOpen,
                                     onEqualizer: { withAnimation(Theme.ease) { eqOpen = true } })
                 }
                 if queueOpen {
@@ -518,10 +518,6 @@ struct NowPlayingView: View {
         .accessibilityHint("Opens the album")
     }
 
-    private func scrollToSimilar() {
-        withAnimation(Theme.ease) { scroll.scrollTo(id: "similar", anchor: .top) }
-    }
-
     private func toggleFavourite(_ t: Track, _ fav: Bool) { app.favourites.set(.track, t.id, !fav) }
 
 }
@@ -798,7 +794,6 @@ private struct MoreOptionsMenu: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     @Binding var open: Bool
-    let onFindSimilar: () -> Void
     let onEqualizer: () -> Void
 
     var body: some View {
@@ -820,8 +815,6 @@ private struct MoreOptionsMenu: View {
                 .padding(.trailing, -8)
                 if let t = item?.track {
                     VStack(spacing: 0) {
-                        row("sparkles", "Find similar tracks") { close(); onFindSimilar() }
-                        Theme.line.frame(height: 1)
                         row("text.line.last.and.arrowtriangle.forward", "Add to queue") { close(); player.enqueue(t) }
                         Theme.line.frame(height: 1)
                         // The Add to playlist sheet for the playing track.

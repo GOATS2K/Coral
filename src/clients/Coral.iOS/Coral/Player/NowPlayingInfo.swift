@@ -9,12 +9,14 @@ struct NowPlayingInfo: Equatable {
     var album: String
     var duration: Double
     var elapsed: Double
-    /// 1 while it plays, 0 paused, loading or waiting for the audio to start. iOS moves the position on from `elapsed` at this rate.
+    /// 1 while it plays, 0 paused, loading or waiting for the audio to start. iOS moves the position on from
+    /// `elapsed` at this rate.
     var rate: Double
     var playing: Bool
 
-    /// Nil when nothing is loaded: the info is cleared. `waiting`: after a load or seek, until the position moves. `device`: another device plays (Play on); the lock screen and
-    /// Control Center show only the title and the artist line, so its name follows the artist: "GZA · Studio Mac".
+    /// Nil when nothing is loaded: the info is cleared. `waiting`: after a load or seek, until the position moves.
+    /// `device`: another device plays (Play on); the lock screen and Control Center show only the title and the artist
+    /// line, so its name follows the artist: "GZA · Studio Mac".
     static func make(item: QueueItem?, duration: Double, position: Double, paused: Bool, buffering: Bool,
                      waiting: Bool = false, device: String? = nil) -> NowPlayingInfo? {
         guard let item else { return nil }

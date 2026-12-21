@@ -65,11 +65,12 @@ sets another folder.
 
 ## UI tests
 
-`CoralUITests/` has one class per feature (`SignInUITests`, `LibraryUITests`, `PlaybackUITests`, `QueueUITests`,
+`CoralUITests/` has one class per feature (`SignInUITests`, `SessionUITests`, `LibraryUITests`, `PlaybackUITests`, `QueueUITests`,
 `MoreLikeThisUITests`, `UpNextUITests`, `DownloadsUITests`, `PlaylistsUITests`, `OfflineUITests`, `PlayOnUITests`, `SettingsUITests`,
 and the screenshot runs `ShotsUITests` and `PageShotsUITests`). They share `CoralUITestCase` (the launch and sign-in) and
 `UITestWaiting.swift` (the waits). The tests never sleep. `settle()` waits until no cover loads (the app's `UITestProbe`, on with
-`CORAL_UITEST=1`) and the screen is still. Run one class with `-only-testing:CoralUITests/<Class>`.
+`CORAL_UITEST=1`) and the screen is still. Run one class with `-only-testing:CoralUITests/<Class>`. How to write
+a test: `docs/ios-ui-tests.md`.
 
 The simulator can't play sound when the Mac's output is unavailable (e.g. lid closed), so `CORAL_TEST_MPV_AO=null`
 swaps mpv's output for a silent real-time one. There are two test servers. Pick by what you check.

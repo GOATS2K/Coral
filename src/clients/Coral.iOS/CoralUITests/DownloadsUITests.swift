@@ -10,19 +10,9 @@ final class DownloadsUITests: CoralUITestCase {
         let circle = app.buttons["Download \(albumName)"].firstMatch
         XCTAssertTrue(circle.appears(within: 10), "no download circle on the album page")
         shot("dl-album")
-        // On CI the album page can still be settling when the circle exists: XCTest then computes no hit point
-        // ({-1, -1}) and the tap lands nowhere. Wait until the circle takes taps, and tap again while no sheet came
-        // and the circle still says Download.
+        circle.tap()
         let confirm = app.buttons["download-confirm"]
-        for _ in 0..<3 where !confirm.exists {
-            // A slow sheet from the tap before counts too.
-            XCTAssertTrue(waitUntil(timeout: 10) { confirm.exists || circle.isHittable }, "the download circle never took taps")
-            if confirm.exists { break }
-            circle.tap()
-            if confirm.appears(within: 5) { break }
-            print("no quality sheet after tapping the download circle, tapping again")
-        }
-        XCTAssertTrue(confirm.appears(within: 5), "no quality sheet after the download circle")
+        XCTAssertTrue(confirm.appears(within: 10), "no quality sheet after the download circle")
         // The sheet slides in: a tap before it stops is lost (hit point {-1, -1}).
         settle()
         shot("dl-sheet")

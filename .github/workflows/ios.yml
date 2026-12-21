@@ -47,6 +47,7 @@ jobs:
       # Class/test in the CoralUITests target.
       SMOKE_TESTS: >-
         SignInUITests/testWrongPasswordShowsError
+        SignInUITests/testLocalSignIn
         SignInUITests/testStaleTokenRefreshes
         DownloadsUITests/testDownloadAlbum
         DownloadsUITests/testDownloadedOnlyFilter

@@ -33,7 +33,7 @@ final class ViewShots: XCTestCase {
     }
 
     private func shoot(_ c: ShotCases.Case, style: UIUserInterfaceStyle, scene: UIWindowScene) async throws -> Data {
-        let root = c.view().environment(AppModel()).environment(Accent()).foregroundStyle(Theme.fg)
+        let root = c.view().environment(AppModel(store: nil)).environment(Accent()).foregroundStyle(Theme.fg)
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = style
         window.windowLevel = .alert + 1

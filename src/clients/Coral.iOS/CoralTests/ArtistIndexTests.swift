@@ -97,7 +97,7 @@ final class ArtistIndexTests: XCTestCase {
     }
 
     func testAppModelBuildsWhenArtistsChange() {
-        let app = AppModel()
+        let app = AppModel(store: nil)
         let before = app.artistIndex.builds
         app.design(artists: artists(["Calibre", "Burial"]))
         XCTAssertEqual(app.artistIndex.builds, before + 1)
@@ -127,7 +127,7 @@ final class ArtistIndexTests: XCTestCase {
     /// Task 385: an artist's picture and releases are a lookup by id, with the old search's answer (the first match).
     func testArtistCoverIsALookup() {
         let art = Artwork(small: "s", medium: "m", original: "o", colors: [])
-        let app = AppModel()
+        let app = AppModel(store: nil)
         app.design(artists: [LibraryArtist(id: "a1", name: "Burial", albums: [], artwork: art),
                              LibraryArtist(id: "a2", name: "Calibre", albums: []),
                              LibraryArtist(id: "a1", name: "Burial again", albums: [])])

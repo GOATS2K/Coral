@@ -160,7 +160,7 @@ final class TrackListTests: XCTestCase {
 @MainActor
 final class LibraryTracksTests: XCTestCase {
     func testBuildsOncePerSortAndTrackList() async {
-        let app = AppModel()
+        let app = AppModel(store: nil)
         let library = app.library
         library.design(tracks: TrackListTests.fixture)
         await library.prepare(sort: "title")
@@ -189,7 +189,7 @@ final class LibraryTracksTests: XCTestCase {
 
     /// A forced reload wins over an older load that finishes later: the older one writes nothing.
     func testAnOlderLoadNeverOverwritesANewerOne() async {
-        let library = AppModel().library
+        let library = AppModel(store: nil).library
         let older = Task {
             await library.load(force: true) {
                 // Slow, and deaf to cancellation: it answers after the newer load is done.
@@ -209,7 +209,7 @@ final class LibraryTracksTests: XCTestCase {
 
     /// A failed older load doesn't show its error over a newer load's tracks.
     func testAnOlderFailureIsDropped() async {
-        let library = AppModel().library
+        let library = AppModel(store: nil).library
         let older = Task {
             await library.load(force: true) {
                 await withCheckedContinuation { c in DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { c.resume() } }

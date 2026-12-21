@@ -56,23 +56,28 @@ final class OfflineLibrary {
         guard let app, let api = app.api else { return }
         var art = albumIds.compactMap { app.albumsById[$0]?.artworks } + app.downloads.items.compactMap(\.artwork)
         art += app.downloads.items.flatMap(\.entries).compactMap { app.albumsById[$0.track.album.id]?.artworks }
-        var seen = Set<String>()
-        for a in art where !pinned.contains(a.medium) && seen.insert(a.medium).inserted {
-            var all = true
-            for path in [a.small, a.medium, a.original] {
-                if let u = api.url(path) { if await !ImageStore.shared.pin(u) { all = false } } else { all = false }
-            }
-            // Only once every size is on the phone; a failed one is tried again next time.
-            if all {
-                pinned.insert(a.medium)
-                store?.send(.pinned([a.medium]))
-            }
-        }
+        await pin(art, url: { api.url($0) }) { await ImageStore.shared.pin($0) }
         // Every album a download has a track from (its files may still be on the way).
         let wanted = Set(app.downloads.items.flatMap(\.entries).map(\.track.album.id))
         for id in wanted where details[id] == nil {
             guard !app.offline else { return }
             if let d = try? await api.run({ try await $0.album(path: .init(albumId: id)).ok.body.json }) { save(d) }
+        }
+    }
+
+    /// Keeps the covers not kept yet on the phone, every size. One counts as kept once all its sizes are; a failed
+    /// one is tried again on the next sync.
+    func pin(_ art: [Artwork], url: (String) -> URL?, pin: (URL) async -> Bool) async {
+        var seen = Set<String>()
+        for a in art where !pinned.contains(a.medium) && seen.insert(a.medium).inserted {
+            var all = true
+            for path in [a.small, a.medium, a.original] {
+                if let u = url(path) { if await !pin(u) { all = false } } else { all = false }
+            }
+            if all {
+                pinned.insert(a.medium)
+                store?.send(.pinned([a.medium]))
+            }
         }
     }
 

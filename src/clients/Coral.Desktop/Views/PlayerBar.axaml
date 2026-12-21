@@ -28,7 +28,7 @@
       <!-- Track: artwork → album, title → where playback started, each artist → that artist, then ···. 56px art r6,
            12 to the text (title 15/600, artist line 13 secondary), 12 to the ···. It spans the free space left of the
            centre group too (at least 300, about 444 at 1440), and the title wraps to two lines before "…", so long
-           titles show in full beside Like and Dislike. -->
+           titles show in full. -->
       <Grid Grid.Column="0" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">
         <Button Name="CoverButton" Classes="plain coverLink" CornerRadius="8" Command="{Binding OpenAlbumCommand}"
                 AutomationProperties.Name="{Binding CoverLabel}">

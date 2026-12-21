@@ -431,6 +431,26 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertNil(app.libraryError)
     }
 
+    /// A sign-out while the saved library loads: the old account's lists are not shown, and the next sign-in's load
+    /// writes every row again (the sign-out deleted them).
+    func testASignOutDuringTheLaunchLoadKeepsNothingOfTheOldLists() async {
+        let s = store()
+        _ = await s.load()
+        let albums = (0..<10).map { Self.album("a\($0)", created: Double($0)) }
+        s.send(.albums(.make(old: [], new: albums, id: \.id)))
+        s.send(.playlists([Self.summary("p1")], favourites: nil))
+        _ = await s.flush()
+        let app = AppModel(store: s)
+        // The restore task runs up to its load (the load is asked first), then the sign-out comes.
+        await Task.yield()
+        app.forgetLibrary()
+        await app.loadLibrary { .init(albums: albums, artists: nil) }
+        XCTAssertEqual(app.albums.count, 10)
+        XCTAssertNil(app.playlists.list, "the old account's playlists stay gone")
+        let l = await s.load()
+        XCTAssertEqual(l.albums.map(\.id), albums.map(\.id), "every album row is written again")
+    }
+
     func testAFailedArtistListKeepsTheLastOne() async {
         let app = AppModel(store: nil)
         let artists = [Self.artist("ar1", name: "Burial", releases: 3)]

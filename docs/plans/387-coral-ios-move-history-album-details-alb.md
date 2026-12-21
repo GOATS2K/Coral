@@ -69,7 +69,7 @@ Commands and the rows they write:
 | delete playlist | its rows |
 | a cover pinned | 1 `pinned_cover` |
 | prune (once per launch) | details that are kept by nothing (see 6) |
-| sign out | albums, artists, details, playlists, favourites, pinned list. History stays, as now. |
+| sign out | albums, artists, details, playlists, favourites. History stays, as now. The pinned list stays too (changed while building): sign out never deleted the cover files in Artwork, so the list still matches what is on the phone. A load still running at sign out writes nothing (`libraryGeneration`). |
 | `-uitest-reset` (DEBUG) | the history rows, as `listening.reset()` does now |
 
 The diff for albums and artists runs in a detached task on the main side (old and new arrays are `Sendable` and

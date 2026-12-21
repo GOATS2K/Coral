@@ -116,8 +116,13 @@ Built on this branch and shown for approval:
 - `-uitest-live-stale` (DEBUG) and `CORAL_TEST_LIVE_STALE=1` for `DownloadsUITests.testLiveActivityShots`: the demo
   activity sent 3 minutes ago, stale 4 s after it starts. Screenshots of the Lock Screen and both Islands are on the
   task.
-- The live and waiting looks are unchanged: before and after shots of the live card match (the expanded Island
-  pixel for pixel).
+- **Expanded Island, cover row (the user's change):** the cover, the title and artist line, and Stop are one row
+  in the center region, so the titles sit centred on the cover. Before, the cover and Stop were in the leading and
+  trailing regions and the titles in the center region, about 9pt below the cover's middle. Stop keeps its 36pt
+  circle at the same place, with a 44pt target. The Island is a few points taller. This applies to every state
+  (downloading, waiting, stale). `testLiveActivityStopInBackground` still passes.
+- The Lock Screen card already centres its titles on the cover and is unchanged. Its downloading and waiting looks
+  match before and after.
 
 Copy (before → after):
 - Stats line when stale: — → "Updated 14:32" (the phone's time format)

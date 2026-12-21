@@ -48,7 +48,12 @@ Task 377 (merged) already moved most of the `Accent` colours into `Accent.Palett
   when it is full. It is a small plain type in `Coral/App/CoverColorCache.swift` with its own unit tests. A dropped
   cover is extracted again from `ImageStore` the next time it lights the screen.
 - **DEBUG counter**: `CoverColors.searchCount` (inside `#if DEBUG`) counts calls to the two lightness searches and
-  `playingLight`. The perf run below logs it. It shows where searches run.
+  `playingLight`. With `CORAL_DEBUG_SEARCH_LOG` set, `MainThreadMeter` logs it twice a second. It shows where
+  searches run.
+- **Wash shots**: a new `WashDesign` board (`Coral/UI/WashDesign.swift`, `#Preview`s and a `wash` shot case) shows
+  the Wash and the accent colours on it for five covers, Now playing's and the library pages'. A new
+  `\.dotGridPhase` environment value (`UI/DotGrid.swift`) holds every dot grid below it at one phase, so two runs
+  of the board give the same pixels.
 
 No screen, copy, endpoint or name the user sees changes.
 
@@ -61,6 +66,10 @@ No screen, copy, endpoint or name the user sees changes.
   `PlaylistViews.swift`: the `Wash` call sites. `EqColor.secondary`.
 - `Coral/UI/Images.swift`: `GlowStore` has one cache with a limit.
 - `Coral/App/Lighting.swift`, new `Coral/App/CoverColorCache.swift`: the cover colour cache with a limit.
+- `Coral/UI/WashDesign.swift` (new), `Coral/UI/DotGrid.swift` (`dotGridPhase`), `CoralTests/Shots/ShotCases.swift`
+  (`wash`).
+- `Coral/App/MainThreadMeter.swift`: the DEBUG search log. `CoralUITests/NavigationPerfUITests.swift`:
+  `testScrollAlbumAndChangeTracks`, skipped unless `CORAL_TEST_PERF=1`.
 - `CoralTests/AccentColorTests.swift` (new): the colour test. `CoralTests/CoverColorCacheTests.swift` (new).
 - `project.yml` stays the same. I run `xcodegen generate` for the new files.
 
@@ -108,3 +117,41 @@ No new or changed screens. Every screen must look the same, and the screenshots 
   provider, so it stays.
 - `Accent` and `CoverColors` stay in `UI/Theme.swift`. Moving them to `Coral/App` is a pure move. It can come with
   this task if wanted.
+
+## Results
+
+Simulator (iPhone, iOS 27.2), the coral service, Release build with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG`.
+Before is main (0fdd9236) with only the DEBUG counter, the search log and the perf test added.
+
+**`sample`.** Not tried again: the host sandbox still blocks it (gap `host-sandbox-blocks-sample`). The numbers come
+from `MainThreadMeter` and the search counter.
+
+**Searches** (`testScrollAlbumAndChangeTracks`, 8 rounds: scroll the album page up and down, then 8 skips on Now
+playing):
+
+| | Scroll the album page, before | after | 8 track changes, before | after |
+|---|---|---|---|---|
+| Dark | 5,439 searches (122/s) | 0 | 0 | 0 |
+| Light | 4,878 searches (113/s) | 0 | 0 | 0 |
+
+After the change, all 152 searches of the run happen in `Accent.set(colors:)`, at a cover change.
+
+**Main-thread CPU** in the same windows: dark scroll 295 → 296 ms/s, light scroll 275 → 274 ms/s, skips 636 → 670
+and 629 → 665 ms/s. The UI test's own queries and the scroll's layout fill these windows, so the change is inside the
+noise. One search costs about 5 µs on this Mac's simulator (Release), and one dark page Wash about 16 µs. So the
+removed searches were about 25 ms in a 44 s scroll here. On a phone they cost a few times more.
+
+**Memory.** `GlowStore` keeps at most 64 glows (about 6 MB) in one `NSCache`. The cover colour cache keeps at most
+256 covers. The unit tests check both limits.
+
+**Looks.**
+- ViewShots before and after, light and dark: `wash`, `now-playing`, `track-details` and `lighting-hidden-tab` (dark)
+  are the same bytes. `up-next-before` differs only in the animated playing bars, and `lighting-hidden-tab` (light)
+  only in the loading spinners. Both change with time.
+- Real server (`DotGridUITests` walk, Liquid Swords): album, artist, second album, Now playing, Queue, Equalizer and
+  back to the album, dark and light. Mean pixel difference 0.03 to 0.11 of 255, from the breathing dot grid and the
+  playback time. Home differs because its "Not played yet" row changed between the runs.
+
+**Tests.** All 190 unit tests pass (`AccentColorTests` checks 1,800 colour sets with no tolerance; changing one
+colour by 1/255 fails it). The smoke UI tests pass on the coral service (`testDownloadAlbum` failed once with
+"signed out" at launch and passed on a rerun; `testStaleTokenRefreshes` and `testTrackRadio` skip there).

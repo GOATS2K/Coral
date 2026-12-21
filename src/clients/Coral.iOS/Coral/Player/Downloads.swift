@@ -57,6 +57,8 @@ final class Downloads {
     /// What's on the phone and each item's counts, queue and lists, built once per change to `items` or `onDisk`.
     /// Views read it on every redraw (the pill 4 times a second), so those reads are lookups.
     @ObservationIgnored private var cache: LocalIndex?
+    /// Bumped each time the cache is built, so a list made from `localTracks` knows when to build again.
+    @ObservationIgnored private(set) var localGeneration = 0
     #if DEBUG
     /// How many times the cache was built (tests).
     @ObservationIgnored private(set) var cacheBuilds = 0
@@ -234,6 +236,7 @@ final class Downloads {
         let x = Self.index(items) { t, c in f[t]?[c] != nil }
         #endif
         cache = x
+        localGeneration += 1
         #if DEBUG
         cacheBuilds += 1
         #endif
@@ -258,6 +261,9 @@ final class Downloads {
 
     /// The artists a downloaded track credits (cached with the index).
     var localArtists: Set<String> { built.artists }
+
+    /// The albums with a track on the phone (cached with the index).
+    var localAlbums: Set<String> { built.albums }
 
     func isOnDisk(_ e: Entry) -> Bool { Self.onDisk(e, built.containers) }
 

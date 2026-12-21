@@ -14,7 +14,7 @@ struct ArtistGroups: Equatable {
     var isEmpty: Bool { letters.isEmpty }
 
     /// A–Z, then # for names that don't start with a letter.
-    static func letter(_ name: String) -> String {
+    nonisolated static func letter(_ name: String) -> String {
         let first = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).first.map { String($0).uppercased() } ?? "#"
         return ("A"..."Z").contains(first) && first.count == 1 ? first : "#"
     }
@@ -42,6 +42,8 @@ struct ArtistGroups: Equatable {
 final class ArtistIndex {
     /// Every artist.
     private(set) var all = ArtistGroups.empty
+    /// Every artist by id (an artist's picture, an artist page's releases): a lookup, no search.
+    private(set) var byId: [String: LibraryArtist] = [:]
     /// The groups for the last downloaded set asked for (Downloaded only). Built on the first ask for a set, so a
     /// redraw with the same set is one compare.
     @ObservationIgnored private var downloadedCache: (ids: Set<String>, groups: ArtistGroups)?
@@ -57,6 +59,7 @@ final class ArtistIndex {
         #endif
         downloadedCache = nil
         all = next
+        byId = Dictionary(artists.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
     /// The artists with something on the phone (`ids`), grouped.

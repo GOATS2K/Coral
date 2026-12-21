@@ -399,12 +399,12 @@ struct ArtistView: View {
     var body: some View {
         // Offline everything stays, greyed where nothing is on the phone.
         let offline = app.offline
-        let releases = detail?.releases ?? app.artists.first { $0.id == id }?.albums ?? []
+        let releases = detail?.releases ?? app.artistIndex.byId[id]?.albums ?? []
         // Online the server's Featured in / Remixer in / Appears in; offline the same groups built from the
         // downloads, so an artist offline search finds also has a page with their music.
         let others = detail.map { ReleaseGroup.others($0) }
             ?? (offline ? ReleaseGroup.others(offline: id, own: releases, library: app.offlineLibrary) : [])
-        let mostPlayed = app.mostPlayed(artist: id)
+        let mostPlayed = app.listening.mostPlayed(artist: id)
         let playable = !offline || releases.contains { app.downloads.hasAlbum($0.id) } || !others.isEmpty
         GeometryReader { geo in
             ZStack(alignment: .top) {

@@ -404,21 +404,29 @@ final class AppModel {
     /// reads it), then the album and artist lists (signed in only, as before), the details and the playlists.
     private func restore() {
         guard let store else { restored = true; return }
+        // A sign-out during the load deletes these rows: the old account's lists and playlists are then not shown or
+        // kept as the next sign-in's base. (The history stays on sign-out, so it always applies.)
+        let generation = libraryGeneration
         restoring = Task {
             let l = await store.load()
             listening.apply(l.history)
-            if serverAlbums.isEmpty, !designedLists {
+            if generation == libraryGeneration, serverAlbums.isEmpty, !designedLists {
                 // What the rows hold, so the first load compares with them (signed out too: a later sign-in then
                 // writes only what differs).
                 serverAlbums = l.albums
                 artistList = l.artists
                 if api != nil {
                     let lists = await Task.detached(priority: .userInitiated) { LibraryLists.build(l.albums, artistList: l.artists) }.value
-                    show(lists)
+                    if generation == libraryGeneration { show(lists) }
                 }
             }
-            offlineLibrary.apply(details: l.details, pinned: l.pinned)
-            playlists.apply(list: l.playlists, favourites: l.favourites, details: l.playlistDetails)
+            if generation == libraryGeneration {
+                offlineLibrary.apply(details: l.details, pinned: l.pinned)
+                playlists.apply(list: l.playlists, favourites: l.favourites, details: l.playlistDetails)
+            } else {
+                // The covers stay on the phone after a sign-out, and so does their list.
+                offlineLibrary.apply(details: [:], pinned: l.pinned)
+            }
             restored = true
             #if DEBUG
             MainThreadMeter.mark("restored")
@@ -477,18 +485,25 @@ final class AppModel {
         favourites.reset()
         recommendations.reset()
         ratings.reset()
-        playlists.reset()
         library.reset()
-        offlineLibrary.reset()
         Task { _ = try? await api.run { try await $0.logout() } }
         Keychain.set(nil, for: "token")
         Keychain.set(nil, for: "refreshToken")
         self.api = nil
-        albums = []; albumsById = [:]; artists = []; role = nil
-        serverAlbums = []; artistList = nil; listsShown = false; libraryGeneration += 1
+        role = nil
+        forgetLibrary()
         for s in stacks.values { s.routes = [] }
         tab = .home
         accountOpen = false
+    }
+
+    /// Sign out's part for the saved library: the lists, album details and playlists go, in memory and in the store,
+    /// and a load or restore still running writes nothing (internal for CoralTests).
+    func forgetLibrary() {
+        playlists.reset()
+        offlineLibrary.reset()
+        albums = []; albumsById = [:]; artists = []
+        serverAlbums = []; artistList = nil; listsShown = false; libraryGeneration += 1
     }
 
     /// Offline-first loading: shows `local` at once, then asks the server for at most `firstLoadTimeout`.

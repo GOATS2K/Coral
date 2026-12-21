@@ -4,6 +4,7 @@ import XCTest
 /// it says "This is the last track." with repeat off, and is empty with Repeat All or Repeat One.
 /// Needs CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN and CORAL_UPNEXT_ALBUM (an album id, a short album is quickest).
 /// Skips without them. CORAL_TEST_SHOTS saves screenshots.
+@MainActor
 final class UpNextUITests: XCTestCase {
     private let lastLine = "This is the last track."
 
@@ -11,10 +12,8 @@ final class UpNextUITests: XCTestCase {
     private func titles(server: String, token: String, album: String) throws -> [String] {
         var req = URLRequest(url: URL(string: server + "/api/albums/" + album)!)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        var out: Data?
-        let done = expectation(description: "album")
-        URLSession.shared.dataTask(with: req) { d, _, _ in out = d; done.fulfill() }.resume()
-        wait(for: [done], timeout: 10)
+        req.timeoutInterval = 10
+        let out = TestHTTP.send(req).data
         let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(out)) as? [String: Any])
         let tracks = try XCTUnwrap(json["tracks"] as? [[String: Any]])
         return tracks.sorted {

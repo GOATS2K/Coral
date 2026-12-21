@@ -9,7 +9,7 @@ import os
 public struct StopDownloadsIntent: LiveActivityIntent {
     public static let title: LocalizedStringResource = "Stop downloads"
     /// Set by the app at launch. Awaited, so the activity has ended before iOS suspends the app again.
-    @MainActor public static var stop: (@MainActor () async -> Void)?
+    @MainActor public static var stop: (@MainActor @Sendable () async -> Void)?
     public init() {}
     /// This framework does not see the app's `Log`, so it has its own logger in the same category.
     private static let log = Logger(subsystem: "app.coral.ios", category: "downloads")

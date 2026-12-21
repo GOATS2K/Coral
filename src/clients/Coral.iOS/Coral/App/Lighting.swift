@@ -23,7 +23,7 @@ final class Lighting {
     @ObservationIgnored private(set) var cache = CoverColorCache()
     #endif
     /// Covers to colours. A test gives its own; the app reads the image.
-    @ObservationIgnored var extract: (URL) async -> CoverColors? = { url in
+    @ObservationIgnored var extract: @Sendable (URL) async -> CoverColors? = { url in
         guard let img = await ImageStore.shared.image(url) else { return nil }
         return await Task.detached(priority: .utility) { img.coverColors() }.value
     }

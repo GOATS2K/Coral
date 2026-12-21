@@ -915,7 +915,9 @@ final class Player {
                         return (t.id, Track.moreLikeThis(recs, for: t))
                     }
                 }
-                return await group.reduce(into: [String: [Track]]()) { $0[$1.0] = $1.1 }
+                var bySeed: [String: [Track]] = [:]
+                for await (id, list) in group { bySeed[id] = list }
+                return bySeed
             }
             guard !Task.isCancelled, self.seed == key else { return }
             let lists = seeds.compactMap { bySeed[$0.id] }
@@ -1093,11 +1095,13 @@ final class Player {
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             let resume = (n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map { AVAudioSession.InterruptionOptions(rawValue: $0).contains(.shouldResume) } ?? false
+            // queue: .main, so this runs on the main thread.
             MainActor.assumeIsolated { self?.interruption(began: type == .began, resume: resume) }
         })
         observers.append(nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
             guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
                   AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
+            // queue: .main, so this runs on the main thread.
             MainActor.assumeIsolated { if self?.isRemote == false { self?.setPaused(true) } }
         })
     }

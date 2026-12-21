@@ -7,7 +7,8 @@ import UIKit
 actor ImageStore {
     static let shared = ImageStore()
 
-    // NSCache is thread-safe, so cached lookups can skip the actor hop.
+    // nonisolated(unsafe): NSCache is thread-safe (Apple documents it so), though the SDK does not mark it Sendable.
+    // Cached lookups can then skip the actor hop.
     nonisolated(unsafe) private let memory = NSCache<NSURL, UIImage>()
     private var inflight: [URL: Task<UIImage?, Never>] = [:]
     private let session: URLSession = {
@@ -246,8 +247,9 @@ actor GlowStore {
     /// How much larger than its frame the glow image is drawn: the cover fills the frame, the faded margin spills over.
     static let bleed = (side + 2 * margin) / side
 
-    // NSCache is thread-safe, so views can read it synchronously without hopping onto the actor. The only glow cache:
-    // one glow is 156 × 156 px (about 100 KB), so the limit keeps it near 6 MB.
+    // nonisolated(unsafe): NSCache is thread-safe (Apple documents it so), though the SDK does not mark it Sendable.
+    // Views can then read it synchronously without hopping onto the actor. The only glow cache: one glow is
+    // 156 × 156 px (about 100 KB), so the limit keeps it near 6 MB.
     nonisolated(unsafe) private let memo = NSCache<NSString, UIImage>()
     static let limit = 64
     #if DEBUG

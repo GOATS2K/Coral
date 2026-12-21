@@ -1184,10 +1184,9 @@ struct ArtScrim: View {
     }
     private var dark: some View {
         let c = Color(red: 8 / 255, green: 10 / 255, blue: 14 / 255)
-        return
-        LinearGradient(stops: [.init(color: c.opacity(0.66), location: 0), .init(color: c.opacity(0.46), location: 0.32),
-                               .init(color: c.opacity(0.18), location: 0.66), .init(color: c.opacity(0), location: 1)],
-                       startPoint: .top, endPoint: .bottom)
+        return LinearGradient(stops: [.init(color: c.opacity(0.66), location: 0), .init(color: c.opacity(0.46), location: 0.32),
+                                      .init(color: c.opacity(0.18), location: 0.66), .init(color: c.opacity(0), location: 1)],
+                              startPoint: .top, endPoint: .bottom)
             .frame(height: 170)
             .allowsHitTesting(false)
     }

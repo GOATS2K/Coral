@@ -64,7 +64,7 @@ struct NowPlayingView: View {
                 if scrolled { compactHeader } else { topBar }
                 // The flying cover is a Core Animation view, so the re-render the new track causes can't
                 // delay or shorten it.
-                CoverFlight(request: flight) { trace("flight landed"); barHold = nil; flight = nil }
+                CoverFlight(request: flight) { TrackTiming.mark("flight landed"); barHold = nil; flight = nil }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false).accessibilityHidden(true).zIndex(4)
                 if menuOpen {
@@ -175,7 +175,7 @@ struct NowPlayingView: View {
     }
 
     private func playSimilar(_ t: Track, from rect: CGRect) {
-        trace("tap More like this: \(t.title) (\(t.id)); playing was \(player.current?.track.title ?? "nothing") (\(player.current?.track.id ?? "-"))", reset: true)
+        TrackTiming.mark("tap More like this: \(t.title) (\(t.id)); playing was \(player.current?.track.title ?? "nothing") (\(player.current?.track.id ?? "-"))", reset: true)
         anchor = rect == .zero ? nil : (t.id, rect.minY)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if anchor?.id == t.id { anchor = nil } }
         let url = app.api?.url(app.artwork(t.album.id)?.small)
@@ -187,8 +187,8 @@ struct NowPlayingView: View {
         lighting?.nextChange = MoreLikeThisTap.settle
         flight = CoverFlight.Request(image: img, from: rect, to: barArt)
         // This pass only starts the flight; the new track (and the re-render it costs) comes on the next one.
-        trace("flight set")
-        DispatchQueue.main.async { trace("playRecommendation"); player.playRecommendation(t) }
+        TrackTiming.mark("flight set")
+        DispatchQueue.main.async { TrackTiming.mark("playRecommendation"); player.playRecommendation(t) }
     }
 
     /// Keeps the tapped row where it was: if anything above it changes height, scroll by the same amount.

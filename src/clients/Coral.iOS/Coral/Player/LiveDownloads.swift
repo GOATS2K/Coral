@@ -1,4 +1,6 @@
-import ActivityKit
+// @preconcurrency: ActivityKit's `Activity` is not marked Sendable, so passing one to its own `update` or `end` (which
+// are nonisolated async) counts as sending it. Coral holds and calls its activities only from this main-actor model.
+@preconcurrency import ActivityKit
 import UIKit
 
 /// Keeps the download Live Activity in step with the queue: started with the first download, updated
@@ -37,9 +39,10 @@ final class LiveDownloads {
         ticker?.cancel(); ticker = nil
         activity = nil; last = nil; art = nil
         let all = Activity<DownloadActivityAttributes>.activities
-        NSLog("[Downloads] Stop: ending %d Live Activities", all.count)
+        Log.downloads.info("Stop ends \(all.count) Live Activities.")
         for a in all { await a.end(nil, dismissalPolicy: .immediate) }
-        NSLog("[Downloads] Stop: ended; %d left active", Activity<DownloadActivityAttributes>.activities.filter { $0.activityState == .active }.count)
+        let left = Activity<DownloadActivityAttributes>.activities.filter { $0.activityState == .active }.count
+        Log.downloads.info("Stop ended. \(left) still active.")
     }
 
     /// Starts the once-a-second updates if they aren't running.
@@ -131,7 +134,7 @@ final class LiveDownloads {
             await a.update(content)
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
             do { activity = try Activity.request(attributes: DownloadActivityAttributes(), content: content) }
-            catch { NSLog("[Downloads] Live Activity: %@", error.localizedDescription) }
+            catch { Log.downloads.error("Live Activity update failed. \(error.localizedDescription, privacy: .public)") }
         }
     }
 

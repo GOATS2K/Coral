@@ -83,7 +83,7 @@ struct AlbumView: View {
             // Task 105: the saved details show at once; the server's replace them, or after 4 s the page keeps them.
             if detail == nil, let local { ordered = []; ordered = sorted(local) }
             await app.loadFirst(loader, local: local) { try await $0.album(path: .init(albumId: id)).ok.body.json }
-            if loader.failedWithContent { console("album \(id): couldn’t load, showing \(detail?.tracks.count ?? 0) saved tracks") }
+            if loader.failedWithContent { Log.ui.error("album \(id, privacy: .public): couldn’t load, showing \(detail?.tracks.count ?? 0, privacy: .public) saved tracks") }
             ordered = []
             ordered = detail.map(sorted) ?? []
             if loader.loaded, let detail { app.offlineLibrary.save(detail) }
@@ -968,7 +968,7 @@ struct TrackMenuItems: View {
         let (app, player, track) = (app, player, track)
         Task {
             do { try await player.startRadio(track) } catch {
-                console("Start radio for \(track.title) failed: \(error)")
+                Log.ui.error("Start radio for \(track.title, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 let none = if case APIError.notFound = error { true } else { false }
                 app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: none ? "No similar tracks yet" : "Can’t start radio. Try again.")
             }
@@ -1184,10 +1184,9 @@ struct ArtScrim: View {
     }
     private var dark: some View {
         let c = Color(red: 8 / 255, green: 10 / 255, blue: 14 / 255)
-        return
-        LinearGradient(stops: [.init(color: c.opacity(0.66), location: 0), .init(color: c.opacity(0.46), location: 0.32),
-                               .init(color: c.opacity(0.18), location: 0.66), .init(color: c.opacity(0), location: 1)],
-                       startPoint: .top, endPoint: .bottom)
+        return LinearGradient(stops: [.init(color: c.opacity(0.66), location: 0), .init(color: c.opacity(0.46), location: 0.32),
+                                      .init(color: c.opacity(0.18), location: 0.66), .init(color: c.opacity(0), location: 1)],
+                              startPoint: .top, endPoint: .bottom)
             .frame(height: 170)
             .allowsHitTesting(false)
     }

@@ -1,0 +1,42 @@
+# SwiftLint for Coral.iOS: a few rules from docs/ios-code-rules.md, nothing about style.
+# Run scripts/lint.sh. CI runs it in .github/workflows/ios.yml.
+only_rules:
+  - custom_rules
+
+included:
+  - Coral
+  - CoralIntents
+  - CoralWidgets
+  - Shared
+  - CoralTests
+  - CoralUITests
+
+excluded:
+  - Coral/API/Generated
+
+custom_rules:
+  # Logging: os.Logger (Log.*) only. Tests may print to the test log.
+  no_print:
+    name: "No print or NSLog"
+    included: '/Coral\.iOS/(Coral|CoralIntents|CoralWidgets|Shared)/.*\.swift$'
+    regex: '(?<![\w.])(print|debugPrint|NSLog|console|trace)\('
+    excluded_match_kinds: [comment, comment.mark, comment.url, doccomment, doccomment.field, string]
+    message: "Use os.Logger (Log.*)."
+    severity: error
+
+  # UI tests wait for a condition (docs/ios-ui-tests.md).
+  no_sleep_in_ui_tests:
+    name: "No sleep in UI tests"
+    included: '/Coral\.iOS/CoralUITests/.*\.swift$'
+    regex: '(?<![\w.])(sleep|usleep)\(|Thread\.sleep|Task\.sleep'
+    excluded_match_kinds: [comment, comment.mark, comment.url, doccomment, doccomment.field, string]
+    message: "UI tests wait for a condition (waitUntil, appears)."
+    severity: error
+
+  # Concurrency: an unsafe escape says why it is safe, in a comment on its line or the line above.
+  unsafe_needs_comment:
+    name: "Unsafe concurrency needs a comment"
+    regex: '^(?![^\n]*//)(?<!//[^\n]{0,300}\n)[^\n]*(@unchecked Sendable|nonisolated\(unsafe\)|assumeIsolated)'
+    excluded_match_kinds: [comment, comment.mark, comment.url, doccomment, doccomment.field, string]
+    message: "Say why this is safe, in a comment on this line or the line above."
+    severity: error

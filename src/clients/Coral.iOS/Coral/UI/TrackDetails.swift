@@ -212,7 +212,7 @@ enum TrackDetailsDesign {
     ]
 
     /// The view for the launch argument, or nil without it.
-    static var launched: AnyView? {
+    @MainActor static var launched: AnyView? {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "-design-track-details"), i + 1 < args.count,
               let n = Int(args[i + 1]), cases.indices.contains(n) else { return nil }

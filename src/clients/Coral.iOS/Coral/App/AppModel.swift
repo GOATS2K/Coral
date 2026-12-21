@@ -121,10 +121,10 @@ final class AppModel {
         if let error = await api.probe() {
             let elapsed = String(format: "%.1f", Date().timeIntervalSince(started))
             guard let why = Self.networkFailure(error) else {
-                console("server probe failed after \(elapsed) s: \(error)")
+                Log.network.error("server probe failed after \(elapsed, privacy: .public) s: \(error.localizedDescription, privacy: .public)")
                 return
             }
-            console("server probe failed after \(elapsed) s: \(why)")
+            Log.network.error("server probe failed after \(elapsed, privacy: .public) s: \(String(describing: why), privacy: .public)")
             failed(why)
         } else {
             reachable()
@@ -174,7 +174,7 @@ final class AppModel {
         if onMobile != mobile { onMobile = mobile }
         if up == noNetwork {
             noNetwork = !up
-            console("network path \(up ? "back" : "lost")")
+            Log.network.info("network path \(up ? "back" : "lost", privacy: .public)")
             remote?.networkChanged(available: up)
             if up { networkReturned += 1 }
         }
@@ -345,7 +345,8 @@ final class AppModel {
         playlists.app = self
         library.app = self
         offlineLibrary.app = self
-        network.pathUpdateHandler = { [weak self] path in
+        // @Sendable: the monitor calls this on its own queue.
+        network.pathUpdateHandler = { @Sendable [weak self] path in
             let mobile = path.isExpensive || path.isConstrained, up = path.status == .satisfied
             Task { @MainActor in await self?.networkPath(up: up, mobile: mobile) }
         }
@@ -565,7 +566,7 @@ final class AppModel {
                 artistList = newList
                 show(lists)
             }
-            console("library loaded, \(answer.albums.count) albums, \(newList?.count ?? 0) listed artists\(refresh.lists == nil ? ", unchanged" : "")")
+            Log.library.info("library loaded, \(answer.albums.count, privacy: .public) albums, \(newList?.count ?? 0, privacy: .public) listed artists\(refresh.lists == nil ? ", unchanged" : "", privacy: .public)")
             if libraryError != nil { libraryError = nil }
             return true
         } catch {

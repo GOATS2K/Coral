@@ -1,12 +1,14 @@
 import CoralIntents
 import Foundation
 import Observation
+import os
 
 /// Downloads: albums (and later playlists) kept on this phone to play offline.
 ///
 /// Downloading an album creates a sync job on the server (POST /api/downloads/albums/{id}), which plans every
 /// track at one quality and starts the transcodes it needs. Each track's signed link works at once: when its
-/// transcode is still running, the server holds the download until it's ready. Files go to
+/// transcode is still running, the server holds the download until it's ready. The files come through a background
+/// URLSession (`DownloadSession`), so they go on while Coral is suspended. Files go to
 /// Application Support/Downloads/<trackId>.<container>. The list of downloads and the files on the phone are rows in
 /// the app database (DownloadStore): each change writes its own rows, off the main thread.
 @MainActor @Observable
@@ -59,27 +61,48 @@ final class Downloads {
     /// How many times the cache was built (tests).
     @ObservationIgnored private(set) var cacheBuilds = 0
     /// The tracks the runner started to fetch, in order (tests).
-    @ObservationIgnored private(set) var fetchesStarted: [String] = []
+    @ObservationIgnored var fetchesStarted: [String] = []
     /// The tracks `design(...)` puts on the phone: the cache checks these in place of files.
     @ObservationIgnored private var designFiles: Set<String>?
     #endif
-    /// The track downloading now. Changes once per file, so rows and lists can read it.
-    private(set) var downloadingTrack: String?
-    /// Bytes and speed of that file, a few times a second (`DownloadProgressThrottle`). Only the views that draw
-    /// progress read it: DownloadPill, DownloadCircle and the Downloads page's DownloadingProgress.
-    private(set) var transfer: Transfer?
+    /// The tracks downloading now: the session's oldest tasks (it runs `DownloadSession.connections` at once) and any
+    /// that gets bytes. The other tasks wait in the session. Changes once per file, so rows and lists can read it.
+    // Set by the runner (DownloadRunner.swift), so not private(set).
+    var downloadingTracks: Set<String> = []
+    /// Bytes and speed of those files, a few times a second. Only the views that draw progress read it: DownloadPill,
+    /// DownloadCircle and the Downloads page's DownloadingProgress.
+    var transfer: Transfer?
     /// The last speed, kept for the next file's first half second (when its own speed isn't known yet).
-    @ObservationIgnored private var lastSpeed: Double = 0
-    /// Items whose job couldn't be created (the server is unreachable or refused).
-    private(set) var failed: Set<String> = []
+    @ObservationIgnored var lastSpeed: Double = 0
+    /// Items whose job couldn't be created, or whose transfer failed (the server is unreachable or refused).
+    var failed: Set<String> = []
 
     @ObservationIgnored weak var app: AppModel?
-    @ObservationIgnored private var runner: Task<Void, Never>?
-    /// The file transfer running now, so Stop and Cancel can end it (it doesn't follow Task cancellation).
-    @ObservationIgnored private var current: (track: String, task: URLSessionTask)?
-    @ObservationIgnored private lazy var live = LiveDownloads(self)
-    @ObservationIgnored private let meter = DownloadMeter()
-    @ObservationIgnored private let store: DownloadStore?
+    /// The file transfers (the background session; a fake in tests; nil: nothing is fetched).
+    @ObservationIgnored let transport: DownloadTransport?
+    /// The session's tasks, by track: started here, or still running from before a relaunch.
+    @ObservationIgnored var flights: [String: Flight] = [:]
+    @ObservationIgnored var nextSeq = 0
+    /// When a byte last came (or a task started or ended), for the idle limit.
+    @ObservationIgnored var lastByte: TimeInterval = 0
+    /// When `transfer` was last set (it reaches views at most 4 times a second).
+    @ObservationIgnored var lastTransfer: TimeInterval = 0
+    /// Items being planned again after an expired link.
+    @ObservationIgnored var replanning: Set<String> = []
+    @ObservationIgnored var runner: Task<Void, Never>?
+    @ObservationIgnored var watchdog: Task<Void, Never>?
+    @ObservationIgnored private var reader: Task<Void, Never>?
+    #if DEBUG
+    /// Tests: the mobile data setting without an AppModel.
+    @ObservationIgnored var mobileOverride: Bool?
+    /// Tests: on mobile data, without an AppModel.
+    @ObservationIgnored var onMobileOverride: Bool?
+    #endif
+    /// The clock, for the idle limit (tests move it).
+    @ObservationIgnored var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    @ObservationIgnored private(set) lazy var live = LiveDownloads(self)
+    @ObservationIgnored let meter = DownloadMeter()
+    @ObservationIgnored let store: DownloadStore?
     /// The Downloads folder (a temporary one in tests).
     @ObservationIgnored let folder: URL
     /// The first load from the database. Actions that need the list wait for it.
@@ -94,15 +117,34 @@ final class Downloads {
         return d
     }()
 
-    /// `store` nil keeps nothing (tests that only set a design state).
-    init(store: DownloadStore? = .app, folder: URL = Downloads.dir) {
+    static let log = Logger(subsystem: "app.coral.ios", category: "downloads")
+
+    /// `store` nil keeps nothing (tests that only set a design state). `transport` nil fetches nothing.
+    init(store: DownloadStore? = .app, folder: URL = Downloads.dir, transport: DownloadTransport? = nil) {
         self.store = store
         self.folder = folder
-        if let store {
+        self.transport = transport
+        if store != nil || transport != nil {
             loading = Task { [weak self] in
-                let loaded = await store.load()
-                guard !Task.isCancelled else { return }
-                self?.loaded(loaded)
+                let loaded = await store?.load()
+                // The session's tasks: from before a relaunch, they are picked up, not started again.
+                let running = await transport?.running() ?? []
+                guard !Task.isCancelled, let self else { return }
+                if let loaded { self.loaded(loaded) }
+                self.adopt(running)
+                self.loading = nil
+                // Ends a Live Activity kept from an earlier run when nothing is left to download.
+                if transport != nil { self.live.wake() }
+            }
+        }
+        if let transport {
+            let events = transport.subscribe()
+            reader = Task { [weak self] in
+                for await e in events {
+                    // The saved list first: a file that landed while Coral was closed must find its download.
+                    await self?.ready()
+                    await self?.handle(e)
+                }
             }
         }
         // Set at launch: iOS may start Coral in the background just to run Stop (before any download started here).
@@ -121,10 +163,9 @@ final class Downloads {
         for f in l.files where files[f.track]?[f.container] == nil { files[f.track, default: [:]][f.container] = f.size }
         bytesOnDisk = files.values.reduce(0) { $0 + $1.values.reduce(0, +) }
         onDisk += 1
-        loading = nil
     }
 
-    /// Waits for the first load.
+    /// Waits for the first load (the saved list and the session's tasks).
     func ready() async { await loading?.value }
 
     // MARK: Files
@@ -181,74 +222,6 @@ final class Downloads {
         volume = v
     }
 
-    /// What's on the phone, built in one pass over the downloads: each track's file and container, the albums and
-    /// artists with a downloaded track, and the downloaded tracks once each, in download order. A second pass gives
-    /// each item's counts and bytes, and the queue and lists.
-    struct LocalIndex {
-        /// The container of each track's file on the phone ("audio" when the server gave none).
-        var containers: [String: String] = [:]
-        var albums: Set<String> = []
-        var tracks: [Track] = []
-        var artists: Set<String> = []
-        var summaries: [String: Summary] = [:]
-        var queue: [Item] = []
-        var downloading: [Item] = []
-        var done: [Item] = []
-    }
-
-    /// An item's counts and bytes, without the file in flight.
-    struct Summary {
-        var counts: Counts
-        var bytesOnPhone: Int64
-        var bytesTotal: Int64
-        var tracks: Set<String>
-    }
-
-    /// `onPhone(track, container)`: whether that file is in the Downloads folder.
-    nonisolated static func index(_ items: [Item], onPhone: (String, String) -> Bool) -> LocalIndex {
-        var x = LocalIndex()
-        for i in items {
-            for e in i.entries where x.containers[e.track.id] == nil {
-                guard onPhone(e.track.id, container(e)) else { continue }
-                x.containers[e.track.id] = container(e)
-                x.albums.insert(e.track.album.id)
-                x.tracks.append(e.track)
-                x.artists.formUnion(e.track.artists.map(\.id))
-            }
-        }
-        for i in items {
-            let s = summary(i, containers: x.containers)
-            x.summaries[i.id] = s
-            if s.counts.complete { x.done.append(i) } else { x.downloading.append(i) }
-        }
-        x.queue = items.reversed().filter { i in
-            i.jobId == nil || i.entries.contains { !onDisk($0, x.containers) && $0.status != "Failed" && $0.status != "Unavailable" && $0.error == nil }
-        }
-        return x
-    }
-
-    nonisolated static func container(_ e: Entry) -> String { e.container ?? "audio" }
-
-    /// The entry's own file is the one on the phone for its track.
-    private nonisolated static func onDisk(_ e: Entry, _ containers: [String: String]) -> Bool {
-        containers[e.track.id] == container(e)
-    }
-
-    nonisolated static func summary(_ i: Item, containers: [String: String]) -> Summary {
-        var s = Summary(counts: Counts(total: i.entries.count), bytesOnPhone: 0, bytesTotal: 0, tracks: [])
-        for e in i.entries {
-            s.tracks.insert(e.track.id)
-            s.bytesTotal += e.size ?? 0
-            if onDisk(e, containers) { s.counts.done += 1; s.bytesOnPhone += e.size ?? 0; continue }
-            switch e.status {
-            case "Failed", "Unavailable": s.counts.failed += 1
-            case "Queued", "Transcoding": s.counts.preparing += 1
-            default: break
-            }
-        }
-        return s
-    }
-
     /// The cache, built if a change cleared it.
     private var built: LocalIndex {
         // Reading both keeps views that ask up to date: a finished file or a change to the items.
@@ -299,28 +272,6 @@ final class Downloads {
 
     // MARK: Progress
 
-    /// An item's tracks by state. Changes once per file at most, so lists and menus can read it.
-    struct Counts: Equatable {
-        var done = 0
-        var total = 0
-        /// Tracks the server is still transcoding (or hasn't started).
-        var preparing = 0
-        var failed = 0
-        var complete: Bool { done == total && total > 0 }
-    }
-
-    struct Progress {
-        var done: Int
-        var total: Int
-        var bytesDone: Int64
-        var bytesTotal: Int64
-        /// Tracks the server is still transcoding (or hasn't started).
-        var preparing: Int
-        var failed: Int
-        var complete: Bool { done == total && total > 0 }
-        var fraction: Double { bytesTotal > 0 ? min(1, Double(bytesDone) / Double(bytesTotal)) : total > 0 ? Double(done) / Double(total) : 0 }
-    }
-
     func counts(_ i: Item) -> Counts { summary(i).counts }
 
     /// Counts and bytes. Reads `transfer` only for the item downloading now, so only its views redraw per tick.
@@ -328,14 +279,15 @@ final class Downloads {
         let s = summary(i), c = s.counts
         var p = Progress(done: c.done, total: c.total, bytesDone: s.bytesOnPhone, bytesTotal: s.bytesTotal,
                          preparing: c.preparing, failed: c.failed)
-        if let t = downloadingTrack, s.tracks.contains(t) { p.bytesDone += transfer?.bytes ?? 0 }
+        if !downloadingTracks.isDisjoint(with: s.tracks), let t = transfer {
+            p.bytesDone += t.tracks.reduce(0) { $0 + (s.tracks.contains($1.key) ? $1.value : 0) }
+        }
         return p
     }
 
-    /// Whether the file downloading now belongs to the item.
+    /// Whether a file downloading now belongs to the item.
     func isActive(_ i: Item) -> Bool {
-        guard let t = downloadingTrack else { return false }
-        return summary(i).tracks.contains(t)
+        !downloadingTracks.isEmpty && !downloadingTracks.isDisjoint(with: summary(i).tracks)
     }
 
     var downloading: [Item] { built.downloading }
@@ -418,14 +370,6 @@ final class Downloads {
         }
     }
 
-    /// Ends the file transfer if it belongs to the item (else it would finish and leave a file nothing lists).
-    private func cancelTransfer(of i: Item) {
-        guard let c = current, i.entries.contains(where: { $0.track.id == c.track }) else { return }
-        c.task.cancel()
-        finish(c.track)
-        current = nil
-    }
-
     /// Remove download: one track off the phone, from every download that has it.
     func removeTrack(_ trackId: String) {
         var gone: [Entry] = []
@@ -445,10 +389,11 @@ final class Downloads {
         // Before the first load ended (UI tests reset at launch): the saved list must not come back after this.
         loading?.cancel()
         loading = nil
-        for i in items {
-            cancelTransfer(of: i)
-            cancelJob(i)
-        }
+        for i in items { cancelJob(i) }
+        // Every task, also one nothing lists.
+        transport?.cancelAll()
+        flights = [:]
+        flightsChanged()
         items = []
         failed.removeAll()
         // The store's task empties the folder and the tables, off the main thread.
@@ -459,7 +404,7 @@ final class Downloads {
     }
 
     /// Plans the item on the server and takes the tracks' links and sizes from the job.
-    private func createJob(_ id: String) async {
+    func createJob(_ id: String) async {
         guard let api = app?.api, let i = items.first(where: { $0.id == id }) else { return }
         do {
             let job: SyncJob = try await api.run { c in
@@ -473,7 +418,7 @@ final class Downloads {
             apply(job, to: id)
             failed.remove(id)
         } catch {
-            console("job for \(i.title) failed: \(error.localizedDescription)")
+            Self.log.error("job for \(i.title, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             failed.insert(id)
         }
         run()
@@ -493,90 +438,6 @@ final class Downloads {
         store?.send(.entries(item: id, jobId: jobId, entries))
     }
 
-    // MARK: Runner
-
-    /// Downloads every missing file, one at a time, oldest download first.
-    func run() {
-        live.wake()
-        guard runner == nil else { return }
-        meter.start()
-        runner = Task { [weak self] in
-            // What's on the phone comes with the load: before it, every file would look missing and download again.
-            await self?.ready()
-            while let self, let next = self.nextEntry() {
-                await self.fetch(next.item, next.entry)
-            }
-            self?.meter.stop()
-            self?.runner = nil
-        }
-    }
-
-    /// Ends the track's progress (its file landed, failed or was cancelled).
-    private func finish(_ track: String) {
-        guard downloadingTrack == track else { return }
-        downloadingTrack = nil
-        transfer = nil
-    }
-
-    private func nextEntry() -> (item: String, entry: Entry)? {
-        if let app, app.onMobile, !app.downloadOnMobile { return nil }
-        for i in items.reversed() where i.jobId != nil && !failed.contains(i.id) {
-            if let e = i.entries.first(where: { !isOnDisk($0) && $0.link != nil && $0.status != "Failed" && $0.status != "Unavailable" && $0.error == nil }) {
-                return (i.id, e)
-            }
-        }
-        return nil
-    }
-
-    private func fetch(_ itemId: String, _ e: Entry) async {
-        guard let link = e.link, let url = app?.api?.rebase(link) ?? URL(string: link) else { return }
-        let dest = file(e)
-        let track = e.track.id
-        #if DEBUG
-        fetchesStarted.append(track)
-        #endif
-        // Active from the start: the server can hold the request while it transcodes, before any byte arrives.
-        downloadingTrack = track
-        transfer = Transfer(bytes: 0, speed: lastSpeed)
-        let throttle = DownloadProgressThrottle(started: ProcessInfo.processInfo.systemUptime)
-        do {
-            let (resp, size) = try await Self.download(url, to: dest, throttle: throttle, onStart: { [weak self] task in
-                Task { @MainActor in if self?.downloadingTrack == track { self?.current = (track, task) } }
-            }) { [weak self] t in
-                Task { @MainActor in
-                    guard let self, self.downloadingTrack == track else { return }
-                    let speed = t.speed > 0 ? t.speed : self.lastSpeed
-                    self.lastSpeed = speed
-                    self.transfer = Transfer(bytes: t.bytes, speed: speed)
-                    self.meter.progressWritten()
-                }
-            }
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            guard code == 200 else {
-                // The move replaced any earlier file of this track and container: it's gone too.
-                deleteFiles([e])
-                console("\(e.track.title): HTTP \(code)")
-                PlayLog.add("download \(e.track.id) “\(e.track.title)” from \(PlayLog.strip(url)): HTTP \(code)")
-                // An expired link, or a job the server forgot: plan again.
-                finish(track)
-                if code == 403 || code == 404 || code == 410 { await createJob(itemId) } else { mark(itemId, track, error: "HTTP \(code)") }
-                return
-            }
-            if current?.track == track { current = nil }
-            landed(track, Self.container(e), size: size)
-            console("saved \(dest.lastPathComponent)")
-            finish(track)
-        } catch {
-            if current?.track == track { current = nil }
-            finish(track)
-            // Stop or Cancel ended it: nothing to retry.
-            if (error as? URLError)?.code == .cancelled { console("\(e.track.title): cancelled"); return }
-            console("\(e.track.title): \(error.localizedDescription)")
-            // Offline or the server went away: stop and try again later.
-            failed.insert(itemId)
-        }
-    }
-
     /// A track that failed. Internal for tests.
     func mark(_ itemId: String, _ track: String, error: String) {
         guard let k = items.firstIndex(where: { $0.id == itemId }) else { return }
@@ -590,7 +451,7 @@ final class Downloads {
 
     /// Picks up where the app left off (called once signed in).
     #if DEBUG
-    func liveDemo(waiting: Bool) { live.demo(waiting: waiting) }
+    func liveDemo(waiting: Bool, stale: Bool = false) { live.demo(waiting: waiting, stale: stale) }
 
     /// Waits for the runner to end (tests).
     func runnerEnded() async { await runner?.value }
@@ -607,8 +468,12 @@ final class Downloads {
             .reduce(0) { $0 + ($1.size ?? 0) }
         // Setting items clears the cache (its didSet), so the next read builds it, as after any change.
         self.items = items
-        downloadingTrack = downloading
-        self.transfer = transfer
+        downloadingTracks = downloading.map { [$0] } ?? []
+        self.transfer = transfer.map { t in
+            var t = t
+            if let downloading, t.tracks.isEmpty { t.tracks[downloading] = t.bytes }
+            return t
+        }
     }
 
     /// A design state's free and total space.
@@ -631,39 +496,4 @@ final class Downloads {
             run()
         }
     }
-
-    private func console(_ s: String) { NSLog("[Downloads] %@", s) }
 }
-
-extension Downloads {
-    /// Downloads to `dest`, reporting bytes received through `throttle` (a few times a second). URLSession's async
-    /// download(from:delegate:) never calls the delegate's didWriteData (checked: 0 calls on a 40 MB file), which left
-    /// every row at "Waiting" with no progress; a download task's countOfBytesReceived does report, once per chunk.
-    nonisolated static func download(_ url: URL, to dest: URL, throttle: DownloadProgressThrottle,
-                                     onStart: @escaping @Sendable (URLSessionTask) -> Void,
-                                     onProgress: @escaping @Sendable (Transfer) -> Void) async throws -> (URLResponse, Int64) {
-        let box = ObservationBox()
-        defer { box.observation?.invalidate() }
-        return try await withCheckedThrowingContinuation { c in
-            let task = NetworkLimits.downloads.downloadTask(with: url) { tmp, resp, err in
-                // The temporary file is deleted when this handler returns: move it first.
-                if let err { c.resume(throwing: err); return }
-                guard let tmp, let resp else { c.resume(throwing: URLError(.badServerResponse)); return }
-                do {
-                    try? FileManager.default.removeItem(at: dest)
-                    try FileManager.default.moveItem(at: tmp, to: dest)
-                    // Its size, read here off the main thread, is recorded with the file.
-                    let size = (try? FileManager.default.attributesOfItem(atPath: dest.path)[.size] as? NSNumber)?.int64Value ?? 0
-                    c.resume(returning: (resp, size))
-                } catch { c.resume(throwing: error) }
-            }
-            box.observation = task.observe(\.countOfBytesReceived) { t, _ in
-                if let p = throttle.take(t.countOfBytesReceived, at: ProcessInfo.processInfo.systemUptime) { onProgress(p) }
-            }
-            onStart(task)
-            task.resume()
-        }
-    }
-}
-
-private final class ObservationBox: @unchecked Sendable { var observation: NSKeyValueObservation? }

@@ -495,19 +495,7 @@ public class IndexerService : IIndexerService
         ATL.Track atlTrack,
         MusicLibrary library)
     {
-        // Get or create audio metadata (cached automatically)
-        var audioMetadata = await _context.AudioMetadata.GetOrAddBulk(
-            am => new {am.Codec, am.Bitrate, am.SampleRate, am.BitDepth, am.Channels},
-            () => new AudioMetadata
-            {
-                Id = Guid.NewGuid(),
-                Codec = atlTrack.AudioFormat.ShortName,
-                Bitrate = atlTrack.Bitrate,
-                SampleRate = atlTrack.SampleRate,
-                Channels = atlTrack.ChannelsArrangement?.NbChannels,
-                BitDepth = atlTrack.BitDepth != -1 ? atlTrack.BitDepth : null,
-                CreatedAt = DateTime.UtcNow
-            });
+        var audioMetadata = await GetAudioMetadataBulk(atlTrack);
 
         // Create new audio file using bulk extensions
         var audioFile = await _context.AudioFiles.GetOrAddBulk(
@@ -586,6 +574,21 @@ public class IndexerService : IIndexerService
         return track;
     }
 
+    /// <summary>The file's format row, shared by every file with the same format (cached automatically).</summary>
+    private Task<AudioMetadata> GetAudioMetadataBulk(ATL.Track atlTrack) =>
+        _context.AudioMetadata.GetOrAddBulk(
+            am => new {am.Codec, am.Bitrate, am.SampleRate, am.BitDepth, am.Channels},
+            () => new AudioMetadata
+            {
+                Id = Guid.NewGuid(),
+                Codec = atlTrack.AudioFormat.ShortName,
+                Bitrate = AtlFormat.Bitrate(atlTrack),
+                SampleRate = atlTrack.SampleRate,
+                Channels = atlTrack.ChannelsArrangement?.NbChannels,
+                BitDepth = atlTrack.BitDepth != -1 ? atlTrack.BitDepth : null,
+                CreatedAt = DateTime.UtcNow
+            });
+
     private async Task<Track> UpdateTrackBulk(
         Track existingTrack,
         List<ArtistWithRole> newArtists,
@@ -618,9 +621,14 @@ public class IndexerService : IIndexerService
 
         var artistsChanged = !existingArtistIds.SequenceEqual(newArtistIds);
 
-        // If album, genre, or artists changed, we need to persist the bulk cache first
+        // The file may have been replaced, or was read while still being written (no duration, so no bitrate):
+        // its format is read again like everything else.
+        var audioMetadata = await GetAudioMetadataBulk(atlTrack);
+        var formatChanged = existingTrack.AudioFile!.AudioMetadataId != audioMetadata.Id;
+
+        // If album, genre, artists or format changed, we need to persist the bulk cache first
         // because the new entities might only exist in the bulk cache, not in the database
-        if (existingTrack.AlbumId != newAlbum.Id || genresChanged || existingTrack.GenreId != newGenre?.Id || artistsChanged)
+        if (existingTrack.AlbumId != newAlbum.Id || genresChanged || existingTrack.GenreId != newGenre?.Id || artistsChanged || formatChanged)
         {
             await _context.SaveBulkChangesAsync();
         }
@@ -634,6 +642,12 @@ public class IndexerService : IIndexerService
         audioFile.Codec = AtlCodec.From(atlTrack) ?? (sameSize ? audioFile.Codec : null);
         audioFile.UpdatedAt = currentFileInfo.LastWriteTimeUtc;
         audioFile.FileSizeInBytes = currentFileInfo.Length;
+        // By key only, as the album below: the format row may be the bulk cache's (saved above).
+        if (formatChanged)
+        {
+            audioFile.AudioMetadataId = audioMetadata.Id;
+            _logger.LogDebug("Track {TrackPath} format changed", atlTrack.Path);
+        }
 
         // Update existing track scalar properties
         existingTrack.Title = TextSanitizer.SanitizeForUtf8(!string.IsNullOrEmpty(atlTrack.Title)

@@ -535,6 +535,121 @@ internal struct Client: APIProtocol {
             }
         )
     }
+    /// Sign in without a password, from this machine or the local network.
+    ///
+    /// For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must name the server by IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). 403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.
+    ///
+    /// - Remark: HTTP `POST /api/Auth/local`.
+    /// - Remark: Generated from `#/paths//api/Auth/local/post(LocalLogin)`.
+    internal func localLogin(_ input: Operations.LocalLogin.Input) async throws -> Operations.LocalLogin.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.LocalLogin.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/Auth/local",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.LocalLogin.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.LoginResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                case 403:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.LocalLogin.Output.Forbidden.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiError.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .forbidden(.init(body: body))
+                case 409:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.LocalLogin.Output.Conflict.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiError.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .conflict(.init(body: body))
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
     /// - Remark: HTTP `POST /api/Auth/login`.
     /// - Remark: Generated from `#/paths//api/Auth/login/post(Login)`.
     internal func login(_ input: Operations.Login.Input) async throws -> Operations.Login.Output {
@@ -2411,7 +2526,7 @@ internal struct Client: APIProtocol {
     }
     /// Log that the current user played a track.
     ///
-    /// Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored.
+    /// Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored. Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; such a play starts at 0 listened seconds. The same id again changes nothing (204). 409 if another user's play has the id.
     ///
     /// - Remark: HTTP `POST /api/history/plays`.
     /// - Remark: Generated from `#/paths//api/history/plays/post(LogPlay)`.
@@ -2473,6 +2588,147 @@ internal struct Client: APIProtocol {
                 case 404:
                     let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
                     let body: Operations.LogPlay.Output.NotFound.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiError.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .notFound(.init(body: body))
+                case 409:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.LogPlay.Output.Conflict.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiError.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .conflict(.init(body: body))
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
+    /// Report how long the current user has listened in a play.
+    ///
+    /// For a play logged with an id. listenedSeconds is the total so far: audio really played, without pauses and seeks. The stored value never goes down, so a lower or repeated value changes nothing (204). A value above the track's length is kept. The play counts in most played and recommendations once it reaches half the track or 4 minutes. 404 if the user has no play with this id.
+    ///
+    /// - Remark: HTTP `PUT /api/history/plays/{id}`.
+    /// - Remark: Generated from `#/paths//api/history/plays/{id}/put(UpdatePlay)`.
+    internal func updatePlay(_ input: Operations.UpdatePlay.Input) async throws -> Operations.UpdatePlay.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.UpdatePlay.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/history/plays/{}",
+                    parameters: [
+                        input.path.id
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .put
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
+                case 400:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.UpdatePlay.Output.BadRequest.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiError.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .badRequest(.init(body: body))
+                case 401:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.UpdatePlay.Output.Unauthorized.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiError.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .unauthorized(.init(body: body))
+                case 404:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.UpdatePlay.Output.NotFound.Body
                     let chosenContentType = try converter.bestContentType(
                         received: contentType,
                         options: [
@@ -2721,7 +2977,7 @@ internal struct Client: APIProtocol {
             }
         )
     }
-    /// Adds a music folder and starts scanning it.
+    /// Adds a music folder and starts scanning it, or holds the scan and sets gpuOffer when Coral asks about the GPU first.
     ///
     /// - Remark: HTTP `POST /api/music-folders`.
     /// - Remark: Generated from `#/paths//api/music-folders/post(AddMusicFolder)`.

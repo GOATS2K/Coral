@@ -99,95 +99,84 @@ struct CoverColors: Equatable {
     }
 }
 
-/// The accent is tinted from whatever cover is lighting the screen.
+/// The colours tinted from the cover that lights the screen. `Lighting` sets them: the app's chrome has one `Accent`
+/// and each tab has its own, so a page lighting its tab leaves the hidden tabs as they were.
 @MainActor @Observable
 final class Accent {
     private(set) var colors = CoverColors.none
     /// The cover currently used as the light source behind everything.
     private(set) var glow: URL?
-    @ObservationIgnored private var cache: [URL: CoverColors] = [:]
+    /// The colours below, computed once per change of `colors`: two reads give the same `Color`, so an unchanged
+    /// tint or fill doesn't count as a change, and the dynamic providers only pick light or dark.
+    private var palette = Palette(.none)
 
-    var coral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light) }) }
+    var coral: Color { palette.coral }
     /// Active shuffle, repeat and ∞: hsl(hue 85% 70%) on dark, the accent on light.
-    var lit: Color {
-        let c = colors
-        return Color(UIColor { $0.userInterfaceStyle == .light ? c.accent(light: true) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.70) })
-    }
+    var lit: Color { palette.lit }
     /// A colour in the cover's hue (the empty playlist's field: hsl(h 40% 30%) → hsl(h 30% 16%)).
     func hsl(_ saturation: Double, _ lightness: Double) -> Color {
         Color(UIColor(hue: colors.hue, saturation: saturation, lightness: lightness))
     }
     /// Accent text over washes and glass (See all, the playing title): hsl(hue 85% 85%) on dark (≥4.5:1 for every hue
     /// at wash luminance 0.075); the accent on light.
-    var litText: Color {
-        let c = colors
-        return Color(UIColor { $0.userInterfaceStyle == .light ? c.accent(light: true) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.85) })
-    }
+    var litText: Color { palette.litText }
     /// The playing title on artwork lists: litText on dark, hsl(hue 35% 36%) on light.
-    var playingText: Color {
-        let c = colors
-        return Color(UIColor { $0.userInterfaceStyle == .light ? Accent.playingLight(c.hue) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.85) })
-    }
-    /// Light mode: hsl(h 35% 36%), its lightness lowered in 0.25% steps until relative luminance ≤ 0.11
-    /// (≥ 5.1:1 on the light glass), so yellow, green and cyan covers stay readable; reds and blues stay at 36%.
+    var playingText: Color { palette.playingText }
     /// A playing More like this row's ··· (light: the playing text colour; dark: the secondary).
-    var playingDots: Color {
-        let c = colors
-        return Color(UIColor { $0.userInterfaceStyle == .light ? Accent.playingLight(c.hue) : c.secondary(light: false) })
-    }
+    var playingDots: Color { palette.playingDots }
 
     /// Light playing text, bars and ···: hsl(h 35% 36%), 2 points darker at a time until it reaches 4.5:1, floor 24%.
     /// Measured against the darkest light Wash a playing row sits on (the artist page's, luminance 0.58), so it
     /// passes on every page: (0.58 + 0.05) / 4.5 − 0.05 = 0.09.
-    static func playingLight(_ hue: Double) -> UIColor {
+    nonisolated static func playingLight(_ hue: Double) -> UIColor {
         var l = 0.36
         while l > 0.24, CoverColors.relativeLuminance(hue, 0.35, l) > 0.09 { l -= 0.02 }
         return UIColor(hue: hue, saturation: 0.35, lightness: l)
     }
     /// The playing bars on album pages: hsl(hue 85% 66%) on dark, hsl(hue 35% 36%) on light.
-    var playingBars: Color {
-        let c = colors
-        return Color(UIColor { $0.userInterfaceStyle == .light ? Accent.playingLight(c.hue) : UIColor(hue: c.hue, saturation: 0.85, lightness: 0.66) })
-    }
-    var coralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light) }) }
+    var playingBars: Color { palette.playingBars }
+    var coralGlow: Color { palette.coralGlow }
     /// The accent on the album, artist and discography pages: hsl(h 85% L).
-    var pageCoral: Color { let c = colors; return Color(UIColor { c.accent(light: $0.userInterfaceStyle == .light, page: true) }) }
-    var pageCoralGlow: Color { let c = colors; return Color(UIColor { c.accentGlow(light: $0.userInterfaceStyle == .light, page: true) }) }
+    var pageCoral: Color { palette.pageCoral }
+    var pageCoralGlow: Color { palette.pageCoralGlow }
     /// Secondary text tinted by the cover (Now playing).
-    var secondary: Color { let c = colors; return Color(UIColor { c.secondary(light: $0.userInterfaceStyle == .light) }) }
+    var secondary: Color { palette.secondary }
 
-    /// The cover the open library page asked for, so closing Now playing can go back to it.
-    private(set) var page: URL?
-
-    /// Library pages light the screen with their own cover.
-    func lightPage(_ url: URL?) {
-        page = url
-        light(url)
+    /// Set by `Lighting`, inside its animation. Equal values change nothing, so the views that read them stay put.
+    func set(colors c: CoverColors) {
+        guard c != colors else { return }
+        colors = c
+        palette = Palette(c)
     }
 
-    func light(_ url: URL?) {
+    func set(glow url: URL?) {
         guard url != glow else { return }
-        withAnimation(.easeInOut(duration: 1.2)) { glow = url }
-        guard let url else { return apply(.none) }
-        if let c = cache[url] { return apply(c) }
-        Task {
-            guard let img = await ImageStore.shared.image(url) else { return }
-            let c = await Task.detached(priority: .utility) { img.coverColors() }.value
-            cache[url] = c
-            if glow == url { apply(c) }
-        }
+        glow = url
     }
 
-    /// A scrolled More like this tap settles the accent over 600 ms, cubic-bezier(.2,.8,.2,1), in place of
-    /// the usual 400 ms. Set by the tap; used by the next change only.
-    var nextChange: Animation?
+    private nonisolated struct Palette {
+        let coral, lit, litText, playingText, playingDots, playingBars, coralGlow, pageCoral, pageCoralGlow, secondary: Color
 
-    private func apply(_ c: CoverColors) {
-        trace("accent apply")
-        // A track change: the accent (Pause, seek fill and knob, playing rows) settles over 400 ms, ease-in-out.
-        let a = nextChange ?? .easeInOut(duration: UIAccessibility.isReduceMotionEnabled ? 0.2 : 0.4)
-        nextChange = nil
-        withAnimation(a) { colors = c }
+        init(_ c: CoverColors) {
+            let playingLight = Accent.playingLight(c.hue)
+            let accentLight = c.accent(light: true)
+            coral = Self.pick(accentLight, c.accent(light: false))
+            lit = Self.pick(accentLight, UIColor(hue: c.hue, saturation: 0.85, lightness: 0.70))
+            let text = UIColor(hue: c.hue, saturation: 0.85, lightness: 0.85)
+            litText = Self.pick(accentLight, text)
+            playingText = Self.pick(playingLight, text)
+            playingDots = Self.pick(playingLight, c.secondary(light: false))
+            playingBars = Self.pick(playingLight, UIColor(hue: c.hue, saturation: 0.85, lightness: 0.66))
+            coralGlow = Self.pick(c.accentGlow(light: true), c.accentGlow(light: false))
+            pageCoral = Self.pick(c.accent(light: true, page: true), c.accent(light: false, page: true))
+            pageCoralGlow = Self.pick(c.accentGlow(light: true, page: true), c.accentGlow(light: false, page: true))
+            secondary = Self.pick(c.secondary(light: true), c.secondary(light: false))
+        }
+
+        /// A dynamic colour that only picks between two computed ones.
+        static func pick(_ light: UIColor, _ dark: UIColor) -> Color {
+            Color(UIColor { $0.userInterfaceStyle == .light ? light : dark })
+        }
     }
 }
 
@@ -259,37 +248,6 @@ extension LgGlass where S == Capsule {
 extension View {
     func glass<S: InsettableShape>(_ shape: S) -> some View { modifier(Glass(shape: shape)) }
     func glass(radius: CGFloat) -> some View { glass(RoundedRectangle(cornerRadius: radius, style: .continuous)) }
-}
-
-/// Starlight Dynamics dot grid: two offset 20pt lattices that slowly breathe (30s, alternating).
-struct DotGrid: View {
-    var paused = false
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 12, paused: paused)) { tl in
-            let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60)
-            let p = t < 30 ? t / 30 : 2 - t / 30
-            let size = 20 + 3 * p
-            Canvas { ctx, sz in
-                var a = Path(), b = Path()
-                var y = 0.0
-                while y < sz.height + size {
-                    var x = 0.0
-                    while x < sz.width + size {
-                        a.addEllipse(in: CGRect(x: x - 0.5, y: y - 0.5, width: 1, height: 1))
-                        b.addEllipse(in: CGRect(x: x + size / 2 - 0.5, y: y + size / 2 - 0.5, width: 1, height: 1))
-                        x += size
-                    }
-                    y += size
-                }
-                ctx.fill(a, with: .color(Theme.dot1))
-                ctx.fill(b, with: .color(Theme.dot2))
-            }
-            .opacity(0.85 - 0.55 * p)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
 }
 
 /// The cover as light source behind the hub: a blurred, saturated, upside-down copy in the top left

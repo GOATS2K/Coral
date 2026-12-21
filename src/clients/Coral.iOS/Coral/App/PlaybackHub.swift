@@ -149,6 +149,8 @@ struct HubProblem: Codable {
 
 struct HubError: LocalizedError {
     let message: String
+    /// The call never reached the hub (not connected, or the connection dropped). False: the hub answered with an error.
+    var lostConnection = false
     var errorDescription: String? { message }
 }
 
@@ -234,7 +236,7 @@ final class PlaybackHub {
     /// Calls a hub method and returns its result as JSON ("null" for none). Throws the hub's error message.
     @discardableResult
     func invoke(_ target: String, _ args: any Encodable...) async throws -> Data {
-        guard connected, let socket else { throw HubError(message: "Not connected") }
+        guard connected, let socket else { throw HubError(message: "Not connected", lostConnection: true) }
         nextId += 1
         let id = String(nextId)
         let encoded = try args.map { String(decoding: try Self.encoder.encode($0), as: UTF8.self) }
@@ -301,7 +303,7 @@ final class PlaybackHub {
     private func dropped() {
         let calls = pending
         pending = [:]
-        for c in calls.values { c.resume(throwing: HubError(message: "Disconnected")) }
+        for c in calls.values { c.resume(throwing: HubError(message: "Disconnected", lostConnection: true)) }
         guard connected else { return }
         connected = false
         onDisconnected?()

@@ -65,6 +65,13 @@ sets another folder.
 
 ## UI tests
 
+`CoralUITests/` has one class per feature (`SignInUITests`, `SessionUITests`, `LibraryUITests`, `PlaybackUITests`, `QueueUITests`,
+`MoreLikeThisUITests`, `UpNextUITests`, `DownloadsUITests`, `PlaylistsUITests`, `OfflineUITests`, `PlayOnUITests`, `SettingsUITests`,
+and the screenshot runs `ShotsUITests` and `PageShotsUITests`). They share `CoralUITestCase` (the launch and sign-in) and
+`UITestWaiting.swift` (the waits). The tests never sleep. `settle()` waits until no cover loads (the app's `UITestProbe`, on with
+`CORAL_UITEST=1`) and the screen is still. Run one class with `-only-testing:CoralUITests/<Class>`. How to write
+a test: `docs/ios-ui-tests.md`.
+
 The simulator can't play sound when the Mac's output is unavailable (e.g. lid closed), so `CORAL_TEST_MPV_AO=null`
 swaps mpv's output for a silent real-time one. There are two test servers. Pick by what you check.
 
@@ -104,6 +111,16 @@ the test album), a test user with that password, a scanned library and finished 
 The radio tests' `CORAL_TEST_RADIO_TRACK` and `CORAL_TEST_RADIO_NONE` are in `<work dir>/fixture.env`. The first
 start downloads the embedding model from cdn.nectarine.sh. Run the smoke tests with `CORAL_TEST_ALBUM=CI Fixture
 Album`, the password and a token, as the workflow does.
+
+## Play on and the lock screen
+
+While another device plays (Play on), Coral plays silence on the phone (`Player/SilentSession.swift`) so iOS keeps it
+the Now Playing app and keeps it running. The lock screen, Control Center, Dynamic Island, headphones and CarPlay then
+show that device's track and send it commands. To try it on the simulator, play on another device signed in as the
+same user (the web app on the test server, or a script on the playback hub), open Coral, and lock the simulator from a
+UI test with `XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))`. The simulator does not draw the
+transport buttons, but they are springboard buttons ("Pause", "Next Track") that a UI test can tap. Battery and
+background behaviour need a real iPhone.
 
 ## Notes from tasks
 

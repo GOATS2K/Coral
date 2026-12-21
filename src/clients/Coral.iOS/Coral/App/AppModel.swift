@@ -218,7 +218,7 @@ final class AppModel {
         didSet { UserDefaults.standard.set(loadAhead, forKey: "loadAhead") }
     }
     /// Albums kept on this phone.
-    let downloads = Downloads()
+    let downloads = Downloads(transport: DownloadSession.claim())
     let favourites = Favourites()
     /// The tracks hidden from recommendations.
     let recommendations = Recommendations()
@@ -244,10 +244,11 @@ final class AppModel {
         didSet { UserDefaults.standard.set(downloadQuality.rawValue, forKey: "downloadQuality") }
     }
     var downloadOnMobile = UserDefaults.standard.bool(forKey: "downloadOnMobile") {
-        didSet { UserDefaults.standard.set(downloadOnMobile, forKey: "downloadOnMobile"); downloads.run() }
+        didSet { UserDefaults.standard.set(downloadOnMobile, forKey: "downloadOnMobile"); downloads.mobileChanged() }
     }
     /// On mobile data or in Low Data Mode.
-    private(set) var onMobile = false { didSet { if !onMobile { downloads.run() } } }
+    /// Both ways: on Wi-Fi the downloads go on; on mobile data their rows say "Waiting for Wi-Fi" (or go on).
+    private(set) var onMobile = false { didSet { if onMobile != oldValue { downloads.run() } } }
     @ObservationIgnored private let network = NWPathMonitor()
     var quality: StreamQuality { onMobile ? mobileQuality : wifiQuality }
     /// The signed-in user's role on the server, once known (Settings shows the Server section to admins).
@@ -264,11 +265,12 @@ final class AppModel {
     /// The tab bar's selection. Each library section keeps its own navigation stack.
     var tab: Section = .home { didSet { if tab != .search { lastTab = tab } } }
     private(set) var lastTab: Section = .home
-    var paths: [Section: [Route]] = [:]
-    /// The navigation stack of the visible tab.
+    /// Each tab's navigation stack, search's too. The dictionary never changes, only the stacks in it.
+    let stacks: [Section: TabPath] = Dictionary(uniqueKeysWithValues: Section.allCases.map { ($0, TabPath()) })
+    /// The navigation stack of the visible tab (for actions: a view that shows a stack reads its own tab's).
     var path: [Route] {
-        get { paths[tab] ?? [] }
-        set { paths[tab] = newValue }
+        get { stacks[tab]!.routes }
+        set { stacks[tab]!.routes = newValue }
     }
 
     /// The title a page shows in its navigation bar, and that the page above it carries on its back button (HIG).
@@ -285,9 +287,10 @@ final class AppModel {
         }
     }
 
-    /// The back button's label on `r`: the page underneath it, or the tab's own title.
-    func backTitle(_ r: Route) -> String {
-        guard let i = path.lastIndex(of: r), i > 0 else { return (tab == .search ? lastTab : tab).title }
+    /// The back button's label on `r` in `section`'s stack: the page underneath it, or the tab's own title.
+    func backTitle(_ r: Route, in section: Section) -> String {
+        let path = stacks[section]!.routes
+        guard let i = path.lastIndex(of: r), i > 0 else { return (section == .search ? lastTab : section).title }
         return title(path[i - 1])
     }
     /// Search is the tab bar's search tab; closing it goes back to the section you came from.
@@ -317,6 +320,7 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: "history")
             UserDefaults.standard.removeObject(forKey: "server")
             UserDefaults.standard.removeObject(forKey: "username")
+            UserDefaults.standard.removeObject(forKey: "localSignIn")
             // Every test starts with Downloaded only off online, and on offline.
             for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
                 UserDefaults.standard.removeObject(forKey: k)
@@ -326,6 +330,18 @@ final class AppModel {
             history = History()
             // Every test starts with nothing on the phone; the tests that need a download make their own.
             downloads.removeAll()
+        }
+        // A signed-in session the UI tests made through the API (access and refresh token), stored as a sign-in stores
+        // it, so a test of the session's own behaviour starts without typing the password.
+        let testSession = ProcessInfo.processInfo.environment
+        if let s = testSession["CORAL_UITEST_SESSION_SERVER"], let user = testSession["CORAL_UITEST_SESSION_USER"],
+           let access = testSession["CORAL_UITEST_SESSION_TOKEN"], let refresh = testSession["CORAL_UITEST_SESSION_REFRESH"],
+           let url = CoralAPI.normalize(s) {
+            Keychain.set(access, for: "token")
+            Keychain.set(refresh, for: "refreshToken")
+            UserDefaults.standard.set(url.absoluteString, forKey: "server")
+            UserDefaults.standard.set(user, forKey: "username")
+            server = url.absoluteString; username = user
         }
         // Simulates a lapsed access token: the next request gets a 401 and has to go through /api/auth/refresh.
         if CommandLine.arguments.contains("-uitest-stale-token"), Keychain.get("token") != nil {
@@ -363,12 +379,19 @@ final class AppModel {
     func signIn(server: String, username: String, password: String) async throws {
         guard let url = CoralAPI.normalize(server) else { throw APIError.server("That doesn’t look like a server address.") }
         let deviceId = UserDefaults.standard.string(forKey: "deviceId")
-        let res = try await CoralAPI.login(server: url, username: username, password: password, deviceId: deviceId)
+        // No username and no password on a server that allows it: sign in as its owner, like the web and desktop clients.
+        let local = username.isEmpty && password.isEmpty
+        let res = local
+            ? try await CoralAPI.localLogin(server: url, deviceId: deviceId)
+            : try await CoralAPI.login(server: url, username: username, password: password, deviceId: deviceId)
+        AuthLog.add(local ? "local sign in" : "sign in")
         guard let token = res.accessToken else { throw APIError.server("Couldn’t sign in. Try again.") }
         Keychain.set(token, for: "token")
         Keychain.set(res.refreshToken, for: "refreshToken")
         UserDefaults.standard.set(url.absoluteString, forKey: "server")
         UserDefaults.standard.set(res.user.username, forKey: "username")
+        // After a local sign-in the sign-in screen leaves the username empty, so local sign-in works again.
+        UserDefaults.standard.set(local, forKey: "localSignIn")
         UserDefaults.standard.set(res.deviceId, forKey: "deviceId")
         self.server = url.absoluteString
         self.username = res.user.username
@@ -390,7 +413,7 @@ final class AppModel {
         Keychain.set(nil, for: "refreshToken")
         self.api = nil
         albums = []; albumsById = [:]; artists = []; role = nil
-        paths = [:]
+        for s in stacks.values { s.routes = [] }
         tab = .home
         accountOpen = false
     }

@@ -24,6 +24,13 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/Auth/status`.
     /// - Remark: Generated from `#/paths//api/Auth/status/get(GetStatus)`.
     func getStatus(_ input: Operations.GetStatus.Input) async throws -> Operations.GetStatus.Output
+    /// Sign in without a password, from this machine or the local network.
+    ///
+    /// For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must name the server by IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). 403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.
+    ///
+    /// - Remark: HTTP `POST /api/Auth/local`.
+    /// - Remark: Generated from `#/paths//api/Auth/local/post(LocalLogin)`.
+    func localLogin(_ input: Operations.LocalLogin.Input) async throws -> Operations.LocalLogin.Output
     /// - Remark: HTTP `POST /api/Auth/login`.
     /// - Remark: Generated from `#/paths//api/Auth/login/post(Login)`.
     func login(_ input: Operations.Login.Input) async throws -> Operations.Login.Output
@@ -117,11 +124,18 @@ internal protocol APIProtocol: Sendable {
     func removeFavoriteArtist(_ input: Operations.RemoveFavoriteArtist.Input) async throws -> Operations.RemoveFavoriteArtist.Output
     /// Log that the current user played a track.
     ///
-    /// Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored.
+    /// Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored. Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; such a play starts at 0 listened seconds. The same id again changes nothing (204). 409 if another user's play has the id.
     ///
     /// - Remark: HTTP `POST /api/history/plays`.
     /// - Remark: Generated from `#/paths//api/history/plays/post(LogPlay)`.
     func logPlay(_ input: Operations.LogPlay.Input) async throws -> Operations.LogPlay.Output
+    /// Report how long the current user has listened in a play.
+    ///
+    /// For a play logged with an id. listenedSeconds is the total so far: audio really played, without pauses and seeks. The stored value never goes down, so a lower or repeated value changes nothing (204). A value above the track's length is kept. The play counts in most played and recommendations once it reaches half the track or 4 minutes. 404 if the user has no play with this id.
+    ///
+    /// - Remark: HTTP `PUT /api/history/plays/{id}`.
+    /// - Remark: Generated from `#/paths//api/history/plays/{id}/put(UpdatePlay)`.
+    func updatePlay(_ input: Operations.UpdatePlay.Input) async throws -> Operations.UpdatePlay.Output
     /// What the current user played recently: albums and playlists, newest first.
     ///
     /// One entry per playlist the user played from (plays logged with a playlistId) and one per album for every other play, each dated by its newest play. limit is 1-100.
@@ -134,7 +148,7 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/music-folders`.
     /// - Remark: Generated from `#/paths//api/music-folders/get(GetMusicFolders)`.
     func getMusicFolders(_ input: Operations.GetMusicFolders.Input) async throws -> Operations.GetMusicFolders.Output
-    /// Adds a music folder and starts scanning it.
+    /// Adds a music folder and starts scanning it, or holds the scan and sets gpuOffer when Coral asks about the GPU first.
     ///
     /// - Remark: HTTP `POST /api/music-folders`.
     /// - Remark: Generated from `#/paths//api/music-folders/post(AddMusicFolder)`.
@@ -329,6 +343,21 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//api/Auth/status/get(GetStatus)`.
     internal func getStatus(headers: Operations.GetStatus.Input.Headers = .init()) async throws -> Operations.GetStatus.Output {
         try await getStatus(Operations.GetStatus.Input(headers: headers))
+    }
+    /// Sign in without a password, from this machine or the local network.
+    ///
+    /// For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must name the server by IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). 403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.
+    ///
+    /// - Remark: HTTP `POST /api/Auth/local`.
+    /// - Remark: Generated from `#/paths//api/Auth/local/post(LocalLogin)`.
+    internal func localLogin(
+        headers: Operations.LocalLogin.Input.Headers = .init(),
+        body: Operations.LocalLogin.Input.Body
+    ) async throws -> Operations.LocalLogin.Output {
+        try await localLogin(Operations.LocalLogin.Input(
+            headers: headers,
+            body: body
+        ))
     }
     /// - Remark: HTTP `POST /api/Auth/login`.
     /// - Remark: Generated from `#/paths//api/Auth/login/post(Login)`.
@@ -561,7 +590,7 @@ extension APIProtocol {
     }
     /// Log that the current user played a track.
     ///
-    /// Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored.
+    /// Call once when a track starts playing. Stores the play in the user's history and, when playedAt is omitted or within the last 5 minutes, raises the playback event used for Last.fm scrobbling. Plays sent later (e.g. synced after being offline) are only stored. Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; such a play starts at 0 listened seconds. The same id again changes nothing (204). 409 if another user's play has the id.
     ///
     /// - Remark: HTTP `POST /api/history/plays`.
     /// - Remark: Generated from `#/paths//api/history/plays/post(LogPlay)`.
@@ -570,6 +599,23 @@ extension APIProtocol {
         body: Operations.LogPlay.Input.Body
     ) async throws -> Operations.LogPlay.Output {
         try await logPlay(Operations.LogPlay.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Report how long the current user has listened in a play.
+    ///
+    /// For a play logged with an id. listenedSeconds is the total so far: audio really played, without pauses and seeks. The stored value never goes down, so a lower or repeated value changes nothing (204). A value above the track's length is kept. The play counts in most played and recommendations once it reaches half the track or 4 minutes. 404 if the user has no play with this id.
+    ///
+    /// - Remark: HTTP `PUT /api/history/plays/{id}`.
+    /// - Remark: Generated from `#/paths//api/history/plays/{id}/put(UpdatePlay)`.
+    internal func updatePlay(
+        path: Operations.UpdatePlay.Input.Path,
+        headers: Operations.UpdatePlay.Input.Headers = .init(),
+        body: Operations.UpdatePlay.Input.Body
+    ) async throws -> Operations.UpdatePlay.Output {
+        try await updatePlay(Operations.UpdatePlay.Input(
+            path: path,
             headers: headers,
             body: body
         ))
@@ -596,7 +642,7 @@ extension APIProtocol {
     internal func getMusicFolders(headers: Operations.GetMusicFolders.Input.Headers = .init()) async throws -> Operations.GetMusicFolders.Output {
         try await getMusicFolders(Operations.GetMusicFolders.Input(headers: headers))
     }
-    /// Adds a music folder and starts scanning it.
+    /// Adds a music folder and starts scanning it, or holds the scan and sets gpuOffer when Coral asks about the GPU first.
     ///
     /// - Remark: HTTP `POST /api/music-folders`.
     /// - Remark: Generated from `#/paths//api/music-folders/post(AddMusicFolder)`.

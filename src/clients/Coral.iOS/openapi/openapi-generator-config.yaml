@@ -8,6 +8,7 @@ filter:
   operations:
     - GetStatus
     - Login
+    - LocalLogin
     - Logout
     - AllAlbums
     - Album
@@ -25,6 +26,7 @@ filter:
     - RecommendationsForTrack
     - RadioForTrack
     - LogPlay
+    - UpdatePlay
     - GetCurrentUser
     - ChangePassword
     - GetDevices

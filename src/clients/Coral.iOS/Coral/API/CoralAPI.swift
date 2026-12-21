@@ -171,7 +171,7 @@ final class CoralAPI: Sendable {
         case let e as APIError: return e
         case let e as URLError: return e.code == .timedOut ? .timedOut : .unreachable
         default:
-            console("\((error as? ClientError)?.operationID ?? "request") failed: \(cause)")
+            Log.network.error("\((error as? ClientError)?.operationID ?? "request", privacy: .public) failed: \(String(describing: cause), privacy: .public)")
             return .server("Coral couldn’t read the server’s answer. Update the app and the server.")
         }
     }
@@ -289,21 +289,6 @@ private struct ServerDates: DateTranscoder {
     }
 }
 
-/// Track-change timing: milliseconds since the last `trace(reset: true)`.
-@MainActor var traceStart = CACurrentMediaTime()
-@MainActor func trace(_ s: String, reset: Bool = false) {
-    #if DEBUG
-    if reset { traceStart = CACurrentMediaTime() }
-    NSLog("[Coral] TRACE %6.1f ms %@", (CACurrentMediaTime() - traceStart) * 1000, s)
-    #endif
-}
-
-func console(_ s: String) {
-    #if DEBUG
-    NSLog("[Coral] %@", s)
-    #endif
-}
-
 /// The bearer token lives in the keychain; everything else about the session is in UserDefaults.
 enum Keychain {
     private static let service = "app.coral.ios"
@@ -332,17 +317,28 @@ enum Keychain {
 /// A short log of sign-in events (keychain results, 401s, sign-outs), kept in UserDefaults so it can be read off
 /// a device. Diagnostics for "the app forgets my session"; the last 40 entries.
 enum AuthLog {
-    static func add(_ s: String) { DeviceLog.add(s, to: "authLog") }
+    static func add(_ s: String) {
+        Log.auth.info("\(s, privacy: .public)")
+        DeviceLog.add(s, to: "authLog")
+    }
 }
 
 /// Playback failures (UserDefaults "playLog"): the track, the URL without its signature, and mpv's or the
 /// server's error, so a track that wouldn't play can be traced on the server afterwards.
 enum PlayLog {
-    static func add(_ s: String) { DeviceLog.add(s, to: "playLog") }
+    static func add(_ s: String) {
+        Log.player.info("\(s, privacy: .public)")
+        DeviceLog.add(s, to: "playLog")
+    }
 
     /// A link without its query string (the signature and expiry).
     static func strip(_ url: URL) -> String {
         url.isFileURL ? "file:" + url.lastPathComponent : (url.host() ?? "") + url.path()
+    }
+
+    /// Free text (mpv's messages) with the query string cut from every http(s) link in it.
+    static func redact(_ text: String) -> String {
+        text.replacing(/(https?:\/\/[^\s?]*)\?\S*/) { $0.output.1 + "?…" }
     }
 }
 

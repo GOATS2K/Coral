@@ -1,7 +1,7 @@
 import AVFoundation
 import os
 
-private let log = Logger(subsystem: "app.coral.ios", category: "silence")
+private let log = Log.player
 
 // Task 374: while this iPhone controls another device (Play on), iOS shows the lock screen, Control Center and Dynamic
 // Island controls only for the app that holds a playing, non-mixable audio session, and suspends an app that plays

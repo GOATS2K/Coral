@@ -12,7 +12,7 @@ import UIKit
 final class DownloadsAwake {
     /// Info.plist's BGTaskSchedulerPermittedIdentifiers holds "<this>.*"; each request adds its own suffix.
     static let prefix = "app.coral.ios.downloads"
-    private static let log = Logger(subsystem: "app.coral.ios", category: "downloads")
+    private static let log = Log.downloads
     /// Each request's handler reaches the instance here.
     private static weak var current: DownloadsAwake?
 

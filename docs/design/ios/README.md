@@ -525,8 +525,10 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   button. Copy in 15/20.
 - With the keyboard up the mark shrinks into a header. Signing in: an 18pt ring inside the button.
 - The disabled Sign in text is at 58% opacity.
+- When the server allows local sign-in, Sign in works with only the server address.
 - An error outlines its field and shows one line under the group:
   - "Username or password is incorrect"
+  - "Enter your username and password"
   - "Enter a valid server address"
   - "This server isn’t set up yet. Finish setting it up in a browser."
   - "Couldn’t sign in. Check the server log."

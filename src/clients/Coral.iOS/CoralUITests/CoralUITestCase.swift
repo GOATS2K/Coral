@@ -8,6 +8,7 @@ import XCTest
 /// The base of every feature's UI tests (SignInUITests, LibraryUITests, PlaybackUITests, …). It has no tests itself.
 /// How to write one: docs/ios-ui-tests.md. In short: the tests never sleep, they tap only what can be tapped
 /// (tapWhenReady, tap(_:until:)), and they start signed in through a token unless sign-in is what they test.
+@MainActor
 class CoralUITestCase: XCTestCase {
     let env = ProcessInfo.processInfo.environment
     var app: XCUIApplication!
@@ -21,7 +22,7 @@ class CoralUITestCase: XCTestCase {
     /// and while it's up nothing can be tapped (main's runs failed on it).
     class var startsOnSignIn: Bool { false }
 
-    override func setUp() {
+    override func setUp() async throws {
         continueAfterFailure = false
         shots = env["CORAL_TEST_SHOTS"].map { URL(fileURLWithPath: $0) }
         app = XCUIApplication()
@@ -49,9 +50,9 @@ class CoralUITestCase: XCTestCase {
 
     /// Experiment (test speed-up): end each test by terminating the app ourselves, so it doesn't get killed
     /// from outside after the test, which XCTest may treat as a crash to wait for.
-    override func tearDown() {
+    override func tearDown() async throws {
         app?.terminate()
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func shot(_ name: String) {

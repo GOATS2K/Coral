@@ -12,7 +12,7 @@ import UIKit
 final class DownloadsAwake {
     /// Info.plist's BGTaskSchedulerPermittedIdentifiers holds "<this>.*"; each request adds its own suffix.
     static let prefix = "app.coral.ios.downloads"
-    private static let log = Logger(subsystem: "app.coral.ios", category: "downloads")
+    private static let log = Log.downloads
     /// Each request's handler reaches the instance here.
     private static weak var current: DownloadsAwake?
 
@@ -31,9 +31,11 @@ final class DownloadsAwake {
         Self.current = self
         let c = NotificationCenter.default
         c.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            // queue: .main, so this runs on the main thread.
             MainActor.assumeIsolated { self?.leftScreen() }
         }
         c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            // queue: .main, so this runs on the main thread.
             MainActor.assumeIsolated { self?.link.startsInApp = true }
         }
     }
@@ -66,6 +68,7 @@ final class DownloadsAwake {
         // Continued processing tasks may register after launch, each identifier once.
         let id = "\(Self.prefix).\(UUID().uuidString)"
         let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: .main) { t in
+            // using: .main, so iOS calls the launch handler on the main thread.
             MainActor.assumeIsolated {
                 guard let t = t as? BGContinuedProcessingTask, let me = DownloadsAwake.current else {
                     t.setTaskCompleted(success: false)
@@ -95,7 +98,8 @@ final class DownloadsAwake {
         task = t
         shown = (t.title, t.subtitle)
         t.progress.totalUnitCount = 1000
-        t.expirationHandler = { [weak self] in
+        // @Sendable: iOS may call the handler off the main thread.
+        t.expirationHandler = { @Sendable [weak self] in
             Task { @MainActor in self?.expired() }
         }
         Self.log.notice("continued processing started")

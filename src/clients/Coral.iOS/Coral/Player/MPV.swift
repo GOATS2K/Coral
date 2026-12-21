@@ -5,10 +5,11 @@ import Synchronization
 /// A thin audio-only wrapper around libmpv. Events are read on a dedicated thread and handed to `onEvent`
 /// on the main queue; commands can be sent from any thread (libmpv is thread-safe). `time-pos` goes through a
 /// `PositionThrottle` on the event thread, so the main queue gets a few positions a second.
-// @unchecked: `handle` is only passed to libmpv, which is thread-safe; `onEvent` is set once, before events flow;
-// `expected` is atomic; the throttle lives in `loop`, on the event thread alone.
-final class MPV: @unchecked Sendable {
-    enum Event {
+///
+/// The event thread holds only the `Core`, never the `MPV`. When the owner lets go of the `MPV`, its `deinit` asks the
+/// thread to stop; the thread leaves its loop, destroys the handle (`mpv_terminate_destroy`) and ends.
+final class MPV: Sendable {
+    enum Event: Sendable {
         case pause(Bool)
         case timePos(Double)
         case duration(Double)
@@ -19,11 +20,72 @@ final class MPV: @unchecked Sendable {
         case fileLoaded
     }
 
-    private let handle: OpaquePointer
-    var onEvent: ((Event) -> Void)?
+    private let core: Core
+    /// Set by the owner before events flow; read on the main queue only.
+    @MainActor var onEvent: ((Event) -> Void)?
+
+    #if DEBUG
+    /// Tests: how many mpv instances (and event threads) are alive in this process.
+    static let alive = Atomic<Int>(0)
+    #endif
+
+    init() {
+        let core = Core()
+        self.core = core
+        #if DEBUG
+        Self.alive.add(1, ordering: .relaxed)
+        #endif
+        let t = Thread { [weak self] in
+            core.run { event in
+                DispatchQueue.main.async { [weak self] in self?.onEvent?(event) }
+            }
+            // Until `stop()` has made its last call on the handle (also when mpv's core ended on its own: `MPV` may
+            // still send commands to it, which fail and are logged).
+            core.waitForRelease()
+            mpv_terminate_destroy(core.handle)
+            #if DEBUG
+            MPV.alive.subtract(1, ordering: .relaxed)
+            #endif
+        }
+        t.name = "mpv-events"
+        t.qualityOfService = .userInitiated
+        t.start()
+    }
+
+    deinit {
+        core.stop()
+    }
+
+    func command(_ args: [String]) { core.command(args) }
+
+    /// mpv's `af` (audio filter chain); empty clears it. Applies to what's playing straight away.
+    func setAudioFilter(_ chain: String) {
+        core.check(mpv_set_property_string(core.handle, "af", chain), "set af")
+    }
+
+    /// Call before a `loadfile` or `seek`: the position Player waits from until audio flows (`waitingFrom`).
+    func expect(from start: Double) {
+        core.expected.store(start.bitPattern, ordering: .releasing)
+    }
+
+    func setPause(_ paused: Bool) {
+        var flag: Int32 = paused ? 1 : 0
+        core.check(mpv_set_property(core.handle, "pause", MPV_FORMAT_FLAG, &flag), "set pause")
+    }
+}
+
+/// The mpv handle and what the event thread needs. The thread owns it; `MPV` only sends commands through it.
+// @unchecked Sendable: `handle` is only passed to libmpv, which is thread-safe, and only the event thread destroys it,
+// after its loop has ended (libmpv forbids destroying a handle while a thread waits on it). `expected` and
+// `stopping` are atomic, and `released` is a semaphore. The throttle lives in `run`, on the event thread alone.
+private final class Core: @unchecked Sendable {
+    let handle: OpaquePointer
     /// Where the next load or seek starts (a Double's bits), for the throttle. `none`: not given.
-    private let expected = Atomic<UInt64>(MPV.none)
-    private static let none = UInt64.max
+    let expected = Atomic<UInt64>(Core.none)
+    static let none = UInt64.max
+    private let stopping = Atomic<Bool>(false)
+    /// Signalled by `stop()` after its last call on the handle; the event thread waits for it before destroying.
+    private let released = DispatchSemaphore(value: 0)
 
     init() {
         handle = mpv_create()
@@ -57,14 +119,19 @@ final class MPV: @unchecked Sendable {
         observe("playlist-pos", MPV_FORMAT_INT64, 4)
         observe("idle-active", MPV_FORMAT_FLAG, 5)
         observe("paused-for-cache", MPV_FORMAT_FLAG, 6)
-
-        let t = Thread { [weak self] in self?.loop() }
-        t.name = "mpv-events"
-        t.qualityOfService = .userInitiated
-        t.start()
     }
 
-    private func set(_ name: String, _ value: String) {
+    /// Asks the event thread to leave its loop. Any thread.
+    func stop() {
+        stopping.store(true, ordering: .releasing)
+        mpv_wakeup(handle)
+        released.signal()
+    }
+
+    /// The event thread, after `run`: returns once `stop()` is done with the handle.
+    func waitForRelease() { released.wait() }
+
+    func set(_ name: String, _ value: String) {
         check(mpv_set_option_string(handle, name, value), "option \(name)")
     }
 
@@ -72,8 +139,8 @@ final class MPV: @unchecked Sendable {
         mpv_observe_property(handle, id, name, format)
     }
 
-    private func check(_ status: Int32, _ what: String) {
-        if status < 0 { console("mpv \(what) failed: \(String(cString: mpv_error_string(status)))") }
+    func check(_ status: Int32, _ what: String) {
+        if status < 0 { Log.player.error("mpv \(what, privacy: .public) failed: \(String(cString: mpv_error_string(status)), privacy: .public)") }
     }
 
     func command(_ args: [String]) {
@@ -86,36 +153,22 @@ final class MPV: @unchecked Sendable {
         }
     }
 
-    /// mpv's `af` (audio filter chain); empty clears it. Applies to what's playing straight away.
-    func setAudioFilter(_ chain: String) {
-        check(mpv_set_property_string(handle, "af", chain), "set af")
-    }
-
-    /// Call before a `loadfile` or `seek`: the position Player waits from until audio flows (`waitingFrom`).
-    func expect(from start: Double) {
-        expected.store(start.bitPattern, ordering: .releasing)
-    }
-
     private func takeExpected() -> Double? {
         let bits = expected.exchange(Self.none, ordering: .acquiring)
         return bits == Self.none ? nil : Double(bitPattern: bits)
     }
 
-    func setPause(_ paused: Bool) {
-        var flag: Int32 = paused ? 1 : 0
-        check(mpv_set_property(handle, "pause", MPV_FORMAT_FLAG, &flag), "set pause")
-    }
-
-    private func loop() {
+    /// The event loop, on the event thread. Returns when `stop()` was called or mpv shut down.
+    func run(emit: (MPV.Event) -> Void) {
         var throttle = PositionThrottle()
-        while true {
+        while !stopping.load(ordering: .acquiring) {
             guard let ev = mpv_wait_event(handle, -1)?.pointee else { continue }
             switch ev.event_id {
             case MPV_EVENT_SHUTDOWN:
                 return
             case MPV_EVENT_LOG_MESSAGE:
                 if let msg = ev.data?.assumingMemoryBound(to: mpv_event_log_message.self).pointee {
-                    console("mpv[\(String(cString: msg.prefix))] \(String(cString: msg.text).trimmingCharacters(in: .newlines))")
+                    Log.player.debug("mpv[\(String(cString: msg.prefix), privacy: .public)] \(PlayLog.redact(String(cString: msg.text).trimmingCharacters(in: .newlines)), privacy: .public)")
                 }
             case MPV_EVENT_START_FILE:
                 // A new file: a start left from the file before (a wait that never ended) goes.
@@ -159,9 +212,5 @@ final class MPV: @unchecked Sendable {
                 break
             }
         }
-    }
-
-    private func emit(_ e: Event) {
-        DispatchQueue.main.async { [weak self] in self?.onEvent?(e) }
     }
 }

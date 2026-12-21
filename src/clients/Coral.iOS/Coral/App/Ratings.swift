@@ -114,7 +114,7 @@ final class Ratings {
         } catch {
             guard g == generation else { return }
             loaded.remove(seed)
-            console("ratings for \(seed) failed to load: \(error)")
+            Log.library.error("ratings for \(String(describing: seed), privacy: .public) failed to load: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -165,7 +165,7 @@ final class Ratings {
             // Nothing to remove on the server: it's cleared either way.
             return true
         } catch {
-            console("rating \(c.track.id) failed: \(error)")
+            Log.library.error("rating \(c.track.id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             guard c.generation == generation else { return false }
             // Only if nothing changed it since.
             if ratings[c.key] == c.rating { ratings[c.key] = c.before }

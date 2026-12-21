@@ -10,7 +10,7 @@ extension AppModel {
         }
         Task {
             do { try await player.startRadio(track) } catch {
-                console("Start radio for \(track.title) failed: \(error)")
+                Log.ui.error("Start radio for \(track.title, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 let none = if case APIError.notFound = error { true } else { false }
                 queueNotice = QueueNotice(artwork: artwork(track.album.id), text: none ? "No similar tracks yet" : "Can’t start radio. Try again.")
             }

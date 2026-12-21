@@ -403,6 +403,52 @@ public class IndexerServiceTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task ScanLibrary_FileReadWhileBeingWritten_StoresNoBitrate_AndTheRescanStoresTheRealOne()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString()));
+        var discovery = TestDataRepository.NeptuneDiscovery.LibraryPath;
+        CopyDirectory(discovery, Path.Combine(testFolder.FullName, Path.GetFileName(discovery)));
+        var file = Directory.GetFiles(testFolder.FullName, "*.flac", SearchOption.AllDirectories).First();
+        var finished = await File.ReadAllBytesAsync(file);
+
+        // As an encoder leaves a FLAC until it's done: no total sample count in STREAMINFO yet, so no duration.
+        // STREAMINFO starts at byte 8; its 36-bit total sample count takes the low 4 bits of byte 21 and bytes 22-25.
+        var writing = (byte[])finished.Clone();
+        writing[21] &= 0xF0;
+        for (var i = 22; i <= 25; i++) writing[i] = 0;
+        await File.WriteAllBytesAsync(file, writing);
+
+        var library = new MusicLibrary
+        {
+            LibraryPath = testFolder.FullName,
+            LastScan = DateTime.UtcNow,
+            AudioFiles = new List<AudioFile>()
+        };
+        services.TestDatabase.Context.MusicLibraries.Add(library);
+        await services.TestDatabase.Context.SaveChangesAsync();
+        await ScanLibrary(services, library);
+
+        int Bitrate() => services.TestDatabase.Context.AudioFiles
+            .AsNoTracking()
+            .Where(af => af.FilePath == file)
+            .Select(af => af.AudioMetadata.Bitrate)
+            .First();
+        // ATL alone reports int.MaxValue here.
+        Assert.Equal(int.MaxValue, new ATL.Track(file).Bitrate);
+        Assert.Equal(0, Bitrate());
+
+        // The encoder finishes: the watcher's change event rescans the file.
+        await File.WriteAllBytesAsync(file, finished);
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(1));
+        await ScanLibrary(services, library);
+
+        var expected = new ATL.Track(file).Bitrate;
+        Assert.InRange(expected, 1, 5000);
+        Assert.Equal(expected, Bitrate());
+    }
+
+    [Fact]
     public async Task ScanLibrary_StoresCodec_AndRefreshesItWhenTheFileChanges()
     {
         var services = CreateServices();

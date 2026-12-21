@@ -16,7 +16,9 @@ final class Recommendations {
     func load() async {
         guard let api = app?.api else { return }
         if let list = try? await api.run({ try await $0.excludedTracks().ok.body.json }) {
-            hidden = Set(list.map(\.track.id))
+            // Assigned only when it changed, so a refresh with the same list redraws nothing.
+            let ids = Set(list.map(\.track.id))
+            if hidden != ids { hidden = ids }
         }
     }
 

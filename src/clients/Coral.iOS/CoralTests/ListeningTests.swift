@@ -73,39 +73,6 @@ final class ListeningTests: XCTestCase {
         XCTAssertTrue(changed.value)
         XCTAssertEqual(l.history.albumPlayed["al2"] != nil, true)
     }
-
-    /// The history moved from AppModel to Listening: what the phone saved loads as before, under the same key, and a
-    /// play saves it again.
-    func testTheSavedHistoryLoadsAsBefore() throws {
-        let store = try XCTUnwrap(UserDefaults(suiteName: "app.coral.ios.tests.listening"))
-        store.removePersistentDomain(forName: "app.coral.ios.tests.listening")
-        defer { store.removePersistentDomain(forName: "app.coral.ios.tests.listening") }
-        // As an older version saved it: counts keyed by UUID (carried over lowercased), no songs or album times.
-        // (JSONEncoder writes a [UUID: Int] as a flat list of keys and values.)
-        let old = "{\"albums\":[\"0F8A7B2C-1D3E-4F50-8A6B-7C8D9E0F1A2B\",3],\"artists\":[\"6C1D2E3F-4A5B-4C6D-8E7F-901A2B3C4D5E\",5],"
-            + "\"lastAlbum\":\"0F8A7B2C-1D3E-4F50-8A6B-7C8D9E0F1A2B\"}"
-        store.set(Data(old.utf8), forKey: "history")
-        let artist = "6c1d2e3f-4a5b-4c6d-8e7f-901a2b3c4d5e", album = "0f8a7b2c-1d3e-4f50-8a6b-7c8d9e0f1a2b"
-
-        let l = Listening(store: store)
-        XCTAssertEqual(l.history.albums, [album: 3])
-        XCTAssertEqual(l.history.artists, [artist: 5])
-        XCTAssertEqual(l.lastAlbum, album)
-        l.update(artists: [LibraryArtist(id: artist, name: "Burial", albums: []), LibraryArtist(id: "b", name: "Calibre", albums: [])])
-        XCTAssertEqual(l.rankedArtists, [artist])
-
-        // A play saves; the next launch reads it back.
-        l.remember(track(1, album: "al2", artists: ["b"]), at: 42)
-        let again = Listening(store: store)
-        XCTAssertEqual(again.history.artists, [artist: 5, "b": 1])
-        XCTAssertEqual(again.history.albumPlayed, ["al2": 42])
-        XCTAssertEqual(again.history.songs, ["t1": 1])
-        XCTAssertEqual(again.lastAlbum, "al2")
-
-        // What is saved decodes as History.
-        XCTAssertEqual(try JSONDecoder().decode(History.self, from: XCTUnwrap(store.data(forKey: "history"))).artists, again.history.artists)
-        XCTAssertNil(Listening(store: nil).lastAlbum, "a history with no store starts empty")
-    }
 }
 
 /// Set from an observation's change handler.

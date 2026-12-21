@@ -15,14 +15,35 @@ final class Listening {
     /// Each library artist's place in the A to Z list.
     @ObservationIgnored private var position: [String: Int] = [:]
 
-    /// Where the history is loaded from and saved to: the phone's settings. Tests give their own store, or none
-    /// for a history that is neither loaded nor saved.
-    @ObservationIgnored private let store: UserDefaults?
+    /// Where a play is saved: the app database. Tests give their own store, or none for a history that isn't saved.
+    @ObservationIgnored private let store: LibraryStore?
+    #if DEBUG
+    /// A preview or shot case set its own history: the saved one doesn't replace it.
+    @ObservationIgnored private var designed = false
+    #endif
 
-    init(store: UserDefaults? = .standard) {
+    /// Starts empty: `apply` sets the saved history once the store has loaded it, off the main thread.
+    init(store: LibraryStore?) {
         self.store = store
-        history = store.map { History.load(from: $0) } ?? History()
-        lastAlbum = history.lastAlbum
+        history = History()
+    }
+
+    /// The saved history, at launch. Plays since launch are added on top.
+    func apply(_ saved: History) {
+        #if DEBUG
+        if designed { return }
+        #endif
+        var h = saved
+        for (k, v) in history.albums { h.albums[k, default: 0] += v }
+        for (k, v) in history.artists { h.artists[k, default: 0] += v }
+        for (k, v) in history.songs { h.songs[k, default: 0] += v }
+        h.songInfo.merge(history.songInfo) { _, new in new }
+        h.albumPlayed.merge(history.albumPlayed) { _, new in new }
+        if let last = history.lastAlbum { h.lastAlbum = last }
+        history = h
+        if lastAlbum != h.lastAlbum { lastAlbum = h.lastAlbum }
+        let ranked = Self.rank(history.artists, position: position)
+        if ranked != rankedArtists { rankedArtists = ranked }
     }
 
     /// The library's artists changed: rank the played ones again.
@@ -45,7 +66,7 @@ final class Listening {
         history.songInfo[track.id] = track
         history.lastAlbum = track.album.id
         history.albumPlayed[track.album.id] = time
-        if let store { history.save(to: store) }
+        store?.send(.played(track, at: time))
         if lastAlbum != track.album.id { lastAlbum = track.album.id }
         if ranked != rankedArtists { rankedArtists = ranked }
     }
@@ -60,7 +81,7 @@ final class Listening {
     #if DEBUG
     /// UI tests start with no history.
     func reset() {
-        store?.removeObject(forKey: History.key)
+        store?.send(.clearHistory)
         history = History()
         lastAlbum = nil
         rankedArtists = []
@@ -68,6 +89,7 @@ final class Listening {
 
     /// Previews and shot cases: a fixed history, not saved.
     func design(_ h: History) {
+        designed = true
         history = h
         lastAlbum = h.lastAlbum
         rankedArtists = Self.rank(h.artists, position: position)
@@ -94,7 +116,8 @@ final class Listening {
     }
 }
 
-struct History: Codable {
+/// Encoded only by tests and the fake stores (DEBUG); the app keeps it in rows (`LibraryStore`).
+struct History: Codable, Sendable {
     var albums: [String: Int] = [:]
     var artists: [String: Int] = [:]
     var lastAlbum: String?
@@ -124,15 +147,7 @@ struct History: Codable {
         albumPlayed = (try? c.decodeIfPresent([String: Double].self, forKey: .albumPlayed)) ?? [:]
     }
 
-    /// Always upgraded first: `init(from:)` drops songs that don't decode instead of failing (task 152).
+    /// The `UserDefaults` key older builds kept the history under. `LibraryImport` reads it once (upgraded first:
+    /// `init(from:)` drops songs that don't decode instead of failing, task 152), then removes it.
     static let key = "history"
-
-    static func load(from store: UserDefaults) -> History {
-        guard let d = store.data(forKey: key), let h = try? JSONDecoder().decode(History.self, from: SavedJSON.upgrade(d)) else { return History() }
-        return h
-    }
-
-    func save(to store: UserDefaults) {
-        if let d = try? JSONEncoder().encode(self) { store.set(d, forKey: Self.key) }
-    }
 }

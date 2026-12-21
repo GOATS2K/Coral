@@ -234,7 +234,7 @@ final class OfflineStateTests: XCTestCase {
     }
 
     func testFailedFirstLoadsCountTowardOffline() {
-        let app = AppModel()
+        let app = AppModel(store: nil)
         XCTAssertFalse(app.offline)
         app.countRequestFailure()
         XCTAssertFalse(app.offline, "one failed load isn't offline")
@@ -245,7 +245,7 @@ final class OfflineStateTests: XCTestCase {
     }
 
     func testNetworkPathReturningBumpsNetworkReturned() async {
-        let app = AppModel()
+        let app = AppModel(store: nil)
         let before = app.networkReturned
         await app.networkPath(up: false, mobile: false)
         await app.networkPath(up: true, mobile: false)

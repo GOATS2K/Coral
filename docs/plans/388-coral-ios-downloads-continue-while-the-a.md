@@ -60,6 +60,8 @@ with `staleDate: nil`, so it keeps showing the last speed and time left as if li
 - **Other HTTP codes:** the track is marked Failed, as today.
 - **Network errors:** the item goes to `failed` ("Waiting for the server"), as today, and `resume()` tries again when
   the app comes back.
+- **The 90 s idle limit:** `timeoutIntervalForRequest = 90` on the session. If the background session retries in
+  place of failing, the app also cancels a task with no byte for 90 s while it runs (see Open questions).
 - **Stop and Cancel:** `stopQueue`, `remove`, `removeAll` and `cancelTransfer` cancel the item's tasks in the session
   (by track id from `taskDescription`). Stop in the Live Activity runs in the app in the background, as today. It
   waits for `ready()`, so the session's tasks are known.
@@ -152,6 +154,7 @@ Unit tests (CoralTests, with a fake `DownloadTransport` and a temporary folder a
 - The file move: 200 moves and sizes, other codes leave no file.
 - Progress with 2 tracks in flight in 2 items: each item gets only its own bytes.
 - Changing "Download on mobile data" makes the open tasks again with the new flags.
+- A task with no byte for 90 s (fake clock) is cancelled and its item goes to `failed`; a task with bytes is kept.
 - The Live Activity state: `staleDate` is 2 min after `updated`; the same state is sent again after a minute.
 
 UI tests and checks against `$KIRUNA_SERVICE_CORAL_URL` (`scripts/test-server.sh`, real music):
@@ -168,9 +171,14 @@ UI tests and checks against `$KIRUNA_SERVICE_CORAL_URL` (`scripts/test-server.sh
 
 - Does the background session keep `httpMaximumConnectionsPerHost` and the order of tasks? Checked first; the
   fallback is above.
-- Does a background session fail a held request after 90 s of silence, or retry it? If it retries, a transcode that
-  never ends is caught only by the 24 h limit. Checked against the coral service with an AAC download (it
-  transcodes).
+- Does a background session fail a held request after 90 s of silence, or retry it? Checked against the coral
+  service with an AAC download (it transcodes). Default if it retries: the app keeps the 90 s limit itself while it
+  runs. Each task in flight records when its last byte came (from `didWriteData`, or the start). The 1 s loop
+  cancels a task with no byte for 90 s and handles it as a network error today: the item goes to `failed`
+  ("Waiting for the server") and `resume()` tries again later. While Coral is suspended no app code runs, so there
+  the limit is iOS's (a retry, up to the 24 h resource limit). At the next wake or launch the app checks the tasks
+  again and cancels any past 90 s. The PR says this limit in the background. A unit test covers the cancel with a
+  fake clock and the fake session.
 - The simulator cannot show the effect of iOS's limit on how often it wakes an app. The "Updated" state is checked
   with the demo; the wake updates with a terminated app on the simulator.
 - A user who force-quits Coral from the app switcher cancels its background tasks (iOS does this). They start again

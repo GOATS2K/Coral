@@ -310,10 +310,16 @@ final class NetworkLimitsTests: XCTestCase {
                        "a large lossless track on a slow link can take minutes")
     }
 
+    /// Downloads run on the background session: 2 at once, a total of 24 h (the links' life), and the 90 s idle
+    /// limit kept by Downloads (the session doesn't apply it).
     func testDownloadsWaitOutATranscode() {
-        let c = NetworkLimits.downloads.configuration
-        XCTAssertEqual(c.timeoutIntervalForRequest, 90)
-        XCTAssertEqual(c.timeoutIntervalForResource, URLSessionConfiguration.default.timeoutIntervalForResource)
+        let c = DownloadSession.shared.configuration
+        XCTAssertEqual(c.identifier, DownloadSession.identifier)
+        XCTAssertEqual(c.httpMaximumConnectionsPerHost, 2)
+        XCTAssertEqual(c.timeoutIntervalForResource, 24 * 3600)
+        XCTAssertTrue(c.sessionSendsLaunchEvents)
+        XCTAssertFalse(c.isDiscretionary)
+        XCTAssertEqual(Downloads.idleLimit, 90)
     }
 
     func testSmallTransfersHaveATotal() {

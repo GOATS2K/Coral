@@ -218,7 +218,7 @@ final class AppModel {
         didSet { UserDefaults.standard.set(loadAhead, forKey: "loadAhead") }
     }
     /// Albums kept on this phone.
-    let downloads = Downloads()
+    let downloads = Downloads(transport: DownloadSession.claim())
     let favourites = Favourites()
     /// The tracks hidden from recommendations.
     let recommendations = Recommendations()
@@ -244,7 +244,7 @@ final class AppModel {
         didSet { UserDefaults.standard.set(downloadQuality.rawValue, forKey: "downloadQuality") }
     }
     var downloadOnMobile = UserDefaults.standard.bool(forKey: "downloadOnMobile") {
-        didSet { UserDefaults.standard.set(downloadOnMobile, forKey: "downloadOnMobile"); downloads.run() }
+        didSet { UserDefaults.standard.set(downloadOnMobile, forKey: "downloadOnMobile"); downloads.mobileChanged() }
     }
     /// On mobile data or in Low Data Mode.
     private(set) var onMobile = false { didSet { if !onMobile { downloads.run() } } }

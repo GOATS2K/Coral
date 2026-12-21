@@ -1,8 +1,12 @@
 import Foundation
 import Libmpv
+import Synchronization
 
 /// A thin audio-only wrapper around libmpv. Events are read on a dedicated thread and handed to `onEvent`
-/// on the main queue; commands can be sent from any thread (libmpv is thread-safe).
+/// on the main queue; commands can be sent from any thread (libmpv is thread-safe). `time-pos` goes through a
+/// `PositionThrottle` on the event thread, so the main queue gets a few positions a second.
+// @unchecked: `handle` is only passed to libmpv, which is thread-safe; `onEvent` is set once, before events flow;
+// `expected` is atomic; the throttle lives in `loop`, on the event thread alone.
 final class MPV: @unchecked Sendable {
     enum Event {
         case pause(Bool)
@@ -17,6 +21,9 @@ final class MPV: @unchecked Sendable {
 
     private let handle: OpaquePointer
     var onEvent: ((Event) -> Void)?
+    /// Where the next load or seek starts (a Double's bits), for the throttle. `none`: not given.
+    private let expected = Atomic<UInt64>(MPV.none)
+    private static let none = UInt64.max
 
     init() {
         handle = mpv_create()
@@ -84,12 +91,23 @@ final class MPV: @unchecked Sendable {
         check(mpv_set_property_string(handle, "af", chain), "set af")
     }
 
+    /// Call before a `loadfile` or `seek`: the position Player waits from until audio flows (`waitingFrom`).
+    func expect(from start: Double) {
+        expected.store(start.bitPattern, ordering: .releasing)
+    }
+
+    private func takeExpected() -> Double? {
+        let bits = expected.exchange(Self.none, ordering: .acquiring)
+        return bits == Self.none ? nil : Double(bitPattern: bits)
+    }
+
     func setPause(_ paused: Bool) {
         var flag: Int32 = paused ? 1 : 0
         check(mpv_set_property(handle, "pause", MPV_FORMAT_FLAG, &flag), "set pause")
     }
 
     private func loop() {
+        var throttle = PositionThrottle()
         while true {
             guard let ev = mpv_wait_event(handle, -1)?.pointee else { continue }
             switch ev.event_id {
@@ -99,7 +117,13 @@ final class MPV: @unchecked Sendable {
                 if let msg = ev.data?.assumingMemoryBound(to: mpv_event_log_message.self).pointee {
                     console("mpv[\(String(cString: msg.prefix))] \(String(cString: msg.text).trimmingCharacters(in: .newlines))")
                 }
+            case MPV_EVENT_START_FILE:
+                // A new file: a start left from the file before (a wait that never ended) goes.
+                throttle.reset(from: takeExpected(), newFile: true)
+            case MPV_EVENT_SEEK, MPV_EVENT_PLAYBACK_RESTART:
+                throttle.reset(from: takeExpected())
             case MPV_EVENT_FILE_LOADED:
+                throttle.reset(from: takeExpected())
                 emit(.fileLoaded)
             case MPV_EVENT_END_FILE:
                 if let end = ev.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee, end.reason == MPV_END_FILE_REASON_ERROR {
@@ -111,12 +135,24 @@ final class MPV: @unchecked Sendable {
                 guard let p = ev.data?.assumingMemoryBound(to: mpv_event_property.self).pointee else { continue }
                 let has = p.format != MPV_FORMAT_NONE && p.data != nil
                 switch ev.reply_userdata {
-                case 1: if has { emit(.pause(p.data.load(as: Int32.self) != 0)) }
-                case 2: emit(.timePos(has ? p.data.load(as: Double.self) : 0))
+                case 1:
+                    guard has else { break }
+                    let paused = p.data.load(as: Int32.self) != 0
+                    // Where it stopped, exactly; after a resume the first movement goes out at once. A resume leaves
+                    // Player's start to the load or seek it belongs to: it can come before mpv's START_FILE.
+                    if paused { if let t = throttle.flush() { emit(.timePos(t)) } } else { throttle.reset(from: nil) }
+                    emit(.pause(paused))
+                case 2:
+                    if !has { throttle.reset(from: nil) }
+                    if let t = throttle.position(has ? p.data.load(as: Double.self) : 0) { emit(.timePos(t)) }
                 case 3: emit(.duration(has ? p.data.load(as: Double.self) : 0))
                 case 4: emit(.playlistPos(has ? Int(p.data.load(as: Int64.self)) : -1))
                 case 5: if has { emit(.idle(p.data.load(as: Int32.self) != 0)) }
-                case 6: if has { emit(.buffering(p.data.load(as: Int32.self) != 0)) }
+                case 6:
+                    guard has else { break }
+                    let stalled = p.data.load(as: Int32.self) != 0
+                    if stalled, let t = throttle.flush() { emit(.timePos(t)) }
+                    emit(.buffering(stalled))
                 default: break
                 }
             default:

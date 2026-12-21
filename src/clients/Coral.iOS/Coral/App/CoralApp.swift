@@ -241,7 +241,7 @@ struct TabAccent: ViewModifier {
 }
 
 /// The tab bar's tint, in a modifier of its own so a colour change redraws only it.
-private struct ChromeTint: ViewModifier {
+struct ChromeTint: ViewModifier {
     @Environment(Accent.self) private var accent
     func body(content: Content) -> some View { content.tint(accent.coral) }
 }

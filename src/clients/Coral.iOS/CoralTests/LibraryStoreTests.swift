@@ -419,6 +419,18 @@ final class LibraryStoreTests: XCTestCase {
         do { let v = await s.flush().writes; XCTAssertEqual(v, writes, "the same rows are not written again") }
     }
 
+    /// Only a load that reached the server says so (loadLibrary then syncs covers and details, and recommendations).
+    func testOnlyASuccessfulLoadReportsSuccess() async {
+        struct Down: Error {}
+        let app = AppModel(store: nil)
+        let failed = await app.loadLibrary { throw Down() }
+        XCTAssertFalse(failed)
+        XCTAssertNotNil(app.libraryError)
+        let ok = await app.loadLibrary { .init(albums: [Self.album("a")], artists: nil) }
+        XCTAssertTrue(ok)
+        XCTAssertNil(app.libraryError)
+    }
+
     func testAFailedArtistListKeepsTheLastOne() async {
         let app = AppModel(store: nil)
         let artists = [Self.artist("ar1", name: "Burial", releases: 3)]

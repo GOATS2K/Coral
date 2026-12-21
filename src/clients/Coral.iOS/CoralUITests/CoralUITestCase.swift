@@ -316,6 +316,15 @@ class CoralUITestCase: XCTestCase {
         element.tap()
     }
 
+    /// Taps Download on the quality sheet when it comes up (the app asks only for the first download). The sheet
+    /// slides in: a tap before it stops lands off screen (hit point {-1, -1}) and is lost, so wait for it to settle.
+    func confirmDownloadIfAsked() {
+        let confirm = app.buttons["download-confirm"]
+        guard confirm.appears(within: 3) else { return }
+        settle()
+        confirm.tap()
+    }
+
     /// Taps the last item of a context menu. A menu taller than its space scrolls, and XCUITest still counts an item
     /// below the visible part as hittable: on the CI VM the track menu ended at y 612 with Remove from playlist at
     /// 611–679, and the tap closed the menu instead. Scrolling the menu to its end first brings the item into view.
@@ -404,7 +413,7 @@ class CoralUITestCase: XCTestCase {
             let download = app.buttons["Download"].firstMatch
             if download.appears(within: 3) {
                 download.tap()
-                if app.buttons["download-confirm"].appears(within: 3) { app.buttons["download-confirm"].tap() }
+                confirmDownloadIfAsked()
                 // Done when the album's menu offers Remove download.
                 var done = false
                 for _ in 0..<15 where !done {

@@ -88,3 +88,7 @@ The app must stay cheap to run: it plays for hours in the background, on a libra
 - One screen per file. Split a file before it passes about 500 lines.
 - Run `xcodegen generate` after adding a file.
 - Before adding or updating a package: check its licence, and that a Release build works.
+
+## Notes from tasks
+
+- In Coral.iOS UI tests, appears(within:) returns as soon as an element exists (0.1 s polling), which can be while a sheet is still sliding in; a tap then lands at hit point {-1, -1} and is lost. Call settle() before tapping a button on a sheet that just opened (see confirmDownloadIfAsked in CoralUITestCase.swift).

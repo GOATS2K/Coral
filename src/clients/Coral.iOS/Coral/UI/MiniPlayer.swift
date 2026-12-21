@@ -50,10 +50,7 @@ struct MiniPlayer: View {
     }
 
     /// #FF8A7F on dark; on light the cover's accent at 35% saturation. The track is white .2 / ink .2.
-    private var coral: Color { Self.coral(accent) }
-    static func coral(_ accent: Accent) -> Color {
-        Color(UIColor { $0.userInterfaceStyle == .light ? accent.colors.accent(light: true) : UIColor(hex: 0xFF8A7F) })
-    }
+    private var coral: Color { accent.progress }
     static let track = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.2) : UIColor(white: 1, alpha: 0.2) })
 }
 
@@ -65,7 +62,7 @@ private struct MiniProgress: View {
     @Environment(Accent.self) private var accent
 
     var body: some View {
-        let coral = MiniPlayer.coral(accent)
+        let coral = accent.progress
         let p = failed || player.duration <= 0 ? 0 : min(1, max(0, player.position / player.duration))
         return GeometryReader { g in
             ZStack(alignment: .leading) {

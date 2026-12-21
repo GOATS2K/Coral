@@ -20,9 +20,27 @@ actor ImageStore {
         return URLSession(configuration: c)
     }()
 
-    init() { memory.countLimit = 400 }
+    /// At most 400 covers and 64 MB of decoded pixels: one 1200 × 1200 cover is about 5.5 MB, so the count alone let
+    /// memory grow with every cover seen. A cover pushed out loads again from the disk cache.
+    static let countLimit = 400
+    static let costLimit = 64 << 20
+
+    init(countLimit: Int = ImageStore.countLimit, costLimit: Int = ImageStore.costLimit) {
+        memory.countLimit = countLimit
+        memory.totalCostLimit = costLimit
+    }
 
     nonisolated func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
+
+    /// The decoded image's size in bytes: width × height × 4 × scale².
+    nonisolated static func cost(_ img: UIImage) -> Int {
+        Int(img.size.width * img.scale) * Int(img.size.height * img.scale) * 4
+    }
+
+    /// Keeps a decoded cover, counted by its bytes.
+    nonisolated func remember(_ img: UIImage, for url: URL) {
+        memory.setObject(img, forKey: url as NSURL, cost: Self.cost(img))
+    }
 
     /// Covers of downloaded albums, kept on the phone (the URLCache only holds what was viewed, and evicts).
     private static let pinned: URL = {
@@ -73,7 +91,7 @@ actor ImageStore {
         inflight[url] = t
         let img = await t.value
         inflight[url] = nil
-        if let img { memory.setObject(img, forKey: url as NSURL) }
+        if let img { remember(img, for: url) }
         return img
     }
 }
@@ -220,22 +238,33 @@ extension UIImage {
 /// A small blurred image scaled up looks the same as blurring the full view live, at a fraction of the cost.
 actor GlowStore {
     static let shared = GlowStore()
-    private var cache: [String: UIImage] = [:]
     private let context = CIContext(options: [.cacheIntermediates: false])
     static let side: CGFloat = 96
     static let margin: CGFloat = 30
     /// How much larger than its frame the glow image is drawn: the cover fills the frame, the faded margin spills over.
     static let bleed = (side + 2 * margin) / side
 
-    // NSCache is thread-safe, so views can read it synchronously without hopping onto the actor.
+    // NSCache is thread-safe, so views can read it synchronously without hopping onto the actor. The only glow cache:
+    // one glow is 156 × 156 px (about 100 KB), so the limit keeps it near 6 MB.
     nonisolated(unsafe) private let memo = NSCache<NSString, UIImage>()
+    static let limit = 64
+    #if DEBUG
+    private let evictions = GlowEvictions()
+    init() {
+        memo.countLimit = CacheStats.limit("CORAL_DEBUG_GLOW_LIMIT") ?? Self.limit
+        memo.delegate = evictions
+    }
+    #else
+    init() { memo.countLimit = Self.limit }
+    #endif
+    nonisolated var countLimit: Int { memo.countLimit }
     nonisolated private static func key(_ url: URL, _ brightness: Double) -> String { "\(url.absoluteString)|\(Int(brightness * 100))" }
     nonisolated func cached(_ url: URL, brightness: Double = 1) -> UIImage? { memo.object(forKey: Self.key(url, brightness) as NSString) }
 
     /// `brightness` multiplies the colours (CSS brightness()), used to bring a cover's mean to mid-grey.
     func glow(_ url: URL, brightness: Double = 1) async -> UIImage? {
         let key = Self.key(url, brightness)
-        if let g = cache[key] { return g }
+        if let g = memo.object(forKey: key as NSString) { return g }
         guard let src = await ImageStore.shared.image(url), let cg = src.cgImage else { return nil }
         let side = Self.side, m = Self.margin
         var img = CIImage(cgImage: cg)
@@ -252,8 +281,10 @@ actor GlowStore {
         img = img.applyingGaussianBlur(sigma: 10).cropped(to: CGRect(x: -m, y: -m, width: side + 2 * m, height: side + 2 * m))
         guard let out = context.createCGImage(img, from: img.extent) else { return nil }
         let g = UIImage(cgImage: out)
-        cache[key] = g
         memo.setObject(g, forKey: key as NSString)
+        #if DEBUG
+        CacheStats.glows.add(1, ordering: .relaxed)
+        #endif
         return g
     }
 }

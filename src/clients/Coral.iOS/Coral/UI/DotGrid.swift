@@ -7,6 +7,8 @@ extension EnvironmentValues {
     /// Set while something covers this view but keeps it in the window (Now playing over the tabs, the Queue and
     /// the Equaliser over Now playing), so its dot grid stops breathing.
     @Entry var dotGridPaused = false
+    /// A fixed breath for every dot grid below, for shots of whole screens (a Wash) so two runs give the same pixels.
+    @Entry var dotGridPhase: Double? = nil
 }
 
 /// The breathing's timing, as a plain function of the wall clock so every copy stays in step.
@@ -50,11 +52,12 @@ struct DotGrid: View {
     /// Previews and shots set Reduce Motion here; nil follows the system setting.
     var reduceMotion: Bool? = nil
     @Environment(\.dotGridPaused) private var covered
+    @Environment(\.dotGridPhase) private var shotPhase
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     var body: some View {
         DotGridRepresentable(paused: paused || covered,
-                             phase: DotGridPhase.held(phase: phase, reduceMotion: reduceMotion ?? systemReduceMotion))
+                             phase: DotGridPhase.held(phase: phase ?? shotPhase, reduceMotion: reduceMotion ?? systemReduceMotion))
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)

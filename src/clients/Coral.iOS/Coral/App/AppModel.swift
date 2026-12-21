@@ -206,6 +206,14 @@ final class AppModel {
     var theme = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .dark {
         didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
     }
+    /// How Now playing shows a title too long for one line: Settings › Appearance › Now playing.
+    var nowPlayingTitle = NowPlayingTitle(rawValue: UserDefaults.standard.string(forKey: "nowPlayingTitle") ?? "") ?? .scroll {
+        didSet { UserDefaults.standard.set(nowPlayingTitle.rawValue, forKey: "nowPlayingTitle") }
+    }
+    /// The time at the right end of Now playing's seek bar: Settings › Appearance › Now playing.
+    var nowPlayingTime = NowPlayingTime(rawValue: UserDefaults.standard.string(forKey: "nowPlayingTime") ?? "") ?? .remaining {
+        didSet { UserDefaults.standard.set(nowPlayingTime.rawValue, forKey: "nowPlayingTime") }
+    }
     /// One quality on Wi-Fi, one on mobile data (also used in Low Data Mode).
     var wifiQuality = StreamQuality.stored("quality", default: .original) {
         didSet { UserDefaults.standard.set(wifiQuality.rawValue, forKey: "quality") }
@@ -718,4 +726,16 @@ enum Section: Int, CaseIterable, Hashable {
         case .search: "magnifyingglass"
         }
     }
+}
+
+/// Now playing's long titles: one line that scrolls, or up to two lines in a smaller size.
+enum NowPlayingTitle: String, CaseIterable {
+    case scroll = "Scroll"
+    case wrap = "Two lines"
+}
+
+/// The seek bar's right-hand time: what is left (-1:57) or the track's length (5:08).
+enum NowPlayingTime: String, CaseIterable {
+    case remaining = "Remaining"
+    case total = "Total"
 }

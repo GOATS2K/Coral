@@ -121,15 +121,18 @@ struct NowPlayingView: View {
     // MARK: Art and bars
 
     /// The cover, 24pt in from each edge (radius 14, a soft shadow). Paused, it shrinks to 94%.
+    /// Swiped sideways, the covers of the tracks before and after it come in from the sides (`CoverSwipe`).
     private func art(_ w: CGFloat) -> some View {
         let item = player.current
-        let side = w - 48
-        return Cover(url: ImageStore.fullSize(item?.artwork, api: app.api, offline: app.offline), radius: 14, crossfade: reduceMotion ? 0.2 : 0.24)
-            .frame(width: side, height: side)
-            .scaleEffect(player.paused ? 0.94 : 1)
-            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.6), value: player.paused)
-            .shadow(color: .black.opacity(light ? 0.18 : 0.4), radius: 26, y: 14)
-            .frame(maxWidth: .infinity)
+        let n = player.neighbours
+        let url = { (q: QueueItem?) in q.map { ImageStore.fullSize($0.artwork, api: app.api, offline: app.offline) } }
+        return CoverSwipe(width: w, current: item.map { .init(id: $0.id, url: url($0) ?? nil) },
+                          previous: n.previous.map { .init(id: $0.id, url: url($0) ?? nil) },
+                          next: n.next.map { .init(id: $0.id, url: url($0) ?? nil) },
+                          paused: player.paused, shadow: .black.opacity(light ? 0.18 : 0.4),
+                          crossfade: reduceMotion ? 0.2 : 0.24,
+                          goNext: { player.next() }, goPrevious: { player.previous(restart: false) })
+            .accessibilityElement()
             .accessibilityLabel(item.map { "Cover of \($0.track.album.name)" } ?? "")
     }
 
@@ -183,12 +186,32 @@ struct NowPlayingView: View {
     private func endPull(_ t: CGFloat, velocity v: CGFloat, height: CGFloat) {
         guard t > 0 else { return }
         guard t > 120 || v > 800 else { return withAnimation(.spring(duration: 0.35)) { offset.pull = 0 } }
-        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) { offset.pull = height } completion: {
+        // Into the mini player: the player's top goes down to the mini player's (above the tab bar, about 150pt up
+        // from the bottom) and it fades out on the way, rather than sliding off the screen.
+        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) { offset.pull = max(t, height - 150); offset.fade = 0 } completion: {
             var tr = Transaction()
             tr.disablesAnimations = true
             withTransaction(tr) { app.nowPlayingOpen = false }
         }
     }
+
+    /// The artist line under the title opens the artist: one credited artist goes straight there, several open a
+    /// list of them with their roles, as Go to artist in the track menu.
+    @ViewBuilder private func artistLink(_ label: some View, _ track: Track?) -> some View {
+        let artists = track?.creditedArtists ?? []
+        if artists.count == 1, let a = artists.first {
+            Button { goToArtist(a) } label: { label }.buttonStyle(.plain).accessibilityHint("Opens the artist")
+        } else if artists.count > 1 {
+            Menu {
+                ForEach(artists, id: \.id) { a in Button { goToArtist(a) } label: { Text(a.name); Text(a.role.rawValue) } }
+            } label: { label }
+            .buttonStyle(.plain).accessibilityHint("Shows the artists")
+        } else {
+            label
+        }
+    }
+
+    private func goToArtist(_ a: TrackArtist) { app.nowPlayingOpen = false; app.path.append(.artist(a.id, a.name)) }
 
     /// The page the queue was started from: the album, playlist, artist, Favourites or Tracks. A radio has no page:
     /// its track's album, as "Playing from" does.
@@ -304,9 +327,17 @@ struct NowPlayingView: View {
                 // (180 ms ease-out, from 120 ms). Reduce Motion: a 200 ms crossfade.
                 SwapFade(value: Swap(id: item?.id, title: item?.track.title ?? "", artist: item?.track.artistLine ?? "")) { v in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(v.title).font(.title.weight(.bold)).tracking(-0.52).lineLimit(1)
-                            .accessibilityIdentifier("np-title")
-                        Text(v.artist).font(.callout).foregroundStyle(accent.secondary).lineLimit(1)
+                        // A title too long for the line scrolls (`Marquee`) or wraps: Settings › Appearance.
+                        Group {
+                            if app.nowPlayingTitle == .wrap {
+                                Text(v.title).font(.title2.weight(.bold)).tracking(-0.4).lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                Marquee(text: v.title) { Text($0).font(.title.weight(.bold)).tracking(-0.52) }
+                            }
+                        }
+                        .accessibilityIdentifier("np-title")
+                        artistLink(Text(v.artist).font(.callout).foregroundStyle(accent.secondary).lineLimit(1), item?.track)
                     }
                 }
                 Spacer(minLength: 0)
@@ -520,6 +551,156 @@ struct NowPlayingView: View {
 
     private func toggleFavourite(_ t: Track, _ fav: Bool) { app.favourites.set(.track, t.id, !fav) }
 
+}
+
+/// Swipe the cover sideways to change track. The covers sit in a row a screen width apart: the playing one, and the
+/// tracks before and after it off-screen on either side. The row follows the finger; let go far (60pt) or fast
+/// enough and the neighbour slides into place and plays, else the row springs back. With no track that way it only
+/// gives a little. Right to left is the next track, left to right the one before. A drag that starts mostly downward
+/// is left to the pull to close. Each cover is keyed by its queue item, so the one that slid in stays put as it
+/// becomes the playing one. The offset lives here, so a drag frame redraws only the covers.
+struct CoverSwipe: View {
+    struct Slot: Equatable { let id: UUID; let url: URL? }
+    let width: CGFloat
+    let current: Slot?
+    let previous: Slot?
+    let next: Slot?
+    let paused: Bool
+    let shadow: Color
+    let crossfade: Double
+    let goNext: () -> Void
+    let goPrevious: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct Drag { var dx: CGFloat = 0; var sideways: Bool? }
+    /// Resets on its own when the drag ends or iOS cancels it (the scroll view took the touch).
+    @GestureState private var drag = Drag()
+    /// Where the row rests after a release: springing back, or sliding the neighbour in.
+    @State private var slide: CGFloat = 0
+
+    private var side: CGFloat { width - 48 }
+    /// The row is moving (a drag or its release): no fade on a track change then.
+    private var moving: Bool { drag.dx != 0 || slide != 0 }
+
+    var body: some View {
+        let shift = slide + give(drag.dx)
+        ZStack {
+            ForEach(slots(shift), id: \.slot.id) { place, slot in
+                Cover(url: slot.url, radius: 14, crossfade: place == 0 ? crossfade : nil)
+                    .frame(width: side, height: side)
+                    .scaleEffect(place == 0 && paused ? 0.94 : 1)
+                    .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.6), value: paused)
+                    .shadow(color: shadow, radius: 26, y: 14)
+                    .offset(x: CGFloat(place) * width + shift)
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: width, height: side)
+        // A track change from elsewhere (a button, the lock screen): the new cover fades in over the old one.
+        .animation(moving ? nil : .easeOut(duration: crossfade), value: current?.id)
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 12)
+            .updating($drag) { v, d, _ in
+                if d.sideways == nil { d.sideways = abs(v.translation.width) > abs(v.translation.height) }
+                d.dx = d.sideways == true ? v.translation.width : 0
+            }
+            .onEnded { v in
+                let dx = v.translation.width
+                guard abs(dx) > abs(v.translation.height) else { return }
+                // Picks up where the finger let go: the drag resets to 0 in the same update.
+                slide = give(dx)
+                let target = dx < 0 ? next : previous
+                guard target != nil, abs(dx) > 60 || abs(v.predictedEndTranslation.width) > 160 else {
+                    return withAnimation(.spring(duration: 0.3)) { slide = 0 }
+                }
+                let go = dx < 0 ? goNext : goPrevious
+                if reduceMotion { slide = 0; return go() }
+                withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) { slide = dx < 0 ? -width : width } completion: {
+                    // The neighbour is now in the middle: it becomes the playing cover where it is.
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) { go(); slide = 0 }
+                }
+            })
+    }
+
+    /// The covers to draw with their place in the row (-1, 0, 1): the playing one, and the neighbour on the side the
+    /// row is moving towards (with two tracks on Repeat All both neighbours are the same item).
+    private func slots(_ shift: CGFloat) -> [(place: Int, slot: Slot)] {
+        var r: [(Int, Slot)] = []
+        if let current { r.append((0, current)) }
+        if shift > 0, let previous, previous.id != current?.id { r.append((-1, previous)) }
+        if shift < 0, let next, next.id != current?.id { r.append((1, next)) }
+        return r
+    }
+
+    /// Past the last track (or before the first) the row only gives a little.
+    private func give(_ dx: CGFloat) -> CGFloat {
+        if dx < 0, next == nil { return dx * 0.25 }
+        if dx > 0, previous == nil { return dx * 0.25 }
+        return dx
+    }
+}
+
+/// One line of text that scrolls when it doesn't fit: after 2.5 s it moves left at 30pt/s until a second copy, 40pt
+/// behind, has taken its place, then waits again. The right edge fades over 12pt while it can scroll, the left one
+/// only while it moves. The scroll is one
+/// linear animation per round, so Core Animation moves it; the loop is the view's task and ends with the view.
+/// Reduce Motion: no scroll, the line ends in "…".
+struct Marquee<Label: View>: View {
+    let text: String
+    @ViewBuilder let label: (String) -> Label
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Off screen (Coral in the background) it stops: nobody sees it.
+    @Environment(\.scenePhase) private var phase
+    @State private var textWidth: CGFloat = 0
+    @State private var boxWidth: CGFloat = 0
+    @State private var shift: CGFloat = 0
+
+    private static var gap: CGFloat { 40 }
+    private var scrolls: Bool { !reduceMotion && textWidth > boxWidth + 1 && boxWidth > 0 }
+
+    var body: some View {
+        // The box takes the line's height and the width it is given; the text is measured at its full width.
+        label(text).lineLimit(1).hidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { boxWidth = $0 }
+            .overlay(alignment: .leading) {
+                if scrolls {
+                    HStack(spacing: Self.gap) { label(text).fixedSize(); label(text).fixedSize() }
+                        .offset(x: shift)
+                        .frame(width: boxWidth, alignment: .leading)
+                        .clipped()
+                        // The left edge fades only while the line moves: at rest the title starts sharp.
+                        .mask(LinearGradient(stops: [.init(color: shift < 0 ? .clear : .black, location: 0),
+                                                     .init(color: .black, location: 12 / max(boxWidth, 1)),
+                                                     .init(color: .black, location: 1 - 12 / max(boxWidth, 1)), .init(color: .clear, location: 1)],
+                                             startPoint: .leading, endPoint: .trailing))
+                } else {
+                    label(text).lineLimit(1)
+                }
+            }
+            .background(alignment: .leading) {
+                label(text).fixedSize().hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
+            }
+            .accessibilityElement().accessibilityLabel(text)
+            .task(id: "\(text)|\(scrolls)|\(phase == .active)") {
+                shift = 0
+                guard scrolls, phase == .active else { return }
+                let distance = textWidth + Self.gap
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2.5))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.linear(duration: distance / 30)) { shift = -distance }
+                    try? await Task.sleep(for: .seconds(distance / 30))
+                    guard !Task.isCancelled else { return }
+                    // The second copy now sits where the first began: jump back without a frame's difference.
+                    var t = Transaction(); t.disablesAnimations = true
+                    withTransaction(t) { shift = 0 }
+                }
+            }
+    }
 }
 
 /// The 44pt control in a dark frosted circle, readable over any cover (.55 fill for 3:1 contrast over white).
@@ -914,6 +1095,7 @@ private struct MoreOptionsMenu: View {
 /// Thick rounded track inside the panel margins with the times under its ends (after Oto).
 struct SeekBar: View {
     @Environment(Player.self) private var player
+    @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @State private var scrub: Double?
 
@@ -946,7 +1128,8 @@ struct SeekBar: View {
             HStack {
                 Text(fmt(t))
                 Spacer()
-                Text("-" + fmt(max(0, d - t)))
+                // Remaining or the track's length: Settings › Appearance.
+                Text(app.nowPlayingTime == .total ? fmt(d) : "-" + fmt(max(0, d - t)))
             }
             .font(.footnote).monospacedDigit().opacity(0.8)
         }
@@ -985,12 +1168,14 @@ struct BufferSweep: View {
     var y: CGFloat = 0
     /// Now playing pulled down from the top: how far the whole player follows the finger.
     var pull: CGFloat = 0
+    /// Fades the player out as a pull closes it into the mini player.
+    var fade: Double = 1
 }
 
 /// Moves Now playing down by the pull, reading it in a modifier of its own so a drag frame doesn't redraw the page.
 struct PullOffset: ViewModifier {
     let scroll: SheetScroll
-    func body(content: Content) -> some View { content.offset(y: scroll.pull) }
+    func body(content: Content) -> some View { content.offset(y: scroll.pull).opacity(scroll.fade) }
 }
 
 /// Pull down to close, as a UIKit pan on the scroll view it sits in, working alongside the scroll view's own pan.

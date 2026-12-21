@@ -395,10 +395,19 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   its glyphs, title and the status bar turn light, as on album pages.
 - The cover sits 12pt under the bar, 24pt in from each edge: radius 14, a soft shadow (black .4 on dark, .18 on
   light, radius 26, y 14). Paused, it shrinks to 94% over 600 ms. A swipe down anywhere on the cover closes the
-  player: the whole player follows the finger and slides away past 120pt or on a quick flick, else springs back.
-  Pulling down from the top of the panel does the same.
-- Everything under the cover keeps the same 24pt margins, on the Wash: title (title bold, one line) and ♡, the artist
-  in the cover-tinted secondary, the seek bar with elapsed and "-remaining" times, then shuffle, previous, the big
+  player: the whole player follows the finger; past 120pt or on a quick flick it goes down into the mini player,
+  fading out on the way (300 ms), else it springs back.
+  Pulling down from the top of the panel does the same. A sideways swipe on the cover changes track: right to left
+  plays the next track, left to right the one before (always the track before, never a restart). The covers sit in a
+  row a screen width apart, and the row follows the finger: the cover of the track it goes to comes in from that
+  side. Past 60pt or on a flick it slides into place (300 ms, the default ease) and plays; else the row springs back.
+  With no track that way the row only gives a little. Reduce Motion: no slide, the usual crossfade.
+- Everything under the cover keeps the same 24pt margins, on the Wash: title (title bold, one line; too long for it, it scrolls, or with Two lines in Settings › Appearance it
+  wraps onto two lines one size smaller (title2 bold), "…" past that. Scrolling: after 2.5 s it
+  moves left at 30pt/s until a copy 40pt behind takes its place, then waits again; the right edge fades over 12pt, the left one only while it moves; Reduce
+  Motion: "…") and ♡, the artist
+  in the cover-tinted secondary (it opens the artist; several credited artists open a list of them with their
+  roles), the seek bar with elapsed and "-remaining" times, then shuffle, previous, the big
   play button, next, repeat. Under them a row of two 44pt icons: Queue (`list.bullet`, 19pt medium, secondary) on the
   left, Play on on the right. Up next starts 36pt below.
 - Repeat cycles Off, All, One. One shows a 14pt accent "1" badge on the glyph.
@@ -490,7 +499,11 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Music folders**: each folder with "Checked 2 h ago" or "Scanning · 840 of 1,350" and a bar. Add folder in the
   accent.
 - **Sound analysis**: progress or "Up to date", then "Tracks at once" with a stepper.
-- **Appearance**: Light and Dark as two previews, and Match iPhone.
+- **Appearance**: Light and Dark as two previews, and Match iPhone. Then Now playing: Scroll (the default) and Two lines
+  as two previews like the theme ones (a small Now playing in the theme in use, the long title scrolling or on two
+  lines), "For track titles too long for one line."
+  Then the seek bar's right-hand time, Remaining (-3:36, the default) or Total (5:08): two small seek-bar previews
+  with the same name and choice mark, "The time at the end of the seek bar."
 - **Playback**: streaming quality on Wi-Fi and on mobile data, Load ahead (0 to 5), Gapless playback.
 - **Downloads**: a storage bar (Other is white .42 / ink .42), New downloads (Ask or a quality), what is downloading,
   what is on the phone, Remove all downloads.

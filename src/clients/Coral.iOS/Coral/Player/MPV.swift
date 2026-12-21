@@ -39,6 +39,9 @@ final class MPV: Sendable {
             core.run { event in
                 DispatchQueue.main.async { [weak self] in self?.onEvent?(event) }
             }
+            // Until `stop()` has made its last call on the handle (also when mpv's core ended on its own: `MPV` may
+            // still send commands to it, which fail and are logged).
+            core.waitForRelease()
             mpv_terminate_destroy(core.handle)
             #if DEBUG
             MPV.alive.subtract(1, ordering: .relaxed)
@@ -81,7 +84,7 @@ private final class Core: @unchecked Sendable {
     let expected = Atomic<UInt64>(Core.none)
     static let none = UInt64.max
     private let stopping = Atomic<Bool>(false)
-    /// Signalled by `stop()`, for a loop that already saw mpv shut down.
+    /// Signalled by `stop()` after its last call on the handle; the event thread waits for it before destroying.
     private let released = DispatchSemaphore(value: 0)
 
     init() {
@@ -125,6 +128,9 @@ private final class Core: @unchecked Sendable {
         released.signal()
     }
 
+    /// The event thread, after `run`: returns once `stop()` is done with the handle.
+    func waitForRelease() { released.wait() }
+
     func set(_ name: String, _ value: String) {
         check(mpv_set_option_string(handle, name, value), "option \(name)")
     }
@@ -159,9 +165,6 @@ private final class Core: @unchecked Sendable {
             guard let ev = mpv_wait_event(handle, -1)?.pointee else { continue }
             switch ev.event_id {
             case MPV_EVENT_SHUTDOWN:
-                // mpv's core ended on its own: the handle stays until the owner goes, since `MPV` may still send
-                // commands to it (they fail and are logged). Destroying it now would leave `MPV` a freed handle.
-                if !stopping.load(ordering: .acquiring) { released.wait() }
                 return
             case MPV_EVENT_LOG_MESSAGE:
                 if let msg = ev.data?.assumingMemoryBound(to: mpv_event_log_message.self).pointee {

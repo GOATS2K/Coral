@@ -1,4 +1,5 @@
 import Network
+import Synchronization
 import XCTest
 
 /// Task 105: a server that accepts connections and never answers (a poor network, a dropped Tailscale link).
@@ -8,14 +9,13 @@ import XCTest
 @MainActor
 final class StalledServerUITests: XCTestCase {
     /// Accepts every connection and holds it open, sending nothing.
-    // @unchecked Sendable: `held` is read and written on `queue` only (the listener's handlers run there, `accepted`
-    // reads through `queue.sync`); `listener` and `queue` are set once in init.
-    private final class SilentServer: @unchecked Sendable {
+    private final class SilentServer: Sendable {
         let listener: NWListener
-        private var held: [NWConnection] = []
+        private let held = Mutex<[NWConnection]>([])
+        private let waiting = Mutex<CheckedContinuation<UInt16, Error>?>(nil)
         private let queue = DispatchQueue(label: "silent-server")
         /// Connections accepted so far (the app reached this server and got no answer).
-        var accepted: Int { queue.sync { held.count } }
+        var accepted: Int { held.withLock { $0.count } }
 
         init() throws {
             let params = NWParameters.tcp
@@ -23,19 +23,18 @@ final class StalledServerUITests: XCTestCase {
             listener = try NWListener(using: params)
             listener.newConnectionHandler = { [weak self] c in
                 guard let self else { return }
-                self.held.append(c)
+                self.held.withLock { $0.append(c) }
                 c.start(queue: self.queue)
             }
         }
 
         func start() async throws -> UInt16 {
             try await withCheckedThrowingContinuation { (c: CheckedContinuation<UInt16, Error>) in
-                // The handler runs on `queue` only, so `waiting` needs no lock.
-                nonisolated(unsafe) var waiting: CheckedContinuation<UInt16, Error>? = c
-                listener.stateUpdateHandler = { [listener] state in
+                waiting.withLock { $0 = c }
+                listener.stateUpdateHandler = { [weak self, listener] state in
                     switch state {
-                    case .ready: waiting?.resume(returning: listener.port?.rawValue ?? 0); waiting = nil
-                    case .failed(let e): waiting?.resume(throwing: e); waiting = nil
+                    case .ready: self?.resume(.success(listener.port?.rawValue ?? 0))
+                    case .failed(let e): self?.resume(.failure(e))
                     default: break
                     }
                 }
@@ -43,7 +42,12 @@ final class StalledServerUITests: XCTestCase {
             }
         }
 
-        func stop() { listener.cancel(); held.forEach { $0.cancel() } }
+        /// Ends `start` once: later state changes find no continuation.
+        private func resume(_ result: Result<UInt16, Error>) {
+            waiting.withLock { w in defer { w = nil }; return w }?.resume(with: result)
+        }
+
+        func stop() { listener.cancel(); held.withLock { $0 }.forEach { $0.cancel() } }
     }
 
     func testStalledServerShowsOfflineWithinSeconds() async throws {

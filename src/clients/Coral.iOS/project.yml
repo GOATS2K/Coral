@@ -45,7 +45,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         OTHER_LDFLAGS: ["-ObjC"]
-    # Settings › About: the repo's VERSION, the commit and its date in the built Info.plist.
+    # Settings › About: the version and build number (from VERSION and git), the commit and its date in the built
+    # Info.plist.
     postBuildScripts:
       - name: Coral build info
         script: "\"$SRCROOT/scripts/build-info.sh\""

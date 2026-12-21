@@ -42,9 +42,10 @@ Outside kiruna, use `xcodebuild` with `TEST_RUNNER_CORAL_SHOTS` and `TEST_RUNNER
 
 ## Version
 
-Settings › About shows the repo's `VERSION`, the commit and the commit's date. The build step "Coral build info"
-(`scripts/build-info.sh`) writes them into the built app's Info.plist; `CORAL_COMMIT` and `CORAL_COMMIT_DATE` override
-git. `MARKETING_VERSION` in `project.yml` is the App Store number and is not shown.
+Settings › About shows the version, the build number, the commit and the commit's date: "1.2.19 (805) · 3b2913b ·
+21 Dec 2026". The build step "Coral build info" (`scripts/build-info.sh`) works them out from the repo's `VERSION` and
+git (see `docs/versioning.md`) and writes them into the built app's Info.plist; `CORAL_COMMIT` and `CORAL_COMMIT_DATE`
+override git. `MARKETING_VERSION` in `project.yml` is the App Store number and is not shown.
 
 ## API client
 

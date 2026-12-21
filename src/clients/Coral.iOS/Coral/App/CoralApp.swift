@@ -39,7 +39,7 @@ struct CoralApp: App {
             .environment(lighting.chrome)
             .environment(remote)
             .onAppear {
-                player.app = app; remote.app = app; app.remote = remote
+                player.app = app; remote.app = app; app.remote = remote; app.player = player
                 #if DEBUG
                 UITestProbe.install()
                 let args = CommandLine.arguments

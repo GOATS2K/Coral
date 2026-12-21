@@ -325,6 +325,48 @@ final class DownloadSessionTests: XCTestCase {
         await store.close()
     }
 
+    /// Coral suspended for minutes while the session downloads: no byte reached Coral, but nothing is cancelled.
+    func testComingBackFromSuspensionKeepsTheTransfers() async throws {
+        let t = FakeTransport()
+        let (store, d) = await open(t)
+        album(d, "a", [1])
+        await run(d)
+        clock += 300
+        d.checkIdle(slept: 300)
+        XCTAssertTrue(t.cancelled.isEmpty, "the session ran while Coral was suspended")
+        XCTAssertTrue(d.failed.isEmpty)
+        clock += 89
+        d.checkIdle()
+        XCTAssertTrue(t.cancelled.isEmpty, "the 90 s count from when Coral came back")
+        clock += 2
+        d.checkIdle()
+        XCTAssertEqual(t.cancelled, [t.id(of: "design-track-1")!])
+        await store.close()
+    }
+
+    /// On mobile data with downloads on mobile off, iOS holds the tasks: they wait for Wi-Fi and are not cancelled.
+    func testWaitingForWiFiIsNoSilentServer() async throws {
+        let t = FakeTransport()
+        let (store, d) = await open(t)
+        d.mobileOverride = false
+        d.onMobileOverride = true
+        album(d, "a", [1])
+        await run(d)
+        clock += 600
+        d.checkIdle()
+        XCTAssertTrue(t.cancelled.isEmpty)
+        XCTAssertTrue(d.failed.isEmpty, "it still waits for Wi-Fi")
+        // Wi-Fi again: the 90 s start from now.
+        d.onMobileOverride = false
+        clock += 5
+        d.checkIdle()
+        XCTAssertTrue(t.cancelled.isEmpty)
+        clock += 90
+        d.checkIdle()
+        XCTAssertEqual(t.cancelled, [t.id(of: "design-track-1")!])
+        await store.close()
+    }
+
     // MARK: Files and the Live Activity
 
     func testThePlaceMovesAFileOnlyOn200() throws {

@@ -665,16 +665,32 @@ final class Downloads {
         guard watchdog == nil else { return }
         watchdog = Task { [weak self] in
             while !Task.isCancelled {
+                let before = ProcessInfo.processInfo.systemUptime
                 try? await Task.sleep(for: .seconds(5))
                 guard !Task.isCancelled, let self else { return }
-                self.checkIdle()
+                self.checkIdle(slept: ProcessInfo.processInfo.systemUptime - before)
             }
         }
     }
 
-    /// Internal for tests (with a moved clock).
-    func checkIdle() {
-        guard !flights.isEmpty, now() - lastByte >= Self.idleLimit else { return }
+    /// The transfers wait for Wi-Fi: on mobile data with "Download on mobile data" off, iOS holds them.
+    private var waitingForWiFi: Bool {
+        #if DEBUG
+        if let onMobileOverride { return onMobileOverride && !mobileAllowed }
+        #endif
+        return (app?.onMobile ?? false) && !mobileAllowed
+    }
+
+    /// `slept`: how long since the last check. Internal for tests (with a moved clock).
+    func checkIdle(slept: TimeInterval = 5) {
+        guard !flights.isEmpty else { return }
+        // Coral was suspended (the 5 s sleep took much longer): the session ran without it, so no byte reached Coral.
+        // Waiting for Wi-Fi: iOS holds the tasks on purpose. Neither is a silent server: the 90 s start again.
+        if slept > 15 || waitingForWiFi {
+            lastByte = now()
+            return
+        }
+        guard now() - lastByte >= Self.idleLimit else { return }
         let items = Set(flights.values.map(\.item))
         Self.log.notice("no byte for \(Int(Self.idleLimit)) s: \(self.flights.count) downloads wait")
         cancelFlights { _ in true }
@@ -761,6 +777,8 @@ final class Downloads {
     #if DEBUG
     /// Tests: the mobile data setting without an AppModel.
     @ObservationIgnored var mobileOverride: Bool?
+    /// Tests: on mobile data, without an AppModel.
+    @ObservationIgnored var onMobileOverride: Bool?
     #endif
 
     /// "Download on mobile data" changed: the open tasks are made again with the new setting.

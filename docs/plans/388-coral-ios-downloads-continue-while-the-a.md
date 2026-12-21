@@ -200,7 +200,9 @@ UI tests and checks against `$KIRUNA_SERVICE_CORAL_URL` (`scripts/test-server.sh
   held for 25 s passed a 10 s limit, with no retry. So the default from the plan is built: while Coral runs, a 5 s
   check cancels the tasks when no byte came for 90 s, and their items wait ("Waiting for the server") until
   `resume()`. The check is for the whole session, since queued tasks have no bytes either: a held request next to one
-  that downloads is caught only when the other one ends. While Coral is suspended, iOS's limit applies (24 h).
+  that downloads is caught only when the other one ends. The count starts again when Coral comes back from a suspension
+  (the 5 s sleep took over 15 s: the session ran without Coral) and while the app waits for Wi-Fi (iOS holds the
+  tasks on mobile data with "Download on mobile data" off), so neither cancels healthy transfers. While Coral is suspended, iOS's limit applies (24 h).
 - **The simulator keeps Coral awake after Home.** With the screen locked, Coral ran 45 s and more in the background
   (CFNetwork, Live Activity and background-task assertions), so a UI test cannot wait for the suspension. The
   closed-app test covers a download with Coral not running.

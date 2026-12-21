@@ -1,4 +1,5 @@
 import Observation
+import Synchronization
 import XCTest
 @testable import Coral
 
@@ -62,16 +63,23 @@ final class ListeningTests: XCTestCase {
         l.remember(track(0, album: "al1", artists: [top]))
         XCTAssertEqual(l.lastAlbum, "al1")
         // The same album, by the artist already first: Home reads nothing new.
-        var changed = false
-        withObservationTracking { _ = l.rankedArtists; _ = l.lastAlbum } onChange: { changed = true }
+        let changed = Flag()
+        withObservationTracking { _ = l.rankedArtists; _ = l.lastAlbum } onChange: { changed.set() }
         l.remember(track(1, album: "al1", artists: [top]))
-        XCTAssertFalse(changed, "Home would redraw")
+        XCTAssertFalse(changed.value, "Home would redraw")
         // A new album changes New to you.
-        withObservationTracking { _ = l.lastAlbum } onChange: { changed = true }
+        withObservationTracking { _ = l.lastAlbum } onChange: { changed.set() }
         l.remember(track(2, album: "al2", artists: [top]))
-        XCTAssertTrue(changed)
+        XCTAssertTrue(changed.value)
         XCTAssertEqual(l.history.albumPlayed["al2"] != nil, true)
     }
+}
+
+/// Set from an observation's change handler.
+private final class Flag: Sendable {
+    private let atomic = Atomic(false)
+    var value: Bool { atomic.load(ordering: .relaxed) }
+    func set() { atomic.store(true, ordering: .relaxed) }
 }
 
 private extension Track {

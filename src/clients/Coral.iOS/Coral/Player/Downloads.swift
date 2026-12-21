@@ -636,8 +636,13 @@ final class Downloads {
         }
     }
 
-    /// The oldest tasks, as many as the session runs at once, and every task that got bytes.
+    /// The oldest tasks, as many as the session runs at once, and every task that got bytes. None while the
+    /// transfers wait for Wi-Fi: iOS holds them, and the rows say "Waiting for Wi-Fi" as before.
     private func updateDownloading() {
+        if waitingForWiFi {
+            if !downloadingTracks.isEmpty { downloadingTracks = [] }
+            return
+        }
         let oldest = flights.sorted { $0.value.seq < $1.value.seq }.prefix(DownloadSession.connections).map(\.key)
         let tracks = Set(oldest).union(flights.filter { $0.value.bytes > 0 }.keys)
         if tracks != downloadingTracks { downloadingTracks = tracks }

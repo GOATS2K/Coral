@@ -256,11 +256,15 @@ final class AppModel {
     /// The signed-in user's role on the server, once known (Settings shows the Server section to admins).
     private(set) var role: Components.Schemas.UserRole?
 
-    private(set) var albums: [Album] = []
+    private(set) var albums: [Album] = [] { didSet { albumOrder.update(albums: albums, played: listening.history.albumPlayed) } }
     private(set) var albumsById: [String: Album] = [:]
-    private(set) var artists: [LibraryArtist] = [] { didSet { artistIndex.update(artists: artists) } }
+    private(set) var artists: [LibraryArtist] = [] { didSet { artistIndex.update(artists: artists); listening.update(artists: artists) } }
     /// `artists` grouped by letter for the Artists tab, built once per change to the list.
     let artistIndex = ArtistIndex()
+    /// `albums` in each Albums tab sort, built once per change.
+    let albumOrder = AlbumOrder()
+    /// What was played on this phone, and Home's lists from it.
+    let listening = Listening()
     /// The server's artist list as last loaded (nil until a server that has it answers).
     @ObservationIgnored private var artistList: [ArtistListItem]?
     private(set) var libraryError: String?
@@ -321,7 +325,6 @@ final class AppModel {
         #if DEBUG
         if CommandLine.arguments.contains("-uitest-reset") {
             Keychain.set(nil, for: "token")
-            UserDefaults.standard.removeObject(forKey: "history")
             UserDefaults.standard.removeObject(forKey: "server")
             UserDefaults.standard.removeObject(forKey: "username")
             UserDefaults.standard.removeObject(forKey: "localSignIn")
@@ -331,7 +334,7 @@ final class AppModel {
                 UserDefaults.standard.removeObject(forKey: k + "Offline")
             }
             server = ""; username = ""
-            history = History()
+            listening.reset()
             // Every test starts with nothing on the phone; the tests that need a download make their own.
             downloads.removeAll()
         }
@@ -491,6 +494,8 @@ final class AppModel {
     #if DEBUG
     /// Previews and shot cases: a fixed artist list, no server.
     func design(artists: [LibraryArtist]) { self.artists = artists }
+    /// Previews and shot cases: a fixed album list (and its artists), no server.
+    func design(albums: [Album]) { setAlbums(albums) }
     #endif
     func hasFiles(artist id: String) -> Bool { downloadedArtistIds.contains(id) }
 
@@ -511,28 +516,16 @@ final class AppModel {
     func greyed(artist id: String) -> Bool { offline && !hasFiles(artist: id) }
 
     func artistCover(_ artistId: String) -> Artwork? {
-        artists.first(where: { $0.id == artistId })?.cover
+        artistIndex.byId[artistId]?.cover
     }
 
     // MARK: Listening history, kept on this phone only (as in the prototype).
 
-    private(set) var history = History.load()
-
+    /// A track started: the history counts it, and Recently played moves its album to the front.
     func remember(_ track: Track) {
-        history.albums[track.album.id, default: 0] += 1
-        for a in track.artists { history.artists[a.id, default: 0] += 1 }
-        history.songs[track.id, default: 0] += 1
-        history.songInfo[track.id] = track
-        history.lastAlbum = track.album.id
-        history.albumPlayed[track.album.id] = Date().timeIntervalSince1970
-        history.save()
-    }
-
-    /// The artist's songs you've played most on this phone, most played first.
-    func mostPlayed(artist: String) -> [Track] {
-        history.songInfo.values
-            .filter { t in t.artists.contains { $0.id == artist } }
-            .sorted { (history.songs[$0.id] ?? 0, $1.title) > (history.songs[$1.id] ?? 0, $0.title) }
+        let now = Date().timeIntervalSince1970
+        listening.remember(track, at: now)
+        albumOrder.played(track.album.id, at: now)
     }
 }
 
@@ -542,47 +535,6 @@ struct FailureCount {
     /// Counts one; true when that makes two or more in a row.
     mutating func fail() -> Bool { count += 1; return count >= 2 }
     mutating func reset() { count = 0 }
-}
-
-struct History: Codable {
-    var albums: [String: Int] = [:]
-    var artists: [String: Int] = [:]
-    var lastAlbum: String?
-    /// Plays per song, and the song itself so the artist page can show it without asking the server.
-    var songs: [String: Int] = [:]
-    var songInfo: [String: Track] = [:]
-    /// When each album was last played (seconds since 1970), for the Albums tab's Recently played sort.
-    var albumPlayed: [String: Double] = [:]
-
-    init() {}
-
-    /// History saved before songs were counted has no songs keys. History saved before the generated API client
-    /// was keyed by UUID; its counts carry over under the server's lowercase ids, but its songs' details no longer
-    /// decode and are dropped.
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        func counts(_ key: CodingKeys) -> [String: Int] {
-            if let counts = try? c.decodeIfPresent([String: Int].self, forKey: key) { return counts }
-            let old = (try? c.decodeIfPresent([UUID: Int].self, forKey: key)) ?? [:]
-            return Dictionary(uniqueKeysWithValues: old.map { ($0.key.uuidString.lowercased(), $0.value) })
-        }
-        albums = counts(.albums)
-        artists = counts(.artists)
-        lastAlbum = (try? c.decodeIfPresent(String.self, forKey: .lastAlbum))?.lowercased()
-        songs = counts(.songs)
-        songInfo = (try? c.decodeIfPresent([String: Track].self, forKey: .songInfo)) ?? [:]
-        albumPlayed = (try? c.decodeIfPresent([String: Double].self, forKey: .albumPlayed)) ?? [:]
-    }
-
-    /// Always upgraded first: `init(from:)` drops songs that don't decode instead of failing (task 152).
-    static func load() -> History {
-        guard let d = UserDefaults.standard.data(forKey: "history"), let h = try? JSONDecoder().decode(History.self, from: SavedJSON.upgrade(d)) else { return History() }
-        return h
-    }
-
-    func save() {
-        if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: "history") }
-    }
 }
 
 /// Tab bar sections: four library sections and search.

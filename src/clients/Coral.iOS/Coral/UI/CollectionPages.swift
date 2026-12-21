@@ -255,13 +255,31 @@ struct TracksView: View {
     @AppStorage("tracksSort") private var sort = "title"
     @State private var query = ""
     @State private var sorting = false
+    /// The last search's result, made off the main thread after a short pause in typing.
+    @State private var found: Found?
+
+    init(query: String = "") { _query = State(initialValue: query) }
+
+    struct Found {
+        let query: String
+        let list: TrackList
+    }
+
+    /// What the search waits for: the text, and the list it searches.
+    private struct SearchKey: Equatable {
+        let query: String
+        let list: UUID?
+    }
 
     var body: some View {
-        // Task 105: the downloaded tracks at once, until (or unless) the server's list arrives.
-        let all = app.library.shown
-        let local = app.library.tracks == nil && all != nil
-        let shown = filtered(all ?? [])
-        let groups = Self.groups(shown, by: sort)
+        // Task 105: the downloaded tracks at once, until (or unless) the server's list arrives. Lists are built once
+        // per sort and track list (LibraryTracks.prepare), and the search runs off the main thread: body only reads.
+        let library = app.library
+        let source = library.source
+        let local = library.tracks == nil && source != nil
+        let all = source == nil ? nil : library.lists[sort]
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let shown = q.isEmpty ? all : (found?.list ?? all)
         CollectionPage(route: .tracks, title: "Tracks", trailing: {
             Button { sorting = true } label: {
                 Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
@@ -281,72 +299,66 @@ struct TracksView: View {
             .padding(.horizontal, 12).padding(.vertical, 4).frame(minHeight: 36)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(PagePill.fill(scheme == .light)))
             .padding(.top, 14)
-            if let all {
+            if let all, let shown {
                 // The server didn't answer: the downloaded tracks stay under the notice.
-                if local, app.library.tracksError != nil, !app.offline {
-                    LoadFailedNotice { Task { await app.library.loadTracks(force: true) } }.padding(.top, 20)
+                if local, library.tracksError != nil, !app.offline {
+                    LoadFailedNotice { Task { await library.loadTracks(force: true) } }.padding(.top, 20)
                 }
-                Text(plural(shown.count, "track")).font(.subheadline).foregroundStyle(accent.secondary)
-                    .monospacedDigit().padding(.top, local && app.library.tracksError != nil && !app.offline ? 16 : 12)
-                if !shown.isEmpty {
-                    PlayShuffle(name: "all tracks", play: { startPlaying(player, shown, from: "Tracks") },
-                                shuffle: { startPlaying(player, shown, shuffled: true, from: "Tracks") }, fill: true)
+                Text(plural(shown.tracks.count, "track")).font(.subheadline).foregroundStyle(accent.secondary)
+                    .monospacedDigit().padding(.top, local && library.tracksError != nil && !app.offline ? 16 : 12)
+                if !shown.tracks.isEmpty {
+                    PlayShuffle(name: "all tracks", play: { startPlaying(player, shown.tracks, from: "Tracks") },
+                                shuffle: { startPlaying(player, shown.tracks, shuffled: true, from: "Tracks") }, fill: true)
                         .padding(.top, 12)
                 }
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
-                    ForEach(groups, id: \.letter) { g in
+                    ForEach(shown.groups, id: \.letter) { g in
                         Text(g.letter).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
                             .frame(height: 38, alignment: .bottom).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
-                        ForEach(g.tracks, id: \.offset) { i, t in
-                            LibraryTrackRow(track: t, marked: local) { startPlaying(player, shown, at: i, from: "Tracks") }
+                        // Keyed by track: keyed by place in the list, a search showed the old list's rows in places.
+                        ForEach(shown.rows(g)) { r in
+                            LibraryTrackRow(track: r.track, marked: local) { startPlaying(player, shown.tracks, at: r.index, from: "Tracks") }
                         }
                     }
                 }
-                if all.isEmpty { Text("No tracks yet.").font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 20) }
-            } else if let e = app.library.tracksError {
-                PageError(message: e) { Task { await app.library.loadTracks(force: true) } }.padding(.top, 20)
+                if all.tracks.isEmpty { Text("No tracks yet.").font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 20) }
+            } else if source == nil, let e = library.tracksError {
+                PageError(message: e) { Task { await library.loadTracks(force: true) } }.padding(.top, 20)
             } else {
                 Spinner(ring: Theme.track, head: accent.secondary).frame(maxWidth: .infinity).padding(.top, 30)
             }
         }
-        .task { await app.library.loadTracks() }
+        .task { await library.loadTracks() }
+        // The list for this sort and these tracks, built off the main thread once.
+        .task(id: TrackListKey(source: source, sort: sort)) { await library.prepare(sort: sort) }
+        .task(id: SearchKey(query: q, list: all?.id)) { await search(q, in: all) }
         // A failed load tries again when the network comes back or the app is back online. The path can come
         // back while `offline` is still true, and the app can go offline with the path never dropping, so both count.
         .onChange(of: app.networkReturned) { retryIfFailed() }
         .onChange(of: app.offline) { _, off in if !off { retryIfFailed() } }
     }
 
+    private struct TrackListKey: Equatable {
+        let source: LibraryTracks.Source?
+        let sort: String
+    }
+
+    /// Filters `list` off the main thread after a short pause in typing; a new keystroke cancels the wait.
+    private func search(_ q: String, in list: TrackList?) async {
+        guard !q.isEmpty, let list else { found = nil; return }
+        // Only typing waits: a new sort or track list searches the same text at once.
+        if found?.query != q {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+        }
+        let result = await Task.detached(priority: .userInitiated) { list.filtered(q) }.value
+        guard !Task.isCancelled else { return }
+        found = Found(query: q, list: result)
+    }
+
     private func retryIfFailed() {
         guard app.library.tracksError != nil, !app.offline else { return }
         Task { await app.library.loadTracks(force: true) }
-    }
-
-    private func filtered(_ all: [Track]) -> [Track] {
-        // A to Z, then # (names that don't start with a letter), as on Artists.
-        let hashLast: (Track) -> Bool = { ArtistGroups.letter(sort == "artist" ? $0.artistLine : $0.title) == "#" }
-        let sorted = sort == "artist"
-            ? all.sorted { a, b in
-                let c = a.artistLine.localizedStandardCompare(b.artistLine)
-                return c == .orderedSame ? a.title.localizedStandardCompare(b.title) == .orderedAscending : c == .orderedAscending
-            }
-            : all
-        let ordered = sorted.filter { !hashLast($0) } + sorted.filter(hashLast)
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return ordered }
-        return ordered.filter { $0.title.localizedStandardContains(q) || $0.artistLine.localizedStandardContains(q) || $0.album.name.localizedStandardContains(q) }
-    }
-
-    struct Group { let letter: String; let tracks: [(offset: Int, element: Track)] }
-
-    /// Runs of the same first letter, keeping each track's index in the whole list (to start playback there).
-    static func groups(_ tracks: [Track], by sort: String) -> [Group] {
-        var out: [Group] = []
-        for (i, t) in tracks.enumerated() {
-            let l = ArtistGroups.letter(sort == "artist" ? t.artistLine : t.title)
-            if out.last?.letter == l { out[out.count - 1] = Group(letter: l, tracks: out[out.count - 1].tracks + [(i, t)]) }
-            else { out.append(Group(letter: l, tracks: [(i, t)])) }
-        }
-        return out
     }
 }
 
@@ -420,7 +432,8 @@ struct RecentlyAddedView: View {
     @Environment(Accent.self) private var accent
 
     var body: some View {
-        let albums = app.albums.filter { Self.added($0) != nil }
+        // Every album has a date added: the list as it is, newest first.
+        let albums = app.albums
         CollectionPage(route: .recentlyAdded, title: "Recently added") {
             ForEach(DayGroup.added(Array(albums.prefix(120)), date: { Self.added($0) ?? .distantPast }), id: \.title) { g in
                 CardSection(title: g.title) {
@@ -486,50 +499,6 @@ struct DayGroup<Item> {
         }
         return out
     }
-}
-
-// MARK: Every track, loaded once
-
-/// /api/tracks, for the Tracks page and its count on the Playlists tab.
-@MainActor @Observable
-final class LibraryTracks {
-    private(set) var tracks: [Track]?
-    private(set) var tracksError: String?
-    @ObservationIgnored weak var app: AppModel?
-    /// Owned here, not by the page that asked: leaving the Playlists tab mustn't cancel it under the Tracks page.
-    @ObservationIgnored private var loading: Task<Void, Never>?
-
-    /// What the Tracks page shows: the server's list, or the downloaded tracks (by title) until it answers.
-    var shown: [Track]? {
-        if let tracks { return tracks }
-        let local = app?.downloads.localTracks ?? []
-        return local.isEmpty ? nil : local.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-    }
-
-    /// The whole library can be a large answer: it keeps the session's limits (10 s idle, 30 s in all) rather than
-    /// the 4 s first-load limit, since the downloaded tracks show meanwhile.
-    func loadTracks(force: Bool = false) async {
-        guard let api = app?.api, force || tracks == nil else { return }
-        if loading == nil || force {
-            loading = Task {
-                do {
-                    var all = try await api.run { try await $0.tracks().ok.body.json }
-                    #if DEBUG
-                    // Performance runs: CORAL_DEBUG_TRACK_COPIES repeats the answer (new ids), for a library of saturn's size.
-                    if let n = Int(ProcessInfo.processInfo.environment["CORAL_DEBUG_TRACK_COPIES"] ?? ""), n > 1 {
-                        all = (0..<n).flatMap { c in all.map { t in var t = t; if c > 0 { t.id += "-\(c)" }; return t } }
-                    }
-                    #endif
-                    tracks = all.map(Track.init).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-                    tracksError = nil
-                } catch { tracksError = error.localizedDescription }
-                loading = nil
-            }
-        }
-        await loading?.value
-    }
-
-    func reset() { loading?.cancel(); loading = nil; tracks = nil; tracksError = nil }
 }
 
 /// Favourites' three lists, loaded together under one time limit.

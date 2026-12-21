@@ -8,9 +8,12 @@ extension PlaylistSummary: Identifiable {}
 /// Every change goes to the server, which answers with the updated playlist; the list is reloaded from it.
 @MainActor @Observable
 final class Playlists {
-    private(set) var list: [PlaylistSummary]?
-    /// Opened playlists, by id: the page and Add to playlist ("Already in it") read these.
+    private(set) var list: [PlaylistSummary]? { didSet { sortedLists = [:] } }
+    /// Opened playlists, by id: the page and Add to playlist ("Already in it") read these. Each one's entries are
+    /// kept in position order (`ordered`), so pages don't sort them.
     private(set) var details: [String: Playlist] = [:]
+    /// `list` in each Playlists tab sort that was asked for, made once per list.
+    @ObservationIgnored private var sortedLists: [String: [PlaylistSummary]] = [:]
     private(set) var favourites: Components.Schemas.FavoritesSummaryDto?
     /// The last error, for the page to show.
     var error: String?
@@ -34,7 +37,7 @@ final class Playlists {
 
     init() {
         if let d = try? Data(contentsOf: Self.file), let s = SavedJSON.decode(Saved.self, from: d) {
-            list = s.list; favourites = s.favourites; details = s.details ?? [:]
+            list = s.list; favourites = s.favourites; details = (s.details ?? [:]).mapValues(Self.ordered)
         }
     }
 
@@ -89,7 +92,7 @@ final class Playlists {
         guard let app, let api = app.api, !app.offline else { return local(id) }
         do {
             let p = try await api.run(timeout: CoralAPI.firstLoadTimeout) { try await $0.getPlaylist(path: .init(playlistId: id)).ok.body.json }
-            details[id] = p
+            details[id] = Self.ordered(p)
             openFailed.remove(id)
             persist()
             return p
@@ -143,10 +146,38 @@ final class Playlists {
         if var p = details[id], let from = p.tracks.firstIndex(where: { $0.id == entry.id }) {
             let e = p.tracks.remove(at: from)
             p.tracks.insert(e, at: min(position, p.tracks.count))
-            details[id] = p
+            // Kept in position order, as the page always showed it until the server's answer.
+            details[id] = Self.ordered(p)
         }
         await change(id) {
             try await $0.setPlaylistTrackPosition(path: .init(playlistId: id, playlistTrackId: entry.id), body: .json(.init(position: Int32(position)))).ok.body.json
+        }
+    }
+
+    /// The playlist with its entries in position order. A list already in order (the server sends one) is only
+    /// checked, in one pass.
+    nonisolated static func ordered(_ p: Playlist) -> Playlist {
+        guard zip(p.tracks, p.tracks.dropFirst()).contains(where: { $0.position > $1.position }) else { return p }
+        var p = p
+        p.tracks.sort { $0.position < $1.position }
+        return p
+    }
+
+    /// The list in the Playlists tab's sort: Recently changed (the default), Recently added, or Name.
+    func sorted(by sort: String) -> [PlaylistSummary] {
+        // Read on every call, so a view that asks follows the list.
+        let list = self.list
+        if let s = sortedLists[sort] { return s }
+        let s = Self.sort(list ?? [], by: sort)
+        sortedLists[sort] = s
+        return s
+    }
+
+    nonisolated static func sort(_ list: [PlaylistSummary], by sort: String) -> [PlaylistSummary] {
+        switch sort {
+        case "name": list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case "added": list.sorted { $0.createdAt > $1.createdAt }
+        default: list.sorted { $0.updatedAt > $1.updatedAt }
         }
     }
 
@@ -162,7 +193,7 @@ final class Playlists {
     private func change(_ id: String?, _ call: @escaping (Client) async throws -> Playlist) async -> Playlist? {
         guard let api = app?.api else { return nil }
         do {
-            let p = try await api.run(call)
+            let p = Self.ordered(try await api.run(call))
             details[p.id] = p
             openFailed.remove(p.id)
             error = nil
@@ -174,6 +205,11 @@ final class Playlists {
             return nil
         }
     }
+
+    #if DEBUG
+    /// Previews and shot cases: an opened playlist, no server.
+    func design(_ p: Playlist) { details[p.id] = Self.ordered(p) }
+    #endif
 
     func reset() {
         list = nil; details = [:]; openFailed = []; favourites = nil

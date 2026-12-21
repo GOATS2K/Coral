@@ -166,15 +166,15 @@ iOS keeps its committed generated client and its rating calls answer 404 until t
    A screenshot of the player bar and Now playing without the buttons.
 6. **Desktop**: `dotnet build` and `dotnet test tests/clients/Coral.Desktop.Tests`. All of `dotnet test`.
 
-## Open questions (with the default I take)
+## Decisions (open questions, approved 2026-12-21 with these defaults)
 1. Desktop's Like/Dislike is removed here, so Desktop builds after `Models.g.cs` is regenerated. The Desktop task
    then only sends the seed. Other choice: keep the rating types hand-written in Desktop until its task (dead code).
-   Default: remove.
+   Decided: remove.
 2. `seedPlaylistId` stays on this device: a playlist suggestion moved with Play on loses its seed. Adding it to
-   the Play on queue item is a small API addition that Desktop and iOS then carry too. Default: leave it out.
-3. A deleted seed track or playlist sets the seed to null, so those plays stop being signals. Default: accept.
-4. A track both skipped and liked gets both effects (a fresh like mostly cancels one skip). Default: accept.
-5. The numbers were tuned on the real library in step 4. The first guesses (track skip 0.03, like 0.02, playlist
+   the Play on queue item is a small API addition that Desktop and iOS then carry too. Decided: leave it out for now.
+3. A deleted seed track or playlist sets the seed to null, so those plays stop being signals. Decided: accept.
+4. A track both skipped and liked gets both effects (a fresh like mostly cancels one skip). Decided: accept.
+5. Decided: first guesses, tuned on the real library in step 4, with the before/after lists on the task. They were tuned on the real library in step 4. The first guesses (track skip 0.03, like 0.02, playlist
    skip 0.1, like 0.05) were too strong: there the top 15 of More like this lie within about 0.02, so one skip
    moved a track from 2 to 22 and a like moved a track from 12 to 1. Now: one skip moves place 5 to 7, three skips
    move place 2 to 26, a like moves place 12 to 11, and 14 of the new top 15 were in the old top 20.

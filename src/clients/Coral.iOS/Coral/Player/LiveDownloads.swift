@@ -43,12 +43,14 @@ final class LiveDownloads {
     }
 
     #if DEBUG
-    /// UI tests (-uitest-live-demo / -uitest-live-waiting): the activity in a fixed state, for screenshots.
-    func demo(waiting: Bool) {
+    /// UI tests (-uitest-live-demo / -uitest-live-waiting / -uitest-live-stale): the activity in a fixed state, for
+    /// screenshots. Stale: sent 3 minutes ago, stale 4 s after it starts (iOS refuses a start that is stale already).
+    func demo(waiting: Bool, stale: Bool = false) {
         ticker?.cancel()
         let s = State(title: "A Little While Longer", artist: "Lenzman", more: waiting ? 0 : 2, done: 5, total: 8, fraction: 0.62,
-                      speed: waiting ? 0 : 4.2e6, secondsLeft: waiting ? nil : 40, waiting: waiting ? "Waiting for Wi-Fi" : nil, art: nil)
-        Task { await show(s) }
+                      speed: waiting ? 0 : 4.2e6, secondsLeft: waiting ? nil : 40, waiting: waiting ? "Waiting for Wi-Fi" : nil, art: nil,
+                      updated: .now.addingTimeInterval(stale ? -180 : 0))
+        Task { await show(s, staleDate: stale ? .now.addingTimeInterval(4) : nil) }
     }
     #endif
 
@@ -69,7 +71,7 @@ final class LiveDownloads {
                      art: await cover(cur))
     }
 
-    private func show(_ state: State?) async {
+    private func show(_ state: State?, staleDate: Date? = nil) async {
         guard let state else {
             if let a = activity { await a.end(nil, dismissalPolicy: .immediate) }
             activity = nil; last = nil; art = nil
@@ -77,7 +79,7 @@ final class LiveDownloads {
         }
         guard state != last else { return }
         last = state
-        let content = ActivityContent(state: state, staleDate: nil)
+        let content = ActivityContent(state: state, staleDate: staleDate)
         if let a = activity, a.activityState == .active {
             await a.update(content)
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {

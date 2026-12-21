@@ -128,13 +128,14 @@ final class DownloadsUITests: CoralUITestCase {
         // Every test's launch (-uitest-reset) clears the filters, so nothing to undo here.
     }
 
-    /// Screenshots: the download Live Activity in a fixed state (-uitest-live-demo, or
-    /// CORAL_TEST_LIVE_WAITING for the waiting state), on the Home Screen's Dynamic Island and the Lock Screen.
+    /// Screenshots: the download Live Activity in a fixed state (-uitest-live-demo, CORAL_TEST_LIVE_WAITING for the
+    /// waiting state, or CORAL_TEST_LIVE_STALE for the stale state), on the Home Screen's Dynamic Island and the Lock
+    /// Screen.
     func testLiveActivityShots() throws {
-        let waiting = env["CORAL_TEST_LIVE_WAITING"] == "1"
-        let tag = waiting ? "live-waiting" : "live"
+        let waiting = env["CORAL_TEST_LIVE_WAITING"] == "1", stale = env["CORAL_TEST_LIVE_STALE"] == "1"
+        let tag = stale ? "live-stale" : waiting ? "live-waiting" : "live"
         app.terminate()
-        app.launchArguments = [waiting ? "-uitest-live-waiting" : "-uitest-live-demo"]
+        app.launchArguments = [stale ? "-uitest-live-stale" : waiting ? "-uitest-live-waiting" : "-uitest-live-demo"]
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         XCUIDevice.shared.press(.home)

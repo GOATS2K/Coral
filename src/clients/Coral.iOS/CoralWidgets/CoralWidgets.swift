@@ -13,13 +13,13 @@ struct CoralWidgets: WidgetBundle {
 struct DownloadLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DownloadActivityAttributes.self) { context in
-            DownloadCard(state: context.state, art: 48)
+            DownloadCard(state: context.state, art: 48, stale: context.isStale)
                 .padding(16)
                 .activityBackgroundTint(Color(red: 18 / 255, green: 20 / 255, blue: 24 / 255).opacity(0.75))
                 .activitySystemActionForegroundColor(DownloadInk.fg)
                 .widgetURL(DownloadCard.downloadsURL)
         } dynamicIsland: { context in
-            let s = context.state
+            let s = context.state, stale = context.isStale
             return DynamicIsland {
                 // Expanded Island: the lock card's cover row with a 36pt Stop circle at its end, then the
                 // stats and bar. Anywhere else opens Downloads (the widget URL).
@@ -41,21 +41,21 @@ struct DownloadLiveActivity: Widget {
                     .padding(.trailing, 8)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    DownloadCard.Stats(state: s)
+                    DownloadCard.Stats(state: s, stale: stale)
                         .padding(.horizontal, 8).padding(.bottom, 6)   // about 25pt sides and 24pt below, inside the corners
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(s.spoken + ". Opens Downloads.")
+                        .accessibilityLabel(s.spoken(stale: stale) + ". Opens Downloads.")
                 }
             } compactLeading: {
-                DownloadRing(fraction: s.fraction, waiting: s.waiting != nil)
-                    .accessibilityHidden(false).accessibilityLabel(s.spokenShort)
+                DownloadRing(fraction: s.fraction, waiting: s.waiting != nil && !stale, stale: stale)
+                    .accessibilityHidden(false).accessibilityLabel(s.spokenShort(stale: stale))
             } compactTrailing: {
                 Text("\(s.percent)%").font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(s.waiting != nil ? DownloadInk.dim : DownloadInk.percent)
+                    .foregroundStyle(s.waiting != nil || stale ? DownloadInk.dim : DownloadInk.percent)
                     .accessibilityHidden(true)
             } minimal: {
-                DownloadRing(fraction: s.fraction, waiting: s.waiting != nil)
-                    .accessibilityHidden(false).accessibilityLabel(s.spokenShort)
+                DownloadRing(fraction: s.fraction, waiting: s.waiting != nil && !stale, stale: stale)
+                    .accessibilityHidden(false).accessibilityLabel(s.spokenShort(stale: stale))
             }
             .widgetURL(DownloadCard.downloadsURL)
         }
@@ -67,6 +67,8 @@ struct DownloadCard: View {
     static let downloadsURL = URL(string: "coral://downloads")!
     let state: DownloadActivityAttributes.ContentState
     let art: CGFloat
+    /// The numbers are old (the activity's staleDate passed): "Updated 14:32" and a grey bar.
+    var stale = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,10 +77,10 @@ struct DownloadCard: View {
                 Titles(state: state)
                 Spacer(minLength: 0)
             }
-            Stats(state: state)
+            Stats(state: state, stale: stale)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(state.spoken)
+        .accessibilityLabel(state.spoken(stale: stale))
     }
 
     /// Title, then artist and " · N more after this": the artist truncates, the count stays whole.
@@ -99,20 +101,21 @@ struct DownloadCard: View {
 
     struct Stats: View {
         let state: DownloadActivityAttributes.ContentState
+        var stale = false
         var top: CGFloat = 12
         var body: some View {
             VStack(spacing: 0) {
                 HStack {
-                    Text(state.stats)
+                    Text(state.stats(stale: stale))
                     Spacer(minLength: 8)
-                    if let t = state.trailing { Text(t) }
+                    if let t = state.trailing(stale: stale) { Text(t) }
                 }
                 .font(.system(size: 13)).monospacedDigit().foregroundStyle(DownloadInk.dim)
                 .padding(.top, top)
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.2))
-                        Capsule().fill(state.waiting != nil ? DownloadInk.waiting : DownloadInk.coral)
+                        Capsule().fill(state.waiting != nil || stale ? DownloadInk.waiting : DownloadInk.coral)
                             .frame(width: g.size.width * min(1, max(0, state.fraction)))
                     }
                 }
@@ -136,3 +139,30 @@ struct DownloadCard: View {
         }
     }
 }
+
+#if DEBUG
+/// The lock card with fake data: downloading, and stale (the numbers from the last update, at 14:32).
+private enum DownloadCardDesign {
+    static let state = DownloadActivityAttributes.ContentState(
+        title: "A Little While Longer", artist: "Lenzman", more: 2, done: 5, total: 8, fraction: 0.62, speed: 4.2e6,
+        secondsLeft: 40, waiting: nil, art: nil,
+        updated: Calendar.current.date(bySettingHour: 14, minute: 32, second: 0, of: .now))
+
+    struct Board: View {
+        var body: some View {
+            VStack(spacing: 24) {
+                DownloadCard(state: state, art: 48)
+                DownloadCard(state: state, art: 48, stale: true)
+                HStack(spacing: 24) {
+                    DownloadRing(fraction: 0.62)
+                    DownloadRing(fraction: 0.62, stale: true)
+                }
+            }
+            .padding(16)
+            .background(Color(red: 18 / 255, green: 20 / 255, blue: 24 / 255).opacity(0.9))
+        }
+    }
+}
+
+#Preview("Downloading and stale") { DownloadCardDesign.Board() }
+#endif

@@ -231,14 +231,22 @@ class CoralUITestCase: XCTestCase {
     }
 
     /// Opens an album from search and waits for its page (its Play button). Taps the row again if the first tap
-    /// was lost (the row is still there to tap after a few seconds).
+    /// was lost (the row is still there to tap after a few seconds), at its frame when XCTest calls it not hittable.
     func openAlbum(_ name: String) {
         let row = searchAlbum(name)
         let play = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Play " + name, "Pause " + name)).firstMatch
         let deadline = Date().addingTimeInterval(30)
         row.tap()
         while !play.appears(within: 5), Date() < deadline {
-            if row.exists, row.isHittable { print("album page didn't open, tapping \(name) again"); row.tap() }
+            guard row.exists else { continue }
+            if row.isHittable {
+                print("album page didn't open, tapping \(name) again"); row.tap()
+            } else if app.frame.contains(CGPoint(x: row.frame.midX, y: row.frame.midY)) {
+                // On a slow simulator XCTest can lose the row's hit point ({-1, -1}) and keep calling it not
+                // hittable while it shows on screen: tap the middle of its frame.
+                print("album page didn't open, \(name) not hittable, tapping its frame")
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: row.frame.midX, dy: row.frame.midY)).tap()
+            }
         }
         if !play.exists { shot("no-album-page"); print(app.debugDescription) }
         XCTAssertTrue(play.exists, "\(name)'s page didn't open")

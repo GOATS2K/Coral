@@ -74,13 +74,15 @@ final class MPV: Sendable {
 /// The mpv handle and what the event thread needs. The thread owns it; `MPV` only sends commands through it.
 // @unchecked Sendable: `handle` is only passed to libmpv, which is thread-safe, and only the event thread destroys it,
 // after its loop has ended (libmpv forbids destroying a handle while a thread waits on it). `expected` and
-// `stopping` are atomic. The throttle lives in `run`, on the event thread alone.
+// `stopping` are atomic, and `released` is a semaphore. The throttle lives in `run`, on the event thread alone.
 private final class Core: @unchecked Sendable {
     let handle: OpaquePointer
     /// Where the next load or seek starts (a Double's bits), for the throttle. `none`: not given.
     let expected = Atomic<UInt64>(Core.none)
     static let none = UInt64.max
     private let stopping = Atomic<Bool>(false)
+    /// Signalled by `stop()`, for a loop that already saw mpv shut down.
+    private let released = DispatchSemaphore(value: 0)
 
     init() {
         handle = mpv_create()
@@ -120,6 +122,7 @@ private final class Core: @unchecked Sendable {
     func stop() {
         stopping.store(true, ordering: .releasing)
         mpv_wakeup(handle)
+        released.signal()
     }
 
     func set(_ name: String, _ value: String) {
@@ -156,6 +159,9 @@ private final class Core: @unchecked Sendable {
             guard let ev = mpv_wait_event(handle, -1)?.pointee else { continue }
             switch ev.event_id {
             case MPV_EVENT_SHUTDOWN:
+                // mpv's core ended on its own: the handle stays until the owner goes, since `MPV` may still send
+                // commands to it (they fail and are logged). Destroying it now would leave `MPV` a freed handle.
+                if !stopping.load(ordering: .acquiring) { released.wait() }
                 return
             case MPV_EVENT_LOG_MESSAGE:
                 if let msg = ev.data?.assumingMemoryBound(to: mpv_event_log_message.self).pointee {

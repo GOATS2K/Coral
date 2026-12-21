@@ -206,6 +206,49 @@ Tests:
 - **Performance**: not a performance change, so no profile. The `.debug` lines that release builds now carry are
   not kept and cost almost nothing.
 
+## What changed while building
+
+- **Swift 6 found one crash the build did not.** Swift 6 checks at run time that a main-actor closure runs on the
+  main thread. `Player.updateNowPlaying` made `MPMediaItemArtwork`'s request handler on the main actor, and
+  MediaPlayer calls it on its own queue: every unit test that shows a track crashed the app. The artwork is now made
+  in a `nonisolated` function. The other closures that a framework calls on its own queue (the hub socket's send
+  completions, the network path handler, the continued processing task's expiration handler) are marked
+  `@Sendable`. `docs/ios-code-rules.md` has a rule for this.
+- `NSCache` is not `Sendable` in the iOS 27 SDK, so the two `Images.swift` caches keep `nonisolated(unsafe)` with a
+  comment.
+- `Activity` (ActivityKit) is not `Sendable`: `LiveDownloads.swift` imports ActivityKit `@preconcurrency`, with a
+  comment.
+- `Equalizer` also removes its route observer when it goes. A failed track's 2.5 s skip task holds the `Player`
+  weakly, so a `Player` that goes is not kept for 2.5 s.
+- mpv's own log messages go through `PlayLog.redact`, which cuts the query string from any link in them.
+- `TestHTTP` (in `TestLibrary.swift`) replaces three hand-made blocking requests in the UI tests.
+- If mpv's core shuts down on its own, the event thread keeps the handle until the `MPV` goes, so a later command
+  never reaches a freed handle.
+
+## Results
+
+- **Builds**: a clean Debug `build-for-testing` and a clean Release `build`, Swift 6 mode: 0 warnings. On main the
+  same Debug build with complete checking had 66 app warnings and about 2,900 test warnings.
+- **Lint**: `scripts/lint.sh` passes on the branch. On main the same rules find 69 problems. A scratch file with a
+  `print`, an `NSLog`, an uncommented `@unchecked Sendable` and a UI test `sleep` fails it (exit 2).
+- **Unit tests**: 301 passed, 1 skipped, including `MPVShutdownTests`, `CoralAPITests` and the leak check in the 5
+  test files that keep a `Player`.
+- **Logging**: a debug `log stream` while the app signed in, played, downloaded an album and browsed the library
+  showed lines under `auth`, `downloads`, `hub`, `library`, `player` and `ui`. No access token and no signed link
+  (`sig=`, `expires=`) in it.
+- **Full UI suite** against the coral service (68 tests):
+  - main: 35 passed, 12 failed, 21 skipped.
+  - branch: 36 passed, 11 failed, 21 skipped.
+  - The same tests fail on both: the 8 `ShotsUITests`/`PageShotsUITests` shots (their sign-in needs a password the
+    coral service does not have), `StoredLibraryUITests` (no "Late night" playlist on this server) and the two
+    background download tests (main: the notification permission sheet; branch: the album finished before the lock,
+    because main's run had left the server's transcodes). `PlaybackUITests/testAutoplay` failed on main and passed
+    on the branch.
+- **Nothing looks different**: `ViewShots` (84 PNGs) on main twice and on the branch. Every shot that differs
+  between main and the branch also differs between two runs of main (spinners, playing bars, the mini player's
+  32 px at 1 step of colour). The UI suite's 130 real-music screenshots show the same layouts. Their differences
+  come from server state (albums played by the earlier run) and the moment of the shot.
+
 ## Open questions
 
 - Test code (`CoralTests`, `CoralUITests`) keeps `print` for its own diagnostics, and the `no_print` rule covers

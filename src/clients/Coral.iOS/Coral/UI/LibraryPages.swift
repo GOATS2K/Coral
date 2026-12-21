@@ -906,7 +906,7 @@ struct TrackMenuItems: View {
         } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
         // After Add to queue. Offline a tap says why. It is not greyed: a
         // system menu only dims a disabled item, which takes no tap (checked on the simulator, task 148).
-        Button { startRadio() } label: { Label("Start radio", systemImage: "dot.radiowaves.left.and.right") }
+        Button { app.startRadio(track, player: player) } label: { Label("Start radio", systemImage: "dot.radiowaves.left.and.right") }
         Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
         if app.downloads.local(track.id) == nil {
             Button {
@@ -960,22 +960,6 @@ struct TrackMenuItems: View {
 
     private func go(_ id: String, _ name: String) { app.nowPlayingOpen = false; app.path.append(.artist(id, name)) }
 
-    /// Replaces the queue with the track's radio. If it can't start, the queue stays and a notice says why;
-    /// offline there is no request.
-    private func startRadio() {
-        if app.offline {
-            app.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can start a radio when you’re back online.")
-            return
-        }
-        let (app, player, track) = (app, player, track)
-        Task {
-            do { try await player.startRadio(track) } catch {
-                console("Start radio for \(track.title) failed: \(error)")
-                let none = if case APIError.notFound = error { true } else { false }
-                app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: none ? "No similar tracks yet" : "Can’t start radio. Try again.")
-            }
-        }
-    }
 
 
 }

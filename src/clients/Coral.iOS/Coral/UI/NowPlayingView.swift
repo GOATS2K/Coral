@@ -815,7 +815,15 @@ private struct MoreOptionsMenu: View {
                 .padding(.trailing, -8)
                 if let t = item?.track {
                     VStack(spacing: 0) {
-                        row("text.line.last.and.arrowtriangle.forward", "Add to queue") { close(); player.enqueue(t) }
+                        // The same items, order and glyphs as the track menu, less what Now playing has elsewhere
+                        // (Play next; the heart is in the title row).
+                        row("text.line.last.and.arrowtriangle.forward", "Add to queue") {
+                            close()
+                            let id = player.enqueue(t)
+                            app.queueNotice = QueueNotice(artwork: app.artwork(t.album.id), text: "Added to queue", undo: id)
+                        }
+                        Theme.line.frame(height: 1)
+                        row("dot.radiowaves.left.and.right", "Start radio") { close(); app.startRadio(t, player: player) }
                         Theme.line.frame(height: 1)
                         // The Add to playlist sheet for the playing track.
                         row("text.badge.plus", "Add to playlist") { close(); app.addToPlaylist = t }
@@ -837,7 +845,8 @@ private struct MoreOptionsMenu: View {
                         groupGap
                         row("pianokeys", "Track details") { close(); app.trackDetails = t }
                         groupGap
-                        row("smallcircle.filled.circle", "Go to album", detail: t.album.name) {
+                        // The album glyph: the Albums tab's icon, as in the track menu.
+                        row(Image("menu-albums"), "Go to album", detail: t.album.name) {
                             close(); app.nowPlayingOpen = false; app.path.append(Route.album(t.album.id))
                         }
                         groupGap

@@ -242,7 +242,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   5. On a playlist page: Remove from playlist, in its own group.
   - Queue and Up next rows have no Start radio.
   - Stop download (cancel in progress) keeps `xmark.circle`.
-- **Now playing More options**: Add to queue, Add to playlist, Download or Remove
+- **Now playing More options**: Add to queue, Start radio, Add to playlist, Download or Remove
   download, then Track details, then Go to album with the album name as the value, then Equalizer with
   "AirPods Pro · Custom" as the value,
   then an Artists group with each artist and their role ("Main"). No Play next. Groups are split by an 8pt gap

@@ -9,7 +9,6 @@ struct CoralApp: App {
     @State private var player: Player
     @State private var remote: RemoteControl
     @State private var lighting = Lighting()
-    @State private var volumeKeys: VolumeKeys
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -18,24 +17,14 @@ struct CoralApp: App {
         #endif
         let player = Player()
         let remote = RemoteControl(player: player)
-        let keys = VolumeKeys(remote: remote, system: AudioSessionVolume())
-        // Playing here: the volume buttons are the iPhone's again before Player claims the session.
-        player.beforeClaim = { await keys.endNow() }
-        player.releaseSession = { keys.playerStopped() }
-        // The silence while another device plays (task 374) shares the volume buttons' session work, so neither
-        // ends the other's session; the watch uses the silence's session while it holds.
-        player.silence.chain = { body in keys.chain(body) }
-        player.silence.afterStop = { await keys.silenceStopped() }
-        keys.sessionHeld = { player.silence.holding }
         _player = State(initialValue: player)
         _remote = State(initialValue: remote)
-        _volumeKeys = State(initialValue: keys)
     }
 
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if let design = VolumePanelDesign.launched ?? TrackDetailsDesign.launched { design } else { root }
+            if let design = TrackDetailsDesign.launched { design } else { root }
             #else
             root
             #endif
@@ -67,21 +56,6 @@ struct CoralApp: App {
             // Play on: on the playback hub while signed in.
             .task(id: app.api.map(ObjectIdentifier.init)) {
                 if let api = app.api { remote.connect(api: api) } else { remote.disconnect() }
-            }
-            // The volume buttons: watched while the app is open and another device with a volume plays.
-            .onChange(of: scenePhase, initial: true) { _, phase in volumeKeys.setActive(phase == .active) }
-            .onChange(of: remote.volume != nil) { _, on in
-                volumeKeys.update()
-                #if DEBUG
-                // Shots of the live panel (the simulator has no volume buttons): shown while a device with a volume
-                // plays, over Settings with -volume-panel-over-settings.
-                let args = CommandLine.arguments
-                if on, args.contains("-volume-panel-live") {
-                    remote.panelDuration = .seconds(3600)
-                    remote.showVolumePanel()
-                    if args.contains("-volume-panel-over-settings") { app.accountOpen = true }
-                }
-                #endif
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active else { return }
@@ -147,8 +121,6 @@ struct RootView: View {
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.toast) }
         .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
-        // The volume panel, in its own window over everything (sheets and full-screen covers too).
-        .background { VolumePanelWindowInstaller(app: app, remote: remote, accent: lighting.chrome) }
         .modifier(StatusBarScheme(scheme: app.heroStatusBar && !app.nowPlayingOpen && !app.searchOpen ? .dark : nil))
         .animation(Theme.ease, value: app.offline)
         .animation(Theme.ease, value: app.backOnline)

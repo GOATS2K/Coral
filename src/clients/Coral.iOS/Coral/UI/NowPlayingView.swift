@@ -1087,9 +1087,9 @@ struct PlayOnSheet: View {
 }
 
 /// The volume slider: a 4pt track, the filled part in ink, a 20pt white knob. Sends changes while dragging (at most
-/// ten a second) and on release. Play on's volume row and the volume panel (VolumePanel.swift) share it.
-/// `value` is the shown volume, and every change goes to `change(value, send)`: RemoteControl holds it (#306's one
-/// hold, shared with the volume buttons) and sends it when `send` is true.
+/// ten a second) and on release. Play on's volume row uses it.
+/// `value` is the shown volume, and every change goes to `change(value, send)`: RemoteControl holds it (#306's hold)
+/// and sends it when `send` is true.
 struct VolumeSlider: View {
     let value: Double
     let track: Color

@@ -125,30 +125,34 @@ public class ListeningSignalTests(DatabaseFixture fixture) : TransactionTestBase
     [Fact]
     public void Rank_MoreSkips_FurtherDown()
     {
-        var c = new[] { 0.10, 0.11, 0.12, 0.125, 0.14, 0.15 }.Select(Candidate).ToList();
+        // Steps of one skip's cost: a skip moves a track past the tracks less than one skip behind it
+        var step = TrackSkipCost;
+        var c = new[] { 0, 0.5, 1.5, 2.5, 3.5 }.Select(x => Candidate(0.10 + x * step)).ToList();
         var ids = c.Select(x => x.TrackId).ToList();
 
         var once = RecommendationRanker.Rank(Seed, c, signal: new Dictionary<Guid, TrackSignal> { [ids[0]] = new(1, 0) });
         var thrice = RecommendationRanker.Rank(Seed, c, signal: new Dictionary<Guid, TrackSignal> { [ids[0]] = new(3, 0) });
 
         Assert.Equal(ids, RecommendationRanker.Rank(Seed, c));
-        Assert.Equal(3, once.IndexOf(ids[0])); // 0.13: after 0.11, 0.12 and 0.125
-        Assert.Equal(5, thrice.IndexOf(ids[0])); // 0.19: last
+        Assert.Equal(1, once.IndexOf(ids[0]));
+        Assert.Equal(3, thrice.IndexOf(ids[0]));
     }
 
     [Fact]
     public void Rank_ALike_MovesNearNeighboursOnly()
     {
+        var bonus = TrackLikeBonus;
         var a = Candidate(0.10);
-        var b = Candidate(0.11);
-        var c = Candidate(0.125);
-        var far = Candidate(0.15);
+        var b = Candidate(0.10 + bonus);
+        var c = Candidate(0.10 + 1.5 * bonus);
+        var far = Candidate(0.10 + 3 * bonus);
         var fullLike = new Dictionary<Guid, TrackSignal> { [c.TrackId] = new(0, 1), [far.TrackId] = new(0, 1) };
 
         var ranked = RecommendationRanker.Rank(Seed, [a, b, c, far], signal: fullLike);
 
-        // c costs 0.105 and goes before b (0.11); far costs 0.13 and stays behind every closer track
+        // c goes before b, which was less than one bonus ahead; far stays behind every track more than a bonus closer
         Assert.Equal([a.TrackId, c.TrackId, b.TrackId, far.TrackId], ranked);
+        Assert.True(TrackLikeBonus < RecommendationRanker.SameArtistPenalty);
     }
 
     private static readonly TrackFeatures Seed = new(null, null, null, null, null);
@@ -185,7 +189,7 @@ public class ListeningSignalTests(DatabaseFixture fixture) : TransactionTestBase
     {
         var db = TestDatabase;
         _embeddings.SimilarTo(db.Believe.Id,
-            [(db.Believe.Id, 0.0), (db.LilSouljah.Id, 0.01), (db.GimmeASec.Id, 0.02), (db.Zusterliefde.Id, 0.025)]);
+            [(db.Believe.Id, 0.0), (db.LilSouljah.Id, 0.01), (db.GimmeASec.Id, 0.02), (db.Zusterliefde.Id, 0.022)]);
     }
 
     private async Task<List<Guid>> MoreLikeBelieve() =>
@@ -230,9 +234,10 @@ public class ListeningSignalTests(DatabaseFixture fixture) : TransactionTestBase
             [db.GimmeASec.Id] = [0, 1],
         });
 
-        await AddPlay(user, db.BlankPages, 200, seedPlaylist: null, seedTrack: db.Fuwarin.Id);
+        await AddPlay(user, db.BlankPages, 200, seedTrack: db.Fuwarin.Id);
 
-        Assert.Equal([db.Zusterliefde.Id, db.LilSouljah.Id, db.GimmeASec.Id], await MoreLikeBelieve());
+        // Zusterliefde sounds like the liked track: it passes GimmeASec, less than one bonus ahead
+        Assert.Equal([db.LilSouljah.Id, db.Zusterliefde.Id, db.GimmeASec.Id], await MoreLikeBelieve());
     }
 
     [Fact]

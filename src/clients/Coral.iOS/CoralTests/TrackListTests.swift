@@ -180,4 +180,46 @@ final class LibraryTracksTests: XCTestCase {
         XCTAssertNil(library.lists["artist"])
         XCTAssertEqual(library.lists["title"]?.tracks.count, 5)
     }
+
+    nonisolated private static func dto(_ id: String, _ title: String) -> Components.Schemas.TrackDto {
+        .init(id: id, title: title, durationInSeconds: 200, trackNumber: 1, discNumber: 1, sortIndex: 0, artists: [],
+              album: .init(id: "al", name: "Album", artists: [], releaseYear: 2020, createdAt: Date(timeIntervalSince1970: 0), favorited: false),
+              genres: [], favorited: false, format: .init(sampleRate: 44100, bitrate: 1000))
+    }
+
+    /// A forced reload wins over an older load that finishes later: the older one writes nothing.
+    func testAnOlderLoadNeverOverwritesANewerOne() async {
+        let library = AppModel().library
+        let older = Task {
+            await library.load(force: true) {
+                // Slow, and deaf to cancellation: it answers after the newer load is done.
+                await withCheckedContinuation { c in DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { c.resume() } }
+                return [Self.dto("old", "Old")]
+            }
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+        await library.load(force: true) { [Self.dto("new", "New")] }
+        XCTAssertEqual(library.tracks?.map(\.id), ["new"])
+        await older.value
+        XCTAssertEqual(library.tracks?.map(\.id), ["new"], "the older load wrote over the newer one")
+        XCTAssertNil(library.tracksError)
+        // Nothing is left loading: a load that isn't forced has nothing to do.
+        await library.load(force: false) { XCTFail("loaded again"); return [] }
+    }
+
+    /// A failed older load doesn't show its error over a newer load's tracks.
+    func testAnOlderFailureIsDropped() async {
+        let library = AppModel().library
+        let older = Task {
+            await library.load(force: true) {
+                await withCheckedContinuation { c in DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { c.resume() } }
+                throw URLError(.timedOut)
+            }
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+        await library.load(force: true) { [Self.dto("new", "New")] }
+        await older.value
+        XCTAssertEqual(library.tracks?.map(\.id), ["new"])
+        XCTAssertNil(library.tracksError)
+    }
 }

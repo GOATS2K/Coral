@@ -3,8 +3,9 @@ import Foundation
 
 /// Launch-time runs: `CORAL_DEBUG_FAKE_STORES=1` writes a large library in the files and the default older builds
 /// kept (Offline/albums.json, artists.json, details.json, playlists.json and `history`), then quits. The next launch
-/// reads them (main) or imports them (task 387). About the user's library: 2,400 albums, 3,000 artists, 1,000 opened
-/// album pages of 12 tracks, 10,000 played songs and 30 playlists of 200 tracks.
+/// reads them (main) or imports them (task 387; the app database is deleted first, so the import starts clean).
+/// About the user's library: 2,400 albums, 3,000 artists, 1,000 opened album pages of 12 tracks, 10,000 played songs
+/// and 30 playlists of 200 tracks.
 enum FakeStores {
     static func writeIfAsked() {
         guard ProcessInfo.processInfo.environment["CORAL_DEBUG_FAKE_STORES"] != nil else { return }
@@ -53,6 +54,9 @@ enum FakeStores {
             playlists[s.id] = Playlist(id: s.id, name: s.name, description: "", trackCount: 200, durationInSeconds: 48_000, artworks: [],
                                        createdAt: s.createdAt, updatedAt: s.updatedAt, tracks: entries)
         }
+        // A clean app database, so the next launch imports everything (task 387; older builds never read it).
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        for name in ["Coral.sqlite", "Coral.sqlite-wal", "Coral.sqlite-shm"] { try? FileManager.default.removeItem(at: support.appending(path: name)) }
         let e = JSONEncoder()
         try? e.encode(albums).write(to: dir.appending(path: "albums.json"))
         try? e.encode(artists).write(to: dir.appending(path: "artists.json"))

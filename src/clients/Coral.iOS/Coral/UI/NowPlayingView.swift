@@ -846,7 +846,7 @@ private struct MoreOptionsMenu: View {
                             close(); onEqualizer()
                         }
                         // Never Various Artists; with nobody else credited the menu ends at Equalizer.
-                        let credited = Self.ordered(t.artists).filter { $0.name != variousArtists }
+                        let credited = t.creditedArtists
                         if !credited.isEmpty {
                             groupGap
                             Text("Artists").font(.footnote).foregroundStyle(accent.secondary)
@@ -900,11 +900,6 @@ private struct MoreOptionsMenu: View {
 
     private func close() { withAnimation(.easeOut(duration: 0.2)) { open = false } }
 
-    /// Main artists first, then guests, then remixers.
-    static func ordered(_ artists: [TrackArtist]) -> [TrackArtist] {
-        let rank = { (r: ArtistRole) -> Int in switch r { case .main: 0; case .guest: 1; case .remixer: 2 } }
-        return artists.enumerated().sorted { (rank($0.element.role), $0.offset) < (rank($1.element.role), $1.offset) }.map(\.element)
-    }
 }
 
 /// Thick rounded track inside the panel margins with the times under its ends (after Oto).

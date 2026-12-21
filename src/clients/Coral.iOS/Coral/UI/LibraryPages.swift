@@ -931,14 +931,16 @@ struct TrackMenuItems: View {
                 Label { Text("Go to album") } icon: { Image("menu-albums") }
             }
         }
-        let credited = track.artists.filter { $0.name != variousArtists }
-        let artists = credited.filter(\.isMain).isEmpty ? credited : credited.filter(\.isMain)
+        // Every credited artist, guests and remixers too (as Now playing's More options), each with their role.
+        let artists = track.creditedArtists
         if artists.count == 1, let a = artists.first {
             Button { go(a.id, a.name) } label: { Label("Go to artist", systemImage: "person") }
         } else if artists.count > 1 {
             // Several artists open a submenu (the system draws its trailing chevron).
             Menu {
-                ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
+                ForEach(artists, id: \.id) { a in
+                    Button { go(a.id, a.name) } label: { Text(a.name); Text(a.role.rawValue) }
+                }
             } label: { Label("Go to artist", systemImage: "person") }
         }
         // Track details: key, BPM and mood, in its own group before Don't recommend (as on web).

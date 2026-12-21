@@ -13,6 +13,8 @@ final class DownloadsUITests: CoralUITestCase {
         circle.tap()
         let confirm = app.buttons["download-confirm"]
         XCTAssertTrue(confirm.appears(within: 10), "no quality sheet after the download circle")
+        // The sheet slides in: a tap before it stops is lost (hit point {-1, -1}).
+        settle()
         shot("dl-sheet")
         confirm.tap()
         // Downloading: the circle's label changes from "Download …" once the sheet is gone.
@@ -143,7 +145,7 @@ final class DownloadsUITests: CoralUITestCase {
         }
         tapWhenReady(download, "Download in the track menu")
         // New downloads = Ask: the quality sheet.
-        if app.buttons["download-confirm"].appears(within: 3) { app.buttons["download-confirm"].tap() }
+        confirmDownloadIfAsked()
         XCTAssertTrue(waitForTrackDownloaded(menu), "the track didn't finish downloading")
         menu.tap()
         XCTAssertTrue(remove.appears(within: 3), "no Remove download on the same page")
@@ -153,7 +155,7 @@ final class DownloadsUITests: CoralUITestCase {
         menu.tap()
         XCTAssertTrue(app.buttons["Download"].appears(within: 3), "Download didn't come back")
         download.tap()
-        if app.buttons["download-confirm"].appears(within: 3) { app.buttons["download-confirm"].tap() }
+        confirmDownloadIfAsked()
         XCTAssertTrue(waitForTrackDownloaded(menu), "the track didn't finish downloading again")
         // Come back to it fresh: relaunch (the download is on disk and in the index).
         app.terminate(); app.launchArguments = []; app.launch()
@@ -176,7 +178,7 @@ final class DownloadsUITests: CoralUITestCase {
         menus.element(boundBy: 1).tap()
         if app.buttons["Download"].appears(within: 3) {
             app.buttons["Download"].firstMatch.tap()
-            if app.buttons["download-confirm"].appears(within: 3) { app.buttons["download-confirm"].tap() }
+            confirmDownloadIfAsked()
             // Done when the track's menu offers Remove download.
             XCTAssertTrue(waitForTrackDownloaded(menus.element(boundBy: 1)), "the track didn't finish downloading")
         } else {

@@ -98,7 +98,8 @@ final class DownloadsAwake {
         task = t
         shown = (t.title, t.subtitle)
         t.progress.totalUnitCount = 1000
-        t.expirationHandler = { [weak self] in
+        // @Sendable: iOS may call the handler off the main thread.
+        t.expirationHandler = { @Sendable [weak self] in
             Task { @MainActor in self?.expired() }
         }
         Self.log.notice("continued processing started")

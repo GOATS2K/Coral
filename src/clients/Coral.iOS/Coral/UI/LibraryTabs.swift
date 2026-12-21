@@ -16,53 +16,45 @@ struct ArtistsPage: View {
     let jump: LetterJump?
 
     var body: some View {
-        // Downloaded only: only artists with something on the phone; empty letters drop out.
-        let kept = downloadedOnly ? app.downloadedArtistIds : []
-        let all = downloadedOnly ? app.artists.filter { kept.contains($0.id) } : app.artists
-        let artists = zToA ? Array(all.reversed()) : all
-        let groups = Dictionary(grouping: artists) { Self.letter($0.name) }
-        let letters = zToA ? Array(Self.letters(all).reversed()) : Self.letters(all)
+        // Downloaded only: only artists with something on the phone; empty letters drop out. The groups are built
+        // once per change (ArtistIndex); Z to A reads them reversed.
+        let index = app.artistIndex
+        let shown = downloadedOnly ? index.downloaded(app.downloadedArtistIds) : index.all
+        let letters = zToA ? Array(shown.letters.reversed()) : shown.letters
         ScrollViewReader { proxy in
           VStack(alignment: .leading, spacing: 0) {
             // Nothing downloaded: outside the list's padding so it sits where Albums' does.
-            if !app.artists.isEmpty && all.isEmpty {
+            if !index.all.isEmpty && shown.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all artists") { downloadedOnly = false }
             }
             LazyVStack(alignment: .leading, spacing: 0) {
-                if app.artists.isEmpty { LibraryStatus() }
+                if index.all.isEmpty { LibraryStatus() }
                 ForEach(letters, id: \.self) { l in
                     Text(l).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
                         .frame(height: 38, alignment: .center)
                         .accessibilityAddTraits(.isHeader)
                         .id("letter-\(l)")
-                    ForEach(groups[l] ?? []) { ArtistListRow(artist: $0) }
+                    let group = shown.groups[l] ?? []
+                    if zToA {
+                        ForEach(group.reversed()) { ArtistListRow(artist: $0) }
+                    } else {
+                        ForEach(group) { ArtistListRow(artist: $0) }
+                    }
                 }
             }
-            .padding(.top, all.isEmpty && !app.artists.isEmpty ? 0 : -16)
+            .padding(.top, shown.isEmpty && !index.all.isEmpty ? 0 : -16)
             .padding(.trailing, 14)
           }
             .onChange(of: jump) { _, j in
                 // The rail is always A–Z and #: a letter with no artists goes to the next one that has some.
                 guard let j else { return }
-                let rail = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").map(String.init) + ["#"]
-                let order = zToA ? Array(rail.reversed()) : rail
+                let order = zToA ? Array(ArtistGroups.rail.reversed()) : ArtistGroups.rail
                 let from = order.firstIndex(of: j.letter) ?? 0
                 if let target = order[from...].first(where: letters.contains) ?? letters.last {
                     proxy.scrollTo("letter-\(target)", anchor: .top)
                 }
             }
         }
-    }
-
-    /// A–Z, then # for names that don't start with a letter.
-    static func letter(_ name: String) -> String {
-        let first = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).first.map { String($0).uppercased() } ?? "#"
-        return ("A"..."Z").contains(first) && first.count == 1 ? first : "#"
-    }
-
-    static func letters(_ artists: [LibraryArtist]) -> [String] {
-        let present = Set(artists.map { letter($0.name) })
-        return (Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").map(String.init) + ["#"]).filter(present.contains)
     }
 }
 
@@ -72,7 +64,7 @@ private struct ArtistListRow: View {
     var body: some View {
         Button { app.path.append(Route.artist(artist.id, artist.name)) } label: {
             HStack(spacing: 12) {
-                Cover(url: app.api?.url(app.artistCover(artist.id)?.small), circle: true).frame(width: 48, height: 48)
+                Cover(url: app.api?.url(artist.cover?.small), circle: true).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(artist.name).font(.body).lineLimit(1)
                     Text(artist.countText).font(.subheadline).foregroundStyle(Theme.accessoryDim)

@@ -16,7 +16,11 @@ Coral's version tells an app what it can expect from a server.
 - The version is major.minor.app-change, plus a build number in the platform's own build field.
 - major.minor is the server version the app needs. Only the server raises them. An app never does on its own.
 - app-change goes up for app-only features and fixes: 1.3.0, 1.3.1, 1.3.2.
-- The build number goes up with every CI build. Apps show it as "1.4.2 (37)".
+- Apps show the build number after the version: "1.4.2 (37)".
+- iOS works both out from git when it builds (`src/clients/Coral.iOS/scripts/build-info.sh`), so no pull request
+  bumps them. app-change counts the first-parent commits since `VERSION` last changed that touch
+  `src/clients/Coral.iOS`. The build number is the first-parent commit count. A shallow clone (CI) shows `VERSION`
+  as it is, with no build number.
 - A feature that needs new API ships on the server first. The app then moves to that major.minor.
 
 ## Compatibility

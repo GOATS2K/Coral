@@ -50,6 +50,12 @@ final class AboutTests: XCTestCase {
         XCTAssertEqual(versionText(b, timeZone: utc), "0.2.0 · 10cfaac · 17 Dec 2026")
     }
 
+    func testAppBuildNumberFollowsTheVersion() {
+        let b = BuildInfo(info: ["CoralVersion": "1.2.19", "CoralBuild": "805", "CoralCommit": "3b2913b8e1",
+                                 "CoralCommitDate": "2026-12-21T17:51:10+01:00"])
+        XCTAssertEqual(versionText(b, timeZone: utc), "1.2.19 (805) · 3b2913b · 21 Dec 2026")
+    }
+
     func testAppBuildWithoutTheBuildStepFallsBackToTheBundleVersion() {
         XCTAssertEqual(versionText(BuildInfo(info: ["CFBundleShortVersionString": "0.1.0"])), "0.1.0")
     }

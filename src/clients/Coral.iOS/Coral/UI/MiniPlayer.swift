@@ -21,7 +21,7 @@ struct MiniPlayer: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(item?.track.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
                         // The artist line stays even while another device
-                        // plays; the device shows only in Now Playing's Play on pill and menu (and VoiceOver).
+                        // plays; the device shows only in Now Playing's Play on button and sheet (and VoiceOver).
                         Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.caption)
                             .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
                     }

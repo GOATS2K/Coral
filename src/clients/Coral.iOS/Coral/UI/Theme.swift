@@ -154,9 +154,6 @@ final class Accent {
     /// The accent on the album, artist and discography pages: hsl(h 85% L).
     var pageCoral: Color { palette.pageCoral }
     var pageCoralGlow: Color { palette.pageCoralGlow }
-    /// Accent text on the dark glass over the art, in either appearance (Playing elsewhere): hsl(h 85% 72%), raised
-    /// to relative luminance .39 so 15pt text keeps 4.5:1 on the .55 glass over a white-topped cover (lum ≤ .047).
-    var onDarkGlass: Color { palette.onDarkGlass }
     /// Secondary text tinted by the cover (Now playing).
     var secondary: Color { palette.secondary }
     /// Now playing's progress fill: #FF8A7F on dark, the accent on light.
@@ -179,7 +176,7 @@ final class Accent {
     }
 
     private nonisolated struct Palette {
-        let coral, lit, litText, playingText, playingDots, playingBars, coralGlow, pageCoral, pageCoralGlow, onDarkGlass, secondary: Color
+        let coral, lit, litText, playingText, playingDots, playingBars, coralGlow, pageCoral, pageCoralGlow, secondary: Color
         let progress, eqSecondary: Color
         /// Dark, dark page, light, light page.
         let wash: [[Gradient.Stop]]
@@ -197,7 +194,6 @@ final class Accent {
             coralGlow = Self.pick(c.accentGlow(light: true), c.accentGlow(light: false))
             pageCoral = Self.pick(c.accent(light: true, page: true), c.accent(light: false, page: true))
             pageCoralGlow = Self.pick(c.accentGlow(light: true, page: true), c.accentGlow(light: false, page: true))
-            onDarkGlass = Color(UIColor(hue: c.hue, saturation: 0.85, lightness: max(0.72, CoverColors.lightness(c.hue, 0.85, atLeast: 0.39))))
             secondary = Self.pick(c.secondary(light: true), c.secondary(light: false))
             progress = Self.pick(accentLight, UIColor(hex: 0xFF8A7F))
             eqSecondary = Self.pick(UIColor(hex: 0x4F5A67), c.secondary(light: false))

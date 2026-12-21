@@ -17,6 +17,7 @@ enum ShotCases {
         Case("track-details") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.full, artwork: nil)) },
         Case("track-details-estimated") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.estimated, artwork: nil)) },
         Case("track-details-nothing") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.bare, artwork: nil)) },
+        Case("wash") { WashDesign.Board() },
         Case("now-playing") { TrackDetailsDesign.NowPlayingDesign(track: TrackDetailsDesign.full) },
         Case("up-next-before") { UpNextDesign.Board(c: .before) },
         Case("up-next-after") { UpNextDesign.Board(c: .after) },

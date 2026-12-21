@@ -81,6 +81,12 @@ struct CoverColors: Equatable {
     /// Brightness that brings the cover's mean to mid-grey, for the overlay-blended glow.
     var glowBrightness: Double { min(3, max(0.4, 0.5 / max(meanLuminance, 0.02))) }
 
+    #if DEBUG
+    /// How many lightness searches have run (the two binary searches and `Accent.playingLight`), for the perf run and
+    /// the tests: they belong in `Accent.set(colors:)`, never in a render or a colour resolve.
+    nonisolated(unsafe) static var searchCount = 0   // Debug only, read and written on the main thread.
+    #endif
+
     static func relativeLuminance(_ h: Double, _ s: Double, _ l: Double) -> Double {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         UIColor(hue: h, saturation: s, lightness: l).getRed(&r, green: &g, blue: &b, alpha: &a)
@@ -88,11 +94,17 @@ struct CoverColors: Equatable {
         return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
     }
     static func lightness(_ h: Double, _ s: Double, atMost cap: Double) -> Double {
+        #if DEBUG
+        searchCount += 1
+        #endif
         var lo = 0.0, hi = 0.6
         for _ in 0..<30 { let m = (lo + hi) / 2; if relativeLuminance(h, s, m) <= cap { lo = m } else { hi = m } }
         return lo
     }
     static func lightness(_ h: Double, _ s: Double, atLeast floor: Double) -> Double {
+        #if DEBUG
+        searchCount += 1
+        #endif
         var lo = 0.5, hi = 1.0
         for _ in 0..<30 { let m = (lo + hi) / 2; if relativeLuminance(h, s, m) >= floor { hi = m } else { lo = m } }
         return hi
@@ -129,6 +141,9 @@ final class Accent {
     /// Measured against the darkest light Wash a playing row sits on (the artist page's, luminance 0.58), so it
     /// passes on every page: (0.58 + 0.05) / 4.5 − 0.05 = 0.09.
     nonisolated static func playingLight(_ hue: Double) -> UIColor {
+        #if DEBUG
+        CoverColors.searchCount += 1
+        #endif
         var l = 0.36
         while l > 0.24, CoverColors.relativeLuminance(hue, 0.35, l) > 0.09 { l -= 0.02 }
         return UIColor(hue: hue, saturation: 0.35, lightness: l)
@@ -144,6 +159,12 @@ final class Accent {
     var onDarkGlass: Color { palette.onDarkGlass }
     /// Secondary text tinted by the cover (Now playing).
     var secondary: Color { palette.secondary }
+    /// Now playing's progress fill: #FF8A7F on dark, the accent on light.
+    var progress: Color { palette.progress }
+    /// The Equalizer's secondary text: #4F5A67 on light, the cover-tinted secondary on dark.
+    var eqSecondary: Color { palette.eqSecondary }
+    /// The Wash's gradient (`CoverColors.washStops`), computed once per change of `colors`.
+    func washStops(light: Bool, page: Bool) -> [Gradient.Stop] { palette.wash[(light ? 2 : 0) + (page ? 1 : 0)] }
 
     /// Set by `Lighting`, inside its animation. Equal values change nothing, so the views that read them stay put.
     func set(colors c: CoverColors) {
@@ -159,6 +180,9 @@ final class Accent {
 
     private nonisolated struct Palette {
         let coral, lit, litText, playingText, playingDots, playingBars, coralGlow, pageCoral, pageCoralGlow, onDarkGlass, secondary: Color
+        let progress, eqSecondary: Color
+        /// Dark, dark page, light, light page.
+        let wash: [[Gradient.Stop]]
 
         init(_ c: CoverColors) {
             let playingLight = Accent.playingLight(c.hue)
@@ -175,6 +199,11 @@ final class Accent {
             pageCoralGlow = Self.pick(c.accentGlow(light: true, page: true), c.accentGlow(light: false, page: true))
             onDarkGlass = Color(UIColor(hue: c.hue, saturation: 0.85, lightness: max(0.72, CoverColors.lightness(c.hue, 0.85, atLeast: 0.39))))
             secondary = Self.pick(c.secondary(light: true), c.secondary(light: false))
+            progress = Self.pick(accentLight, UIColor(hex: 0xFF8A7F))
+            eqSecondary = Self.pick(UIColor(hex: 0x4F5A67), c.secondary(light: false))
+            wash = [(false, false), (false, true), (true, false), (true, true)].map { light, page in
+                c.washStops(light: light, page: page).map { Gradient.Stop(color: Color($0.0), location: $0.1 / 844) }
+            }
         }
 
         /// A dynamic colour that only picks between two computed ones.

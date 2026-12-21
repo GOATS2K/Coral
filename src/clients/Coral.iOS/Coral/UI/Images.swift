@@ -230,7 +230,15 @@ actor GlowStore {
     // one glow is 156 × 156 px (about 100 KB), so the limit keeps it near 6 MB.
     nonisolated(unsafe) private let memo = NSCache<NSString, UIImage>()
     static let limit = 64
+    #if DEBUG
+    private let evictions = GlowEvictions()
+    init() {
+        memo.countLimit = CacheStats.limit("CORAL_DEBUG_GLOW_LIMIT") ?? Self.limit
+        memo.delegate = evictions
+    }
+    #else
     init() { memo.countLimit = Self.limit }
+    #endif
     nonisolated var countLimit: Int { memo.countLimit }
     nonisolated private static func key(_ url: URL, _ brightness: Double) -> String { "\(url.absoluteString)|\(Int(brightness * 100))" }
     nonisolated func cached(_ url: URL, brightness: Double = 1) -> UIImage? { memo.object(forKey: Self.key(url, brightness) as NSString) }
@@ -256,6 +264,9 @@ actor GlowStore {
         guard let out = context.createCGImage(img, from: img.extent) else { return nil }
         let g = UIImage(cgImage: out)
         memo.setObject(g, forKey: key as NSString)
+        #if DEBUG
+        CacheStats.glows.add(1, ordering: .relaxed)
+        #endif
         return g
     }
 }

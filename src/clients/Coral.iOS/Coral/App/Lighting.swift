@@ -17,7 +17,11 @@ final class Lighting {
     @ObservationIgnored private(set) var glow: URL?
     /// The cover each tab's open page asked for, so closing Now playing or coming back to the tab goes back to it.
     @ObservationIgnored private var pages: [Section: URL] = [:]
+    #if DEBUG
+    @ObservationIgnored private(set) var cache = CoverColorCache(limit: CacheStats.limit("CORAL_DEBUG_COLOR_LIMIT") ?? 256)
+    #else
     @ObservationIgnored private(set) var cache = CoverColorCache()
+    #endif
     /// Covers to colours. A test gives its own; the app reads the image.
     @ObservationIgnored var extract: (URL) async -> CoverColors? = { url in
         guard let img = await ImageStore.shared.image(url) else { return nil }
@@ -59,6 +63,9 @@ final class Lighting {
         Task {
             guard let c = await extract(url) else { return }
             cache.set(c, for: url)
+            #if DEBUG
+            CacheStats.coverColors = cache.count
+            #endif
             if glow == url { apply(c) }
         }
     }

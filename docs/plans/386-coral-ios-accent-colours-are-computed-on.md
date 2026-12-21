@@ -68,8 +68,11 @@ No screen, copy, endpoint or name the user sees changes.
 - `Coral/App/Lighting.swift`, new `Coral/App/CoverColorCache.swift`: the cover colour cache with a limit.
 - `Coral/UI/WashDesign.swift` (new), `Coral/UI/DotGrid.swift` (`dotGridPhase`), `CoralTests/Shots/ShotCases.swift`
   (`wash`).
-- `Coral/App/MainThreadMeter.swift`: the DEBUG search log. `CoralUITests/NavigationPerfUITests.swift`:
-  `testScrollAlbumAndChangeTracks`, skipped unless `CORAL_TEST_PERF=1`.
+- `Coral/App/MainThreadMeter.swift`: the DEBUG search and cache logs. New `Coral/App/CacheStats.swift` (DEBUG only):
+  the glow and cover colour counts, the app's footprint, and limit overrides for a small library
+  (`CORAL_DEBUG_GLOW_LIMIT`, `CORAL_DEBUG_COLOR_LIMIT`).
+- `CoralUITests/NavigationPerfUITests.swift`: `testScrollAlbumAndChangeTracks` and `testOpenEveryAlbum`, skipped
+  unless `CORAL_TEST_PERF=1`. `CoralUITests/TestLibrary.swift`: `albumNames`.
 - `CoralTests/AccentColorTests.swift` (new): the colour test. `CoralTests/CoverColorCacheTests.swift` (new).
 - `project.yml` stays the same. I run `xcodegen generate` for the new files.
 
@@ -98,11 +101,13 @@ No screen, copy, endpoint or name the user sees changes.
   - Before: searches per second while scrolling, and per track change. After: searches only at a cover change
     (about 20 per change, in `set(colors:)`), none while scrolling. Main-thread ms per second while scrolling and
     per track change, before and after.
-- **Memory**: the cache sizes logged (DEBUG) after opening 40 or more albums, before and after. Before, they grow
-  with each cover. After, they stop at the limits.
+- **Memory**: `testOpenEveryAlbum` opens every album on the Albums tab, one after another. With
+  `CORAL_DEBUG_CACHE_LOG` the app logs its footprint, the glows and the cover colours it holds once a second.
+  The coral library has 31 albums, fewer than the 40 the task's review asked for and fewer than the limits
+  (64 glows, 256 colours). So a third run sets lower limits (16 glows, 8 colours) to show the caches stop there.
 - **Looks unchanged**: simulator screenshots against `$KIRUNA_SERVICE_CORAL_URL` (`scripts/test-server.sh`), before
-  and after, dark and light: an album page, an artist page, a playlist page, Now playing (with the progress bar),
-  Queue and Equalizer. I compare them pixel by pixel. The existing `#Preview`s of `Wash`, Now playing and the
+  and after, dark and light: an album page, an artist page, a playlist page (`testOpenEveryAlbum` with
+  `CORAL_TEST_PLAYLIST`), Now playing (with the progress bar), Queue and Equalizer. I compare them pixel by pixel. The existing `#Preview`s of `Wash`, Now playing and the
   Equalizer, and the `ShotCases`, render the same before and after.
 
 ## Design
@@ -113,6 +118,11 @@ No new or changed screens. Every screen must look the same, and the screenshots 
 
 - The limits (64 glows, 256 cover colours) are my pick. The glow limit is about 6 MB. The colour cache costs almost
   nothing, but it now has a limit as the task asks.
+- **Memory still grows with the covers seen**, by about 9 MB per album, before and after this change. The glow and
+  colour caches now stop at their limits, but they were not the cause. `ImageStore` keeps up to 400 decoded full-size
+  covers (`countLimit = 400`, no cost limit), which can reach about 2 GB. A `totalCostLimit` in bytes on
+  `ImageStore` would cap it, but it changes when covers decode again while scrolling. That needs its own measurement,
+  so it is left for a follow-up task.
 - `Accent.hsl(_:_:)` (the empty playlist's field) still builds a fixed `Color` on each read. It has no search and no
   provider, so it stays.
 - `Accent` and `CoverColors` stay in `UI/Theme.swift`. Moving them to `Coral/App` is a pure move. It can come with
@@ -141,13 +151,30 @@ and 629 → 665 ms/s. The UI test's own queries and the scroll's layout fill the
 noise. One search costs about 5 µs on this Mac's simulator (Release), and one dark page Wash about 16 µs. So the
 removed searches were about 25 ms in a 44 s scroll here. On a phone they cost a few times more.
 
-**Memory.** `GlowStore` keeps at most 64 glows (about 6 MB) in one `NSCache`. The cover colour cache keeps at most
-256 covers. The unit tests check both limits.
+**Memory.** `testOpenEveryAlbum` on the coral service (31 albums), Debug build, dark. Before is main at 0fdd9236 with the
+same DEBUG hooks. After is this branch, which by then had main's #240 and #245 merged in. Footprint, glows held and
+cover colours held, read after album 10, 20 and 31:
+
+| Run | After 10 albums | After 20 | After 31 |
+|---|---|---|---|
+| Before, run 1 | 146 MB, 18 glows, 9 colours | 216 MB, 39, 20 | 369 MB, 61, 31 |
+| Before, run 2 | 124 MB, 17, 9 | 209 MB, 37, 19 | 360 MB, 59, 30 |
+| After, run 1 | 129 MB, 17, 9 | 211 MB, 37, 19 | 372 MB, 61, 31 |
+| After, run 2 | 124 MB, 17, 9 | 193 MB, 37, 19 | 332 MB, 59, 30 |
+| After, limits 16 and 8 | 137 MB, 16, 8 | 212 MB, 16, 8 | 351 MB, 16, 8 |
+
+- Before, both caches grow by one or two entries with each album, with no end. After, they stop at their limits:
+  16 glows and 8 colours in the third run. With the real limits (64 and 256) this library stays under them.
+- The footprint still grows by about 9 MB per album in every run, also when the glow cache stops at 16. So the
+  glows (about 100 KB each) were not what made memory grow. The likely cause is `ImageStore`: it keeps up to 400
+  decoded covers, and one 1200 × 1200 cover is about 5.5 MB. This task did not measure or change `ImageStore`. See
+  the open question below.
 
 **Looks.**
 - ViewShots before and after, light and dark: `wash`, `now-playing`, `track-details` and `lighting-hidden-tab` (dark)
   are the same bytes. `up-next-before` differs only in the animated playing bars, and `lighting-hidden-tab` (light)
   only in the loading spinners. Both change with time.
+- Playlist page ("Late Night", 5 tracks of Liquid Swords), light and dark: mean pixel difference 0.15 and 0.14 of 255.
 - Real server (`DotGridUITests` walk, Liquid Swords): album, artist, second album, Now playing, Queue, Equalizer and
   back to the album, dark and light. Mean pixel difference 0.03 to 0.11 of 255, from the breathing dot grid and the
   playback time. Home differs because its "Not played yet" row changed between the runs.

@@ -574,7 +574,7 @@ final class Downloads {
 
     private func enqueue() {
         guard let transport else { return }
-        let mobile = app?.downloadOnMobile ?? true
+        let mobile = mobileAllowed
         var room = Self.maxQueued - flights.count
         var started = false
         for i in items.reversed() where room > 0 && i.jobId != nil && !failed.contains(i.id) && !replanning.contains(i.id) {
@@ -730,6 +730,20 @@ final class Downloads {
         replanning.remove(id)
         run()
     }
+
+    /// The requests may use mobile data and Low Data Mode ("Download on mobile data"). On mobile data with it off,
+    /// iOS holds the tasks and the Live Activity says "Waiting for Wi-Fi" (the app's own check).
+    private var mobileAllowed: Bool {
+        #if DEBUG
+        if let mobileOverride { return mobileOverride }
+        #endif
+        return app?.downloadOnMobile ?? true
+    }
+
+    #if DEBUG
+    /// Tests: the mobile data setting without an AppModel.
+    @ObservationIgnored var mobileOverride: Bool?
+    #endif
 
     /// "Download on mobile data" changed: the open tasks are made again with the new setting.
     func mobileChanged() {

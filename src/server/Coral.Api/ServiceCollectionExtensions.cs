@@ -48,7 +48,6 @@ namespace Coral.Api
             services.AddScoped<IFileSystemService, FileSystemService>();
             services.AddScoped<IFavoritesService, FavoritesService>();
             services.AddScoped<IRecommendationExclusionService, RecommendationExclusionService>();
-            services.AddScoped<ITrackRatingService, TrackRatingService>();
             services.AddScoped<IArtistListService, ArtistListService>();
             services.AddScoped<IArtistNamesService, ArtistNamesService>();
             services.AddScoped<IHistoryService, HistoryService>();

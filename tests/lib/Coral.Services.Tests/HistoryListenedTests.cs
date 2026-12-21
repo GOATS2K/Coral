@@ -77,6 +77,69 @@ public class HistoryListenedTests : TransactionTestBase
         Assert.Equal(0, play.ListenedSeconds);
     }
 
+    // The seed: the recommendation a play came from
+
+    private async Task<TrackPlay> OnlyPlay() => Assert.Single(await TestDatabase.Context.TrackPlays.AsNoTracking().ToListAsync());
+
+    [Fact]
+    public async Task LogPlay_StoresTheSeedTrack_ApartFromThePlaylist()
+    {
+        var user = await CreateUser("alice");
+
+        Assert.Equal(LogPlayResult.Logged, await Service().LogPlay(user.Id, null, TestDatabase.Believe.Id,
+            playId: Guid.NewGuid(), seed: new PlaySeed(TestDatabase.BlankPages.Id, null)));
+
+        var play = await OnlyPlay();
+        Assert.Equal(TestDatabase.BlankPages.Id, play.SeedTrackId);
+        Assert.Null(play.SeedPlaylistId);
+        Assert.Null(play.PlaylistId);
+    }
+
+    [Fact]
+    public async Task LogPlay_StoresTheSeedPlaylist_UntilItIsDeleted()
+    {
+        var user = await CreateUser("alice");
+        var mix = new Playlist { Name = "Mix", Description = "", UserId = user.Id };
+        TestDatabase.Context.Playlists.Add(mix);
+        await TestDatabase.Context.SaveChangesAsync();
+
+        await Service().LogPlay(user.Id, null, TestDatabase.Believe.Id, seed: new PlaySeed(null, mix.Id));
+        Assert.Equal(mix.Id, (await OnlyPlay()).SeedPlaylistId);
+
+        TestDatabase.Context.Playlists.Remove(mix);
+        await TestDatabase.Context.SaveChangesAsync();
+        Assert.Null((await OnlyPlay()).SeedPlaylistId);
+    }
+
+    [Fact]
+    public async Task LogPlay_BothSeeds_IsRefused()
+    {
+        var user = await CreateUser("alice");
+
+        Assert.Equal(LogPlayResult.TwoSeeds, await Service().LogPlay(user.Id, null, TestDatabase.Believe.Id,
+            seed: new PlaySeed(TestDatabase.BlankPages.Id, Guid.NewGuid())));
+        Assert.Empty(await TestDatabase.Context.TrackPlays.ToListAsync());
+    }
+
+    [Fact]
+    public async Task LogPlay_SeedsThatDontFit_AreDropped()
+    {
+        var user = await CreateUser("alice");
+        var bob = await CreateUser("bob");
+        var bobsMix = new Playlist { Name = "Bob's", Description = "", UserId = bob.Id };
+        TestDatabase.Context.Playlists.Add(bobsMix);
+        await TestDatabase.Context.SaveChangesAsync();
+
+        // A radio's first track is its own seed; an unknown track; another user's playlist
+        await Service().LogPlay(user.Id, null, TestDatabase.Believe.Id, seed: new PlaySeed(TestDatabase.Believe.Id, null));
+        await Service().LogPlay(user.Id, null, TestDatabase.Believe.Id, seed: new PlaySeed(Guid.NewGuid(), null));
+        await Service().LogPlay(user.Id, null, TestDatabase.Believe.Id, seed: new PlaySeed(null, bobsMix.Id));
+
+        var plays = await TestDatabase.Context.TrackPlays.AsNoTracking().ToListAsync();
+        Assert.Equal(3, plays.Count);
+        Assert.All(plays, p => Assert.True(p.SeedTrackId == null && p.SeedPlaylistId == null));
+    }
+
     [Fact]
     public async Task LogPlay_WithoutId_HasNoListenedTime()
     {

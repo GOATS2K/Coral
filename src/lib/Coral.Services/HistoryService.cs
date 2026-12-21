@@ -15,10 +15,12 @@ public interface IHistoryService
     /// <summary>
     /// Records that a user played a track. Plays that started recently also raise the track playback event
     /// (Last.fm scrobbling). With a playId the play is stored under that id with 0 listened seconds, and logging
-    /// the same id again changes nothing.
+    /// the same id again changes nothing. A <paramref name="seed"/> names the recommendation the play came from
+    /// (<see cref="ListeningSignal"/>); a seed that is not in the library, not the user's playlist, or the track
+    /// itself is dropped.
     /// </summary>
     Task<LogPlayResult> LogPlay(Guid userId, Guid? deviceId, Guid trackId, DateTime? playedAtUtc = null,
-        Guid? playlistId = null, Guid? playId = null);
+        Guid? playlistId = null, Guid? playId = null, PlaySeed? seed = null);
 
     /// <summary>
     /// Raises a play's listened time to listenedSeconds (never lowers it). Must be 0 or more.
@@ -59,7 +61,12 @@ public enum LogPlayResult
     TrackNotFound,
     /// <summary>Another user's play has this id.</summary>
     IdInUse,
+    /// <summary>Both a seed track and a seed playlist were given.</summary>
+    TwoSeeds,
 }
+
+/// <summary>The recommendation a play came from: a seed track or the playlist the suggestion was made for.</summary>
+public record PlaySeed(Guid? TrackId, Guid? PlaylistId);
 
 public enum ListenedUpdate
 {
@@ -118,8 +125,11 @@ public class HistoryService : IHistoryService
     }
 
     public async Task<LogPlayResult> LogPlay(Guid userId, Guid? deviceId, Guid trackId, DateTime? playedAtUtc = null,
-        Guid? playlistId = null, Guid? playId = null)
+        Guid? playlistId = null, Guid? playId = null, PlaySeed? seed = null)
     {
+        if (seed is { TrackId: not null, PlaylistId: not null })
+            return LogPlayResult.TwoSeeds;
+
         if (playId is { } existingId && await ExistingPlay(existingId, userId) is { } existing)
             return existing;
 
@@ -131,6 +141,15 @@ public class HistoryService : IHistoryService
                 p.Id == playlistId && (p.UserId == userId || p.UserId == null)))
             playlistId = null;
 
+        // Seeds the app sends are dropped when they don't fit; a play never fails over its seed
+        var seedTrackId = seed?.TrackId;
+        if (seedTrackId != null && (seedTrackId == trackId || !await _context.Tracks.AnyAsync(t => t.Id == seedTrackId)))
+            seedTrackId = null;
+        var seedPlaylistId = seed?.PlaylistId;
+        if (seedPlaylistId != null && !await _context.Playlists.AnyAsync(p =>
+                p.Id == seedPlaylistId && (p.UserId == userId || p.UserId == null)))
+            seedPlaylistId = null;
+
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var playedAt = playedAtUtc ?? now;
 
@@ -141,6 +160,8 @@ public class HistoryService : IHistoryService
             DeviceId = deviceId,
             PlayedAt = playedAt,
             PlaylistId = playlistId,
+            SeedTrackId = seedTrackId,
+            SeedPlaylistId = seedPlaylistId,
             // An app that names its plays reports their listened time; older apps don't (null counts)
             ListenedSeconds = playId == null ? null : 0,
         };

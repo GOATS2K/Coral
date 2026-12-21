@@ -248,6 +248,9 @@ extension Downloads {
         }
         landed(tag.track, tag.container, size: size)
         Self.log.notice("saved \(tag.fileName, privacy: .public)")
+        // An older task brought the file (its link expired, then it finished after all): the track's current task
+        // would fetch the same file again.
+        if !current { cancelFlights { $0.key == tag.track && $0.value.container == tag.container } }
     }
 
     /// Plans an item again (its links expired). Its other tasks hold the same old links: they go, and the new

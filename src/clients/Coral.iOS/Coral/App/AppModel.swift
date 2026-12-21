@@ -319,6 +319,7 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: "history")
             UserDefaults.standard.removeObject(forKey: "server")
             UserDefaults.standard.removeObject(forKey: "username")
+            UserDefaults.standard.removeObject(forKey: "localSignIn")
             // Every test starts with Downloaded only off online, and on offline.
             for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
                 UserDefaults.standard.removeObject(forKey: k)
@@ -365,12 +366,19 @@ final class AppModel {
     func signIn(server: String, username: String, password: String) async throws {
         guard let url = CoralAPI.normalize(server) else { throw APIError.server("That doesn’t look like a server address.") }
         let deviceId = UserDefaults.standard.string(forKey: "deviceId")
-        let res = try await CoralAPI.login(server: url, username: username, password: password, deviceId: deviceId)
+        // No username and no password on a server that allows it: sign in as its owner, like the web and desktop clients.
+        let local = username.isEmpty && password.isEmpty
+        let res = local
+            ? try await CoralAPI.localLogin(server: url, deviceId: deviceId)
+            : try await CoralAPI.login(server: url, username: username, password: password, deviceId: deviceId)
+        AuthLog.add(local ? "local sign in" : "sign in")
         guard let token = res.accessToken else { throw APIError.server("Couldn’t sign in. Try again.") }
         Keychain.set(token, for: "token")
         Keychain.set(res.refreshToken, for: "refreshToken")
         UserDefaults.standard.set(url.absoluteString, forKey: "server")
         UserDefaults.standard.set(res.user.username, forKey: "username")
+        // After a local sign-in the sign-in screen leaves the username empty, so local sign-in works again.
+        UserDefaults.standard.set(local, forKey: "localSignIn")
         UserDefaults.standard.set(res.deviceId, forKey: "deviceId")
         self.server = url.absoluteString
         self.username = res.user.username

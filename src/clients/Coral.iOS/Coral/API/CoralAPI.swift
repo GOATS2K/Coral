@@ -11,6 +11,8 @@ enum APIError: LocalizedError, Equatable {
     case server(String)
     /// A 404: the thing asked for isn't there (track radio: nothing similar yet). Same text as `.server`.
     case notFound(String)
+    /// A 403: the server refuses this request (local sign-in turned off, or this address isn't trusted).
+    case forbidden(String)
     case needsSetup
     /// The server didn't answer within the request's time limit (`withTimeout`, or the session's own limits).
     case timedOut
@@ -23,7 +25,7 @@ enum APIError: LocalizedError, Equatable {
         case .unreachable: "Couldn’t reach the server. Check the address and that Coral is running."
         case .timedOut: "The server took too long to answer."
         case .unauthorized: "Username or password is incorrect"
-        case .server(let m), .notFound(let m): m
+        case .server(let m), .notFound(let m), .forbidden(let m): m
         case .needsSetup: "This server isn’t set up yet. Finish setting it up in a browser."
         }
     }
@@ -92,6 +94,22 @@ final class CoralAPI: Sendable {
         let device = Components.Schemas.DeviceInfo(name: await MainActor.run { UIDevice.current.name }, _type: .native, os: .iOS)
         let body = Components.Schemas.LoginRequest(username: username, password: password, device: device, deviceId: deviceId)
         return try await run(client) { try await $0.login(body: .json(body)).ok.body.json }
+    }
+
+    /// Whether this server lets this device sign in without a password (it's on the local network or Tailscale and
+    /// the server allows it). False when the server can't be reached.
+    static func localSignInAvailable(server: URL) async -> Bool {
+        let client = client(server, Session(tokens: nil, refresher: nil, onUnauthorized: nil))
+        let status = try? await run(client) { try await $0.getStatus().ok.body.json }
+        return status.map { !$0.requiresSetup && $0.localSignInAvailable } ?? false
+    }
+
+    /// Signs in as the server's owner without a password, like the web and desktop clients do on the local network.
+    static func localLogin(server: URL, deviceId: String?) async throws -> LoginResponse {
+        let client = client(server, Session(tokens: nil, refresher: nil, onUnauthorized: nil), transport: signInTransport)
+        let device = Components.Schemas.DeviceInfo(name: await MainActor.run { UIDevice.current.name }, _type: .native, os: .iOS)
+        let body = Components.Schemas.LocalLoginRequest(device: device, deviceId: deviceId)
+        return try await run(client) { try await $0.localLogin(body: .json(body)).ok.body.json }
     }
 
     /// The offline check's limit: a dead or trickling link counts as down after this long (two probes, 2 s apart).
@@ -240,7 +258,11 @@ private struct Session: ClientMiddleware {
         }
         guard response.status.kind == .successful else {
             let message = await Self.message(responseBody) ?? "The server answered with an error (\(response.status.code))."
-            throw response.status.code == 404 ? APIError.notFound(message) : APIError.server(message)
+            switch response.status.code {
+            case 404: throw APIError.notFound(message)
+            case 403: throw APIError.forbidden(message)
+            default: throw APIError.server(message)
+            }
         }
         return (response, responseBody)
     }

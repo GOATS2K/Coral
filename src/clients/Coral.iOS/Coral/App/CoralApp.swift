@@ -3,6 +3,8 @@ import UIKit
 
 @main
 struct CoralApp: App {
+    /// iOS hands the download session's events to the app delegate.
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var app = AppModel()
     @State private var player: Player
     @State private var remote: RemoteControl
@@ -52,8 +54,8 @@ struct CoralApp: App {
                 #if DEBUG
                 UITestProbe.install()
                 let args = CommandLine.arguments
-                if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") {
-                    app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"))
+                if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") || args.contains("-uitest-live-stale") {
+                    app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"), stale: args.contains("-uitest-live-stale"))
                 }
                 #endif
             }

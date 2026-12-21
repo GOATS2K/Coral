@@ -353,7 +353,9 @@ struct TracksView: View {
 
     /// Filters `list` off the main thread after a short pause in typing; a new keystroke cancels the wait.
     private func search(_ q: String, in list: TrackList?) async {
-        guard !q.isEmpty, let list else { found = nil; return }
+        guard !q.isEmpty else { found = nil; return }
+        // The list for this sort is still being built: keep the last result, so the new list is searched at once.
+        guard let list else { return }
         // Only typing waits: a new sort or track list searches the same text at once.
         if found?.query != q {
             try? await Task.sleep(for: .milliseconds(250))

@@ -159,7 +159,8 @@ albums", the sort labels, the Favourites hint).
     that changes nothing in the ranking writes nothing. `lastAlbum` changes only for a new album. The saved history
     loads as before.
   - `ArtistIndexTests`: `byId` and `artistCover`.
-  - Playlists: entries come out in position order from `open`, the saved file and a download.
+  - Playlists: entries come out in position order from `open`, the saved file and a download. (`open` takes the
+    request and `Playlists` the file, so tests give their own; `Listening` takes its settings store.)
 - **Previews and shots** (fake data, names from the coral library): Tracks by title, by artist, with a search, and
   with no match; Albums by title and by Recently played; Home's Favourites; a playlist page. Each a `#Preview` and a
   `ShotCases` case, in light and dark. (After only: the cases need the new design hooks, so main can't build

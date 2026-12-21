@@ -3,6 +3,7 @@ import XCTest
 
 /// Task 385: playlists keep their entries in position order when stored, so the page reads them as they are, and the
 /// Playlists tab's sorts are made once per list.
+@MainActor
 final class PlaylistOrderTests: XCTestCase {
     private func playlist(_ positions: [Int32]) -> Playlist {
         let entries = positions.enumerated().map { i, p in
@@ -31,5 +32,43 @@ final class PlaylistOrderTests: XCTestCase {
         XCTAssertEqual(Playlists.sort(list, by: "name").map(\.id), ["2", "1", "4", "3"])
         XCTAssertEqual(Playlists.sort(list, by: "added").map(\.id), ["1", "3", "4", "2"])
         XCTAssertEqual(Playlists.sort(list, by: "recent").map(\.id), ["2", "1", "3", "4"])
+    }
+
+    private func tempFile() -> URL {
+        FileManager.default.temporaryDirectory.appending(path: "playlists-\(UUID().uuidString).json")
+    }
+
+    /// A playlist the server sends out of order is stored, returned and saved in position order.
+    func testOpenStoresEntriesInPositionOrder() async throws {
+        let file = tempFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let app = AppModel()
+        let store = Playlists(file: file)
+        store.app = app
+        let sent = playlist([2, 0, 1])
+        let p = await store.open("p") { sent }
+        XCTAssertEqual(p?.tracks.map(\.position), [0, 1, 2])
+        XCTAssertEqual(store.details["p"]?.tracks.map(\.position), [0, 1, 2])
+        XCTAssertEqual(store.local("p")?.tracks.map(\.track.id), sent.orderedTracks.map(\.id))
+    }
+
+    /// Playlists saved by an older version, out of order, load in position order.
+    func testTheSavedFileLoadsInPositionOrder() throws {
+        let file = tempFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let saved = Playlists.Saved(list: [], favourites: nil, details: ["p": playlist([3, 1, 0, 2])])
+        try JSONEncoder().encode(saved).write(to: file)
+        let store = Playlists(file: file)
+        XCTAssertEqual(store.details["p"]?.tracks.map(\.position), [0, 1, 2, 3])
+        XCTAssertEqual(store.list, [])
+    }
+
+    /// A playlist built from its download keeps the downloaded order, which is its position order.
+    func testADownloadedPlaylistIsInPositionOrder() throws {
+        let tracks = [3, 1, 2].map { LocalFallbackTests.track($0) }
+        let p = try XCTUnwrap(Playlists.playlist("p1", download: LocalFallbackTests.item(.playlist, "p1", tracks), summary: nil))
+        XCTAssertEqual(p.tracks.map(\.position), [0, 1, 2])
+        XCTAssertEqual(p.tracks.map(\.track.id), ["t3", "t1", "t2"])
+        XCTAssertEqual(Playlists.ordered(p).tracks.map(\.id), p.tracks.map(\.id))
     }
 }

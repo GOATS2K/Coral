@@ -87,6 +87,9 @@ playlist's stored rows (one playlist, off main).
   (`app.restored`), so no empty Home flashes. Signed out (sign-in screen) it does not wait. I check that the ground is
   the launch screen's colour, and the screenshots below compare the screens after launch.
 - Commands sent before the load (the `-uitest-reset` clear) are in the stream first, so the load sees them.
+- (Added while building.) Signed out, the saved album and artist rows still become what the first load compares
+  with (`serverAlbums`, `artistList`), so a later sign-in writes only what differs. The first load shows the lists
+  even when they equal the rows.
 
 ### 3. History
 
@@ -200,6 +203,45 @@ Copy: no line changes (— no new copy).
   gone.
 - `#Preview`: no view's look changes. The existing Home, Albums and Playlists previews render the same (they use
   `design(...)`, which writes nothing).
+
+## Results
+
+- **Unit tests:** `CoralTests` 291 tests pass (1 skipped: ViewShots without `CORAL_SHOTS`). New
+  `LibraryStoreTests`: an import test per store (details, playlists, albums with artists, history), unreadable
+  files kept, rows already in the database win, rows per change (a track start with 2 artists: 5 rows; one detail:
+  1; one changed album of 200: 1; one changed playlist entry of 50: 1; the same playlist: 0; no write on main),
+  relaunch, sign out, prune, pins, and the foreground refresh (`withObservationTracking` sees no change, 0 writes).
+- **UI tests** against the coral service: `StoredLibraryUITests` (new), `LibraryUITests`, `OfflineUITests` and the
+  7 CI smoke tests: 14 passed, 8 skipped (each needs an album, artist or password this library does not have).
+- **Before and after screenshots** (`StoredLibraryUITests`, main with the test file copied in, and the branch): Home,
+  Albums, Albums by Recently played, Artists, the album page, the artist page at Your most played, Playlists, the
+  playlist page, and offline Home, Playlists and Search. Pixel compare: the album, artist and playlist pages are
+  identical. The others differ only in the dot grid's phase (known to move between runs) and Home's "Not played
+  yet", which `shuffled()` picks again at every launch.
+- **Upgrade:** main's build ran first (play, album page, playlist), then the branch was installed over it. The log
+  shows `imported 1 rows from details.json`, `playlists.json`, `albums.json`/`artists.json` (0 rows: the database
+  already had newer ones) and `imported the history`; Home shows the imported plays in Favourites. The next launch
+  imports nothing.
+- **Launch with a large library** (`CORAL_DEBUG_FAKE_STORES`, Release build with the DEBUG flag and
+  `ENABLE_TESTABILITY=YES`, signed in to a server that does not answer so the saved library stays; 5 cold launches
+  each, `MainThreadMeter` marks, seconds since the process started):
+
+  | | First frame | Main-thread CPU to first frame | Library on screen | Main-thread CPU to library |
+  |---|---|---|---|---|
+  | main | 1.34–1.41 s | 1,253–1,290 ms | same frame | same |
+  | branch | 0.60–0.61 s | 514–523 ms | 1.07–1.09 s | 725–735 ms |
+  | branch, first launch (import) | 0.63 s | 535 ms | 2.00 s | 772 ms |
+
+  About 530 ms less main-thread time per launch, and the first frame 0.75 s sooner. `sample` is still blocked
+  ("cannot examine process … you do not have appropriate privileges", gap host-sandbox-blocks-sample).
+- **A track start** with 10,000 played songs (Release, 20 plays, on the main thread): main 107 ms median (encode
+  and `UserDefaults` write of the whole history), branch under 0.03 ms (one change sent to the store).
+- **Foreground redraws:** a temporary log in the bodies of `HubView`, `HomePage`, `FavouriteArtists`,
+  `LibraryStatus`, `ArtistsPage`, `ArtistListRow`, `AlbumsPage`, `AlbumListRow` and `PlaylistsPage`, Home and back.
+  The branch logs `library loaded … unchanged` and no body. Main also logs no body on the foreground: Swift's
+  `@Observable` now skips a set with an equal value, so main's re-assignment did not redraw. Main still re-sorted
+  and re-grouped the lists on the main thread, rewrote albums.json and artists.json and checked every pinned cover.
+  At launch main ran these bodies 22 times, the branch 9.
 
 ## Open questions
 

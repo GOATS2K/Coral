@@ -96,6 +96,22 @@ public class HistoryListenedTests : TransactionTestBase
     }
 
     [Fact]
+    public async Task LogPlay_SeedTrack_IsForgottenWhenTheTrackIsDeleted()
+    {
+        var user = await CreateUser("alice");
+        var seed = TestDatabase.BlankPages.Id;
+
+        await Service().LogPlay(user.Id, null, TestDatabase.Believe.Id, seed: new PlaySeed(seed, null));
+        Assert.Equal(seed, (await OnlyPlay()).SeedTrackId);
+
+        // In the database, as a rescan removes a track: the play stays and forgets its seed
+        await TestDatabase.Context.Tracks.Where(t => t.Id == seed).ExecuteDeleteAsync();
+        var play = await OnlyPlay();
+        Assert.Equal(TestDatabase.Believe.Id, play.TrackId);
+        Assert.Null(play.SeedTrackId);
+    }
+
+    [Fact]
     public async Task LogPlay_StoresTheSeedPlaylist_UntilItIsDeleted()
     {
         var user = await CreateUser("alice");

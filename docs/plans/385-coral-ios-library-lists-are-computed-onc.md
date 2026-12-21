@@ -170,7 +170,7 @@ albums", the sort labels, the Favourites hint).
   - First try `sample <pid>` while it runs. If it is blocked (open gap host-sandbox-blocks-sample), use
     `MainThreadMeter` (`CORAL_DEBUG_MAIN_THREAD_LOG`) and `scripts/perf-report.py`. The PR says which one gave the
     numbers.
-- **Existing tests**: all unit tests, `LibraryUITests`, `OfflineUITests`, `PlaylistUITests` (if present) and what
+- **Existing tests**: all unit tests, `LibraryUITests`, `OfflineUITests`, `PlaylistsUITests` and what
   `scripts/ci-smoke-tests.sh` picks.
 
 ## Open questions

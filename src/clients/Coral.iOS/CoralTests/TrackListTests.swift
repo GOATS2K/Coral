@@ -171,8 +171,10 @@ final class LibraryTracksTests: XCTestCase {
         await library.prepare(sort: "artist")
         await library.prepare(sort: "title")
         XCTAssertEqual(library.builds, 2, "each sort once")
-        // New tracks: the lists go and build again.
+        // New tracks: the old lists stay on screen until the new one is built, then the old ones go.
         library.design(tracks: Array(TrackListTests.fixture.prefix(5)))
+        XCTAssertEqual(library.lists["title"]?.tracks.count, TrackListTests.fixture.count)
+        XCTAssertNotNil(library.lists["artist"])
         await library.prepare(sort: "title")
         XCTAssertEqual(library.builds, 3)
         XCTAssertNil(library.lists["artist"])

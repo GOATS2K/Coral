@@ -262,6 +262,8 @@ struct TracksView: View {
 
     struct Found {
         let query: String
+        /// The list it was filtered from: a result for another sort or track list is never shown.
+        let source: UUID
         let list: TrackList
     }
 
@@ -276,10 +278,16 @@ struct TracksView: View {
         // per sort and track list (LibraryTracks.prepare), and the search runs off the main thread: body only reads.
         let library = app.library
         let source = library.source
-        let local = library.tracks == nil && source != nil
         let all = source == nil ? nil : library.lists[sort]
+        let local = all != nil && library.showsLocal(sort)
         let q = query.trimmingCharacters(in: .whitespaces)
-        let shown = q.isEmpty ? all : (found?.list ?? all)
+        // A search shows its result for this list. Until the first pause in typing that is the whole list; after a
+        // new sort or track list, the spinner shows until the same text is found in the new list.
+        let shown: TrackList? = if let all, !q.isEmpty, let found {
+            found.source == all.id ? found.list : nil
+        } else {
+            all
+        }
         CollectionPage(route: .tracks, title: "Tracks", trailing: {
             Button { sorting = true } label: {
                 Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
@@ -353,7 +361,7 @@ struct TracksView: View {
         }
         let result = await Task.detached(priority: .userInitiated) { list.filtered(q) }.value
         guard !Task.isCancelled else { return }
-        found = Found(query: q, list: result)
+        found = Found(query: q, source: list.id, list: result)
     }
 
     private func retryIfFailed() {

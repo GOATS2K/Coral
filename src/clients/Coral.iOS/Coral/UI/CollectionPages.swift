@@ -18,7 +18,7 @@ struct CollectionPage<Content: View, Trailing: View>: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
-                Wash(colors: accent.colors, glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
+                Wash(glow: accent.glow, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, glowY: -200, page: true)
                     .ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {

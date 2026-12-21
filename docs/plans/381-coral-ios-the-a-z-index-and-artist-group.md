@@ -126,3 +126,22 @@ No copy changes. Every label stays as it is ("Nothing downloaded yet", "Show all
 - **Tests.** All 247 unit tests pass (1 skipped: ViewShots without CORAL_SHOTS). `LibraryUITests`, `OfflineUITests` and
   the CI smoke tests pass on the coral service, with skips for tests that need another library or a password.
   `testDownloadAlbum` found the sign-in screen once at launch, then passed on its own.
+
+## CI: ui-smoke on 6eab5e7
+
+- **Attempt 1:** the UI test runner crashed while preparing ("Test crashed with signal abrt while preparing to run
+  tests"). No UI test ran. The unit tests passed.
+- **Attempt 2:** `testTrackRadio` failed with "no tappable More options for First Tone". CI's tree at the failure
+  shows Search with the Tracks chip on and only the paging spinner, 21 s after the tap, with no rows.
+- **What was wrong in Search's paging** (`SearchView.loadPage`, from before this task). Each chip list was loaded by a
+  task keyed only by `page.offset`, and every new list starts at offset 0. A load for an older query (clearing "Short
+  Tone" sends one for "Short Ton") could still write into the newer list. If it failed or was cancelled, it set
+  `hasMore = false`. If it was answered late, it added its own rows. A new list at the same offset did not start a
+  load of its own. On a slow runner this can leave the "First Tone" list without its first page.
+- **Fix:** each `SearchPage` has its own `list` id. The load's task is keyed by list and offset. An answer for another
+  list or offset is dropped (`SearchPage.take`), so it is never written into a newer list. A page with nothing to load
+  stops its spinner. `SearchPageTests` covers this.
+- **Not reproduced locally.** `testTrackRadio` passed 10 times on the branch before the fix: against `scripts/ci-server.sh`,
+  with every search answer delayed 1.5 s, and with only the out-of-date "Short Ton" answer delayed 6 s. After the fix:
+  all 251 unit tests and the CI smoke set (plus two Search tests) pass, and `testTrackRadio` passes 3 times more with
+  slow search answers.

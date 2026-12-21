@@ -34,7 +34,7 @@ final class NavigationLightingTests: XCTestCase {
     // MARK: Navigation
 
     func testPushOnOneTabLeavesTheOthers() async {
-        let app = AppModel()
+        let app = AppModel(store: nil)
         app.tab = .artists
         let homeChanged = await changes({ _ = app.stacks[.home]!.routes }) {
             app.path.append(.artist("a1", "Artist"))
@@ -50,7 +50,7 @@ final class NavigationLightingTests: XCTestCase {
     }
 
     func testBackTitleReadsItsOwnTab() {
-        let app = AppModel()
+        let app = AppModel(store: nil)
         app.stacks[.artists]!.routes = [.artist("a1", "Artist"), .discography("a1", "Artist")]
         app.stacks[.home]!.routes = [.recentlyAdded]
         app.tab = .home

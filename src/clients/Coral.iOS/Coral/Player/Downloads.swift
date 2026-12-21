@@ -590,7 +590,7 @@ final class Downloads {
 
     /// Picks up where the app left off (called once signed in).
     #if DEBUG
-    func liveDemo(waiting: Bool) { live.demo(waiting: waiting) }
+    func liveDemo(waiting: Bool, stale: Bool = false) { live.demo(waiting: waiting, stale: stale) }
 
     /// Waits for the runner to end (tests).
     func runnerEnded() async { await runner?.value }

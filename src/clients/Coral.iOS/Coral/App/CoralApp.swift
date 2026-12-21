@@ -43,8 +43,8 @@ struct CoralApp: App {
                 #if DEBUG
                 UITestProbe.install()
                 let args = CommandLine.arguments
-                if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") {
-                    app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"))
+                if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") || args.contains("-uitest-live-stale") {
+                    app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"), stale: args.contains("-uitest-live-stale"))
                 }
                 #endif
             }

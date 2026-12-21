@@ -23,18 +23,26 @@ struct DownloadActivityAttributes: ActivityAttributes {
         var waiting: String?
         /// A small JPEG of the cover (a Live Activity can't load from the network).
         var art: Data?
+        /// When the app sent these numbers. Once the activity is stale (its staleDate passed while Coral was
+        /// suspended), the card shows "Updated 14:32" in place of the stats.
+        var updated: Date?
+
+        /// "14:32", in the phone's time format.
+        var updatedTime: String { (updated ?? .now).formatted(date: .omitted, time: .shortened) }
 
         var subtitle: String { more > 0 ? "\(artist) · \(more) more after this" : artist }
         var percent: Int { Int((fraction * 100).rounded(.down)) }
-        /// "5 / 8 downloaded • 4.2 MB/s", or the waiting reason.
-        var stats: String {
+        /// "5 / 8 downloaded • 4.2 MB/s", the waiting reason, or "Updated 14:32" once stale.
+        func stats(stale: Bool) -> String {
+            if stale { return "Updated \(updatedTime)" }
             if let waiting { return waiting }
             return "\(done) / \(total) downloaded" + (speed > 0 ? " • \(downloadSpeed(speed))" : "")
         }
-        /// "40 s left", or "5 / 8" while waiting.
-        var trailing: String? { waiting != nil ? "\(done) / \(total)" : secondsLeft.map(downloadTimeLeft) }
+        /// "40 s left", or "5 / 8" while waiting or stale.
+        func trailing(stale: Bool) -> String? { stale || waiting != nil ? "\(done) / \(total)" : secondsLeft.map(downloadTimeLeft) }
         /// VoiceOver for the lock card: tracks, never songs.
-        var spoken: String {
+        func spoken(stale: Bool) -> String {
+            if stale { return "Coral download of \(title), updated \(updatedTime), \(done) of \(total) tracks downloaded" }
             if let waiting {
                 return "Coral download of \(title) is \(waiting.prefix(1).lowercased() + waiting.dropFirst()), \(done) of \(total) tracks downloaded"
             }
@@ -45,7 +53,8 @@ struct DownloadActivityAttributes: ActivityAttributes {
             return s
         }
         /// The compact and minimal Island.
-        var spokenShort: String {
+        func spokenShort(stale: Bool) -> String {
+            if stale { return "Coral download, updated \(updatedTime), \(percent) percent" }
             if let waiting { return "Coral download \(waiting.prefix(1).lowercased() + waiting.dropFirst()), \(percent) percent" }
             return "Coral downloading, \(percent) percent"
         }
@@ -63,10 +72,11 @@ enum DownloadInk {
 }
 
 /// The Island's 20pt ring: a 2.2pt track and coral arc with a down arrow; while waiting, the arc grey with
-/// a pause glyph.
+/// a pause glyph; when stale, the arc grey with the down arrow.
 struct DownloadRing: View {
     var fraction: Double
     var waiting = false
+    var stale = false
     var track: Color = DownloadInk.track
     var glyph: Color = DownloadInk.fg
 
@@ -74,7 +84,7 @@ struct DownloadRing: View {
         ZStack {
             Circle().stroke(track, lineWidth: 2.2)
             Circle().trim(from: 0, to: max(0.001, fraction))
-                .stroke(waiting ? DownloadInk.waiting : DownloadInk.coral, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                .stroke(waiting || stale ? DownloadInk.waiting : DownloadInk.coral, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Image(systemName: waiting ? "pause.fill" : "arrow.down")
                 .font(.system(size: waiting ? 7 : 8, weight: .bold)).foregroundStyle(glyph)

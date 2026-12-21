@@ -416,6 +416,10 @@ class CoralUITestCase: XCTestCase {
             _ = back.firstMatch.appears(within: 0.25)
         } while Date() < deadline
         shot("no-tappable-back")
+        // What covers it: the back buttons' frames, the app's tree, and SpringBoard's (a system alert or banner).
+        for b in back.allElementsBoundByIndex { print("back button \(b.label): frame \(b.frame), hittable \(b.isHittable)") }
+        print(app.debugDescription)
+        print(XCUIApplication(bundleIdentifier: "com.apple.springboard").debugDescription)
         XCTFail("no tappable back button")
     }
 

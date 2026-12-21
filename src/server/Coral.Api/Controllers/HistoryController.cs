@@ -32,7 +32,9 @@ public class HistoryController : ControllerBase
         + "Plays sent later (e.g. synced after being offline) are only stored. "
         + "Send an id (a GUID the app makes) to report the listened time with PUT api/history/plays/{id}; "
         + "such a play starts at 0 listened seconds. The same id again changes nothing (204). "
-        + "409 if another user's play has the id.")]
+        + "409 if another user's play has the id. "
+        + "Send seedTrackId or seedPlaylistId for a play started from a recommendation (400 for both): with a "
+        + "listened time, such plays change the user's track recommendations.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
@@ -47,11 +49,13 @@ public class HistoryController : ControllerBase
             return BadRequest(new ApiError("The play time is in the future."));
 
         var result = await _historyService.LogPlay(
-            userId, GetDeviceId(), request.TrackId, playedAt, request.PlaylistId, request.Id);
+            userId, GetDeviceId(), request.TrackId, playedAt, request.PlaylistId, request.Id,
+            new PlaySeed(request.SeedTrackId, request.SeedPlaylistId));
         return result switch
         {
             LogPlayResult.TrackNotFound => NotFound(new ApiError("Track not found.")),
             LogPlayResult.IdInUse => Conflict(new ApiError("This play id is in use.")),
+            LogPlayResult.TwoSeeds => BadRequest(new ApiError("Send one seed only.")),
             _ => NoContent(),
         };
     }

@@ -31,8 +31,8 @@ namespace Coral.Services
         /// </summary>
         public Task<Dictionary<Guid, List<SimpleTrackDto>>> GetRecommendationsForTracks(IReadOnlyCollection<Guid> trackIds);
         /// <summary>
-        /// The ids <see cref="GetRecommendationsForTracks"/> lists for each seed, in its order, with no track load.
-        /// Every seed is a key.
+        /// The ids <see cref="GetRecommendationsForTracks"/> lists for each seed, in its order, with no track load and
+        /// without the listening signal (the playlist scoring adds it itself). Every seed is a key.
         /// </summary>
         public Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds);
         /// <summary>
@@ -44,6 +44,8 @@ namespace Coral.Services
         public Task<Dictionary<Guid, MoodFeatureTrack>> GetMoodFeatures(IEnumerable<Guid> trackIds);
         /// <summary>The spread of each mood value over the library's tracks with all five.</summary>
         public Task<FeatureSpread> GetFeatureSpread();
+        /// <summary>The signed-in user's listening signal (<see cref="ListeningSignal"/>) for these candidates.</summary>
+        public Task<Dictionary<Guid, TrackSignal>> GetListeningSignal(IReadOnlyCollection<Guid> trackIds);
         public Task<List<SimpleTrackDto>> GetRadioForTrack(Guid trackId, int limit = 50);
         public Task<List<AlbumRecommendationDto>> GetRecommendationsForAlbum(Guid albumId);
         public Task<List<MusicLibraryDto>> GetMusicLibraries();
@@ -269,7 +271,7 @@ namespace Coral.Services
 
         public async Task<Dictionary<Guid, List<SimpleTrackDto>>> GetRecommendationsForTracks(IReadOnlyCollection<Guid> trackIds)
         {
-            var rankedBySeed = await GetRecommendationPools(trackIds);
+            var rankedBySeed = await GetRecommendationPools(trackIds, withSignal: true);
 
             // Full track info only for the tracks returned, once for every seed
             var tracks = await LoadTracks(rankedBySeed.Values.SelectMany(ids => ids));
@@ -282,7 +284,11 @@ namespace Coral.Services
             return result;
         }
 
-        public async Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds)
+        public Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds) =>
+            GetRecommendationPools(trackIds, withSignal: false);
+
+        private async Task<Dictionary<Guid, List<Guid>>> GetRecommendationPools(IReadOnlyCollection<Guid> trackIds,
+            bool withSignal)
         {
             // Query DuckDB once for all seeds: a pool of similar tracks per seed, larger than the list, so the ranking
             // can spread across keys
@@ -290,21 +296,27 @@ namespace Coral.Services
                 trackIds,
                 limit: RecommendationRanker.PoolSize,
                 maxDistance: RecommendationRanker.MaxDistance);
-            return await RankPools(similarBySeed);
+            return await RankPools(similarBySeed, withSignal);
         }
+
+        public Task<Dictionary<Guid, TrackSignal>> GetListeningSignal(IReadOnlyCollection<Guid> trackIds) =>
+            ListeningSignal.Load(_context, _embeddingService, DateTime.UtcNow, trackIds);
 
         public async Task<PlaylistPools> GetPlaylistPools(IReadOnlyDictionary<Guid, float[]> seeds, float[] centre)
         {
             var search = await _embeddingService.SearchFromVectorsAsync(seeds, centre,
                 limit: RecommendationRanker.PoolSize,
                 maxDistance: RecommendationRanker.MaxDistance);
-            return new PlaylistPools(await RankPools(search.BySeed), search.FromCentre);
+            return new PlaylistPools(await RankPools(search.BySeed, withSignal: false), search.FromCentre);
         }
 
-        /// <summary>Each seed's neighbours without the user's hidden tracks, ranked (<see cref="RankRecommendations"/>).</summary>
-        private async Task<Dictionary<Guid, List<Guid>>> RankPools(Dictionary<Guid, List<SimilarTrack>> similarBySeed)
+        /// <summary>
+        /// Each seed's neighbours without the user's hidden tracks, ranked (<see cref="RankRecommendations"/>), with
+        /// the user's listening signal when <paramref name="withSignal"/>.
+        /// </summary>
+        private async Task<Dictionary<Guid, List<Guid>>> RankPools(Dictionary<Guid, List<SimilarTrack>> similarBySeed,
+            bool withSignal)
         {
-
             // Tracks the signed-in user hid from recommendations (the query filter makes them theirs).
             // Every track recommendation (More like this, playlist suggestions, radio) comes through here.
             var candidateIds = similarBySeed.Values.SelectMany(s => s).Select(t => t.TrackId).Distinct().ToList();
@@ -333,9 +345,14 @@ namespace Coral.Services
                 ? new Dictionary<Guid, RankingTrack>()
                 : await GetRankingInfo(toRank);
 
+            // Skips and likes of the signed-in user, once for every seed's pool
+            var signal = withSignal && toRank.Count > 0
+                ? await GetListeningSignal(toRank)
+                : new Dictionary<Guid, TrackSignal>();
+
             return poolBySeed.ToDictionary(
                 pair => pair.Key,
-                pair => RankRecommendations(pair.Key, pair.Value, rankingInfo));
+                pair => RankRecommendations(pair.Key, pair.Value, rankingInfo, signal));
         }
 
         public async Task<Dictionary<Guid, MoodFeatureTrack>> GetMoodFeatures(IEnumerable<Guid> trackIds)
@@ -395,7 +412,7 @@ namespace Coral.Services
         /// tracks only when close in BPM, mood and key.
         /// </summary>
         private static List<Guid> RankRecommendations(Guid trackId, List<SimilarTrack> similar,
-            Dictionary<Guid, RankingTrack> pool)
+            Dictionary<Guid, RankingTrack> pool, IReadOnlyDictionary<Guid, TrackSignal> signal)
         {
             if (similar.Count == 0)
                 return new List<Guid>();
@@ -419,7 +436,8 @@ namespace Coral.Services
             return RecommendationRanker.Rank(
                 seed?.Features ?? new TrackFeatures(null, null, null, null, null),
                 candidates,
-                RecommendationRanker.MaxResults);
+                RecommendationRanker.MaxResults,
+                signal);
         }
 
         /// <summary>A track as the recommendation ranking sees it.</summary>

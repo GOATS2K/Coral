@@ -76,6 +76,13 @@ public class HistoryControllerTests(DatabaseFixture fixture) : TransactionTestBa
             await Controller(alice).LogPlay(new LogPlayRequest { Id = Guid.NewGuid(), TrackId = Guid.NewGuid() }));
         Assert.Equal("Track not found.", Error(track.Value));
 
+        var seeds = Assert.IsType<BadRequestObjectResult>(await Controller(alice).LogPlay(new LogPlayRequest
+        {
+            Id = Guid.NewGuid(), TrackId = TestDatabase.Believe.Id,
+            SeedTrackId = TestDatabase.BlankPages.Id, SeedPlaylistId = Guid.NewGuid(),
+        }));
+        Assert.Equal("Send one seed only.", Error(seeds.Value));
+
         Assert.Equal(0, (await TestDatabase.Context.TrackPlays.AsNoTracking().SingleAsync()).ListenedSeconds);
     }
 }

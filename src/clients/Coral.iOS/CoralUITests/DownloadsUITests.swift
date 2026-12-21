@@ -10,14 +10,13 @@ final class DownloadsUITests: CoralUITestCase {
         let circle = app.buttons["Download \(albumName)"].firstMatch
         XCTAssertTrue(circle.appears(within: 10), "no download circle on the album page")
         shot("dl-album")
-        circle.tap()
         let confirm = app.buttons["download-confirm"]
-        XCTAssertTrue(confirm.appears(within: 10), "no quality sheet after the download circle")
+        tap(circle, opens: confirm, "the download circle")
         // The sheet slides in: a tap before it stops is lost (hit point {-1, -1}).
         settle()
         shot("dl-sheet")
-        confirm.tap()
         // Downloading: the circle's label changes from "Download …" once the sheet is gone.
+        tapWhenReady(confirm, "Download in the quality sheet")
         XCTAssertTrue(confirm.disappears(within: 10), "the quality sheet stayed open")
         shot("dl-downloading")
         let done = app.buttons["Downloaded. Remove \(albumName) from this iPhone"]
@@ -85,8 +84,9 @@ final class DownloadsUITests: CoralUITestCase {
         // One track on the phone, so every filter has something to keep.
         let menus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More options for '"))
         XCTAssertTrue(menus.element(boundBy: 1).appears(within: 10))
-        menus.element(boundBy: 1).tap()
-        if app.buttons["Download"].appears(within: 3) {
+        tap(menus.element(boundBy: 1), until: { self.app.buttons["Download"].exists || self.app.buttons["Remove download"].exists },
+            "the second track's menu")
+        if app.buttons["Download"].exists {
             app.buttons["Download"].firstMatch.tap()
             confirmDownloadIfAsked()
             // Done when the track's menu offers Remove download.
@@ -95,19 +95,17 @@ final class DownloadsUITests: CoralUITestCase {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
         }
 
-        // Relaunch signed in (setUp's -uitest-reset would sign out), so the library tabs read the new download.
-        app.terminate(); app.launchArguments = []; app.launch()
-        XCTAssertTrue(app.buttons["Albums"].firstMatch.appears(within: 20), "no tab bar after relaunch")
+        // No relaunch: the library tabs read the downloads index, which the download updates at once.
+        tapBack()
         func sortButton(_ tab: String) -> XCUIElement { app.buttons["sort-" + tab.lowercased()].firstMatch }
         func filterOn(_ tab: String, shotName: String) {
             tapButton(tab)
             let sort = sortButton(tab)
             XCTAssertTrue(sort.appears(within: 10), "\(tab) didn't open")
             XCTAssertFalse(sort.label.hasSuffix("Showing downloaded only"), "\(tab) starts filtered")
-            sort.tap()
-            XCTAssertTrue(app.buttons["Downloaded only"].appears(within: 5), "no Downloaded only in \(tab)'s menu")
+            tap(sort, opens: app.buttons["Downloaded only"], "\(tab)'s sort button")
             shot(shotName + "-menu")
-            app.buttons["Downloaded only"].tap()
+            tapWhenReady(app.buttons["Downloaded only"], "Downloaded only in \(tab)'s menu")
             let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label ENDSWITH 'Showing downloaded only'"), object: sort)
             // 15 s: on a busy CI runner one look at the button took 8 s, so a 5 s wait ended before its first answer.
             XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 15), .completed, "\(tab)'s sort button doesn't say it's filtered")
@@ -123,7 +121,7 @@ final class DownloadsUITests: CoralUITestCase {
         _ = searchAlbum(albumName)
         let toggle = app.buttons["Downloaded only"].firstMatch
         XCTAssertTrue(toggle.appears(within: 10), "no Downloaded only toggle in search")
-        toggle.tap()
+        tapWhenReady(toggle, "Downloaded only in search")
         XCTAssertTrue(toggle.isSelected, "the search toggle doesn't read as on")
         shot("downloaded-only-search")
 

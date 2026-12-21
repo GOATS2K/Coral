@@ -46,4 +46,45 @@ final class NavigationPerfUITests: CoralUITestCase {
             mark("end")
         }
     }
+
+    /// Task 386: scrolls an album page up and down, then skips tracks on Now playing, for main-thread numbers and
+    /// the count of colour searches while it runs. Same switches as above. With CORAL_TEST_PERF_DIR set, the app also
+    /// logs "<unix time> <searches so far>" to searches.txt (DEBUG), and the test marks "scroll", "skip" and "end".
+    func testScrollAlbumAndChangeTracks() throws {
+        guard env["CORAL_TEST_PERF"] != nil else { throw XCTSkip("A measurement run only. Set CORAL_TEST_PERF=1.") }
+        guard env["CORAL_TEST_SERVER"] != nil, env["CORAL_TEST_DEBUG_TOKEN"] ?? env["CORAL_TEST_TOKEN"] != nil else {
+            throw XCTSkip(TestLibrary.needsServer)
+        }
+        if let dir = env["CORAL_TEST_PERF_DIR"] {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            app.launchEnvironment["CORAL_DEBUG_MAIN_THREAD_LOG"] = dir + "/main-thread.txt"
+            app.launchEnvironment["CORAL_DEBUG_SEARCH_LOG"] = dir + "/searches.txt"
+            FileManager.default.createFile(atPath: dir + "/marks.txt", contents: nil)
+            marks = FileHandle(forWritingAtPath: dir + "/marks.txt")
+            app.launch()   // again, with the logs
+        }
+        signIn()
+        let album = try albumToPlay()
+        openAlbum(album)
+        tapWhenReady(app.buttons["Play " + album], "Play \(album)")
+        XCTAssertTrue(app.buttons["Open now playing"].firstMatch.appears(within: 20), "nothing played")
+        settle()
+
+        let rounds = Int(env["CORAL_TEST_PERF_ROUNDS"] ?? "") ?? 5
+        for _ in 0..<rounds {
+            mark("scroll")
+            app.swipeUp(velocity: .slow)
+            app.swipeDown(velocity: .slow)
+        }
+        openNowPlaying()
+        let next = app.buttons["np-next"]
+        for _ in 0..<rounds {
+            mark("skip")
+            let title = app.staticTexts.matching(identifier: "np-title").firstMatch.label
+            tapWhenReady(next, "Next track")
+            _ = waitForLabel(of: app.staticTexts.matching(identifier: "np-title").firstMatch, toLeave: title)
+            settle()
+        }
+        mark("end")
+    }
 }

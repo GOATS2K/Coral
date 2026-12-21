@@ -43,7 +43,7 @@ struct NowPlayingView: View {
         GeometryReader { geo in
             let w = geo.size.width
             ZStack(alignment: .top) {
-                Wash(colors: accent.colors, glow: app.api?.url(player.current?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
+                Wash(glow: app.api?.url(player.current?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
                      settle: flight != nil || barHold != nil ? MoreLikeThisTap.settle : nil)
                     // The Queue and the Equaliser cover it but leave it in the window: stop its dot grid.
                     .environment(\.dotGridPaused, queueOpen || eqOpen)
@@ -507,7 +507,6 @@ struct Swap: Equatable { let id: UUID?; let title: String; let artist: String }
 /// The cover's Wash behind everything: its colour running down into the ground, the blurred cover laid over it
 /// at overlay blend, and the dot grid at .35.
 struct Wash: View {
-    let colors: CoverColors
     let glow: URL?
     let height: CGFloat
     /// Where the upside-down blurred cover sits, in points: below the art on Now playing and the album
@@ -517,12 +516,13 @@ struct Wash: View {
     var page = false
     /// A More like this tap's 600 ms settle, while a scrolled tap's copy is in the air.
     var settle: Animation? = nil
+    @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let light = scheme == .light
-        let stops = colors.washStops(light: light, page: page).map { Gradient.Stop(color: Color($0.0), location: $0.1 / 844) }
+        let colors = accent.colors
+        let stops = accent.washStops(light: scheme == .light, page: page)
         GeometryReader { g in
             let k = g.size.width / 390
             ZStack(alignment: .topLeading) {
@@ -973,7 +973,7 @@ struct MiniPlayer: View {
     }
 
     /// #FF8A7F on dark; on light the cover's accent at 35% saturation. The track is white .2 / ink .2.
-    private var coral: Color { Color(UIColor { $0.userInterfaceStyle == .light ? accent.colors.accent(light: true) : UIColor(hex: 0xFF8A7F) }) }
+    private var coral: Color { accent.progress }
     static let track = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.2) : UIColor(white: 1, alpha: 0.2) })
 }
 

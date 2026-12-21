@@ -24,7 +24,7 @@ struct EqualizerPage: View {
         let eq = player.equalizer
         GeometryReader { geo in
             ZStack(alignment: .top) {
-                Wash(colors: accent.colors, glow: app.api?.url(player.current?.artwork?.medium),
+                Wash(glow: app.api?.url(player.current?.artwork?.medium),
                      height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
                     .ignoresSafeArea()
                 ScrollView {
@@ -185,7 +185,7 @@ private enum EqColor {
     /// Lines under the Other devices rows.
     static let rowLine = dyn(ink.withAlphaComponent(0.112), .white.withAlphaComponent(0.16))
     /// Secondary text: #4F5A67 on light; the cover-tinted secondary on dark.
-    static func secondary(_ accent: Accent) -> Color { Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x4F5A67) : UIColor(accent.secondary) }) }
+    @MainActor static func secondary(_ accent: Accent) -> Color { accent.eqSecondary }
     /// The drag bubble: rgba(30,36,44,.82) glass.
     static let bubble = Color(UIColor(hex: 0x1E242C, alpha: 0.82))
 }

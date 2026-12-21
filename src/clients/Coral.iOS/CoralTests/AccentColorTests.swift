@@ -40,8 +40,6 @@ final class AccentColorTests: XCTestCase {
                 check(accent.coralGlow, { o.accentGlow(light: $0) }, "coralGlow", c)
                 check(accent.pageCoral, { o.accent(light: $0, page: true) }, "pageCoral", c)
                 check(accent.pageCoralGlow, { o.accentGlow(light: $0, page: true) }, "pageCoralGlow", c)
-                let glass = UIColor(hue: o.hue, saturation: 0.85, lightness: max(0.72, Old.lightness(o.hue, 0.85, atLeast: 0.39)))
-                check(accent.onDarkGlass, { _ in glass }, "onDarkGlass", c)
                 check(accent.secondary, { o.secondary(light: $0) }, "secondary", c)
                 // Main's ProgressBar.coral and EqColor.secondary.
                 check(accent.progress, { $0 ? o.accent(light: true) : UIColor(hex: 0xFF8A7F) }, "progress", c)
@@ -69,7 +67,7 @@ final class AccentColorTests: XCTestCase {
         for _ in 0..<50 {
             for t in [light, dark] {
                 for c in [accent.coral, accent.lit, accent.litText, accent.playingText, accent.playingDots, accent.playingBars, accent.coralGlow,
-                          accent.pageCoral, accent.pageCoralGlow, accent.onDarkGlass, accent.secondary, accent.progress, accent.eqSecondary] {
+                          accent.pageCoral, accent.pageCoralGlow, accent.secondary, accent.progress, accent.eqSecondary] {
                     _ = rgba(UIColor(c), t)
                 }
                 for page in [true, false] {

@@ -51,11 +51,9 @@ final class ShotsUITests: CoralUITestCase {
         closeOptions.tap()
         XCTAssertTrue(closeOptions.disappears(within: 5), "More options stayed open")
         app.buttons["Play on"].firstMatch.tap()
-        let closePlayOn = app.descendants(matching: .any)["Close Play on"].firstMatch
-        XCTAssertTrue(closePlayOn.appears(within: 5), "Play on didn't open")
+        XCTAssertTrue(app.staticTexts["play-on-title"].appears(within: 5), "Play on didn't open")
         settledShot("now-playing-play-on")
-        closePlayOn.tap()
-        XCTAssertTrue(closePlayOn.disappears(within: 5), "Play on stayed open")
+        XCTAssertTrue(app.closePlayOn(), "Play on stayed open")
         app.swipeUp()
         settledShot("now-playing-scrolled")
     }
@@ -163,11 +161,9 @@ final class ShotsUITests: CoralUITestCase {
         settledShot("\(tag)-np")
         if env["CORAL_TEST_PLAYON"] != nil {
             app.buttons["Play on"].firstMatch.tap()
-            let closePlayOn = app.descendants(matching: .any)["Close Play on"].firstMatch
-            XCTAssertTrue(closePlayOn.appears(within: 5), "Play on didn't open")
+            XCTAssertTrue(app.staticTexts["play-on-title"].appears(within: 5), "Play on didn't open")
             settledShot("\(tag)-playon")
-            closePlayOn.tap()
-            XCTAssertTrue(closePlayOn.disappears(within: 5), "Play on stayed open")
+            XCTAssertTrue(app.closePlayOn(), "Play on stayed open")
         }
         let closeOptions = app.buttons["Close options"].firstMatch
         (app.buttons.matching(identifier: "More options").allElementsBoundByIndex.last { $0.isHittable } ?? app.buttons["More options"].firstMatch).tap()

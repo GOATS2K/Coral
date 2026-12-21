@@ -17,6 +17,15 @@ func waitUntil(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
 }
 
 extension XCUIApplication {
+    /// Closes the Play on sheet with a swipe down on its title. True once it's gone.
+    @discardableResult
+    func closePlayOn() -> Bool {
+        let title = staticTexts["play-on-title"]
+        guard title.appears(within: 3) else { return true }
+        title.swipeDown()
+        return title.disappears(within: 5)
+    }
+
     /// Waits until no cover is loading (the app's UITestProbe) and nothing on screen moves: two snapshots of the
     /// element frames in a row are the same (scrolling, a sheet or a page sliding in). Logs and goes on, with what
     /// moved, if the screen still moves after `timeout`:

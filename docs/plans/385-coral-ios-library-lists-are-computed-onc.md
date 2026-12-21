@@ -67,7 +67,10 @@ Done when:
 - **`TracksView`**:
   - `body` reads `app.library.lists[sort]` and the page's search result. No sorting, filtering or grouping.
   - `.task(id: sort + source)` asks the model for the list (`prepare(sort:)`). The spinner shows until it is ready,
-    as it does today while the tracks load.
+    as it does today while the tracks load. When the tracks change (the server's list after the downloaded one, a
+    reload, a download), the old list stays on screen until the new one is built.
+  - A search result remembers the list it came from. After a new sort or track list it is not shown; the spinner
+    shows until the same text is found in the new list.
   - Search: `@State private var found: TrackList?`. `.task(id: query + sort)` waits 0.25 s when the query is not
     empty, then filters off the main thread and writes `found` if not cancelled. A new keystroke cancels the wait.
     An empty query shows the full list at once.

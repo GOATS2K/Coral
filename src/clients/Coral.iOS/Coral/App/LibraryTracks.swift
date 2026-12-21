@@ -100,15 +100,16 @@ final class LibraryTracks {
     /// Every track, A to Z by title.
     private(set) var tracks: [Track]?
     private(set) var tracksError: String?
-    /// The page's lists by sort, for the tracks in `source`. Built off the main thread by `prepare(sort:)`.
+    /// The page's lists by sort. Built off the main thread by `prepare(sort:)`. A list from older tracks stays until
+    /// the list for the new tracks is ready, so the page never goes blank between them.
     private(set) var lists: [String: TrackList] = [:]
     @ObservationIgnored weak var app: AppModel?
     /// Owned here, not by the page that asked: leaving the Playlists tab mustn't cancel it under the Tracks page.
     @ObservationIgnored private var loading: Task<Void, Never>?
     /// Bumped each time `tracks` is set, so lists built from older tracks are dropped.
     @ObservationIgnored private var generation = 0
-    /// The source `lists` were built from.
-    @ObservationIgnored private var listsSource: Source?
+    /// The source each list was built from (it changes with `lists`).
+    @ObservationIgnored private var listSources: [String: Source] = [:]
     #if DEBUG
     /// How many lists were built (tests).
     @ObservationIgnored private(set) var builds = 0
@@ -127,22 +128,30 @@ final class LibraryTracks {
         return .local(downloads.localGeneration)
     }
 
+    /// Whether the list for `sort` on screen is the downloaded tracks (their rows carry the ↓ mark).
+    func showsLocal(_ sort: String) -> Bool {
+        if case .local = listSources[sort] { return true }
+        return false
+    }
+
     /// Builds the list for `sort` off the main thread, unless it is built already for the current source.
     func prepare(sort: String) async {
         guard let key = source else { return }
-        if listsSource != key { lists = [:]; listsSource = key }
-        guard lists[sort] == nil else { return }
+        guard lists[sort] == nil || listSources[sort] != key else { return }
         // The server's tracks are sorted by title already; the downloaded ones are sorted here.
         let server = tracks
         let all = server ?? app?.downloads.localTracks ?? []
         let list = await Task.detached(priority: .userInitiated) {
             TrackList.build(server == nil ? TrackList.byTitle(all) : all, sort: sort)
         }.value
-        // Still the tracks it was built from (a newer load or download clears the lists).
-        guard listsSource == key, source == key else { return }
+        // Still the current tracks (a newer load or download builds again).
+        guard source == key else { return }
         #if DEBUG
         builds += 1
         #endif
+        // Lists from older tracks go now that the new one is here; until now they stayed on screen.
+        for (s, from) in listSources where from != key { lists[s] = nil; listSources[s] = nil }
+        listSources[sort] = key
         lists[sort] = list
     }
 
@@ -177,7 +186,7 @@ final class LibraryTracks {
         tracks = all
     }
 
-    func reset() { loading?.cancel(); loading = nil; tracks = nil; tracksError = nil; lists = [:]; listsSource = nil }
+    func reset() { loading?.cancel(); loading = nil; tracks = nil; tracksError = nil; lists = [:]; listSources = [:] }
 
     #if DEBUG
     /// Previews and shot cases: a fixed track list (A to Z by title), no server.

@@ -2,20 +2,32 @@ import ActivityKit
 import UIKit
 
 /// Keeps the download Live Activity in step with the queue: started with the first download, updated
-/// about once a second while anything is queued, ended when the queue is empty.
+/// about once a second while anything is queued and Coral runs, ended when the queue is empty.
+///
+/// While Coral is suspended the session goes on, but nothing here runs. Each update says when it goes stale
+/// (`staleAfter`); then the card reads "Updated 14:32". It is updated again when the session wakes Coral
+/// (`refresh()`), and every minute while Coral runs, so it never goes stale then.
 @MainActor
 final class LiveDownloads {
     typealias State = DownloadActivityAttributes.ContentState
+    /// How long an update stays live.
+    static let staleAfter: TimeInterval = 120
+    /// While Coral runs, the same state is sent again after this long, so it never goes stale.
+    static let resendAfter: TimeInterval = 60
     private var activity: Activity<DownloadActivityAttributes>?
-    private var last: State?
+    /// The last state sent (with `updated`).
+    private(set) var last: State?
     private var ticker: Task<Void, Never>?
     private var art: (item: String, data: Data?)?
     private unowned let downloads: Downloads
 
     init(_ downloads: Downloads) {
         self.downloads = downloads
-        // One from an earlier run can't be updated any more (the app was killed): end it.
-        for a in Activity<DownloadActivityAttributes>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
+        // One from an earlier run (iOS launched Coral again for the session): kept and updated while downloads go
+        // on, ended when the queue is empty. Any more are ended.
+        let earlier = Activity<DownloadActivityAttributes>.activities
+        activity = earlier.first { $0.activityState == .active }
+        for a in earlier where a.id != activity?.id { Task { await a.end(nil, dismissalPolicy: .immediate) } }
     }
 
     /// Stop: the activity goes at once (the expanded Island used to stay about 4 s).
@@ -34,7 +46,7 @@ final class LiveDownloads {
         ticker = Task { [weak self] in
             while let self, !Task.isCancelled {
                 let state = await self.state()
-                await self.show(state)
+                await self.show(state, resend: true)
                 if state == nil { break }
                 try? await Task.sleep(for: .seconds(1))
             }
@@ -54,6 +66,12 @@ final class LiveDownloads {
     }
     #endif
 
+    /// One update now (the session woke Coral: a file finished or failed, or every event was delivered).
+    func refresh() async {
+        guard ticker == nil else { return }   // the loop runs (Coral is open): it updates on its own
+        await show(await state(), resend: false)
+    }
+
     private func state() async -> State? {
         let d = downloads
         let queue = d.queue
@@ -68,24 +86,37 @@ final class LiveDownloads {
         return State(title: cur.title, artist: cur.artistLine.isEmpty ? cur.kind : cur.artistLine, more: queue.count - 1,
                      done: p.done, total: p.total, fraction: (p.fraction * 100).rounded(.down) / 100, speed: speed,
                      secondsLeft: left.map { $0 < 60 ? $0.rounded() : ($0 / 60).rounded() * 60 }, waiting: waiting,
-                     art: await cover(cur))
+                     art: await cover(cur), updated: nil)
     }
 
-    private func show(_ state: State?, staleDate: Date? = nil) async {
-        guard let state else {
+    /// Sends the state when it changed, or (with `resend`) when the last one is a minute old. `staleDate` is for the
+    /// demo; otherwise each update goes stale `staleAfter` after it is sent.
+    private func show(_ state: State?, staleDate: Date? = nil, resend: Bool = false) async {
+        guard var state else {
             if let a = activity { await a.end(nil, dismissalPolicy: .immediate) }
             activity = nil; last = nil; art = nil
             return
         }
-        guard state != last else { return }
+        let now = Date.now
+        if staleDate == nil {
+            if let last, Self.same(last, state), !(resend && now.timeIntervalSince(last.updated ?? .distantPast) >= Self.resendAfter) { return }
+            state.updated = now
+        }
         last = state
-        let content = ActivityContent(state: state, staleDate: staleDate)
+        let content = ActivityContent(state: state, staleDate: staleDate ?? now.addingTimeInterval(Self.staleAfter))
         if let a = activity, a.activityState == .active {
             await a.update(content)
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
             do { activity = try Activity.request(attributes: DownloadActivityAttributes(), content: content) }
             catch { NSLog("[Downloads] Live Activity: %@", error.localizedDescription) }
         }
+    }
+
+    /// The same numbers, whenever they were sent.
+    static func same(_ a: State, _ b: State) -> Bool {
+        var a = a, b = b
+        a.updated = nil; b.updated = nil
+        return a == b
     }
 
     /// The item's cover as a 96px JPEG small enough for the activity's 4 KB, fetched once per item.

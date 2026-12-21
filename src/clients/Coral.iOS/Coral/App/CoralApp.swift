@@ -3,6 +3,8 @@ import UIKit
 
 @main
 struct CoralApp: App {
+    /// iOS hands the download session's events to the app delegate.
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var app = AppModel()
     @State private var player: Player
     @State private var remote: RemoteControl

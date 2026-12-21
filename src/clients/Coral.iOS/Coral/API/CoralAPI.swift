@@ -410,8 +410,5 @@ enum NetworkLimits {
     /// Prefetch (Load ahead): whole audio files, often Original quality, on the slow links it exists for. 15 s of
     /// silence fails it; no total, since a large lossless track can rightly take minutes.
     static let prefetch = session(idle: 15, total: nil)
-    /// Downloads: 90 s of silence fails a transfer (the item stops and is tried again later, as for any network
-    /// failure). Not shorter: the server holds a track's request, sending nothing, while it transcodes it. No total,
-    /// since a lossless album on a slow link can rightly take many minutes.
-    static let downloads = session(idle: 90, total: nil)
+    // Downloads use the background session (DownloadSession), so they go on while Coral is suspended.
 }

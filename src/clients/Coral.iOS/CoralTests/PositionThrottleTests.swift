@@ -88,6 +88,18 @@ final class PositionThrottleTests: XCTestCase {
         XCTAssertNil(t.position(30.1))
     }
 
+    func testAResumeBeforeTheNewFileKeepsTheLoadsStart() {
+        var t = PositionThrottle()
+        _ = sent(steady(10, 11), &t)
+        // TakeOver while paused: mpv reports the resume before START_FILE. The resume gives no start; the new
+        // file takes Player's (60).
+        t.reset(from: nil)
+        t.reset(from: 60, newFile: true)
+        XCTAssertEqual(sent([59.6, 59.7, 60.0, 60.04], &t), [59.6, 59.7, 60.0, 60.04])
+        XCTAssertEqual(t.position(60.06), 60.06)
+        XCTAssertNil(t.position(60.1))
+    }
+
     func testAWaitThatNeverEndsStopsAtItsLimit() {
         var t = PositionThrottle()
         // Under Repeat One a seek near the end loops back to 0 inside the file: the start (275) stays.

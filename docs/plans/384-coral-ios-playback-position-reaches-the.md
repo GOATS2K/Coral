@@ -22,11 +22,17 @@ Nothing may look different. No copy changes.
   alone (no lock, no shared state):
   - `mutating func position(_ t: Double) -> Double?`: the value to send, or nil to hold it back. It sends when the
     value is at least 0.25 s from the last one sent, or goes backwards, or is the first after a reset.
-  - **Waiting:** after a reset it sends every value until one has moved more than 0.05 s past the first value
-    after the reset. So the first real movement after a load or seek reaches `Player` at once, and `waiting` ends
-    as today (`t > waitingFrom + 0.05`). Then the 0.25 s rule applies.
-  - `mutating func reset()`: on `MPV_EVENT_START_FILE`, `MPV_EVENT_FILE_LOADED`, `MPV_EVENT_SEEK` and
-    `MPV_EVENT_PLAYBACK_RESTART`. These come from mpv on the same thread, so `Player` needs no new call.
+  - **Waiting:** after a reset it sends every value until one is more than 0.05 s past both the first value after
+    the reset and the start `Player` waits from (`waitingFrom`: the seek target or the load start). This is the
+    same rule as `Player` (`t > waitingFrom + 0.05`), so the first real movement after a load or seek reaches
+    `Player` at once, also when mpv's first value is below the target (an earlier keyframe). Then the 0.25 s rule
+    applies.
+  - `mutating func reset(from start: Double?)`: on `MPV_EVENT_START_FILE`, `MPV_EVENT_FILE_LOADED`,
+    `MPV_EVENT_SEEK` and `MPV_EVENT_PLAYBACK_RESTART`. These come from mpv on the event thread.
+  - **The start:** `Player` gives it to `MPV` before each `loadfile` and `seek` command (`mpv.expect(from:)`). `MPV`
+    keeps it in one `Synchronization.Atomic<UInt64>` (the Double's bits), written by `Player` before the command and
+    read by the event thread at the reset. No lock. The reset takes the start and clears it, so an old seek target
+    never holds the throttle open.
   - `mutating func flush() -> Double?`: the last value held back, if any. `MPV.loop` sends it before a `pause`
     change and before `paused-for-cache` turns on, so the position is exact where playback stands still (the lock
     screen elapsed time after a pause or a stall).
@@ -74,7 +80,9 @@ Not in scope: the interruption handler (`observeSession`).
 ## How I test it
 
 - **Unit tests, throttle** (fake event values, no mpv): steady 60 Hz values send one per 0.25 s; a backward value
-  sends at once; after `reset()` the values are sent until one moves 0.05 s past the first, then the 0.25 s rule;
+  sends at once; after `reset(from:)` the values are sent until one moves 0.05 s past the first value and the
+  start, then the 0.25 s rule; the first value after a seek to 30 s is 29.8 (an earlier keyframe): 29.82, 29.9,
+  30.0 and 30.04 are all sent, and 30.06 ends the wait at once; a reset with no start uses the first value;
   `flush()` gives the held value once and nil after; a value right after a seek reset is sent.
 - **Unit tests, lock screen** (`Player` with `handleForTesting`): after a load, buffering on then off gives a
   written info with rate 1 and elapsed = position; `pause(true)` writes rate 0; `waiting` ends with the first
@@ -103,5 +111,7 @@ Not in scope: the interruption handler (`observeSession`).
 - The task's stall check names `StalledServerUITests`, but that test stalls the whole server (no audio plays). I
   assume a stall mid-track through a proxy is what is meant, checked by hand, with the unit tests as the lasting
   check. No new UI test.
+- `Player` and the throttle now share the wait's start. A unit test on `Player` feeds the same values through the
+  throttle and `handleForTesting`, and checks that `waiting` ends on the first value 0.05 s past `waitingFrom`.
 - I assume the 0.25 s is a step in the track's position (as the main-thread check today), not wall time. At normal
   speed they are the same.

@@ -52,19 +52,19 @@ public static class ListeningSignal
     public const double LikeRadius = 0.2;
 
     /// <summary>Track lists (More like this, autoplay, radio): added to the cost, in cosine distance, per skip weight.</summary>
-    public const double TrackSkipCost = 0.03;
+    public const double TrackSkipCost = 0.015;
 
     /// <summary>
     /// Track lists: taken off the cost at full closeness to a liked track. Below the same-artist penalty, so a like
     /// only reorders near neighbours.
     /// </summary>
-    public const double TrackLikeBonus = 0.02;
+    public const double TrackLikeBonus = 0.01;
 
     /// <summary>Playlist recommendations: added to the score (mood units, key mismatch 0.3) per skip weight.</summary>
-    public const double PlaylistSkipCost = 0.1;
+    public const double PlaylistSkipCost = 0.05;
 
     /// <summary>Playlist recommendations: taken off the score at full closeness to a liked track.</summary>
-    public const double PlaylistLikeBonus = 0.05;
+    public const double PlaylistLikeBonus = 0.03;
 
     public static double TrackCost(TrackSignal? signal) =>
         signal == null ? 0 : TrackSkipCost * signal.Skips - TrackLikeBonus * signal.Liked;

@@ -60,11 +60,11 @@ New `src/lib/Coral.Services/ListeningSignal.cs` holds every constant and the rul
 - `LikeRadius = 0.2` (cosine distance, as `RecommendationRanker.CloseDistance`). A candidate's like closeness is
   the highest `likeWeight × (1 − distance / LikeRadius)` over the liked tracks, 0 beyond the radius.
 - Per list type, a cost added to the ranking (lower is better):
-  - Track lists (`RecommendationRanker`, cost in cosine distance, 0 to 0.3): `TrackSkipCost = 0.03` per skip
-    weight (at most 0.09), `TrackLikeBonus = 0.02` at full closeness. 0.02 is below the same-artist penalty
+  - Track lists (`RecommendationRanker`, cost in cosine distance, 0 to 0.3): `TrackSkipCost = 0.015` per skip
+    weight (at most 0.045), `TrackLikeBonus = 0.01` at full closeness. 0.01 is below the same-artist penalty
     (0.03): a like reorders near neighbours only.
   - Playlist recommendations (`PlaylistRecommendationScorer`, score in mood units, key mismatch 0.3,
-    draw temperature 0.1): `PlaylistSkipCost = 0.1` per skip weight (at most 0.3), `PlaylistLikeBonus = 0.05`.
+    draw temperature 0.1): `PlaylistSkipCost = 0.05` per skip weight (at most 0.15), `PlaylistLikeBonus = 0.03`.
 - `record TrackSignal(double Skips, double Liked)` per candidate. `ListeningSignal.Load(context, embeddings, now,
   candidateIds)` reads the signed-in user's seeded plays with a listened time in the window (one query on the
   `(UserId, PlayedAt)` index; no user: empty), the liked tracks' and candidates' embeddings (one
@@ -92,7 +92,7 @@ New `src/lib/Coral.Services/ListeningSignal.cs` holds every constant and the rul
 - The playlist page's suggestion rows (pages/Library.tsx) play with `seedPlaylistId` = the playlist.
 - `Plays.start` / `PlayRequests.log` (player/plays.ts) take a seed, and the POST sends `seedTrackId` or
   `seedPlaylistId`.
-- Play on keeps `seedTrackId` as today. `seedPlaylistId` does not travel through Play on (open question 2).
+- Play on keeps `seedTrackId` as today (radio items now carry it too). `seedPlaylistId` does not travel through Play on (open question 2).
 - Removed: `ui/Rate.tsx`, `lib/ratings.ts`, `RateButtons` in ui/Player.tsx and pages/NowPlaying.tsx, the Like and
   Dislike items and `rate` option in lib/menus.tsx, `useRowRatings` in ui/NowPlaying.tsx, pages/NowPlaying.tsx and
   pages/Library.tsx, TrackRow's `rating` prop and its glyph, `ThumbUp`/`ThumbDown` in ui/icons.tsx, the `.rate` and
@@ -103,7 +103,9 @@ New `src/lib/Coral.Services/ListeningSignal.cs` holds every constant and the rul
 ### Coral.Desktop (only so it builds)
 Regenerating `Models.g.cs` drops the rating types Desktop uses, so Desktop stops compiling. Its rating buttons would
 also call endpoints that are gone. So this task removes Desktop's Like and Dislike: `ViewModels/Ratings.cs`, the
-buttons and menu items that use it, `TrackRatingTests.cs`, `TrackRatingViewTests.cs` and the fakes. Sending the
+buttons and menu items that use it, the thumb glyphs, `TrackRatingTests.cs`, `TrackRatingViewTests.cs` and the
+fakes. A queue item's seed becomes the seed track's id (`QueueItem.Seed`, `Guid?`); `PlayingSeed` goes with the
+buttons. Sending the
 seed stays in the Desktop task. (Open question 1.)
 
 iOS keeps its committed generated client and its rating calls answer 404 until the iOS task removes them.
@@ -172,4 +174,7 @@ iOS keeps its committed generated client and its rating calls answer 404 until t
    the Play on queue item is a small API addition that Desktop and iOS then carry too. Default: leave it out.
 3. A deleted seed track or playlist sets the seed to null, so those plays stop being signals. Default: accept.
 4. A track both skipped and liked gets both effects (a fresh like mostly cancels one skip). Default: accept.
-5. The numbers (30 days, 0.03, 0.02, 0.1, 0.05) are first guesses tuned on the real library in step 4.
+5. The numbers were tuned on the real library in step 4. The first guesses (track skip 0.03, like 0.02, playlist
+   skip 0.1, like 0.05) were too strong: there the top 15 of More like this lie within about 0.02, so one skip
+   moved a track from 2 to 22 and a like moved a track from 12 to 1. Now: one skip moves place 5 to 7, three skips
+   move place 2 to 26, a like moves place 12 to 11, and 14 of the new top 15 were in the old top 20.

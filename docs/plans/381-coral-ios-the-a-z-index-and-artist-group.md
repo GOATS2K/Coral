@@ -1,0 +1,95 @@
+# 381 Coral.iOS: compute the A–Z index and artist groups once
+
+## Goal
+
+The Artists tab's letters and groups are built once, when their inputs change, and view bodies only read them.
+
+Today two bodies fold every artist name (`String.folding(options:locale:)`) on each redraw:
+- `HubView.pages` (`UI/HubView.swift:92`) calls `ArtistsPage.letters(app.artists)` for the rail.
+- `ArtistsPage.body` (`UI/LibraryTabs.swift:19-24`) filters for Downloaded only, reverses for Z to A, runs
+  `Dictionary(grouping:)` over all artists and builds the letters again.
+
+Done when: the letters and groups are computed when the artist list or the downloaded artists change. Sort (Z to A)
+and Downloaded only pick a computed result and do no work over the artists. No screen looks different.
+
+## What changes
+
+### A new model: `ArtistIndex` (`Coral/App/ArtistIndex.swift`)
+
+The code rules say a new domain gets its own model and models stay out of `Coral/UI`, so this does not grow `AppModel`.
+
+- `struct ArtistGroups: Equatable` holds `letters: [String]` (A–Z then #, only letters with artists) and
+  `groups: [String: [LibraryArtist]]` (each group in the list's A to Z order).
+  - `static func letter(_ name: String) -> String` moves here from `ArtistsPage.letter`, unchanged.
+    `CollectionPages.swift:326,345` (the Songs index) call it here.
+  - `static func build(_ artists: [LibraryArtist]) -> (ArtistGroups, letterById: [String: String])` folds each name once.
+  - `func keeping(_ ids: Set<String>, letterById:) -> ArtistGroups` filters the groups to those ids and drops empty
+    letters, with no folding.
+- `@MainActor @Observable final class ArtistIndex`:
+  - `private(set) var all: ArtistGroups`: set by `update(artists:)`.
+  - `func downloaded(_ ids: Set<String>) -> ArtistGroups`: built from `all` the first time it is asked for a set, and
+    kept (`@ObservationIgnored`) until the set or the artists change. A redraw with the same set is one set compare.
+  - DEBUG `builds` counter for tests (as `Downloads.cacheBuilds`).
+- `AppModel` owns one: `let artistIndex = ArtistIndex()`. `artists`' `didSet` calls `artistIndex.update(artists:)`
+  (it is set in three places: the library load, `signOut`, and the rebuild at `AppModel.swift:469`).
+
+### Views only read
+
+- `HubView.pages`: `LetterIndex(letters: app.artistIndex.all.letters)`. Same letters as today (all artists, A to Z).
+- `ArtistsPage.body`:
+  - `let shown = downloadedOnly ? app.artistIndex.downloaded(app.downloadedArtistIds) : app.artistIndex.all`
+  - Z to A reads `shown.letters.reversed()` and `(shown.groups[l] ?? []).reversed()`. These are lazy views, so no
+    copy. Today's code reverses the list and then groups it, which gives the same order.
+  - The empty checks and the jump logic stay as they are and read `shown`.
+- `ArtistsPage.letters(_:)` and `ArtistsPage.letter(_:)` go away.
+
+### Fake data for previews
+
+- DEBUG `AppModel.design(artists:)` sets `artists` (and so the index) for previews and shots. Downloaded artists come
+  from the existing `downloads.design(items:onDisk:…)`.
+
+## Files
+
+- `Coral/App/ArtistIndex.swift` (new), `Coral/App/AppModel.swift`
+- `Coral/UI/LibraryTabs.swift`, `Coral/UI/HubView.swift`, `Coral/UI/CollectionPages.swift`
+- `Coral/UI/ArtistsDesign.swift` (new): `#Preview`s with fake artists
+- `CoralTests/ArtistIndexTests.swift` (new), `CoralTests/Shots/ShotCases.swift`
+- `xcodegen generate` after adding files
+
+## Copy
+
+No copy changes. Every label stays as it is ("Nothing downloaded yet", "Show all artists", the sort menu).
+
+## How I test it
+
+- **Unit tests** (`ArtistIndexTests`, fake artists, no server):
+  - Letters and groups: "Émilie" goes to E, "ölaf" to O, "2Pac" and "!!!" to #. Letters come A–Z then #, only
+    letters with artists.
+  - `downloaded(ids)` keeps only those artists and drops empty letters. An empty set gives no letters.
+  - Results match the old code's results for the same input, A to Z and Z to A (the old functions copied into the test).
+  - Builds: reading `all` and asking `downloaded` twice with the same set builds once. New artists or a new set
+    builds again.
+  - Speed: an XCTest `measure` of `build` over 5,000 fake artists, and of a body-style read, to show the read costs
+    nothing next to the build.
+- **Previews and shots** (fake data): Artists A to Z, Z to A, Downloaded only, and Downloaded only with nothing
+  downloaded. Each as a `#Preview` and a `ShotCases` case (`artists-a-z`, `artists-z-a`, `artists-downloaded`,
+  `artists-nothing-downloaded`), shot in light and dark with `ViewShots`.
+- **Simulator screenshots** against `$KIRUNA_SERVICE_CORAL_URL` (`scripts/test-server.sh`): the Artists tab A to Z, Z
+  to A, after a jump on the rail, and with Downloaded only, before (`kiruna-main-checkout`) and after. They should
+  match.
+- **Main-thread numbers**, before and after, same method as task 377: a Release build with
+  `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG`, `-perf-navigate` (open an artist and back, 20 times) with
+  `MainThreadMeter` and `scripts/perf-report.py`. `sample` and Instruments cannot attach from the agent sandbox. The
+  coral library has 337 artists, far fewer than saturn's, so the saving there is small. The unit test's timing of a
+  5,000-artist build gives the cost that leaves each redraw.
+- **Existing tests**: `LibraryUITests`, `OfflineUITests` (Artists with Downloaded only) and what `scripts/ci-smoke-tests.sh`
+  picks. Nothing in `CoralUITests` changes.
+
+## Open questions
+
+- **NavigationPerfUITests** (from the review note): that file came with task 377 and is on main now. This task does
+  not add or change it. I use the in-app `-perf-navigate` driver for the numbers.
+- **`app.downloadedArtistIds` still redraws `ArtistsPage`** on every download status change while Downloaded only is
+  on, as it does today. After this change such a redraw is one set compare and no folding. Keeping hidden tabs from
+  following download progress is assumed to be its own task (the open question in 377's plan).
+- `AlbumsPage.body` sorts and filters albums the same way. Assumed out of scope; it can use the same pattern later.

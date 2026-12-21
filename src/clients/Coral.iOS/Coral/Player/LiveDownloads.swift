@@ -52,6 +52,7 @@ final class LiveDownloads {
         ticker = Task { [weak self] in
             while let self, !Task.isCancelled {
                 let state = await self.state()
+                self.downloads.awake?.follow(state)
                 await self.show(state, resend: true)
                 if state == nil { break }
                 try? await Task.sleep(for: .seconds(1))

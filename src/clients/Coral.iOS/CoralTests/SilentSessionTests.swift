@@ -35,6 +35,11 @@ final class SilentSessionTests: XCTestCase {
         XCTAssertFalse(hold(playing: false, pausedAt: nil))
     }
 
+    /// Opening Coral a minute after the other device paused: nothing plays, so no silence starts.
+    func testAPauseNeverStartsIt() {
+        XCTAssertFalse(hold(playing: false, pausedAt: t0, holding: false, now: t0 + 60))
+    }
+
     func testAHubDropOnlyKeepsASilenceThatHolds() {
         XCTAssertTrue(SilentSessionRule.shouldHold(remote: false, playing: false, pausedAt: nil, holding: true,
                                                    otherAudio: false, interrupted: false, reconnecting: true, now: t0))
@@ -82,10 +87,14 @@ final class SilentSessionTests: XCTestCase {
         var clock = Date()
         h.remote.now = { clock }
         h.remote.stateChanged(RemoteFixture.state(revision: 2, playing: false, serverTime: clock))
-        // The other device stops; much later it is back, paused a moment ago.
+        // The other device stops; much later it plays again and pauses: the old pause (10 minutes ago) doesn't end
+        // the silence, the new one counts.
         h.remote.stateChanged(RemoteFixture.state(revision: 3, active: nil, playing: false, serverTime: clock))
         clock += 600
-        h.remote.stateChanged(RemoteFixture.state(revision: 4, playing: false, age: 1, serverTime: clock))
+        h.remote.stateChanged(RemoteFixture.state(revision: 4, playing: true, serverTime: clock))
+        await h.player.silence.settled()
+        h.remote.stateChanged(RemoteFixture.state(revision: 5, playing: false, age: 1, serverTime: clock))
+        await h.player.silence.settled()
         XCTAssertTrue(h.player.isRemote)
         XCTAssertTrue(h.player.silence.holding)
     }

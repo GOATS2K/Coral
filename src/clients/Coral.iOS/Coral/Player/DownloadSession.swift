@@ -69,15 +69,17 @@ final class DownloadSession: NSObject, DownloadTransport, URLSessionDownloadDele
     /// requests are both for the next tracks, and one keeps the link busy while the other waits on a transcode.
     static let connections = 2
 
-    /// The app's session. Made at launch (AppModel), and by the app delegate when iOS launches Coral for its events.
+    /// The app's background session. Made at launch (AppModel), and by the app delegate when iOS launches Coral for
+    /// its events.
     static let shared = DownloadSession(folder: Downloads.dir)
 
-    /// The session for the app's own Downloads: the first AppModel (CoralApp's) gets it. Later ones (previews, shot
-    /// cases and unit tests in the app) get none, so they never take its events.
+    /// The transport for the app's own Downloads (Coral's own session while it runs, this one otherwise; see
+    /// `DownloadLink`): the first AppModel (CoralApp's) gets it. Later ones (previews, shot cases and unit tests in
+    /// the app) get none, so they never take its events.
     @MainActor static func claim() -> DownloadTransport? {
         guard !claimed else { return nil }
         claimed = true
-        return shared
+        return DownloadLink(inApp: DownloadSession(folder: Downloads.dir, background: false), background: shared)
     }
     @MainActor private static var claimed = false
 
@@ -98,12 +100,18 @@ final class DownloadSession: NSObject, DownloadTransport, URLSessionDownloadDele
     /// Tasks whose answer was sent as `finished`: their completion sends nothing more.
     private var answered: Set<Int> = []
 
-    init(folder: URL) {
+    /// `background` false: a session in Coral itself, which stops when Coral is suspended (see `DownloadLink`).
+    init(folder: URL, background: Bool = true) {
         self.folder = folder
         super.init()
-        let c = URLSessionConfiguration.background(withIdentifier: Self.identifier)
-        c.sessionSendsLaunchEvents = true
-        c.isDiscretionary = false
+        let c: URLSessionConfiguration
+        if background {
+            c = .background(withIdentifier: Self.identifier)
+            c.sessionSendsLaunchEvents = true
+            c.isDiscretionary = false
+        } else {
+            c = .default
+        }
         c.httpMaximumConnectionsPerHost = Self.connections
         // A background session doesn't fail a request that sends nothing (checked: a 25 s hold passed a 10 s limit);
         // Downloads keeps the 90 s idle limit itself while Coral runs. Set anyway for the system's own checks.

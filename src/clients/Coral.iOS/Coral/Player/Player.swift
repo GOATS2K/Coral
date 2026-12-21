@@ -1,6 +1,7 @@
 import AVFoundation
 import MediaPlayer
 import Observation
+import os
 import UIKit
 
 struct QueueItem: Identifiable, Hashable {
@@ -39,7 +40,7 @@ struct PlaybackContext: Equatable {
 @MainActor @Observable
 final class Player {
     private(set) var queue: [QueueItem] = [] { didSet { if !mirroring { changed?(true) } } }
-    private(set) var index: Int? { didSet { if !mirroring, index != oldValue { changed?(false) } } }
+    private(set) var index: Int? { didSet { if !mirroring, index != oldValue { changed?(false); updateNowPlaying() } } }
     private(set) var source = ""
     /// Set by Play, Shuffle or a track tap on an album or playlist page; anything else that replaces the queue
     /// clears it. Play next and Add to queue leave it alone.
@@ -47,12 +48,12 @@ final class Player {
     /// When someone last started or resumed playback on this iPhone (not mpv events, not a mirror). On joining the
     /// playback hub, local playback only takes over from another device if it started after that device's last report.
     private(set) var playedAt: Date?
-    private(set) var paused = true { didSet { if !mirroring, paused != oldValue { changed?(false) } } }
-    private(set) var buffering = false
+    private(set) var paused = true { didSet { if !mirroring, paused != oldValue { changed?(false); updateNowPlaying() } } }
+    private(set) var buffering = false { didSet { if !mirroring, buffering != oldValue { updateNowPlaying() } } }
     /// After a load or a seek, until mpv's position actually moves: the audio hasn't started yet. Reported to the
     /// playback hub as not playing, so other devices' clocks don't run ahead by the load time (about 500 ms
     /// drift); the moment it moves, the real position is reported.
-    private(set) var waiting = false { didSet { if !mirroring, waiting != oldValue { changed?(false) } } }
+    private(set) var waiting = false { didSet { if !mirroring, waiting != oldValue { changed?(false); updateNowPlaying() } } }
     private var waitingFrom = 0.0
     private func wait(from p: Double) { waitingFrom = p; waiting = true }
     private(set) var position: Double = 0
@@ -134,6 +135,15 @@ final class Player {
     @ObservationIgnored private var appended: URL?
     @ObservationIgnored private var idle = true
     @ObservationIgnored private var artworkImage: UIImage?
+    /// The lock screen's artwork, made once per cover image.
+    @ObservationIgnored private var artwork: (image: UIImage, item: MPMediaItemArtwork)?
+    /// What `updateNowPlaying` last wrote (nil info: cleared), so the same state is written once.
+    @ObservationIgnored private var published: Written?
+    private static let log = Logger(subsystem: "app.coral.ios", category: "nowplaying")
+    private struct Written: Equatable {
+        let info: NowPlayingInfo?
+        let image: ObjectIdentifier?
+    }
     @ObservationIgnored weak var app: AppModel?
     /// The track More like this was seeded from, and every track played this session.
     @ObservationIgnored private var seed: String?
@@ -584,6 +594,7 @@ final class Player {
         defer { changed?(false) }
         play?.jumped()
         wait(from: seconds)
+        mpv.expect(from: seconds)
         mpv.command(["seek", String(seconds), "absolute"])
         updateNowPlaying()
     }
@@ -627,6 +638,7 @@ final class Player {
             guard let url = await streamURL(item.track), gen == generation else { return }
             playing = url
             trace("mpv loadfile")
+            mpv.expect(from: start)
             // TakeOver: carry on where the other device was.
             mpv.command(["loadfile", url.absoluteString, "replace"] + (start > 0 ? ["-1", "start=\(start)"] : []))
             mpv.setPause(!play)
@@ -773,14 +785,14 @@ final class Player {
         case .pause(let p):
             paused = p
             if p { play?.report() }
-            updateNowPlaying()
         case .timePos(let t):
-            // mpv reports many times a second; a quarter second is plenty for the seek bar and keeps
-            // the main thread free while scrolling.
+            // MPV's PositionThrottle sends a few values a second, and every value until audio flows after a load or
+            // seek. While waiting, small steps (a late value from the track before, a keyframe just before the
+            // target) leave the seek bar where it is.
             if Date().timeIntervalSince(loadedAt) < 3, t - position > 5 { trace("time-pos jumped \(position) → \(t) right after a track change") }
             if waiting, !paused, t > waitingFrom + 0.05 { position = t; waiting = false }
             heard(t)
-            if abs(t - position) >= 0.25 || t < position { position = t }
+            if !waiting || abs(t - position) >= 0.25 || t < position { position = t }
         case .duration(let d):
             if d > 0 { duration = d; updateNowPlaying() }
         case .buffering(let b):
@@ -1001,22 +1013,43 @@ final class Player {
     /// What the lock screen shows now (the info without artwork). Tests read it.
     var nowPlaying: NowPlayingInfo? {
         NowPlayingInfo.make(item: current, duration: duration, position: position, paused: paused, buffering: buffering,
-                            device: isRemote ? mirroredDevice : nil)
+                            waiting: waiting, device: isRemote ? mirroredDevice : nil)
     }
 
+    #if DEBUG
+    /// Tests: the info the lock screen was last given (nil: cleared or never written), and how many writes.
+    var publishedNowPlaying: NowPlayingInfo? { published?.info }
+    @ObservationIgnored private(set) var nowPlayingWrites = 0
+    /// Tests: the artwork object the lock screen was last given.
+    var publishedArtwork: MPMediaItemArtwork? { published?.info == nil ? nil : artwork?.item }
+    #endif
+
+    /// Runs on every change to the track, pause, buffering, waiting or position (seek); writes only when what the lock
+    /// screen shows changed.
     private func updateNowPlaying() {
+        let center = MPNowPlayingInfoCenter.default()
         guard let now = nowPlaying else {
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-            MPNowPlayingInfoCenter.default().playbackState = .stopped
+            guard published != Written(info: nil, image: nil) else { return }
+            published = Written(info: nil, image: nil)
+            center.nowPlayingInfo = nil
+            center.playbackState = .stopped
             return
         }
-        var info = now.dictionary
         // The lock screen, Dynamic Island, Control Center and CarPlay always get artwork: the cover, or the
         // flat no-cover tile when there's none (or none yet, with nothing before it to keep showing).
         let img = artworkImage ?? NoCoverArt.image
-        info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        MPNowPlayingInfoCenter.default().playbackState = paused ? .paused : .playing
+        let write = Written(info: now, image: ObjectIdentifier(img))
+        guard write != published else { return }
+        published = write
+        if artwork?.image !== img { artwork = (img, MPMediaItemArtwork(boundsSize: img.size) { _ in img }) }
+        var info = now.dictionary
+        info[MPMediaItemPropertyArtwork] = artwork?.item
+        center.nowPlayingInfo = info
+        center.playbackState = paused ? .paused : .playing
+        #if DEBUG
+        nowPlayingWrites += 1
+        #endif
+        Self.log.debug("now playing: elapsed \(now.elapsed, format: .fixed(precision: 2)) rate \(now.rate) \(now.playing ? "playing" : "paused")")
     }
 
     /// While a cover loads the previous one stays up (no placeholder flash); no cover, or one that won't load,

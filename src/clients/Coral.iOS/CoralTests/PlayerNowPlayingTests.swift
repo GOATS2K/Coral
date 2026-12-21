@@ -7,6 +7,7 @@ import XCTest
 @MainActor
 final class PlayerNowPlayingTests: XCTestCase {
     private var player: Player!
+    private var afterLoad: (writes: Int, info: NowPlayingInfo?)!
 
     static func track(_ n: Int) -> Track {
         Track(id: "t\(n)", title: "Track \(n)", durationInSeconds: 200, trackNumber: Int32(n), discNumber: 1,
@@ -20,6 +21,7 @@ final class PlayerNowPlayingTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         player.autoplay = false
         player.play(tracks: [Self.track(1), Self.track(2)], from: "Test")
+        afterLoad = (player.nowPlayingWrites, player.publishedNowPlaying)
         player.handleForTesting(.pause(false))
     }
 
@@ -29,6 +31,12 @@ final class PlayerNowPlayingTests: XCTestCase {
 
     private func play(_ from: Double, _ to: Double) {
         for t in stride(from: from, through: to + 1e-9, by: 0.25) { player.handleForTesting(.timePos(t)) }
+    }
+
+    func testALoadWritesOnceWhenItsStateIsSet() {
+        XCTAssertEqual(afterLoad.writes, 1)
+        XCTAssertEqual(afterLoad.info?.title, "Track 1")
+        XCTAssertEqual(afterLoad.info?.rate, 0)
     }
 
     func testLoadingStandsStillUntilAudioFlows() {

@@ -139,6 +139,8 @@ final class Player {
     @ObservationIgnored private var artwork: (image: UIImage, item: MPMediaItemArtwork)?
     /// What `updateNowPlaying` last wrote (nil info: cleared), so the same state is written once.
     @ObservationIgnored private var published: Written?
+    /// While a track change sets its state (index, position, buffering, waiting): one write when it is all set.
+    @ObservationIgnored private var holdNowPlaying = false
     private static let log = Logger(subsystem: "app.coral.ios", category: "nowplaying")
     private struct Written: Equatable {
         let info: NowPlayingInfo?
@@ -617,6 +619,7 @@ final class Player {
         defer { trace("load end") }
         generation += 1
         let gen = generation
+        holdNowPlaying = true
         index = i
         position = start
         duration = Double(queue[i].track.durationInSeconds)
@@ -626,6 +629,7 @@ final class Player {
         wait(from: start)
         loaded = []
         let item = queue[i]
+        holdNowPlaying = false
         updateNowPlaying()
         loadArtwork(item)
         Task {
@@ -850,10 +854,12 @@ final class Player {
             playing = appended
             for _ in 0..<p { mpv.command(["playlist-remove", "0"]) }
             loaded = Array(loaded[p...])
+            holdNowPlaying = true
             index = n
             loadedAt = Date()
             position = 0
             duration = Double(queue[n].track.durationInSeconds)
+            holdNowPlaying = false
             loadArtwork(queue[n])
             updateNowPlaying()
             app?.remember(queue[n].track)
@@ -1027,6 +1033,7 @@ final class Player {
     /// Runs on every change to the track, pause, buffering, waiting or position (seek); writes only when what the lock
     /// screen shows changed.
     private func updateNowPlaying() {
+        guard !holdNowPlaying else { return }
         let center = MPNowPlayingInfoCenter.default()
         guard let now = nowPlaying else {
             guard published != Written(info: nil, image: nil) else { return }

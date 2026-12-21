@@ -73,7 +73,7 @@ final class MPV: @unchecked Sendable {
     }
 
     private func check(_ status: Int32, _ what: String) {
-        if status < 0 { console("mpv \(what) failed: \(String(cString: mpv_error_string(status)))") }
+        if status < 0 { Log.player.error("mpv \(what, privacy: .public) failed: \(String(cString: mpv_error_string(status)), privacy: .public)") }
     }
 
     func command(_ args: [String]) {
@@ -115,7 +115,7 @@ final class MPV: @unchecked Sendable {
                 return
             case MPV_EVENT_LOG_MESSAGE:
                 if let msg = ev.data?.assumingMemoryBound(to: mpv_event_log_message.self).pointee {
-                    console("mpv[\(String(cString: msg.prefix))] \(String(cString: msg.text).trimmingCharacters(in: .newlines))")
+                    Log.player.debug("mpv[\(String(cString: msg.prefix), privacy: .public)] \(PlayLog.redact(String(cString: msg.text).trimmingCharacters(in: .newlines)), privacy: .public)")
                 }
             case MPV_EVENT_START_FILE:
                 // A new file: a start left from the file before (a wait that never ended) goes.

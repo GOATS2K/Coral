@@ -79,7 +79,7 @@ final class Lighting {
     }
 
     private func apply(_ c: CoverColors) {
-        trace("accent apply")
+        TrackTiming.mark("accent apply")
         // A track change: the accent (Pause, seek fill and knob, playing rows) settles over 400 ms, ease-in-out.
         let a = nextChange ?? Self.colorChange
         nextChange = nil

@@ -264,7 +264,7 @@ final class PlaybackHub {
         let handshakeLimit = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.handshakeTimeout))
             guard !Task.isCancelled, let self, self.socket === socket, !self.connected else { return }
-            console("playback hub: no handshake after \(Int(Self.handshakeTimeout)) s")
+            Log.hub.error("playback hub: no handshake after \(Int(Self.handshakeTimeout), privacy: .public) s")
             socket.cancel(with: .goingAway, reason: nil)
         }
         defer { handshakeLimit.cancel() }
@@ -280,7 +280,7 @@ final class PlaybackHub {
             }
             connected = true
             lastHeard = Date()
-            console("playback hub connected")
+            Log.hub.info("playback hub connected")
             onConnected?()
             for p in parts.dropFirst() { handle(String(p)) }
             let pinging = Task { [weak self] in await self?.ping(socket) }
@@ -291,7 +291,7 @@ final class PlaybackHub {
                 for p in frame.split(separator: Self.separator, omittingEmptySubsequences: true) { handle(String(p)) }
             }
         } catch {
-            console("playback hub: \(error.localizedDescription)")
+            Log.hub.error("playback hub: \(error.localizedDescription, privacy: .public)")
         }
         let wasConnected = connected
         socket.cancel(with: .goingAway, reason: nil)
@@ -316,7 +316,7 @@ final class PlaybackHub {
             try? await Task.sleep(for: .seconds(15))
             guard !Task.isCancelled else { return }
             if Date().timeIntervalSince(lastHeard) > 30 {
-                console("playback hub: nothing heard for 30 s")
+                Log.hub.info("playback hub: nothing heard for 30 s")
                 socket.cancel(with: .goingAway, reason: nil)
                 return
             }
@@ -345,7 +345,7 @@ final class PlaybackHub {
             let result = obj["result"].flatMap { try? JSONSerialization.data(withJSONObject: $0, options: .fragmentsAllowed) }
             c.resume(returning: result ?? Data("null".utf8))
         case 7: // close
-            if let error = obj["error"] as? String { console("playback hub closed: \(error)") }
+            if let error = obj["error"] as? String { Log.hub.error("playback hub closed: \(error, privacy: .public)") }
             socket?.cancel(with: .normalClosure, reason: nil)
         default: // 6 ping
             break

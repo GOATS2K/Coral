@@ -7,7 +7,7 @@ import os
 /// `os_signpost` event for Instruments.
 @MainActor
 final class DownloadMeter {
-    nonisolated static let log = Logger(subsystem: "app.coral.ios", category: "downloads")
+    nonisolated static let log = Log.downloads
     nonisolated static let signposter = OSSignposter(subsystem: "app.coral.ios", category: "downloads")
     private var writes = 0
     private var ticker: Task<Void, Never>?

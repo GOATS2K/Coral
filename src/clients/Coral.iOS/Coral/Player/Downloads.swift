@@ -121,7 +121,7 @@ final class Downloads {
         return d
     }()
 
-    static let log = Logger(subsystem: "app.coral.ios", category: "downloads")
+    static let log = Log.downloads
 
     /// `store` nil keeps nothing (tests that only set a design state). `transport` nil fetches nothing.
     init(store: DownloadStore? = .app, folder: URL = Downloads.dir, transport: DownloadTransport? = nil) {

@@ -102,7 +102,7 @@ final class Playlists {
             guard !Task.isCancelled else { return local(id) }
             self.error = error.localizedDescription
             openFailed.insert(id)
-            if local(id) != nil { console("playlist \(id): \(error.localizedDescription), showing what's saved") }
+            if local(id) != nil { Log.library.error("playlist \(id, privacy: .public): \(error.localizedDescription, privacy: .public), showing what's saved") }
             return local(id)
         }
     }

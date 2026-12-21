@@ -1,10 +1,10 @@
 import XCTest
 
 /// Task 376: walks the pages that draw a dot grid (album, artist, a second album, Now playing, Queue, Equalizer) on a
-/// real server and shoots each one. The app logs "dot grids breathing: N" (category dotgrid) when the count changes,
+/// real server and shoots each one. The app logs "dot grids breathing: N" (category ui) when the count changes,
 /// so the log of a run shows that covered pages stop. Needs CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN and
 /// CORAL_TEST_DEBUG_ALBUM (an album id that plays at launch). CORAL_TEST_SHOTS is the folder for the PNGs.
-/// Read the log with `log stream --level debug --predicate 'subsystem == "app.coral.ios" AND category == "dotgrid"'`.
+/// Read the log with `log stream --level debug --predicate 'subsystem == "app.coral.ios" AND category == "ui"'`.
 final class DotGridUITests: XCTestCase {
     private let env = ProcessInfo.processInfo.environment
     private var app: XCUIApplication!

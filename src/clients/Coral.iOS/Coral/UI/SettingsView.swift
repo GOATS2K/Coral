@@ -607,7 +607,7 @@ private struct HiddenTracksPage: View {
             app.recommendations.sync(Set(list.map(\.track.id)))
             failed = false
         } catch {
-            console("hidden tracks: \(error)")
+            Log.ui.error("hidden tracks: \(error.localizedDescription, privacy: .public)")
             if items == nil { failed = true }
         }
     }
@@ -843,7 +843,7 @@ private struct RenameDevicePage: View {
             await saved()
             dismiss()
         } catch {
-            console("rename device: \(error)")
+            Log.ui.error("rename device: \(error.localizedDescription, privacy: .public)")
             self.error = "Couldn’t rename this \(UIDevice.current.model). Try again."
         }
     }

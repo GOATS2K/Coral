@@ -443,7 +443,7 @@ final class RemoteControl {
         return Player.Mirrored(items: items, index: index, playing: s.isPlaying, position: positionNow(), shuffle: s.shuffle,
                                unshuffled: (s.unshuffledOrder ?? []).compactMap(UUID.init(uuidString:)),
                                repeatMode: .init(s.repeat), autoplay: s.autoplay, context: Player.context(s.context),
-                               source: s.context?.name ?? "")
+                               source: s.context?.name ?? "", device: playingOn?.name)
     }
 
     private func item(_ i: HubItem) -> QueueItem? {

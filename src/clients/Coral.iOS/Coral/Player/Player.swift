@@ -198,13 +198,19 @@ final class Player {
         var autoplay: Bool
         var context: PlaybackContext?
         var source: String
+        /// The device that plays (Play on): the lock screen names it after the artist.
+        var device: String? = nil
     }
+
+    /// The device another device's state came from, for the lock screen. Only shown while in remote mode.
+    @ObservationIgnored private var mirroredDevice: String?
 
     /// Shows another device's playback (queue, position, modes) without playing or sending anything.
     func mirror(_ s: Mirrored) {
         mirroring = true
         defer { mirroring = false }
         let queueChanged = queue.map(\.id) != s.items.map(\.id)
+        mirroredDevice = s.device
         let trackChanged = current?.id != s.index.flatMap { s.items.indices.contains($0) ? s.items[$0].id : nil }
         // The first hub state can come before the library loaded, so its item had no cover yet: a later one with the
         // cover loads it (the lock screen showed the no-cover tile until the track changed).
@@ -994,7 +1000,8 @@ final class Player {
 
     /// What the lock screen shows now (the info without artwork). Tests read it.
     var nowPlaying: NowPlayingInfo? {
-        NowPlayingInfo.make(item: current, duration: duration, position: position, paused: paused, buffering: buffering)
+        NowPlayingInfo.make(item: current, duration: duration, position: position, paused: paused, buffering: buffering,
+                            device: isRemote ? mirroredDevice : nil)
     }
 
     private func updateNowPlaying() {

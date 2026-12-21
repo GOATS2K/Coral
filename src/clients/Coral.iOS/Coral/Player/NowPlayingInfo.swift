@@ -13,10 +13,14 @@ struct NowPlayingInfo: Equatable {
     var rate: Double
     var playing: Bool
 
-    /// Nil when nothing is loaded: the info is cleared.
-    static func make(item: QueueItem?, duration: Double, position: Double, paused: Bool, buffering: Bool) -> NowPlayingInfo? {
+    /// Nil when nothing is loaded: the info is cleared. `device`: another device plays (Play on); the lock screen and
+    /// Control Center show only the title and the artist line, so its name follows the artist: "GZA · Studio Mac".
+    static func make(item: QueueItem?, duration: Double, position: Double, paused: Bool, buffering: Bool,
+                     device: String? = nil) -> NowPlayingInfo? {
         guard let item else { return nil }
-        return NowPlayingInfo(title: item.track.title, artist: item.track.artistLine, album: item.track.album.name,
+        let artist = item.track.artistLine
+        let line = device.map { artist.isEmpty ? $0 : "\(artist) · \($0)" } ?? artist
+        return NowPlayingInfo(title: item.track.title, artist: line, album: item.track.album.name,
                               duration: duration, elapsed: position, rate: paused || buffering ? 0 : 1, playing: !paused)
     }
 

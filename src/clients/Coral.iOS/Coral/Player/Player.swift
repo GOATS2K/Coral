@@ -164,11 +164,6 @@ final class Player {
     @ObservationIgnored var changed: ((_ queue: Bool) -> Void)?
     /// A track couldn't play here; the player skips it on its own.
     @ObservationIgnored var couldNotPlay: ((Track) -> Void)?
-    /// Runs before this iPhone claims the audio session to play (the volume buttons give it back).
-    @ObservationIgnored var beforeClaim: (() async -> Void)?
-    /// Ends the session after a halt, in line with the volume buttons' own session work (they may need it next).
-    /// Without it, halt ends the session itself.
-    @ObservationIgnored var releaseSession: (() -> Void)?
     /// Silence that keeps Coral the Now Playing app while another device plays (task 374). RemoteControl decides when.
     @ObservationIgnored let silence: SilentSession
     /// The queue's item ids before shuffling, while shuffled.
@@ -283,7 +278,7 @@ final class Player {
     }
 
     /// Another device took over (the hub's Stop): stop playing here and let the audio session go. The silence keeps
-    /// it when it takes over (VolumeKeys.playerStopped checks).
+    /// it when it takes over.
     func halt() {
         endPlay()
         generation += 1
@@ -294,8 +289,11 @@ final class Player {
         paused = true
         mirroring = false
         buffering = false
-        if let releaseSession { releaseSession(); return }
-        Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        // In the silence's chain, so a silence starting now keeps the session.
+        silence.chain { [silence] in
+            guard !silence.holding else { return }
+            await Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }.value
+        }
     }
 
     /// Hub commands that address queue entries: Move by item id (nil: to the top).
@@ -633,10 +631,9 @@ final class Player {
         updateNowPlaying()
         loadArtwork(item)
         Task {
-            // Claim the (non-mixable) session up front so iOS treats Coral as the Now Playing app. The silence and
-            // the volume buttons' session end first.
+            // Claim the (non-mixable) session up front so iOS treats Coral as the Now Playing app. The silence
+            // ends first.
             silence.set(false)
-            await beforeClaim?()
             await silence.settled()
             await Task.detached { try? AVAudioSession.sharedInstance().setActive(true) }.value
             guard let url = await streamURL(item.track), gen == generation else { return }

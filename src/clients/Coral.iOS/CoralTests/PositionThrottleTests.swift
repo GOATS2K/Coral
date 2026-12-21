@@ -69,6 +69,36 @@ final class PositionThrottleTests: XCTestCase {
         XCTAssertNil(t.position(10.1))
     }
 
+    func testANewFileDropsAnOldStart() {
+        var t = PositionThrottle()
+        // A seek to 200 that never got past 200.05: the file ended first.
+        t.reset(from: 200)
+        _ = sent([199.9, 200.0], &t)
+        // mpv starts the appended track; Player gave no start for it.
+        t.reset(from: nil, newFile: true)
+        XCTAssertEqual(sent([0, 0.06], &t), [0, 0.06])
+        XCTAssertNil(t.position(0.1))
+    }
+
+    func testANewFileTakesItsOwnStart() {
+        var t = PositionThrottle()
+        t.reset(from: 200)
+        t.reset(from: 30, newFile: true)
+        XCTAssertEqual(sent([29.9, 30.0, 30.06], &t), [29.9, 30.0, 30.06])
+        XCTAssertNil(t.position(30.1))
+    }
+
+    func testAWaitThatNeverEndsStopsAtItsLimit() {
+        var t = PositionThrottle()
+        // Under Repeat One a seek near the end loops back to 0 inside the file: the start (275) stays.
+        t.reset(from: 275)
+        t.reset(from: nil)
+        let out = sent(steady(0, 20), &t)
+        // The first values go out one by one, then the quarter second rule.
+        XCTAssertEqual(Array(out.prefix(PositionThrottle.waitLimit)), Array(steady(0, 20).prefix(PositionThrottle.waitLimit)))
+        XCTAssertLessThan(out.count, PositionThrottle.waitLimit + 80)
+    }
+
     func testFlushGivesTheHeldValueOnce() {
         var t = PositionThrottle()
         XCTAssertEqual(t.position(5), 5)

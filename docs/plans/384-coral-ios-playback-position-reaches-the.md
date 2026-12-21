@@ -27,8 +27,11 @@ Nothing may look different. No copy changes.
     same rule as `Player` (`t > waitingFrom + 0.05`), so the first real movement after a load or seek reaches
     `Player` at once, also when mpv's first value is below the target (an earlier keyframe). Then the 0.25 s rule
     applies.
-  - `mutating func reset(from start: Double?)`: on `MPV_EVENT_START_FILE`, `MPV_EVENT_FILE_LOADED`,
-    `MPV_EVENT_SEEK` and `MPV_EVENT_PLAYBACK_RESTART`. These come from mpv on the event thread.
+  - `mutating func reset(from start: Double?, newFile: Bool)`: on `MPV_EVENT_START_FILE` (`newFile`: a start left
+    from the file before goes), and on `MPV_EVENT_FILE_LOADED`, `MPV_EVENT_SEEK` and `MPV_EVENT_PLAYBACK_RESTART`
+    (a start given earlier in the same wait stays). These come from mpv on the event thread.
+  - One wait sends at most 100 values (`waitLimit`, about 6 s of mpv's reports). A start the position never passes
+    (a seek to the end, a loop back to 0 under Repeat One) then can't keep sending every value to the main thread.
   - **The start:** `Player` gives it to `MPV` before each `loadfile` and `seek` command (`mpv.expect(from:)`). `MPV`
     keeps it in one `Synchronization.Atomic<UInt64>` (the Double's bits), written by `Player` before the command and
     read by the event thread at the reset. No lock. The reset takes the start and clears it, so an old seek target

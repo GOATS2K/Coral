@@ -184,18 +184,22 @@ final class RatingsTests: XCTestCase {
         XCTAssertEqual(seeds, ["t7": "t1", "t8": "t1", "t9": "t5", "t6": "t5"])
     }
 
-    func testAMoreLikeThisTapCarriesItsSeed() {
-        let player = Player()
-        player.mirror(.init(items: [item(1)], index: 0, playing: false, position: 0, shuffle: false, unshuffled: [],
-                            repeatMode: .off, autoplay: false, context: nil, source: "Test"))
-        player.setRecommendationsForTesting([Self.track(7)], seeds: ["t7": "t1"])
-        XCTAssertEqual(player.rateContext(forRecommendation: Self.track(7)), .track("t1", .moreLikeThis))
-        XCTAssertNil(player.rateContext(forRecommendation: Self.track(8)))
-        player.playRecommendation(Self.track(7))
-        XCTAssertEqual(player.current?.track.id, "t7")
-        XCTAssertEqual(player.current?.seedTrackId, "t1")
-        XCTAssertEqual(player.current?.picked, true)
-        XCTAssertEqual(RateContext.playing(player.current, context: player.context), .track("t1", .moreLikeThis))
+    func testAMoreLikeThisTapCarriesItsSeed() async {
+        let mpvBefore = MPVLeaks.alive
+        do {
+            let player = Player()
+            player.mirror(.init(items: [item(1)], index: 0, playing: false, position: 0, shuffle: false, unshuffled: [],
+                                repeatMode: .off, autoplay: false, context: nil, source: "Test"))
+            player.setRecommendationsForTesting([Self.track(7)], seeds: ["t7": "t1"])
+            XCTAssertEqual(player.rateContext(forRecommendation: Self.track(7)), .track("t1", .moreLikeThis))
+            XCTAssertNil(player.rateContext(forRecommendation: Self.track(8)))
+            player.playRecommendation(Self.track(7))
+            XCTAssertEqual(player.current?.track.id, "t7")
+            XCTAssertEqual(player.current?.seedTrackId, "t1")
+            XCTAssertEqual(player.current?.picked, true)
+            XCTAssertEqual(RateContext.playing(player.current, context: player.context), .track("t1", .moreLikeThis))
+        }
+        await MPVLeaks.assertBack(to: mpvBefore)
     }
 
     /// Play on: the seed goes out in the queue report and comes back on the hub's items.

@@ -98,9 +98,9 @@ final class DownloadSummaryTests: XCTestCase {
     ]
     private static let files: Set<String> = ["design-track-2", "design-track-3", "design-track-4", "design-track-11"]
 
-    private func downloads(_ items: [Item] = mixed, downloading: String? = nil, bytes: Int64 = 0) -> Downloads {
+    private func downloads(_ items: [Item]? = nil, downloading: String? = nil, bytes: Int64 = 0) -> Downloads {
         let d = Downloads()
-        d.design(items: items, onDisk: Self.files, downloading: downloading, transfer: Transfer(bytes: bytes, speed: 1))
+        d.design(items: items ?? Self.mixed, onDisk: Self.files, downloading: downloading, transfer: Transfer(bytes: bytes, speed: 1))
         return d
     }
 

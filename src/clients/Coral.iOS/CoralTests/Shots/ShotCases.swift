@@ -7,7 +7,7 @@ enum ShotCases {
     struct Case {
         let name: String
         let view: @MainActor () -> AnyView
-        init(_ name: String, _ view: @escaping @MainActor () -> some View) {
+        init(_ name: String, _ view: @escaping @MainActor @Sendable () -> some View) {
             self.name = name
             self.view = { AnyView(view()) }
         }

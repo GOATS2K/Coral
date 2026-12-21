@@ -53,7 +53,7 @@ struct APIPlaySink: PlaySink {
         return await Self.inBackground("log play") {
             do {
                 _ = try await api.run { try await $0.logPlay(body: .json(body)).noContent }
-                console("play \(id.hub): started \(item.track.title)")
+                Log.player.debug("play \(id.hub, privacy: .public): started \(item.track.title, privacy: .public)")
                 return true
             } catch {
                 PlayLog.add("couldn't log play \(id.hub) of \(item.track.id): \(error.localizedDescription)")
@@ -67,7 +67,7 @@ struct APIPlaySink: PlaySink {
         await Self.inBackground("report play") {
             do {
                 _ = try await api.run { try await $0.updatePlay(path: .init(id: id.hub), body: .json(body)).noContent }
-                console("play \(id.hub): \(seconds) s")
+                Log.player.debug("play \(id.hub, privacy: .public): \(seconds, privacy: .public) s")
             } catch {
                 PlayLog.add("couldn't report play \(id.hub) (\(seconds) s): \(error.localizedDescription)")
             }

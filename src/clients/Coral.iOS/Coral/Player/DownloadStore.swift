@@ -94,7 +94,7 @@ private final class Owner {
     private var db: Database?
     private var opened = false
     private var stats = DownloadStore.Stats()
-    private let log = Logger(subsystem: "app.coral.ios", category: "downloads")
+    private let log = Log.downloads
 
     init(database: URL, folder: URL) { path = database; self.folder = folder }
 

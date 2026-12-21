@@ -6,8 +6,10 @@ import XCTest
 @MainActor
 final class PlayerQueueTests: XCTestCase {
     private var player: Player!
+    private var mpvBefore = 0
 
     override func setUp() async throws {
+        mpvBefore = MPVLeaks.alive
         // No AppModel: nothing is fetched or logged, and with no stream link nothing loads in mpv.
         player = Player()
     }
@@ -16,6 +18,7 @@ final class PlayerQueueTests: XCTestCase {
         player.shuffle = false
         player.repeatMode = .off
         player = nil
+        await MPVLeaks.assertBack(to: mpvBefore)
     }
 
     private static func track(_ n: Int) -> Track {
@@ -24,7 +27,7 @@ final class PlayerQueueTests: XCTestCase {
               format: .init(sampleRate: 44100, bitrate: 1000))
     }
 
-    private let tracks = (1...30).map(PlayerQueueTests.track)
+    private let tracks = (1...30).map { PlayerQueueTests.track($0) }
 
     private func start(_ context: PlaybackContext, shuffled: Bool) {
         player.shuffle = shuffled

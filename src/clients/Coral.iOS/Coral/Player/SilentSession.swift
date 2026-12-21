@@ -1,7 +1,7 @@
 import AVFoundation
 import os
 
-private let log = Logger(subsystem: "app.coral.ios", category: "silence")
+private let log = Log.player
 
 // Task 374: while this iPhone controls another device (Play on), iOS shows the lock screen, Control Center and Dynamic
 // Island controls only for the app that holds a playing, non-mixable audio session, and suspends an app that plays
@@ -214,10 +214,10 @@ enum SilentSessionRule {
         let nc = NotificationCenter.default
         observers = [
             nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] n in
-                let changed = n.object as AnyObject?
+                let changed = (n.object as AnyObject?).map(ObjectIdentifier.init)
                 // queue: .main, so this runs on the main thread.
                 MainActor.assumeIsolated {
-                    guard let self, self.holding, changed === self.engine else { return }
+                    guard let self, self.holding, changed == self.engine.map(ObjectIdentifier.init) else { return }
                     log.info("output changed, restarting")
                     self.build()
                 }

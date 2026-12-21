@@ -312,6 +312,7 @@ final class NetworkLimitsTests: XCTestCase {
 
     /// Downloads run on the background session: 2 at once, a total of 24 h (the links' life), and the 90 s idle
     /// limit kept by Downloads (the session doesn't apply it).
+    @MainActor
     func testDownloadsWaitOutATranscode() {
         let c = DownloadSession.shared.configuration
         XCTAssertEqual(c.identifier, DownloadSession.identifier)

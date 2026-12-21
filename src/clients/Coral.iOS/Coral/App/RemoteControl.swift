@@ -66,7 +66,7 @@ struct RemoteBanner: Identifiable, Equatable {
 
 /// Runs `action` on the main actor once `duration` has passed. The app waits in real time (`VolumeTimers.real`);
 /// the tests pass a fake that runs the action when the test says so.
-typealias VolumeTimer = @MainActor (_ duration: Duration, _ action: @escaping @MainActor () -> Void) -> Void
+typealias VolumeTimer = @MainActor @Sendable (_ duration: Duration, _ action: @escaping @MainActor () -> Void) -> Void
 
 enum VolumeTimers {
     static let real: VolumeTimer = { duration, action in
@@ -139,7 +139,7 @@ final class RemoteControl {
     @ObservationIgnored private var waiting: [(command: HubCommand, at: Date)] = []
     static let commandWait: TimeInterval = 10
     /// Task 374's lines: waiting commands and the silence across a hub drop.
-    nonisolated static let log = Logger(subsystem: "app.coral.ios", category: "play-on")
+    nonisolated static let log = Log.hub
     /// When the hub dropped while another device played (nil: it did not, or it is back). The silence stays for
     /// `SilentSessionRule.reconnectLimit` after it.
     @ObservationIgnored private(set) var droppedAt: Date?
@@ -226,7 +226,7 @@ final class RemoteControl {
             queueDirty = true
             if !player.isRemote, !player.paused { localChanged(queue: true) }
         } catch {
-            console("playback hub register: \(error)")
+            Log.hub.error("playback hub register: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -252,11 +252,11 @@ final class RemoteControl {
         func arg<T: Decodable>(_ type: T.Type) -> T? {
             guard let first = args.first else { return nil }
             do { return try PlaybackHub.decoder.decode(T.self, from: first) } catch {
-                console("playback hub \(target): \(error)")
+                Log.hub.error("playback hub \(target, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 return nil
             }
         }
-        console("playback hub ← \(target)")
+        Log.hub.debug("playback hub ← \(target, privacy: .public)")
         switch target {
         case "DevicesChanged": if let d = arg([PlaybackDevice].self) { devicesChanged(d) }
         case "StateChanged": if let s = arg(HubState.self) { stateChanged(s) }
@@ -325,7 +325,7 @@ final class RemoteControl {
         if !player.isRemote, !player.paused, playingOn == nil {
             let theirs = s.updatedAt.addingTimeInterval(Date().timeIntervalSince(s.serverTime))  // in this iPhone's clock
             if (player.playedAt ?? .distantPast) > theirs { return }
-            console("playback hub: \(active) took over while this iPhone wasn't listening; stopping here")
+            Log.hub.info("playback hub: \(active, privacy: .public) took over while this iPhone wasn't listening; stopping here")
             player.halt()
         }
         enterRemote()
@@ -357,7 +357,7 @@ final class RemoteControl {
         guard hub.fresh else { return wait(c, since: since) }
         Task {
             do { try await hub.invoke("Command", c) } catch {
-                console("playback hub command \(c.kind): \(error)")
+                Log.hub.error("playback hub command \(String(describing: c.kind), privacy: .public): \(error.localizedDescription, privacy: .public)")
                 // Only a command that never reached the hub waits. One the hub refused stays refused.
                 if Self.lostConnection(error) { wait(c, since: since) }
             }
@@ -503,7 +503,7 @@ final class RemoteControl {
     }
 
     private func execute(_ c: HubCommand) {
-        console("playback hub command \(c.kind) (remote \(player.isRemote))")
+        Log.hub.debug("playback hub command \(String(describing: c.kind), privacy: .public) (remote \(self.player.isRemote, privacy: .public))")
         guard !player.isRemote else { return }
         switch c.kind {
         case .Play: player.setPaused(false)
@@ -579,11 +579,11 @@ final class RemoteControl {
         guard !player.isRemote, connected, let hub else { return }
         // Just woken from a suspension: what's buffered may say another device took over. Wait for the hub to catch
         // up (or reconnect) instead of claiming the music with a stale report.
-        guard hub.fresh else { return console("playback hub: not reporting, nothing heard for a while") }
+        guard hub.fresh else { return Log.hub.debug("playback hub: not reporting, nothing heard for a while") }
         if queueDirty {
             queueDirty = false
             let items = player.queue.map(HubItemReport.init)
-            do { try await hub.invoke("ReportQueue", items) } catch { console("playback hub ReportQueue: \(error)") }
+            do { try await hub.invoke("ReportQueue", items) } catch { Log.hub.error("playback hub ReportQueue: \(error.localizedDescription, privacy: .public)") }
         }
         let p = player
         // Not playing until the audio has started (Player.waiting), so other devices' clocks start with it.
@@ -592,7 +592,7 @@ final class RemoteControl {
                                autoplay: p.autoplay, volume: nil,
                                context: Player.hubContext(p.context, source: p.source, playlist: p.current?.playlist),
                                transferId: transfer)
-        do { try await hub.invoke("ReportState", r) } catch { console("playback hub ReportState: \(error)") }
+        do { try await hub.invoke("ReportState", r) } catch { Log.hub.error("playback hub ReportState: \(error.localizedDescription, privacy: .public)") }
         if !p.paused, heartbeat == nil { beat() }
     }
 
@@ -660,7 +660,7 @@ final class RemoteControl {
         }
         Task {
             do { try await hub.invoke("Transfer", deviceId, playing) } catch {
-                console("playback hub Transfer: \(error)")
+                Log.hub.error("playback hub Transfer: \(error.localizedDescription, privacy: .public)")
                 failed(deviceId, .Declined)
             }
         }

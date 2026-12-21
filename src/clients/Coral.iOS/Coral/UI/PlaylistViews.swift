@@ -20,7 +20,8 @@ struct PlaylistsPage: View {
     var body: some View {
         let store = app.playlists
         // Downloaded only: New playlist, then only the downloaded playlists; no library rows or header.
-        let list = sorted((store.list ?? []).filter { !downloadedOnly || downloaded($0) })
+        // Sorted once per list and sort (Playlists.sorted).
+        let list = downloadedOnly ? store.sorted(by: app.playlistSort).filter(downloaded) : store.sorted(by: app.playlistSort)
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if !downloadedOnly {
@@ -32,7 +33,7 @@ struct PlaylistsPage: View {
                 // Offline, a row is greyed only when none of its tracks is on the phone. (Favourites'
                 // tracks load on its page, so offline it can't tell: it stays as it is.)
                 libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil,
-                           greyed: app.offline && !app.history.songInfo.keys.contains { app.downloads.local($0) != nil })
+                           greyed: app.offline && !app.listening.history.songInfo.keys.contains { app.downloads.local($0) != nil })
                 libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") },
                            greyed: app.offline && !app.downloads.items.contains { $0.entries.contains { app.downloads.local($0.track.id) != nil } })
 
@@ -113,15 +114,6 @@ struct PlaylistsPage: View {
 
     private func downloaded(_ p: PlaylistSummary) -> Bool {
         app.downloads.item(.playlist, p.id).map { app.downloads.counts($0).complete } ?? false
-    }
-
-    private func sorted(_ list: [PlaylistSummary]) -> [PlaylistSummary] {
-        // Recently changed (the default), Recently added, Name.
-        switch app.playlistSort {
-        case "name": list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        case "added": list.sorted { $0.createdAt > $1.createdAt }
-        default: list.sorted { $0.updatedAt > $1.updatedAt }
-        }
     }
 
     private func row(_ p: PlaylistSummary, last: Bool) -> some View {
@@ -301,7 +293,7 @@ struct UserPlaylistView: View {
                 // Offline, Edit is hidden (it needs the server).
                 if entriesEditable { Button { name = p?.name ?? ""; editing = true } label: { Label("Edit", systemImage: "pencil") } }
                 if let p, !p.tracks.isEmpty {
-                    Button { for t in p.orderedTracks { player.enqueue(t) } } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+                    Button { for e in p.tracks { player.enqueue(e.track) } } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
                 }
                 Button(role: .destructive) { deleting = true } label: { Label("Delete playlist", systemImage: "trash") }
             } label: {
@@ -404,7 +396,8 @@ struct UserPlaylistView: View {
     }
 
     private func trackList(_ p: Playlist) -> some View {
-        let entries = p.tracks.sorted { $0.position < $1.position }
+        // Entries are kept in position order (Playlists.put).
+        let entries = p.tracks
         return VStack(spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
                 PlaylistTrackRow(entry: e, marked: loadFailed, removable: entriesEditable) {
@@ -420,7 +413,7 @@ struct UserPlaylistView: View {
 
     /// Edit: drag handles to reorder; swipe still removes.
     private func editList(_ p: Playlist) -> some View {
-        let entries = p.tracks.sorted { $0.position < $1.position }
+        let entries = p.tracks
         return List {
             ForEach(entries, id: \.id) { e in
                 HStack(spacing: 12) {
@@ -527,7 +520,7 @@ struct UserPlaylistView: View {
     private func addMusic() { addingMusic = true }
 
     private func start(_ p: Playlist, at i: Int = 0, shuffled: Bool = false) {
-        let tracks = p.orderedTracks
+        let tracks = p.tracks.map(\.track)
         guard !tracks.isEmpty else { return }
         // Offline, Play and Shuffle start on a track that's on the phone (as AlbumView).
         let pool = tracks.indices.filter { !app.greyed(track: tracks[$0].id) }

@@ -1053,7 +1053,7 @@ final class Player {
         let write = Written(info: now, image: ObjectIdentifier(img))
         guard write != published else { return }
         published = write
-        if artwork?.image !== img { artwork = (img, MPMediaItemArtwork(boundsSize: img.size) { _ in img }) }
+        if artwork?.image !== img { artwork = (img, Self.artworkItem(img)) }
         var info = now.dictionary
         info[MPMediaItemPropertyArtwork] = artwork?.item
         center.nowPlayingInfo = info
@@ -1062,6 +1062,12 @@ final class Player {
         nowPlayingWrites += 1
         #endif
         Self.log.debug("now playing: elapsed \(now.elapsed, format: .fixed(precision: 2)) rate \(now.rate) \(now.playing ? "playing" : "paused")")
+    }
+
+    /// Nonisolated: MediaPlayer calls the request handler on its own queue, and a closure made on the main actor would
+    /// stop the app there (Swift 6 checks a main-actor closure's thread when it runs).
+    nonisolated private static func artworkItem(_ img: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: img.size) { _ in img }
     }
 
     /// While a cover loads the previous one stays up (no placeholder flash); no cover, or one that won't load,

@@ -39,7 +39,7 @@ struct NowPlayingView: View {
         GeometryReader { geo in
             let w = geo.size.width
             ZStack(alignment: .top) {
-                Wash(colors: accent.colors, glow: app.api?.url(player.current?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
+                Wash(glow: app.api?.url(player.current?.artwork?.medium), height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
                      settle: flight != nil || barHold != nil ? MoreLikeThisTap.settle : nil)
                     // The Queue and the Equaliser cover it but leave it in the window: stop its dot grid.
                     .environment(\.dotGridPaused, queueOpen || eqOpen)
@@ -514,7 +514,6 @@ struct Swap: Equatable { let id: UUID?; let title: String; let artist: String }
 /// The cover's Wash behind everything: its colour running down into the ground, the blurred cover laid over it
 /// at overlay blend, and the dot grid at .35.
 struct Wash: View {
-    let colors: CoverColors
     let glow: URL?
     let height: CGFloat
     /// Where the upside-down blurred cover sits, in points: below the art on Now playing and the album
@@ -524,12 +523,13 @@ struct Wash: View {
     var page = false
     /// A More like this tap's 600 ms settle, while a scrolled tap's copy is in the air.
     var settle: Animation? = nil
+    @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let light = scheme == .light
-        let stops = colors.washStops(light: light, page: page).map { Gradient.Stop(color: Color($0.0), location: $0.1 / 844) }
+        let colors = accent.colors
+        let stops = accent.washStops(light: scheme == .light, page: page)
         GeometryReader { g in
             let k = g.size.width / 390
             ZStack(alignment: .topLeading) {
@@ -910,78 +910,6 @@ struct SeekBar: View {
             player.seek(to: max(0, min(d, player.position + (dir == .increment ? 15 : -15))))
         }
     }
-}
-
-/// The tab bar's accessory: the system draws the Liquid Glass capsule around it.
-/// Mini player: playing / paused with a 2pt progress line along the pill's top edge, loading (a glow sweeps the
-/// line and a ring replaces Pause; tapping it still pauses), and can't play (art greyed, subtitle in coral, Play
-/// disabled, the player moves on by itself).
-struct MiniPlayer: View {
-    @Environment(AppModel.self) private var app
-    @Environment(Player.self) private var player
-    @Environment(RemoteControl.self) private var remote
-    @Environment(Accent.self) private var accent
-
-    var body: some View {
-        let item = player.current
-        let failed = player.error != nil && player.canSkipError
-        HStack(spacing: 10) {
-            Button { app.nowPlayingOpen = true } label: {
-                HStack(spacing: 10) {
-                    Cover(url: app.api?.url(item?.artwork?.small), radius: 8).frame(width: 34, height: 34)
-                        .grayscale(failed ? 1 : 0).opacity(failed ? 0.5 : 1)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(item?.track.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-                        // The artist line stays even while another device
-                        // plays; the device shows only in Now Playing's Play on button and sheet (and VoiceOver).
-                        Text(failed ? "Can’t play this track · skipping" : item?.track.artistLine ?? "").font(.caption)
-                            .foregroundStyle(failed ? coral : Theme.accessoryDim).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(remote.playingOn.map { "\(item?.track.title ?? ""), playing on \($0.name)" } ?? "Open now playing")
-            if player.buffering, !failed {
-                Button { player.toggle() } label: {
-                    Spinner(ring: Self.track, head: Theme.fg, diameter: 15.6, line: 2.2).frame(width: 40, height: 40)
-                }
-                .buttonStyle(IconButtonStyle())
-                .accessibilityLabel("Loading. Pause")
-            } else {
-                IconButton(symbol: player.paused ? "play.fill" : "pause.fill", size: 20, box: 40, label: player.paused ? "Play" : "Pause") { player.toggle() }
-                    .disabled(failed).opacity(failed ? 0.35 : 1)
-            }
-            IconButton(symbol: "forward.end.fill", size: 20, box: 40, label: "Next track") { player.next() }
-        }
-        .padding(.leading, 14).padding(.trailing, 10)
-        .frame(maxHeight: .infinity)
-        .overlay(alignment: .top) { progress(failed: failed) }
-        .gesture(DragGesture(minimumDistance: 12).onEnded { v in if v.translation.height < -30 { app.nowPlayingOpen = true } })
-    }
-
-    /// 2pt line 24pt in from each end of the pill's straight top edge; empty while loading or failed.
-    private func progress(failed: Bool) -> some View {
-        let p = failed || player.duration <= 0 ? 0 : min(1, max(0, player.position / player.duration))
-        return GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Self.track
-                coral.frame(width: g.size.width * p)
-                if player.buffering, !failed { BufferSweep(color: coral.opacity(0.55)) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 1))
-        }
-        .frame(height: 2)
-        .padding(.horizontal, 24)
-        .accessibilityElement()
-        .accessibilityLabel("Track progress")
-        .accessibilityValue("\(Int(p * 100)) percent")
-    }
-
-    /// #FF8A7F on dark; on light the cover's accent at 35% saturation. The track is white .2 / ink .2.
-    private var coral: Color { Color(UIColor { $0.userInterfaceStyle == .light ? accent.colors.accent(light: true) : UIColor(hex: 0xFF8A7F) }) }
-    static let track = Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: 0x111821, alpha: 0.2) : UIColor(white: 1, alpha: 0.2) })
 }
 
 /// The web player's buffering shimmer (player-progress.tsx): a bar a quarter of the track wide sweeps left to right

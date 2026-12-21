@@ -8,6 +8,8 @@ import Foundation
 enum MainThreadMeter {
     /// Call on the main thread.
     static func startIfAsked() {
+        logSearchesIfAsked()
+        logCachesIfAsked()
         guard let path = ProcessInfo.processInfo.environment["CORAL_DEBUG_MAIN_THREAD_LOG"] else { return }
         let main = mach_thread_self()
         FileManager.default.createFile(atPath: path, contents: nil)
@@ -20,6 +22,33 @@ enum MainThreadMeter {
         }
         thread.qualityOfService = .utility
         thread.start()
+    }
+
+    /// With CORAL_DEBUG_CACHE_LOG set to a file, appends "<unix time> <footprint MB> <glows> <cover colours>" once a
+    /// second (CacheStats). The timer runs on the main thread, where the colour count lives.
+    private static func logCachesIfAsked() {
+        guard let path = ProcessInfo.processInfo.environment["CORAL_DEBUG_CACHE_LOG"] else { return }
+        FileManager.default.createFile(atPath: path, contents: nil)
+        guard let file = FileHandle(forWritingAtPath: path) else { return }
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated {   // A main run loop timer runs on the main thread.
+                let line = "\(Date().timeIntervalSince1970) \(CacheStats.footprintMB()) \(CacheStats.glows.load(ordering: .relaxed)) \(CacheStats.coverColors)\n"
+                file.write(Data(line.utf8))
+            }
+        }
+    }
+
+    /// With CORAL_DEBUG_SEARCH_LOG set to a file, appends "<unix time> <colour searches so far>"
+    /// (`CoverColors.searchCount`) twice a second. The timer runs on the main thread, where the count lives.
+    private static func logSearchesIfAsked() {
+        guard let path = ProcessInfo.processInfo.environment["CORAL_DEBUG_SEARCH_LOG"] else { return }
+        FileManager.default.createFile(atPath: path, contents: nil)
+        guard let file = FileHandle(forWritingAtPath: path) else { return }
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
+            MainActor.assumeIsolated {   // A main run loop timer runs on the main thread.
+                file.write(Data("\(Date().timeIntervalSince1970) \(CoverColors.searchCount)\n".utf8))
+            }
+        }
     }
 
     /// The thread's user and system time so far.

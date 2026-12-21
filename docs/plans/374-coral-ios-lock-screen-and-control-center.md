@@ -133,11 +133,16 @@ silence (no sound). Coral is then the Now Playing app, as Spotify is during Conn
 - `src/clients/Coral.iOS/README.md`: how to test Play on with a second device on the lock screen.
 
 ## Copy
-No new text on screen. The lock screen shows the track's title and artist as for local playback. No device name:
-the system Now Playing view has no field for it, and putting it in the artist line would also change what Siri and
-CarPlay read (see open questions).
+The user asked to show the other device's name on the lock screen and in Control Center (answer to open question 1).
+The system Now Playing view shows only the title and the artist line, so the name follows the artist with the app's
+middle dot, as the Live Activity's "Lenzman · 2 more after this" does. Siri and CarPlay read the same line.
 
-Docs line, checked against the copy rule: — → "While another device plays, they show its track and control it."
+- Lock screen, Control Center, Dynamic Island, CarPlay artist line, while another device plays: "<artist>" →
+  "<artist> · <device>", for example "GZA · Studio Mac". With no artist: "<device>".
+- When remote mode ends (the other device stopped or went offline, or playback moved here) the line is the artist
+  alone again.
+- Docs line: — → "While another device plays, they show its track and control it. The artist line ends with the
+  device: "GZA · Studio Mac"."
 
 ## Designs
 The lock screen and Control Center are system UI and the plan adds no UI, so the boards are simulator screenshots
@@ -230,7 +235,7 @@ The probe UI test (in the work folder, not committed) and a fake "Studio Mac" on
 - The phone opened while Studio Mac played: the same, and Play in the app went out as `PlayTracks`.
 - No engine or session errors in the app log.
 
-## Open questions
-1. Should the lock screen name the other device (for example "GZA · Studio Mac" as the artist line)? I recommend
-   no.
-2. 5 minutes after the other device pauses, Coral lets the session go. Is that the right length?
+## Answered questions
+1. Name the other device: yes, after the artist (see Copy). Built in `NowPlayingInfo.make(device:)`; `Player.Mirrored`
+   carries `device` (RemoteControl fills in `playingOn.name`) and Player shows it only while in remote mode.
+2. 5 minutes after the other device pauses (`SilentSessionRule.pauseLimit`): kept.

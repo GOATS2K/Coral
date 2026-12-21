@@ -22,6 +22,14 @@ final class NowPlayingInfoTests: XCTestCase {
         XCTAssertEqual(loading?.playing, true)
     }
 
+    func testAnotherDeviceFollowsTheArtist() {
+        XCTAssertEqual(NowPlayingInfo.make(item: item(1), duration: 240, position: 0, paused: false, buffering: false,
+                                           device: "Studio Mac")?.artist, "GZA · Studio Mac")
+        let noArtist = QueueItem(track: RemoteFixture.track(1, artist: ""), artwork: nil)
+        XCTAssertEqual(NowPlayingInfo.make(item: noArtist, duration: 240, position: 0, paused: false, buffering: false,
+                                           device: "Studio Mac")?.artist, "Studio Mac")
+    }
+
     func testNothingLoadedClearsTheInfo() {
         XCTAssertNil(NowPlayingInfo.make(item: nil, duration: 0, position: 0, paused: true, buffering: false))
     }
@@ -35,7 +43,8 @@ final class NowPlayingInfoTests: XCTestCase {
         let info = try XCTUnwrap(h.player.nowPlaying)
         XCTAssertTrue(h.player.isRemote)
         XCTAssertEqual(info.title, "Track 2")
-        XCTAssertEqual(info.artist, "GZA")
+        // The device that plays follows the artist.
+        XCTAssertEqual(info.artist, "GZA · Studio Mac")
         XCTAssertEqual(info.album, "Liquid Swords")
         XCTAssertEqual(info.duration, 240)
         XCTAssertEqual(info.elapsed, 63, accuracy: 0.5)
@@ -58,7 +67,7 @@ final class NowPlayingInfoTests: XCTestCase {
         h.remote.stateChanged(RemoteFixture.state(revision: 2, positionMs: 5_000, interlude: interlude))
         let info = try XCTUnwrap(h.player.nowPlaying)
         XCTAssertEqual(info.title, "Track 9")
-        XCTAssertEqual(info.artist, "RZA")
+        XCTAssertEqual(info.artist, "RZA · Studio Mac")
     }
 
     func testNoCurrentItemClearsTheInfo() {
@@ -73,6 +82,8 @@ final class NowPlayingInfoTests: XCTestCase {
         XCTAssertFalse(h.player.isRemote)
         let info = try XCTUnwrap(h.player.nowPlaying)
         XCTAssertEqual(info.title, "Track 1")
+        // It plays here next: no device name.
+        XCTAssertEqual(info.artist, "GZA")
         XCTAssertEqual(info.rate, 0)
     }
 

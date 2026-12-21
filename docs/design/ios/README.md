@@ -536,7 +536,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - The system Now Playing controls show the cover, title and artist. A cover with no art uses a #2A3039 to #1A1F26
   gradient with music notes at 36% of the width in #9AA3AE.
 - Headphones out pauses. No message.
-- While another device plays, they show its track and control it.
+- While another device plays, they show its track and control it. The artist line ends with the device:
+  "GZA · Studio Mac".
 - CarPlay is on hold.
 
 ## Motion

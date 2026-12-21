@@ -10,7 +10,8 @@ private let log = Logger(subsystem: "app.coral.ios", category: "silence")
 
 /// When to hold the silent session.
 enum SilentSessionRule {
-    /// How long the silence stays after the other device paused, so a quick pause and play stay live.
+    /// How long the silence stays after the other device paused, so a quick pause and play stay live. It only keeps a
+    /// silence that holds: opening Coral within 5 minutes of a pause started one, with nothing playing.
     static let pauseLimit: TimeInterval = 5 * 60
 
     /// - remote: this iPhone controls another device. playing: that device plays. pausedAt: when it paused, in this
@@ -28,7 +29,7 @@ enum SilentSessionRule {
         guard remote else { return holding && reconnecting }
         if !holding, otherAudio { return false }
         if playing { return true }
-        guard let pausedAt else { return false }
+        guard holding, let pausedAt else { return false }
         return now.timeIntervalSince(pausedAt) < pauseLimit
     }
 }

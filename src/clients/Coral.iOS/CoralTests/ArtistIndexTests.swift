@@ -123,4 +123,17 @@ final class ArtistIndexTests: XCTestCase {
             }
         }
     }
+
+    /// Task 385: an artist's picture and releases are a lookup by id, with the old search's answer (the first match).
+    func testArtistCoverIsALookup() {
+        let art = Artwork(small: "s", medium: "m", original: "o", colors: [])
+        let app = AppModel()
+        app.design(artists: [LibraryArtist(id: "a1", name: "Burial", albums: [], artwork: art),
+                             LibraryArtist(id: "a2", name: "Calibre", albums: []),
+                             LibraryArtist(id: "a1", name: "Burial again", albums: [])])
+        XCTAssertEqual(app.artistCover("a1")?.small, "s")
+        XCTAssertNil(app.artistCover("a2"))
+        XCTAssertNil(app.artistCover("missing"))
+        XCTAssertEqual(app.artistIndex.byId["a1"]?.name, "Burial")
+    }
 }

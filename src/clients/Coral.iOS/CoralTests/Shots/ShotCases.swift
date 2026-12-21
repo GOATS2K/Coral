@@ -51,6 +51,14 @@ enum ShotCases {
         Case("artists-z-a") { ArtistsDesign.Board(c: .zToA) },
         Case("artists-downloaded") { ArtistsDesign.Board(c: .downloaded) },
         Case("artists-nothing-downloaded") { ArtistsDesign.Board(c: .nothingDownloaded) },
+        Case("tracks-title") { LibraryListsDesign.Board(c: .tracksTitle) },
+        Case("tracks-artist") { LibraryListsDesign.Board(c: .tracksArtist) },
+        Case("tracks-find") { LibraryListsDesign.Board(c: .tracksFind) },
+        Case("tracks-find-none") { LibraryListsDesign.Board(c: .tracksNone) },
+        Case("albums-title") { LibraryListsDesign.Board(c: .albumsTitle) },
+        Case("albums-played") { LibraryListsDesign.Board(c: .albumsPlayed) },
+        Case("home-favourites") { LibraryListsDesign.Board(c: .homeFavourites) },
+        Case("playlist-page") { LibraryListsDesign.Board(c: .playlist) },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

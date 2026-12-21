@@ -137,19 +137,6 @@ struct ArtistsSortButton: View {
 
 // MARK: Albums
 
-enum AlbumSort: String, CaseIterable {
-    case added, title, artist, year, played
-    var label: String {
-        switch self {
-        case .added: "Recently added"
-        case .title: "Title"
-        case .artist: "Artist"
-        case .year: "Year"
-        case .played: "Recently played"
-        }
-    }
-}
-
 /// Every album, newest added first by default: discography cards in a grid, or 72pt rows with artist and year.
 struct AlbumsPage: View {
     @Environment(AppModel.self) private var app
@@ -158,8 +145,8 @@ struct AlbumsPage: View {
     @DownloadedOnly("albumsDownloadedOnly") private var downloadedOnly
 
     var body: some View {
-        // Downloaded only: only albums with something on the phone.
-        let albums = sorted(downloadedOnly ? app.albums.filter { app.hasFiles(album: $0.id) } : app.albums)
+        // Downloaded only: only albums with something on the phone. Sorted and filtered once per change (AlbumOrder).
+        let albums = app.albumOrder.albums(sort, downloaded: downloadedOnly ? app.downloads.localAlbums : nil)
         VStack(spacing: 0) {
             if app.albums.isEmpty { LibraryStatus() } else if albums.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all albums") { downloadedOnly = false }
@@ -173,27 +160,6 @@ struct AlbumsPage: View {
                 }
                 .padding(.top, -8)
             }
-        }
-    }
-
-    private func sorted(_ all: [Album]) -> [Album] {
-        let byName = { (a: Album, b: Album) in a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
-        switch sort {
-        case .added: return all
-        case .title: return all.sorted(by: byName)
-        case .artist:
-            return all.sorted { a, b in
-                let c = a.artistLine.localizedCaseInsensitiveCompare(b.artistLine)
-                return c == .orderedSame ? a.releaseYear > b.releaseYear : c == .orderedAscending
-            }
-        case .year: return all.sorted { $0.releaseYear == $1.releaseYear ? byName($0, $1) : $0.releaseYear > $1.releaseYear }
-        case .played:
-            // Albums never played on this phone keep their recently-added order after the played ones.
-            let played = app.history.albumPlayed
-            return all.enumerated().sorted { a, b in
-                let x = played[a.element.id] ?? 0, y = played[b.element.id] ?? 0
-                return x == y ? a.offset < b.offset : x > y
-            }.map(\.element)
         }
     }
 }

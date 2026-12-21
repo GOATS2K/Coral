@@ -240,6 +240,30 @@ final class DownloadSessionTests: XCTestCase {
         await store.close()
     }
 
+    /// An old task that brings the file after a replan started a new one: the file is kept and the new task goes,
+    /// so nothing is downloaded twice.
+    func testAFileFromAReplacedTaskEndsTheNewOne() async throws {
+        let t = FakeTransport()
+        let (store, d) = await open(t)
+        album(d, "a", [1, 2])
+        await run(d)
+        let old = t.started.map(\.id)
+        t.emit(.finished(id: old[0], tag: tag("track:design-track-1", 1), status: 403, size: 0))
+        await drain(t)
+        await d.runnerEnded()
+        let newTrack2 = try XCTUnwrap(t.id(of: "design-track-2"))
+        XCTAssertNotEqual(newTrack2, old[1])
+        try Data(count: 20).write(to: folder.appending(path: "design-track-2.flac"))
+        t.emit(.finished(id: old[1], tag: tag("track:design-track-1", 2), status: 200, size: 20))
+        await drain(t)
+        await d.runnerEnded()
+        XCTAssertNotNil(d.local("design-track-2"), "the file is kept")
+        XCTAssertTrue(t.cancelled.contains(newTrack2), "the new task for the same file goes")
+        XCTAssertFalse(d.downloadingTracks.contains("design-track-2"))
+        XCTAssertEqual(t.started.filter { $0.tag.track == "design-track-2" }.count, 2, "not started a third time")
+        await store.close()
+    }
+
     func testANetworkErrorMakesTheItemWaitAndACancelChangesNothing() async throws {
         let t = FakeTransport()
         let (store, d) = await open(t)

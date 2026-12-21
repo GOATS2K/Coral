@@ -15,6 +15,18 @@ open Coral.xcodeproj       # pick your iPhone and Run
 
 Signing uses `DEVELOPMENT_TEAM` in `project.yml`; Xcode must be signed in to that team (Settings → Accounts).
 
+Every target builds in Swift 6 language mode, so a data race is a build error.
+
+## Lint
+
+```bash
+brew install swiftlint     # or set SWIFTLINT to a swiftlint binary
+scripts/lint.sh
+```
+
+`.swiftlint.yml` has three rules from `docs/ios-code-rules.md`: no `print` or `NSLog` in the app, no sleep in UI
+tests, and a comment on each `@unchecked Sendable`, `nonisolated(unsafe)` and `assumeIsolated`. CI runs it first.
+
 ## Layout
 
 - `Coral/API`: REST client and DTOs. Signs in as a native device and keeps the bearer token in the keychain.

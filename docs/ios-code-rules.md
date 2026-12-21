@@ -35,8 +35,12 @@ The app must stay cheap to run: it plays for hours in the background, on a libra
   a view belongs to a model, which keeps the `Task` and can cancel it.
 - After an `await`, check that the result is still wanted (cancellation, or the generation counter) before you
   write state.
-- Do not add `@unchecked Sendable`, `nonisolated(unsafe)` or `MainActor.assumeIsolated` without a comment that says
-  why it is safe.
+- Every target builds in Swift 6 language mode. Do not add `@unchecked Sendable`, `nonisolated(unsafe)` or
+  `MainActor.assumeIsolated` without a comment that says why it is safe, on its line or the line above
+  (`scripts/lint.sh` checks it).
+- A closure that a framework calls on its own queue (a completion handler, `MPMediaItemArtwork`'s request handler)
+  must not be made on the main actor: Swift 6 stops the app when a main-actor closure runs off the main thread.
+  Mark it `@Sendable` or make it in a `nonisolated` function.
 
 ## Storage
 
@@ -63,8 +67,9 @@ The app must stay cheap to run: it plays for hours in the background, on a libra
 
 ## Logging
 
-- Use `os.Logger` with subsystem `app.coral.ios` and one category per area. Do not add `print`, `NSLog` or
-  `console`.
+- Log with `Log.*` (`Coral/App/Log.swift`): `os.Logger` with subsystem `app.coral.ios` and one category per area
+  (player, downloads, hub, auth, network, library, ui). Do not add `print` or `NSLog` (`scripts/lint.sh` checks it).
+- Mark the values a log line needs off a device `privacy: .public`.
 - Never log a token or a signed link (`PlayLog.strip` removes the signature).
 
 ## Tests

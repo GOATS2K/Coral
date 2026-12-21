@@ -106,6 +106,9 @@ final class LibraryTracks {
     @ObservationIgnored weak var app: AppModel?
     /// Owned here, not by the page that asked: leaving the Playlists tab mustn't cancel it under the Tracks page.
     @ObservationIgnored private var loading: Task<Void, Never>?
+    /// Each load's number. A load writes only while it is the latest: a forced reload or a sign-out starts a new
+    /// number, so an older load that finishes later changes nothing.
+    @ObservationIgnored private var loadNumber = 0
     /// Bumped each time `tracks` is set, so lists built from older tracks are dropped.
     @ObservationIgnored private var generation = 0
     /// The source each list was built from (it changes with `lists`).
@@ -158,11 +161,21 @@ final class LibraryTracks {
     /// The whole library can be a large answer: it keeps the session's limits (10 s idle, 30 s in all) rather than
     /// the 4 s first-load limit, since the downloaded tracks show meanwhile. Mapping and sorting run off the main thread.
     func loadTracks(force: Bool = false) async {
-        guard let api = app?.api, force || tracks == nil else { return }
+        guard let api = app?.api else { return }
+        await load(force: force) { try await api.run { try await $0.tracks().ok.body.json } }
+    }
+
+    /// `loadTracks` with the request passed in (tests give their own).
+    func load(force: Bool, fetch: @escaping @Sendable () async throws -> [Components.Schemas.TrackDto]) async {
+        guard force || tracks == nil else { return }
         if loading == nil || force {
+            loadNumber += 1
+            let number = loadNumber
+            loading?.cancel()
             loading = Task {
+                defer { if number == loadNumber { loading = nil } }
                 do {
-                    var all = try await api.run { try await $0.tracks().ok.body.json }
+                    var all = try await fetch()
                     #if DEBUG
                     // Performance runs: CORAL_DEBUG_TRACK_COPIES repeats the answer (new ids), for a library of saturn's size.
                     if let n = Int(ProcessInfo.processInfo.environment["CORAL_DEBUG_TRACK_COPIES"] ?? ""), n > 1 {
@@ -171,11 +184,13 @@ final class LibraryTracks {
                     #endif
                     let answer = all
                     let sorted = await Task.detached(priority: .userInitiated) { TrackList.byTitle(answer.map(Track.init)) }.value
-                    guard !Task.isCancelled else { return }
+                    guard number == loadNumber else { return }
                     set(sorted)
                     tracksError = nil
-                } catch { tracksError = error.localizedDescription }
-                loading = nil
+                } catch {
+                    guard number == loadNumber else { return }
+                    tracksError = error.localizedDescription
+                }
             }
         }
         await loading?.value
@@ -186,7 +201,7 @@ final class LibraryTracks {
         tracks = all
     }
 
-    func reset() { loading?.cancel(); loading = nil; tracks = nil; tracksError = nil; lists = [:]; listSources = [:] }
+    func reset() { loadNumber += 1; loading?.cancel(); loading = nil; tracks = nil; tracksError = nil; lists = [:]; listSources = [:] }
 
     #if DEBUG
     /// Previews and shot cases: a fixed track list (A to Z by title), no server.

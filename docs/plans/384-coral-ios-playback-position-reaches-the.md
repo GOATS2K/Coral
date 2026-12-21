@@ -46,7 +46,8 @@ Nothing may look different. No copy changes.
   Otherwise it sets `position = t`, so a flushed value lands exactly. `heard(t)` gets 0.25 s steps, which
   `ListenedClock` already handles (`maxStep` is 5 s; the tests feed 0.25 s steps).
 - `MPV.loop` also resets the throttle when mpv reports a resume (`pause` false), so the first movement after a
-  resume goes out at once.
+  resume goes out at once. This reset takes no start: only the load, seek and restart events take Player's start,
+  since a resume can come before the `START_FILE` of the load it belongs to.
 - Applies in the foreground too. The seek bar already moved in 0.25 s steps, so nothing looks different.
 
 ### 2. Mini player's progress line in its own view

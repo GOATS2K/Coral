@@ -138,8 +138,9 @@ final class MPV: @unchecked Sendable {
                 case 1:
                     guard has else { break }
                     let paused = p.data.load(as: Int32.self) != 0
-                    // Where it stopped, exactly; after a resume the first movement goes out at once.
-                    if paused { if let t = throttle.flush() { emit(.timePos(t)) } } else { throttle.reset(from: takeExpected()) }
+                    // Where it stopped, exactly; after a resume the first movement goes out at once. A resume leaves
+                    // Player's start to the load or seek it belongs to: it can come before mpv's START_FILE.
+                    if paused { if let t = throttle.flush() { emit(.timePos(t)) } } else { throttle.reset(from: nil) }
                     emit(.pause(paused))
                 case 2:
                     if !has { throttle.reset(from: nil) }

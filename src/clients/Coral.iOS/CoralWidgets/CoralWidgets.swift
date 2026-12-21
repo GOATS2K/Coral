@@ -22,23 +22,23 @@ struct DownloadLiveActivity: Widget {
             let s = context.state, stale = context.isStale
             return DynamicIsland {
                 // Expanded Island: the lock card's cover row with a 36pt Stop circle at its end, then the
-                // stats and bar. Anywhere else opens Downloads (the widget URL).
-                DynamicIslandExpandedRegion(.leading) {
-                    DownloadCard.Cover(art: s.art).frame(width: 52, height: 52)
-                        .padding(.leading, 8)   // clears the Island’s corner: about 25pt from its edge
-                }
+                // stats and bar. Anywhere else opens Downloads (the widget URL). Cover, titles and Stop are one row
+                // in the center region, so the titles sit centred on the cover (split over the leading and center
+                // regions, the titles sat about 9pt below the cover's middle).
                 DynamicIslandExpandedRegion(.center) {
-                    DownloadCard.Titles(state: s).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    Button(intent: StopDownloadsIntent()) {
-                        Image(systemName: "stop.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(DownloadInk.fg)
-                            .frame(width: 36, height: 36).background(Circle().fill(Color.white.opacity(0.14)))
+                    HStack(spacing: 12) {
+                        DownloadCard.Cover(art: s.art).frame(width: 52, height: 52)
+                        DownloadCard.Titles(state: s).frame(maxWidth: .infinity, alignment: .leading)
+                        Button(intent: StopDownloadsIntent()) {
+                            Image(systemName: "stop.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(DownloadInk.fg)
+                                .frame(width: 36, height: 36).background(Circle().fill(Color.white.opacity(0.14)))
+                                .frame(width: 44, height: 44).contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Stop downloads")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Stop downloads")
-                    .frame(maxHeight: .infinity)
-                    .padding(.trailing, 8)
+                    // About 25pt from the Island’s edges, clear of its corners (the Stop target is 4pt wider than its circle).
+                    .padding(.leading, 8).padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     DownloadCard.Stats(state: s, stale: stale)

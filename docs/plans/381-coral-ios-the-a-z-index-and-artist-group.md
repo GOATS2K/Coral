@@ -108,8 +108,9 @@ No copy changes. Every label stays as it is ("Nothing downloaded yet", "Show all
 
 - **Main-thread numbers.** `sample` was blocked: "sample cannot examine process … because you do not have appropriate
   privileges". So the numbers come from `MainThreadMeter` and `scripts/perf-report.py`. Both builds were Release with
-  `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG` (for the `-perf-navigate` driver), base 0fdd9236 against this branch,
-  two runs each of 19 push and pop pairs on the coral service (337 artists), playing an album:
+  `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG` (for the `-perf-navigate` driver). Before is 0fdd9236; after is this
+  branch, which also has main's #240 and #245 merged in (lock screen, background downloads). Each ran
+  twice, 19 push and pop pairs each, on the coral service (337 artists), playing an album:
 
   | | Before | After |
   |---|---|---|
@@ -120,7 +121,7 @@ No copy changes. Every label stays as it is ("Nothing downloaded yet", "Show all
 - **Cost that left each redraw**, from `ArtistIndexTests` on an optimised (Release) test build: building the groups
   for 5,000 artists takes 3.0 ms. The old body did that work about three times per redraw of the hub and page (rail
   letters, page groups, page letters). A body's read now takes about 0.1 µs.
-- **Screens.** Simulator shots on the coral service, before and after, match: A to Z, Z to A, Downloaded only
+- **Screens.** Simulator shots on the coral service, before (0fdd9236) and after, match: A to Z, Z to A, Downloaded only
   ("Nothing downloaded yet"), and a rail jump to M. ViewShots wrote the four new cases in light and dark.
 - **Tests.** All 247 unit tests pass (1 skipped: ViewShots without CORAL_SHOTS). `LibraryUITests`, `OfflineUITests` and
   the CI smoke tests pass on the coral service, with skips for tests that need another library or a password.

@@ -69,8 +69,9 @@ with `staleDate: nil`, so it keeps showing the last speed and time left as if li
   the "Download on mobile data" setting. On mobile data the tasks wait in iOS and the app shows "Waiting for Wi-Fi"
   from its own check (`app.onMobile && !app.downloadOnMobile`), as today. When the setting changes, the tasks that
   have not finished are cancelled and created again with the new value.
-- **Progress:** `downloadingTrack: String?` becomes the set of tracks in flight. `transfer` keeps the bytes per track
-  in flight and one speed. `progress(i)` adds only its own tracks' bytes, and `isActive(i)` is "a track of i is in
+- **Progress:** `downloadingTrack: String?` becomes `downloadingTracks`: the session's 2 oldest tasks (the ones it
+  runs) and any task that gets bytes. The other queued tasks wait in the session and show no ring. `transfer` keeps
+  the bytes per track in flight and one speed. `progress(i)` adds only its own tracks' bytes, and `isActive(i)` is "a track of i is in
   flight". The views read the same values, so nothing looks different.
 - `NetworkLimits.downloads` is removed (nothing else uses it). `Downloads.download(_:to:…)` and `ObservationBox` go.
 - `console` moves to `os.Logger` (`app.coral.ios`, category `downloads`) for the new code, as the code rules ask.
@@ -85,9 +86,9 @@ with `staleDate: nil`, so it keeps showing the last speed and time left as if li
     next tracks, which are being transcoded or are ready.
   - While one request waits on a transcode, the other keeps the link busy, so an album is not slower than today.
   - The oldest item's tracks finish first, so the Live Activity's item and count move as today.
-- The first build step checks on the simulator that the background session keeps this limit and starts tasks in the
-  order they were made. If it does not, the runner keeps a window of 2 tasks per item while the app runs, and in the
-  background enqueues the rest of the current item only. The plan is updated with what was found.
+- Checked on the simulator first (a local test server, 7 tasks): the background session keeps the limit (never more
+  than 2 requests at once) and starts the tasks in about the order they were made (the first two swapped). So the
+  whole queue is handed over at once, as planned.
 
 ### 4. Live Activity: stale date and stale look (`LiveDownloads.swift`, `Shared/DownloadActivity.swift`, `CoralWidgets`)
 
@@ -100,7 +101,9 @@ with `staleDate: nil`, so it keeps showing the last speed and time left as if li
   minutes with no wake it turns stale.
 - When the queue empties in the background, the activity ends, as today.
 - At a launch, an activity from an earlier run is kept and updated when downloads go on (a relaunch for the session).
-  It is ended only when the queue is empty. Today every earlier activity is ended at launch.
+  It is ended only when the queue is empty: the first load wakes the 1 s loop, which ends it when nothing is queued.
+  Today every earlier activity is ended at launch. A DEBUG demo (`-uitest-live-demo`, `-waiting`, `-stale`) stays as
+  set and is not ended by that wake.
 - **What the user sees when stale** (the design, below): the speed and time left go. The stats line reads "Updated
   14:32" and the right side the count "5 / 8". The bar and the Island ring turn grey. The Island ring keeps its down
   arrow (the pause glyph stays for waiting). The compact Island's percent turns dim.
@@ -151,8 +154,9 @@ No other screen changes. The Downloads page, the pill and the rows look as today
 - `Coral/Player/Downloads.swift`: the runner on the session, relaunch pick-up, cancel, progress per track.
 - `Coral/Player/LiveDownloads.swift`: stale date, `updated`, the resend each minute, keep an earlier activity.
 - `Coral/API/CoralAPI.swift`: remove `NetworkLimits.downloads`.
-- `Shared/DownloadActivity.swift`, `CoralWidgets/CoralWidgets.swift`: the stale look (done); `DownloadCard` and the
-  Island row move to Shared for the shot cases.
+- `Shared/DownloadActivity.swift`, `CoralWidgets/CoralWidgets.swift`: the stale look (done). `DownloadCard`, the
+  Island row and their `#Preview`s move to `Shared/DownloadCard.swift` for the shot cases.
+- `docs/design/ios/README.md`: the stale state and the expanded Island's centred cover row.
 - `CoralTests/Shots/ShotCases.swift`: `live-card`, `live-card-stale`, `live-island-row`, `live-island-row-stale`.
 - `Coral/UI/DownloadProgressViews.swift`: only if the design helpers need the new `Transfer` shape (no look change).
 - `CoralTests/DownloadSessionTests.swift` (new), `CoralTests/DownloadStoreTests.swift`.
@@ -176,8 +180,12 @@ Unit tests (CoralTests, with a fake `DownloadTransport` and a temporary folder a
 - The Live Activity state: `staleDate` is 2 min after `updated`; the same state is sent again after a minute.
 
 UI tests and checks against `$KIRUNA_SERVICE_CORAL_URL` (`scripts/test-server.sh`, real music):
-- `DownloadsUITests`: start an album download, press Home, lock the screen, wait, unlock, open Coral: all tracks are
-  on the phone and each was fetched once (the server log or `fetchesStarted`).
+- `DownloadsUITests.testAlbumFinishesInTheBackground`: start an album download, Home, lock the screen; the card's
+  coral bar shows, then goes when the last file lands; Coral opens with the album on the phone.
+- `DownloadsUITests.testAlbumFinishesAfterCoralIsClosed`: the same, then XCTest closes Coral; iOS relaunches it for
+  the session, which ends the card; the next launch lists the album. Each file was fetched once (the app's log:
+  "started N downloads" and "saved").
+- Both take `CORAL_TEST_ALBUM` and `CORAL_TEST_QUALITY=aac` (a lossless album the server has not transcoded yet).
 - `testLiveActivityStopInBackground` and `testLiveActivityShots` (live, waiting, stale) still pass.
 - The smoke tests `scripts/ci-smoke-tests.sh` picks (`testDownloadAlbum`, `testDownloadedOnlyFilter`).
 - Before and after simulator screenshots of the Downloads page and the pill during a real download, to show nothing
@@ -185,12 +193,32 @@ UI tests and checks against `$KIRUNA_SERVICE_CORAL_URL` (`scripts/test-server.sh
 - A manual check on the simulator: `kiruna-simctl` terminate after enqueueing, so iOS relaunches Coral for the
   session (`handleEventsForBackgroundURLSession`), and the files are listed after the next launch.
 
+## What the build found
+
+- **The connection limit and order** hold in a background session (see "How many at once").
+- **The 90 s idle limit:** a background session does not apply `timeoutIntervalForRequest`. A request the test server
+  held for 25 s passed a 10 s limit, with no retry. So the default from the plan is built: while Coral runs, a 5 s
+  check cancels the tasks when no byte came for 90 s, and their items wait ("Waiting for the server") until
+  `resume()`. The check is for the whole session, since queued tasks have no bytes either: a held request next to one
+  that downloads is caught only when the other one ends. While Coral is suspended, iOS's limit applies (24 h).
+- **The simulator keeps Coral awake after Home.** With the screen locked, Coral ran 45 s and more in the background
+  (CFNetwork, Live Activity and background-task assertions), so a UI test cannot wait for the suspension. The
+  closed-app test covers a download with Coral not running.
+- **Relaunch, checked with the coral service:** an album download (AAC, so the server transcodes) started, the Lock
+  Screen showed the card, then XCTest closed Coral. iOS launched Coral again in the background for the session. That
+  process recorded the 3 files that were left and ended the Live Activity. The next launch started nothing and
+  listed the album.
+- **iOS can send a finished file's event again** to the next process when the one before was closed while it handled
+  it. The file is not downloaded again (no request): recording it again changes nothing (`INSERT OR REPLACE`, and
+  `bytesOnDisk` adds only the difference). A file on disk without its row is added by the store's launch check.
+- **The coral service keeps its transcodes.** An album downloaded in AAC once comes back in seconds, before the screen
+  locks. The background UI tests need an album the server has not transcoded yet.
+
 ## Open questions
 
-- Does the background session keep `httpMaximumConnectionsPerHost` and the order of tasks? Checked first; the
-  fallback is above.
-- Does a background session fail a held request after 90 s of silence, or retry it? Checked against the coral
-  service with an AAC download (it transcodes). Default if it retries: the app keeps the 90 s limit itself while it
+- Answered: the background session keeps `httpMaximumConnectionsPerHost` and about the order of tasks.
+- Answered: a background session does not fail a held request (checked with a local server that holds it). So,
+  as planned: the app keeps the 90 s limit itself while it
   runs. Each task in flight records when its last byte came (from `didWriteData`, or the start). The 1 s loop
   cancels a task with no byte for 90 s and handles it as a network error today: the item goes to `failed`
   ("Waiting for the server") and `resume()` tries again later. While Coral is suspended no app code runs, so there

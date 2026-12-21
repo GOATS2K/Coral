@@ -2,7 +2,8 @@
 # Starts a throwaway Coral API for the iOS UI tests: a generated library of sine tones (no real music), the test
 # account, a finished scan and finished sound analysis, so track radio works. Used by .github/workflows/ios.yml;
 # also runs locally. Albums: CI Fixture Album (First, Second, Third Tone), CI Radio Album B and C (similar tones),
-# CI Short Album (Short Tone, too short to analyse, so its radio is a 404). The radio tests' track names are
+# CI Short Album (Short Tone, too short to analyse, so its radio is a 404), plus Summer Sampler (a compilation),
+# Glass Hours (untagged discs) and Long Night for the library and offline tests. The radio tests' track names are
 # written to <work dir>/fixture.env.
 #
 #   scripts/ci-server.sh <work dir> <port> <password>
@@ -39,6 +40,33 @@ tone "CI Radio Album C" 1/2 "Sixth Tone" 240 70
 tone "CI Radio Album C" 2/2 "Seventh Tone" 670 70
 # Under 60 s: never analysed, so its radio is a 404.
 tone "CI Short Album" 1/1 "Short Tone" 330 20
+
+# clip <folder> <file> <frequency> <seconds> <tag=value>...: a short FLAC sine tone with only the given tags.
+clip() {
+  local dir="$work/music/$1" file="$2" freq="$3" secs="$4"; shift 4
+  local tags=()
+  for t in "$@"; do tags+=(-metadata "$t"); done
+  mkdir -p "$dir"
+  ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=$freq:duration=$secs" -ac 2 -ar 44100 "${tags[@]}" "$dir/$file.flac"
+}
+# Summer Sampler: a compilation (COMPILATION=1, no album artist tag), so it's by Various Artists. Juno Park is
+# credited on one track only. Six 4-second tracks: the album reads "2022 · 6 tracks · 24 sec".
+n=0
+for artist in "Juno Park" "Mara Vey" "Tide Lines" "Otto Brand" "Pale Sun" "Kit Harlow"; do
+  n=$((n + 1))
+  clip "Summer Sampler" "0$n Summer $n" $((300 + n * 20)) 4 title="Summer $n" artist="$artist" \
+    album="Summer Sampler" compilation=1 track="$n/6" date=2022 genre=Test
+done
+# Glass Hours by Charli Brix: "Glass 3" is on disc 1 and the other tracks have no disc tag (disc 0), which the
+# app shows as one disc.
+for n in 1 2 3 4; do
+  disc=(); [ "$n" = 3 ] && disc=(disc=1)
+  clip "Glass Hours" "0$n Glass $n" $((500 + n * 20)) 4 title="Glass $n" artist="Charli Brix" \
+    album_artist="Charli Brix" album="Glass Hours" track="$n/4" date=2023 genre=Test ${disc[@]+"${disc[@]}"}
+done
+# Long Night: an album the offline tests never download.
+clip "Long Night" "01 Long Night" 700 4 title="Long Night" artist="Coral Test Artist" \
+  album_artist="Coral Test Artist" album="Long Night" track=1/1 date=2024 genre=Test
 
 if [ -n "${CORAL_API_DLL:-}" ]; then
   cd "$(dirname "$CORAL_API_DLL")"   # appsettings.json sits next to the DLL

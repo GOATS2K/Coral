@@ -298,12 +298,14 @@ struct DownloadsPage: View {
         .plainBack("Settings")
         .bottomActionSheet(isPresented: $confirmAll, message: "Frees \(byteSize(d.bytesOnDisk)) on this iPhone.",
                            action: "Remove all downloads") { d.removeAll() }
+        .task(id: d.bytesOnDisk) { await d.readVolume() }
     }
 
     private func storage(_ d: Downloads) -> some View {
         let coral = d.bytesOnDisk
-        let free = DownloadFormat.freeBytes ?? 0
-        let total = (try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeTotalCapacityKey]).volumeTotalCapacity).flatMap { $0 }.map(Int64.init) ?? (coral + free)
+        // Read off the main thread when the page opens and as files land (`readVolume`).
+        let free = d.volume?.free ?? 0
+        let total = d.volume.map(\.total).flatMap { $0 > 0 ? $0 : nil } ?? (coral + free)
         let other = max(0, total - coral - free)
         return VStack(alignment: .leading, spacing: 0) {
             // Larger Text: these stack when they don't fit side by side.

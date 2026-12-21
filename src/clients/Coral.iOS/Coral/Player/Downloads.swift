@@ -7,7 +7,8 @@ import Observation
 /// Downloading an album creates a sync job on the server (POST /api/downloads/albums/{id}), which plans every
 /// track at one quality and starts the transcodes it needs. Each track's signed link works at once: when its
 /// transcode is still running, the server holds the download until it's ready. Files go to
-/// Application Support/Downloads/<trackId>.<container>; the list of downloads is saved next to them.
+/// Application Support/Downloads/<trackId>.<container>. The list of downloads and the files on the phone are rows in
+/// the app database (DownloadStore): each change writes its own rows, off the main thread.
 @MainActor @Observable
 final class Downloads {
     typealias SyncJob = Components.Schemas.SyncJobDto
@@ -40,14 +41,25 @@ final class Downloads {
     }
 
     private(set) var items: [Item] = [] { didSet { cache = nil } }
-    /// Bumped when a file lands, so views asking local() update.
+    /// Bumped when a file lands or goes, so views asking local() update.
     private(set) var onDisk = 0 { didSet { cache = nil } }
+    /// The files in the Downloads folder: track id → container → size in bytes. Recorded when a file lands or is
+    /// removed, and checked against the folder once per launch (DownloadStore).
+    @ObservationIgnored private var files: [String: [String: Int64]] = [:]
+    /// Bytes the files in the Downloads folder take: the sum of `files`, kept as they land and go.
+    private(set) var bytesOnDisk: Int64 = 0
+    /// Free and total space on the phone, read off the main thread (`readVolume()`).
+    private(set) var volume: Volume?
+    /// Each file's URL, built once (`local(_:)` is asked per row in view bodies).
+    @ObservationIgnored private var urls: [String: URL] = [:]
     /// What's on the phone and each item's counts, queue and lists, built once per change to `items` or `onDisk`.
     /// Views read it on every redraw (the pill 4 times a second), so those reads are lookups.
     @ObservationIgnored private var cache: LocalIndex?
     #if DEBUG
     /// How many times the cache was built (tests).
     @ObservationIgnored private(set) var cacheBuilds = 0
+    /// The tracks the runner started to fetch, in order (tests).
+    @ObservationIgnored private(set) var fetchesStarted: [String] = []
     /// The tracks `design(...)` puts on the phone: the cache checks these in place of files.
     @ObservationIgnored private var designFiles: Set<String>?
     #endif
@@ -67,6 +79,11 @@ final class Downloads {
     @ObservationIgnored private var current: (track: String, task: URLSessionTask)?
     @ObservationIgnored private lazy var live = LiveDownloads(self)
     @ObservationIgnored private let meter = DownloadMeter()
+    @ObservationIgnored private let store: DownloadStore?
+    /// The Downloads folder (a temporary one in tests).
+    @ObservationIgnored let folder: URL
+    /// The first load from the database. Actions that need the list wait for it.
+    @ObservationIgnored private var loading: Task<Void, Never>?
 
     nonisolated static let dir: URL = {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -76,31 +93,98 @@ final class Downloads {
         var u = d; try? u.setResourceValues(v)
         return d
     }()
-    private static var index: URL { dir.appending(path: "index.json") }
 
-    init() {
-        if let d = try? Data(contentsOf: Self.index), let saved = SavedJSON.decode([Item].self, from: d) { items = saved }
+    /// `store` nil keeps nothing (tests that only set a design state).
+    init(store: DownloadStore? = .app, folder: URL = Downloads.dir) {
+        self.store = store
+        self.folder = folder
+        if let store {
+            loading = Task { [weak self] in
+                let loaded = await store.load()
+                guard !Task.isCancelled else { return }
+                self?.loaded(loaded)
+            }
+        }
         // Set at launch: iOS may start Coral in the background just to run Stop (before any download started here).
         StopDownloadsIntent.stop = { [weak self] in
+            // A launch just for Stop: the saved queue must be loaded, or Stop finds nothing and resume() downloads it.
+            await self?.ready()
             self?.stopQueue()
             await self?.live.endNow()
         }
     }
 
-    private func save() {
-        if let d = try? JSONEncoder().encode(items) { try? d.write(to: Self.index, options: .atomic) }
+    /// The saved list and files. A download started before the load ended stays first.
+    private func loaded(_ l: DownloadStore.Loaded) {
+        let started = Set(items.map(\.id))
+        items += l.items.filter { !started.contains($0.id) }
+        for f in l.files where files[f.track]?[f.container] == nil { files[f.track, default: [:]][f.container] = f.size }
+        bytesOnDisk = files.values.reduce(0) { $0 + $1.values.reduce(0, +) }
+        onDisk += 1
+        loading = nil
     }
+
+    /// Waits for the first load.
+    func ready() async { await loading?.value }
 
     // MARK: Files
 
-    private func file(_ e: Entry) -> URL { Self.file(e) }
-    nonisolated static func file(_ e: Entry) -> URL { dir.appending(path: "\(e.track.id).\(e.container ?? "audio")") }
+    private func file(_ e: Entry) -> URL { folder.appending(path: "\(e.track.id).\(Self.container(e))") }
+    nonisolated static func file(_ e: Entry) -> URL { dir.appending(path: "\(e.track.id).\(container(e))") }
+
+    /// A file that landed: one row, written off the main thread. Internal for tests.
+    func landed(_ track: String, _ container: String, size: Int64) {
+        bytesOnDisk += size - (files[track]?[container] ?? 0)
+        files[track, default: [:]][container] = size
+        onDisk += 1
+        store?.send(.landed(.init(track: track, container: container, size: size)))
+    }
+
+    /// The entries' files are off the phone from now on: `files` and `bytesOnDisk` change at once, and the store's
+    /// task deletes the files and their rows, off the main thread.
+    private func deleteFiles(_ entries: [Entry]) {
+        var gone: [DownloadStore.File] = [], seen = Set<String>(), changed = false
+        for e in entries {
+            let c = Self.container(e)
+            // Every entry's file, recorded or not (a failed fetch leaves the error body under the file's name).
+            guard seen.insert("\(e.track.id).\(c)").inserted else { continue }
+            let size = files[e.track.id]?[c] ?? 0
+            gone.append(.init(track: e.track.id, container: c, size: size))
+            guard files[e.track.id]?[c] != nil else { continue }
+            files[e.track.id]?[c] = nil
+            if files[e.track.id]?.isEmpty == true { files[e.track.id] = nil }
+            bytesOnDisk -= size
+            changed = true
+        }
+        if changed { onDisk += 1 }
+        guard !gone.isEmpty else { return }
+        store?.send(.deleted(gone))
+    }
+
+    struct Volume: Equatable, Sendable {
+        var free: Int64
+        var total: Int64
+    }
+
+    /// Free and total space, read off the main thread (the Downloads page, when it opens and as files land).
+    func readVolume() async {
+        #if DEBUG
+        // A design state keeps its own numbers.
+        if designFiles != nil { return }
+        #endif
+        let v = await Task.detached(priority: .utility) { () -> Volume? in
+            let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]
+            guard let r = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: keys) else { return nil }
+            return Volume(free: r.volumeAvailableCapacityForImportantUsage ?? 0, total: Int64(r.volumeTotalCapacity ?? 0))
+        }.value
+        guard !Task.isCancelled, v != volume else { return }
+        volume = v
+    }
 
     /// What's on the phone, built in one pass over the downloads: each track's file and container, the albums and
     /// artists with a downloaded track, and the downloaded tracks once each, in download order. A second pass gives
     /// each item's counts and bytes, and the queue and lists.
     struct LocalIndex {
-        var files: [String: URL] = [:]
         /// The container of each track's file on the phone ("audio" when the server gave none).
         var containers: [String: String] = [:]
         var albums: Set<String> = []
@@ -120,13 +204,12 @@ final class Downloads {
         var tracks: Set<String>
     }
 
-    nonisolated static func index(_ items: [Item], exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> LocalIndex {
+    /// `onPhone(track, container)`: whether that file is in the Downloads folder.
+    nonisolated static func index(_ items: [Item], onPhone: (String, String) -> Bool) -> LocalIndex {
         var x = LocalIndex()
         for i in items {
-            for e in i.entries where x.files[e.track.id] == nil {
-                let f = file(e)
-                guard exists(f) else { continue }
-                x.files[e.track.id] = f
+            for e in i.entries where x.containers[e.track.id] == nil {
+                guard onPhone(e.track.id, container(e)) else { continue }
                 x.containers[e.track.id] = container(e)
                 x.albums.insert(e.track.album.id)
                 x.tracks.append(e.track)
@@ -144,7 +227,7 @@ final class Downloads {
         return x
     }
 
-    private nonisolated static func container(_ e: Entry) -> String { e.container ?? "audio" }
+    nonisolated static func container(_ e: Entry) -> String { e.container ?? "audio" }
 
     /// The entry's own file is the one on the phone for its track.
     private nonisolated static func onDisk(_ e: Entry, _ containers: [String: String]) -> Bool {
@@ -171,10 +254,11 @@ final class Downloads {
         // Reading both keeps views that ask up to date: a finished file or a change to the items.
         _ = onDisk; _ = items
         if let cache { return cache }
+        let f = files
         #if DEBUG
-        let x = designFiles.map { files in Self.index(items) { files.contains($0.deletingPathExtension().lastPathComponent) } } ?? Self.index(items)
+        let x = designFiles.map { d in Self.index(items) { t, _ in d.contains(t) } } ?? Self.index(items) { t, c in f[t]?[c] != nil }
         #else
-        let x = Self.index(items)
+        let x = Self.index(items) { t, c in f[t]?[c] != nil }
         #endif
         cache = x
         #if DEBUG
@@ -184,7 +268,14 @@ final class Downloads {
     }
 
     /// The downloaded file of a track, from any download that has it.
-    func local(_ trackId: String) -> URL? { built.files[trackId] }
+    func local(_ trackId: String) -> URL? {
+        guard let c = built.containers[trackId] else { return nil }
+        let name = "\(trackId).\(c)"
+        if let u = urls[name] { return u }
+        let u = folder.appending(path: name)
+        urls[name] = u
+        return u
+    }
 
     /// Whether any of an album's tracks is on the phone.
     func hasAlbum(_ albumId: String) -> Bool { built.albums.contains(albumId) }
@@ -263,18 +354,10 @@ final class Downloads {
             cancelJob(i)
             items[k].entries = kept
             failed.remove(i.id)
+            store?.send(.entries(item: i.id, jobId: items[k].jobId, kept))
         }
-        save()
     }
     var done: [Item] { built.done }
-
-    /// Bytes this app's downloads take on disk.
-    var bytesOnDisk: Int64 {
-        let names = (try? FileManager.default.contentsOfDirectory(at: Self.dir, includingPropertiesForKeys: [.fileSizeKey])) ?? []
-        // The music only: index.json isn't a download (NIT 12: it drew a Coral sliver at 0 KB).
-        return names.filter { $0.lastPathComponent != "index.json" }
-            .reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
-    }
 
     func size(_ i: Item) -> Int64 { summary(i).bytesTotal }
 
@@ -308,7 +391,7 @@ final class Downloads {
     private func start(_ item: Item) {
         items.removeAll { $0.id == item.id }
         items.insert(item, at: 0)
-        save()
+        store?.send(.add(item))
         Task { await createJob(item.id) }
         // Its details and covers, for offline.
         Task { await app?.offlineLibrary.sync() }
@@ -321,11 +404,11 @@ final class Downloads {
 
     func remove(_ i: Item) {
         let others = Set(items.filter { $0.id != i.id }.flatMap { $0.entries.map(\.track.id) })
-        for e in i.entries where !others.contains(e.track.id) { try? FileManager.default.removeItem(at: file(e)) }
+        deleteFiles(i.entries.filter { !others.contains($0.track.id) })
         cancelTransfer(of: i)
         items.removeAll { $0.id == i.id }
         failed.remove(i.id)
-        save()
+        store?.send(.remove(item: i.id))
         cancelJob(i)
     }
 
@@ -345,20 +428,34 @@ final class Downloads {
 
     /// Remove download: one track off the phone, from every download that has it.
     func removeTrack(_ trackId: String) {
+        var gone: [Entry] = []
         for k in items.indices.reversed() {
-            guard let j = items[k].entries.firstIndex(where: { $0.track.id == trackId }) else { continue }
-            try? FileManager.default.removeItem(at: file(items[k].entries[j]))
-            items[k].entries.remove(at: j)
+            // Every entry of the track (a playlist can hold it twice), as the row delete does.
+            let entries = items[k].entries.filter { $0.track.id == trackId }
+            guard !entries.isEmpty else { continue }
+            gone += entries
+            items[k].entries.removeAll { $0.track.id == trackId }
             if items[k].entries.isEmpty { items.remove(at: k) }
         }
-        save()
+        deleteFiles(gone)
+        store?.send(.removeTrack(trackId))
     }
 
     func removeAll() {
-        for i in items { remove(i) }
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: Self.dir.path)) ?? [] where name != "index.json" {
-            try? FileManager.default.removeItem(at: Self.dir.appending(path: name))
+        // Before the first load ended (UI tests reset at launch): the saved list must not come back after this.
+        loading?.cancel()
+        loading = nil
+        for i in items {
+            cancelTransfer(of: i)
+            cancelJob(i)
         }
+        items = []
+        failed.removeAll()
+        // The store's task empties the folder and the tables, off the main thread.
+        files = [:]
+        bytesOnDisk = 0
+        onDisk += 1
+        store?.send(.clear)
     }
 
     /// Plans the item on the server and takes the tracks' links and sizes from the job.
@@ -383,12 +480,17 @@ final class Downloads {
     }
 
     private func apply(_ job: SyncJob, to id: String) {
-        guard let k = items.firstIndex(where: { $0.id == id }) else { return }
-        items[k].jobId = job.id
-        items[k].entries = job.tracks.map { t in
+        apply(jobId: job.id, entries: job.tracks.map { t in
             Entry(track: Track(t.track), container: t.container, size: t.fileSizeInBytes, status: t.status.rawValue, link: t.link, error: t.error)
-        }
-        save()
+        }, to: id)
+    }
+
+    /// The job's id and tracks on the item. Internal for tests (a job without a server).
+    func apply(jobId: String, entries: [Entry], to id: String) {
+        guard let k = items.firstIndex(where: { $0.id == id }) else { return }
+        items[k].jobId = jobId
+        items[k].entries = entries
+        store?.send(.entries(item: id, jobId: jobId, entries))
     }
 
     // MARK: Runner
@@ -399,6 +501,8 @@ final class Downloads {
         guard runner == nil else { return }
         meter.start()
         runner = Task { [weak self] in
+            // What's on the phone comes with the load: before it, every file would look missing and download again.
+            await self?.ready()
             while let self, let next = self.nextEntry() {
                 await self.fetch(next.item, next.entry)
             }
@@ -428,12 +532,15 @@ final class Downloads {
         guard let link = e.link, let url = app?.api?.rebase(link) ?? URL(string: link) else { return }
         let dest = file(e)
         let track = e.track.id
+        #if DEBUG
+        fetchesStarted.append(track)
+        #endif
         // Active from the start: the server can hold the request while it transcodes, before any byte arrives.
         downloadingTrack = track
         transfer = Transfer(bytes: 0, speed: lastSpeed)
         let throttle = DownloadProgressThrottle(started: ProcessInfo.processInfo.systemUptime)
         do {
-            let resp = try await Self.download(url, to: dest, throttle: throttle, onStart: { [weak self] task in
+            let (resp, size) = try await Self.download(url, to: dest, throttle: throttle, onStart: { [weak self] task in
                 Task { @MainActor in if self?.downloadingTrack == track { self?.current = (track, task) } }
             }) { [weak self] t in
                 Task { @MainActor in
@@ -446,7 +553,8 @@ final class Downloads {
             }
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             guard code == 200 else {
-                try? FileManager.default.removeItem(at: dest)
+                // The move replaced any earlier file of this track and container: it's gone too.
+                deleteFiles([e])
                 console("\(e.track.title): HTTP \(code)")
                 PlayLog.add("download \(e.track.id) “\(e.track.title)” from \(PlayLog.strip(url)): HTTP \(code)")
                 // An expired link, or a job the server forgot: plan again.
@@ -455,10 +563,9 @@ final class Downloads {
                 return
             }
             if current?.track == track { current = nil }
-            onDisk += 1
+            landed(track, Self.container(e), size: size)
             console("saved \(dest.lastPathComponent)")
             finish(track)
-            save()
         } catch {
             if current?.track == track { current = nil }
             finish(track)
@@ -470,26 +577,42 @@ final class Downloads {
         }
     }
 
-    private func mark(_ itemId: String, _ track: String, error: String) {
-        guard let k = items.firstIndex(where: { $0.id == itemId }), let j = items[k].entries.firstIndex(where: { $0.track.id == track }) else { return }
-        items[k].entries[j].error = error
-        items[k].entries[j].status = "Failed"
-        save()
+    /// A track that failed. Internal for tests.
+    func mark(_ itemId: String, _ track: String, error: String) {
+        guard let k = items.firstIndex(where: { $0.id == itemId }) else { return }
+        // Every entry of the track (a playlist can hold it twice), as the row update does.
+        for j in items[k].entries.indices where items[k].entries[j].track.id == track {
+            items[k].entries[j].error = error
+            items[k].entries[j].status = "Failed"
+        }
+        store?.send(.mark(item: itemId, track: track, status: "Failed", error: error))
     }
 
     /// Picks up where the app left off (called once signed in).
     #if DEBUG
     func liveDemo(waiting: Bool) { live.demo(waiting: waiting) }
 
+    /// Waits for the runner to end (tests).
+    func runnerEnded() async { await runner?.value }
+
     /// Previews and shot cases: downloads in a fixed state, with `onDisk` as the tracks on the phone. Writes no
     /// files and saves nothing.
     func design(items: [Item], onDisk files: Set<String>, downloading: String?, transfer: Transfer?) {
+        // A design state stays as set: the saved list doesn't replace it.
+        loading?.cancel()
+        loading = nil
         designFiles = files
+        var seen = Set<String>()
+        bytesOnDisk = items.flatMap(\.entries).filter { files.contains($0.track.id) && seen.insert($0.track.id).inserted }
+            .reduce(0) { $0 + ($1.size ?? 0) }
         // Setting items clears the cache (its didSet), so the next read builds it, as after any change.
         self.items = items
         downloadingTrack = downloading
         self.transfer = transfer
     }
+
+    /// A design state's free and total space.
+    func designVolume(free: Int64, total: Int64) { volume = Volume(free: free, total: total) }
 
     /// A file landing in a design state: the same change to `onDisk` as a real download.
     func designLand(_ track: String) {
@@ -499,11 +622,14 @@ final class Downloads {
     #endif
 
     func resume() {
-        failed.removeAll()
-        for i in items where i.jobId == nil || !counts(i).complete {
-            if i.jobId == nil { Task { await createJob(i.id) } }
+        Task {
+            await ready()
+            failed.removeAll()
+            for i in items where i.jobId == nil {
+                Task { await createJob(i.id) }
+            }
+            run()
         }
-        run()
     }
 
     private func console(_ s: String) { NSLog("[Downloads] %@", s) }
@@ -515,7 +641,7 @@ extension Downloads {
     /// every row at "Waiting" with no progress; a download task's countOfBytesReceived does report, once per chunk.
     nonisolated static func download(_ url: URL, to dest: URL, throttle: DownloadProgressThrottle,
                                      onStart: @escaping @Sendable (URLSessionTask) -> Void,
-                                     onProgress: @escaping @Sendable (Transfer) -> Void) async throws -> URLResponse {
+                                     onProgress: @escaping @Sendable (Transfer) -> Void) async throws -> (URLResponse, Int64) {
         let box = ObservationBox()
         defer { box.observation?.invalidate() }
         return try await withCheckedThrowingContinuation { c in
@@ -526,7 +652,9 @@ extension Downloads {
                 do {
                     try? FileManager.default.removeItem(at: dest)
                     try FileManager.default.moveItem(at: tmp, to: dest)
-                    c.resume(returning: resp)
+                    // Its size, read here off the main thread, is recorded with the file.
+                    let size = (try? FileManager.default.attributesOfItem(atPath: dest.path)[.size] as? NSNumber)?.int64Value ?? 0
+                    c.resume(returning: (resp, size))
                 } catch { c.resume(throwing: error) }
             }
             box.observation = task.observe(\.countOfBytesReceived) { t, _ in

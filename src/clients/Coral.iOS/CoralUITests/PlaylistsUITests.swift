@@ -11,9 +11,14 @@ final class PlaylistsUITests: CoralUITestCase {
         tapButton("Playlists")
         XCTAssertTrue(newPlaylist.appears(within: 10), "Playlists didn't open")
         shot("pl-tab")
-        newPlaylist.tap()
+        // A tap that lands while the tab is still settling opens nothing (a cold simulator's first run did that), so
+        // tap again until the sheet's field is there.
         let field = app.textFields["Playlist name"].firstMatch
-        XCTAssertTrue(field.appears(within: 5))
+        let opened = waitUntil(timeout: 15) {
+            if newPlaylist.exists, newPlaylist.isHittable { newPlaylist.tap() }
+            return field.appears(within: 3)
+        }
+        XCTAssertTrue(opened, "New playlist didn't open")
         field.enter(name, in: app)
         shot("pl-new")
         tapWhenReady(app.buttons["Create"].firstMatch, "Create in New playlist")
@@ -34,13 +39,15 @@ final class PlaylistsUITests: CoralUITestCase {
         XCTAssertTrue(target.disappears(within: 10), "Add to playlist stayed open")
 
         // It's in the playlist: back to the Playlists tab's root (the new playlist's page is still on its stack).
+        // The row counts once it's hittable: the Playlists tab's list stays loaded behind the Search tab, so the
+        // row can exist off screen and vanish while the list redraws (CI run 50676313993 failed that way).
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).firstMatch
-        let deadline = Date().addingTimeInterval(20)
-        while !row.exists, Date() < deadline {
+        let listed = waitUntil(timeout: 20) {
+            if row.exists, row.isHittable { return true }
             tapButton("Playlists")
-            _ = row.appears(within: 3)
+            return row.appears(within: 3) && row.isHittable
         }
-        XCTAssertTrue(row.exists, "the new playlist isn't listed")
+        XCTAssertTrue(listed, "the new playlist isn't listed")
         let oneTrack = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '1 track'"), object: row)
         XCTAssertEqual(XCTWaiter().wait(for: [oneTrack], timeout: 10), .completed, "the playlist row says \(row.label)")
         row.tap()

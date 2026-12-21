@@ -209,6 +209,34 @@ enum DownloadProgressDesign {
         return app
     }
 
+    /// Settings › Downloads: one album downloading, two on the phone, and the storage bar. Titles from the coral
+    /// service's test library.
+    @MainActor static func pageApp() -> AppModel {
+        let app = AppModel()
+        let downloading = item(cases[0])
+        func done(_ id: String, _ title: String, _ artist: String, first: Int, count: Int) -> Downloads.Item {
+            var i = downloading
+            i.scopeId = id; i.title = title; i.artistLine = artist
+            i.entries = (1...count).map { Downloads.Entry(track: track(first + $0), container: "flac", size: 30_000_000, status: "Ready") }
+            return i
+        }
+        let items = [done("design-calibre", "Musique Concrete", "Calibre", first: 100, count: 14),
+                     done("design-gza", "Liquid Swords", "GZA", first: 200, count: 12),
+                     downloading]
+        let onDisk = Set(items.dropLast().flatMap(\.entries).map(\.track.id) + downloading.entries.prefix(3).map(\.track.id))
+        app.downloads.design(items: items, onDisk: onDisk, downloading: downloading.entries[3].track.id,
+                             transfer: Transfer(bytes: 4_200_000, speed: 4_200_000))
+        app.downloads.designVolume(free: 38_600_000_000, total: 128_000_000_000)
+        return app
+    }
+
+    /// Settings › Downloads as the app draws it.
+    struct PageBoard: View {
+        var body: some View {
+            NavigationStack { DownloadsPage() }.environment(DownloadProgressDesign.pageApp())
+        }
+    }
+
     /// The pill and the Downloading list built as the Downloads page builds them.
     struct QueueBoard: View {
         var body: some View {
@@ -262,5 +290,6 @@ enum DownloadProgressDesign {
 #Preview("Waiting for the server") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[1]).environment(Accent()) }
 #Preview("Last track") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[2]).environment(Accent()) }
 #Preview("Queue") { DownloadProgressDesign.QueueBoard().environment(Accent()) }
+#Preview("Downloads page") { DownloadProgressDesign.PageBoard().environment(Accent()) }
 #Preview("Downloading, light") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[0]).environment(Accent()).preferredColorScheme(.light) }
 #endif

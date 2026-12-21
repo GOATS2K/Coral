@@ -503,13 +503,15 @@ final class AppModel {
     func loadLibrary() async {
         guard let api, !loading else { return }
         if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
-        await loadLibrary {
+        let loaded = await loadLibrary {
             let all = try await api.run { try await $0.allAlbums().ok.body.json }
             // Every artist the server lists, with release counts and artwork. A server without it
             // (or a failed call) keeps the last list, or the album artists.
             let list = try? await api.run { try await $0.artists(query: .init(limit: 100_000)).ok.body.json.data }
             return .init(albums: all, artists: list)
         }
+        // As before: only after a load that reached the server, so offline sends nothing that's sure to fail.
+        guard loaded else { return }
         Task { await offlineLibrary.sync() }
         Task { await recommendations.load() }
     }
@@ -522,9 +524,11 @@ final class AppModel {
     }
 
     /// `loadLibrary` with the request passed in (tests give their own). The answer is compared with what's shown off
-    /// the main thread: when nothing changed, nothing is assigned and nothing is written.
-    func loadLibrary(fetch: @escaping @Sendable () async throws -> LibraryAnswer) async {
-        guard !loading else { return }
+    /// the main thread: when nothing changed, nothing is assigned and nothing is written. True when the lists loaded
+    /// (false: another load was running, the fetch failed, or a sign-out came in between).
+    @discardableResult
+    func loadLibrary(fetch: @escaping @Sendable () async throws -> LibraryAnswer) async -> Bool {
+        guard !loading else { return false }
         loading = true
         defer { loading = false }
         await restoring?.value
@@ -536,7 +540,7 @@ final class AppModel {
             let refresh = await Task.detached(priority: .userInitiated) {
                 LibraryRefresh.make(oldAlbums: oldAlbums, newAlbums: answer.albums, oldArtists: oldList, newArtists: newList, show: !shown)
             }.value
-            guard generation == libraryGeneration else { return }
+            guard generation == libraryGeneration else { return false }
             if let d = refresh.albums { store?.send(.albums(d)) }
             if let d = refresh.artists { store?.send(.artists(d)) }
             if let lists = refresh.lists {
@@ -546,10 +550,12 @@ final class AppModel {
             }
             console("library loaded, \(answer.albums.count) albums, \(newList?.count ?? 0) listed artists\(refresh.lists == nil ? ", unchanged" : "")")
             if libraryError != nil { libraryError = nil }
+            return true
         } catch {
-            guard generation == libraryGeneration else { return }
+            guard generation == libraryGeneration else { return false }
             let e = error.localizedDescription
             if libraryError != e { libraryError = e }
+            return false
         }
     }
 

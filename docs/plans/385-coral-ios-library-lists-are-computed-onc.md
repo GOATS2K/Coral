@@ -36,7 +36,11 @@ Done when:
 5. **Playlist pages** (`UI/PlaylistViews.swift:407`, `:423`) sort the entries by position in `body`. The Playlists tab
    sorts its summaries in `body` (`:22`).
 6. **Recently added** (`CollectionPages.swift`, `RecentlyAddedView.body`) filters every album in `body`. Found while
-   reading; same rule, so it is in this task.
+   reading; same rule, so it is in this task. (While building: `createdAt` is never nil, so the filter kept every
+   album. The page now reads `app.albums`.)
+7. **Found while building: wrong rows after a search.** Tracks keyed its rows by their place in the list. After a
+   search, SwiftUI kept rows from the full list in places: on main, "tone" shows "Buggin' Out" and "Butter" under
+   K and N. Rows are now keyed by track (`TrackList.rows`), so they show the matches.
 
 ## What changes
 
@@ -78,11 +82,10 @@ Done when:
 - `@MainActor @Observable final class AlbumOrder`, owned by `AppModel` (`let albumOrder`), updated from `setAlbums`:
   - `func albums(_ sort: AlbumSort, downloaded: Set<String>?) -> [Album]`: cached by sort and downloaded set; a read
     with the same inputs is a dictionary lookup and one set compare. `AlbumSort` moves here from `LibraryTabs.swift`.
-  - `recentlyAdded`: the albums with a date, computed once per album list (for Recently added).
   - **Recently played without a re-sort:** a track start of album X makes X the most recent, and every other album
     keeps its place. So `played(albumId:)` moves X to the front of the cached order (linear). When X is already first,
     nothing changes and nothing redraws.
-- `AlbumsPage.body` reads `app.albumOrder.albums(sort, downloaded: downloadedOnly ? app.downloadedAlbumIds : nil)`.
+- `AlbumsPage.body` reads `app.albumOrder.albums(sort, downloaded: downloadedOnly ? app.downloads.localAlbums : nil)`.
   It no longer reads `app.history`.
 - `Downloads` gets `localAlbums: Set<String>` (the existing `built.albums`) for the cache key.
 
@@ -106,7 +109,7 @@ The code rules say a new domain gets its own model, so `history` moves out of `A
 - Favourites reads `app.listening.rankedArtists`, maps ids through `artistIndex.byId`, and takes 20. Offline it keeps
   only downloaded artists first (one set lookup per played artist, not per library artist). This moves into a small
   view `FavouriteArtists`, so only it redraws when the ranking changes.
-- Offline albums read `app.albumOrder.albums(.added, downloaded: app.downloadedAlbumIds)`.
+- Offline albums read `app.albumOrder.albums(.added, downloaded: app.downloads.localAlbums)`.
 - `.task(id: app.listening.lastAlbum)`. Home no longer reads `history` in `body`, so a track start of the same album
   with no change to the ranking does not rebuild Home.
 
@@ -129,9 +132,9 @@ The code rules say a new domain gets its own model, so `history` moves out of `A
   `Coral/Player/Player.swift`, `Coral/Player/Downloads.swift`
 - Changed: `Coral/UI/CollectionPages.swift`, `Coral/UI/LibraryTabs.swift`, `Coral/UI/HubView.swift`,
   `Coral/UI/PlaylistViews.swift`, `Coral/UI/LibraryPages.swift`, `Coral/UI/SearchView.swift`, `Coral/UI/Components.swift`
-- New previews: `Coral/UI/TracksDesign.swift`, `Coral/UI/LibraryListsDesign.swift` (Albums, Home Favourites, a playlist)
+- New previews: `Coral/UI/LibraryListsDesign.swift` (Tracks, Albums, Home Favourites, a playlist, in one file)
 - Tests: `CoralTests/TrackListTests.swift`, `CoralTests/AlbumOrderTests.swift`, `CoralTests/ListeningTests.swift`
-  (new), `CoralTests/ArtistIndexTests.swift`, `CoralTests/Shots/ShotCases.swift`
+  `CoralTests/PlaylistOrderTests.swift` (new), `CoralTests/ArtistIndexTests.swift`, `CoralTests/Shots/ShotCases.swift`
 - `xcodegen generate` after adding files. Nothing in `CoralUITests` changes.
 
 ## Copy
@@ -156,7 +159,8 @@ albums", the sort labels, the Favourites hint).
   - Playlists: entries come out in position order from `open`, the saved file and a download.
 - **Previews and shots** (fake data, names from the coral library): Tracks by title, by artist, with a search, and
   with no match; Albums by title and by Recently played; Home's Favourites; a playlist page. Each a `#Preview` and a
-  `ShotCases` case, in light and dark, before (`kiruna-main-checkout`, the same cases copied in) and after.
+  `ShotCases` case, in light and dark. (After only: the cases need the new design hooks, so main can't build
+  them. The before and after proof is the real-server shots below.)
 - **Simulator screenshots** against `$KIRUNA_SERVICE_CORAL_URL` (`scripts/test-server.sh`, real music), before and
   after: Tracks (title, artist, a search), Albums (each sort, Downloaded only), Home, a playlist page. They should
   match. A local UI test drives the taps; it is not committed.
@@ -185,3 +189,33 @@ albums", the sort labels, the Favourites hint).
 - **Album pages** sort their own tracks in `body` (`LibraryPages.swift:247`). An album is small, so this stays.
 - **NavigationPerfUITests** (the review note): it came with task 377 and is on main. This task does not add or change
   it.
+
+## Results
+
+- **Main-thread numbers.** `sample` is blocked ("sample cannot examine process … because you do not have appropriate
+  privileges"), so the numbers come from `MainThreadMeter` (`CORAL_DEBUG_MAIN_THREAD_LOG`). Both builds were
+  Release with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG` (for the DEBUG hooks) and `ENABLE_TESTABILITY=YES`. Before
+  is 0ef84247 plus the `CORAL_DEBUG_TRACK_COPIES` hook (its own commit); after is this branch. The coral service's
+  tracks repeated 48 times: 28,608 tracks. A local UI test drove each step (it is not committed). Two runs each:
+
+  | Main-thread CPU | Before | After |
+  |---|---|---|
+  | Open Tracks (tap to list shown) | 3,071 / 3,112 ms | 396 / 395 ms |
+  | Change the sort (Title to Artist to Title) | 2,248 / 2,223, 3,063 / 3,109 ms | 395 / 422, 356 / 423 ms |
+  | Type "first tone", one letter at a time | 6,402 / 6,443 ms over 7.6 s | 1,409 / 1,445 ms over 4.2 s |
+  | Worst 250 ms window while typing | 253 / 254 ms (main thread busy all the time) | 136 / 152 ms |
+
+  The UI test's own work in the app (accessibility snapshots after each key) is in both columns.
+- **Unit timings** (`TrackListTests`, Debug test build, 28,742 fake tracks): building the Artist sort takes 263 ms and
+  a search 207 ms, both off the main thread now.
+- **Home and Albums on a track change**: checked by unit tests. A play moves the album to the front of Recently
+  played with no sort (`AlbumOrderTests`, the build count does not change). A play by the top artist on the same
+  album changes nothing Home reads (`ListeningTests`, with `withObservationTracking`). Not timed: the coral library
+  has 31 albums, too few to measure.
+- **Screens.** Simulator shots on the coral service, before and after, in Dark: Home, Albums in each sort and
+  Downloaded only, Playlists, a playlist page, Tracks by title and artist (top, scrolled, end), three searches, and
+  Recently added. They match, apart from scroll positions, Home's random "Not played yet" rail and the search fix
+  above. ViewShots wrote the eight new cases in light and dark.
+- **Tests.** All 305 unit tests pass. `LibraryUITests`, `OfflineUITests`, `PlaylistsUITests` and the CI smoke
+  tests pass on the coral service, with skips for tests that need another library or a password.
+

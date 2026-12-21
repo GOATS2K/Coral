@@ -5,7 +5,8 @@ name: iOS
 # The full suite runs locally. A change runs only the smoke tests its files need (scripts/ci-smoke-tests.sh):
 # every one for screens, the app model, UI tests, the server or this workflow; the download tests for Coral/Player;
 # none for the rest (logging, API client, widgets, docs), which still builds and runs the unit tests.
-# Pull requests and main only: a push trigger on every branch ran each PR commit twice.
+# Pull requests and main only: a push trigger on every branch ran each PR commit twice. Main skips its run when a pull
+# request's run already passed every smoke test on the same tree (the "tested" job).
 # A pull request runs only when the app or this workflow changes. Main also runs on server changes, so a server
 # change that breaks the app shows in the run right after the merge.
 on:
@@ -37,7 +38,40 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # On GitHub's hosted runner, not the VM: decides whether main's run is needed. A pull request's run tests the merge of
+  # the PR into main, and a merge made right after it, with nothing merged in between, has the same tree: that run is
+  # then a second test of the same code, so main skips it. A PR's run marks its tree green with an artifact
+  # (ios-green-<tree>); main looks it up by name.
+  tested:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      green: ${{ steps.look.outputs.green }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          green=false
+          if [ "${{ github.event_name }}" = push ]; then
+            tree=$(gh api "repos/${{ github.repository }}/git/commits/${{ github.sha }}" --jq .tree.sha)
+            # Only artifacts from this repository's own branches: a fork's pull request runs the fork's copy of this
+            # workflow, which could upload the name without testing anything.
+            repo_id=${{ github.repository_id }}
+            n=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=ios-green-$tree" \
+              --jq "[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == $repo_id)] | length")
+            if [ "${n:-0}" -gt 0 ]; then
+              green=true
+              echo "::notice::Tree $tree already passed in a pull request's run: skipping the iOS tests"
+            fi
+          fi
+          echo "green=$green" >> "$GITHUB_OUTPUT"
+
   ui-smoke:
+    needs: tested
+    if: needs.tested.outputs.green != 'true'
     # coral-ios-vm: a fresh arm64 macOS VM on satellite for each job (Xcode, Homebrew ffmpeg, .NET 11 in ~/.dotnet),
     # run by Cilicon. Every job of Coral's own goes there and waits for it; there is no fallback.
     # A fork's pull request runs on GitHub's xcode-27 image instead: the VM holds the runner's registration.
@@ -48,7 +82,7 @@ jobs:
       SMOKE_TESTS: >-
         SignInUITests/testWrongPasswordShowsError
         SignInUITests/testLocalSignIn
-        SignInUITests/testStaleTokenRefreshes
+        SessionUITests/testStaleTokenRefreshes
         DownloadsUITests/testDownloadAlbum
         DownloadsUITests/testDownloadedOnlyFilter
         PlaylistsUITests/testPlaylistFlow
@@ -64,6 +98,8 @@ jobs:
           picked=$(src/clients/Coral.iOS/scripts/ci-smoke-tests.sh "$BASE" "$GITHUB_SHA" $SMOKE_TESTS)
           picked=$(echo $picked)
           echo "SMOKE_RUN=$picked" >> "$GITHUB_ENV"
+          # Whether this run has every smoke test: only such a run can stand in for main's ("tested" job).
+          [ "$picked" = "$(echo $SMOKE_TESTS)" ] && echo "SMOKE_ALL=1" >> "$GITHUB_ENV" || true
           echo "::notice::UI smoke tests: ${picked:-none (build and unit tests only)}"
 
       # GitHub's images name it Xcode_27.0.app, the VM Xcode.app or Xcode-27.0.app, so pick by the version inside.
@@ -92,10 +128,6 @@ jobs:
           fi
           command -v ffmpeg || brew install ffmpeg
 
-      - name: Build the API
-        if: env.SMOKE_RUN != ''
-        run: dotnet build src/server/Coral.Api -p:SkipSwaggerGen=true -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
-
       # The models the server downloads on first start: the embedding model, the mood models and DEAM (it checks
       # each file's SHA-256 itself). The key is those SHA-256s, so an edit elsewhere in InferenceService.cs keeps the
       # cache: a cold start downloads every model again from Coral's CDN.
@@ -110,14 +142,23 @@ jobs:
           path: ${{ runner.temp }}/coral/data/Models
           key: ${{ steps.models.outputs.key }}
 
+      # Builds the API and starts the test server in the background, while the app builds (about 45 s saved).
+      # "Wait for the test server" waits for it before the tests.
       - name: Start the test server
         if: env.SMOKE_RUN != ''
         run: |
           password=$(openssl rand -hex 16)
           echo "::add-mask::$password"
           echo "CORAL_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
-          src/clients/Coral.iOS/scripts/ci-server.sh "$RUNNER_TEMP/coral" 5035 "$password"
-          cat "$RUNNER_TEMP/coral/fixture.env" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/server"
+          # Everything of the background job writes to its log, not this step's output, or the step would wait for it.
+          (
+            bash -c '
+              set -e
+              dotnet build src/server/Coral.Api -p:SkipSwaggerGen=true -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true -v q
+              src/clients/Coral.iOS/scripts/ci-server.sh "$RUNNER_TEMP/coral" 5035 "$1"
+            ' server "$password" && touch "$RUNNER_TEMP/server/done" || touch "$RUNNER_TEMP/server/failed"
+          ) < /dev/null > "$RUNNER_TEMP/server/log" 2>&1 &
 
       - uses: actions/cache@v4
         with:
@@ -165,6 +206,19 @@ jobs:
       - name: Wait for the simulator
         run: src/clients/Coral.iOS/scripts/ci-simulator.sh --wait "$RUNNER_TEMP/sim"
 
+      - name: Wait for the test server
+        if: env.SMOKE_RUN != ''
+        run: |
+          start=$SECONDS
+          until [ -e "$RUNNER_TEMP/server/done" ] || [ -e "$RUNNER_TEMP/server/failed" ]; do
+            [ $((SECONDS - start)) -lt 900 ] || break
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/server/log"
+          [ -e "$RUNNER_TEMP/server/done" ] || { echo "::error::the test server didn't start"; exit 1; }
+          echo "::notice::Test server: waited $((SECONDS - start)) s after the build"
+          cat "$RUNNER_TEMP/coral/fixture.env" >> "$GITHUB_ENV"
+
       - name: Run the smoke tests
         working-directory: src/clients/Coral.iOS
         env:
@@ -199,6 +253,23 @@ jobs:
               python3 scripts/ci-test-times.py "$SECONDS" || true
           fi
           exit $status
+
+      # Marks the tree as tested for main's run after the merge (the "tested" job). Only a pull request's run with
+      # every smoke test (main's run can pick more tests than the PR's: a push of several merges), from a branch of
+      # this repository (the "tested" job ignores forks' artifacts too).
+      - name: Note the tested tree
+        if: success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && env.SMOKE_ALL == '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/green"
+          git rev-parse HEAD^{tree} > "$RUNNER_TEMP/green/tree"
+          echo "TESTED_TREE=$(cat "$RUNNER_TEMP/green/tree")" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && env.SMOKE_ALL == '1'
+        with:
+          name: ios-green-${{ env.TESTED_TREE }}
+          path: ${{ runner.temp }}/green/tree
+          retention-days: 14
 
       - name: Show the failed tests
         if: failure()

@@ -2,6 +2,9 @@ import XCTest
 
 /// Screenshot runs: they save screens for review and fail only when a screen can't be reached.
 final class ShotsUITests: CoralUITestCase {
+    /// The screenshots show the signed-in user's name.
+    override class var startsOnSignIn: Bool { true }
+
     /// Screenshots: an album hero (the page bar over the cover) in the session given by CORAL_TEST_DEBUG_TOKEN.
     func testShotsAlbumHero() throws {
         guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }

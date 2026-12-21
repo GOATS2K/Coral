@@ -265,7 +265,7 @@ enum Harness {
     final class SentBox { var volumes: [Double] = [] }
 
     static func make(supportsVolume: Bool = true) -> Parts {
-        let player = Player()
+        let player = Player(silentOutput: FakeSilentOutput())
         let remote = RemoteControl(player: player)
         // No hold, panel or other-audio check ends by itself: the tests end holds by generation, or fire the timer.
         let timer = FakeTimer()
@@ -315,6 +315,8 @@ final class FakeSystemVolume: SystemVolume {
     var otherAudioPlaying: Bool { otherAudio }
     func activate() async { calls.append("activate") }
     func deactivate() async { calls.append("deactivate") }
+    func attach() { calls.append("attach") }
+    func detach() { calls.append("detach") }
     func release() async { calls.append("release") }
     func observe(_ changed: @escaping @MainActor (Float, Float) -> Void) { calls.append("observe"); self.changed = changed }
     func stopObserving() { calls.append("stopObserving"); changed = nil }

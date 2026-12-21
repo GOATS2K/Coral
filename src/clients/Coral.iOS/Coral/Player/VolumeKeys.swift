@@ -101,6 +101,10 @@ struct VolumeButtonLogic {
     func activate() async
     /// Ends the session and puts back the category Player uses.
     func deactivate() async
+    /// Another session is already on (Player's silence, task 374): only the hidden volume view.
+    func attach()
+    /// Removes the hidden volume view and leaves the session to its owner.
+    func detach()
     /// Ends Player's session after it stopped playing here (other apps may go on).
     func release() async
     /// Calls `changed(old, new)` for each change of the iPhone's volume.
@@ -122,6 +126,9 @@ struct VolumeButtonLogic {
     /// Session work, one after the other, so an end never overtakes a start.
     private var work: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
+    /// Player's silence holds a `.playback` session (task 374). While it does, the watch uses that session: no
+    /// `.ambient` switch, and the end leaves the session on.
+    var sessionHeld: @MainActor () -> Bool = { false }
     /// While another app's audio keeps the buttons with iOS, how often to look again. iOS tells an app without an
     /// active session nothing when that audio stops.
     var otherAudioCheck: Duration = .seconds(2)
@@ -167,7 +174,7 @@ struct VolumeButtonLogic {
     /// end the .ambient session that starts after it. While watching, the session is the watch's and stays on.
     func playerStopped() {
         chain { [self] in
-            guard !watching else { return }
+            guard !watching, !sessionHeld() else { return }
             await system.release()
         }
     }
@@ -186,7 +193,7 @@ struct VolumeButtonLogic {
         watching = true
         logic.started(at: now())
         chain { [self] in
-            await system.activate()
+            if sessionHeld() { system.attach() } else { await system.activate() }
             guard watching else { return }
             system.observe { [weak self] old, new in self?.changed(from: old, to: new) }
         }
@@ -198,11 +205,18 @@ struct VolumeButtonLogic {
         logic.ended()
         chain { [self] in
             system.stopObserving()
-            await system.deactivate()
+            if sessionHeld() { system.detach() } else { await system.deactivate() }
         }
     }
 
-    private func chain(_ body: @escaping @MainActor () async -> Void) {
+    /// Player's silence stopped and ended its session (runs in the chain): a watch still going needs its own.
+    func silenceStopped() async {
+        guard watching else { return }
+        await system.activate()
+    }
+
+    /// Runs audio session work after the work before it. Player's silence uses it too (`SessionChain`).
+    func chain(_ body: @escaping @MainActor () async -> Void) {
         let previous = work
         work = Task { await previous?.value; await body() }
     }
@@ -252,7 +266,19 @@ struct VolumeButtonLogic {
     var otherAudioPlaying: Bool { AVAudioSession.sharedInstance().isOtherAudioPlaying }
 
     func activate() async {
-        // While an MPVolumeView is in the window, iOS shows no volume display of its own.
+        addVolumeView()
+        // Off the main thread: setActive can block it.
+        await Task.detached {
+            let s = AVAudioSession.sharedInstance()
+            do {
+                try s.setCategory(.ambient)
+                try s.setActive(true)
+            } catch { console("volume buttons: \(error)") }
+        }.value
+    }
+
+    /// While an MPVolumeView is in the window, iOS shows no volume display of its own.
+    private func addVolumeView() {
         if volumeView == nil, let window = UIApplication.shared.connectedScenes
             .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first {
             let v = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
@@ -262,14 +288,13 @@ struct VolumeButtonLogic {
             window.addSubview(v)
             volumeView = v
         }
-        // Off the main thread: setActive can block it.
-        await Task.detached {
-            let s = AVAudioSession.sharedInstance()
-            do {
-                try s.setCategory(.ambient)
-                try s.setActive(true)
-            } catch { console("volume buttons: \(error)") }
-        }.value
+    }
+
+    func attach() { addVolumeView() }
+
+    func detach() {
+        volumeView?.removeFromSuperview()
+        volumeView = nil
     }
 
     func deactivate() async {

@@ -20,6 +20,11 @@ struct CoralApp: App {
         // Playing here: the volume buttons are the iPhone's again before Player claims the session.
         player.beforeClaim = { await keys.endNow() }
         player.releaseSession = { keys.playerStopped() }
+        // The silence while another device plays (task 374) shares the volume buttons' session work, so neither
+        // ends the other's session; the watch uses the silence's session while it holds.
+        player.silence.chain = { body in keys.chain(body) }
+        player.silence.afterStop = { await keys.silenceStopped() }
+        keys.sessionHeld = { player.silence.holding }
         _player = State(initialValue: player)
         _remote = State(initialValue: remote)
         _volumeKeys = State(initialValue: keys)

@@ -90,3 +90,9 @@ Count queries, taps and launches as well as seconds: they don't depend on how bu
 - If you change `CoralUITestCase.swift`, `UITestWaiting.swift` or `TestLibrary.swift`, run the whole UI suite once.
 - Local runs share the Mac with the CI VM and slow it down. Keep them few.
 - Push once, when it all passes. Each push starts a CI run of about 13 minutes, plus the wait in the queue.
+
+## Notes from tasks
+
+- In Coral.iOS UI tests against the coral service (no password), a class with `startsOnSignIn` true (PageShotsUITests) fails at sign-in. For screenshot runs on that server, write a class without that override: it starts signed in through CORAL_TEST_DEBUG_TOKEN. A sort-menu option's button label is best matched with `label CONTAINS`, and the Artists sort button is not hittable after a rail jump scrolls the header away.
+- Coral.iOS defaults to the Dark theme (AppModel.theme), whatever the simulator's appearance. For light screenshots in a UI test, launch with `-theme Light` (DotGridUITests and NavigationPerfUITests read CORAL_TEST_THEME). `kiruna-simctl ui ... appearance light` alone does nothing to the app.
+- To reproduce iOS CI's smoke tests on the Mac, build Coral.Api to a scratch folder (dotnet build src/server/Coral.Api -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true -p:SkipSwaggerGen=true -o <work>/api) and run CORAL_API_DLL=<work>/api/Coral.Api.dll scripts/ci-server.sh <work>/ci-srv <task port> <password> with cdn.nectarine.sh allowed (the analysis model download). Then sign in with POST /api/auth/login (user tester) and pass the token as CORAL_TEST_DEBUG_TOKEN with CORAL_TEST_RADIO_TRACK=First Tone and CORAL_TEST_RADIO_NONE=Short Tone. It takes about a minute to be ready.

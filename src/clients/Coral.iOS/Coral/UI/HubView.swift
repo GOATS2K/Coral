@@ -230,9 +230,10 @@ struct HomePage: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        // Offline, every section keeps only what's downloaded, and empty sections drop out.
+        // Offline, every section keeps only what's downloaded, and empty sections drop out. The lists are made once
+        // per change (AlbumOrder, Listening): body only reads them.
         let offline = app.offline
-        let albums = offline ? app.albums.filter { app.hasFiles(album: $0.id) } : app.albums
+        let albums = offline ? app.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.albums
         LazyVStack(alignment: .leading, spacing: 28) {
             if app.albums.isEmpty {
                 if offline { OfflineEmpty() } else { LibraryStatus() }
@@ -259,7 +260,7 @@ struct HomePage: View {
                         AlbumRail(albums: sample, small: true, margin: 16)
                     }
                 }
-                favourites(offline ? app.artists.filter { app.hasFiles(artist: $0.id) } : app.artists, hideEmpty: offline)
+                FavouriteArtists(offline: offline)
                 let discover = offline ? discover.filter { app.hasFiles(album: $0.album.id) } : discover
                 if !(offline && discover.isEmpty) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -277,14 +278,39 @@ struct HomePage: View {
             }
         }
         .task(id: "\(app.albums.count) \(app.offline)") { pickSample() }
-        .task(id: app.history.lastAlbum) { await loadDiscover() }
+        .task(id: app.listening.lastAlbum) { await loadDiscover() }
     }
 
-    @ViewBuilder private func favourites(_ pool: [LibraryArtist], hideEmpty: Bool = false) -> some View {
-        let favs = pool.filter { app.history.artists[$0.id] != nil }
-            .sorted { app.history.artists[$0.id]! > app.history.artists[$1.id]! }
-            .prefix(20)
-        if !(hideEmpty && favs.isEmpty) {
+    /// A fresh handful of albums you haven't played, beyond the ones already in Recently added.
+    /// Offline, picked from the downloaded albums.
+    private func pickSample() {
+        let pool = app.offline ? app.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.albums
+        let recent = Set(pool.prefix(24).map(\.id))
+        let played = app.listening.history.albums
+        sample = Array(pool.filter { !recent.contains($0.id) && played[$0.id] == nil && $0.artworks != nil }.shuffled().prefix(20))
+    }
+
+    private func loadDiscover() async {
+        guard let id = app.listening.lastAlbum, let api = app.api else { return }
+        discoverFrom = app.albumsById[id]
+        let recs = (try? await api.run { try await $0.recommendationsForAlbum(path: .init(albumId: id)).ok.body.json }) ?? []
+        let played = app.listening.history.albums
+        discover = recs.filter { played[$0.album.id] == nil && $0.album.id != id }
+    }
+}
+
+/// Home's Favourites: the artists played most on this phone (Listening ranks them once per play). Its own view, so
+/// only it redraws when the ranking changes. Offline, only artists with something downloaded, and it hides when none.
+private struct FavouriteArtists: View {
+    @Environment(AppModel.self) private var app
+    let offline: Bool
+
+    var body: some View {
+        let ranked = app.listening.rankedArtists
+        let downloaded = offline ? app.downloadedArtistIds : []
+        let favs = (offline ? ranked.lazy.filter { downloaded.contains($0) }.prefix(20).map { $0 } : Array(ranked.prefix(20)))
+            .compactMap { app.artistIndex.byId[$0] }
+        if !(offline && favs.isEmpty) {
         VStack(alignment: .leading, spacing: 0) {
             SectionTitle(title: "Favourites", hig: true)
             if favs.isEmpty {
@@ -293,7 +319,7 @@ struct HomePage: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 18) {
-                        ForEach(Array(favs)) { a in
+                        ForEach(favs) { a in
                             Button { app.path.append(Route.artist(a.id, a.name)) } label: {
                                 VStack(spacing: 6) {
                                     Cover(url: app.api?.url(a.albums.first { $0.artworks != nil }?.artworks?.small), circle: true)
@@ -312,21 +338,6 @@ struct HomePage: View {
             }
         }
         }
-    }
-
-    /// A fresh handful of albums you haven't played, beyond the ones already in Recently added.
-    /// Offline, picked from the downloaded albums.
-    private func pickSample() {
-        let pool = app.offline ? app.albums.filter { app.hasFiles(album: $0.id) } : app.albums
-        let recent = Set(pool.prefix(24).map(\.id))
-        sample = Array(pool.filter { !recent.contains($0.id) && app.history.albums[$0.id] == nil && $0.artworks != nil }.shuffled().prefix(20))
-    }
-
-    private func loadDiscover() async {
-        guard let id = app.history.lastAlbum, let api = app.api else { return }
-        discoverFrom = app.albumsById[id]
-        let recs = (try? await api.run { try await $0.recommendationsForAlbum(path: .init(albumId: id)).ok.body.json }) ?? []
-        discover = recs.filter { app.history.albums[$0.album.id] == nil && $0.album.id != id }
     }
 }
 

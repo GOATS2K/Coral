@@ -330,6 +330,18 @@ final class AppModel {
             // Every test starts with nothing on the phone; the tests that need a download make their own.
             downloads.removeAll()
         }
+        // A signed-in session the UI tests made through the API (access and refresh token), stored as a sign-in stores
+        // it, so a test of the session's own behaviour starts without typing the password.
+        let testSession = ProcessInfo.processInfo.environment
+        if let s = testSession["CORAL_UITEST_SESSION_SERVER"], let user = testSession["CORAL_UITEST_SESSION_USER"],
+           let access = testSession["CORAL_UITEST_SESSION_TOKEN"], let refresh = testSession["CORAL_UITEST_SESSION_REFRESH"],
+           let url = CoralAPI.normalize(s) {
+            Keychain.set(access, for: "token")
+            Keychain.set(refresh, for: "refreshToken")
+            UserDefaults.standard.set(url.absoluteString, forKey: "server")
+            UserDefaults.standard.set(user, forKey: "username")
+            server = url.absoluteString; username = user
+        }
         // Simulates a lapsed access token: the next request gets a 401 and has to go through /api/auth/refresh.
         if CommandLine.arguments.contains("-uitest-stale-token"), Keychain.get("token") != nil {
             Keychain.set("stale", for: "token")

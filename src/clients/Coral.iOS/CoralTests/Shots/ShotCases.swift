@@ -18,6 +18,30 @@ enum ShotCases {
         Case("track-details-estimated") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.estimated, artwork: nil)) },
         Case("track-details-nothing") { sheet(TrackDetailsSheet(track: TrackDetailsDesign.bare, artwork: nil)) },
         Case("now-playing") { TrackDetailsDesign.NowPlayingDesign(track: TrackDetailsDesign.full) },
+        Case("up-next-before") { UpNextDesign.Board(c: .before) },
+        Case("up-next-after") { UpNextDesign.Board(c: .after) },
+        Case("up-next-last") { UpNextDesign.Board(c: .last) },
+        Case("up-next-repeat-all") { UpNextDesign.Board(c: .repeatAll) },
+        Case("up-next-repeat-one") { UpNextDesign.Board(c: .repeatOne) },
+        Case("download-progress") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[0]) },
+        Case("download-progress-waiting") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[1]) },
+        Case("download-progress-last-track") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[2]) },
+        Case("sign-in-empty") { SignInView(server: "") },
+        Case("sign-in-local") { SignInView(server: "http://192.168.1.20:5031", local: true) },
+        Case("sign-in-local-refused") {
+            SignInView(server: "http://192.168.1.20:5031",
+                       error: .init(field: .password, message: "Enter your username and password"))
+        },
+        Case("download-progress-queue") { DownloadProgressDesign.QueueBoard() },
+        Case("lighting-hidden-tab") { LightingDesign.Board() },
+        Case("downloads-page") { DownloadProgressDesign.PageBoard() },
+        Case("live-card") { DownloadCardDesign.Card() },
+        Case("live-card-stale") { DownloadCardDesign.Card(stale: true) },
+        Case("live-island-row") { DownloadCardDesign.IslandRow() },
+        Case("live-island-row-stale") { DownloadCardDesign.IslandRow(stale: true) },
+        Case("dot-grid") { ZStack { Theme.ground; DotGrid(phase: 0) }.ignoresSafeArea() },
+        Case("dot-grid-out") { ZStack { Theme.ground; DotGrid(phase: 1) }.ignoresSafeArea() },
+        Case("dot-grid-reduce-motion") { ZStack { Theme.ground; DotGrid(reduceMotion: true) }.ignoresSafeArea() },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

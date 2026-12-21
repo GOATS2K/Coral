@@ -11,10 +11,12 @@ final class RatingUITests: XCTestCase {
     private func saved() throws -> [[String]] {
         var req = URLRequest(url: URL(string: server + "/api/recommendations/ratings")!)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.timeoutInterval = 10
+        // A semaphore, not an XCTest expectation: waitForSaved calls this from inside XCTWaiter's predicate.
         var out: Data?
-        let done = expectation(description: "ratings")
-        URLSession.shared.dataTask(with: req) { d, _, _ in out = d; done.fulfill() }.resume()
-        wait(for: [done], timeout: 10)
+        let done = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: req) { d, _, _ in out = d; done.signal() }.resume()
+        done.wait()
         let list = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(out)) as? [[String: Any]])
         return list.map { r in
             [((r["track"] as? [String: Any])?["title"] as? String) ?? "", r["rating"] as? String ?? "",
@@ -22,11 +24,14 @@ final class RatingUITests: XCTestCase {
         }
     }
 
+    /// Waits until the server's ratings pass the check (10 s at most).
     private func waitForSaved(_ check: ([[String]]) -> Bool, _ message: String) throws {
-        for _ in 0..<20 {
-            if check(try saved()) { return }
-            Thread.sleep(forTimeInterval: 0.5)
+        // XCTWaiter re-checks the predicate on its own schedule, so this doesn't send requests back to back.
+        let completed = withoutActuallyEscaping(check) { check in
+            let isSaved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in (try? self.saved()).map(check) ?? false }, object: nil)
+            return XCTWaiter().wait(for: [isSaved], timeout: 10) == .completed
         }
+        if completed { return }
         XCTFail("\(message): \(try saved())")
     }
 
@@ -41,28 +46,33 @@ final class RatingUITests: XCTestCase {
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = s
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = t
         app.launchEnvironment["MPV_AO"] = "null"
+        app.launchEnvironment["CORAL_UITEST"] = "1"
         app.launch()
-        XCTAssertTrue(app.buttons["Open now playing"].waitForExistence(timeout: 20), "nothing played")
+        XCTAssertTrue(app.buttons["Open now playing"].appears(within: 20), "nothing played")
         app.buttons["Open now playing"].tap()
         let title = app.staticTexts["np-title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertTrue(title.appears(within: 10))
         // An album track can't be rated.
         XCTAssertFalse(app.buttons["rate-like"].exists, "an album track has Like")
 
         let rows = app.buttons.matching(identifier: "similar-row")
-        for _ in 0..<4 where !(rows.element(boundBy: 1).exists && rows.element(boundBy: 1).isHittable) { app.swipeUp(); sleep(1) }
+        app.scrollTo(rows.element(boundBy: 1), swipes: 4)
         let rec = rows.element(boundBy: 1)
-        XCTAssertTrue(rec.waitForExistence(timeout: 10), "no More like this rows")
-        let picked = rec.label.components(separatedBy: ", ").first ?? ""
-        try waitForSaved({ !$0.contains { $0[0] == picked } }, "\(picked) was rated before the test")
+        XCTAssertTrue(rec.appears(within: 10), "no More like this rows")
+        // The playing title is the pick's: a row's label can't be split at its first comma (a title can have one).
+        let before = title.label
         rec.tap()
-        sleep(2)
+        XCTAssertTrue(waitUntil { title.label != before }, "the pick didn't start")
+        let picked = title.label
+        XCTAssertTrue(rec.label.hasPrefix(picked + ", "), "\(picked) isn't the tapped row \(rec.label)")
+        try waitForSaved({ !$0.contains { $0[0] == picked } }, "\(picked) was rated before the test")
         app.buttons["Back to the top"].firstMatch.tap()
-        sleep(2)
+        XCTAssertTrue(waitUntil(timeout: 5) { title.isHittable }, "Back to the top didn't scroll up")
+        app.settle()
         XCTAssertEqual(title.label, picked)
 
         let like = app.buttons["rate-like"], dislike = app.buttons["rate-dislike"]
-        XCTAssertTrue(like.waitForExistence(timeout: 5), "a More like this pick has no Like")
+        XCTAssertTrue(like.appears(within: 5), "a More like this pick has no Like")
         like.tap()
         XCTAssertTrue(like.isSelected)
         try waitForSaved({ $0.contains { $0[0] == picked && $0[1] == "Up" && $0[2] == "MoreLikeThis" && !$0[3].isEmpty } }, "Like wasn't saved")
@@ -92,11 +102,12 @@ final class RatingUITests: XCTestCase {
         app.launchEnvironment["CORAL_DEBUG_SERVER"] = s
         app.launchEnvironment["CORAL_DEBUG_TOKEN"] = t
         app.launchEnvironment["CORAL_DESIGN_PLAYLIST"] = playlist
+        app.launchEnvironment["CORAL_UITEST"] = "1"
         app.launch()
-        XCTAssertTrue(app.staticTexts["More like this"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["More like this"].appears(within: 20))
         let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add ' AND label ENDSWITH ' to this playlist'")).firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 10), "no recommendations")
-        for _ in 0..<4 where !add.isHittable { app.swipeUp(); sleep(1) }
+        XCTAssertTrue(add.appears(within: 10), "no recommendations")
+        app.scrollTo(add, swipes: 4)
         let title = String(add.label.dropFirst(4).dropLast(17))
         let more = app.buttons["More options for \(title)"].firstMatch
         more.tap()

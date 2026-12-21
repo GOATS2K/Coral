@@ -153,6 +153,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Bottom scrim**: content fades into the ground behind the mini player and the tab bar.
 - **Dot grid** ("Starlight Dynamics"): two offset 20pt lattices of 1pt dots in dot1 and dot2, breathing to 23pt and
   back over 60 s, opacity .85 down to .30. It sits on the ground of every page.
+  Reduce Motion: the grid rests still at 20pt and .85. It follows the setting while the app is open.
 - **Cover glow** behind Home and the tabs: the playing cover, blurred, upside down, 560pt wide, in the top left, at
   .35 on dark and .22 on light. It crossfades over 1.2 s when the cover changes.
 
@@ -395,7 +396,9 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   play button, next, repeat. Under them a row of two 44pt icons: Queue (`list.bullet`, 19pt medium, secondary) on the
   left, Play on on the right. Up next starts 36pt below.
 - Repeat cycles Off, All, One. One shows a 14pt accent "1" badge on the glyph.
-- Up next (header with "See all") lists the next tracks with their queue positions. The playing track shows the bars.
+- Up next (header with "See all") lists the tracks after the playing one with their queue positions. The played
+  tracks and the playing one are on the Queue page. Nothing after the playing track and repeat off: "This is the
+  last track." in the secondary colour. With repeat on, Up next is empty.
 - While a radio plays: "Playing from <title> radio ›" under the Up next header in the secondary colour, a 44pt
   target. It opens the playing track's album.
 - More like this with the ∞ Autoplay switch: a 36pt circle whose edge sits on the 16pt margin, lit when on, dimmed
@@ -503,8 +506,11 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Live Activity: lock screen card with the cover, title, "Lenzman · 2 more after this", "5 / 8 downloaded
   • 4.2 MB/s", "40 s left", and a bar in the accent. The card tint is rgba(18,20,24,.75).
 - Waiting: "Waiting for Wi-Fi" or "Waiting for the server", "5 / 8", a grey .55 bar and the pause ring.
-- Dynamic Island: compact shows the ring and the percent; minimal shows the ring. Expanded: the cover row with a 36pt
-  Stop circle at its end, then the stats and the bar. Insets about 25pt at the sides, 18pt above the cover and 24pt
+- Stale (the numbers are 2 minutes old: Coral is suspended and the downloads go on without it): "Updated 14:32" in
+  the phone's time format, "5 / 8", a grey .55 bar, and the ring grey with its down arrow. The compact percent is dim.
+- Dynamic Island: compact shows the ring and the percent; minimal shows the ring. Expanded: the cover row (cover,
+  title and artist line centred on the cover, and a 36pt Stop circle with a 44pt target at its end), then the stats
+  and the bar. Insets about 25pt at the sides, 18pt above the cover and 24pt
   below the bar. The system's corners win. Tapping the Island opens Downloads.
 - Stop cancels the current item and everything after it. The activity ends when the queue is empty.
 - A cover with no art: a white .10 tile with `music.note` in #C9D0D8 (48pt on the lock screen, 52pt in the Island,
@@ -527,8 +533,10 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   button. Copy in 15/20.
 - With the keyboard up the mark shrinks into a header. Signing in: an 18pt ring inside the button.
 - The disabled Sign in text is at 58% opacity.
+- When the server allows local sign-in, Sign in works with only the server address.
 - An error outlines its field and shows one line under the group:
   - "Username or password is incorrect"
+  - "Enter your username and password"
   - "Enter a valid server address"
   - "This server isn’t set up yet. Finish setting it up in a browser."
   - "Couldn’t sign in. Check the server log."
@@ -538,6 +546,8 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - The system Now Playing controls show the cover, title and artist. A cover with no art uses a #2A3039 to #1A1F26
   gradient with music notes at 36% of the width in #9AA3AE.
 - Headphones out pauses. No message.
+- While another device plays, they show its track and control it. The artist line ends with the device:
+  "GZA · Studio Mac".
 - CarPlay is on hold.
 
 ## Motion
@@ -554,7 +564,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   accent title fade in over 200 ms once it lands. The accent and Wash settle over 600 ms, cubic-bezier(.2,.8,.2,1).
 - Equaliser bars: three 3pt bars bouncing out of phase over 1.1 s. Paused, they rest low (.35 of the height).
 - The cover glow behind Home crossfades over 1.2 s.
-- The dot grid breathes over 60 s.
+- The dot grid breathes over 60 s. With Reduce Motion on, it stays still at rest.
 - Spinners turn once a second.
 
 ## Accessibility

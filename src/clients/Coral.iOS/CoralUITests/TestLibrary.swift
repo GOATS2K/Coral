@@ -19,12 +19,18 @@ struct LibraryTrack {
     let title: String
 }
 
-/// Reads the test server's library with a token (CORAL_TEST_DEBUG_TOKEN or CORAL_TEST_TOKEN), or by signing in with
-/// CORAL_TEST_USER and CORAL_TEST_PASSWORD. Results are kept for the whole run: the library doesn't change.
+/// Reads the test server's library with a session token (sessionToken). Results are kept for the whole run: the library
+/// doesn't change.
 enum TestLibrary {
     private static var cachedAlbum: LibraryAlbum?
     private static var cachedRadioTrack: String?
-    private static var cachedToken: String?
+    private static var cachedToken: SessionToken?
+
+    /// A token and when it was made.
+    private struct SessionToken {
+        let value: String
+        let made: Date
+    }
 
     static let needsServer = "Needs a server and a token: CORAL_TEST_SERVER and CORAL_TEST_DEBUG_TOKEN."
 
@@ -78,42 +84,71 @@ enum TestLibrary {
         throw XCTSkip("No track with a radio on this album. Set CORAL_TEST_RADIO_TRACK.")
     }
 
+    /// Whether the library has an album with this name.
+    static func hasAlbum(_ album: String, _ env: [String: String]) throws -> Bool {
+        let albums = try get("/api/albums/all", env) as? [[String: Any]] ?? []
+        return albums.contains { $0["name"] as? String == album }
+    }
+
+    /// Skips unless the library has these albums: exact content that only some test libraries have.
+    static func requireAlbums(_ names: [String], _ env: [String: String]) throws {
+        for name in names where try !hasAlbum(name, env) { throw XCTSkip("Needs the album \(name), which this library doesn't have.") }
+    }
+
     /// Whether the library has an artist with this name.
     static func hasArtist(_ artist: String, _ env: [String: String]) throws -> Bool {
         let albums = try get("/api/albums/all", env) as? [[String: Any]] ?? []
         return albums.contains { ($0["artists"] as? [[String: Any]] ?? []).contains { $0["name"] as? String == artist } }
     }
 
-    /// Whether the library has an album with this name.
-    static func hasAlbum(_ name: String, _ env: [String: String]) throws -> Bool {
-        let albums = try get("/api/albums/all", env) as? [[String: Any]] ?? []
-        return albums.contains { $0["name"] as? String == name }
-    }
-
-    /// Skips unless the library has every one of these albums (fixtures only some scratch libraries have).
-    static func requireAlbums(_ names: [String], _ env: [String: String]) throws {
-        for name in names where try !hasAlbum(name, env) { throw XCTSkip("Needs the album \(name), which this library doesn't have.") }
-    }
-
-    private static func token(_ server: URL, _ env: [String: String]) throws -> String {
-        if let t = env["CORAL_TEST_DEBUG_TOKEN"] ?? env["CORAL_TEST_TOKEN"], !t.isEmpty { return t }
-        if let cachedToken { return cachedToken }
-        guard let password = env["CORAL_TEST_PASSWORD"] else { throw XCTSkip(needsServer) }
+    /// A session token for the app (CoralUITestCase starts it signed in with it) and for these API calls. With
+    /// CORAL_TEST_PASSWORD it signs in as CORAL_TEST_USER through the API, and again after 30 minutes, as access tokens
+    /// last an hour and a full local run lasts longer. Without one, CORAL_TEST_DEBUG_TOKEN or CORAL_TEST_TOKEN (the
+    /// password-less test server, scripts/test-server.sh). Nil with neither, or when the server can't be reached.
+    static func sessionToken(_ env: [String: String]) -> String? {
+        if let cachedToken, Date().timeIntervalSince(cachedToken.made) < 30 * 60 { return cachedToken.value }
+        guard let password = env["CORAL_TEST_PASSWORD"] else {
+            return (env["CORAL_TEST_DEBUG_TOKEN"] ?? env["CORAL_TEST_TOKEN"]).flatMap { $0.isEmpty ? nil : $0 }
+        }
+        guard let s = env["CORAL_TEST_SERVER"], let server = URL(string: s) else { return nil }
         let body: [String: Any] = ["username": env["CORAL_TEST_USER"] ?? "tester", "password": password,
-                                   "device": ["name": "UI tests library", "type": "Native", "os": "iOS"]]
+                                   "device": ["name": "UI tests", "type": "Native", "os": "iOS"]]
         var request = URLRequest(url: server.appending(path: "api/auth/login"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        guard let token = (try send(request) as? [String: Any])?["accessToken"] as? String else { throw XCTSkip(needsServer) }
-        cachedToken = token
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let token = (try? send(request) as? [String: Any])?["accessToken"] as? String else { return nil }
+        cachedToken = SessionToken(value: token, made: Date())
         return token
+    }
+
+    /// A new password session through the API: its access and refresh token, for a test of the session itself
+    /// (CORAL_UITEST_SESSION_*, AppModel). Nil without CORAL_TEST_SERVER and CORAL_TEST_PASSWORD.
+    static func passwordSession(_ env: [String: String]) -> PasswordSession? {
+        guard let s = env["CORAL_TEST_SERVER"], let server = URL(string: s), let password = env["CORAL_TEST_PASSWORD"] else { return nil }
+        let user = env["CORAL_TEST_USER"] ?? "tester"
+        let body: [String: Any] = ["username": user, "password": password,
+                                   "device": ["name": "UI tests", "type": "Native", "os": "iOS"]]
+        var request = URLRequest(url: server.appending(path: "api/auth/login"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let res = try? send(request) as? [String: Any], let access = res["accessToken"] as? String,
+              let refresh = res["refreshToken"] as? String else { return nil }
+        return PasswordSession(user: user, access: access, refresh: refresh)
+    }
+
+    struct PasswordSession {
+        let user: String
+        let access: String
+        let refresh: String
     }
 
     private static func get(_ path: String, _ env: [String: String]) throws -> Any {
         guard let s = env["CORAL_TEST_SERVER"], let server = URL(string: s) else { throw XCTSkip(needsServer) }
         var request = URLRequest(url: server.appending(path: String(path.dropFirst())))
-        request.setValue("Bearer \(try token(server, env))", forHTTPHeaderField: "Authorization")
+        guard let token = sessionToken(env) else { throw XCTSkip(needsServer) }
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         return try send(request)
     }
 
@@ -138,7 +173,7 @@ enum TestLibrary {
     }
 }
 
-extension CoralUITests {
+extension CoralUITestCase {
     /// The album to play (see TestLibrary.album). Skips when there is no server to read it from.
     /// Not named test…: XCTest would run it as a test.
     func albumToPlay() throws -> String {

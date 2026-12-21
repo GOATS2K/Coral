@@ -1,0 +1,75 @@
+#if DEBUG
+import Darwin
+import Foundation
+
+/// Main-thread CPU time for performance runs (NavigationPerfUITests). `sample` and Instruments need rights a sandboxed
+/// agent doesn't have, so the app measures itself: with CORAL_DEBUG_MAIN_THREAD_LOG set to a file, a background
+/// thread appends "<unix time> <main-thread CPU ms>" every 50 ms. On the simulator the path is on the Mac.
+enum MainThreadMeter {
+    /// Call on the main thread.
+    static func startIfAsked() {
+        guard let path = ProcessInfo.processInfo.environment["CORAL_DEBUG_MAIN_THREAD_LOG"] else { return }
+        let main = mach_thread_self()
+        FileManager.default.createFile(atPath: path, contents: nil)
+        guard let file = FileHandle(forWritingAtPath: path) else { return }
+        let thread = Thread {
+            while true {
+                file.write(Data("\(Date().timeIntervalSince1970) \(cpuMilliseconds(main))\n".utf8))
+                usleep(50_000)
+            }
+        }
+        thread.qualityOfService = .utility
+        thread.start()
+    }
+
+    /// The thread's user and system time so far.
+    static func cpuMilliseconds(_ thread: thread_act_t) -> Double {
+        var info = thread_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<thread_basic_info>.size / MemoryLayout<integer_t>.size)
+        let ok = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { thread_info(thread, thread_flavor_t(THREAD_BASIC_INFO), $0, &count) }
+        }
+        guard ok == KERN_SUCCESS else { return -1 }
+        let user = Double(info.user_time.seconds) * 1000 + Double(info.user_time.microseconds) / 1000
+        let system = Double(info.system_time.seconds) * 1000 + Double(info.system_time.microseconds) / 1000
+        return user + system
+    }
+}
+#endif
+
+#if DEBUG
+import SwiftUI
+
+/// `-perf-navigate`: shows each tab, then opens the first artist with a cover on the Artists tab and goes back,
+/// CORAL_DEBUG_PERF_ROUNDS times (20), 1.5 s apart. It writes "<unix time> push|pop|end" to CORAL_DEBUG_PERF_MARKS
+/// and quits. The same pushes as a tap, without the UI test's own work in the app (accessibility snapshots), for
+/// MainThreadMeter's numbers. With -autoplay-album, going back to the hub relights it with the playing cover.
+enum PerfNavigation {
+    @MainActor static func runIfAsked(app: AppModel) async {
+        let env = ProcessInfo.processInfo.environment
+        guard CommandLine.arguments.contains("-perf-navigate"), let path = env["CORAL_DEBUG_PERF_MARKS"] else { return }
+        FileManager.default.createFile(atPath: path, contents: nil)
+        guard let marks = FileHandle(forWritingAtPath: path) else { return }
+        func mark(_ what: String) { marks.write(Data("\(Date().timeIntervalSince1970) \(what)\n".utf8)) }
+        while app.artists.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        // Every tab once, as after a while of use: each tab's hub is built.
+        for tab in [Section.home, .albums, .playlists, .artists] {
+            app.tab = tab
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+        // An artist with a cover, so the page lights the screen.
+        guard let artist = app.artists.first(where: { $0.albums.contains { $0.artworks != nil } }) else { return }
+        for _ in 0..<(Int(env["CORAL_DEBUG_PERF_ROUNDS"] ?? "") ?? 20) {
+            mark("push")
+            app.path.append(.artist(artist.id, artist.name))
+            try? await Task.sleep(for: .seconds(1.5))
+            mark("pop")
+            app.path.removeLast()
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+        mark("end")
+        // The run is over: quit, so `simctl launch --console` returns.
+        exit(0)
+    }
+}
+#endif

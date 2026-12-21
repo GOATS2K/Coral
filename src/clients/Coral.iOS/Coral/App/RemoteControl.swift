@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Observation
 
 // Play on (docs/plans/remote-control-api.md, draft 4): connects this iPhone's Player to the user's other devices
@@ -124,11 +125,26 @@ final class RemoteControl {
     @ObservationIgnored private var problemDevice: String?
     @ObservationIgnored private var problemCount = 0
     @ObservationIgnored private var problemVersion = 0
+    /// When the other device paused, in this iPhone's clock: the silence stays 5 minutes after it (task 374).
+    @ObservationIgnored private(set) var remotePausedAt: Date?
+    @ObservationIgnored private var silenceVersion = 0
+    /// This iPhone's clock (tests set it).
+    @ObservationIgnored var now: () -> Date = Date.init
+    /// Lock screen and in-app commands that came while the hub was down (the app was woken from a suspension). Sent
+    /// after the hub is back if they are under `commandWait` old.
+    @ObservationIgnored private var waiting: [(command: HubCommand, at: Date)] = []
+    static let commandWait: TimeInterval = 10
+    /// Task 374's lines: waiting commands and the silence across a hub drop.
+    nonisolated static let log = Logger(subsystem: "app.coral.ios", category: "play-on")
+    /// When the hub dropped while another device played (nil: it did not, or it is back). The silence stays for
+    /// `SilentSessionRule.reconnectLimit` after it.
+    @ObservationIgnored private(set) var droppedAt: Date?
 
     init(player: Player) {
         self.player = player
         player.changed = { [weak self] queue in self?.localChanged(queue: queue) }
         player.couldNotPlay = { [weak self] track in self?.report(problem: track) }
+        player.silence.changed = { [weak self] in self?.updateSilence() }
     }
 
     // MARK: Connection
@@ -152,9 +168,16 @@ final class RemoteControl {
 
     /// Signed out: leave the hub; this iPhone plays on its own.
     func disconnect() {
+        let wasRemote = player.isRemote
         hub?.stop()
         hub = nil
         disconnected()
+        waiting = []
+        // Signed out: no reconnect is coming, so the silence ends now, and the other device's track leaves the lock
+        // screen too.
+        droppedAt = nil
+        updateSilence()
+        if wasRemote { player.clearNowPlaying() }
         devices = []
         state = nil
         queue = nil
@@ -163,7 +186,11 @@ final class RemoteControl {
     }
 
     /// Back in the foreground: a suspended socket is gone, so reconnect now.
-    func foreground() { hub?.nudge() }
+    func foreground() {
+        hub?.nudge()
+        // Back in Coral: an old interruption (a call, another app) no longer keeps the silence off.
+        if !player.silence.otherAudioPlaying { player.silence.clearInterruption() }
+    }
 
     /// The phone lost every network path (Airplane Mode): drop the hub now rather than after its ~45 s silence check.
     /// Back on a network: reconnect now rather than after the backoff.
@@ -187,7 +214,10 @@ final class RemoteControl {
             revision = -1
             let s = snapshot.state
             queueChanged(snapshot.queue)
+            droppedAt = nil
             stateChanged(s)
+            sendWaiting()
+            updateSilence()
             // Still playing here: tell everyone.
             queueDirty = true
             if !player.isRemote, !player.paused { localChanged(queue: true) }
@@ -200,6 +230,9 @@ final class RemoteControl {
         connected = false
         app?.hubConnected = false
         connecting = nil
+        // A drop while another device played: the silence stays a while so a locked iPhone is still running when the
+        // hub is back.
+        if player.isRemote { droppedAt = now() }
         // Can't reach the player any more: stop sending into the void and show it paused here.
         if player.isRemote {
             player.remote = nil
@@ -208,6 +241,7 @@ final class RemoteControl {
         ticking?.cancel()
         heartbeat?.cancel()
         playingOn = nil
+        updateSilence()
     }
 
     private func receive(_ target: String, _ args: [Data]) {
@@ -246,7 +280,7 @@ final class RemoteControl {
         if let b = banner, b.sticky, let id = b.deviceId, list.contains(where: { $0.id == id && $0.isOnline }) { banner = nil }
     }
 
-    private func queueChanged(_ q: HubQueue) {
+    func queueChanged(_ q: HubQueue) {
         if let have = queue, q.queueRevision < have.queueRevision { return }
         queue = q
         if player.isRemote { mirrorNow() }
@@ -256,6 +290,10 @@ final class RemoteControl {
         guard s.revision > revision else { return }
         revision = s.revision
         state = s
+        if s.isPlaying { remotePausedAt = nil } else if remotePausedAt == nil {
+            remotePausedAt = s.updatedAt.addingTimeInterval(now().timeIntervalSince(s.serverTime))  // in this iPhone's clock
+        }
+        defer { updateSilence() }
         anchor = Double(s.positionMs) / 1000 + (s.isPlaying ? max(0, s.serverTime.timeIntervalSince(s.updatedAt)) : 0)
         anchorAt = Date()
 
@@ -307,11 +345,89 @@ final class RemoteControl {
         }
     }
 
-    private func send(_ c: HubCommand) {
+    /// `since`: when the command first had to wait (it keeps that time through every retry).
+    private func send(_ c: HubCommand, since: Date? = nil) {
         if let commandSent { commandSent(c); return }
         guard let hub else { return }
+        // Just woken from a suspension (a lock screen tap): the socket may be gone. Reconnect, then send.
+        guard hub.fresh else { return wait(c, since: since) }
         Task {
-            do { try await hub.invoke("Command", c) } catch { console("playback hub command \(c.kind): \(error)") }
+            do { try await hub.invoke("Command", c) } catch {
+                console("playback hub command \(c.kind): \(error)")
+                // Only a command that never reached the hub waits. One the hub refused stays refused.
+                if Self.lostConnection(error) { wait(c, since: since) }
+            }
+        }
+    }
+
+    /// The call never reached the hub: the connection was down or dropped, or the socket could not send.
+    static func lostConnection(_ error: any Error) -> Bool {
+        guard let e = error as? HubError else { return true }
+        return e.lostConnection
+    }
+
+    private func wait(_ c: HubCommand, since: Date? = nil) {
+        let at = since ?? now()
+        guard now().timeIntervalSince(at) < Self.commandWait else {
+            return Self.log.info("dropped waiting \(c.kind.rawValue, privacy: .public)")
+        }
+        Self.log.info("\(c.kind.rawValue, privacy: .public) waits for the hub")
+        let first = waiting.isEmpty
+        waiting.append((c, at))
+        // One reconnect for a burst of commands.
+        guard first, let hub else { return }
+        if hub.connected { hub.restart() } else { hub.nudge() }
+    }
+
+    /// Back on the hub: sends what waited, unless it is too old or this iPhone plays now.
+    private func sendWaiting() {
+        let due = waiting
+        waiting = []
+        for w in due {
+            guard now().timeIntervalSince(w.at) < Self.commandWait, player.isRemote else {
+                Self.log.info("dropped waiting \(w.command.kind.rawValue, privacy: .public)")
+                continue
+            }
+            send(w.command, since: w.at)
+        }
+    }
+
+    // MARK: Silence (task 374)
+
+    #if DEBUG
+    /// Tests: the hub connection dropped (a network switch, a missed keep-alive).
+    func hubDroppedForTesting() { disconnected() }
+    #endif
+
+    /// Holds the silent session while another device plays, and for 5 minutes after it paused.
+    func updateSilence() {
+        let silence = player.silence
+        let remote = player.isRemote && playingOn != nil
+        let reconnecting = droppedAt.map { now().timeIntervalSince($0) < SilentSessionRule.reconnectLimit } ?? false
+        // Remote mode is over (and no reconnect is awaited): a later remote session starts its own pause clock, and an
+        // interruption no longer counts. During the minute after a hub drop, both stay.
+        if !remote, !reconnecting {
+            remotePausedAt = nil
+            silence.clearInterruption()
+        }
+        let playing = state?.isPlaying == true
+        let hold = SilentSessionRule.shouldHold(remote: remote, playing: playing, pausedAt: remotePausedAt,
+                                                holding: silence.holding, otherAudio: silence.otherAudioPlaying,
+                                                interrupted: silence.interrupted, reconnecting: reconnecting, now: now())
+        silence.set(hold)
+        // Holding while paused or while the hub is away: look again when that time is over.
+        silenceVersion += 1
+        let until: Date? = if !hold { nil }
+            else if !remote { droppedAt.map { $0.addingTimeInterval(SilentSessionRule.reconnectLimit) } }
+            else if !playing { remotePausedAt.map { $0.addingTimeInterval(SilentSessionRule.pauseLimit) } }
+            else { nil }
+        guard let until else { return }
+        let version = silenceVersion
+        let wait = until.timeIntervalSince(now())
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, wait) + 0.5))
+            guard let self, version == self.silenceVersion else { return }
+            self.updateSilence()
         }
     }
 
@@ -327,7 +443,7 @@ final class RemoteControl {
         return Player.Mirrored(items: items, index: index, playing: s.isPlaying, position: positionNow(), shuffle: s.shuffle,
                                unshuffled: (s.unshuffledOrder ?? []).compactMap(UUID.init(uuidString:)),
                                repeatMode: .init(s.repeat), autoplay: s.autoplay, context: Player.context(s.context),
-                               source: s.context?.name ?? "")
+                               source: s.context?.name ?? "", device: playingOn?.name)
     }
 
     private func item(_ i: HubItem) -> QueueItem? {
@@ -368,6 +484,7 @@ final class RemoteControl {
         playingOn = nil
         if banner?.sticky == true { banner = nil }
         queueDirty = true
+        updateSilence()
         Task { await report() }
     }
 
@@ -378,6 +495,7 @@ final class RemoteControl {
             playingOn = devices.first { $0.id == active } ?? playingOn
         }
         mirrorNow()
+        updateSilence()
     }
 
     private func execute(_ c: HubCommand) {

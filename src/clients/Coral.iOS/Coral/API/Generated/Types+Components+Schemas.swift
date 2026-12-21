@@ -757,6 +757,21 @@ extension Components {
                 case name
             }
         }
+        /// - Remark: Generated from `#/components/schemas/GpuOfferDto`.
+        internal struct GpuOfferDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GpuOfferDto/downloadBytes`.
+            internal var downloadBytes: Swift.Int64
+            /// Creates a new `GpuOfferDto`.
+            ///
+            /// - Parameters:
+            ///   - downloadBytes:
+            internal init(downloadBytes: Swift.Int64) {
+                self.downloadBytes = downloadBytes
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case downloadBytes
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/InferenceConfigRequest`.
         internal struct InferenceConfigRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/InferenceConfigRequest/maxConcurrentInstances`.
@@ -772,8 +787,33 @@ extension Components {
                 case maxConcurrentInstances
             }
         }
+        /// - Remark: Generated from `#/components/schemas/LocalLoginRequest`.
+        internal struct LocalLoginRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalLoginRequest/device`.
+            internal var device: Components.Schemas.DeviceInfo
+            /// - Remark: Generated from `#/components/schemas/LocalLoginRequest/deviceId`.
+            internal var deviceId: Swift.String?
+            /// Creates a new `LocalLoginRequest`.
+            ///
+            /// - Parameters:
+            ///   - device:
+            ///   - deviceId:
+            internal init(
+                device: Components.Schemas.DeviceInfo,
+                deviceId: Swift.String? = nil
+            ) {
+                self.device = device
+                self.deviceId = deviceId
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case device
+                case deviceId
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/LogPlayRequest`.
         internal struct LogPlayRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LogPlayRequest/id`.
+            internal var id: Swift.String?
             /// - Remark: Generated from `#/components/schemas/LogPlayRequest/trackId`.
             internal var trackId: Swift.String
             /// - Remark: Generated from `#/components/schemas/LogPlayRequest/playedAt`.
@@ -783,19 +823,23 @@ extension Components {
             /// Creates a new `LogPlayRequest`.
             ///
             /// - Parameters:
+            ///   - id:
             ///   - trackId:
             ///   - playedAt:
             ///   - playlistId:
             internal init(
+                id: Swift.String? = nil,
                 trackId: Swift.String,
                 playedAt: Foundation.Date? = nil,
                 playlistId: Swift.String? = nil
             ) {
+                self.id = id
                 self.trackId = trackId
                 self.playedAt = playedAt
                 self.playlistId = playlistId
             }
             internal enum CodingKeys: String, CodingKey {
+                case id
                 case trackId
                 case playedAt
                 case playlistId
@@ -883,6 +927,8 @@ extension Components {
             internal var lastScan: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/MusicFolderDto/scan`.
             internal var scan: Components.Schemas.ScanJobProgress?
+            /// - Remark: Generated from `#/components/schemas/MusicFolderDto/gpuOffer`.
+            internal var gpuOffer: Components.Schemas.GpuOfferDto?
             /// Creates a new `MusicFolderDto`.
             ///
             /// - Parameters:
@@ -891,18 +937,21 @@ extension Components {
             ///   - trackCount:
             ///   - lastScan:
             ///   - scan:
+            ///   - gpuOffer:
             internal init(
                 id: Swift.String,
                 path: Swift.String,
                 trackCount: Swift.Int32,
                 lastScan: Foundation.Date,
-                scan: Components.Schemas.ScanJobProgress? = nil
+                scan: Components.Schemas.ScanJobProgress? = nil,
+                gpuOffer: Components.Schemas.GpuOfferDto? = nil
             ) {
                 self.id = id
                 self.path = path
                 self.trackCount = trackCount
                 self.lastScan = lastScan
                 self.scan = scan
+                self.gpuOffer = gpuOffer
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -910,6 +959,7 @@ extension Components {
                 case trackCount
                 case lastScan
                 case scan
+                case gpuOffer
             }
         }
         /// - Remark: Generated from `#/components/schemas/MusicLibraryDto`.
@@ -2312,6 +2362,21 @@ extension Components {
         internal enum TrackRatingValue: String, Codable, Hashable, Sendable, CaseIterable {
             case up = "Up"
             case down = "Down"
+        }
+        /// - Remark: Generated from `#/components/schemas/UpdatePlayRequest`.
+        internal struct UpdatePlayRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpdatePlayRequest/listenedSeconds`.
+            internal var listenedSeconds: Swift.Int32
+            /// Creates a new `UpdatePlayRequest`.
+            ///
+            /// - Parameters:
+            ///   - listenedSeconds:
+            internal init(listenedSeconds: Swift.Int32) {
+                self.listenedSeconds = listenedSeconds
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case listenedSeconds
+            }
         }
         /// - Remark: Generated from `#/components/schemas/UpdatePlaylistRequest`.
         internal struct UpdatePlaylistRequest: Codable, Hashable, Sendable {

@@ -32,7 +32,7 @@ enum RatingDesign {
         if c.hasPrefix("playlist"), let id = ProcessInfo.processInfo.environment["CORAL_DESIGN_PLAYLIST"] {
             try? await Task.sleep(for: .seconds(1))
             app.tab = .playlists
-            app.paths[.playlists] = [.userPlaylist(id)]
+            app.stacks[.playlists]!.routes = [.userPlaylist(id)]
             return
         }
         for _ in 0..<100 where app.albums.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }

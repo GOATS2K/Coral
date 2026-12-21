@@ -141,7 +141,8 @@ final class LiveDownloads {
         return a == b
     }
 
-    /// The item's cover as a 96px JPEG small enough for the activity's 4 KB, fetched once per item.
+    /// The item's cover as a 96px JPEG small enough for the activity's 4 KB, fetched once per item. Encoded as JSON,
+    /// the JPEG grows by a third (base64): 2 KB leaves room for long titles and artist lines.
     private func cover(_ i: Downloads.Item) async -> Data? {
         if let art, art.item == i.id { return art.data }
         var data: Data?
@@ -150,7 +151,7 @@ final class LiveDownloads {
             let size = CGSize(width: 96, height: 96)
             let format = UIGraphicsImageRendererFormat(); format.scale = 1
             let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-            for q in [0.6, 0.4, 0.25] { if let j = small.jpegData(compressionQuality: q), j.count < 2800 { data = j; break } }
+            for q in [0.6, 0.4, 0.25, 0.15] { if let j = small.jpegData(compressionQuality: q), j.count < 2000 { data = j; break } }
         }
         art = (i.id, data)
         return data

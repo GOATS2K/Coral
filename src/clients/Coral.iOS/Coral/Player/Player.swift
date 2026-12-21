@@ -157,6 +157,8 @@ final class Player {
     /// Ends the session after a halt, in line with the volume buttons' own session work (they may need it next).
     /// Without it, halt ends the session itself.
     @ObservationIgnored var releaseSession: (() -> Void)?
+    /// Silence that keeps Coral the Now Playing app while another device plays (task 374). RemoteControl decides when.
+    @ObservationIgnored let silence: SilentSession
     /// The queue's item ids before shuffling, while shuffled.
     var unshuffledOrder: [UUID]? { shuffle && !unshuffled.isEmpty ? unshuffled : nil }
 
@@ -196,14 +198,23 @@ final class Player {
         var autoplay: Bool
         var context: PlaybackContext?
         var source: String
+        /// The device that plays (Play on): the lock screen names it after the artist.
+        var device: String? = nil
     }
+
+    /// The device another device's state came from, for the lock screen. Only shown while in remote mode.
+    @ObservationIgnored private var mirroredDevice: String?
 
     /// Shows another device's playback (queue, position, modes) without playing or sending anything.
     func mirror(_ s: Mirrored) {
         mirroring = true
         defer { mirroring = false }
         let queueChanged = queue.map(\.id) != s.items.map(\.id)
+        mirroredDevice = s.device
         let trackChanged = current?.id != s.index.flatMap { s.items.indices.contains($0) ? s.items[$0].id : nil }
+        // The first hub state can come before the library loaded, so its item had no cover yet: a later one with the
+        // cover loads it (the lock screen showed the no-cover tile until the track changed).
+        let artworkChanged = current?.artwork != s.index.flatMap { s.items.indices.contains($0) ? s.items[$0].artwork : nil }
         generation += 1
         loaded = []
         queue = s.items
@@ -220,7 +231,7 @@ final class Player {
         autoplay = s.autoplay
         context = s.context
         source = s.source
-        if trackChanged, let item = current { loadArtwork(item) } else { updateNowPlaying() }
+        if trackChanged || artworkChanged, let item = current { loadArtwork(item) } else { updateNowPlaying() }
         if queueChanged { reseed() }
     }
 
@@ -253,7 +264,14 @@ final class Player {
         changed?(true)
     }
 
-    /// Another device took over (the hub's Stop): stop playing here and let the audio session go.
+    /// Signed out while another device played: nothing to show any more, here or on the lock screen.
+    func clearNowPlaying() {
+        mirror(Mirrored(items: [], index: nil, playing: false, position: 0, shuffle: shuffle, unshuffled: [],
+                        repeatMode: repeatMode, autoplay: autoplay, context: nil, source: ""))
+    }
+
+    /// Another device took over (the hub's Stop): stop playing here and let the audio session go. The silence keeps
+    /// it when it takes over (VolumeKeys.playerStopped checks).
     func halt() {
         endPlay()
         generation += 1
@@ -291,7 +309,9 @@ final class Player {
         reseed()
     }
 
-    init() {
+    /// `silentOutput`: tests pass a fake; the app plays real silence.
+    init(silentOutput: SilentOutput? = nil) {
+        silence = SilentSession(output: silentOutput ?? AudioEngineSilence())
         mpv.onEvent = { [weak self] in self?.handle($0) }
         playSink = { [weak self] in self?.app?.api.map(APIPlaySink.init) }
         let mpv = mpv
@@ -598,8 +618,11 @@ final class Player {
         updateNowPlaying()
         loadArtwork(item)
         Task {
-            // Claim the (non-mixable) session up front so iOS treats Coral as the Now Playing app.
+            // Claim the (non-mixable) session up front so iOS treats Coral as the Now Playing app. The silence and
+            // the volume buttons' session end first.
+            silence.set(false)
             await beforeClaim?()
+            await silence.settled()
             await Task.detached { try? AVAudioSession.sharedInstance().setActive(true) }.value
             guard let url = await streamURL(item.track), gen == generation else { return }
             playing = url
@@ -946,36 +969,48 @@ final class Player {
 
     // MARK: Lock screen and Control Center
 
+    /// A lock screen, Control Center, headphone or CarPlay control: the same as the in-app control, so it plays
+    /// here, or goes to the other device as a hub command in remote mode.
+    func lockScreen(_ command: LockScreenCommand) {
+        switch command {
+        case .play: setPaused(false)
+        case .pause: setPaused(true)
+        case .toggle: toggle()
+        case .next: next()
+        case .previous: previous()
+        case .seek(let to): seek(to: to)
+        }
+    }
+
     private func setupRemoteCommands() {
         let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { [weak self] _ in self?.setPaused(false); return .success }
-        c.pauseCommand.addTarget { [weak self] _ in self?.setPaused(true); return .success }
-        c.togglePlayPauseCommand.addTarget { [weak self] _ in self?.toggle(); return .success }
-        c.nextTrackCommand.addTarget { [weak self] _ in self?.next(); return .success }
-        c.previousTrackCommand.addTarget { [weak self] _ in self?.previous(); return .success }
+        c.playCommand.addTarget { [weak self] _ in self?.lockScreen(.play); return .success }
+        c.pauseCommand.addTarget { [weak self] _ in self?.lockScreen(.pause); return .success }
+        c.togglePlayPauseCommand.addTarget { [weak self] _ in self?.lockScreen(.toggle); return .success }
+        c.nextTrackCommand.addTarget { [weak self] _ in self?.lockScreen(.next); return .success }
+        c.previousTrackCommand.addTarget { [weak self] _ in self?.lockScreen(.previous); return .success }
         c.changePlaybackPositionCommand.addTarget { [weak self] e in
             guard let e = e as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            self?.seek(to: e.positionTime)
+            self?.lockScreen(.seek(to: e.positionTime))
             return .success
         }
         c.skipForwardCommand.isEnabled = false
         c.skipBackwardCommand.isEnabled = false
     }
 
+    /// What the lock screen shows now (the info without artwork). Tests read it.
+    var nowPlaying: NowPlayingInfo? {
+        NowPlayingInfo.make(item: current, duration: duration, position: position, paused: paused, buffering: buffering,
+                            device: isRemote ? mirroredDevice : nil)
+    }
+
     private func updateNowPlaying() {
-        guard let item = current else {
+        guard let now = nowPlaying else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            MPNowPlayingInfoCenter.default().playbackState = .stopped
             return
         }
-        var info: [String: Any] = [
-            MPMediaItemPropertyTitle: item.track.title,
-            MPMediaItemPropertyArtist: item.track.artistLine,
-            MPMediaItemPropertyAlbumTitle: item.track.album.name,
-            MPMediaItemPropertyPlaybackDuration: duration,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
-            MPNowPlayingInfoPropertyPlaybackRate: paused || buffering ? 0.0 : 1.0,
-            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
-        ]
+        var info = now.dictionary
         // The lock screen, Dynamic Island, Control Center and CarPlay always get artwork: the cover, or the
         // flat no-cover tile when there's none (or none yet, with nothing before it to keep showing).
         let img = artworkImage ?? NoCoverArt.image
@@ -999,15 +1034,23 @@ final class Player {
 
     // MARK: Audio session: calls, Siri, unplugged headphones
 
+    /// A call, Siri or another app took the session (`began`), or gave it back. While the silence holds or waits on an
+    /// interruption, it is the silence's: that includes the minute after a hub drop, when this iPhone is no longer in
+    /// remote mode but the silence still holds.
+    func interruption(began: Bool, resume: Bool) {
+        if isRemote || silence.holding || silence.interrupted {
+            if began { if silence.holding { silence.interruptionBegan() } } else { silence.interruptionEnded(resume: resume) }
+            return
+        }
+        if began { setPaused(true) } else if resume { setPaused(false) }
+    }
+
     private func observeSession() {
         let nc = NotificationCenter.default
         nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             let resume = (n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map { AVAudioSession.InterruptionOptions(rawValue: $0).contains(.shouldResume) } ?? false
-            MainActor.assumeIsolated {
-                guard self?.isRemote == false else { return }
-                if type == .began { self?.setPaused(true) } else if resume { self?.setPaused(false) }
-            }
+            MainActor.assumeIsolated { self?.interruption(began: type == .began, resume: resume) }
         }
         nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
             guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,

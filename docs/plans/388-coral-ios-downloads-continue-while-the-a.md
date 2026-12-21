@@ -159,7 +159,11 @@ No other screen changes. The Downloads page, the pill and the rows look as today
 - `Coral/Player/DownloadSession.swift` (new): the background session, its delegate, the transport protocol.
 - `Coral/App/AppDelegate.swift` (new): `handleEventsForBackgroundURLSession`.
 - `Coral/App/CoralApp.swift`: the delegate adaptor; the stale demo flag (done).
-- `Coral/Player/Downloads.swift`: the runner on the session, relaunch pick-up, cancel, progress per track.
+- `Coral/Player/Downloads.swift`: the downloads' state and actions (under 500 lines, as the code rules ask).
+- `Coral/Player/DownloadRunner.swift` (new, an extension of `Downloads`): the runner on the session, relaunch
+  pick-up, cancel, the idle limit, event handling, replanning, progress per track.
+- `Coral/Player/DownloadIndex.swift` (new, an extension of `Downloads`): what's on the phone and each download's
+  counts (`LocalIndex`, `Summary`, `Counts`, `Progress`), moved out unchanged.
 - `Coral/Player/LiveDownloads.swift`: stale date, `updated`, the resend each minute, keep an earlier activity.
 - `Coral/API/CoralAPI.swift`: remove `NetworkLimits.downloads`.
 - `Shared/DownloadActivity.swift`, `CoralWidgets/CoralWidgets.swift`: the stale look (done). `DownloadCard`, the

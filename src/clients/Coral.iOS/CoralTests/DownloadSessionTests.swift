@@ -122,7 +122,7 @@ final class DownloadSessionTests: XCTestCase {
         (store, d) = await open(t)
         await run(d)
         XCTAssertEqual(t.started.map(\.tag.track), ["design-track-3"], "only the task that no longer runs starts again")
-        XCTAssertEqual(d.downloadingTracks, ["design-track-1", "design-track-2", "design-track-3"])
+        XCTAssertEqual(d.downloadingTracks, ["design-track-1", "design-track-2"], "2 run at once; track 3 waits in the session")
         XCTAssertEqual(t.cancelled, [])
         await store.close()
     }
@@ -251,6 +251,24 @@ final class DownloadSessionTests: XCTestCase {
     }
 
     // MARK: Progress, mobile data and the idle limit
+
+    /// Rows show a ring only for the files the session runs (2 at once), and for one that gets bytes.
+    func testOnlyTheRunningFilesAreDownloading() async throws {
+        let t = FakeTransport()
+        let (store, d) = await open(t)
+        album(d, "a", [1, 2, 3, 4])
+        await run(d)
+        XCTAssertEqual(t.started.count, 4, "the whole album is handed to the session")
+        XCTAssertEqual(d.downloadingTracks, ["design-track-1", "design-track-2"])
+        clock += 1
+        t.emit(.progress(id: t.id(of: "design-track-4")!, tag: tag("track:design-track-1", 4), transfer: Transfer(bytes: 9, speed: 1)))
+        await drain(t)
+        XCTAssertEqual(d.downloadingTracks, ["design-track-1", "design-track-2", "design-track-4"])
+        t.emit(.finished(id: t.id(of: "design-track-1")!, tag: tag("track:design-track-1", 1), status: 200, size: 100))
+        await drain(t)
+        XCTAssertEqual(d.downloadingTracks, ["design-track-2", "design-track-3", "design-track-4"])
+        await store.close()
+    }
 
     func testEachItemGetsOnlyItsOwnBytesInFlight() async throws {
         let t = FakeTransport()

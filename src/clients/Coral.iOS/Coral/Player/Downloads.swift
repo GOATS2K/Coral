@@ -65,7 +65,8 @@ final class Downloads {
     /// The tracks `design(...)` puts on the phone: the cache checks these in place of files.
     @ObservationIgnored private var designFiles: Set<String>?
     #endif
-    /// The tracks downloading now (the session runs 2 at once). Changes once per file, so rows and lists can read it.
+    /// The tracks downloading now: the session's oldest tasks (it runs `DownloadSession.connections` at once) and any
+    /// that gets bytes. The other tasks wait in the session. Changes once per file, so rows and lists can read it.
     private(set) var downloadingTracks: Set<String> = []
     /// Bytes and speed of those files, a few times a second. Only the views that draw progress read it: DownloadPill,
     /// DownloadCircle and the Downloads page's DownloadingProgress.
@@ -80,6 +81,7 @@ final class Downloads {
     @ObservationIgnored private let transport: DownloadTransport?
     /// The session's tasks, by track: started here, or still running from before a relaunch.
     @ObservationIgnored private var flights: [String: Flight] = [:]
+    @ObservationIgnored private var nextSeq = 0
     /// When a byte last came (or a task started or ended), for the idle limit.
     @ObservationIgnored private var lastByte: TimeInterval = 0
     /// When `transfer` was last set (it reaches views at most 4 times a second).
@@ -115,6 +117,8 @@ final class Downloads {
         var container: String
         var bytes: Int64 = 0
         var speed: Double = 0
+        /// The order it was handed to the session in (the session starts them in about this order).
+        var seq: Int = 0
     }
 
     /// How many tasks the session holds at once. iOS starts a task made while Coral is in the background only when
@@ -582,7 +586,8 @@ final class Downloads {
                 guard let link = e.link, let url = app?.api?.rebase(link) ?? URL(string: link) else { continue }
                 let tag = DownloadTag(item: i.id, track: e.track.id, container: Self.container(e))
                 let id = transport.start(url, tag: tag, mobile: mobile)
-                flights[e.track.id] = Flight(id: id, item: i.id, container: tag.container)
+                nextSeq += 1
+                flights[e.track.id] = Flight(id: id, item: i.id, container: tag.container, seq: nextSeq)
                 #if DEBUG
                 fetchesStarted.append(e.track.id)
                 #endif
@@ -600,12 +605,14 @@ final class Downloads {
     /// Tasks the session still runs at launch: kept when their file is still wanted, else cancelled.
     private func adopt(_ running: [RunningDownload]) {
         guard !running.isEmpty else { return }
-        for r in running {
+        // The ones with bytes ran first.
+        for r in running.sorted(by: { $0.bytes > $1.bytes }) {
             let wantedHere = items.first { $0.id == r.tag.item }?.entries.contains {
                 $0.track.id == r.tag.track && Self.container($0) == r.tag.container && wanted($0)
             } ?? false
             if wantedHere, flights[r.tag.track] == nil {
-                flights[r.tag.track] = Flight(id: r.id, item: r.tag.item, container: r.tag.container, bytes: r.bytes)
+                nextSeq += 1
+                flights[r.tag.track] = Flight(id: r.id, item: r.tag.item, container: r.tag.container, bytes: r.bytes, seq: nextSeq)
             } else {
                 transport?.cancel(r.id)
             }
@@ -615,10 +622,9 @@ final class Downloads {
         flightsChanged()
     }
 
-    /// The set of tracks in flight, the meter and the idle watch follow `flights`.
+    /// The tracks downloading now, the meter and the idle watch follow `flights`.
     private func flightsChanged() {
-        let tracks = Set(flights.keys)
-        if tracks != downloadingTracks { downloadingTracks = tracks }
+        updateDownloading()
         if flights.isEmpty {
             transfer = nil
             meter.stop()
@@ -628,6 +634,13 @@ final class Downloads {
             meter.start()
             watch()
         }
+    }
+
+    /// The oldest tasks, as many as the session runs at once, and every task that got bytes.
+    private func updateDownloading() {
+        let oldest = flights.sorted { $0.value.seq < $1.value.seq }.prefix(DownloadSession.connections).map(\.key)
+        let tracks = Set(oldest).union(flights.filter { $0.value.bytes > 0 }.keys)
+        if tracks != downloadingTracks { downloadingTracks = tracks }
     }
 
     /// `transfer` from the flights: at most 4 times a second, unless `force` (a file started or ended).
@@ -674,7 +687,9 @@ final class Downloads {
         switch e {
         case .progress(let id, let tag, let t):
             guard flights[tag.track]?.id == id else { return }
+            let first = flights[tag.track]?.bytes == 0
             flights[tag.track]?.bytes = t.bytes
+            if first { updateDownloading() }
             if t.speed > 0 { flights[tag.track]?.speed = t.speed }
             lastByte = now()
             setTransfer()

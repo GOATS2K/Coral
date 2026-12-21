@@ -136,18 +136,15 @@ final class PlaybackUITests: CoralUITestCase {
     /// analysis and similar tracks on other albums (else one from the library); CORAL_TEST_RADIO_NONE has none (the
     /// server answers 404).
     func testTrackRadio() throws {
-        guard let token = env["CORAL_TEST_DEBUG_TOKEN"], let server = env["CORAL_TEST_SERVER"] else { throw XCTSkip("needs a debug session") }
+        guard tokenSession else { throw XCTSkip("needs a debug session") }
         // A track with no radio is exact content: never the library pick.
         guard let none = env["CORAL_TEST_RADIO_NONE"] else {
             throw XCTSkip("Needs CORAL_TEST_RADIO_NONE. Every track in this library has a radio.")
         }
         let seed = try TestLibrary.radioTrack(env)
-        app.terminate()
-        app.launchArguments = env["CORAL_TEST_THEME"].map { ["-theme", $0] } ?? []
-        app.launchEnvironment["CORAL_DEBUG_SERVER"] = server
-        app.launchEnvironment["CORAL_DEBUG_TOKEN"] = token
-        if let ao = env["CORAL_TEST_MPV_AO"] { app.launchEnvironment["MPV_AO"] = ao }
-        app.launch()
+        if let theme = env["CORAL_TEST_THEME"] {
+            app.terminate(); app.launchArguments = ["-uitest-reset", "-theme", theme]; app.launch()
+        }
         let loaded = app.staticTexts["Recently added"].appears(within: 20)
         shot("radio-launch")
         XCTAssertTrue(loaded, "the library didn't load")
@@ -161,7 +158,7 @@ final class PlaybackUITests: CoralUITestCase {
 
         // Start radio in the track menu: after Add to queue.
         openTrackMenu(seed)
-        let items = app.buttons.allElementsBoundByIndex.map(\.label)
+        let items = buttonLabels()
         let queue = items.firstIndex(of: "Add to queue"), radio = items.firstIndex(of: "Start radio")
         XCTAssertNotNil(radio, "no Start radio in the track menu")
         if let queue, let radio { XCTAssertEqual(radio, queue + 1, "Start radio isn't right after Add to queue") }

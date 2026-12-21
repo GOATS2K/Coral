@@ -1,3 +1,4 @@
+import ActivityKit
 import XCTest
 @testable import Coral
 
@@ -388,6 +389,30 @@ final class DownloadSessionTests: XCTestCase {
         XCTAssertEqual(DownloadTag(t.text), t)
         XCTAssertNil(DownloadTag("album:1\nt"))
         XCTAssertNil(DownloadTag(nil))
+    }
+
+    /// A stale activity is still updated (and kept at a relaunch); an ended one is not.
+    func testAStaleLiveActivityIsUpdatedAndKept() {
+        XCTAssertTrue(LiveDownloads.updatable(.active))
+        XCTAssertTrue(LiveDownloads.updatable(.stale))
+        XCTAssertFalse(LiveDownloads.updatable(.ended))
+        XCTAssertFalse(LiveDownloads.updatable(.dismissed))
+    }
+
+    /// A wake sends the state even when the numbers didn't change, so the stale date moves on; the loop sends a
+    /// change, or the same numbers once a minute.
+    func testAWakeSendsTheSameNumbersAgain() {
+        let now = Date.now
+        var last = DownloadActivityAttributes.ContentState(title: "A", artist: "B", more: 0, done: 1, total: 2, fraction: 0.5,
+                                                           speed: 0, secondsLeft: nil, waiting: nil, art: nil, updated: now)
+        var state = last
+        state.updated = nil
+        XCTAssertTrue(LiveDownloads.needsSend(state, last: nil, now: now, resend: false, force: false), "the first one")
+        XCTAssertFalse(LiveDownloads.needsSend(state, last: last, now: now.addingTimeInterval(10), resend: true, force: false))
+        XCTAssertTrue(LiveDownloads.needsSend(state, last: last, now: now.addingTimeInterval(10), resend: false, force: true), "a wake")
+        XCTAssertTrue(LiveDownloads.needsSend(state, last: last, now: now.addingTimeInterval(61), resend: true, force: false), "a minute on")
+        last.done = 0
+        XCTAssertTrue(LiveDownloads.needsSend(state, last: last, now: now, resend: false, force: false), "new numbers")
     }
 
     func testTheLiveActivityGoesStaleAfterTwoMinutesAndIsSentAgainEachMinute() {

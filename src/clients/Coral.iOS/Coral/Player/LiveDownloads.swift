@@ -26,7 +26,9 @@ final class LiveDownloads {
         // One from an earlier run (iOS launched Coral again for the session): kept and updated while downloads go
         // on, ended when the queue is empty. Any more are ended.
         let earlier = Activity<DownloadActivityAttributes>.activities
-        activity = earlier.first { $0.activityState == .active }
+        // Past its stale date it is `.stale`, and still on the Lock Screen: kept too (a relaunch for the session
+        // usually comes after the 2 minutes).
+        activity = earlier.first { Self.updatable($0.activityState) }
         for a in earlier where a.id != activity?.id { Task { await a.end(nil, dismissalPolicy: .immediate) } }
     }
 
@@ -78,8 +80,18 @@ final class LiveDownloads {
         #if DEBUG
         if demoing { return }
         #endif
-        guard ticker == nil else { return }   // the loop runs (Coral is open): it updates on its own
-        await show(await state(), resend: false)
+        // Also when the loop exists: woken from a suspension, it is still in its sleep, and iOS may suspend Coral
+        // again before it sends. The stale date moves on even when the numbers are the same.
+        await show(await state(), force: true)
+    }
+
+    /// An activity that can still be updated: live, or stale (its numbers are old, it still shows).
+    static func updatable(_ s: ActivityState) -> Bool { s == .active || s == .stale }
+
+    /// Whether to send `state`: the numbers changed, `force` (a wake), or (with `resend`) the last one is a minute old.
+    static func needsSend(_ state: State, last: State?, now: Date, resend: Bool, force: Bool) -> Bool {
+        guard let last, same(last, state), !force else { return true }
+        return resend && now.timeIntervalSince(last.updated ?? .distantPast) >= resendAfter
     }
 
     private func state() async -> State? {
@@ -99,9 +111,9 @@ final class LiveDownloads {
                      art: await cover(cur), updated: nil)
     }
 
-    /// Sends the state when it changed, or (with `resend`) when the last one is a minute old. `staleDate` is for the
-    /// demo; otherwise each update goes stale `staleAfter` after it is sent.
-    private func show(_ state: State?, staleDate: Date? = nil, resend: Bool = false) async {
+    /// Sends the state when `needsSend`. `staleDate` is for the demo; otherwise each update goes stale `staleAfter`
+    /// after it is sent.
+    private func show(_ state: State?, staleDate: Date? = nil, resend: Bool = false, force: Bool = false) async {
         guard var state else {
             if let a = activity { await a.end(nil, dismissalPolicy: .immediate) }
             activity = nil; last = nil; art = nil
@@ -109,12 +121,12 @@ final class LiveDownloads {
         }
         let now = Date.now
         if staleDate == nil {
-            if let last, Self.same(last, state), !(resend && now.timeIntervalSince(last.updated ?? .distantPast) >= Self.resendAfter) { return }
+            guard Self.needsSend(state, last: last, now: now, resend: resend, force: force) else { return }
             state.updated = now
         }
         last = state
         let content = ActivityContent(state: state, staleDate: staleDate ?? now.addingTimeInterval(Self.staleAfter))
-        if let a = activity, a.activityState == .active {
+        if let a = activity, Self.updatable(a.activityState) {
             await a.update(content)
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
             do { activity = try Activity.request(attributes: DownloadActivityAttributes(), content: content) }

@@ -99,6 +99,10 @@ with `staleDate: nil`, so it keeps showing the last speed and time left as if li
   finished, a failure or "all events delivered". iOS wakes Coral at most about once per finished file, and less often
   over time (iOS limits how often it wakes an app). With files of under 2 minutes the card mostly stays live; past 2
   minutes with no wake it turns stale.
+- A wake sends the state even when the numbers are the same, so the stale date moves on. It does not wait for the
+  1 s loop, which may still be asleep from the suspension: the events' completion handler is called after this update.
+- A stale activity (past its stale date) is updated like a live one, and kept at a relaunch. Only an ended one is
+  replaced.
 - When the queue empties in the background, the activity ends, as today.
 - At a launch, an activity from an earlier run is kept and updated when downloads go on (a relaunch for the session).
   It is ended only when the queue is empty: the first load wakes the 1 s loop, which ends it when nothing is queued.

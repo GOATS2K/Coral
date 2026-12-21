@@ -89,6 +89,14 @@ final class Player {
         }
     }
     var repeatAll: Bool { repeatMode == .all }
+    /// The tracks a swipe on the Now playing cover would go to: the one before and the one after the playing track
+    /// (round the queue with Repeat All). What autoplay lined up counts; what it hasn't yet doesn't.
+    var neighbours: (previous: QueueItem?, next: QueueItem?) {
+        guard let i = index, queue.indices.contains(i) else { return (nil, nil) }
+        let prev = i > 0 ? queue[i - 1] : repeatAll && queue.count > 1 ? queue.last : nil
+        let next = i + 1 < queue.count ? queue[i + 1] : repeatAll && queue.count > 1 ? queue.first : nil
+        return (prev, next)
+    }
     func cycleRepeat() { repeatMode = switch repeatMode { case .off: .all; case .all: .one; case .one: .off } }
     /// When the queue runs out, keep playing down More like this. Remembered; off while repeat is on.
     var autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true {
@@ -597,13 +605,15 @@ final class Player {
         load(n)
     }
 
-    func previous() {
+    /// `restart`: past 3 s in, Previous starts the track again (the button and the lock screen). A swipe on the
+    /// cover always goes to the track before.
+    func previous(restart: Bool = true) {
         trace("previous: index \(index.map(String.init) ?? "nil") of \(queue.count), position \(position), auto \(current?.auto ?? false)", reset: true)
         if send(HubCommand(kind: .Previous)) { return }
         guard let i = index else { return }
         // Only restart a track that has really played 3 s; a late time-pos from the track before
         // (or an HLS offset) can make `position` read high right after a change.
-        if position > 3, Date().timeIntervalSince(loadedAt) > 3 { return seek(to: 0) }
+        if restart, position > 3, Date().timeIntervalSince(loadedAt) > 3 { return seek(to: 0) }
         if i > 0 { load(i - 1) } else if repeatAll { load(queue.count - 1) } else { seek(to: 0) }
     }
 

@@ -63,7 +63,9 @@ their tests, and regenerated `Models.g.cs`. `LogPlayRequest` in `Models.g.cs` al
 2. **Live check** (opt-in, as PlayReportLiveTests): against the branch's API from `.kiruna/scratch-api.sh` (the
    coral service image was built before #258 merged, so it may not know the fields): a radio play and a suggestion
    play are logged with 200, and the scratch server's `coral.db` `TrackPlays` rows have `SeedTrackId` /
-   `SeedPlaylistId` set. The query result goes to the task.
+   `SeedPlaylistId` set. The query result goes to the task. The live test deletes its playlist at the end, which
+   clears that row's `SeedPlaylistId` (399's SetNull), so the playlist seed is checked once by hand with a kept
+   playlist.
 3. `dotnet build` and `dotnet test tests/clients/Coral.Desktop.Tests`.
 
 ## Copy

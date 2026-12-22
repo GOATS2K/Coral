@@ -107,18 +107,19 @@ the configuration was already loaded (a small `ApplicationConfiguration.IsLoaded
 
 ### 2. Both together: connect to the server that has the folder
 
-- `CoralHost.FindRunningServer(DataFolderInUseException e, CancellationToken)` returns the verified address
-  (`Uri`) of the standalone server on that folder, or null.
+- `CoralHost.FindRunningServer(DataFolderInUseException e, CancellationToken)` returns
+  `RunningCoral(BaseAddress, LocalSignInAvailable)` for the standalone server on that folder, or null.
   - Null when `Holder` is null, its kind is `embedded`, or it has no addresses.
-  - Else it tries each address in order: `GET /api/version` with a 2 s timeout. The first answer whose
+  - Else it tries each address in order: `GET /api/auth/status` with a 2 s timeout. The first answer whose
     `instanceId` equals the server file's `instanceId` wins. This proves the server that answers is the one on this
     folder, and not an old address that another program now uses.
   - https uses normal certificate checks. A server with only https and a certificate this computer does not trust
     gives null. The app can then show its own message.
 - The app then signs in to that address with `POST /api/auth/local` over HTTP, as any client on this computer can.
   If the server turned local sign-in off (`Auth:LocalNetworkSignIn`), it answers 403 and the app asks for a password.
-- `GET /api/version` gets `instanceId` (string): the random id of this server run. It says nothing about the folder.
-  The built-in server answers it too.
+- `GET /api/auth/status` (`AuthStatusResponse`) gets `instanceId` (string): the random id of this server run. It says
+  nothing about the folder. The built-in server answers it too. (Built: the plan named `GET /api/version`, but that
+  needs a signed-in user. `GET /api/auth/status` is anonymous and already says whether local sign-in works.)
 
 ### 3. The standalone server when the folder is in use (`Program.cs`)
 
@@ -163,7 +164,8 @@ the configuration was already loaded (a small `ApplicationConfiguration.IsLoaded
   (only when the owner has none).
 - `UserDto.HasPassword` (bool, required). `GET /api/auth/me`, login and local sign-in answers carry it.
 
-openapi.json: `hasPassword` on `UserDto`, `instanceId` on `ServerVersionDto`, `currentPassword` no longer required. All additions. `VERSION` stays 2.0.0 (see "What exists"). I regenerate
+openapi.json: `hasPassword` on `UserDto`, `instanceId` on `AuthStatusResponse`, `currentPassword` no longer required,
+and a description on `changePassword`. All additions. `VERSION` stays 2.0.0 (see "What exists"). I regenerate
 `src/clients/Coral.Web/src/api/schema.d.ts` (`bun generate-client`) and Desktop's `Models.g.cs`
 (`generate-models.py`). iOS's generator needs Swift on a Mac, so iOS types are not regenerated here; its decoder
 ignores the new fields.
@@ -172,11 +174,12 @@ ignores the new fields.
 
 - `CoralServerOptions.ConfigureServices` (`Action<IServiceCollection>?`, null by default) and an overload
   `StartEmbedded(EmbeddedCoralOptions)` with `DataDirectory` and `ConfigureServices`. Tests use it to replace
-  `IEmbeddingModelDownloader` with a stub, so CI does not download the embedding model on every run. Only if the
-  real worker downloads during the tests; I check this first and drop the seam if it is not needed.
-- If SignalR over WebSockets works through TestServer, `EmbeddedCoral` gets `WebSocketClient` (from
-  `TestServer.CreateWebSocketClient()`), for the client's `WebSocketFactory`. Otherwise Desktop uses long polling
-  through `Handler`, and the PR says so.
+  `IEmbeddingModelDownloader` with a stub, so CI does not download the embedding model on every run. (Built: the
+  worker downloads the model as soon as it starts, so the seam is needed. The standalone child gets `HTTP_PROXY` and
+  `HTTPS_PROXY` set to a closed port of 127.0.0.1, so its downloads fail at once.)
+- SignalR works through TestServer on all three transports: long polling and server-sent events through `Handler`,
+  and WebSockets through `EmbeddedCoral.CreateWebSocketClient()` in the client's `WebSocketFactory`. With WebSockets,
+  the factory puts the token in the query (`access_token`), as the hub reads it there.
 
 ### 7. CLAUDE.md
 
@@ -198,17 +201,19 @@ Lines a user can read (console, log, API errors):
 
 ## Files
 
-- `src/lib/Coral.Configuration/`: `DataFolderLock.cs`, `DataFolderInUseException.cs`, `DataFolderHolder.cs`,
-  `ServerFile.cs` (new); `Configuration.cs` (`IsLoaded`, the override path made public).
+- `src/lib/Coral.Configuration/`: `DataFolderLock.cs` (new: the lock, the server file, `DataFolderHolder`,
+  `DataFolderInUseException`); `Configuration.cs` (`IsLoaded`, the override path made public).
 - `src/server/Coral.Api/`: `CoralServer.cs` (lock, server file, `ConfigureServices`), `CoralHost.cs` (order of
   checks, `SignInOwner`, `SetOwnerPassword`, `FindRunningServer`, options overload), `Program.cs` (in-use lines),
-  `Controllers/AuthController.cs` (first password), `Controllers/VersionController.cs` (`instanceId`), `openapi.json`
+  `Controllers/AuthController.cs` (first password, `instanceId`), `ServerInstance.cs` (new), `openapi.json`
   (build output).
-- `src/lib/Coral.Services/`: `AuthService.cs`, `UserService.cs` (owner without a password, `OwnerName`,
-  `SetPasswordAsync`, empty hash fails).
+- `src/lib/Coral.Services/`: `AuthService.cs` (`OwnerLoginAsync`), `UserService.cs` (`CreateOwnerWithoutPasswordAsync`,
+  `SetFirstPasswordAsync`, empty hash fails), `OwnerName.cs` (new).
 - `src/lib/Coral.Database.Models/User.cs` (`HasPassword`, not mapped); `src/lib/Coral.Dto/Auth/AuthDtos.cs`
-  (`UserDto.HasPassword`, optional `CurrentPassword`), the `ServerVersionDto`, `Mapping/DtoMapper.cs` if needed.
-- Generated: `src/clients/Coral.Web/src/api/schema.d.ts`, `src/clients/Coral.Desktop/Api/Models.g.cs`.
+  (`UserDto.HasPassword`, `AuthStatusResponse.InstanceId`, optional `CurrentPassword`).
+- Generated: `src/clients/Coral.Web/src/api/schema.d.ts`, `src/clients/Coral.Desktop/Api/Models.g.cs`. The fakes that
+  build these types in `tests/clients/Coral.Desktop.Tests` and `src/clients/Coral.Web/e2e/mock-api.ts` send the new
+  fields.
 - `tests/lib/Coral.Api.EmbeddedTests/` (new test project) and `tests/lib/Coral.Api.EmbeddedTests.Runner/` (new
   console app), both added to the solution; unit tests in `tests/lib/Coral.Services.Tests` and
   `tests/lib/Coral.Api.Tests`.
@@ -263,7 +268,7 @@ Sharing the folder (child processes):
   (`hasPassword: true`), the same albums, playlist and history.
 - **Both together**: the standalone server runs on A. In-process `StartEmbedded(A)` → `DataFolderInUseException`
   whose `Holder` is `standalone` with the child's real address; `FindRunningServer` gives that address;
-  `POST /api/auth/local` there signs in as the owner; albums match. Nothing in A was written by the test process.
+  `POST /api/auth/local` there signs in as the owner; albums match. config.json was not written by the test process.
 - **Wrong server at the address**: the test holds the lock on a folder C and writes a server file whose address is
   the standalone server on A, with another `instanceId` → `FindRunningServer` gives null.
 - **Old address after a crash**: `kill -9` the standalone server on A → `coral.server.json` is still there with its
@@ -284,7 +289,11 @@ First password (standalone child, folder from "Built-in → standalone"):
 - After that, a second call with no current password from any address → 400.
 
 Unit tests:
-- `OwnerName.From`: "jp" → "jp", "John Smith" → "admin", "jp.glattetre" → "admin", "" → "admin", "José" → "admin".
+- `OwnerName.From`: "jp" → "jp", "John Smith" → "admin", "jp.glattetre" → "admin", "" → "admin", "José" → "admin",
+  "DOMAIN\\jp" → "admin".
+- The warning "The owner {name} has no password. Set one in Settings." on a start of the built-in server.
+- Waiting for a scan: a scan stays active until its tracks are analysed, which never happens in these tests. The tests
+  wait until every expected track is indexed and the album count stops changing.
 - An empty hash fails `ValidatePassword` and `LoginAsync`.
 - Server file addresses: `http://0.0.0.0:5000` → `http://127.0.0.1:5000`; `http://[::]:5000` → `http://[::1]:5000`;
   `http://+:80`, `https://localhost:5001` and `http://192.168.1.5:5000` ordered loopback http, loopback https, the rest.
@@ -298,6 +307,11 @@ while the lock is held on Windows, and lock release after a crash there are chec
 by a test. The PR says so.
 
 ## Open questions
+
+- `hasPassword` and `instanceId` are required in the generated Desktop models. A Desktop built from this branch can't
+  read `GET /api/auth/me` or `/api/auth/status` from a server without them (main's server today; the box's coral
+  service shows it in `RealServerSignsInWithoutAPassword` and `HomeLoadTime`). That is the versioning rule (an app
+  on X.Y needs a server on X.Y or newer), but 2.0.0 is not released and main's server says 2.0.0 too.
 
 - A standalone server with `Auth:LocalNetworkSignIn` off on a folder whose owner has no password: nobody can sign
   in there until the owner sets a password, and that needs a signed-in session. I leave it: the owner sets a

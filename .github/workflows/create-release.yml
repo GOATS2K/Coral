@@ -1,7 +1,8 @@
 name: Release
 
 # A v* tag publishes a GitHub release: the standalone server for six RIDs, and Coral Desktop with the built-in server
-# for win-x64 (zip), linux-x64 (AppImage) and osx-arm64 (Coral.app in a zip). The tag is v<VERSION> or
+# for win-x64 (Setup.exe and a portable zip), linux-x64 (AppImage) and osx-arm64 (Coral.app in a zip), with the
+# update packages and signed feeds the app updates itself from (releases.desktop-<rid>.json and its .sig). The tag is v<VERSION> or
 # v<VERSION>-<suffix> (v2.0.0-beta.1), which is published as a pre-release. A pull request that changes Desktop or its packaging builds the Desktop packages and
 # checks each one on a fresh runner with no .NET (Packaging/check-package.sh). It publishes nothing.
 # macOS signing (macos-sign) runs only for tags, in the "release" environment, which only v* tags can use. Every runner
@@ -147,8 +148,10 @@ jobs:
       version: ${{ needs.version.outputs.version }}
 
   # Tags only, in the "release" environment (limited to v* tags) on a new GitHub-hosted Mac. With the five secrets it
-  # signs with the hardened runtime, notarises, staples and checks the app; with none it keeps the ad hoc signed app
-  # (no hardened runtime), which desktop.yml checked; with only some it fails. A failure here stops the release: an unsigned app is never published because signing broke.
+  # signs every file with the Developer ID and the hardened runtime, then vpk adds UpdateMac, signs it and the bundle,
+  # notarises, staples and makes the update package from the signed app (pack-macos.sh); with none it keeps the ad hoc
+  # signed app and its update package, which desktop.yml checked; with only some it fails. A failure here stops the
+  # release: an unsigned app is never published because signing broke.
   macos-sign:
     name: Sign macOS
     needs: [version, desktop-macos]
@@ -156,13 +159,16 @@ jobs:
     runs-on: macos-latest
     environment: release
     env:
-      PACKAGE: coral-desktop-${{ needs.version.outputs.version }}-macos-arm64.zip
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
             src/clients/Coral.Desktop/Packaging
             tests/Content
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: desktop-osx-arm64
@@ -191,22 +197,21 @@ jobs:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
         run: src/clients/Coral.Desktop/Packaging/sign-macos.sh keychain
-      - name: Sign, notarise and check
+      - name: Sign, notarise, check and pack
         if: steps.keys.outputs.keys == 'all'
         env:
           NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
-          sign=src/clients/Coral.Desktop/Packaging/sign-macos.sh
-          cd "$RUNNER_TEMP/package"
-          ditto -x -k "$PACKAGE" .
-          "$GITHUB_WORKSPACE/$sign" sign Coral.app "$CORAL_SIGNING_IDENTITY"
-          "$GITHUB_WORKSPACE/$sign" notarise Coral.app
-          "$GITHUB_WORKSPACE/$sign" verify Coral.app "$CORAL_SIGNING_IDENTITY"
-          rm "$PACKAGE"
-          ditto -c -k --keepParent Coral.app "$PACKAGE"
+          src/clients/Coral.Desktop/Packaging/pack-macos.sh "$RUNNER_TEMP/package/unsigned-Coral.app.zip" "$VERSION" "$RUNNER_TEMP/release"
           echo "Signed and notarised." >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the ad hoc signed app
+        if: steps.keys.outputs.keys == 'none'
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          cp "$RUNNER_TEMP/package"/coral-desktop-*-macos-arm64.zip "$RUNNER_TEMP/package"/CoralDesktop-*-full.nupkg \
+            "$RUNNER_TEMP/package"/releases.desktop-osx-arm64.json "$RUNNER_TEMP/release/"
       - name: Delete the keychain and key files
         if: always()
         run: src/clients/Coral.Desktop/Packaging/sign-macos.sh cleanup
@@ -215,17 +220,65 @@ jobs:
         if: steps.keys.outputs.keys == 'all'
         run: |
           sudo rm -rf /usr/local/share/dotnet "$HOME/.dotnet"
-          src/clients/Coral.Desktop/Packaging/check-package.sh "$RUNNER_TEMP/package/Coral.app" tests/Content
+          mkdir -p "$RUNNER_TEMP/signed"
+          ditto -x -k "$RUNNER_TEMP/release/coral-desktop-$VERSION-macos-arm64.zip" "$RUNNER_TEMP/signed"
+          src/clients/Coral.Desktop/Packaging/check-package.sh "$RUNNER_TEMP/signed/Coral.app" tests/Content
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-osx-arm64-release
-          path: ${{ runner.temp }}/package/${{ env.PACKAGE }}
+          path: ${{ runner.temp }}/release/*
+
+  # Tags only, in the "release" environment: signs each RID's update feed (releases.desktop-<rid>.json) with
+  # UPDATE_FEED_KEY. It fails, and nothing is published, when the secret is missing, when Services/UpdateKey.cs has no
+  # release key, or when the secret's public key is not the app's current key: installed apps would refuse the feeds.
+  sign-feeds:
+    name: Sign the update feeds
+    needs: [version, desktop-windows, desktop-linux, macos-sign]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            src/clients/Coral.Desktop/Packaging
+            src/clients/Coral.Desktop/Services/UpdateKey.cs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-win-x64
+          path: feeds
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-linux-x64
+          path: feeds
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-osx-arm64-release
+          path: feeds
+      - name: Sign
+        env:
+          UPDATE_FEED_KEY: ${{ secrets.UPDATE_FEED_KEY }}
+        run: |
+          sign=src/clients/Coral.Desktop/Packaging/sign-feed.sh
+          key=$("$sign" key)
+          "$sign" check src/clients/Coral.Desktop/Services/UpdateKey.cs "$key"
+          "$sign" sign "$key" feeds/releases.desktop-win-x64.json feeds/releases.desktop-linux-x64.json \
+            feeds/releases.desktop-osx-arm64.json
+          mkdir -p signatures
+          cp feeds/*.sig signatures/
+      - name: Delete the key file
+        if: always()
+        run: src/clients/Coral.Desktop/Packaging/sign-feed.sh cleanup
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-feed-signatures
+          path: signatures/*
 
   publish:
     name: Publish
     # Strict: every libmpv build and verify, every package and check, and the macOS signing passed.
     needs: [version, server, libmpv-windows, libmpv-linux, libmpv-macos, desktop-windows, desktop-linux, desktop-macos,
-      macos-sign]
+      macos-sign, sign-feeds]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -248,6 +301,17 @@ jobs:
         with:
           name: desktop-osx-arm64-release
           path: assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-feed-signatures
+          path: assets
+      # The macOS app before vpk is only for macos-sign. Every feed must have its signature.
+      - name: Check the Desktop files
+        run: |
+          rm -f assets/unsigned-Coral.app.zip
+          for rid in win-x64 linux-x64 osx-arm64; do
+            [ -f "assets/releases.desktop-$rid.json.sig" ] || { echo "::error::releases.desktop-$rid.json has no signature"; exit 1; }
+          done
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}

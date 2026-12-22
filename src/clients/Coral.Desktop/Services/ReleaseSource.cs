@@ -23,15 +23,25 @@ public interface IFeedReader
 /// one of the <see cref="UpdateKey"/>s; a feed that doesn't makes the whole check fail (<see cref="FeedSignatureException"/>).
 /// Each package's SHA-256 and size come from the signed feed; Velopack checks them after the download.
 /// </summary>
-public sealed class CoralReleaseSource(IFeedReader reader, IReadOnlyList<string> keys, HttpClient http) : IUpdateSource
+public sealed class CoralReleaseSource(IFeedReader reader, IReadOnlyList<string> keys, HttpClient http, string? expectedChannel = null) : IUpdateSource
 {
+    public const string PackageId = "CoralDesktop";
+
+    /// <summary>This app's channel: <c>desktop-&lt;rid&gt;</c> (package.sh packs each RID in its own).</summary>
+    public static string ChannelForThisApp => $"desktop-{System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier}";
+
+    private readonly string _channel = expectedChannel ?? ChannelForThisApp;
+
     /// <summary>A file name → where it is, from the feeds read last. Swapped in one step.</summary>
     private volatile IReadOnlyDictionary<string, string> _files = new Dictionary<string, string>();
 
     public async Task<VelopackAssetFeed> GetReleaseFeed(IVelopackLogger logger, string? appId, string channel, Guid? stagingId = null,
         VelopackAsset? latestLocalRelease = null)
     {
-        var feeds = await reader.Feeds(channel, CancellationToken.None);
+        // A feed counts only for Coral Desktop on this platform: a correctly signed feed of another RID is refused.
+        if (!string.Equals(channel, _channel, StringComparison.Ordinal))
+            throw new FeedMismatchException($"Velopack asked for channel {channel}; this app is {_channel}.");
+        var feeds = await reader.Feeds(_channel, CancellationToken.None);
         var assets = new List<VelopackAsset>();
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var feed in feeds)
@@ -43,6 +53,9 @@ public sealed class CoralReleaseSource(IFeedReader reader, IReadOnlyList<string>
             {
                 // Full packages only: a package rebuilt from deltas is not hashed again (Velopack's UpdateManager).
                 if (asset.Type != VelopackAssetType.Full) continue;
+                if (asset.PackageId != PackageId || asset.FileName != $"{PackageId}-{asset.Version}-{_channel}-full.nupkg")
+                    throw new FeedMismatchException(
+                        $"The update feed of {feed.Origin} has {asset.PackageId} {asset.FileName}, which is not Coral Desktop for {_channel}.");
                 if (feed.Locate(asset.FileName) is not { } where) continue;
                 files[asset.FileName] = where;
                 // Shown as what is new: text only, never trusted for anything else.
@@ -100,6 +113,9 @@ public sealed class CoralReleaseSource(IFeedReader reader, IReadOnlyList<string>
 
 /// <summary>A feed whose signature doesn't verify with the app's key.</summary>
 public sealed class FeedSignatureException(string message) : Exception(message);
+
+/// <summary>A signed feed for another app or platform (its package id or channel isn't this app's).</summary>
+public sealed class FeedMismatchException(string message) : Exception(message);
 
 /// <summary>
 /// GitHub's public releases of GOATS2K/Coral (no token). Drafts never show without a token; pre-releases only when

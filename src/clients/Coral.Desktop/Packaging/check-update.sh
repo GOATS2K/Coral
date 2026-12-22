@@ -27,7 +27,7 @@ fail() { echo "::error::$*" >&2; exit 1; }
 py=$(command -v python3 || command -v python)
 
 case "$rid" in
-    linux-x64) packages=/var/tmp/velopack/CoralDesktop/packages ;;
+    linux-*) packages=/var/tmp/velopack/CoralDesktop/packages ;;
     osx-arm64) packages=$HOME/Library/Caches/velopack/CoralDesktop/packages ;;
     win-x64) packages=$(cygpath -u "$LOCALAPPDATA")/CoralDesktop/packages ;;
 esac
@@ -51,8 +51,8 @@ place() {
     local from=$1 to=$2
     mkdir -p "$to"
     case "$rid" in
-        linux-x64)
-            cp "$from"/coral-desktop-*-linux-x64.AppImage "$to/Coral.AppImage"
+        linux-*)
+            cp "$from"/coral-desktop-*-"$rid".AppImage "$to/Coral.AppImage"
             chmod +x "$to/Coral.AppImage"
             app=$to/Coral.AppImage
             ;;
@@ -98,7 +98,7 @@ echo "::endgroup::"
 
 echo "::group::Install $old_version"
 case "$rid" in
-    linux-x64)
+    linux-*)
         place "$old" "$HOME/Applications"
         installed=$app
         ;;

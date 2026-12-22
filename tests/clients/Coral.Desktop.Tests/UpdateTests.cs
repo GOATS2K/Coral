@@ -150,7 +150,7 @@ public class UpdateTests : IDisposable
     public async Task ASignedFeedGivesItsFullPackagesOnly()
     {
         var key = NewKey();
-        var source = new CoralReleaseSource(new FolderFeedReader(Feed("desktop-linux-x64", "2.2.0", key)), [key.Public], new HttpClient());
+        var source = new CoralReleaseSource(new FolderFeedReader(Feed("desktop-linux-x64", "2.2.0", key)), [key.Public], new HttpClient(), "desktop-linux-x64");
         var feed = await source.GetReleaseFeed(new NoLog(), "CoralDesktop", "desktop-linux-x64");
         var asset = Assert.Single(feed.Assets);
         Assert.Equal("2.2.0", asset.Version.ToString());
@@ -176,16 +176,42 @@ public class UpdateTests : IDisposable
             "other key" => Feed("desktop-linux-x64", "2.2.0", NewKey()),
             _ => Feed("desktop-linux-x64", "2.2.0", key, tamper: true),
         };
-        var source = new CoralReleaseSource(new FolderFeedReader(folder), [key.Public], new HttpClient());
+        var source = new CoralReleaseSource(new FolderFeedReader(folder), [key.Public], new HttpClient(), "desktop-linux-x64");
         await Assert.ThrowsAsync<FeedSignatureException>(() => source.GetReleaseFeed(new NoLog(), "CoralDesktop", "desktop-linux-x64"));
+    }
+
+    /// <summary>A correctly signed feed of another platform, renamed to this one's, or of another app, is refused.</summary>
+    [Fact]
+    public async Task ASignedFeedForAnotherPlatformOrAppIsRefused()
+    {
+        var key = NewKey();
+        var windows = Feed("desktop-win-x64", "2.2.0", key);
+        File.Move(Path.Combine(windows, "releases.desktop-win-x64.json"), Path.Combine(windows, "releases.desktop-linux-x64.json"));
+        File.Move(Path.Combine(windows, "releases.desktop-win-x64.json.sig"), Path.Combine(windows, "releases.desktop-linux-x64.json.sig"));
+        var source = new CoralReleaseSource(new FolderFeedReader(windows), [key.Public], new HttpClient(), "desktop-linux-x64");
+        await Assert.ThrowsAsync<FeedMismatchException>(() => source.GetReleaseFeed(new NoLog(), "CoralDesktop", "desktop-linux-x64"));
+
+        // Velopack asking for another channel (an install of another platform's package) is refused too.
+        var linux = new CoralReleaseSource(new FolderFeedReader(Feed("desktop-linux-x64", "2.2.0", key)), [key.Public], new HttpClient(), "desktop-linux-x64");
+        await Assert.ThrowsAsync<FeedMismatchException>(() => linux.GetReleaseFeed(new NoLog(), "CoralDesktop", "desktop-win-x64"));
+
+        // Another app's package, signed with the same key.
+        var other = Feed("desktop-linux-x64", "2.2.0", null);
+        var feed = Path.Combine(other, "releases.desktop-linux-x64.json");
+        var json = File.ReadAllText(feed).Replace("\"PackageId\":\"CoralDesktop\"", "\"PackageId\":\"CoralServer\"");
+        File.WriteAllText(feed, json);
+        File.WriteAllBytes(feed + ".sig", Sign(key, File.ReadAllBytes(feed)));
+        var otherSource = new CoralReleaseSource(new FolderFeedReader(other), [key.Public], new HttpClient(), "desktop-linux-x64");
+        await Assert.ThrowsAsync<FeedMismatchException>(() => otherSource.GetReleaseFeed(new NoLog(), "CoralDesktop", "desktop-linux-x64"));
     }
 
     [Fact]
     public async Task AFolderWithoutTheChannelsFeedHasNoUpdate()
     {
         var key = NewKey();
-        var source = new CoralReleaseSource(new FolderFeedReader(Feed("desktop-win-x64", "2.2.0", key)), [key.Public], new HttpClient());
+        var source = new CoralReleaseSource(new FolderFeedReader(Feed("desktop-win-x64", "2.2.0", key)), [key.Public], new HttpClient(), "desktop-linux-x64");
         Assert.Empty((await source.GetReleaseFeed(new NoLog(), "CoralDesktop", "desktop-linux-x64")).Assets);
+        Assert.StartsWith("desktop-", CoralReleaseSource.ChannelForThisApp);
     }
 
     // MARK: GitHub's releases

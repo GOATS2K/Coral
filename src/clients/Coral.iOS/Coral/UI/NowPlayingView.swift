@@ -15,6 +15,8 @@ struct NowPlayingView: View {
     /// Scroll offset lives outside the view's state so scrolling only redraws what depends on it.
     @State private var offset = SheetScroll()
     @State private var scrolled = false
+    /// The cover has scrolled up under the top bar: the bar gets the art scrim and light glyphs.
+    @State private var artUnderBar = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// A More like this tap: the compact bar's art slot, and a copy of a tapped recommendation's cover flying to it.
     @State private var barArt: CGRect = .zero
@@ -49,6 +51,10 @@ struct NowPlayingView: View {
                         art(w).padding(.top, Self.barHeight + 12)
                         panel
                     }
+                    // Inside the scroll view, so it can find it.
+                    .background(PullToClose(
+                        moved: { offset.pull = $0 },
+                        ended: { t, v in endPull(t, velocity: v, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom) }))
                 }
                 .scrollPosition($scroll)
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
@@ -56,10 +62,9 @@ struct NowPlayingView: View {
                     // The compact bar comes once the cover has scrolled away.
                     let s = y > w - 24
                     if s != scrolled { scrolled = s }
-                }
-                .onScrollPhaseChange { old, new in
-                    // Pulling down past the top (on the art or the panel) closes the player.
-                    if old == .interacting, new != .interacting, offset.y < -60 { app.nowPlayingOpen = false }
+                    // The cover starts 12pt under the bar.
+                    let u = y > 6
+                    if u != artUnderBar { withAnimation(.easeOut(duration: 0.2)) { artUnderBar = u } }
                 }
                 if scrolled { compactHeader } else { topBar }
                 // The flying cover is a Core Animation view, so the re-render the new track causes can't
@@ -68,7 +73,7 @@ struct NowPlayingView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false).accessibilityHidden(true).zIndex(4)
                 if menuOpen {
-                    MoreOptionsMenu(open: $menuOpen, onFindSimilar: { scrollToSimilar() },
+                    MoreOptionsMenu(open: $menuOpen,
                                     onEqualizer: { withAnimation(Theme.ease) { eqOpen = true } })
                 }
                 if queueOpen {
@@ -95,11 +100,12 @@ struct NowPlayingView: View {
             }
             .coordinateSpace(.named("np"))
         }
+        .modifier(PullOffset(scroll: offset))
         .sheet(isPresented: $playOnOpen) { PlayOnSheet() }
         // A failed transfer closes Play on, so its banner shows.
         .onChange(of: remote.transferFailures) { _, _ in playOnOpen = false }
         // Light: ink status bar over the light compact bar.
-        .modifier(StatusBarScheme(scheme: queueOpen && queueCompact ? scheme : menuOpen ? .dark : nil))
+        .modifier(StatusBarScheme(scheme: queueOpen && queueCompact ? scheme : menuOpen || (artUnderBar && !scrolled) ? .dark : nil))
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             elsewhere = PlayOn.elsewhere()
         }
@@ -115,15 +121,18 @@ struct NowPlayingView: View {
     // MARK: Art and bars
 
     /// The cover, 24pt in from each edge (radius 14, a soft shadow). Paused, it shrinks to 94%.
+    /// Swiped sideways, the covers of the tracks before and after it come in from the sides (`CoverSwipe`).
     private func art(_ w: CGFloat) -> some View {
         let item = player.current
-        let side = w - 48
-        return Cover(url: ImageStore.fullSize(item?.artwork, api: app.api, offline: app.offline), radius: 14, crossfade: reduceMotion ? 0.2 : 0.24)
-            .frame(width: side, height: side)
-            .scaleEffect(player.paused ? 0.94 : 1)
-            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.6), value: player.paused)
-            .shadow(color: .black.opacity(light ? 0.18 : 0.4), radius: 26, y: 14)
-            .frame(maxWidth: .infinity)
+        let n = player.neighbours
+        let url = { (q: QueueItem?) in q.map { ImageStore.fullSize($0.artwork, api: app.api, offline: app.offline) } }
+        return CoverSwipe(width: w, current: item.map { .init(id: $0.id, url: url($0) ?? nil) },
+                          previous: n.previous.map { .init(id: $0.id, url: url($0) ?? nil) },
+                          next: n.next.map { .init(id: $0.id, url: url($0) ?? nil) },
+                          paused: player.paused, shadow: .black.opacity(light ? 0.18 : 0.4),
+                          crossfade: reduceMotion ? 0.2 : 0.24,
+                          goNext: { player.next() }, goPrevious: { player.previous(restart: false) })
+            .accessibilityElement()
             .accessibilityLabel(item.map { "Cover of \($0.track.album.name)" } ?? "")
     }
 
@@ -150,17 +159,77 @@ struct NowPlayingView: View {
             .accessibilityIdentifier("np-more")
         }
         // The title is an overlay, so it never widens the bar: centred on the screen, between the two buttons.
+        // It opens the page the queue was started from.
         .overlay {
-            Text(player.source).font(.headline).lineLimit(1)
-                .padding(.horizontal, 48)
-                .frame(maxWidth: .infinity)
-                .allowsHitTesting(false)
-                .accessibilityLabel("Playing from \(player.source)")
-                .accessibilityHidden(player.source.isEmpty)
+            let route = sourceRoute
+            Button { if let route { openSource(route) } } label: {
+                Text(player.source).font(.headline).lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 48)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("Playing from \(player.source)")
+            .accessibilityHint(route == nil ? "" : "Opens it")
+            .accessibilityHidden(player.source.isEmpty)
         }
-        .foregroundStyle(Theme.fg)
+        // Over the cover the bar reads as on album pages: the art scrim and light glyphs.
+        .foregroundStyle(artUnderBar ? Theme.onArt : Theme.fg)
         .padding(.horizontal, 8)
         .frame(height: Self.barHeight)
+        .background(alignment: .top) {
+            ArtScrim().opacity(artUnderBar ? 1 : 0).ignoresSafeArea(edges: .top).allowsHitTesting(false)
+        }
+    }
+
+    /// The pull let go: far (120pt) or fast enough, the player slides the rest of the way down and only then
+    /// closes, with no second animation, so it is gone before it can be opened again. Else it springs back.
+    private func endPull(_ t: CGFloat, velocity v: CGFloat, height: CGFloat) {
+        guard t > 0 else { return }
+        guard t > 120 || v > 800 else { return withAnimation(.spring(duration: 0.35)) { offset.pull = 0 } }
+        // Into the mini player: the player's top goes down to the mini player's (above the tab bar, about 150pt up
+        // from the bottom) and it fades out on the way, rather than sliding off the screen.
+        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) { offset.pull = max(t, height - 150); offset.fade = 0 } completion: {
+            var tr = Transaction()
+            tr.disablesAnimations = true
+            withTransaction(tr) { app.nowPlayingOpen = false }
+        }
+    }
+
+    /// The artist line under the title opens the artist: one credited artist goes straight there, several open a
+    /// list of them with their roles, as Go to artist in the track menu.
+    @ViewBuilder private func artistLink(_ label: some View, _ track: Track?) -> some View {
+        let artists = track?.creditedArtists ?? []
+        if artists.count == 1, let a = artists.first {
+            Button { goToArtist(a) } label: { label }.buttonStyle(.plain).accessibilityHint("Opens the artist")
+        } else if artists.count > 1 {
+            Menu {
+                ForEach(artists, id: \.id) { a in Button { goToArtist(a) } label: { Text(a.name); Text(a.role.rawValue) } }
+            } label: { label }
+            .buttonStyle(.plain).accessibilityHint("Shows the artists")
+        } else {
+            label
+        }
+    }
+
+    private func goToArtist(_ a: TrackArtist) { app.nowPlayingOpen = false; app.path.append(.artist(a.id, a.name)) }
+
+    /// The page the queue was started from: the album, playlist, artist, Favourites or Tracks. A radio has no page:
+    /// its track's album, as "Playing from" does.
+    private var sourceRoute: Route? {
+        guard let c = player.context else { return nil }
+        switch c.kind {
+        case .album: return .album(c.id)
+        case .playlist: return .userPlaylist(c.id)
+        case .artist: return .artist(c.id, player.source)
+        case .radio: return player.current.map { .album($0.track.album.id) }
+        case .favourites: return .playlist
+        case .tracks: return .tracks
+        }
+    }
+
+    private func openSource(_ route: Route) {
+        app.nowPlayingOpen = false
+        if app.path.last != route { app.path.append(route) }
     }
 
 
@@ -258,9 +327,17 @@ struct NowPlayingView: View {
                 // (180 ms ease-out, from 120 ms). Reduce Motion: a 200 ms crossfade.
                 SwapFade(value: Swap(id: item?.id, title: item?.track.title ?? "", artist: item?.track.artistLine ?? "")) { v in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(v.title).font(.title.weight(.bold)).tracking(-0.52).lineLimit(1)
-                            .accessibilityIdentifier("np-title")
-                        Text(v.artist).font(.callout).foregroundStyle(accent.secondary).lineLimit(1)
+                        // A title too long for the line scrolls (`Marquee`) or wraps: Settings › Appearance.
+                        Group {
+                            if app.nowPlayingTitle == .wrap {
+                                Text(v.title).font(.title2.weight(.bold)).tracking(-0.4).lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                Marquee(text: v.title) { Text($0).font(.title.weight(.bold)).tracking(-0.52) }
+                            }
+                        }
+                        .accessibilityIdentifier("np-title")
+                        artistLink(Text(v.artist).font(.callout).foregroundStyle(accent.secondary).lineLimit(1), item?.track)
                     }
                 }
                 Spacer(minLength: 0)
@@ -390,10 +467,14 @@ struct NowPlayingView: View {
         // Also on a compilation, where the tracks' artists differ (as the Queue page shows them).
         let multiAlbum = Set(mine.map(\.element.track.album.id)).count > 1 || Set(mine.map(\.element.track.artistLine)).count > 1
         let autoplaying = player.current?.auto == true
+        // Nothing of the user's after the playing track, and More like this plays next (a More like this track
+        // plays, or autoplay is on): no Up next at all.
+        let fromSimilar = autoplaying || (player.autoplay && player.repeatMode == .off && !app.offline)
+        let showUpNext = !(fromSimilar && start >= mine.count)
         return LazyVStack(alignment: .leading, spacing: 0) {
-            listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } })
+            if showUpNext { listHeader("Up next", seeAll: { withAnimation(Theme.ease) { queueOpen = true } }) }
             if player.context?.kind == .radio, let album = player.current?.track.album.id { playingFrom(album) }
-            if player.isLastTrack {
+            if player.isLastTrack, showUpNext {
                 Text("This is the last track.")
                     .font(.subheadline).lineSpacing(2).foregroundStyle(accent.secondary).padding(.top, 12)
             }
@@ -468,12 +549,158 @@ struct NowPlayingView: View {
         .accessibilityHint("Opens the album")
     }
 
-    private func scrollToSimilar() {
-        withAnimation(Theme.ease) { scroll.scrollTo(id: "similar", anchor: .top) }
-    }
-
     private func toggleFavourite(_ t: Track, _ fav: Bool) { app.favourites.set(.track, t.id, !fav) }
 
+}
+
+/// Swipe the cover sideways to change track. The covers sit in a row a screen width apart: the playing one, and the
+/// tracks before and after it off-screen on either side. The row follows the finger; let go far (60pt) or fast
+/// enough and the neighbour slides into place and plays, else the row springs back. With no track that way it only
+/// gives a little. Right to left is the next track, left to right the one before. A drag that starts mostly downward
+/// is left to the pull to close. Each cover is keyed by its queue item, so the one that slid in stays put as it
+/// becomes the playing one. The offset lives here, so a drag frame redraws only the covers.
+struct CoverSwipe: View {
+    struct Slot: Equatable { let id: UUID; let url: URL? }
+    let width: CGFloat
+    let current: Slot?
+    let previous: Slot?
+    let next: Slot?
+    let paused: Bool
+    let shadow: Color
+    let crossfade: Double
+    let goNext: () -> Void
+    let goPrevious: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct Drag { var dx: CGFloat = 0; var sideways: Bool? }
+    /// Resets on its own when the drag ends or iOS cancels it (the scroll view took the touch).
+    @GestureState private var drag = Drag()
+    /// Where the row rests after a release: springing back, or sliding the neighbour in.
+    @State private var slide: CGFloat = 0
+
+    private var side: CGFloat { width - 48 }
+    /// The row is moving (a drag or its release): no fade on a track change then.
+    private var moving: Bool { drag.dx != 0 || slide != 0 }
+
+    var body: some View {
+        let shift = slide + give(drag.dx)
+        ZStack {
+            ForEach(slots(shift), id: \.slot.id) { place, slot in
+                Cover(url: slot.url, radius: 14, crossfade: place == 0 ? crossfade : nil)
+                    .frame(width: side, height: side)
+                    .scaleEffect(place == 0 && paused ? 0.94 : 1)
+                    .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.6), value: paused)
+                    .shadow(color: shadow, radius: 26, y: 14)
+                    .offset(x: CGFloat(place) * width + shift)
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: width, height: side)
+        // A track change from elsewhere (a button, the lock screen): the new cover fades in over the old one.
+        .animation(moving ? nil : .easeOut(duration: crossfade), value: current?.id)
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 12)
+            .updating($drag) { v, d, _ in
+                if d.sideways == nil { d.sideways = abs(v.translation.width) > abs(v.translation.height) }
+                d.dx = d.sideways == true ? v.translation.width : 0
+            }
+            .onEnded { v in
+                let dx = v.translation.width
+                guard abs(dx) > abs(v.translation.height) else { return }
+                // Picks up where the finger let go: the drag resets to 0 in the same update.
+                slide = give(dx)
+                let target = dx < 0 ? next : previous
+                guard target != nil, abs(dx) > 60 || abs(v.predictedEndTranslation.width) > 160 else {
+                    return withAnimation(.spring(duration: 0.3)) { slide = 0 }
+                }
+                let go = dx < 0 ? goNext : goPrevious
+                if reduceMotion { slide = 0; return go() }
+                withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) { slide = dx < 0 ? -width : width } completion: {
+                    // The neighbour is now in the middle: it becomes the playing cover where it is.
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) { go(); slide = 0 }
+                }
+            })
+    }
+
+    /// The covers to draw with their place in the row (-1, 0, 1): the playing one, and the neighbour on the side the
+    /// row is moving towards (with two tracks on Repeat All both neighbours are the same item).
+    private func slots(_ shift: CGFloat) -> [(place: Int, slot: Slot)] {
+        var r: [(Int, Slot)] = []
+        if let current { r.append((0, current)) }
+        if shift > 0, let previous, previous.id != current?.id { r.append((-1, previous)) }
+        if shift < 0, let next, next.id != current?.id { r.append((1, next)) }
+        return r
+    }
+
+    /// Past the last track (or before the first) the row only gives a little.
+    private func give(_ dx: CGFloat) -> CGFloat {
+        if dx < 0, next == nil { return dx * 0.25 }
+        if dx > 0, previous == nil { return dx * 0.25 }
+        return dx
+    }
+}
+
+/// One line of text that scrolls when it doesn't fit: after 2.5 s it moves left at 30pt/s until a second copy, 40pt
+/// behind, has taken its place, then waits again. The right edge fades over 12pt while it can scroll, the left one
+/// only while it moves. The scroll is one
+/// linear animation per round, so Core Animation moves it; the loop is the view's task and ends with the view.
+/// Reduce Motion: no scroll, the line ends in "…".
+struct Marquee<Label: View>: View {
+    let text: String
+    @ViewBuilder let label: (String) -> Label
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Off screen (Coral in the background) it stops: nobody sees it.
+    @Environment(\.scenePhase) private var phase
+    @State private var textWidth: CGFloat = 0
+    @State private var boxWidth: CGFloat = 0
+    @State private var shift: CGFloat = 0
+
+    private static var gap: CGFloat { 40 }
+    private var scrolls: Bool { !reduceMotion && textWidth > boxWidth + 1 && boxWidth > 0 }
+
+    var body: some View {
+        // The box takes the line's height and the width it is given; the text is measured at its full width.
+        label(text).lineLimit(1).hidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { boxWidth = $0 }
+            .overlay(alignment: .leading) {
+                if scrolls {
+                    HStack(spacing: Self.gap) { label(text).fixedSize(); label(text).fixedSize() }
+                        .offset(x: shift)
+                        .frame(width: boxWidth, alignment: .leading)
+                        .clipped()
+                        // The left edge fades only while the line moves: at rest the title starts sharp.
+                        .mask(LinearGradient(stops: [.init(color: shift < 0 ? .clear : .black, location: 0),
+                                                     .init(color: .black, location: 12 / max(boxWidth, 1)),
+                                                     .init(color: .black, location: 1 - 12 / max(boxWidth, 1)), .init(color: .clear, location: 1)],
+                                             startPoint: .leading, endPoint: .trailing))
+                } else {
+                    label(text).lineLimit(1)
+                }
+            }
+            .background(alignment: .leading) {
+                label(text).fixedSize().hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
+            }
+            .accessibilityElement().accessibilityLabel(text)
+            .task(id: "\(text)|\(scrolls)|\(phase == .active)") {
+                shift = 0
+                guard scrolls, phase == .active else { return }
+                let distance = textWidth + Self.gap
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2.5))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.linear(duration: distance / 30)) { shift = -distance }
+                    try? await Task.sleep(for: .seconds(distance / 30))
+                    guard !Task.isCancelled else { return }
+                    // The second copy now sits where the first began: jump back without a frame's difference.
+                    var t = Transaction(); t.disablesAnimations = true
+                    withTransaction(t) { shift = 0 }
+                }
+            }
+    }
 }
 
 /// The 44pt control in a dark frosted circle, readable over any cover (.55 fill for 3:1 contrast over white).
@@ -748,7 +975,6 @@ private struct MoreOptionsMenu: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     @Binding var open: Bool
-    let onFindSimilar: () -> Void
     let onEqualizer: () -> Void
 
     var body: some View {
@@ -770,9 +996,15 @@ private struct MoreOptionsMenu: View {
                 .padding(.trailing, -8)
                 if let t = item?.track {
                     VStack(spacing: 0) {
-                        row("sparkles", "Find similar tracks") { close(); onFindSimilar() }
+                        // The same items, order and glyphs as the track menu, less what Now playing has elsewhere
+                        // (Play next; the heart is in the title row).
+                        row("text.line.last.and.arrowtriangle.forward", "Add to queue") {
+                            close()
+                            let id = player.enqueue(t)
+                            app.queueNotice = QueueNotice(artwork: app.artwork(t.album.id), text: "Added to queue", undo: id)
+                        }
                         Theme.line.frame(height: 1)
-                        row("text.line.last.and.arrowtriangle.forward", "Add to queue") { close(); player.enqueue(t) }
+                        row("dot.radiowaves.left.and.right", "Start radio") { close(); app.startRadio(t, player: player) }
                         Theme.line.frame(height: 1)
                         // The Add to playlist sheet for the playing track.
                         row("text.badge.plus", "Add to playlist") { close(); app.addToPlaylist = t }
@@ -794,7 +1026,8 @@ private struct MoreOptionsMenu: View {
                         groupGap
                         row("pianokeys", "Track details") { close(); app.trackDetails = t }
                         groupGap
-                        row("smallcircle.filled.circle", "Go to album", detail: t.album.name) {
+                        // The album glyph: the Albums tab's icon, as in the track menu.
+                        row(Image("menu-albums"), "Go to album", detail: t.album.name) {
                             close(); app.nowPlayingOpen = false; app.path.append(Route.album(t.album.id))
                         }
                         groupGap
@@ -803,7 +1036,7 @@ private struct MoreOptionsMenu: View {
                             close(); onEqualizer()
                         }
                         // Never Various Artists; with nobody else credited the menu ends at Equalizer.
-                        let credited = Self.ordered(t.artists).filter { $0.name != variousArtists }
+                        let credited = t.creditedArtists
                         if !credited.isEmpty {
                             groupGap
                             Text("Artists").font(.footnote).foregroundStyle(accent.secondary)
@@ -857,16 +1090,12 @@ private struct MoreOptionsMenu: View {
 
     private func close() { withAnimation(.easeOut(duration: 0.2)) { open = false } }
 
-    /// Main artists first, then guests, then remixers.
-    static func ordered(_ artists: [TrackArtist]) -> [TrackArtist] {
-        let rank = { (r: ArtistRole) -> Int in switch r { case .main: 0; case .guest: 1; case .remixer: 2 } }
-        return artists.enumerated().sorted { (rank($0.element.role), $0.offset) < (rank($1.element.role), $1.offset) }.map(\.element)
-    }
 }
 
 /// Thick rounded track inside the panel margins with the times under its ends (after Oto).
 struct SeekBar: View {
     @Environment(Player.self) private var player
+    @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @State private var scrub: Double?
 
@@ -899,7 +1128,8 @@ struct SeekBar: View {
             HStack {
                 Text(fmt(t))
                 Spacer()
-                Text("-" + fmt(max(0, d - t)))
+                // Remaining or the track's length: Settings › Appearance.
+                Text(app.nowPlayingTime == .total ? fmt(d) : "-" + fmt(max(0, d - t)))
             }
             .font(.footnote).monospacedDigit().opacity(0.8)
         }
@@ -934,7 +1164,87 @@ struct BufferSweep: View {
     }
 }
 
-@Observable final class SheetScroll { var y: CGFloat = 0 }
+@Observable final class SheetScroll {
+    var y: CGFloat = 0
+    /// Now playing pulled down from the top: how far the whole player follows the finger.
+    var pull: CGFloat = 0
+    /// Fades the player out as a pull closes it into the mini player.
+    var fade: Double = 1
+}
+
+/// Moves Now playing down by the pull, reading it in a modifier of its own so a drag frame doesn't redraw the page.
+struct PullOffset: ViewModifier {
+    let scroll: SheetScroll
+    func body(content: Content) -> some View { content.offset(y: scroll.pull).opacity(scroll.fade) }
+}
+
+/// Pull down to close, as a UIKit pan on the scroll view it sits in, working alongside the scroll view's own pan.
+/// It starts only on a downward drag with the scroll view at the top, measures in the window (the player it moves
+/// would shift its own coordinates), and always reports the end, cancelled touches too, which a SwiftUI drag over a
+/// scroll view does not. The scroll view doesn't bounce, so the page moves as one.
+struct PullToClose: UIViewRepresentable {
+    let moved: (CGFloat) -> Void
+    /// Translation and velocity down, in points and points per second.
+    let ended: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator() -> Pan { Pan() }
+    func makeUIView(context: Context) -> UIView {
+        let v = Finder()
+        v.pan = context.coordinator
+        return v
+    }
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.moved = moved
+        context.coordinator.ended = ended
+    }
+
+    final class Pan: NSObject, UIGestureRecognizerDelegate {
+        var moved: (CGFloat) -> Void = { _ in }
+        var ended: (CGFloat, CGFloat) -> Void = { _, _ in }
+        weak var scroll: UIScrollView?
+        lazy var recognizer: UIPanGestureRecognizer = {
+            let r = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
+            r.delegate = self
+            return r
+        }()
+
+        @objc func pan(_ r: UIPanGestureRecognizer) {
+            let t = max(0, r.translation(in: nil).y)
+            switch r.state {
+            case .changed: moved(t)
+            case .ended: ended(t, r.velocity(in: nil).y)
+            case .cancelled, .failed: ended(t, 0)
+            default: break
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let scroll, let r = g as? UIPanGestureRecognizer else { return false }
+            let v = r.velocity(in: nil)
+            // At the top, give or take 4pt: after opening, the list rests 1.3pt under it (seen on an iPhone 15 Pro
+            // Max), and a strict test made every first swipe only scroll that last bit. The pull then pins it there.
+            let top = -scroll.adjustedContentInset.top
+            guard scroll.contentOffset.y <= top + 4, v.y > abs(v.x) else { return false }
+            scroll.contentOffset.y = top
+            return true
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    private final class Finder: UIView {
+        weak var pan: Pan?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var v = superview
+            while let s = v, !(s is UIScrollView) { v = s.superview }
+            guard let scroll = v as? UIScrollView, let pan, pan.scroll !== scroll else { return }
+            scroll.bounces = false
+            pan.scroll = scroll
+            scroll.addGestureRecognizer(pan.recognizer)
+        }
+    }
+}
 
 /// Reads a page's scroll offset in a view of its own, so a scroll frame redraws only what follows the
 /// offset (the wash's glow, the art's dimming) and not the page with its track list.

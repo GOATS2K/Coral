@@ -906,7 +906,7 @@ struct TrackMenuItems: View {
         } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
         // After Add to queue. Offline a tap says why. It is not greyed: a
         // system menu only dims a disabled item, which takes no tap (checked on the simulator, task 148).
-        Button { startRadio() } label: { Label("Start radio", systemImage: "dot.radiowaves.left.and.right") }
+        Button { app.startRadio(track, player: player) } label: { Label("Start radio", systemImage: "dot.radiowaves.left.and.right") }
         Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
         if app.downloads.local(track.id) == nil {
             Button {
@@ -931,14 +931,16 @@ struct TrackMenuItems: View {
                 Label { Text("Go to album") } icon: { Image("menu-albums") }
             }
         }
-        let credited = track.artists.filter { $0.name != variousArtists }
-        let artists = credited.filter(\.isMain).isEmpty ? credited : credited.filter(\.isMain)
+        // Every credited artist, guests and remixers too (as Now playing's More options), each with their role.
+        let artists = track.creditedArtists
         if artists.count == 1, let a = artists.first {
             Button { go(a.id, a.name) } label: { Label("Go to artist", systemImage: "person") }
         } else if artists.count > 1 {
             // Several artists open a submenu (the system draws its trailing chevron).
             Menu {
-                ForEach(artists, id: \.id) { a in Button(a.name) { go(a.id, a.name) } }
+                ForEach(artists, id: \.id) { a in
+                    Button { go(a.id, a.name) } label: { Text(a.name); Text(a.role.rawValue) }
+                }
             } label: { Label("Go to artist", systemImage: "person") }
         }
         // Track details: key, BPM and mood, in its own group before Don't recommend (as on web).
@@ -958,22 +960,6 @@ struct TrackMenuItems: View {
 
     private func go(_ id: String, _ name: String) { app.nowPlayingOpen = false; app.path.append(.artist(id, name)) }
 
-    /// Replaces the queue with the track's radio. If it can't start, the queue stays and a notice says why;
-    /// offline there is no request.
-    private func startRadio() {
-        if app.offline {
-            app.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can start a radio when you’re back online.")
-            return
-        }
-        let (app, player, track) = (app, player, track)
-        Task {
-            do { try await player.startRadio(track) } catch {
-                Log.ui.error("Start radio for \(track.title, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
-                let none = if case APIError.notFound = error { true } else { false }
-                app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: none ? "No similar tracks yet" : "Can’t start radio. Try again.")
-            }
-        }
-    }
 
 
 }

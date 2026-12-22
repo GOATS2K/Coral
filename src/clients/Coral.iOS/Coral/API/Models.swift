@@ -32,6 +32,19 @@ extension TrackArtist: Identifiable {}
 extension Album: Identifiable {}
 extension Track: Identifiable {}
 
+extension Track {
+    /// Every artist credited on the track for Go to artist: main artists first, then guests, then remixers. Never
+    /// Various Artists.
+    var creditedArtists: [TrackArtist] {
+        let rank = { (r: ArtistRole) -> Int in switch r { case .main: 0; case .guest: 1; case .remixer: 2 } }
+        var seen: Set<String> = []
+        // An artist credited twice (main and remixer) shows once, in their first role.
+        return artists.enumerated().filter { $0.element.name != variousArtists }
+            .sorted { (rank($0.element.role), $0.offset) < (rank($1.element.role), $1.offset) }.map(\.element)
+            .filter { seen.insert($0.id).inserted }
+    }
+}
+
 /// An artist credit that `ArtistRef.line` can join.
 protocol Credited {
     var name: String { get }

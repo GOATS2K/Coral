@@ -1,4 +1,4 @@
-# Pull request titles and the changelog
+# Pull request titles, commit messages and the changelog
 
 Each release's notes are built from the titles of its pull requests, so a title is a changelog line. Write it for people who use Coral, not for people who work on it.
 
@@ -7,7 +7,7 @@ Each release's notes are built from the titles of its pull requests, so a title 
 - Name the apps in plain words: "the desktop app", "the web app", "iOS", "the server". Never "Coral.Desktop", "Coral.Web" or "client".
 - One line per change. When a pull request does several things people notice, the title names the most important one and the description lists the others under "Changelog", one line each.
 - When the same feature reaches several apps in separate pull requests, name the app in each title. The release editor joins them into one line.
-- Plain, short words. No commit prefixes ("fix(indexer):", "iOS:"), no task numbers.
+- Plain, short words. No commit prefixes ("fix(indexer):", "iOS:"), no task numbers. Prefixes belong in commit messages (see "Commit messages" below).
 - A pull request that people who use Coral would not notice (refactoring, tests, CI, agent tooling, docs for developers) gets the label `internal`. It stays out of the release notes. Its title can be technical.
 - A security fix is never internal: "Updated a dependency to fix a security issue". The advisory's number goes in the description.
 
@@ -25,3 +25,17 @@ Each release's notes are built from the titles of its pull requests, so a title 
 | Faster track analysis: more tracks at once on new installs, vector FFT, less key work | Music analysis is now faster |
 | iOS: compute library lists once per change, off the main thread | Improved performance when browsing large libraries on iOS |
 | Split the large iOS files and move models out of Coral/UI | Internal |
+
+## Commit messages
+
+Every commit must follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `type(scope): description`. This is for commits only. The PR title stays a changelog line. The merge commits GitHub makes are the only exception.
+
+- **Type**: `feat` for something new, `fix` for a bug fix. Otherwise `docs`, `refactor`, `perf`, `test`, `build`, `ci` or `chore`.
+- **Scope**: the part that changes, such as `web`, `desktop`, `ios`, `indexer` or `inference`. Leave it out when the commit covers many parts.
+- **Description**: what the commit does, starting with a verb ("add", "fix"), in lower case, with no full stop.
+- **Breaking API change**: put `!` before the colon, and explain it in a `BREAKING CHANGE:` line at the end of the message. `VERSION` needs a higher major too (`docs/versioning.md`).
+
+| PR title | Its commits |
+|---|---|
+| Added support for WavPack, APE, WMA and DSD files | `feat(indexer): scan WavPack, APE, WMA and DSD files` |
+| Fixed signing in to the web app from other devices on your network | `fix(auth): allow the sign-in cookie over plain http from local addresses` |

@@ -156,6 +156,9 @@
           </Border>
         </StackPanel>
       </Border>
+      <!-- A newer release than the server: the card's footer line (13/18, 8 under the card: the card keeps its 32 below, so -24) in the brand text colour. -->
+      <TextBlock Classes="t13 num serverUpdate" Text="{Binding ServerUpdate}" Foreground="{DynamicResource BrandNav}"
+                 TextWrapping="Wrap" Margin="4,-24,0,32" IsVisible="{Binding HasServerUpdate}" />
     </StackPanel>
 
     <Button Classes="authButton" Content="Sign out" Margin="0,0,0,32" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SignOutHereCommand}" />

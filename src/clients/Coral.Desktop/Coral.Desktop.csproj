@@ -64,6 +64,8 @@
 	<!-- Settings › About: the build's version, commit and date (Directory.Build.targets), read by the server's own BuildInfo. -->
 	<ItemGroup>
 		<Compile Include="..\..\lib\Coral.Configuration\BuildInfo.cs" Link="Api\BuildInfo.cs" />
+		<!-- Settings › About's update line compares the server's version with the newest release (docs/versioning.md). -->
+		<Compile Include="..\..\lib\Coral.Configuration\CoralVersion.cs" Link="Api\CoralVersion.cs" />
 	</ItemGroup>
 
 	<ItemGroup>

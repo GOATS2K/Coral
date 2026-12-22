@@ -62,6 +62,58 @@ public class SettingsVersionTests
         Assert.Null(page.Error);
     }
 
+    [Theory]
+    [InlineData("0.2.0", "0.3.0", "Server update available: 0.3.0")]
+    [InlineData("0.2.0", "1.0.0", "Server update available: 1.0.0")]
+    [InlineData("0.2.0", "0.2.1", "Server update available: 0.2.1")]
+    [InlineData("0.2.0", "v0.3.0", "Server update available: v0.3.0")]
+    [InlineData("0.2.0-beta.1", "0.3.0+abc", "Server update available: 0.3.0+abc")]
+    [InlineData("0.2.0", "0.2.0", "")]
+    [InlineData("0.2.0", "v0.2.0", "")]
+    [InlineData("0.3.0", "0.2.0", "")]
+    [InlineData("1.0.0", "0.9.9", "")]
+    [InlineData("0.2.0", null, "")]
+    [InlineData("0.2.0", "", "")]
+    [InlineData("0.2.0", "next", "")]
+    [InlineData("0.2.0", "1.0", "")]
+    [InlineData("dev", "0.3.0", "")]
+    public async Task TheUpdateLineShowsOnlyForANewerRelease(string version, string? latest, string line)
+    {
+        _api.ServerVersion(Arg.Any<CancellationToken>()).Returns(new ServerVersionDto { Version = version, Latest = latest });
+        var page = await Loaded();
+        Assert.Equal(line, page.ServerUpdate);
+        Assert.Equal(line.Length > 0, page.HasServerUpdate);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(null)]
+    public async Task AFailureShowsNoUpdateLine(HttpStatusCode? status)
+    {
+        _api.ServerVersion(Arg.Any<CancellationToken>()).ThrowsAsync(new CoralApiException(new ApiError { Error = "nope" }, status));
+        var page = await Loaded();
+        Assert.Equal("", page.ServerUpdate);
+        Assert.False(page.HasServerUpdate);
+    }
+
+    [Fact]
+    public async Task AReloadThatFailsClearsTheUpdateLine()
+    {
+        _api.ServerVersion(Arg.Any<CancellationToken>()).Returns(new ServerVersionDto { Version = "0.2.0", Latest = "0.2.1" });
+        var page = await Loaded();
+        Assert.True(page.HasServerUpdate);
+
+        _api.ServerVersion(Arg.Any<CancellationToken>()).ThrowsAsync(new CoralApiException(new ApiError { Error = "nope" }, null));
+        await page.Reload();
+        Assert.Equal("Offline", page.ServerVersion);
+        Assert.Equal("", page.ServerUpdate);
+        Assert.False(page.HasServerUpdate);
+    }
+
+    [Fact]
+    public void WhileItLoadsThereIsNoUpdateLine() => Assert.False(new SettingsPageViewModel(_shell).HasServerUpdate);
+
     [Fact]
     public void TheAppRowIsThisBuildsVersion()
     {

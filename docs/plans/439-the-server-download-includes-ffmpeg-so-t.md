@@ -16,9 +16,12 @@ header, "six RIDs"). Both go. No project file, script, README or doc names it.
 
 ### 2. One shared place that finds the bundled programs
 
-- New `Coral.Encoders/BundledPrograms.cs`: `UseOwn()` puts `AppContext.BaseDirectory` first on PATH when it holds
-  `ffmpeg` (`ffmpeg.exe`), once (it does nothing when the folder is already first). It is today's
-  `Program.UseOwnPrograms`, moved.
+- New `Coral.Encoders/BundledPrograms.cs`: `UseOwn()` looks for `ffmpeg` and `ffprobe` (`.exe` on Windows) in
+  `AppContext.BaseDirectory`. When both are there, it runs each with `-version` once, with a 5 s timeout. When both
+  start and exit with 0, it puts the folder first on PATH (once: nothing when it is already first). When one does not
+  start (for example glibc older than 2.35), PATH stays as it is. It returns a record (`Folder`, `Used`, `Problem`)
+  and writes no log itself: the server logs it (below). It is today's `Program.UseOwnPrograms`, moved, plus the
+  start check. It runs once, before the host is built, with no lock: a plain process start and wait.
 - `CoralServer.Build` calls it first. That covers the standalone server and Desktop's built-in server
   (`CoralHost.StartEmbedded` goes through `CoralServer.Build`). For a single-file `Coral.Api`, `AppContext.BaseDirectory`
   is the folder of the executable.
@@ -26,7 +29,8 @@ header, "six RIDs"). Both go. No project file, script, README or doc names it.
   "ffmpeg comes from the app's folder" check still holds.
 - All callers keep running `ffmpeg` and `ffprobe` by name (Coral.Encoders, `Helpers/Ffprobe`, Coral.Inference's
   `AudioDecoder`), so nothing else changes.
-- `WarnAboutMissingTools` also logs one line when the bundled programs are used, so an admin sees which ones run.
+- `WarnAboutMissingTools` logs one line from that record: which programs are used, or that the bundled ones do not
+  start and PATH is used. Then it warns about missing programs as today.
 
 ### 3. Which ffmpeg wins, and how an admin uses their own
 
@@ -140,9 +144,23 @@ Measured from Ubuntu 24.04 (noble) amd64 package lists, with the image's other p
 
 ## Linux glibc
 
-The programs are built on Ubuntu 22.04, so they need glibc 2.35 or newer, as Desktop does. On an older system the
-bundled ffmpeg does not start and transcoding fails. The README says it, and the admin can delete the two programs
-to use their own.
+The programs are built on Ubuntu 22.04, so they need glibc 2.35 or newer, as Desktop does. On an older system (Debian
+11, Raspberry Pi OS bullseye) the bundled ffmpeg does not start. `UseOwn` finds that at start, keeps PATH and logs one
+line, so an admin who has their own ffmpeg keeps transcoding and analysis after the upgrade. With no ffmpeg on PATH,
+the warning about missing programs follows, as today. The README says that Linux needs glibc 2.35 for the bundled
+programs.
+
+## osx-x64: no sound analysis
+
+ONNX Runtime 1.32 has no osx-x64 native library (its NuGet package has android, ios, linux-arm64, linux-x64,
+osx-arm64, win-arm64 and win-x64; 419 found the same). So the Intel Mac server cannot make embeddings, key, BPM or
+mood. The server must say so clearly:
+- At implementation, read what the server does today when the ONNX Runtime library is missing (where it fails and
+  what the log, `/api/health` and `GET /api/sound-analysis` show).
+- If it is not clear, add it: at start the server checks that ONNX Runtime's native library loads. If it does not,
+  analysis does not start, the log has one line, and `/api/health` has a `sound-analysis` entry, Degraded, with
+  the line below. No API type changes, so openapi.json stays the same.
+- The README's Intel Mac line says sound analysis does not run there.
 
 ## Tests
 
@@ -155,12 +173,14 @@ every runner has Python 3). In `server.yml`'s `check` job, on a new runner with 
    the stdin segmenter, and the sound analysis decode.
 3. Make one 80 s FLAC track with the zip's ffmpeg (sound analysis skips tracks under 60 s), as 420's check does.
 4. Start `Coral.Api` on a free port of 127.0.0.1 with an empty data folder, an empty config folder and a PATH with
-   no ffmpeg (system folders only; the script fails if ffmpeg is still found on it).
+   no ffmpeg (system folders only; the script fails if ffmpeg is still found on it). The log must say the bundled
+   programs are used.
 5. Register the first user (`POST /api/auth/register`), add the music folder (`POST /api/onboarding/register`), wait
    for the albums, read a track and the web page at `/`.
 6. Transcode to AAC: `GET /api/stream/tracks/{id}` as HLS fMP4 AAC 256, then read the playlist and a segment. Also a
    FLAC download (`/api/downloads/tracks/{id}`).
-7. Wait for sound analysis (`GET /api/sound-analysis` until not analysing, with embeddings).
+7. Wait for sound analysis (`GET /api/sound-analysis` until not analysing, with embeddings). On osx-x64 this step
+   checks that `/api/health` says sound analysis is not available. Step 2 still runs the analysis decode there.
 8. Stop the server and print one line per step. On failure, print the server's log.
 
 Runners: win-x64 on `windows-latest`, linux-x64 in an `ubuntu:22.04` container (the oldest glibc we claim),
@@ -168,24 +188,28 @@ linux-arm64 on `ubuntu-24.04-arm`, osx-arm64 on `macos-latest`, osx-x64 on `maco
 macOS checks wait for a Mac; the other three do not wait for them.
 
 Local: `dotnet test` for the moved PATH code (a unit test of `BundledPrograms.UseOwn` with a temp folder: first on
-PATH, once, nothing without ffmpeg), Desktop's `PackageCheck` tests, and a local run of the server's `package.sh`
+PATH, once, nothing without ffmpeg, PATH kept when the program does not start), Desktop's `PackageCheck` tests, and a local run of the server's `package.sh`
 for linux-x64 with a CI libmpv artifact if one can be read here (the box has no C compiler, so the programs cannot
 be built here). CI runs the full check.
 
 ## Copy (before → after)
 
-README, new section "Coral server" after "Coral Desktop":
+README: PR #286 rewrites the README and is still open. Main's README is unchanged today. Before writing, read main
+again and fit the section into what is there then. The lines, as a new "Coral server" section after "Coral Desktop":
 - — → "## Coral server"
 - — → "Run Coral on a computer that stays on. Use it from a browser, the iOS app or Coral Desktop."
 - — → "Download the zip for your system from the latest release. There are zips for Windows x64, Linux x64 and arm64, and macOS on Intel and Apple silicon."
 - — → "Unzip it and start `Coral.Api` (`Coral.Api.exe` on Windows)."
 - — → "The zip has its own ffmpeg and ffprobe. Coral uses them to transcode and to analyse sound."
 - — → "To use your own ffmpeg, delete `ffmpeg` and `ffprobe` from the folder. Coral then uses the ones on PATH."
-- — → "Linux needs glibc 2.35 or newer."
+- — → "On Linux, the bundled ffmpeg needs glibc 2.35 or newer. On older systems, Coral uses the ffmpeg on PATH."
 - — → "On macOS, run `xattr -dr com.apple.quarantine <folder>` once after you unzip it. The server is not signed."
+- — → "On Intel Macs, sound analysis does not run."
 
-Server log (Information, at start):
-- — → "Using ffmpeg and ffprobe in {Folder}"
+Server log (at start, one of):
+- — → "Using ffmpeg and ffprobe in {Folder}" (Information)
+- — → "The bundled ffmpeg does not start ({Problem}). Coral uses ffmpeg from PATH." (Warning)
+- — → "Sound analysis is not available on this computer." (Warning, osx-x64; also the `/api/health` text)
 
 `src/tools/libmpv-build/README.md`: "the `ffmpeg` and `ffprobe` programs that Desktop's built-in server runs" →
 "the `ffmpeg` and `ffprobe` programs that Coral's server runs, in Desktop and in the server zips". The workflow
@@ -197,7 +221,10 @@ summary line "Pull request build. Nothing was published." stays.
 - `.github/workflows/server.yml`: new (package and check).
 - `src/server/Coral.Api/Packaging/package.sh`, `check-server.py`: new.
 - `src/server/Coral.Api/Coral.Api.csproj`: import `Programs.targets` when `CoralBundlePrograms=true`.
-- `src/server/Coral.Api/CoralServer.cs`: call `BundledPrograms.UseOwn()`, the log line.
+- `src/server/Coral.Api/CoralServer.cs`: call `BundledPrograms.UseOwn()`, the log lines, the `sound-analysis`
+  health entry if needed.
+- `src/lib/Coral.Services/InferenceService.cs` or `EmbeddingWorker`: stop analysis when ONNX Runtime cannot load,
+  if it does not already.
 - `src/lib/Coral.Encoders/BundledPrograms.cs`: new.
 - `src/clients/Coral.Desktop/Program.cs`: remove `UseOwnPrograms`.
 - `src/clients/Coral.Desktop/Coral.Desktop.csproj`: import `Programs.targets`.
@@ -206,9 +233,11 @@ summary line "Pull request build. Nothing was published." stays.
 - `tests/lib/Coral.Services.Tests` (or Coral.Encoders.Tests): the `UseOwn` test.
 - `README.md`: the server section.
 
-## Open questions
+## Decided (2026-12-22)
 
-- The admin override is "delete the two files". An unzip of a new release brings them back. If that is not enough,
-  an environment variable (for example `CORAL_FFMPEG=system`) is the next simplest; it needs no config version.
-- macOS signing and the smaller Docker image are proposed as follow-up tasks.
+- Deleting the two files is how an admin uses their own ffmpeg. No new setting or variable.
+- The bundled programs are used only when they start (`-version`, once at start, 5 s timeout). Otherwise PATH.
+- osx-x64: the check runs the analysis decode and checks that the server says analysis is not available.
+- macOS signing for the server and the smaller Docker image are follow-ups. The PR gives their numbers
+  (Check 2 and Check 3) and builds neither.
 - `.github/` changes: the user approves the push. No tag and no release.

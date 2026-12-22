@@ -197,6 +197,23 @@
     <Setter Property="IsVisible" Value="True" />
   </Style>
 
+  <!-- Recent searches: × at the row's right end, 32px round, shown on hover and on keyboard focus. -->
+  <Style Selector="Button.tr.recent Button.remove">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Button.tr.recent:pointerover Button.remove, Button.tr.recent:focus-visible Button.remove">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Button.tr.recent Button.remove:pointerover">
+    <Setter Property="Background" Value="{DynamicResource Pill}" />
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
+  </Style>
+
   <!-- Cards: art, title 15/600, subtitle 13. -->
   <Style Selector="Button.card">
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />

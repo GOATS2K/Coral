@@ -557,6 +557,18 @@ Sign in and Sign out share one button.
 - Then "Albums" as a card row with See all. Desktop also has See all on Tracks and an "Artists" card row after Albums.
 - **No results:** centred, 120px down: "No results for “term”" 22/700 and "Check the spelling, or try an artist, album or track name." The column is 440 wide. The title has 8 below. The body is 15/22 secondary.
 - A merged-away spelling stays searchable: "Dj Marky" finds DJ Marky.
+- **Recent searches** (desktop; the web may follow): the empty field shows what was opened from search, as on iOS.
+  - What adds: opening an artist or album from the results (Top result, cards, a card's hover Play) and playing a track from the Tracks rows. A track Top result opens its album, so the album is added. Opening an item again, from the results or the list, moves it to the top. Menus add nothing. The typed text is never kept.
+  - Newest first, ten at most. Kept on this computer per server and user. Another user never sees it.
+  - The empty field hides the pills and the Downloaded only toggle.
+  - "Recent searches" h2, 8 below the top bar, with "Clear" (See all style, accessible name "Clear recent searches") on its baseline at the right, 16 above the rows. Clear removes all, with no confirm.
+  - Rows: track rows with art (52 tall, padding 0 12, r8, −12 side margins). 40px art: the album cover at r4 with the art inner edge, or for artists a round 40px Tile-fill tile with a 22px person glyph in the secondary colour. Title 15. Second line 13 secondary: "Artist", "Album · <artist>", "Track · <artist>".
+  - Hover: the Row hover fill and a 32px round × at the right end, 16px glyph in the secondary colour (the Pill fill and the text colour on its own hover), tooltip "Remove", accessible name "Remove <title>". The keyboard-focused row shows the × too.
+  - Clicking a row opens the artist or album, or plays the track alone. Right-click, the Menu key or Shift+F10 opens the item's own menu.
+  - Keyboard: Down in the empty search field moves to the first row. Up and Down move between rows. Up on the first row goes back to the field. Delete removes the focused row, and focus goes to the row in its place. The × is not a tab stop.
+  - A click in the empty search field, or Down in it, opens the Search page. Tab only focuses the field.
+  - Offline: rows with nothing downloaded are greyed (.4). A greyed track shows the offline toast. Albums and artists still open.
+  - No recent searches: "Your search history is empty" 22/700, centred, 96 down, like No results.
 
 ### Albums
 

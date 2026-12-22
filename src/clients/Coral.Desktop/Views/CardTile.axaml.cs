@@ -91,6 +91,11 @@ public partial class CardTile : UserControl
         e.Handled = true;
         if (DataContext is not CardViewModel { Target: { } target } || Shell is not { } shell) return;
         if (_card.Classes.Contains("here")) shell.Player.Toggle();
-        else _ = shell.PlayFromStart(target);
+        else
+        {
+            // Offline with nothing downloaded it only says so: nothing was played.
+            if (Coral.Desktop.Services.DownloadStore.Current?.Missing(target) != true) ((CardViewModel)DataContext).Opened?.Invoke();
+            _ = shell.PlayFromStart(target);
+        }
     }
 }

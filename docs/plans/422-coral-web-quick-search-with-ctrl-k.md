@@ -71,6 +71,11 @@ with real music from the coral service. The design stage draws the panel from an
 - **Keyboard:** Up and Down move the selection (they stop at the ends) and keep the row in view. Enter picks.
   Esc closes (the dialog's `cancel`). Tab stays inside: the field is the only tab stop (rows use
   `aria-activedescendant`); in the error state Try again is the second one. Space types a space.
+- **Enter waits for the current text** (the user's addition): the rows of the older text stay until the new answer
+  comes, so Enter never picks from them. When the answer for the current text isn't there yet, the Enter is
+  remembered and the first row is picked when the answer arrives. Typing again, moving the selection or closing the
+  panel cancels it. With no results or an error, nothing is picked. The Enter that ends an input method's
+  composition (`isComposing`) is ignored. This rule is written in "Quick search", since Desktop follows it.
 - **Mouse:** moving over a row selects it; a click picks it. A click on the scrim closes.
 - **Pick:** a track plays alone: `engine.playTracks([t], 0, { kind: 'search', id: q })`, and the page stays. An
   album, artist or playlist navigates to its page. "Show all results" navigates to `/search?q=…`. The panel closes.
@@ -98,8 +103,8 @@ New lines (— → after):
 ## Files
 
 - `src/clients/Coral.Web/src/ui/QuickSearch.tsx` (new): the panel, then the keys, search and picking.
-- `src/clients/Coral.Web/src/state/quickSearch.ts` (new, after approval): the open atom, so the component file only
-  exports components.
+- `src/clients/Coral.Web/src/state/quickSearch.ts` (new): the open atom, the row types and the key label, so the
+  component files only export components.
 - `src/clients/Coral.Web/src/index.css`: the "Quick search" block and the sidebar hint.
 - `src/clients/Coral.Web/src/ui/SearchField.tsx`: the `hint` prop and the key label.
 - `src/clients/Coral.Web/src/ui/Shell.tsx`: the sidebar field gets `hint`.
@@ -126,6 +131,9 @@ keys do nothing):
 7. No results: the message shows and there is no "Show all results".
 8. Focus goes back to the element that had it (a card link, the sidebar field).
 9. It doesn't open over a dialog (New playlist open) and Space types a space.
+10. Enter before the answer: hold the answer for the new text, type, press Enter, release it, and the new top result
+    is picked. Typing again cancels a waiting Enter.
+11. An error shows Try again and Tab stays inside; the mouse selects and picks a row.
 
 Run: `bun run e2e` in `src/clients/Coral.Web` (both sizes), and `CORAL_E2E=coral bun run e2e -g quick` against
 the coral service. `bunx eslint .` for lint. Screenshots with real music (the coral service) go on the task.

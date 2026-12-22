@@ -551,7 +551,7 @@ struct Wash: View {
 }
 
 /// Queue row: 13pt number column, single-line 16pt title, 13pt duration; 58pt with an artist line.
-private struct QueueRow: View {
+struct QueueRow: View {
     @Environment(Accent.self) private var accent
     @Environment(Player.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -642,7 +642,7 @@ struct AutoplayButton: View {
     }
 }
 
-private struct SimilarRow: View {
+struct SimilarRow: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     let track: Track
@@ -706,7 +706,7 @@ private struct SimilarRow: View {
 }
 
 /// A 2pt ring that spins around the play button while a track loads.
-private struct LoadingRing: View {
+struct LoadingRing: View {
     @Environment(Accent.self) private var accent
     @State private var spin = false
     var body: some View {
@@ -722,7 +722,7 @@ private struct LoadingRing: View {
 }
 
 /// 3pt progress line under the compact header.
-private struct ProgressLine: View {
+struct ProgressLine: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     var shownId: UUID? = nil
@@ -743,7 +743,7 @@ private struct ProgressLine: View {
 }
 
 /// What More options opens: the track menu anchored under the button, over a dimmed blur.
-private struct MoreOptionsMenu: View {
+struct MoreOptionsMenu: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent

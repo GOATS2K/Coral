@@ -588,7 +588,7 @@ private struct MostPlayedRow: View {
     }
 }
 
-private func yearText(_ a: Album) -> String { a.releaseYear > 0 ? String(a.releaseYear) : "" }
+func yearText(_ a: Album) -> String { a.releaseYear > 0 ? String(a.releaseYear) : "" }
 
 /// The artist's releases split the way the artist page and Discography show them.
 struct ReleaseGroup {
@@ -834,7 +834,7 @@ struct DiscographyView: View {
 
 /// Release row: cover (64pt on the artist page, 72pt in the discography) with the card shadow, 17pt title,
 /// 15pt kind · year, 8pt above and below the cover, no separator.
-private struct ReleaseRow: View {
+struct ReleaseRow: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     let album: Album
@@ -860,7 +860,7 @@ private struct ReleaseRow: View {
 }
 
 /// Glass pill (See discography, Show more): 40pt, 15pt semibold.
-private struct GlassPill: View {
+struct GlassPill: View {
     @Environment(\.colorScheme) private var scheme
     let title: String
     let action: () -> Void

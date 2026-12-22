@@ -120,7 +120,7 @@ struct PageSegments<Value: Hashable>: View {
     }
 }
 
-@MainActor private func startPlaying(_ player: Player, _ tracks: [Track], at i: Int = 0, shuffled: Bool = false, from source: String) {
+@MainActor func startPlaying(_ player: Player, _ tracks: [Track], at i: Int = 0, shuffled: Bool = false, from source: String) {
     guard !tracks.isEmpty else { return }
     player.shuffle = shuffled
     player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: source)
@@ -461,7 +461,7 @@ struct RecentlyAddedView: View {
 }
 
 /// A section title over a two-column grid of cards (Recently played, Recently added).
-private struct CardSection<Cards: View>: View {
+struct CardSection<Cards: View>: View {
     let title: String
     @ViewBuilder let cards: () -> Cards
     var body: some View {

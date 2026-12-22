@@ -37,6 +37,11 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     /// <summary>About: the server's version; empty while it loads, else Offline, Older version or Unknown when it can't be read.</summary>
     [ObservableProperty] private string _serverVersion = "";
 
+    /// <summary>About: the line under the card when the newest release is newer than the server; empty otherwise.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasServerUpdate))] private string _serverUpdate = "";
+
+    public bool HasServerUpdate => ServerUpdate.Length > 0;
+
     public string Quality => Shell.Prefs.Bitrate is { } br ? $"{br} kbps" : "Original";
 
     public Appearance Appearance
@@ -67,17 +72,26 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     /// <summary>The About group's Server row. A failure shows in the row and never fails the page.</summary>
     private async Task LoadServerVersion()
     {
+        // A reload (Try again) shows no update line while it loads or when it fails.
+        ServerUpdate = "";
         try
         {
             var v = await Api.ServerVersion();
             ServerVersion = BuildInfo.Text(v.Version, v.Commit, v.Date);
+            ServerUpdate = UpdateVersion(v) is { } latest ? $"Server update available: {latest}" : "";
         }
         catch (CoralApiException e)
         {
             Console.Error.WriteLine($"[Coral] server version: {e.Message}");
             ServerVersion = ServerVersionError(e);
+            ServerUpdate = "";
         }
     }
+
+    /// <summary>The newest release when it is newer than the server; null when either can't be read or it isn't newer.</summary>
+    internal static string? UpdateVersion(ServerVersionDto v) =>
+        CoralVersion.TryParse(v.Latest, out var latest) && CoralVersion.TryParse(v.Version, out var server)
+        && latest.IsNewerThan(server) ? v.Latest!.Trim() : null;
 
     internal static string ServerVersionError(CoralApiException e) => e switch
     {
@@ -363,9 +377,15 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         Message = null;
         try
         {
-            await Api.AddMusicFolder(NewPath.Trim());
+            var folder = await Api.AddMusicFolder(NewPath.Trim());
             NewPath = "";
             await Reload();
+            // The scan waits for the GPU answer; it starts once the offer closes.
+            if (folder is { GpuOffer: { } offer })
+                Shell.OpenGpuOffer(offer.DownloadBytes, GpuOfferStart.Offer, () =>
+                {
+                    if (Shell.CurrentPage == this) _ = Reload();
+                });
         }
         catch (CoralApiException e)
         {
@@ -395,6 +415,10 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
     [ObservableProperty] private SoundAnalysisStatusDto? _status;
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(LessCommand), nameof(MoreCommand))] private int _atOnce = 1;
     private int _sendVersion;
+    private GpuGroupViewModel? _gpu;
+
+    /// <summary>The GPU group under "Tracks at once" (admins, a server with a usable NVIDIA GPU).</summary>
+    public GpuGroupViewModel Gpu => _gpu ??= new GpuGroupViewModel(Shell, () => Shell.CurrentPage == this);
 
     public bool Analysing => Status is { Analysing: true, TotalTracks: > 0 };
     public string Progress => Status is { } s ? $"{s.AnalysedTracks:N0} of {s.TotalTracks:N0}" : "";
@@ -405,9 +429,11 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
 
     protected override async Task Load()
     {
+        var gpu = Gpu.Load();
         Status = await Api.SoundAnalysis();
         AtOnce = Status.MaxConcurrentInstances;
         if (Analysing) _ = Watch();
+        await gpu;
     }
 
     partial void OnStatusChanged(SoundAnalysisStatusDto? value)

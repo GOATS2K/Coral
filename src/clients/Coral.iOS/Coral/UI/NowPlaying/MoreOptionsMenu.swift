@@ -8,7 +8,6 @@ struct MoreOptionsMenu: View {
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     @Binding var open: Bool
-    let onFindSimilar: () -> Void
     let onEqualizer: () -> Void
 
     var body: some View {
@@ -30,9 +29,15 @@ struct MoreOptionsMenu: View {
                 .padding(.trailing, -8)
                 if let t = item?.track {
                     VStack(spacing: 0) {
-                        row("sparkles", "Find similar tracks") { close(); onFindSimilar() }
+                        // The same items, order and glyphs as the track menu, less what Now playing has elsewhere
+                        // (Play next; the heart is in the title row).
+                        row("text.line.last.and.arrowtriangle.forward", "Add to queue") {
+                            close()
+                            let id = player.enqueue(t)
+                            app.nav.queueNotice = QueueNotice(artwork: app.catalog.artwork(t.album.id), text: "Added to queue", undo: id)
+                        }
                         Theme.line.frame(height: 1)
-                        row("text.line.last.and.arrowtriangle.forward", "Add to queue") { close(); player.enqueue(t) }
+                        row("dot.radiowaves.left.and.right", "Start radio") { close(); app.startRadio(t, player: player) }
                         Theme.line.frame(height: 1)
                         // The Add to playlist sheet for the playing track.
                         row("text.badge.plus", "Add to playlist") { close(); app.nav.addToPlaylist = t }
@@ -54,7 +59,8 @@ struct MoreOptionsMenu: View {
                         groupGap
                         row("pianokeys", "Track details") { close(); app.nav.trackDetails = t }
                         groupGap
-                        row("smallcircle.filled.circle", "Go to album", detail: t.album.name) {
+                        // The album glyph: the Albums tab's icon, as in the track menu.
+                        row(Image("menu-albums"), "Go to album", detail: t.album.name) {
                             close(); app.nav.nowPlayingOpen = false; app.nav.path.append(Route.album(t.album.id))
                         }
                         groupGap
@@ -63,7 +69,7 @@ struct MoreOptionsMenu: View {
                             close(); onEqualizer()
                         }
                         // Never Various Artists; with nobody else credited the menu ends at Equalizer.
-                        let credited = Self.ordered(t.artists).filter { $0.name != variousArtists }
+                        let credited = t.creditedArtists
                         if !credited.isEmpty {
                             groupGap
                             Text("Artists").font(.footnote).foregroundStyle(accent.secondary)
@@ -117,9 +123,4 @@ struct MoreOptionsMenu: View {
 
     private func close() { withAnimation(.easeOut(duration: 0.2)) { open = false } }
 
-    /// Main artists first, then guests, then remixers.
-    static func ordered(_ artists: [TrackArtist]) -> [TrackArtist] {
-        let rank = { (r: ArtistRole) -> Int in switch r { case .main: 0; case .guest: 1; case .remixer: 2 } }
-        return artists.enumerated().sorted { (rank($0.element.role), $0.offset) < (rank($1.element.role), $1.offset) }.map(\.element)
-    }
 }

@@ -9,7 +9,6 @@ import { autoplayAtom, currentAtom, indexAtom, moreLikeThisAtom, moreLikeThisFor
 import * as I from './icons'
 import { TrackRow } from './TrackRow'
 import { EmptyLine } from './States'
-import { useRowRatings } from '../lib/ratings'
 
 /**
  * The 360px Up next panel: no cover, since the player bar shows it and its ··· has the favourite. A header
@@ -34,7 +33,6 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
   const index = useAtomValue(indexAtom)
   const recs = useAtomValue(moreLikeThisAtom)
   const recsFor = useAtomValue(moreLikeThisForAtom)
-  const rowRating = useRowRatings(recsFor ? { seedTrackId: recsFor, source: 'MoreLikeThis' } : null)
   const autoplay = useAtomValue(autoplayAtom)
   const setOpen = useSetAtom(nowPlayingOpenAtom)
   const [shown, setShown] = useState({ id: '', n: 10 })
@@ -103,7 +101,7 @@ export function NowPlayingPanel({ style }: { style: React.CSSProperties }) {
             {!recs.length && recsFor === track.id && <EmptyLine>Similar tracks appear here after Coral analyses this track.</EmptyLine>}
             <div role="list">
               {recs.slice(0, n).map((t) => (
-                <TrackRow key={t.id} track={t} playing={false} subtitle={trackArtists(t)} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t, { rate: recsFor ? { seedTrackId: recsFor, source: 'MoreLikeThis' } : null })} rating={rowRating(t.id)}
+                <TrackRow key={t.id} track={t} playing={false} subtitle={trackArtists(t)} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t)}
                   rowProps={draggable ? {
                     draggable: true,
                     onDragStart: (e) => { e.dataTransfer.effectAllowed = 'copy'; setDrag({ from: null, rec: t, over: upNext.length ? upNext.length - 1 : 0, after: true }) },

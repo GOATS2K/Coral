@@ -34,6 +34,12 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Settings › Key and BPM: the Key and BPM columns and the key notation every track row binds to.</summary>
     public TrackColumns TrackInfo { get; }
 
+    /// <summary>
+    /// Home's "Not played yet" order: picked once per app run, so the row stays the same when the user comes back to
+    /// Home and changes on the next start.
+    /// </summary>
+    public int SampleSeed { get; internal set; } = Random.Shared.Next();
+
     public void SavePrefs(Preferences prefs)
     {
         Prefs = prefs;
@@ -78,6 +84,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Downloads = downloads ?? new DownloadStore(() => Api, scratch, scratch);
         DownloadStore.Current = Downloads;
         Player.LocalFile = Downloads.Local;
+        RecentSearches = new RecentSearches(this);
         DownloadMarks.Blocked = ShowNotDownloaded;
         // A filtered screen picks up music as it lands on (or leaves) this computer.
         var local = -1;
@@ -141,7 +148,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(Initial));
 
-    private static string Hash(string s) =>
+    internal static string Hash(string s) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(s)))[..16];
 
     // MARK: Session
@@ -192,10 +199,15 @@ public sealed partial class ShellViewModel : ObservableObject
         _history.Clear();
         _at = -1;
         GoHome();
-        _ = LoadSidebar();
+        _ = LoadSidebarThenHeldScans();
         _ = LoadExcludedTracks();
-        ClearRatings();
         WarnIfNoAudio();
+    }
+
+    private async Task LoadSidebarThenHeldScans()
+    {
+        await LoadSidebar();
+        await CheckHeldScans();
     }
 
     /// <summary>When the audio engine didn't load, the dialog over Home, once per launch.</summary>
@@ -227,17 +239,19 @@ public sealed partial class ShellViewModel : ObservableObject
         _sessions.Save(null);
         _ = PlayOn.Disconnect();
         SignIn.Password = "";
+        ForgetGpuOffer();
         Modal = null;
         Toast = null;
         Offline = false;
         // Nothing of this user's listening is left for the next one: the player bar and the queue are cleared.
         Player.Reset();
         Api = null;
+        // Only whether Sign in is enabled: nothing signs in until the user presses Sign in.
+        SignIn.CheckLocal();
         CurrentPage = null;
         Playlists.Clear();
         IsAdmin = false;
         ClearExcluded();
-        ClearRatings();
         Username = "";
         _history.Clear();
         _at = -1;
@@ -289,6 +303,19 @@ public sealed partial class ShellViewModel : ObservableObject
 
     [RelayCommand]
     private void ClearSearch() => SearchText = "";
+
+    /// <summary>What was opened from search, for this server and user.</summary>
+    public RecentSearches RecentSearches { get; }
+
+    /// <summary>A click or Down in the empty search field: the Search page, which shows Recent searches.</summary>
+    public SearchPageViewModel? OpenSearch()
+    {
+        if (!IsSignedIn) return null;
+        if (CurrentPage is SearchPageViewModel open) return open;
+        var page = new SearchPageViewModel(this) { Query = SearchText };
+        Navigate(page);
+        return page;
+    }
 
     // MARK: Navigation
 
@@ -343,6 +370,8 @@ public sealed partial class ShellViewModel : ObservableObject
 #pragma warning restore MVVMTK0034
             OnPropertyChanged(nameof(SearchText));
         }
+        // Another Search page may have changed Recent searches since this one was built.
+        if (page is SearchPageViewModel search) search.RefreshRecent();
         _ = page.EnsureLoaded();
     }
 

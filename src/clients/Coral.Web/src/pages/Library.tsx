@@ -24,7 +24,6 @@ import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/L
 import { Page } from '../ui/Shell'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
-import { useRowRatings } from '../lib/ratings'
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 const newest = (x: SimpleAlbum, y: SimpleAlbum) => (y.releaseYear || 0) - (x.releaseYear || 0) || y.createdAt.localeCompare(x.createdAt)
@@ -106,7 +105,6 @@ function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; tr
   const current = useAtomValue(currentAtom)
   const playlistId = playlist.id
   const recs = useServer(keys.playlistRecs(playlistId), () => get(api.GET('/api/playlists/{playlistId}/recommendations', { params: { path: { playlistId } } })))
-  const rowRating = useRowRatings({ playlistId: playlist.id, source: 'PlaylistRecommendations' })
   const [added, setAdded] = useState(new Set<string>())
   const [n, setN] = useState(recsStep)
   // The clicked button and where it was, kept until the track list above changes length.
@@ -154,7 +152,7 @@ function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; tr
           const label = done ? `${t.title} added` : `Add ${t.title} to this playlist`
           return (
             <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} subtitle={<TrackSubtitle track={t} />} clickToPlay
-              onPlay={() => engine.playTracks([t], 0, null)} menu={() => trackMenu(t, { rate: { playlistId, source: 'PlaylistRecommendations' } })} rating={rowRating(t.id)}
+              onPlay={() => engine.playTracks([t], 0, null, undefined, playlistId)} menu={() => trackMenu(t)}
               trail={(
                 <button className={`ib glass rec-add${done ? ' added' : ''}`} aria-label={label} title={label}
                   onClick={(e) => void add(t, e.currentTarget)}>

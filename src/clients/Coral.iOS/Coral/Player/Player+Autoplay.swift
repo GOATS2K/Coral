@@ -53,6 +53,7 @@ extension Player {
     /// On the last queued track (or an autoplayed one), put the next recommendation after it so it plays (and
     /// preloads) like any other next track. When the list runs out, seed again from the track that's playing.
     func lineUpAuto() {
+        if similarRun { return lineUpSimilar() }
         guard !isRemote, autoOn, let i = index, i == queue.count - 1 else { return }
         if let t = recommendations.first(where: { !played.contains($0.id) && $0.id != queue[i].track.id }) {
             var item = QueueItem(track: t, artwork: app?.catalog.artwork(t.album.id), auto: true)
@@ -76,6 +77,25 @@ extension Player {
         }
     }
 
+    /// During a More like this run: put the next recommendation right after the playing track, ahead of Up next, so
+    /// it plays (and preloads) next. With none left, or repeat on, the run ends and Up next carries on.
+    private func lineUpSimilar() {
+        guard !isRemote, let i = index else { return }
+        guard repeatMode == .off else { similarRun = false; dropPendingAuto(); return refreshNext() }
+        guard queue[i].auto else { similarRun = false; return lineUpAuto() }
+        if i + 1 < queue.count, queue[i + 1].auto { return }
+        let lined = Set(queue.map(\.track.id))
+        guard let t = recommendations.first(where: { !played.contains($0.id) && !lined.contains($0.id) }) else {
+            // Still loading: the next call lines one up.
+            if recommendationsLoaded { similarRun = false; lineUpAuto() }
+            return
+        }
+        var item = QueueItem(track: t, artwork: app?.catalog.artwork(t.album.id), auto: true)
+        item.seedTrackId = recommendationSeeds[t.id]
+        queue.insert(item, at: i + 1)
+        refreshNext()
+    }
+
     /// Which seed each recommendation came from: the one whose list ranks it highest. `seeds` and `lists` go
     /// together, newest seed first, so a tie goes to the newest.
     static func bestSeeds(_ seeds: [String], _ lists: [[Track]]) -> [String: String] {
@@ -90,7 +110,7 @@ extension Player {
 
     /// Autoplay was switched off, or repeat on: take back what autoplay lined up.
     func autoChanged() {
-        if autoOn { lineUpAuto() } else { dropPendingAuto(); refreshNext() }
+        if autoOn || similarRun { lineUpAuto() } else { dropPendingAuto(); refreshNext() }
     }
 
     /// Removes autoplayed tracks that haven't played yet.

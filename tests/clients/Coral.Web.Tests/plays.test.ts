@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { ListenedTime, threshold } from '../../../src/clients/Coral.Web/src/player/listened'
-import { Plays } from '../../../src/clients/Coral.Web/src/player/plays'
+import { Plays, type PlayFrom } from '../../../src/clients/Coral.Web/src/player/plays'
 
 /** Reports every 0.25 s from `from` for `seconds`, as timeupdate does while playing. */
 function play(t: { heard: (x: number) => void }, from: number, seconds: number) {
@@ -79,12 +79,14 @@ describe('ListenedTime', () => {
 function fake(opts: { failLog?: boolean; failReport?: boolean } = {}) {
   const calls: string[] = []
   const logs: unknown[][] = []
+  const froms: (PlayFrom | null)[] = []
   let n = 0
   let release = () => {}
   const held = new Promise<void>((r) => { release = r })
   let hold = false
   const plays = new Plays({
-    log: async (id, trackId) => {
+    log: async (id, trackId, from) => {
+      froms.push(from)
       if (hold) await held
       calls.push(`POST ${id} ${trackId}`)
       if (opts.failLog) throw new Error('down')
@@ -95,10 +97,23 @@ function fake(opts: { failLog?: boolean; failReport?: boolean } = {}) {
     },
   }, () => `p${++n}`, (...a) => logs.push(a))
   const flush = () => new Promise((r) => setTimeout(r, 0))
-  return { plays, calls, logs, flush, hold: () => { hold = true }, release: () => release() }
+  return { plays, calls, logs, froms, flush, hold: () => { hold = true }, release: () => release() }
 }
 
 describe('Plays', () => {
+  test('each play logs where it started, with its seed', async () => {
+    const f = fake()
+    f.plays.start('a', { playlistId: null, seedTrackId: 's', seedPlaylistId: null }, 300)
+    f.plays.start('b', { playlistId: 'mix', seedTrackId: null, seedPlaylistId: 'mix' }, 300)
+    f.plays.start('c', null, 300)
+    await f.flush()
+    expect(f.calls.filter((c) => c.startsWith('POST'))).toEqual(['POST p1 a', 'POST p2 b', 'POST p3 c'])
+    expect(f.froms).toEqual([
+      { playlistId: null, seedTrackId: 's', seedPlaylistId: null },
+      { playlistId: 'mix', seedTrackId: null, seedPlaylistId: 'mix' },
+      null,
+    ])
+  })
   test('pause reports the seconds heard', async () => {
     const f = fake()
     f.plays.start('a', null, 300)

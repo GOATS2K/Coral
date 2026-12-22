@@ -23,13 +23,13 @@ struct FavouritesView: View {
             case .tracks:
                 let list = tracks ?? []
                 if !list.isEmpty {
-                    PlayShuffle(name: "Favourites", play: { startPlaying(player, list, from: "Favourites") },
-                                shuffle: { startPlaying(player, list, shuffled: true, from: "Favourites") }, fill: true)
+                    PlayShuffle(name: "Favourites", play: { startPlaying(player, list, from: "Favourites", context: .favourites) },
+                                shuffle: { startPlaying(player, list, shuffled: true, from: "Favourites", context: .favourites) }, fill: true)
                         .padding(.top, 14).padding(.bottom, 4)
                 }
                 LazyVStack(spacing: 0) {
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
-                        LibraryTrackRow(track: t) { startPlaying(player, list, at: i, from: "Favourites") }
+                        LibraryTrackRow(track: t) { startPlaying(player, list, at: i, from: "Favourites", context: .favourites) }
                     }
                 }
                 status(loaded: tracks != nil, empty: list.isEmpty, hint: "No favourite tracks yet. Tap ♡ on Now playing or in any track’s ··· menu.")

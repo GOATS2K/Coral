@@ -210,8 +210,6 @@ enum TrackDetailsDesign {
                         .frame(width: 44, height: 44)
                         .background(Circle().fill(Color(red: 10 / 255, green: 12 / 255, blue: 16 / 255).opacity(0.55)))
                     VStack(spacing: 0) {
-                        row("sparkles", "Find similar tracks")
-                        Theme.line.frame(height: 1)
                         row("text.line.last.and.arrowtriangle.forward", "Add to queue")
                         Theme.line.frame(height: 1)
                         row("text.badge.plus", "Add to playlist")

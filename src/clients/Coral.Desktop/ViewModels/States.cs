@@ -20,7 +20,6 @@ public sealed partial class ShellViewModel
         OnPropertyChanged(nameof(ShowOfflineCard));
         OnPropertyChanged(nameof(ShowOfflinePill));
         OnPropertyChanged(nameof(OfflineExplanation));
-        NowPlaying.RatingChanged();
     }
 
     /// <summary>The unreachable card, only where there are no downloads (embedded mode).</summary>
@@ -47,7 +46,7 @@ public sealed partial class ShellViewModel
 
     public void GoOffline()
     {
-        if (Offline) return;
+        if (Offline || ServerRestarting) return;
         OnPropertyChanged(nameof(OfflineTitle));
         Offline = true;
         _ = WatchOffline(++_offlineWatch);

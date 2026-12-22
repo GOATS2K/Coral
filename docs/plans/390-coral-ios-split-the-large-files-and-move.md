@@ -191,7 +191,11 @@ property, so it redraws as now.
 
 - `Coral/Player/Downloads.swift` (508): about 500, as the task allows. It is one model with no MARK part that stands
   alone. The PR says so.
-- `Coral/UI/NowPlaying/NowPlayingView.swift` (about 475) and `SearchView.swift` (about 495) are one view each.
+- `Coral/UI/NowPlaying/NowPlayingView.swift` (553 after the merge of main's Now playing work: cover swipes, pull to
+  close, the scrolling title). It is one view. Moving its panel to an extension file would make its 13 `@State` and
+  `@Environment` properties non-private; making the panel a child view is a change of its own. `SearchView.swift`
+  (about 495) is one view too.
+- Main's new Now playing parts went to their own files: `CoverSwipe.swift`, `Marquee.swift`, `PullToClose.swift`.
 
 ### Docs
 

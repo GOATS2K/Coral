@@ -77,6 +77,7 @@ extension Player {
         let mine = queue.filter { !$0.auto }
         guard !mine.isEmpty else { return }
         if send(HubCommand(kind: .SetShuffle, on: true)) { return }
+        similarRun = false
         dropPendingAuto()
         unshuffled = shuffle ? unshuffled : mine.map(\.id)
         let order = mine.shuffled()

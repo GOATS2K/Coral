@@ -212,4 +212,36 @@ public class ThisComputerTests
         NewShell(local);
         Assert.False(File.Exists(old));
     }
+
+    [Fact]
+    public async Task TheOfflineWatchLeavesALaterStartsProblemToTryAgain()
+    {
+        var starts = 0;
+        await using var local = new ThisComputer(new ThisComputerOptions
+        {
+            StartEmbedded = _ =>
+            {
+                Interlocked.Increment(ref starts);
+                throw new InvalidOperationException("broken");
+            },
+            FindRunning = (_, _) => Task.FromResult<Coral.Api.RunningCoral?>(null),
+        });
+        var (shell, prefs) = NewShell(local);
+        prefs.Save(new Preferences(Library: LibraryChoice.ThisComputer, ThisComputerDevice: Guid.NewGuid(), ThisComputerOwner: "jp"));
+        var (again, _) = NewShell(local);
+        await again.Start();
+        Assert.Equal(LocalProblem.StartFailed, again.Welcome?.Problem);
+        var before = Volatile.Read(ref starts);
+
+        // A page's request failed as unreachable: the offline watch starts, and its retry doesn't start the server.
+        again.GoOffline();
+        await again.RetryOfflineCommand.ExecuteAsync(null);
+        Assert.Equal(before, Volatile.Read(ref starts));
+        Assert.True(again.Offline);
+        Assert.Equal(LocalProblem.StartFailed, again.Welcome?.Problem);
+
+        // Try again on the cover does start again.
+        await again.Welcome!.TryAgainCommand.ExecuteAsync(null);
+        Assert.Equal(before + 1, Volatile.Read(ref starts));
+    }
 }

@@ -13,9 +13,11 @@ struct QueueItem: Identifiable, Hashable {
     var auto = false
     /// The user playlist it was played from: plays are logged against it.
     var playlist: String? = nil
-    /// The track it was recommended from (a More like this tap or autoplay): Like and Dislike rate it for that seed.
+    /// The track it was recommended from (a More like this tap, autoplay or a radio), sent with its play.
     var seedTrackId: String? = nil
-    /// Tapped in More like this (source MoreLikeThis); other auto items are autoplay's.
+    /// The playlist it was suggested for (playlist recommendations), sent with its play. Stays on this iPhone.
+    var seedPlaylistId: String? = nil
+    /// Tapped in More like this: the hub lists it as queued. Other auto items are autoplay's.
     var picked = false
 }
 
@@ -112,12 +114,8 @@ final class Player {
     private(set) var recommendations: [Track] = []
     private(set) var recommendationsLoaded = false
     /// For each recommendation, the queued track it was recommended from (task 324): the seed whose list ranks it
-    /// highest, the newest seed on a tie. Like and Dislike rate a recommendation for it.
+    /// highest, the newest seed on a tie. Its plays are sent with that seed.
     private(set) var recommendationSeeds: [String: String] = [:]
-    /// A More like this row's rating context. Nil before its seed is known.
-    func rateContext(forRecommendation t: Track) -> RateContext? {
-        recommendationSeeds[t.id].flatMap { $0 == t.id ? nil : .track($0, .moreLikeThis) }
-    }
     /// How many of `recommendations` the lists show; Show more adds 10, up to 90.
     /// A new seed set starts again at 10. Autoplay goes through the whole list either way.
     private(set) var recommendationsShown = 10
@@ -390,7 +388,10 @@ final class Player {
         reseed()
     }
 
-    func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil, context: PlaybackContext? = nil) {
+    /// `seedPlaylist`: the tracks are suggestions for that playlist. A radio's tracks were recommended from its first
+    /// track; their plays are sent with it as the seed.
+    func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil, context: PlaybackContext? = nil,
+              seedPlaylist: String? = nil) {
         var tracks = tracks, start = start
         // Offline: only what's downloaded can play.
         if let app, app.offline {
@@ -404,7 +405,13 @@ final class Player {
             }
             start = picked.flatMap { p in tracks.firstIndex { $0.id == p.id } } ?? 0
         }
-        play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id), playlist: playlist) }, at: start, from: source, context: context)
+        let radioSeed = context?.kind == .radio ? context?.id : nil
+        play(tracks.map { t in
+            var item = QueueItem(track: t, artwork: app?.artwork(t.album.id), playlist: playlist)
+            if let radioSeed, radioSeed != t.id { item.seedTrackId = radioSeed }
+            item.seedPlaylistId = seedPlaylist
+            return item
+        }, at: start, from: source, context: context)
     }
 
     /// Track radio: the track, then up to 50 similar tracks (never two from one album in a row), from the server.
@@ -436,7 +443,9 @@ final class Player {
         var item = QueueItem(track: track, artwork: app?.artwork(track.album.id), auto: true)
         item.seedTrackId = recommendationSeeds[track.id] ?? current?.track.id
         item.picked = true
-        guard let i = index else { return play([QueueItem(track: track, artwork: item.artwork)], from: "Recommendations") }
+        guard let i = index else {
+            return play([QueueItem(track: track, artwork: item.artwork, seedTrackId: item.seedTrackId)], from: "Recommendations")
+        }
         // Anything autoplay had lined up after the current track gives way to it.
         dropPendingAuto()
         similarRun = true

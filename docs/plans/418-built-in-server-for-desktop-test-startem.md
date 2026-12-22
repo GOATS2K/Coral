@@ -11,14 +11,9 @@
 - **The first password through the API.** `POST /api/auth/changePassword` lets a signed-in user who has no password
   set one without a current password, **only from this computer** (a loopback connection or the built-in server).
   From the local network it answers 403. A user who has a password must still give the current one, from anywhere.
-- **Behind a reverse proxy on the same computer** (nginx, Caddy), every outside request arrives from 127.0.0.1.
-  So a request that carries a proxy header (`Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`,
-  `X-Forwarded-Proto`, `X-Real-IP`) does not count as this computer, and the first password answers 403.
-  **The limit:** a proxy that sends none of these headers can't be told apart from this computer. Its users could
-  then set the owner's first password. Common proxies send `X-Forwarded-For` by default (Caddy, Traefik, and nginx
-  setups that follow its docs). The same limit already applies to local sign-in today; this task does not change
-  that. For you to decide: is this limit fine, or should the first password through the API also need a setting
-  in config.json (off by default)?
+- **Behind a reverse proxy on the same computer** (nginx, Caddy), requests arrive from 127.0.0.1, so the first
+  password works through the proxy. This is how a headless server is set up, as with other self-hosted services.
+  Proxy headers (`X-Forwarded-For` and the rest) are not checked for this.
 - **Clients can see who has no password.** `UserDto` gets `hasPassword`. `openapi.json` changes (additions only).
 - Local sign-in (`POST /api/auth/local`) is unchanged. Desktop uses it to connect to a standalone server that
   already has the folder open.
@@ -153,19 +148,17 @@ the configuration was already loaded (a small `ApplicationConfiguration.IsLoaded
 `POST /api/auth/changePassword`, `ChangePasswordRequest.CurrentPassword` becomes optional (`string?`):
 - **A user who has a password**: as today. `currentPassword` must match, from anywhere. Every other session ends.
 - **A user who has no password**: `currentPassword` is ignored, and the new password is set. **Only from this
-  computer**: the connection's own address is loopback, which includes the built-in server's in-process requests,
-  and the request has none of the proxy headers above (`Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`,
-  `X-Forwarded-Proto`, `X-Real-IP`). Forwarded headers are never trusted to make a request local. With any other
-  address, or with a proxy header: 403, "Set the first password on the computer that runs
-  Coral." Other sessions stay signed in: no password was known before, so nothing is revoked.
+  computer**: the connection's own address is loopback, which includes the built-in server's in-process requests
+  and a reverse proxy on this computer. Proxy headers are not read: they neither block a request nor make a remote
+  one local. With any other address: 403, "Set the first password on the computer that runs Coral." Other sessions stay signed in: no password was known before, so nothing is revoked.
 - **Who can do this, and why only from this computer.** Local sign-in lets anyone on the local network sign in as
   the owner. If any signed-in session could set the first password, anyone on the network could set one the owner
   does not know, then sign in with it from outside the network, and keep the owner from changing it (that needs the
   current password). Limiting it to this computer means only someone who can already use this computer (who can
   read config.json and the database anyway) can set it. Users without a password exist only as the built-in
   server's owner, so the folder is on this computer, and its owner can open Coral Web at `http://localhost:…` there.
-  A reverse proxy on this computer breaks the loopback rule, so proxy headers make the request count as remote.
-  A proxy that sends no such header is the limit named in "What changes for sign-in".
+  A reverse proxy on this computer passes the loopback rule: the person who set up the proxy chose who reaches the
+  server, and setting up through it is how a headless server is set up.
 - An empty `newPassword` is refused (400), so no one can turn a password back into "no password".
 - `EmbeddedCoral.SetOwnerPassword(password)` stays: the app can set it without HTTP, under the same rule
   (only when the owner has none).
@@ -288,10 +281,7 @@ First password (standalone child, folder from "Built-in → standalone"):
 - An empty new password → 400.
 - From the local network: an Api.Tests controller test with `RemoteIpAddress` 192.168.1.20 and a user without a
   password → 403. (A real LAN client can't be made in CI.)
-- Behind a proxy: the same test with `RemoteIpAddress` 127.0.0.1 and each proxy header in turn (`Forwarded: for=…`,
-  `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Real-IP`) → 403. Against the real standalone child
-  too: local sign-in from 127.0.0.1, then `changePassword` with `X-Forwarded-For: 203.0.113.7` → 403, and
-  `hasPassword` stays false.
+- Behind a proxy: the same test with `RemoteIpAddress` 127.0.0.1 and `X-Forwarded-For: 203.0.113.7` → 200.
 
 Unit tests:
 - `OwnerName.From`: "jp" → "jp", "John Smith" → "admin", "jp.glattetre" → "admin", "" → "admin", "José" → "admin".
@@ -308,10 +298,6 @@ while the lock is held on Windows, and lock release after a crash there are chec
 by a test. The PR says so.
 
 ## Open questions
-
-- A reverse proxy on this computer that sends no forwarded header: its users count as this computer for the first
-  password (and for local sign-in, as today). Fine as a stated limit, or add a config.json setting that must be on
-  before the API accepts a first password?
 
 - A standalone server with `Auth:LocalNetworkSignIn` off on a folder whose owner has no password: nobody can sign
   in there until the owner sets a password, and that needs a signed-in session. I leave it: the owner sets a

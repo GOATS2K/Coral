@@ -1,0 +1,507 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using Coral.Database.Models;
+using Coral.Services.ChannelWrappers;
+using Coral.Services.DataMigrations;
+using Coral.Services.Helpers;
+using Coral.Services.Indexer;
+using Coral.TestProviders;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
+using Xunit;
+using OperatingSystem = System.OperatingSystem;
+
+namespace Coral.Services.Tests;
+
+/// <summary>
+/// A scan keeps every track of a library whose path is spelled another way (task 444: "C:\Users\RUNNER~1\...\music"
+/// lost all 14 tracks on the next scan), and of a drive or folder that is gone or can't be read.
+/// </summary>
+public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fixture), IDisposable
+{
+    private readonly string _root = Directory.CreateDirectory(
+        Path.Combine(Path.GetTempPath(), $"coral-library-path-{Guid.NewGuid():N}")).FullName;
+
+    private readonly IEmbeddingService _embeddings = Substitute.For<IEmbeddingService>();
+    private readonly LogLines _indexerLog = new();
+
+    public void Dispose()
+    {
+        foreach (var dir in Directory.EnumerateDirectories(_root, "*", SearchOption.AllDirectories))
+            try { File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+            catch { /* Windows, or a broken link */ }
+        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+    }
+
+    /// <summary>Warnings and errors, as lines.</summary>
+    private class LogLines : ILogger<IndexerService>, ILogger<DirectoryScanner>
+    {
+        public List<string> Warnings { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning)
+                Warnings.Add(formatter(state, exception));
+        }
+    }
+
+    private IndexerService Indexer() => new(
+        TestDatabase.Context,
+        new SearchService(TestDatabase.Context, Substitute.For<IFavoritedMappingHelper>()),
+        _indexerLog,
+        new ArtworkService(TestDatabase.Context, Substitute.For<ILogger<ArtworkService>>()),
+        _embeddings);
+
+    private LibraryService Libraries() => new(
+        TestDatabase.Context,
+        new ScanChannel(),
+        Substitute.For<ILogger<LibraryService>>(),
+        Substitute.For<IEmbeddingService>(),
+        Substitute.For<IArtworkMappingHelper>(),
+        Substitute.For<IFavoritedMappingHelper>());
+
+    /// <summary>A music folder with two albums (Discovery and Who Discovered Me), one subfolder each.</summary>
+    private string MusicFolder(string name = "music")
+    {
+        var folder = Path.Combine(_root, name);
+        Copy(TestDataRepository.NeptuneDiscovery.LibraryPath, Path.Combine(folder, "Discovery"));
+        Copy(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, Path.Combine(folder, "Who Discovered Me"));
+        return folder;
+    }
+
+    private static void Copy(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.GetFiles(from))
+            File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+    }
+
+    private async Task<MusicLibrary> StoredLibrary(string path)
+    {
+        var library = new MusicLibrary
+        {
+            Id = Guid.NewGuid(), LibraryPath = path, AudioFiles = [], LastScan = DateTime.MinValue,
+        };
+        TestDatabase.Context.MusicLibraries.Add(library);
+        await TestDatabase.Context.SaveChangesAsync();
+        TestDatabase.Context.ChangeTracker.Clear();
+        return library;
+    }
+
+    private async Task Scan(MusicLibrary library)
+    {
+        var context = TestDatabase.Context;
+        context.ChangeTracker.Clear();
+        library = await context.MusicLibraries.AsNoTracking().FirstAsync(l => l.Id == library.Id);
+        var scanner = new DirectoryScanner(context, _indexerLog);
+        var indexer = Indexer();
+        await foreach (var _ in indexer.IndexDirectoryGroups(scanner.ScanLibrary(library), library, CancellationToken.None))
+        {
+        }
+        await indexer.FinalizeIndexing(library, CancellationToken.None);
+        context.ChangeTracker.Clear();
+    }
+
+    /// <summary>Each track's id, with what hangs on it: a like (Liked Songs) and a playlist place.</summary>
+    private record Kept(List<Guid> TrackIds, List<Guid> Liked, List<Guid> InPlaylist);
+
+    private async Task<Kept> LikeAndListEveryTrack()
+    {
+        var context = TestDatabase.Context;
+        var ids = await Ours(context.Tracks).OrderBy(t => t.Id).Select(t => t.Id).ToListAsync();
+        context.Playlists.Add(new Playlist
+        {
+            Name = "Liked Songs", Description = "", Type = PlaylistType.LikedSongs,
+            Tracks = ids.Select((id, i) => new PlaylistTrack { TrackId = id, Position = i }).ToList(),
+        });
+        context.Playlists.Add(new Playlist
+        {
+            Name = "Mix", Description = "",
+            Tracks = ids.Select((id, i) => new PlaylistTrack { TrackId = id, Position = i }).ToList(),
+        });
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+        return await Current();
+    }
+
+    /// <summary>This test's tracks (the test database has its own).</summary>
+    private IQueryable<Track> Ours(IQueryable<Track> tracks) => tracks.Where(t => t.AudioFile.FilePath.StartsWith(_root));
+
+    private async Task<Kept> Current()
+    {
+        var context = TestDatabase.Context;
+        context.ChangeTracker.Clear();
+        return new Kept(
+            await Ours(context.Tracks).OrderBy(t => t.Id).Select(t => t.Id).ToListAsync(),
+            await context.PlaylistTracks.Where(p => p.Playlist.Type == PlaylistType.LikedSongs)
+                .OrderBy(p => p.TrackId).Select(p => p.TrackId).ToListAsync(),
+            await context.PlaylistTracks.Where(p => p.Playlist.Type == PlaylistType.Normal)
+                .OrderBy(p => p.TrackId).Select(p => p.TrackId).ToListAsync());
+    }
+
+    private void AssertSame(Kept before, Kept after)
+    {
+        Assert.NotEmpty(before.TrackIds);
+        Assert.Equal(before.TrackIds, after.TrackIds);
+        Assert.Equal(before.Liked, after.Liked);
+        Assert.Equal(before.InPlaylist, after.InPlaylist);
+        _embeddings.DidNotReceiveWithAnyArgs().DeleteEmbeddingsAsync(default!);
+    }
+
+    private static readonly bool CaseInsensitiveOs = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
+    /// <summary>The spellings of a folder; null where the OS has no such spelling.</summary>
+    public static TheoryData<string> Spellings() =>
+    [
+        "doubled separator", "dot dot", "relative", "trailing separator", "forward slashes", "mixed slashes",
+        "short name", "other case",
+    ];
+
+    private static string? Spell(string folder, string spelling)
+    {
+        var sep = Path.DirectorySeparatorChar;
+        var parent = Path.GetDirectoryName(folder)!;
+        var name = Path.GetFileName(folder);
+        return spelling switch
+        {
+            "doubled separator" => parent + sep + sep + name,
+            "dot dot" => Path.Combine(folder, "Discovery", "..", "..", name),
+            "relative" => Path.GetRelativePath(Environment.CurrentDirectory, folder),
+            "trailing separator" => folder + sep,
+            "forward slashes" => OperatingSystem.IsWindows() ? folder.Replace('\\', '/') : null,
+            "mixed slashes" => OperatingSystem.IsWindows() ? parent.Replace('\\', '/') + '\\' + name : null,
+            "short name" => OperatingSystem.IsWindows() ? ShortName(folder) : null,
+            "other case" => CaseInsensitiveOs ? folder.ToUpperInvariant() : null,
+            _ => throw new ArgumentException(spelling),
+        };
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint GetShortPathNameW(string longPath, StringBuilder shortPath, uint bufferLength);
+
+    /// <summary>The 8.3 short spelling, or null when the drive makes none.</summary>
+    private static string? ShortName(string folder)
+    {
+        var buffer = new StringBuilder(1024);
+        var length = GetShortPathNameW(folder, buffer, (uint)buffer.Capacity);
+        var spelled = length == 0 ? null : buffer.ToString();
+        return spelled == null || spelled == folder ? null : spelled;
+    }
+
+    /// <summary>A folder name with a space and over 8 letters, so Windows gives it a short name.</summary>
+    private const string LongFolderName = "My Music Folder";
+
+    [Theory]
+    [MemberData(nameof(Spellings))]
+    public async Task ALibraryRowSpelledAnotherWay_KeepsEveryTrack_OverTwoScans(string spelling)
+    {
+        var folder = MusicFolder(LongFolderName);
+        var spelled = Spell(folder, spelling);
+        if (spelled == null)
+            return;   // this OS has no such spelling
+        var library = await StoredLibrary(spelled);
+
+        await Scan(library);
+        var before = await LikeAndListEveryTrack();
+        Assert.Equal(3, before.TrackIds.Count);
+        await Scan(library);
+        await Scan(library);
+
+        AssertSame(before, await Current());
+    }
+
+    [Theory]
+    [MemberData(nameof(Spellings))]
+    public async Task AddingAFolder_StoresItsNormalPath_AndKeepsEveryTrack_OverTwoScans(string spelling)
+    {
+        var folder = MusicFolder(LongFolderName);
+        var spelled = Spell(folder, spelling);
+        if (spelled == null)
+            return;
+
+        var library = await Libraries().AddMusicLibrary(spelled);
+
+        Assert.NotNull(library);
+        var stored = await TestDatabase.Context.MusicLibraries.AsNoTracking().SingleAsync(l => l.LibraryPath != "");
+        Assert.Equal(LibraryPaths.Normalize(folder), stored.LibraryPath, LibraryPaths.Comparer);
+        Assert.False(stored.LibraryPath.EndsWith(Path.DirectorySeparatorChar));
+        await Scan(library);
+        var before = await LikeAndListEveryTrack();
+        await Scan(library);
+        await Scan(library);
+        AssertSame(before, await Current());
+    }
+
+    [Theory]
+    [MemberData(nameof(Spellings))]
+    public async Task TheSameFolderAddedInTwoSpellings_IsOneLibrary(string spelling)
+    {
+        var folder = MusicFolder(LongFolderName);
+        var spelled = Spell(folder, spelling);
+        if (spelled == null)
+            return;
+
+        var first = await Libraries().AddMusicLibrary(folder);
+        TestDatabase.Context.ChangeTracker.Clear();
+        var second = await Libraries().AddMusicLibrary(spelled);
+
+        Assert.NotNull(second);
+        Assert.Equal(first!.Id, second.Id);
+        Assert.Single(await TestDatabase.Context.MusicLibraries.AsNoTracking().Where(l => l.LibraryPath != "").ToListAsync());
+    }
+
+    [Fact]
+    public void Normalize_GivesOneSpelling()
+    {
+        var folder = Path.Combine(_root, "music");
+        Directory.CreateDirectory(folder);
+        var sep = Path.DirectorySeparatorChar;
+        Assert.Equal(folder, LibraryPaths.Normalize(folder + sep));
+        Assert.Equal(folder, LibraryPaths.Normalize(_root + sep + sep + "music"));
+        Assert.Equal(folder, LibraryPaths.Normalize(Path.Combine(folder, "x", "..")));
+        Assert.Equal(folder, LibraryPaths.Normalize(Path.GetRelativePath(Environment.CurrentDirectory, folder)));
+        var root = Path.GetPathRoot(folder)!;
+        Assert.Equal(root, LibraryPaths.Normalize(root));   // a root keeps its separator
+    }
+
+    private async Task RunPathMigration()
+    {
+        var provider = new ServiceCollection()
+            .AddSingleton(TestDatabase.Context)
+            .AddLogging()
+            .BuildServiceProvider();
+        await new NormalizeLibraryPaths().Run(provider, CancellationToken.None);
+        TestDatabase.Context.ChangeTracker.Clear();
+    }
+
+    [Theory]
+    [MemberData(nameof(Spellings))]
+    public async Task AnOddlySpelledLibrary_GetsTheNormalPath_AndKeepsEverything(string spelling)
+    {
+        var folder = MusicFolder(LongFolderName);
+        var spelled = Spell(folder, spelling);
+        if (spelled == null)
+            return;
+        var library = await StoredLibrary(spelled);
+        await Scan(library);
+        var before = await LikeAndListEveryTrack();
+
+        await RunPathMigration();
+        await RunPathMigration();   // idempotent
+
+        var stored = await TestDatabase.Context.MusicLibraries.AsNoTracking().SingleAsync(l => l.LibraryPath != "");
+        Assert.Equal(LibraryPaths.Normalize(spelled), stored.LibraryPath);
+        var prefix = stored.LibraryPath + Path.DirectorySeparatorChar;
+        Assert.All(await TestDatabase.Context.AudioFiles.Where(f => f.FilePath.StartsWith(_root)).Select(f => f.FilePath).ToListAsync(),
+            path => Assert.StartsWith(prefix, path));
+        await Scan(library);
+        await Scan(library);
+        AssertSame(before, await Current());
+    }
+
+    [Fact]
+    public async Task TwoLibraryRowsOfOneFolder_DeleteNoneOfEachOthersTracks()
+    {
+        var folder = MusicFolder();
+        var first = await StoredLibrary(folder);
+        var second = await StoredLibrary(folder + Path.DirectorySeparatorChar + Path.DirectorySeparatorChar);
+        await Scan(first);
+        await Scan(second);
+        var before = await LikeAndListEveryTrack();
+
+        await RunPathMigration();
+        await Scan(first);
+        await Scan(second);
+        await Scan(first);
+
+        AssertSame(before, await Current());
+        // The first keeps the folder; the second keeps its own spelling (both name one folder)
+        var paths = await TestDatabase.Context.MusicLibraries.AsNoTracking().ToDictionaryAsync(l => l.Id, l => l.LibraryPath);
+        Assert.Equal(folder, paths[first.Id]);
+        Assert.Equal(second.LibraryPath, paths[second.Id]);
+    }
+
+    [Fact]
+    public async Task AFileThatIsGone_IsStillDeleted()
+    {
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder + Path.DirectorySeparatorChar + Path.DirectorySeparatorChar);
+        await Scan(library);
+        var gone = Directory.GetFiles(Path.Combine(folder, "Discovery")).First(DirectoryScanner.IsAudioPath);
+        File.Delete(gone);
+
+        await Scan(library);
+
+        var paths = await TestDatabase.Context.AudioFiles.Where(f => f.FilePath.StartsWith(_root)).Select(f => f.FilePath).ToListAsync();
+        Assert.Equal(2, paths.Count);
+        Assert.DoesNotContain(gone, paths);
+    }
+
+    [Fact]
+    public async Task AnAlbumFolderThatIsGone_IsStillDeleted()
+    {
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder);
+        await Scan(library);
+        Directory.Delete(Path.Combine(folder, "Discovery"), recursive: true);
+
+        await Scan(library);
+
+        var paths = await TestDatabase.Context.AudioFiles.Where(f => f.FilePath.StartsWith(_root)).Select(f => f.FilePath).ToListAsync();
+        Assert.Single(paths);
+        Assert.All(paths, p => Assert.Contains("Who Discovered Me", p));
+    }
+
+    // Drives and folders that are gone or can't be read: nothing is deleted, one warning names the folder, and the
+    // next scan after the drive is back changes nothing.
+
+    private async Task AssertKeptThenBack(MusicLibrary library, Kept before, string folder, Action bringBack)
+    {
+        AssertSame(before, await Current());
+        Assert.Contains(_indexerLog.Warnings, w => w.Contains(folder));
+        bringBack();
+        _indexerLog.Warnings.Clear();
+        await Scan(library);
+        AssertSame(before, await Current());
+        Assert.Empty(_indexerLog.Warnings);
+    }
+
+    [Fact]
+    public async Task ALibraryFolderThatIsGone_KeepsItsTracks()
+    {
+        // A drive not mounted or locked (BitLocker): the folder isn't there
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder);
+        await Scan(library);
+        var before = await LikeAndListEveryTrack();
+        var away = folder + "-away";
+        Directory.Move(folder, away);
+
+        await Scan(library);
+
+        await AssertKeptThenBack(library, before, folder, () => Directory.Move(away, folder));
+    }
+
+    [Fact]
+    public async Task AnEmptyLibraryFolderThatHadTracks_KeepsThem()
+    {
+        // Linux: a drive not mounted leaves its empty mount folder
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder);
+        await Scan(library);
+        var before = await LikeAndListEveryTrack();
+        var away = folder + "-away";
+        Directory.Move(folder, away);
+        Directory.CreateDirectory(folder);
+
+        await Scan(library);
+
+        await AssertKeptThenBack(library, before, folder, () =>
+        {
+            Directory.Delete(folder);
+            Directory.Move(away, folder);
+        });
+    }
+
+    [Fact]
+    public async Task ALibraryFolderWithOnlyOtherFiles_KeepsItsTracks()
+    {
+        // A mount folder with a stray file in it (.DS_Store, a README): still not one audio file
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder);
+        await Scan(library);
+        var before = await LikeAndListEveryTrack();
+        var away = folder + "-away";
+        Directory.Move(folder, away);
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, ".DS_Store"), "");
+
+        await Scan(library);
+
+        await AssertKeptThenBack(library, before, folder, () =>
+        {
+            Directory.Delete(folder, recursive: true);
+            Directory.Move(away, folder);
+        });
+    }
+
+    [Fact]
+    public async Task AnEmptySubfolderThatHadTracks_KeepsThem()
+    {
+        // One subfolder is a mount point of a drive that's gone; the rest of the library is there
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder);
+        await Scan(library);
+        var before = await LikeAndListEveryTrack();
+        var mount = Path.Combine(folder, "Discovery");
+        var away = Path.Combine(_root, "discovery-away");
+        Directory.Move(mount, away);
+        Directory.CreateDirectory(mount);
+
+        await Scan(library);
+
+        await AssertKeptThenBack(library, before, mount, () =>
+        {
+            Directory.Delete(mount);
+            Directory.Move(away, mount);
+        });
+    }
+
+    [Fact]
+    public async Task ASubfolderLinkedToADriveThatIsGone_KeepsItsTracks()
+    {
+        var folder = MusicFolder();
+        var drive = Path.Combine(_root, "other-drive");
+        Directory.Move(Path.Combine(folder, "Discovery"), drive);
+        var link = Path.Combine(folder, "Discovery");
+        try
+        {
+            Directory.CreateSymbolicLink(link, drive);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            return;   // Windows without the right to make links
+        }
+        var library = await StoredLibrary(folder);
+        await Scan(library);
+        var before = await LikeAndListEveryTrack();
+        Assert.Equal(3, before.TrackIds.Count);
+        var away = drive + "-away";
+        Directory.Move(drive, away);
+
+        await Scan(library);
+
+        await AssertKeptThenBack(library, before, link, () => Directory.Move(away, drive));
+    }
+
+    [Fact]
+    public async Task ASubfolderThatCantBeRead_FailsTheScan_AndDeletesNothing()
+    {
+        if (OperatingSystem.IsWindows())
+            return;   // no chmod; access denied on Windows throws the same UnauthorizedAccessException
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder);
+        await Scan(library);
+        var before = await LikeAndListEveryTrack();
+        var locked = Path.Combine(folder, "Discovery");
+        File.SetUnixFileMode(locked, UnixFileMode.None);
+        try
+        {
+            Directory.GetFiles(locked);
+            return;   // root reads it anyway: nothing to prove here
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+
+        await Assert.ThrowsAnyAsync<Exception>(() => Scan(library));
+
+        await AssertKeptThenBack(library, before, folder, () =>
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute));
+    }
+}

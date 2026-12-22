@@ -52,13 +52,13 @@ public class DirectoryScanner : IDirectoryScanner
             // Match ScanLibrary logic - count only files that need processing
             var indexed = await IndexedFiles(library);
             return contentDirectory
-                .EnumerateFiles("*.*", SearchOption.AllDirectories)
+                .EnumerateFiles("*.*", LibraryPaths.AllFiles)
                 .Count(f => IsAudioFile(f) && !IsIndexed(indexed, f));
         }
 
         // Incremental mode - count only new/modified files since last scan
         return contentDirectory
-            .EnumerateFiles("*.*", SearchOption.AllDirectories)
+            .EnumerateFiles("*.*", LibraryPaths.AllFiles)
             .Count(f => IsAudioFile(f) &&
                         (f.LastWriteTimeUtc > library.LastScan || f.CreationTimeUtc > library.LastScan));
     }
@@ -101,7 +101,7 @@ public class DirectoryScanner : IDirectoryScanner
         var contentDirectory = new DirectoryInfo(library.LibraryPath);
         if (!contentDirectory.Exists)
         {
-            _logger.LogWarning("Library {Directory} is unreachable; skipped it, and kept its tracks", library.LibraryPath);
+            _logger.LogWarning("Library {Directory} is unreachable. Kept its tracks.", library.LibraryPath);
             yield break;
         }
 
@@ -112,7 +112,7 @@ public class DirectoryScanner : IDirectoryScanner
 
             // Group files by directory, yield each group
             var groups = contentDirectory
-                .EnumerateFiles("*.*", SearchOption.AllDirectories)
+                .EnumerateFiles("*.*", LibraryPaths.AllFiles)
                 .Where(f => IsAudioFile(f) && !IsIndexed(indexed, f))
                 .GroupBy(f => f.Directory?.FullName ?? "");
 
@@ -126,7 +126,7 @@ public class DirectoryScanner : IDirectoryScanner
             _logger.LogInformation("Starting incremental scan of directory: {Directory}", library.LibraryPath);
 
             var groups = contentDirectory
-                .EnumerateFiles("*.*", SearchOption.AllDirectories)
+                .EnumerateFiles("*.*", LibraryPaths.AllFiles)
                 .Where(f => IsAudioFile(f) &&
                            (f.LastWriteTimeUtc > library.LastScan || f.CreationTimeUtc > library.LastScan))
                 .GroupBy(f => f.Directory?.FullName ?? "");

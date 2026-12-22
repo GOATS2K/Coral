@@ -542,6 +542,8 @@ Sign in and Sign out share one button.
     - a 64px square, r12, at (46, 46), `#2A313A` dark / `#3A434E` light.
     - Each square has a .5px inner edge and the shadow `0 10px 24px rgba(0,0,0,.4)` (light .18).
   - The title has 8 below. The body is 15/22 secondary with 24 below. The button is 50 tall, padding 0 32, full radius, 17/600, the Accent fill with `0 8px 24px hsla(5,70%,55%,.3)` (light .2).
+- **Rows, in order:** Recently added, Most played, New to you, Not played yet (desktop only), Playlists.
+- **Not played yet** (desktop): 6 albums with a cover the user hasn't played on any device, in a random order picked once per app run. Albums in Recently added, Most played or New to you are left out. The row is hidden when every album was played. No See all.
 - **Nothing played yet:** sections with data render normally. A section waiting on plays keeps its header and shows one secondary line in place of cards. "New to you": "Play a few albums. New music like them appears here." A section that's empty for any other reason stays hidden.
 
 ### Search

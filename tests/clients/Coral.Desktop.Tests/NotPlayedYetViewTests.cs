@@ -10,22 +10,21 @@ using Coral.Desktop.ViewModels;
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// Design shots for Home's "Not played yet" row on the kiruna <c>coral</c> server (<see cref="RealServer"/>).
-/// Saves home-before-*.png and home-not-played-*.png to CORAL_VIEW_OUT. Returns at once without
-/// KIRUNA_SERVICE_CORAL_URL. The row is put in by the test for the design; the view model fills it after approval.
+/// Home with its "Not played yet" row on the kiruna <c>coral</c> server (<see cref="RealServer"/>), in dark and light.
+/// Saves home-not-played-dark.png and home-not-played-light.png to CORAL_VIEW_OUT. Returns at once without
+/// KIRUNA_SERVICE_CORAL_URL or CORAL_VIEW_OUT.
 /// </summary>
 [Collection(nameof(Snapshots))]
 public class NotPlayedYetViewTests
 {
     [AvaloniaFact]
-    public async Task NotPlayedYetDesign()
+    public async Task HomeShowsTheRowAfterNewToYou()
     {
         if (RealServer.Url is null) return;
         var dir = Environment.GetEnvironmentVariable("CORAL_VIEW_OUT");
         if (dir is not { Length: > 0 }) return;
         Motion.Override = true;
-        var api = await RealServer.SignIn();
-        var ui = await ViewShell.Create(api, name: "not-played");
+        var ui = await ViewShell.Create(await RealServer.SignIn(), name: "not-played");
         var shell = ui.Shell;
         var window = ui.Window(1440, 1700);
         var app = Application.Current!;
@@ -34,22 +33,10 @@ public class NotPlayedYetViewTests
             shell.GoHomeCommand.Execute(null);
             await Settle(shell);
             var home = Assert.IsType<HomePageViewModel>(shell.CurrentPage);
-            var before = home.Sections.ToList();
-            foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
-            {
-                app.RequestedThemeVariant = theme;
-                await Save(window, dir, $"home-before-{Name(theme)}.png");
-            }
-
-            // Design data: real albums with a cover that aren't on Home already and have no play in the history.
-            var shown = before.SelectMany(s => s.Cards).Select(c => c.Target).OfType<AlbumTarget>().Select(t => t.Id).ToHashSet();
-            var played = (await api.RecentlyPlayed(100)).Select(r => r.Id).ToHashSet();
-            var pool = (await api.AllAlbums()).Where(a => a.Artworks is not null && !shown.Contains(a.Id) && !played.Contains(a.Id)).ToList();
-            var cards = pool.OrderBy(_ => Random.Shared.Next()).Take(6).Select(a => shell.AlbumCard(a)).ToList();
-            var row = new CardSection("Not played yet", cards);
-
-            // After New to you (approved).
-            home.Sections.Insert(before.FindIndex(s => s.Title == "New to you") + 1, row);
+            Assert.Null(home.Error);
+            var titles = home.Sections.Select(s => s.Title).ToList();
+            Assert.Contains("Not played yet", titles);
+            Assert.Equal(titles.IndexOf("New to you") + 1, titles.IndexOf("Not played yet"));
             foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
             {
                 app.RequestedThemeVariant = theme;

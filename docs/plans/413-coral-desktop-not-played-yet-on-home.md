@@ -57,6 +57,11 @@ the cache. The two new calls are cached the same way, so offline the row shows t
 history, as the other rows do. When a cache file is missing (the first offline start after the upgrade), only this
 row hides, because its calls are optional (see above). Nothing offline-only is added.
 
+Found while building: Home's `Me()` (`api/Auth/me`) is never cached (`CoralApi.CacheFile` skips `api/Auth`), so a
+Home page made while the server can't be reached shows "Couldn’t reach the server." on main too. This task leaves
+that as it is. The offline test keeps `api/Auth/me` answering and takes the rest from the cache, so it checks the
+rows' cached answers.
+
 ### Speed
 
 The two calls run in parallel with the four Home already makes. On the coral server `albums/all` takes about 5 ms
@@ -101,13 +106,14 @@ from the test. During the build it renders the real row from the view model.
 - Going away and back: Home, then Albums, then Home again gives the same 6 cards in the same order. A second shell
   (a new app run) with a different seed gives another order.
 - 6 cards at most, and the row sits after New to you.
-- Offline from the cache: a real `CoralApi` with a cache folder and an unreachable server, where the cache has the
+- Offline from the cache: a real `CoralApi` with a cache folder and an unreachable server (all but `api/Auth/me`), where the cache has the
   answers of Home's four existing calls but not `api/albums/all` or `api/history/recent?limit=100`. Home loads with no
   error, its other rows show, and there is no "Not played yet". With those two answers in the cache too, the row
   shows from them.
 - A failure of `AllAlbums` or `RecentlyPlayed` on the fake API hides only this row.
 
-`NotPlayedYetViewTests` (coral server, `CORAL_VIEW_OUT`): Home in dark and light with the row, for the task.
+`NotPlayedYetViewTests` (coral server, `CORAL_VIEW_OUT`): Home in dark and light with the real row, which sits after
+New to you.
 A live timing test (skipped without `KIRUNA_SERVICE_CORAL_URL`) for the before/after numbers.
 
 ## Assumptions

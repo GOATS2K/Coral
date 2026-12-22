@@ -305,6 +305,10 @@ public class QuickSearchTests
             Assert.Equal(["Top result", "Tracks"], panel.Groups.Select(g => g.Header));
             Assert.Equal("Track · Artist", panel.Rows[0].Subtitle);
             Assert.Equal("Artist · Album", panel.Rows[1].Subtitle);
+            // Screen readers hear the title, the kind once, then the details.
+            Assert.Equal("Song, Track, Artist", panel.Rows[0].Name);
+            Assert.Equal("Other, Track, Artist · Album", panel.Rows[1].Name);
+            Assert.Equal("Show all results", panel.Rows[^1].Name);
             Assert.Equal("Show all results", panel.Rows[^1].Title);
             Assert.Same(panel.Rows[0], panel.Selected);
             Press(ui.Window, PhysicalKey.Enter);
@@ -343,6 +347,9 @@ public class QuickSearchTests
             var panel = await Type(ui, "kept");
             Assert.Equal(["Tracks", "Albums", "Artists", "Playlists"], panel.Groups.Select(g => g.Header));
             Assert.Equal("3 tracks", panel.Groups[3].Rows.Single().Subtitle);
+            Assert.Equal("Late KEPT mix, Playlist, 3 tracks", panel.Groups[3].Rows.Single().Name);
+            Assert.Equal("Kept, Album, 2020", panel.Groups[1].Rows.Single().Name);
+            Assert.Equal("Singer, Artist", panel.Groups[2].Rows.Single().Name);
 
             // Down twice: the album (the first row is the track); Up stops at the top.
             Press(ui.Window, PhysicalKey.ArrowUp);

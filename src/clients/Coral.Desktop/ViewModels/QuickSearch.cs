@@ -26,7 +26,29 @@ public sealed partial class QuickRow(QuickKind kind, string title, string subtit
     public bool IsPlaylist => Kind == QuickKind.Playlist;
     public bool IsCover => Kind is QuickKind.Track or QuickKind.Album;
     public string Action => Kind == QuickKind.Track ? "Play" : "Open";
-    public string Name => Subtitle.Length > 0 ? $"{Title}, {Subtitle}" : Title;
+    /// <summary>The kind a screen reader says: "Track", "Album", "Artist", "Playlist" (none on Show all results).</summary>
+    public string? KindName => Kind switch
+    {
+        QuickKind.Track => "Track",
+        QuickKind.Album => "Album",
+        QuickKind.Artist => "Artist",
+        QuickKind.Playlist => "Playlist",
+        _ => null,
+    };
+
+    /// <summary>
+    /// "Title, Kind, detail" for screen readers. A second line that already starts with the kind ("Track · Artist",
+    /// "Artist") says it once.
+    /// </summary>
+    public string Name
+    {
+        get
+        {
+            if (KindName is not { } kind) return Title;
+            var detail = Subtitle == kind ? "" : Subtitle.StartsWith($"{kind} · ", StringComparison.Ordinal) ? Subtitle[(kind.Length + 3)..] : Subtitle;
+            return detail.Length > 0 ? $"{Title}, {kind}, {detail}" : $"{Title}, {kind}";
+        }
+    }
 
     [ObservableProperty] private bool _isSelected;
 
@@ -298,7 +320,7 @@ public sealed partial class QuickSearchViewModel : ObservableObject
         };
 
     private QuickRow AlbumRow(SimpleAlbumDto a) =>
-        new(QuickKind.Album, a.Name, a.ReleaseYear > 0 ? $"{a.ArtistLine()} · {a.ReleaseYear}" : a.ArtistLine(), Shell.Art(a.Artworks), null, ShellViewModel.AlbumTarget(a))
+        new(QuickKind.Album, a.Name, string.Join(" · ", new[] { a.ArtistLine(), a.ReleaseYear > 0 ? $"{a.ReleaseYear}" : "" }.Where(p => p.Length > 0)), Shell.Art(a.Artworks), null, ShellViewModel.AlbumTarget(a))
         {
             Open = () => OpenAlbum(a),
         };

@@ -129,7 +129,7 @@ the copy and wait until `GET /api/sound-analysis` says `analysing: false`. Analy
 Essentia build does not matter. `tests/Content` stays for unit and e2e tests, CI, and first-run or empty-library
 states.
 
-## QA: preview and Install on iPhone
+## QA: preview and installs
 
 A task stops at Ready for QA only when its area has a `preview:` or a `deploy:` (kiruna #396). The user tries the
 change there before the PR.
@@ -150,7 +150,38 @@ change there before the PR.
 - **ios: Install on iPhone.** `deploy: ios`. On satellite, machine.yml maps it to
   `/Users/jpg/.kiruna/hooks/coral-ios-device.sh` (`check`, `install <checkout>`), the same script as the post-merge
   hook. The operator sets it up.
-- **desktop**: no preview or deploy yet, so its tasks have no QA step and go to the PR after review.
+- **desktop: try a branch on the PC.** `deploy: desktop` with `qa: false`, so tasks go to the PR after review and
+  nothing waits. The install button on the task page (kiruna #428) builds the task's reviewed commit of Coral.Desktop
+  for win-x64 on a Windows PC and opens it. Its window title says `Coral (try <task>)`.
+  - The worker runs in WSL. kiruna clones the commit there and calls `.kiruna/try-desktop.sh check`, then
+    `install <clone>`. The shim calls Windows PowerShell 5.1 (`powershell.exe`) through interop and runs the clone's
+    own `.kiruna/try-desktop.ps1`. The clone's path goes over as `wslpath -w` (`\\wsl.localhost\<distro>\...`), the
+    task, commit and commit date through `WSLENV`.
+  - Everything is in `%LOCALAPPDATA%\Coral Try`: `src\` (a local copy of the clone; bin and obj stay between installs),
+    `builds\<task>-<sha7>\`, `data\` (`CORAL_DESKTOP_DATA`: sign-in, preferences, logs, downloads, its own
+    single-instance lock), `data\server\` (`CORAL_Paths__Data`) and `install.log` (the last install's full log).
+  - A try build started by hand (a pinned taskbar icon, its exe) has no variables. It picks the same `Coral Try\data`
+    and `data\server` folders by itself (`AppData.Override`, `TryCopy.KeepServerDataApart`).
+  - The script starts the app with `Start-Process` and no `-Redirect` option. With one, the app inherits the script's
+    output handles, and kiruna waits through WSL interop until the app closes.
+  - It runs beside the user's own Coral.Desktop. A new install closes only the last try copy (a `Coral.Desktop.exe`
+    started from `Coral Try\builds\`) and removes the older builds. It never stops or changes the user's Coral, its
+    data, or the server on port 5031. The sign-in stays in `data\`, so the user signs in once.
+  - One-time setup on the PC: the .NET 11 SDK on Windows, and `libmpv-2.dll` with its `licenses\` folder in
+    `%LOCALAPPDATA%\Coral Try\libmpv\win-x64\` (the `libmpv-win-x64` artifact of `libmpv.yml` on main). `check`
+    says what is missing. A branch that changes `src/tools/libmpv-build` still gets that library.
+  - The machine.yml line, in the same shape as the ios one:
+
+    ```yaml
+    deploy: { desktop: <a Coral checkout in WSL>/.kiruna/try-desktop.sh }
+    ```
+
+  - Tests (no Windows needed): `pwsh -NoProfile -File .kiruna/try-desktop.test.ps1` and
+    `bash .kiruna/try-desktop.test.sh`.
+  - **Built-in server (task 419).** A try copy must never open the user's real library or server data. The script
+    starts it with `CORAL_Paths__Data=%LOCALAPPDATA%\Coral Try\data\server`, and a try build started by hand sets it
+    itself, so the built-in server must keep honouring that variable. It must not use port 5031 or `%LOCALAPPDATA%\Coral`. The publish already passes
+    `-p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true -p:SkipSwaggerGen=true` for the Coral.Api build steps.
 
 ## Tests in a box with little memory
 

@@ -21,7 +21,7 @@ struct QueueItem: Identifiable, Hashable {
 
 /// The album or playlist page the queue was started from. On that page Play becomes Pause.
 struct PlaybackContext: Equatable {
-    enum Kind { case album, playlist, artist, radio }
+    enum Kind { case album, playlist, artist, radio, favourites, tracks }
     let kind: Kind
     let id: String
     static func album(_ id: some CustomStringConvertible) -> Self { .init(kind: .album, id: id.description) }
@@ -30,6 +30,9 @@ struct PlaybackContext: Equatable {
     static func artist(_ id: some CustomStringConvertible) -> Self { .init(kind: .artist, id: id.description) }
     /// Track radio, by its seed track. It has no page, so no page's Play turns into Pause.
     static func radio(_ trackId: some CustomStringConvertible) -> Self { .init(kind: .radio, id: trackId.description) }
+    /// The Favourites and Tracks pages: one each, so no id.
+    static let favourites = Self(kind: .favourites, id: "")
+    static let tracks = Self(kind: .tracks, id: "")
 }
 
 /// The play queue and everything that reflects it: mpv, the lock screen and Control Center.
@@ -86,6 +89,14 @@ final class Player {
         }
     }
     var repeatAll: Bool { repeatMode == .all }
+    /// The tracks a swipe on the Now playing cover would go to: the one before and the one after the playing track
+    /// (round the queue with Repeat All). What autoplay lined up counts; what it hasn't yet doesn't.
+    var neighbours: (previous: QueueItem?, next: QueueItem?) {
+        guard let i = index, queue.indices.contains(i) else { return (nil, nil) }
+        let prev = i > 0 ? queue[i - 1] : repeatAll && queue.count > 1 ? queue.last : nil
+        let next = i + 1 < queue.count ? queue[i + 1] : repeatAll && queue.count > 1 ? queue.first : nil
+        return (prev, next)
+    }
     func cycleRepeat() { repeatMode = switch repeatMode { case .off: .all; case .all: .one; case .one: .off } }
     /// When the queue runs out, keep playing down More like this. Remembered; off while repeat is on.
     var autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true {
@@ -365,6 +376,7 @@ final class Player {
         if send(HubCommand(kind: .PlayTracks, trackIds: items.map(\.track.id), startIndex: start,
                            context: Self.hubContext(context, source: source, playlist: items.first?.playlist))) { return }
         playedAt = Date()
+        similarRun = false
         queue = items
         self.source = source
         self.context = context
@@ -415,9 +427,9 @@ final class Player {
     /// "Playing from" for a radio.
     static func radioName(_ track: Track) -> String { "\(track.title) radio" }
 
-    /// A tapped recommendation plays now as if autoplay had picked it. It never joins the queue
-    /// (Up next is untouched and carries on after it), the playback context stays, and the interrupted track has
-    /// already counted as played.
+    /// A tapped recommendation plays now as if autoplay had picked it. It never joins the queue, the playback context
+    /// stays, and the interrupted track has already counted as played. Next then plays the next More like this track
+    /// (`similarRun`); Up next waits until the user picks from it or More like this runs out.
     func playRecommendation(_ track: Track) {
         if send(HubCommand(kind: .PlayInterlude, trackIds: [track.id])) { return }
         playedAt = Date()
@@ -427,14 +439,27 @@ final class Player {
         guard let i = index else { return play([QueueItem(track: track, artwork: item.artwork)], from: "Recommendations") }
         // Anything autoplay had lined up after the current track gives way to it.
         dropPendingAuto()
+        similarRun = true
         queue.insert(item, at: i + 1)
         load(i + 1)
     }
+
+    /// Playing through More like this after a tap: each track is followed by the next recommendation, ahead of Up
+    /// next. Ends when the user plays or picks something of theirs, turns repeat on, or the recommendations run out.
+    @ObservationIgnored private var similarRun = false
 
     func jump(to i: Int) {
         guard queue.indices.contains(i) else { return }
         if send(HubCommand(kind: .JumpTo, itemId: queue[i].id.hub)) { return }
         playedAt = Date()
+        // Picked from Up next: the More like this run is over, and what it lined up goes.
+        if !queue[i].auto, similarRun {
+            similarRun = false
+            let id = queue[i].id
+            dropPendingAuto()
+            guard let j = queue.firstIndex(where: { $0.id == id }) else { return }
+            return load(j)
+        }
         load(i)
     }
 
@@ -464,6 +489,8 @@ final class Player {
     @discardableResult
     func playNext(_ track: Track) -> UUID {
         if send(HubCommand(kind: .PlayNext, trackIds: [track.id])) { return UUID() }
+        // The user chose what plays next: the More like this run ends there.
+        similarRun = false
         dropPendingAuto()
         let item = QueueItem(track: track, artwork: app?.artwork(track.album.id))
         defer { refreshNext(); reseed() }
@@ -581,13 +608,15 @@ final class Player {
         load(n)
     }
 
-    func previous() {
+    /// `restart`: past 3 s in, Previous starts the track again (the button and the lock screen). A swipe on the
+    /// cover always goes to the track before.
+    func previous(restart: Bool = true) {
         TrackTiming.mark("previous: index \(index.map(String.init) ?? "nil") of \(queue.count), position \(position), auto \(current?.auto ?? false)", reset: true)
         if send(HubCommand(kind: .Previous)) { return }
         guard let i = index else { return }
         // Only restart a track that has really played 3 s; a late time-pos from the track before
         // (or an HLS offset) can make `position` read high right after a change.
-        if position > 3, Date().timeIntervalSince(loadedAt) > 3 { return seek(to: 0) }
+        if restart, position > 3, Date().timeIntervalSince(loadedAt) > 3 { return seek(to: 0) }
         if i > 0 { load(i - 1) } else if repeatAll { load(queue.count - 1) } else { seek(to: 0) }
     }
 
@@ -677,6 +706,7 @@ final class Player {
         let mine = queue.filter { !$0.auto }
         guard !mine.isEmpty else { return }
         if send(HubCommand(kind: .SetShuffle, on: true)) { return }
+        similarRun = false
         dropPendingAuto()
         unshuffled = shuffle ? unshuffled : mine.map(\.id)
         let order = mine.shuffled()
@@ -939,6 +969,7 @@ final class Player {
     /// On the last queued track (or an autoplayed one), put the next recommendation after it so it plays (and
     /// preloads) like any other next track. When the list runs out, seed again from the track that's playing.
     private func lineUpAuto() {
+        if similarRun { return lineUpSimilar() }
         guard !isRemote, autoOn, let i = index, i == queue.count - 1 else { return }
         if let t = recommendations.first(where: { !played.contains($0.id) && $0.id != queue[i].track.id }) {
             var item = QueueItem(track: t, artwork: app?.artwork(t.album.id), auto: true)
@@ -962,6 +993,25 @@ final class Player {
         }
     }
 
+    /// During a More like this run: put the next recommendation right after the playing track, ahead of Up next, so
+    /// it plays (and preloads) next. With none left, or repeat on, the run ends and Up next carries on.
+    private func lineUpSimilar() {
+        guard !isRemote, let i = index else { return }
+        guard repeatMode == .off else { similarRun = false; dropPendingAuto(); return refreshNext() }
+        guard queue[i].auto else { similarRun = false; return lineUpAuto() }
+        if i + 1 < queue.count, queue[i + 1].auto { return }
+        let lined = Set(queue.map(\.track.id))
+        guard let t = recommendations.first(where: { !played.contains($0.id) && !lined.contains($0.id) }) else {
+            // Still loading: the next call lines one up.
+            if recommendationsLoaded { similarRun = false; lineUpAuto() }
+            return
+        }
+        var item = QueueItem(track: t, artwork: app?.artwork(t.album.id), auto: true)
+        item.seedTrackId = recommendationSeeds[t.id]
+        queue.insert(item, at: i + 1)
+        refreshNext()
+    }
+
     /// Which seed each recommendation came from: the one whose list ranks it highest. `seeds` and `lists` go
     /// together, newest seed first, so a tie goes to the newest.
     static func bestSeeds(_ seeds: [String], _ lists: [[Track]]) -> [String: String] {
@@ -976,7 +1026,7 @@ final class Player {
 
     /// Autoplay was switched off, or repeat on: take back what autoplay lined up.
     private func autoChanged() {
-        if autoOn { lineUpAuto() } else { dropPendingAuto(); refreshNext() }
+        if autoOn || similarRun { lineUpAuto() } else { dropPendingAuto(); refreshNext() }
     }
 
     /// Removes autoplayed tracks that haven't played yet.

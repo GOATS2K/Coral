@@ -6,7 +6,9 @@
 
 <p align="center">Rediscover your music collection.</p>
 
-<!-- Screenshot: the web or desktop app, large -->
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/ca861521-b52b-44e5-a6d4-682dd33e2e6e" alt="Coral's desktop app playing an album, with similar albums below it" width="900">
+</p>
 
 Coral is a free, open source music streaming platform. Its goal is to help you rediscover your music collection. Point
 Coral to your library and listen to it everywhere.
@@ -39,8 +41,6 @@ this runs on your own hardware, and your listening history stays there.
 
 ### Take it with you
 
-<!-- Screenshot: the iOS app -->
-
 Download albums and playlists to your phone or laptop before you leave. Or stream them on the way: when your connection
 is poor, Coral converts your music to AAC while you listen.
 
@@ -48,6 +48,10 @@ is poor, Coral converts your music to AAC while you listen.
 
 With **Play on**, every device can control the others. Start an album on your computer, continue on your phone, or use
 your phone as the remote.
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/3a62a5f3-b441-4cec-a3d5-293eb51ef23c" alt="Coral on an iPhone, controlling the music on a computer" width="280">
+</p>
 
 ### Hear every album as it was made
 

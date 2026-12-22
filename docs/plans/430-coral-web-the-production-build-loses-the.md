@@ -70,6 +70,7 @@ same bug, and the new check fails on it.
 - `src/clients/Coral.Web/src/index.css`
 - `src/clients/Coral.Web/scripts/check-built-css.ts` (new)
 - `src/clients/Coral.Web/package.json` (script only)
+- `src/clients/Coral.Web/tsconfig.node.json` and `eslint.config.js`: `scripts/` is linted as Node code.
 - `.github/workflows/dotnet.yml`
 - `src/clients/Coral.Web/README.md`: one line on `check-css` and the CSS prefix rule.
 

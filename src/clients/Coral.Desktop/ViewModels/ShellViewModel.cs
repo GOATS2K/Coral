@@ -140,8 +140,14 @@ public sealed partial class ShellViewModel : ObservableObject
     public NowPlayingViewModel NowPlaying { get; }
     public SignInViewModel SignIn { get; }
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSignedIn))] private ICoralApi? _api;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSignedIn), nameof(ShowsSignIn))] private ICoralApi? _api;
     public bool IsSignedIn => Api is not null;
+
+    /// <summary>Setting up a new server: its two steps cover the window (step 2 is already signed in).</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowsSignIn), nameof(IsSettingUp))] private SetupViewModel? _setup;
+    public bool IsSettingUp => Setup is not null;
+    /// <summary>The sign-in page: signed out and not setting up a server.</summary>
+    public bool ShowsSignIn => !IsSignedIn && Setup is null;
 
     [ObservableProperty] private string _username = "";
     public string Initial => Username.Length > 0 ? Username[..1].ToUpperInvariant() : "";
@@ -184,12 +190,31 @@ public sealed partial class ShellViewModel : ObservableObject
         Open(server, session);
     }
 
+    /// <summary>The server isn't set up: setup's two steps cover the window, step 1 with what was typed on sign-in.</summary>
+    internal void StartSetup(Uri server, string typedServer, string username, string password) =>
+        Setup = new SetupViewModel(this, server, typedServer) { Username = username, Password = password };
+
+    /// <summary>Setup closes and the sign-in page shows again (Change server, or the server is already set up).</summary>
+    internal void LeaveSetup(string username, bool setUpByOthers)
+    {
+        Setup = null;
+        if (setUpByOthers) SignIn.SetUpByOthers(username);
+        else
+        {
+            SignIn.Username = username;
+            SignIn.CheckLocal();
+        }
+    }
+
+    /// <summary>For tests: the HTTP handler of the signed-in API (null: a real connection).</summary>
+    internal HttpMessageHandler? ApiHandler { get; set; }
+
     private void Open(Uri server, StoredSession session)
     {
         Username = session.Username;
         var api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
             onTokens: t => _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
-            onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut),
+            onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut), handler: ApiHandler,
             // Per server and user: what one user's library, favourites and history looked like is never shown to another.
             cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash($"{server}\n{session.Username}")),
             onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(GoOffline));
@@ -237,6 +262,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public void SignOut()
     {
         _sessions.Save(null);
+        Setup = null;
         _ = PlayOn.Disconnect();
         SignIn.Password = "";
         ForgetGpuOffer();

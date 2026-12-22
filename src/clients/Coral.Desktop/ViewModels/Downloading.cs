@@ -31,7 +31,7 @@ public static class DownloadMarks
 /// <summary>Format lines and size estimates for the quality dialog (iOS DownloadFormat).</summary>
 public static class DownloadFormat
 {
-    private static readonly HashSet<string> Lossless = ["flac", "alac", "wav", "aiff", "ape", "wavpack", "pcm"];
+    private static readonly HashSet<string> Lossless = ["flac", "alac", "wav", "aiff", "ape", "wavpack", "pcm", "dsd", "wmalossless"];
 
     public static bool IsLossless(SimpleTrackDto t) => Lossless.Contains(t.Format?.Codec?.ToLowerInvariant() ?? "");
 

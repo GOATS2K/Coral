@@ -29,11 +29,13 @@ public class FfmpegAac : FfmpegEncoder
 
 /// <summary>
 /// AAC through qaac (Apple's encoder on Windows). qaac can't write HLS, so for HLS it writes ADTS
-/// to stdout and FFmpeg segments it.
+/// to stdout and FFmpeg segments it. FFmpeg's encoder takes over for the sources qaac can't read on its own.
 /// </summary>
 [EncoderFrontend(nameof(Qaac), OutputFormat.AAC, Platform.Windows)]
 public class Qaac : IEncoder
 {
+    private static readonly HashSet<string> UnreadableCodecs = ["wavpack", "ape", "dsd", "wmalossless"];
+
     public string ExecutableName => "qaac";
 
     public string FileExtension(TranscodingJobRequest request) => "m4a";
@@ -43,6 +45,12 @@ public class Qaac : IEncoder
     public void ConfigureCommands(TranscodingJob job)
     {
         var request = job.Request;
+        if (UnreadableCodecs.Contains(request.SourceCodec))
+        {
+            new FfmpegAac().ConfigureCommands(job);
+            return;
+        }
+
         var args = new List<string>
         {
             request.SourceTrack.AudioFile.FilePath,

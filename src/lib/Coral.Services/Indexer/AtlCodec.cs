@@ -13,6 +13,8 @@ namespace Coral.Services.Indexer;
 /// - Ogg names its stream: Vorbis, Opus, Speex, FLAC.
 /// - MPEG audio appends its first frame's layer to the container name ("MPEG-1 Audio (Layer III)"): Layer III is
 ///   MP3; Layers I and II (MP1, MP2) are left to ffprobe.
+/// - WavPack, Monkey's Audio and DSD (DSF, DFF) each have a container of their own.
+/// - WMA has one name for its lossy and lossless codecs, so it is left to ffprobe.
 /// </summary>
 public static class AtlCodec
 {
@@ -28,6 +30,9 @@ public static class AtlCodec
         return format.ContainerId switch
         {
             AudioDataIOFactory.CID_FLAC => "flac",
+            AudioDataIOFactory.CID_WAVPACK => "wavpack",
+            AudioDataIOFactory.CID_APE => "ape",
+            AudioDataIOFactory.CID_DSF or AudioDataIOFactory.CID_DFF => "dsd",
             AudioDataIOFactory.CID_MPEG when format.ContainerName.EndsWith("(Layer III)", StringComparison.Ordinal) => "mp3",
             AudioDataIOFactory.CID_WAV when codec == "WINDOWS PCM" => "pcm",
             AudioDataIOFactory.CID_AIFF when track.CodecFamily == AudioDataIOFactory.CF_LOSSLESS => "pcm",

@@ -18,7 +18,9 @@
 #
 # QA (kiruna #396): a task stops at Ready for QA only when its area has a preview or a deploy, for the user to try.
 # web and server: `preview:` runs .kiruna/preview-web.sh, the branch's Coral.Web and Coral.Api on $PORT, signed in.
-# ios: `deploy: ios` installs the branch on the iPhone (satellite's hook). desktop has neither yet.
+# ios: `deploy: ios` installs the branch on the iPhone (satellite's hook).
+# desktop: `deploy: desktop` with `qa: false` (kiruna #428). The task page's install button builds the branch on the
+# Windows PC (.kiruna/try-desktop.sh) and opens it beside the user's own Coral. Nothing waits for it.
 x-coral-service: &coral
   image: ghcr.io/goats2k/coral:latest
   ports: [5000]
@@ -106,7 +108,9 @@ areas:
     image: ghcr.io/goats2k/coral-agent:latest
     setup: .kiruna/setup-desktop.sh
     data: *coral-lib
-    # No qa: the desktop app has no preview or deploy yet, so its tasks go to the PR after review (kiruna #396).
-    # Add qa: true back with a deploy when there is one.
+    # Try a branch on the PC: the machine's machine.yml maps desktop to .kiruna/try-desktop.sh (check, install
+    # <checkout>). See .kiruna/README.md. qa: false, so tasks go to the PR after review and the install is offered there.
+    deploy: desktop
+    qa: false
     services:
       coral: *coral # the headless view tests draw real screens with it (RealServer in Coral.Desktop.Tests)

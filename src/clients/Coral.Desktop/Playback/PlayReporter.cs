@@ -109,11 +109,28 @@ public sealed class PlayReporter(Func<ICoralApi?> api)
         put.Wait(wait);
     }
 
+    /// <summary>
+    /// The POST for a queue item: the playlist it was played from and its seed. A seed track wins over a seed playlist
+    /// (the server refuses both), and a track that is its own seed (a radio's first track) sends none.
+    /// </summary>
+    public static LogPlayRequest Request(QueueItem item, Guid id)
+    {
+        var seedTrack = item.Seed is { } s && s != item.Track.Id ? s : (Guid?)null;
+        return new LogPlayRequest
+        {
+            Id = id,
+            TrackId = item.Track.Id,
+            PlaylistId = item.Playlist,
+            SeedTrackId = seedTrack,
+            SeedPlaylistId = seedTrack is null ? item.SeedPlaylist : null,
+        };
+    }
+
     private static async Task<bool> Log(ICoralApi api, QueueItem item, Guid id)
     {
         try
         {
-            await api.LogPlay(item.Track.Id, item.Playlist, id);
+            await api.LogPlay(Request(item, id));
             return true;
         }
         catch (Exception e)

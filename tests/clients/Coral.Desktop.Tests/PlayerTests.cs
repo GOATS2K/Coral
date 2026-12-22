@@ -63,7 +63,7 @@ public class PlayerTests
 
         Assert.Equal(1, _player.Index);
         Assert.Equal(["remove 0", $"append {Path(2)}"], _engine.Calls);
-        _api.Received().LogPlay(_tracks[1].Id, Arg.Is<Guid?>(p => p == null), Arg.Is<Guid?>(id => id != null), Arg.Any<CancellationToken>());
+        _api.Received().LogPlay(Arg.Is<LogPlayRequest>(r => r.TrackId == _tracks[1].Id && r.PlaylistId == null && r.Id != null), Arg.Any<CancellationToken>());
     }
 
     [Fact]

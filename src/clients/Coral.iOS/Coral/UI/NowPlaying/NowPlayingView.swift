@@ -59,7 +59,7 @@ struct NowPlayingView: View {
                 }
                 .onScrollPhaseChange { old, new in
                     // Pulling down past the top (on the art or the panel) closes the player.
-                    if old == .interacting, new != .interacting, offset.y < -60 { app.nowPlayingOpen = false }
+                    if old == .interacting, new != .interacting, offset.y < -60 { app.nav.nowPlayingOpen = false }
                 }
                 if scrolled { compactHeader } else { topBar }
                 // The flying cover is a Core Animation view, so the re-render the new track causes can't
@@ -137,7 +137,7 @@ struct NowPlayingView: View {
     /// More options on the right. Plain glyphs in the page's text colour, as the album page's bar.
     private var topBar: some View {
         HStack(spacing: 0) {
-            Button { app.nowPlayingOpen = false } label: {
+            Button { app.nav.nowPlayingOpen = false } label: {
                 Image(systemName: "chevron.down").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
             }
             .buttonStyle(IconButtonStyle()).accessibilityLabel("Close player")
@@ -204,7 +204,7 @@ struct NowPlayingView: View {
         let shown: (id: UUID?, title: String, artist: String) = (item?.id, item?.track.title ?? "", item?.track.artistLine ?? "")
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Button { app.nowPlayingOpen = false } label: {
+                Button { app.nav.nowPlayingOpen = false } label: {
                     Image(systemName: "chevron.down").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
                 }
                 .buttonStyle(IconButtonStyle()).accessibilityLabel("Close player")
@@ -452,7 +452,7 @@ struct NowPlayingView: View {
     /// so it opens the playing track's album, as Go to album does.
     private func playingFrom(_ album: String) -> some View {
         let text = "Playing from \(player.source)"
-        return Button { app.nowPlayingOpen = false; app.path.append(.album(album)) } label: {
+        return Button { app.nav.nowPlayingOpen = false; app.nav.path.append(.album(album)) } label: {
             HStack(spacing: 4) {
                 Text(text).lineLimit(1)
                 Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).opacity(0.8)

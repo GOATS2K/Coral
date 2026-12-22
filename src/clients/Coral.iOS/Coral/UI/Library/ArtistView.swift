@@ -69,7 +69,7 @@ struct ArtistView: View {
                             ForEach(ReleaseGroup.newest(releases).prefix(4)) { a in
                                 ReleaseRow(album: a, subtitle: ReleaseGroup.kindYear(a), art: 64)
                             }
-                            GlassPill(title: "See discography") { app.path.append(.discography(id, name)) }
+                            GlassPill(title: "See discography") { app.nav.path.append(.discography(id, name)) }
                                 .frame(maxWidth: .infinity).padding(.top, 12)
                         }
                         if !mostPlayed.isEmpty {
@@ -84,7 +84,7 @@ struct ArtistView: View {
                         }
                         ForEach(Array(others.enumerated()), id: \.element.title) { i, g in
                             VStack(alignment: .leading, spacing: 0) {
-                                PageSectionHeader(title: g.title) { app.path.append(.discography(id, name, filter: g.title)) }
+                                PageSectionHeader(title: g.title) { app.nav.path.append(.discography(id, name, filter: g.title)) }
                                 AlbumRail(albums: g.albums, small: true, margin: 16, tinted: true, subtitle: { a in
                                     [a.artistLine, yearText(a)].filter { !$0.isEmpty }.joined(separator: " · ")
                                 })
@@ -127,7 +127,7 @@ struct ArtistView: View {
     }
 
     @ViewBuilder private func menu(_ releases: [Album]) -> some View {
-        Button { app.path.append(.discography(id, name)) } label: { Label("Discography", systemImage: "square.grid.2x2") }
+        Button { app.nav.path.append(.discography(id, name)) } label: { Label("Discography", systemImage: "square.grid.2x2") }
         Button { Task { await play(releases, shuffled: false, enqueue: true) } } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
     }
 

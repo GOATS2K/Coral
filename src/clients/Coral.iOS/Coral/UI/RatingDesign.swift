@@ -31,8 +31,8 @@ enum RatingDesign {
         for _ in 0..<100 where app.albums.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
         if c.hasPrefix("playlist"), let id = ProcessInfo.processInfo.environment["CORAL_DESIGN_PLAYLIST"] {
             try? await Task.sleep(for: .seconds(1))
-            app.tab = .playlists
-            app.stacks[.playlists]!.routes = [.userPlaylist(id)]
+            app.nav.tab = .playlists
+            app.nav.stacks[.playlists]!.routes = [.userPlaylist(id)]
             return
         }
         for _ in 0..<100 where app.albums.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
@@ -52,7 +52,7 @@ enum RatingDesign {
         case "disliked": app.ratings.setForDesign(.down, trackId: pick.id, pickContext)
         default: break
         }
-        app.nowPlayingOpen = true
+        app.nav.nowPlayingOpen = true
         guard ["list", "menu", "failed"].contains(c) else { return }
         for _ in 0..<100 where !player.recommendationsLoaded { try? await Task.sleep(for: .milliseconds(100)) }
         let shown = Array(player.shownRecommendations)
@@ -64,7 +64,7 @@ enum RatingDesign {
         }
         try? await Task.sleep(for: .seconds(1))
         if c == "failed" {
-            app.queueNotice = QueueNotice(artwork: app.artwork(pick.album.id), text: "Can’t save your rating. Try again.", whole: true)
+            app.nav.queueNotice = QueueNotice(artwork: app.artwork(pick.album.id), text: "Can’t save your rating. Try again.", whole: true)
         }
     }
 }

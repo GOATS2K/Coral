@@ -183,7 +183,7 @@ struct ReleaseRow: View {
     let subtitle: String
     let art: CGFloat
     var body: some View {
-        Button { app.path.append(.album(album.id)) } label: {
+        Button { app.nav.path.append(.album(album.id)) } label: {
             HStack(spacing: 14) {
                 Cover(url: app.api?.url(album.artworks?.small), radius: 10, cardShadow: true).frame(width: art, height: art)
                 VStack(alignment: .leading, spacing: 0) {

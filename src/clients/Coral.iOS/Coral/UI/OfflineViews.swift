@@ -10,7 +10,7 @@ struct OfflinePill: View {
 
     var body: some View {
         if app.reachability.offline || app.reachability.backOnline {
-            Button { if app.reachability.offline { withAnimation(Theme.ease) { app.offlineInfo = true } } } label: {
+            Button { if app.reachability.offline { withAnimation(Theme.ease) { app.nav.offlineInfo = true } } } label: {
                 HStack(spacing: 6) {
                     Image(systemName: app.reachability.offline ? "icloud.slash" : "icloud").font(.system(size: 13, weight: .semibold))
                     Text(app.reachability.offline ? "Offline" : "Back online").font(.footnote.weight(.semibold))
@@ -36,10 +36,10 @@ struct OfflineInfo: View {
     @Environment(\.colorScheme) private var scheme
     @State private var trying = false
 
-    private func close() { withAnimation(Theme.ease) { app.offlineInfo = false } }
+    private func close() { withAnimation(Theme.ease) { app.nav.offlineInfo = false } }
 
     var body: some View {
-        if app.offlineInfo {
+        if app.nav.offlineInfo {
             ZStack(alignment: .topLeading) {
                 Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { close() }.accessibilityHidden(true)
                 card.padding(.top, 50).padding(.horizontal, 10)
@@ -56,7 +56,7 @@ struct OfflineInfo: View {
                 .font(.subheadline).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 // Downloads opens the downloads page itself.
-                Button { close(); app.settingsOpensDownloads = true; app.accountOpen = true } label: { pill("Downloads") }
+                Button { close(); app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true } label: { pill("Downloads") }
                 Button {
                     trying = true
                     Task { await app.reachability.checkServer(); trying = false; if !app.reachability.offline { close() } }
@@ -86,7 +86,7 @@ struct OfflineInfo: View {
 struct ToastView: View {
     @Environment(AppModel.self) private var app
     var body: some View {
-        if let t = app.toast {
+        if let t = app.nav.toast {
             HStack(spacing: 12) {
                 Image(systemName: t.symbol).font(.system(size: 22)).foregroundStyle(Theme.fg)
                 VStack(alignment: .leading, spacing: 1) {
@@ -108,9 +108,9 @@ struct ToastView: View {
             .task(id: t.id) {
                 UIAccessibility.post(notification: .announcement, argument: [t.title, t.detail].compactMap { $0 }.joined(separator: ". "))
                 try? await Task.sleep(for: .seconds(3))
-                if app.toast?.id == t.id { withAnimation(Theme.ease) { app.toast = nil } }
+                if app.nav.toast?.id == t.id { withAnimation(Theme.ease) { app.nav.toast = nil } }
             }
-            .onTapGesture { withAnimation(Theme.ease) { app.toast = nil } }
+            .onTapGesture { withAnimation(Theme.ease) { app.nav.toast = nil } }
         }
     }
 }
@@ -124,7 +124,7 @@ struct QueueNoticeView: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if let n = app.queueNotice {
+        if let n = app.nav.queueNotice {
             HStack(spacing: 10) {
                 Cover(url: app.api?.url(n.artwork?.small), radius: 16).frame(width: 32, height: 32).clipShape(Circle())
                 // Long playlist names truncate past ~220pt. The hidden-track notice's line is whole.
@@ -137,7 +137,7 @@ struct QueueNoticeView: View {
                         if let undo = n.undo { player.removeItem(undo) }
                         if let add = n.undoPlaylist { Task { await app.playlists.undoAdd(add) } }
                         if let r = n.undoRecommend { app.recommendations.undo(r, player: player) }
-                        withAnimation(Theme.ease) { app.queueNotice = nil }
+                        withAnimation(Theme.ease) { app.nav.queueNotice = nil }
                     }
                     .font(.subheadline).foregroundStyle(accent.litText)
                 }
@@ -153,7 +153,7 @@ struct QueueNoticeView: View {
                 if RatingDesign.launched != nil { return } // design shots keep the notice
                 #endif
                 try? await Task.sleep(for: .seconds(4))
-                if app.queueNotice?.id == n.id { withAnimation(Theme.ease) { app.queueNotice = nil } }
+                if app.nav.queueNotice?.id == n.id { withAnimation(Theme.ease) { app.nav.queueNotice = nil } }
             }
         }
     }
@@ -175,7 +175,7 @@ struct NotDownloaded: View {
                 .font(.subheadline).foregroundStyle(accent.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                PillButton(title: "Downloads") { app.settingsOpensDownloads = true; app.accountOpen = true }
+                PillButton(title: "Downloads") { app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true }
                 PillButton(title: trying ? "Trying…" : "Try again") {
                     trying = true
                     Task { await app.reachability.checkServer(); trying = false; if !app.reachability.offline { reload() } }

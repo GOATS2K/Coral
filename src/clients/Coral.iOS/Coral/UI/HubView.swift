@@ -101,13 +101,13 @@ struct HubView: View {
             // A swipe settled on another section: select it in the tab bar, then put this copy back on its own
             // section for when its tab is picked again.
             guard phase == .idle, let p = page, p != section.rawValue, let s = Section(rawValue: p) else { return }
-            app.tab = s
+            app.nav.tab = s
             Task { @MainActor in page = section.rawValue }
         }
     }
 
     private func page<C: View>(_ s: Section, @ViewBuilder _ content: () -> C) -> some View {
-        PullScroll(pull: $pull, threshold: pullThreshold, onRelease: { app.searchOpen = true },
+        PullScroll(pull: $pull, threshold: pullThreshold, onRelease: { app.nav.searchOpen = true },
                    onScrolledUnder: { under in
                        if under != scrolledUnder.contains(s) {
                            withAnimation(.easeOut(duration: 0.18)) { if under { scrolledUnder.insert(s) } else { scrolledUnder.remove(s) } }
@@ -162,7 +162,7 @@ private struct AccountAvatar: View {
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        Button { app.accountOpen = true } label: {
+        Button { app.nav.accountOpen = true } label: {
             Text(String(app.username.prefix(1)).uppercased())
                 .font(.subheadline.weight(.semibold)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
                 .frame(width: 32, height: 32).background(Circle().fill(accent.coral))
@@ -239,7 +239,7 @@ struct HomePage: View {
                 if offline { OfflineEmpty() } else { LibraryStatus() }
             } else if albums.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Downloads") {
-                    app.settingsOpensDownloads = true; app.accountOpen = true
+                    app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -247,7 +247,7 @@ struct HomePage: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text("Recently added").font(.title2.weight(.bold)).tracking(-0.2).accessibilityAddTraits(.isHeader)
                         Spacer()
-                        SeeAllButton { app.path.append(Route.recentlyAdded) }
+                        SeeAllButton { app.nav.path.append(Route.recentlyAdded) }
                             .accessibilityLabel("See all recently added")
                             .accessibilityIdentifier("home-recently-added")
                     }
@@ -320,7 +320,7 @@ private struct FavouriteArtists: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 18) {
                         ForEach(favs) { a in
-                            Button { app.path.append(Route.artist(a.id, a.name)) } label: {
+                            Button { app.nav.path.append(Route.artist(a.id, a.name)) } label: {
                                 VStack(spacing: 6) {
                                     Cover(url: app.api?.url(a.albums.first { $0.artworks != nil }?.artworks?.small), circle: true)
                                         .frame(width: 72, height: 72).shadow(color: .black.opacity(0.25), radius: 10, y: 8)

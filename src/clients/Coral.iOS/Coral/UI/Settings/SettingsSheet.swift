@@ -17,8 +17,8 @@ struct SettingsSheet: View {
     var body: some View {
         stack
             // Settings covers the app's own notices: the hidden-track and offline notices show over every page here.
-            .overlay(alignment: .bottom) { QueueNoticeView().padding(.bottom, 24).animation(Theme.ease, value: app.queueNotice) }
-            .overlay(alignment: .bottom) { ToastView().padding(.bottom, 24).animation(Theme.ease, value: app.toast) }
+            .overlay(alignment: .bottom) { QueueNoticeView().padding(.bottom, 24).animation(Theme.ease, value: app.nav.queueNotice) }
+            .overlay(alignment: .bottom) { ToastView().padding(.bottom, 24).animation(Theme.ease, value: app.nav.toast) }
     }
 
     private var stack: some View {
@@ -77,7 +77,7 @@ struct SettingsSheet: View {
                 do { serverVersion = serverVersionText(.success(try await api.run { try await $0.serverVersion().ok.body.json })) }
                 catch { serverVersion = serverVersionText(.failure(error as? APIError ?? .server(""))) }
             }
-            .onAppear { if app.settingsOpensDownloads { app.settingsOpensDownloads = false; showDownloads = true } }
+            .onAppear { if app.nav.settingsOpensDownloads { app.nav.settingsOpensDownloads = false; showDownloads = true } }
             .navigationTitle("Settings")
             .toolbar {
                 // Done is a glass pill, 44pt high.

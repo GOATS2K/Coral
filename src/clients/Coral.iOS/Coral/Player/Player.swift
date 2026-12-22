@@ -227,11 +227,11 @@ final class Player {
         if let app, app.reachability.offline {
             let picked = tracks.indices.contains(start) ? tracks[start] : nil
             if let picked, app.downloads.local(picked.id) == nil, tracks.count == 1 || start > 0 {
-                return app.toast = Toast(symbol: "icloud.slash", title: "\(picked.title) isn’t downloaded", detail: "It’ll play when you’re back online.")
+                return app.nav.toast = Toast(symbol: "icloud.slash", title: "\(picked.title) isn’t downloaded", detail: "It’ll play when you’re back online.")
             }
             tracks = tracks.filter { app.downloads.local($0.id) != nil }
             guard !tracks.isEmpty else {
-                return app.toast = Toast(symbol: "icloud.slash", title: "Nothing here is downloaded", detail: "It’ll play when you’re back online.")
+                return app.nav.toast = Toast(symbol: "icloud.slash", title: "Nothing here is downloaded", detail: "It’ll play when you’re back online.")
             }
             start = picked.flatMap { p in tracks.firstIndex { $0.id == p.id } } ?? 0
         }

@@ -36,23 +36,10 @@ final class AppModel {
 
     /// What is on screen: the tab, the stacks, and the sheets and notices over everything.
     let nav = Navigation()
-    // Until the next commit moves the call sites to `nav`.
-    var settingsOpensDownloads: Bool { get { nav.settingsOpensDownloads } set { nav.settingsOpensDownloads = newValue } }
-    var toast: Toast? { get { nav.toast } set { nav.toast = newValue } }
-    var heroStatusBar: Bool { get { nav.heroStatusBar } set { nav.heroStatusBar = newValue } }
-    var queueNotice: QueueNotice? { get { nav.queueNotice } set { nav.queueNotice = newValue } }
-    var offlineInfo: Bool { get { nav.offlineInfo } set { nav.offlineInfo = newValue } }
-    var newPlaylist: NewPlaylistRequest? { get { nav.newPlaylist } set { nav.newPlaylist = newValue } }
-    var addToPlaylist: Track? { get { nav.addToPlaylist } set { nav.addToPlaylist = newValue } }
-    var trackDetails: Track? { get { nav.trackDetails } set { nav.trackDetails = newValue } }
-    var downloadTrack: Track? { get { nav.downloadTrack } set { nav.downloadTrack = newValue } }
+    // CoralTests read these.
     var tab: Section { get { nav.tab } set { nav.tab = newValue } }
-    var lastTab: Section { nav.lastTab }
     var stacks: [Section: TabPath] { nav.stacks }
     var path: [Route] { get { nav.path } set { nav.path = newValue } }
-    var searchOpen: Bool { get { nav.searchOpen } set { nav.searchOpen = newValue } }
-    var accountOpen: Bool { get { nav.accountOpen } set { nav.accountOpen = newValue } }
-    var nowPlayingOpen: Bool { get { nav.nowPlayingOpen } set { nav.nowPlayingOpen = newValue } }
 
     /// Whether the server can be reached, and whether the phone is on mobile data.
     let reachability = Reachability()
@@ -265,9 +252,9 @@ final class AppModel {
         self.api = nil
         role = nil
         forgetLibrary()
-        for s in stacks.values { s.routes = [] }
-        tab = .home
-        accountOpen = false
+        for s in nav.stacks.values { s.routes = [] }
+        nav.tab = .home
+        nav.accountOpen = false
     }
 
     /// Sign out's part for the saved library: the lists, album details and playlists go, in memory and in the store,
@@ -320,14 +307,14 @@ final class AppModel {
     /// Offline, downloading needs the server: a tap on Download says so (shared copy with desktop). True when offline.
     func explainOfflineDownload() -> Bool {
         guard reachability.offline else { return false }
-        toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can download music when you’re back online.")
+        nav.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can download music when you’re back online.")
         return true
     }
 
     /// A tap on a greyed track says why it doesn't play. True when it was greyed.
     func explainGreyed(_ t: Track) -> Bool {
         guard greyed(track: t.id) else { return false }
-        toast = Toast(symbol: "icloud.slash", title: t.title, detail: "It’ll play when you’re back online.", suffix: " isn’t downloaded")
+        nav.toast = Toast(symbol: "icloud.slash", title: t.title, detail: "It’ll play when you’re back online.", suffix: " isn’t downloaded")
         return true
     }
     func greyed(track id: String) -> Bool { reachability.offline && !hasFiles(track: id) }

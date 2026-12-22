@@ -170,7 +170,7 @@ final class Ratings {
             // Only if nothing changed it since.
             if ratings[c.key] == c.rating { ratings[c.key] = c.before }
             failed.append(c.track.id)
-            app?.queueNotice = QueueNotice(artwork: app?.artwork(c.track.album.id), text: "Can’t save your rating. Try again.", whole: true)
+            app?.nav.queueNotice = QueueNotice(artwork: app?.artwork(c.track.album.id), text: "Can’t save your rating. Try again.", whole: true)
             return false
         }
     }

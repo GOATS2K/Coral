@@ -21,23 +21,23 @@ struct TrackMenuItems: View {
         let favourite = app.favourites.track(track)
         Button {
             let id = player.playNext(track)
-            app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Playing next", undo: id)
+            app.nav.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Playing next", undo: id)
         } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
         Button {
             let id = player.enqueue(track)
-            app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to queue", undo: id)
+            app.nav.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to queue", undo: id)
         } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
         // After Add to queue. Offline a tap says why. It is not greyed: a
         // system menu only dims a disabled item, which takes no tap (checked on the simulator, task 148).
         Button { startRadio() } label: { Label("Start radio", systemImage: "dot.radiowaves.left.and.right") }
-        Button { app.nowPlayingOpen = false; app.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
+        Button { app.nav.nowPlayingOpen = false; app.nav.addToPlaylist = track } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
         if app.downloads.local(track.id) == nil {
             Button {
                 if app.explainOfflineDownload() { return }
                 // New downloads = Ask: choose the quality, as for albums and artists.
                 if let q = app.settings.downloadQuality.query {
                     app.downloads.download(track: track, artwork: app.artwork(track.album.id), quality: q)
-                } else { app.nowPlayingOpen = false; app.downloadTrack = track }
+                } else { app.nav.nowPlayingOpen = false; app.nav.downloadTrack = track }
             } label: { Label("Download", systemImage: "arrow.down.to.line") }
         } else {
             // No confirmation: it can be downloaded again.
@@ -49,7 +49,7 @@ struct TrackMenuItems: View {
         // Fixed labels in every track menu, "Go to album" above "Go to artist", never the
         // names. Go to album closes the player first, and isn't on the album's own page.
         if !onAlbumPage {
-            Button { app.nowPlayingOpen = false; app.path.append(.album(track.album.id)) } label: {
+            Button { app.nav.nowPlayingOpen = false; app.nav.path.append(.album(track.album.id)) } label: {
                 // The album glyph: the Albums tab's icon.
                 Label { Text("Go to album") } icon: { Image("menu-albums") }
             }
@@ -66,7 +66,7 @@ struct TrackMenuItems: View {
         }
         // Track details: key, BPM and mood, in its own group before Don't recommend (as on web).
         Divider()
-        Button { app.trackDetails = track } label: { Label("Track details", systemImage: "pianokeys") }
+        Button { app.nav.trackDetails = track } label: { Label("Track details", systemImage: "pianokeys") }
         // Don't recommend / Recommend again: the last group. Offline the tap says why nothing changes. A system
         // menu draws no greyed item that still taps (opacity is ignored; only .disabled dims), so it looks as online.
         Divider()
@@ -79,13 +79,13 @@ struct TrackMenuItems: View {
         }
     }
 
-    private func go(_ id: String, _ name: String) { app.nowPlayingOpen = false; app.path.append(.artist(id, name)) }
+    private func go(_ id: String, _ name: String) { app.nav.nowPlayingOpen = false; app.nav.path.append(.artist(id, name)) }
 
     /// Replaces the queue with the track's radio. If it can't start, the queue stays and a notice says why;
     /// offline there is no request.
     private func startRadio() {
         if app.reachability.offline {
-            app.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can start a radio when you’re back online.")
+            app.nav.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can start a radio when you’re back online.")
             return
         }
         let (app, player, track) = (app, player, track)
@@ -93,7 +93,7 @@ struct TrackMenuItems: View {
             do { try await player.startRadio(track) } catch {
                 Log.ui.error("Start radio for \(track.title, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 let none = if case APIError.notFound = error { true } else { false }
-                app.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: none ? "No similar tracks yet" : "Can’t start radio. Try again.")
+                app.nav.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: none ? "No similar tracks yet" : "Can’t start radio. Try again.")
             }
         }
     }

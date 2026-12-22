@@ -36,7 +36,7 @@ struct SearchView: View {
         .onAppear { focused = true }
         // A track menu's Go to album / Go to artist pushes onto search's (stackless) path; leave search
         // so the page opens on the section's stack, as results do.
-        .onChange(of: app.stacks[.search]!.routes.count) { _, n in if n > 0, app.searchOpen { close() } }
+        .onChange(of: app.nav.stacks[.search]!.routes.count) { _, n in if n > 0, app.nav.searchOpen { close() } }
         .task(id: "\(query) \(app.reachability.offline)") { await search() }
         .onChange(of: term) { _, t in if t.isEmpty { filter = .all } }
         .onChange(of: filter) { page = SearchPage() }
@@ -331,7 +331,7 @@ struct SearchView: View {
     private func open(_ top: TopResult) {
         switch top.target {
         case .artist(let a): opened(.artist(a))
-        case .album(let a): app.path.append(.album(a.id)); opened(.album(a))
+        case .album(let a): app.nav.path.append(.album(a.id)); opened(.album(a))
         case .song(let t):
             remember(.song(t))
             player.play(tracks: [t], from: "Search")
@@ -341,14 +341,14 @@ struct SearchView: View {
     /// Album cards push their own route; artists and the top result push theirs here. Either way: remember it, close.
     private func opened(_ target: TopResult.Target) {
         remember(target)
-        if case .artist(let a) = target { app.path.append(.artist(a.id, a.name)) }
+        if case .artist(let a) = target { app.nav.path.append(.artist(a.id, a.name)) }
         close()
     }
 
     private func openRecent(_ item: RecentSearches.Item) {
         switch item.kind {
-        case .artist: app.path.append(.artist(item.id, item.title)); close()
-        case .album: app.path.append(.album(item.id)); close()
+        case .artist: app.nav.path.append(.artist(item.id, item.title)); close()
+        case .album: app.nav.path.append(.album(item.id)); close()
         case .song:
             Task {
                 guard let api = app.api,
@@ -375,10 +375,10 @@ struct SearchView: View {
     /// selected tab, which has no stack of its own: it moves onto the section's stack.
     private func close() {
         focused = false
-        let opened = app.stacks[.search]!.routes
-        app.stacks[.search]!.routes = []
-        app.searchOpen = false
-        app.path += opened
+        let opened = app.nav.stacks[.search]!.routes
+        app.nav.stacks[.search]!.routes = []
+        app.nav.searchOpen = false
+        app.nav.path += opened
     }
 
     /// The chips page their own list from the server (type=Tracks/Albums/Artists), 100 at a time.

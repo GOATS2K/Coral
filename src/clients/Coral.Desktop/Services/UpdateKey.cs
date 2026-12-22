@@ -13,10 +13,28 @@ public static class UpdateKey
 {
     /// <summary>
     /// The release keys: the current one first, then the spare. The private half of the current one is the
-    /// <c>UPDATE_FEED_KEY</c> secret of the <c>release</c> environment (PKCS#8 PEM). Empty until the user gives them:
-    /// a build without a key never updates itself, and a v* tag fails to publish.
+    /// <c>UPDATE_FEED_KEY</c> secret of the <c>release</c> environment (PKCS#8 PEM); the user keeps the spare's private
+    /// half offline. A v* tag fails to publish when the secret's public key is not the current one
+    /// (Packaging/sign-feed.sh check). UpdateKeyTests pins both by the SHA-256 of their DER form, so a key never
+    /// changes by accident.
     /// </summary>
-    public static readonly string[] Release = [];
+    public static readonly string[] Release =
+    [
+        // Current (SHA-256 b8de01e526c5dec5103ac95df4e13cc66c32b0e105382e70471c3264d7d5ed2a)
+        """
+        -----BEGIN PUBLIC KEY-----
+        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkwV7ycbfLwAtKPG3PZI9IaERzIe+
+        +XqLmv8vyf9/jYf2vnxh+HzW9f1G4uevsMRsuI9FoWNrz2C213/y7HTGyw==
+        -----END PUBLIC KEY-----
+        """,
+        // Spare (SHA-256 397ac8301b4ceaad7d2ca03dc172beeaf31398c6b65e75c0732c4c4ed4123efd)
+        """
+        -----BEGIN PUBLIC KEY-----
+        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEp8NORzl43JhvDjgMTUaDkCgjcP7Y
+        IDccoRIq18q3JfT57/9czhm4ymje+eFV6M/VG5jJ49gWmrtYFv8lAftRnQ==
+        -----END PUBLIC KEY-----
+        """,
+    ];
 
     /// <summary>The metadata name CI's update test sets on its older test package (<c>-p:CoralUpdateKey=…</c>: the PEM's base64 body).</summary>
     public const string MetadataKey = "CoralUpdateKey";

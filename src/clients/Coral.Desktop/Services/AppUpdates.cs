@@ -78,7 +78,7 @@ public sealed class VelopackUpdater : IUpdater
         {
             var http = Http(build.Version);
             IFeedReader reader = feedFolder is null ? new GitHubFeedReader(http, Prerelease(Current)) : new FolderFeedReader(feedFolder);
-            _manager = new UpdateManager(new CoralReleaseSource(reader, UpdateKey.Current!, http),
+            _manager = new UpdateManager(new CoralReleaseSource(reader, UpdateKey.Current, http),
                 new UpdateOptions { MaximumDeltasBeforeFallback = 0 });
             if (!_manager.IsInstalled) OffReason = "it was not installed by Coral's installer";
             else Current = _manager.CurrentVersion?.ToString() ?? Current;
@@ -90,13 +90,13 @@ public sealed class VelopackUpdater : IUpdater
     }
 
     /// <summary>Copies that never update themselves: debug builds, try copies, builds with no update key.</summary>
-    internal static string? Off(string? key)
+    internal static string? Off(IReadOnlyList<string> keys)
     {
 #if DEBUG
         return "a debug build";
 #else
         if (TryCopy.Task is { } task) return $"a try copy of task {task}";
-        return key is null ? "this build has no update key" : null;
+        return keys.Count == 0 ? "this build has no update key" : null;
 #endif
     }
 

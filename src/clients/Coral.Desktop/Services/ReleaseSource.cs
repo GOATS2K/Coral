@@ -19,10 +19,10 @@ public interface IFeedReader
 
 /// <summary>
 /// Velopack's update source, with Coral's checks: a feed counts only when its <c>.sig</c> verifies with
-/// <see cref="UpdateKey"/>; a feed that doesn't makes the whole check fail (<see cref="FeedSignatureException"/>).
+/// one of the <see cref="UpdateKey"/>s; a feed that doesn't makes the whole check fail (<see cref="FeedSignatureException"/>).
 /// Each package's SHA-256 and size come from the signed feed; Velopack checks them after the download.
 /// </summary>
-public sealed class CoralReleaseSource(IFeedReader reader, string key, HttpClient http) : IUpdateSource
+public sealed class CoralReleaseSource(IFeedReader reader, IReadOnlyList<string> keys, HttpClient http) : IUpdateSource
 {
     /// <summary>A file name → where it is, from the feeds read last. Swapped in one step.</summary>
     private volatile IReadOnlyDictionary<string, string> _files = new Dictionary<string, string>();
@@ -35,7 +35,7 @@ public sealed class CoralReleaseSource(IFeedReader reader, string key, HttpClien
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var feed in feeds)
         {
-            if (feed.Signature is null || !UpdateKey.Verify(key, feed.Json, feed.Signature))
+            if (feed.Signature is null || !UpdateKey.Verify(keys, feed.Json, feed.Signature))
                 throw new FeedSignatureException($"The update feed of {feed.Origin} has no valid signature.");
             var parsed = VelopackAssetFeed.FromJson(Encoding.UTF8.GetString(feed.Json).TrimStart('﻿'));
             foreach (var asset in parsed.Assets)

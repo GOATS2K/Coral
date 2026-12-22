@@ -49,7 +49,7 @@
           </StackPanel>
         </Border>
 
-        <TextBlock Text="{Binding Message}" IsVisible="{Binding ShowsMessage}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap"
+        <TextBlock Text="{Binding Message}" IsVisible="{Binding HasMessage}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap"
                    Foreground="{DynamicResource Error}" />
         <!-- Not set up, or set up by someone else meanwhile: one line in the wash's secondary colour. -->
         <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap"

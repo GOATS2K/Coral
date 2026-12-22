@@ -40,22 +40,12 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasMessage))] private string? _message;
     public bool HasMessage => !string.IsNullOrEmpty(Message);
 
-    /// <summary>
-    /// The server isn't set up: the address to finish it in a browser, as the user typed it with
-    /// http:// added if they left it out, and where the link goes. Null otherwise.
-    /// </summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsNotSetUp), nameof(ShowsMessage))] private string? _setupAddress;
-    public Uri? SetupUri { get; private set; }
-    public bool IsNotSetUp => SetupAddress is not null;
-    /// <summary>The plain message line (the not-set-up line has its own, with the link).</summary>
-    public bool ShowsMessage => HasMessage && !IsNotSetUp;
-    partial void OnMessageChanged(string? value) => OnPropertyChanged(nameof(ShowsMessage));
-
     /// <summary>The server in Server said it isn't set up: the button reads "Set up" and opens setup's first step.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SubmitLabel))] [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
     private bool _serverNeedsSetup;
     public string SubmitLabel => ServerNeedsSetup ? "Set up" : "Sign in";
     /// <summary>A line under the group in the secondary colour ("This server isn’t set up yet.").</summary>
+    public const string SetUpElsewhere = "This server is set up. Sign in.";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNote))] private string? _note;
     public bool HasNote => !string.IsNullOrEmpty(Note);
 
@@ -64,6 +54,7 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
     partial void OnServerChanged(string value)
     {
         ServerProblem = false;
+        Note = null;
         CheckLocal();
     }
 
@@ -75,6 +66,8 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
     public void CheckLocal()
     {
         LocalAvailable = false;
+        ServerNeedsSetup = false;
+        if (Note == CoralApi.NotSetUp) Note = null;
         _ask?.Cancel();
         _ask?.Dispose();
         _ask = null;
@@ -90,11 +83,18 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         {
             await Task.Delay(AskDelay, ct);
             if (shell.IsSignedIn) return;
-            var available = await CoralApi.LocalSignInAvailable(server, Handler, ct);
-            if (!ct.IsCancellationRequested && Volatile.Read(ref _asked) == version && !shell.IsSignedIn) LocalAvailable = available;
+            var status = await CoralApi.Status(server, Handler, ct);
+            if (ct.IsCancellationRequested || Volatile.Read(ref _asked) != version || shell.IsSignedIn) return;
+            LocalAvailable = !status.RequiresSetup && status.LocalSignInAvailable;
+            ServerNeedsSetup = status.RequiresSetup;
+            if (status.RequiresSetup) Note = CoralApi.NotSetUp;
         }
         catch (OperationCanceledException)
         {
+        }
+        catch (CoralApiException)
+        {
+            // Unreachable or an error: Sign in needs a username and password, and Submit says what went wrong.
         }
     }
     partial void OnPasswordChanged(string value) => PasswordProblem = false;
@@ -106,13 +106,18 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
     {
         ServerProblem = PasswordProblem = false;
         Message = null;
-        SetupAddress = null;
         if (CoralApi.Normalize(Server) is not { } server)
         {
             ServerProblem = true;
             Message = "Can’t reach this server";
             return;
         }
+        if (ServerNeedsSetup)
+        {
+            OpenSetup(server);
+            return;
+        }
+        Note = null;
         var local = IsLocalSignIn;
         try
         {
@@ -142,15 +147,28 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
         catch (CoralApiException e) when (e.NeedsSetup)
         {
-            var typed = Server.Trim();
-            var address = typed.Contains("://", StringComparison.Ordinal) ? typed : $"http://{typed}";
-            SetupUri = server;
-            SetupAddress = address;
-            Message = $"This server isn’t set up yet. Finish setting it up in a browser at {address}.";
+            OpenSetup(server);
         }
         catch (CoralApiException e)
         {
             Message = e.Message;
         }
+    }
+
+    /// <summary>Setup's first step, with the username and password typed here.</summary>
+    private void OpenSetup(Uri server)
+    {
+        Note = null;
+        shell.StartSetup(server, Server.Trim(), Username.Trim(), Password);
+        Password = "";
+    }
+
+    /// <summary>Back from setup: someone else finished it, so the page asks to sign in, with the username kept.</summary>
+    internal void SetUpByOthers(string username)
+    {
+        Username = username;
+        Password = "";
+        CheckLocal();
+        Note = SetUpElsewhere;
     }
 }

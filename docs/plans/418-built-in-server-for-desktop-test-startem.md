@@ -9,11 +9,14 @@
 - **The built-in server signs in as the folder's owner**, also when the standalone server made the owner with a
   password. Only code in the Desktop process can do this.
 - **The first password through the API.** `POST /api/auth/changePassword` lets a signed-in user who has no password
-  set one without a current password, **only from this computer** (a loopback connection or the built-in server).
-  From the local network it answers 403. A user who has a password must still give the current one, from anywhere.
-- **Behind a reverse proxy on the same computer** (nginx, Caddy), requests arrive from 127.0.0.1, so the first
-  password works through the proxy. This is how a headless server is set up, as with other self-hosted services.
-  Proxy headers (`X-Forwarded-For` and the rest) are not checked for this.
+  set one without a current password, **from any address**: this computer, the local network, or through a reverse
+  proxy on this computer, in a Docker container or on another host. This is how a headless server is set up, as with
+  other self-hosted services. It works once: after that, the current password is needed, from anywhere.
+- **The local network risk.** Local sign-in lets anyone on the local network sign in as the owner. While the owner
+  has no password, that person can also set the first password, then sign in with it from outside, and the owner
+  can't change it without knowing it. This is the same window as first-run setup on other services: it is open only
+  until the owner sets a password. To keep it in view: the server logs a warning on every start while the owner has
+  no password, and logs the address that set the first password. `Auth:LocalNetworkSignIn` off closes it.
 - **Clients can see who has no password.** `UserDto` gets `hasPassword`. `openapi.json` changes (additions only).
 - Local sign-in (`POST /api/auth/local`) is unchanged. Desktop uses it to connect to a standalone server that
   already has the folder open.
@@ -147,25 +150,20 @@ the configuration was already loaded (a small `ApplicationConfiguration.IsLoaded
 
 `POST /api/auth/changePassword`, `ChangePasswordRequest.CurrentPassword` becomes optional (`string?`):
 - **A user who has a password**: as today. `currentPassword` must match, from anywhere. Every other session ends.
-- **A user who has no password**: `currentPassword` is ignored, and the new password is set. **Only from this
-  computer**: the connection's own address is loopback, which includes the built-in server's in-process requests
-  and a reverse proxy on this computer. Proxy headers are not read: they neither block a request nor make a remote
-  one local. With any other address: 403, "Set the first password on the computer that runs Coral." Other sessions stay signed in: no password was known before, so nothing is revoked.
-- **Who can do this, and why only from this computer.** Local sign-in lets anyone on the local network sign in as
-  the owner. If any signed-in session could set the first password, anyone on the network could set one the owner
-  does not know, then sign in with it from outside the network, and keep the owner from changing it (that needs the
-  current password). Limiting it to this computer means only someone who can already use this computer (who can
-  read config.json and the database anyway) can set it. Users without a password exist only as the built-in
-  server's owner, so the folder is on this computer, and its owner can open Coral Web at `http://localhost:…` there.
-  A reverse proxy on this computer passes the loopback rule: the person who set up the proxy chose who reaches the
-  server, and setting up through it is how a headless server is set up.
+- **A user who has no password**: `currentPassword` is ignored, and the new password is set, from any address.
+  Proxy headers are not read. Other sessions stay signed in: no password was known before, so nothing is revoked.
+- **Who can do this.** Any session signed in as a user who has no password. Users without a password exist only as
+  the built-in server's owner, so in practice: the owner, or anyone who signed in as the owner through local sign-in
+  (this computer, the local network, Tailscale, or a proxy whose address is in those ranges). The risk is the one
+  under "What changes for sign-in". It ends when the owner sets a password.
+- **Logs.** On start, while the owner has no password: warning "The owner {name} has no password. Set one in
+  Settings." When it is set: information "The first password for {name} was set from {address}."
 - An empty `newPassword` is refused (400), so no one can turn a password back into "no password".
 - `EmbeddedCoral.SetOwnerPassword(password)` stays: the app can set it without HTTP, under the same rule
   (only when the owner has none).
 - `UserDto.HasPassword` (bool, required). `GET /api/auth/me`, login and local sign-in answers carry it.
 
-openapi.json: `hasPassword` on `UserDto`, `instanceId` on `ServerVersionDto`, `currentPassword` no longer required,
-a 403 response on `changePassword`. All additions. `VERSION` stays 2.0.0 (see "What exists"). I regenerate
+openapi.json: `hasPassword` on `UserDto`, `instanceId` on `ServerVersionDto`, `currentPassword` no longer required. All additions. `VERSION` stays 2.0.0 (see "What exists"). I regenerate
 `src/clients/Coral.Web/src/api/schema.d.ts` (`bun generate-client`) and Desktop's `Models.g.cs`
 (`generate-models.py`). iOS's generator needs Swift on a Mac, so iOS types are not regenerated here; its decoder
 ignores the new fields.
@@ -193,7 +191,8 @@ Lines a user can read (console, log, API errors):
 - — → "Another Coral server is using the data folder {folder}." (exception message)
 - — → "Coral Desktop is using the data folder {folder}. Close Coral Desktop and start again." (standalone console)
 - — → "Another Coral server is using the data folder {folder}. Stop it and start again." (standalone console)
-- — → "Set the first password on the computer that runs Coral." (changePassword, 403)
+- — → "The owner {name} has no password. Set one in Settings." (server log, warning)
+- — → "The first password for {name} was set from {address}." (server log)
 - — → "Enter a new password." (changePassword, empty new password, 400)
 - "Current password is incorrect" stays as it is.
 
@@ -280,8 +279,9 @@ First password (standalone child, folder from "Built-in → standalone"):
 - Again with no current password → 400 "Current password is incorrect"; with the current one → 200.
 - An empty new password → 400.
 - From the local network: an Api.Tests controller test with `RemoteIpAddress` 192.168.1.20 and a user without a
-  password → 403. (A real LAN client can't be made in CI.)
-- Behind a proxy: the same test with `RemoteIpAddress` 127.0.0.1 and `X-Forwarded-For: 203.0.113.7` → 200.
+  password → 200, and the log line names 192.168.1.20. (A real LAN client can't be made in CI.)
+- Through a proxy in another place: the same with `RemoteIpAddress` 172.17.0.2 (a Docker bridge) → 200.
+- After that, a second call with no current password from any address → 400.
 
 Unit tests:
 - `OwnerName.From`: "jp" → "jp", "John Smith" → "admin", "jp.glattetre" → "admin", "" → "admin", "José" → "admin".
@@ -303,9 +303,9 @@ by a test. The PR says so.
   in there until the owner sets a password, and that needs a signed-in session. I leave it: the owner sets a
   password in Desktop first (`SetOwnerPassword`, through a later UI). Fine, or should local sign-in from loopback stay
   open for a user without a password even with the setting off?
-- Docker: a browser on the host reaches a container from the bridge address, which is not loopback. So a
-  passwordless owner can't set a first password on a Docker server. Such an owner exists only after a folder was
-  copied from Desktop into Docker. I leave it.
+- Should a first password from another address also need a one-time setup code that the server prints in its log
+  (as some services do for headless setup)? It would close the local network risk, at the cost of a step for the
+  owner. I leave it out, as you asked for setup through a proxy to work.
 - https with a certificate this computer does not trust: `FindRunningServer` does not accept it, even on loopback.
 - Coral.Cli opens the same databases and does not take the lock. I leave it as is; it is a developer tool.
 - An older Coral version without the lock on the same folder is not detected. Only versions with this change see

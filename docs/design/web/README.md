@@ -559,6 +559,7 @@ Sign in and Sign out share one button.
 - Search: pills All / Tracks / Albums / Artists, 32 below them.
 - Then a two-column row (2 : 3, gap 32): "Top result" and "Tracks".
   - Top result card: 216 tall, padding 24, r12, the Pill fill with the glass pill edge. The content sits at the bottom, gap 16: a 96px tile (the cover at r8, or for artists a person glyph tile at r12 in the Tile fill), then the name 28/34 700 (−.02em) and its kind ("Artist") 13px secondary. Top result has no Play button.
+  - Top result: a track plays. An artist or album opens its page.
   - Tracks: rows with art. The second line reads "Artist · Album".
 - Then "Albums" as a card row with See all. Desktop also has See all on Tracks and an "Artists" card row after Albums.
 - **No results:** centred, 120px down: "No results for “term”" 22/700 and "Check the spelling, or try an artist, album or track name." The column is 440 wide. The title has 8 below. The body is 15/22 secondary.
@@ -837,6 +838,7 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 - **Scrollbars:** the system's overlay scrollbar, which shows while scrolling and on hover, on every scrolling area, the sidebar list too.
 - **Dialog buttons:** primary first on Windows (see "Dialogs").
 - **Touch screens (Windows):** press-and-hold, Windows' own right-click gesture, opens the same anchored menu at the finger, like right-click.
+- **Mouse side buttons:** back and forward go back and forward, like the top bar's buttons. They do nothing while a dialog is open. With a menu open, a press closes the menu.
 - **System artwork** (Windows SMTC thumbnail, macOS Now Playing): a release with no cover uses the flat iOS image, a #2A3039 → #1A1F26 vertical gradient with the note at 36% of the width in #9AA3AE.
 
 ### Mini player

@@ -32,6 +32,8 @@ public class SetupViewTests
         var shell = ui.Shell;
         var api = shell.Api!;
         shell.SignOut();
+        // The coral server is set up: its status answer would undo the drawn not-set-up state.
+        shell.SignIn.AskDelay = TimeSpan.FromHours(1);
         var window = ui.Window(1040, 720);
         var typed = $"{url.Host}:{url.Port}";
         try

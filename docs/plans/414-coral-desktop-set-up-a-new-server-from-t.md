@@ -119,8 +119,12 @@ The server has everything this needs. No server, web or iOS change.
 - `SetupViewTests` (in this commit): the screenshots, dark and light, folder rows from the coral server.
 - The existing sign-in tests stay green (the not-set-up test changes to the new note).
 
-## Open questions
+## Decisions
 
-1. "Change server" under Continue is new (web has one server, so it has no such button). Keep it?
-2. Picking a folder adds it at once (no extra Add press). OK?
-3. The sign-in button reads "Set up" when the server isn't set up. OK, or keep "Sign in"?
+- The design was approved as drawn: "Change server" stays, a picked folder is added at once, and the button reads
+  "Set up" on a server that isn't set up.
+- Task 424 (mouse side buttons and browser back/forward keys, `SideButton` in `ViewModels/Keys.cs`): they must do
+  nothing while setup shows, also in step 2 when the shell is signed in. 424 was not on main when this was built, so
+  424 adds that check (`Shell.IsSettingUp`) when it merges second.
+- Tests: the shell's signed-in API takes a test HTTP handler (`ShellViewModel.ApiHandler`), so `SetupTests` runs
+  both steps through the real `CoralApi` against a fake server.

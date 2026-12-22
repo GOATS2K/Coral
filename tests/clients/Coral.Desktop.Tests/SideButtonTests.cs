@@ -421,6 +421,31 @@ public class SideButtonTests
     }
 
     [AvaloniaFact]
+    public async Task NothingWhileSetupShows()
+    {
+        var ui = await Open("setup");
+        try
+        {
+            var search = await ToSearch(ui);
+            // Setup's step 2 over a signed-in shell.
+            ui.Shell.Setup = new SetupViewModel(ui.Shell, new Uri("http://127.0.0.1:1/"), "127.0.0.1:1") { Step = SetupStep.Music };
+            await Settle();
+            await Press(ui.Window, new Point(720, 450), Back);
+            await Press(ui.Window, new Point(720, 450), Forward);
+            ui.Window.KeyPress(Key.BrowserBack, RawInputModifiers.None, PhysicalKey.BrowserBack, null);
+            await Settle();
+            ui.Shell.SideButton(back: true);
+            Assert.Same(search, ui.Shell.CurrentPage);
+            Assert.NotNull(ui.Shell.Setup);
+            // Once setup is done, they work again.
+            ui.Shell.Setup = null;
+            ui.Shell.SideButton(back: true);
+            Assert.IsType<PlaylistsPageViewModel>(ui.Shell.CurrentPage);
+        }
+        finally { ui.Window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task TheBrowserKeys()
     {
         var ui = await Open("keys");

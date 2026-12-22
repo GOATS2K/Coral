@@ -443,6 +443,31 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - On desktop the dialog's top is 120, so it fits an 800 tall window. Below 768 it is centred.
   - Desktop: the meter's fill is the playing cover's accent fill (coral when nothing plays), as the dialog's primary buttons.
 
+### Quick search
+
+Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the page, as Spotlight does.
+- **Keys:** Ctrl+K / ⌘K opens it from every page, also while a text field has focus. The same keys close it. It replaces the browser's own Ctrl+K. It does not open over a dialog or an open menu, or before sign-in. Below 768 wide the keys do nothing.
+- **Panel:** a modal dialog named "Quick search", 640 wide (at most the window less 64), 120 from the window top, centred on the window. The menu surface (blur 30 saturate 1.6, the menu edge), r16, shadow level 4, over the dialog scrim. The same panel at 1440 and 834.
+- **Field row:** 56 tall, padding 0 16, gap 12. A 22px magnifier in the secondary colour, the field 22/28 400 in the text colour, placeholder "Search". No clear button. The text starts empty each time. The Search page's text and the URL don't change.
+- **List:** under a hairline, padding 0 8 8, at most 560 tall (less on short windows), then it scrolls. Groups in this order, each under a 13/18 600 secondary header (padding 12 12 4): Top result (1), Tracks (4), Albums (3), Artists (3), Playlists (3). The top result is left out of its own group. Playlists are the user's playlists whose name contains the text.
+- **Rows:** 52 tall, padding 0 12, gap 16, r8. A 40px tile: the cover at r4 with the art inner edge, for artists a round Tile-fill tile with a 22px person glyph, for playlists the 40px mosaic. Title 15/20, second line 13/18 secondary, each one line with "…".
+  - Top result: "Track · Artist", "Album · Artist", "Artist". Tracks: "Artist · Album". Albums: "Artist · Year". Artists: "Artist". Playlists: "N tracks".
+- **Selected row:** the menu highlight, and at the right end what Enter does: "Play" on a track, "Open" on the rest. The first row is selected when results come.
+- **Last row:** after a hairline (margin 8 12), a 40px Tile-fill tile with a 20px magnifier and "Show all results". It opens the Search page with the typed text.
+- **Just opened:** web shows the field row alone. Desktop shows its recent searches under the field (the "Recent searches" rows, ten at most).
+- **Loading:** after 300 ms with no answer for the current text, the 22px spinner at the field row's right end. The rows for the older text stay until the new answer comes. A late answer for older text never replaces newer rows.
+- **No results:** under the hairline, centred, padding 32 24, gap 8: "No results for “term”" 17/22 600 and "Check the spelling, or try an artist, album or track name." 15/22 secondary.
+- **Error:** the same block with the server's message (or "Couldn’t reach the server.") and a small glass "Try again" pill.
+- **Keyboard:** Up and Down move the selection and stop at the ends. Enter picks. Esc closes. Tab stays inside: the field is the only stop, and Try again the second one when it shows. Space types a space.
+- **Enter waits for the current text:** Enter never picks from the rows of older text. When the answer for the current text has not come yet, Enter waits and picks the first row when it comes. Typing again, moving the selection or closing the panel cancels it. With no results or an error, nothing is picked. The Enter that ends an input method's composition is not a pick.
+- **Mouse:** moving over a row selects it, a click picks that row, and a click on the scrim closes.
+- **Pick:** a track plays alone, with the search as its context, and the page stays. An artist, album or playlist opens its page. The panel closes.
+- **Close:** focus goes back to where it was. Nothing else changes: the page, its scroll and the music stay.
+- **Screen readers:** the field is a combobox with the list as its listbox ("Results"), one group per header, and option rows. No results is a status, an error an alert.
+- **Sidebar hint:** the sidebar's Search field shows "Ctrl K" (macOS "⌘K") at its right end, 13/18 secondary. It hides while the field has focus or text. The rail and narrow widths show no hint.
+- Quick search only: no commands.
+- **Desktop:** the same panel and rules, on its menu surface. The empty panel shows its recent searches. The keys are Ctrl+K, and ⌘K on macOS.
+
 ### Card button (Sign in and Sign out)
 
 Sign in and Sign out share one button.
@@ -521,7 +546,13 @@ Sign in and Sign out share one button.
   - An unreachable server gives a ring on Server and "Can’t reach this server".
   - When the server allows local sign-in, Sign in works with only the server address.
   - A refused local sign-in rings Password and shows "Enter your username and password".
-  - **Server not set up:** "This server isn’t set up yet. Finish setting it up in a browser at <host:port>." The address is a link that opens the default browser, in Coral's text colour and underlined. It is exactly what the user typed, with http:// added if they left it out. Sign in stays disabled.
+  - **Server not set up:** when the status says so, "This server isn’t set up yet." shows under the group in the wash's secondary colour, and the button reads "Set up". It works with only the server address and opens Desktop setup. A Sign in pressed before the status answers opens setup too.
+  - **Set up by someone else:** back from setup, the page shows "This server is set up. Sign in." in the same place, with the username kept and the password empty.
+- **Desktop setup:** web's two steps ("Create the admin account", then "Add your music") inside the window chrome, on the sign-in page's ground (wash, dot grid, logo, "Coral") with a 400px column. Under the step title, the server address as typed, 15 secondary.
+  - Step 1: Username and Password in the sign-in field group, "Continue", then a plain "Change server" that goes back to the sign-in page. A refused name rings Username and shows the server's line. The session is saved as soon as the account is made, so a restart opens Home signed in, and Home's "Add your music" covers the rest.
+  - Step 2: the folder rows, the add row and "Done". Done opens Home. When the server runs on this computer, a 32px folder button ("Choose folder") opens the system's folder picker, and the picked folder is added at once. Rows read "Scanning · n of m" while they scan. The GPU offer opens over this step, as in Settings › Music folders.
+  - Set up by someone else meanwhile: back to the sign-in page with its note.
+  - The server not answering, in either step: web's "Can’t reach Coral" state in the form's place, with Try again every 10 s. The username and the typed folder path stay. The password is cleared.
 - **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music", and "/path/to/music" if the OS is unknown. It is a placeholder only. Nothing is pre-filled.
 - **Can't reach Coral (web, before sign-in):**
   - Trigger: on the sign-in, setup and first-user pages, `/api` answers 502, 503 or 504, or the request fails with a network error. That includes the page's first status check and a submit. Under `bun run dev` the usual cause is the dev proxy pointing at an API that isn't running.

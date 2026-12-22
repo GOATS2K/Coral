@@ -1124,4 +1124,66 @@
     <Setter Property="Background" Value="{DynamicResource Text}" />
     <Setter Property="Foreground" Value="{DynamicResource Ground}" />
   </Style>
+  <!-- Last, so they win over the TextBox.bare styles above. Sign in and setup: one glass group, 52px rows, 22px icons, 17px text, full-width separators between the rows.
+       A field with a problem gets a 1.5px ring in the error colour, and its icon turns the error colour. -->
+  <Style Selector="Border.authGroup">
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Background" Value="{DynamicResource FieldGroup}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.authGroup Border.field">
+    <Setter Property="Height" Value="52" />
+    <Setter Property="Padding" Value="16,0,12,0" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="BorderThickness" Value="1.5" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.authGroup Border.field.problem">
+    <Setter Property="BorderBrush" Value="{DynamicResource Error}" />
+  </Style>
+  <!-- Field icons and placeholders: the cover-hue secondary with the sign-in wash's hue. -->
+  <Style Selector="Border.authGroup Border.field c|Icon.lead">
+    <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
+  </Style>
+  <Style Selector="Border.authGroup TextBox.bare /template/ TextBlock#PART_Watermark">
+    <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
+  </Style>
+  <Style Selector="Border.authGroup Border.field.problem c|Icon.lead">
+    <Setter Property="Foreground" Value="{DynamicResource Error}" />
+  </Style>
+  <Style Selector="Border.authGroup TextBox.bare">
+    <Setter Property="FontSize" Value="17" />
+  </Style>
+  <!-- Setup's folder rows: 56 tall, the path 17px, the count 13px tabular in the wash's secondary. -->
+  <Style Selector="Border.authGroup Border.field.folder">
+    <Setter Property="Height" Value="56" />
+  </Style>
+  <Style Selector="Border.authGroup TextBlock.folderCount">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
+  </Style>
+  <!-- Setup's text "Add": 17/600 in Coral's text colour, 40 tall, padding 0 12; .4 while disabled. -->
+  <Style Selector="Button.authAdd">
+    <Setter Property="Height" Value="40" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource BrandNav}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.authAdd:disabled">
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
+  <!-- Setup's step indicator: the active step a 20×6 pill in Coral's text colour, the other a round 6px dot. -->
+  <Style Selector="Border.step">
+    <Setter Property="Width" Value="6" />
+    <Setter Property="Height" Value="6" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Background" Value="{DynamicResource StepDot}" />
+  </Style>
+  <Style Selector="Border.step.active">
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Background" Value="{DynamicResource BrandNav}" />
+  </Style>
 </Styles>

@@ -4,7 +4,7 @@ name: agent-image
 # shell and CLI, actionlint, ffmpeg, the desktop tests' native libs and the embedding model) and pushes it as
 # ghcr.io/goats2k/coral-agent:latest for amd64 and arm64. Each platform is built and smoke-tested on its own machine
 # (no emulation, so the browser really runs on arm64), as uid 1000 with a fresh HOME, the way kiruna runs it. The push
-# (main only) reuses those builds' cache. The image no longer derives from kiruna's, so kiruna's runner updates need no
+# (main only) reuses those builds' cache, which lives in ghcr.io as :cache-amd64 and :cache-arm64. The image no longer derives from kiruna's, so kiruna's runner updates need no
 # rebuild; run it by hand for a new SDK patch.
 on:
   push:
@@ -36,7 +36,12 @@ jobs:
           - { arch: amd64, runner: ubuntu-latest }
           - { arch: arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
-    # Builds and smoke-tests only: the workflow's contents: read is enough. The push job alone holds packages: write.
+    # Builds and smoke-tests. On main and by hand it also writes the build cache to ghcr.io/goats2k/coral-agent:cache-<arch>
+    # (a registry cache, out of the repo's 10 GB Actions cache), hence packages: write. Pull requests only read the
+    # public cache with no login and never write it. A fork's pull request gets a read-only token anyway.
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -45,6 +50,12 @@ jobs:
       - name: Playwright versions match Coral.Web's package.json
         run: bun .kiruna/check-playwright.ts
       - uses: docker/setup-buildx-action@v3
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
         with:
           context: .kiruna
@@ -53,8 +64,9 @@ jobs:
           pull: true
           load: true
           tags: coral-agent:smoke
-          cache-from: type=gha,scope=agent-${{ matrix.arch }}
-          cache-to: type=gha,scope=agent-${{ matrix.arch }},mode=max
+          # Each run overwrites its tag. mode=max keeps every layer. Pull requests write no cache.
+          cache-from: type=registry,ref=ghcr.io/goats2k/coral-agent:cache-${{ matrix.arch }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=registry,ref=ghcr.io/goats2k/coral-agent:cache-{0},mode=max,image-manifest=true,oci-mediatypes=true', matrix.arch) || '' }}
       - name: Smoke test as uid 1000
         run: |
           docker run --rm --user 1000:1000 -e HOME=/tmp/home -v "$PWD/.kiruna:/smoke:ro" -w /tmp coral-agent:smoke sh -c '
@@ -113,5 +125,5 @@ jobs:
           push: true
           tags: ghcr.io/goats2k/coral-agent:latest
           cache-from: |
-            type=gha,scope=agent-amd64
-            type=gha,scope=agent-arm64
+            type=registry,ref=ghcr.io/goats2k/coral-agent:cache-amd64
+            type=registry,ref=ghcr.io/goats2k/coral-agent:cache-arm64

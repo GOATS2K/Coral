@@ -25,8 +25,11 @@ WORKDIR /src
 # Copy everything and restore
 COPY . .
 RUN dotnet restore
-# Run the server's tests (Coral.Desktop.Tests run in CI: the desktop app isn't part of this image)
-RUN for project in tests/lib/*.Tests/*.csproj; do dotnet test "$project" --no-restore --verbosity normal || exit 1; done
+# Run the server's tests (Coral.Desktop.Tests run in CI: the desktop app isn't part of this image). Their Debug bin
+# folders (about 4.8 GB, mostly native libraries for every platform) are dropped in the same step: publish builds
+# Release, and the layer stays small in the build cache.
+RUN for project in tests/lib/*.Tests/*.csproj; do dotnet test "$project" --no-restore --verbosity normal || exit 1; done \
+ && find . -type d -name bin -prune -exec rm -rf {} +
 # Copy frontend build to wwwroot
 COPY --from=frontend-build /src/src/clients/Coral.Web/dist/ src/server/Coral.Api/wwwroot/
 # Publish self-contained for the target (amd64 -> linux-x64, arm64 -> linux-arm64): the runtime stage has no .NET.

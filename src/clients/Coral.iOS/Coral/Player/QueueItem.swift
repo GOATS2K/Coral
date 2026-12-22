@@ -1,0 +1,33 @@
+import AVFoundation
+import MediaPlayer
+import Observation
+import os
+import UIKit
+
+struct QueueItem: Identifiable, Hashable {
+    /// Also the item's id on the playback hub, so every device names the same entry the same way.
+    var id = UUID()
+    let track: Track
+    let artwork: Artwork?
+    /// Played by autoplay from More like this, not queued by the user: the lists leave it out of the queue.
+    var auto = false
+    /// The user playlist it was played from: plays are logged against it.
+    var playlist: String? = nil
+    /// The track it was recommended from (a More like this tap or autoplay): Like and Dislike rate it for that seed.
+    var seedTrackId: String? = nil
+    /// Tapped in More like this (source MoreLikeThis); other auto items are autoplay's.
+    var picked = false
+}
+
+/// The album or playlist page the queue was started from. On that page Play becomes Pause.
+struct PlaybackContext: Equatable {
+    enum Kind { case album, playlist, artist, radio }
+    let kind: Kind
+    let id: String
+    static func album(_ id: some CustomStringConvertible) -> Self { .init(kind: .album, id: id.description) }
+    static func playlist(_ id: some CustomStringConvertible) -> Self { .init(kind: .playlist, id: id.description) }
+    /// The artist page's Play and its Most played rows.
+    static func artist(_ id: some CustomStringConvertible) -> Self { .init(kind: .artist, id: id.description) }
+    /// Track radio, by its seed track. It has no page, so no page's Play turns into Pause.
+    static func radio(_ trackId: some CustomStringConvertible) -> Self { .init(kind: .radio, id: trackId.description) }
+}

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!-- Runs Coral's built-in server on a data folder in its own process, for Coral.Api.EmbeddedTests: Coral's
+	     configuration is process-wide, so a test process can open only one data folder. -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net11.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\src\server\Coral.Api\Coral.Api.csproj" />
+	</ItemGroup>
+</Project>

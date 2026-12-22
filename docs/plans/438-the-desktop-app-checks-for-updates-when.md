@@ -78,7 +78,8 @@ shows the state.
   - **Hand-written notes (the user, 2026-12-22):** when `docs/releases/<tag>.md` exists, `publish` gives it to
     `gh release create --notes-file`; else `--generate-notes`. The app shows only the bullets under its
     `## What's new` heading, as plain text (links, bold, italics and code taken out); generated notes give all
-    their bullets. `docs/releases/README.md` says how to write one. No notes file is written in this task.
+    their bullets. `docs/releases/README.md` says how to write one. No notes file is written in this task. The
+    `.gitignore` rule `[Rr]eleases/` hid the folder, so `!docs/releases/` keeps it in git.
   - The channel is `desktop-<rid>` (`desktop-win-x64`, `desktop-osx-arm64`, `desktop-linux-x64`). The feed files
     are named after it: `releases.desktop-linux-x64.json`. A release that also holds the server zips (task 439)
     only gives Velopack this file, so the zips are never seen.
@@ -183,8 +184,9 @@ Versions follow API compatibility (`docs/versioning.md`): an app on X.Y works wi
       (current `b8de01e5…d7d5ed2a`, spare `397ac830…d4123efd`).
     - `CoralReleaseSource` checks the signature with `ECDsa.ImportFromPem` and `VerifyData(…,
       DSASignatureFormat.Rfc3279DerSequence)`: openssl writes DER signatures, and .NET expects IEEE P1363 by
-      default. A test signs a feed with openssl itself. A feed that fails is refused: the state is CheckFailed
-      and the log says why.
+      default. A test signs a feed with openssl itself. A feed that fails is skipped and logged: after a key
+      is replaced, older releases' feeds no longer verify, and newer ones must still count (code review). The
+      check fails (CheckFailed) only when no feed counts.
     - So the hashes, and through them the packages, are only trusted when the release job made them.
     - **The right app (the user, 2026-12-22):** a signed feed counts only when its packages are `CoralDesktop`
       for this app's channel (`desktop-<rid>`, the file name `CoralDesktop-<version>-desktop-<rid>-full.nupkg`), and
@@ -234,8 +236,11 @@ Versions follow API compatibility (`docs/versioning.md`): an app on X.Y works wi
   - Anyone who can write there is the same user, or root. On Linux, `/var/tmp` is shared, but Velopack makes
     the folder with the user's own permissions. Such a person can already change the app itself (it is in
     the user's home or LocalAppData) or the user's shell profile, so the update adds no new way in.
-  - Linux has one extra step: the folder is created `0700`, and Coral checks that it is owned by the user
-    before it downloads. If not, the state is DownloadStopped and the log says why.
+  - Linux has one extra step: Velopack makes `/var/tmp/velopack` with the default mode when it is missing, so it
+    may be another user's. Before a download, `/var/tmp/velopack` must be this user's or root's, and nobody else
+    may write it unless it has the sticky bit (as `/tmp`); otherwise someone could move Coral's folder away after
+    the SHA-256 check. Coral's own folder and its packages folder are made `0700` (only their owner can, so this
+    also checks they are this user's). If not, the state is DownloadStopped and the log says why.
 - **vpk itself** ships `Update.exe`, `UpdateNix` and `UpdateMac` into every package. It is pinned to 1.2.161,
   and the tool's `.nupkg` is checked by SHA-512 in `package.sh`, like the AppImage tools.
 
@@ -282,8 +287,10 @@ Per RID (names change; the `coral-desktop-<version>-` prefix stays on what peopl
     updated from the `.nupkg` may lose those signatures. Ad hoc apps still run (macOS doesn't assess an app that
     has no quarantine flag, and Mach-O signatures are embedded), and Coral skips the codesign check for them. A
     Developer ID app would fail Coral's `--strict` team check, show "The files were damaged. Try again." and stay
-    on the old version. The macOS update test is strict on tags, so the first signed tag shows it; it doesn't fail
-    a pull request. The likely fix is to keep only Mach-O files in `Contents/MacOS` and the rest in
+    on the old version. On a tag, `macos-sign` signs the older test package with the Developer ID too and runs
+    `check-update.sh` on the two signed packages (code review: desktop.yml's update test only had the ad hoc app).
+    It is strict, so a signed release whose macOS update fails is never published; it doesn't run on a pull
+    request, which has no keys. The likely fix is to keep only Mach-O files in `Contents/MacOS` and the rest in
     `Contents/Resources` with links, which needs a Mac to prove.
 - **Linux.**
   - vpk builds the AppImage itself, from an AppDir that `package.sh` makes (`--packDir <dir>.AppDir`, kept as

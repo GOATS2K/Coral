@@ -7,7 +7,7 @@ namespace Coral.Inference;
 public static class EmbeddingModel
 {
     /// <summary>Coral's model file, built by src/tools/embedding-model/build_model.py.</summary>
-    public const string FileName = "discogs-track-embeddings-effnet-coral-1.onnx";
+    public const string FileName = "discogs-track-embeddings-effnet-coral-2.onnx";
 
     public const int SampleRate = 16000;
     public const int FrameSize = 512;

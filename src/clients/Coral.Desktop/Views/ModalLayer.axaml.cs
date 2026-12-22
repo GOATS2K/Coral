@@ -37,10 +37,21 @@ public partial class ModalLayer : UserControl
     /// <summary>Files to download: how tall its list may grow before it scrolls, so the dialog fits the window.</summary>
     public double ListHeight { get => GetValue(ListHeightProperty); set => SetValue(ListHeightProperty, value); }
 
+    public static readonly StyledProperty<double> QuickWidthProperty = AvaloniaProperty.Register<ModalLayer, double>(nameof(QuickWidth), 640);
+    public static readonly StyledProperty<double> QuickListHeightProperty = AvaloniaProperty.Register<ModalLayer, double>(nameof(QuickListHeight), 560);
+
+    /// <summary>Quick search: 640 wide, at most the window less 64.</summary>
+    public double QuickWidth { get => GetValue(QuickWidthProperty); set => SetValue(QuickWidthProperty, value); }
+
+    /// <summary>Quick search's list: at most 560, and 24 clear of the window's bottom under the 120 top and the 57 field row.</summary>
+    public double QuickListHeight { get => GetValue(QuickListHeightProperty); set => SetValue(QuickListHeightProperty, value); }
+
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
         var height = e.NewSize.Height;
+        QuickWidth = Math.Min(640, e.NewSize.Width - 64);
+        QuickListHeight = Math.Clamp(height - 120 - 57 - 24, 104, 560);
         Classes.Set("short", height < 768);
         // Top, title, lead, buttons and padding take about 260 plus the top margin (120, or 24 in a short window).
         ListHeight = Math.Max(120, height - (height < 768 ? 24 : 120) - 24 - 260);

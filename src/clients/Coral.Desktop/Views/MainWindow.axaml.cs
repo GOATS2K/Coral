@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         this.AttachDevTools();
 #endif
         ConfigureChrome();
+        SearchHint.Text = Chrome.Mac ? "⌘K" : "Ctrl K";
         FitToScreen();
         SortButton.Click += (_, _) => ShowSortMenu();
         // Right-click on rows, cards, artist cells and the player bar's track, and every ··· button.

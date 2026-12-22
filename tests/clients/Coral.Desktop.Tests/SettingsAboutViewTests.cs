@@ -35,7 +35,27 @@ public class SettingsAboutViewTests
                 Assert.Equal(["App", "Server"], Labels(window));
                 Assert.Contains(Values(window), v => v == settings.AppVersion);
                 Assert.Contains(Values(window), v => v.StartsWith("0.2.0 · 39acfc7 · "));
+                Assert.Null(UpdateLine(window));
                 await Save(window, dir, $"settings-about-{t}.png");
+            }
+
+            // 0.2.1 is Coral's newest release; the fake server is on 0.2.0.
+            api.ServerVersion(Arg.Any<CancellationToken>()).Returns(new ServerVersionDto
+            {
+                Version = "0.2.0", Commit = "39acfc7d2b1e4f0a9c8b7a6d5e4f3a2b1c0d9e8f", Date = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero), Latest = "0.2.1",
+            });
+            foreach (var (theme, t) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+            {
+                app.RequestedThemeVariant = theme;
+                await Open(shell, window);
+                var line = UpdateLine(window);
+                Assert.NotNull(line);
+                Assert.Equal("Server update available: 0.2.1", line.Text);
+                Assert.True(line.Bounds.Height > 0);
+                // Under the About card, 8 below it.
+                var card = ((Visual)line.Parent!).GetVisualChildren().OfType<Border>().Single(b => b.Classes.Contains("setCard"));
+                Assert.Equal(card.Bounds.Bottom + 8, line.Bounds.Top, 1);
+                await Save(window, dir, $"settings-about-update-{t}.png");
             }
 
             api.ServerVersion(Arg.Any<CancellationToken>()).ThrowsAsync(new CoralApiException(new ApiError { Error = "nope" }, System.Net.HttpStatusCode.NotFound));
@@ -59,6 +79,10 @@ public class SettingsAboutViewTests
         await Pump(() => false, TimeSpan.FromMilliseconds(200));
         return settings;
     }
+
+    /// <summary>The visible "Server update available" line, or null.</summary>
+    private static TextBlock? UpdateLine(Window window) => window.GetVisualDescendants().OfType<SettingsView>().Single()
+        .GetVisualDescendants().OfType<TextBlock>().SingleOrDefault(b => b.Classes.Contains("serverUpdate") && b.IsEffectivelyVisible);
 
     private static List<string?> Labels(Window window) => window.GetVisualDescendants().OfType<SettingsView>().Single()
         .GetVisualDescendants().OfType<SelectableTextBlock>().Select(s => s.Parent).OfType<DockPanel>()

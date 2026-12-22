@@ -676,7 +676,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Desktop shows the server it is connected to. Its host is already in the Account row.
   - The app and the server can be at different commits. Both show, with no warning.
   - A build without git shows the version alone ("0.2.0").
-  - When the newest Coral release is newer than the server, a line shows under the About card: "Server update available: 1.1.0". It is the card footer style (13/18, 8 under the card) in the brand text colour. Loading and error states show no line. Web only for now.
+  - When the newest Coral release is newer than the server, a line shows under the About card: "Server update available: 1.1.0". It is the card footer style (13/18, 8 under the card) in the brand text colour. Loading and error states show no line.
   - The Server row while it loads: empty, and the row keeps its height. It can't be reached: "Offline". An older server with no version answer: "Older version". Any other error: "Unknown".
 - **Sign out:** the card button.
 - **Narrow Appearance:** the segments keep their size. Below 768 the row reads "Appearance › Match system" and opens an Appearance page as on iOS: two light/dark previews, then a "Match system" toggle with the footer "Follows your device’s light and dark setting." No settings text below 13px.

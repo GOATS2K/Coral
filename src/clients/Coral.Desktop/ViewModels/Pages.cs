@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -529,6 +530,22 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
 
 public enum SearchFilter { All, Tracks, Albums, Artists }
 
+/// <summary>A 52px Recent searches row: 40px art (a round person tile for artists), the name, its kind, and × on hover.</summary>
+public sealed partial class RecentSearchRowViewModel(RecentSearch item, Uri? cover, MenuTarget? target, Action open, Action remove)
+{
+    public RecentSearch Item { get; } = item;
+    public string Title => Item.Title;
+    public string Subtitle => Item.Subtitle;
+    public Uri? Cover { get; } = cover;
+    public bool IsArtist => Item.Kind == RecentSearchKind.Artist;
+    /// <summary>The item's own menu (right-click, Shift+F10) and the offline grey.</summary>
+    public MenuTarget? Target { get; } = target;
+    public string RemoveName => $"Remove {Item.Title}";
+
+    [RelayCommand] private void Open() => open();
+    [RelayCommand] private void Remove() => remove();
+}
+
 /// <summary>Search: pills All / Tracks / Albums / Artists; Top result (no Play), Tracks, Albums.</summary>
 public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
@@ -547,12 +564,19 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     [ObservableProperty] private string _query = "";
     [ObservableProperty] private SearchFilter _filter = SearchFilter.All;
     [ObservableProperty] private SearchTopResult? _top;
+    /// <summary>The empty field shows what was opened from search, newest first.</summary>
+    public ObservableCollection<RecentSearchRowViewModel> Recent { get; } = [];
     public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
     public ObservableCollection<CardViewModel> Albums { get; } = [];
     public ObservableCollection<CardViewModel> Artists { get; } = [];
     private CancellationTokenSource? _cts;
     private List<SimpleTrackDto> _tracks = [];
 
+    private bool Empty => Query.Trim().Length == 0;
+    /// <summary>The pills belong to results; the empty field shows Recent searches (or its empty line) alone.</summary>
+    public bool ShowPills => !Empty;
+    public bool ShowRecent => Empty && Recent.Count > 0;
+    public bool ShowNoRecent => Empty && Recent.Count == 0;
     public bool ShowTop => Filter == SearchFilter.All && Top is not null;
     public bool ShowTracks => Filter is SearchFilter.All or SearchFilter.Tracks && Tracks.Count > 0;
     /// <summary>The Top result and Tracks row: shown when either has something (a Top result can be all there is).</summary>
@@ -569,7 +593,14 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     public bool TopIsArtist => Top?.Kind == SearchResultKind.Artist;
     public Uri? TopCover => Top?.Album is { } a ? Shell.Art(a.Artworks) : Top?.Track is { } t ? Shell.AlbumArt(t.Album.Id, "Medium") : null;
 
-    partial void OnQueryChanged(string value) => _ = Run();
+    partial void OnQueryChanged(string value)
+    {
+        // Recent searches give way as soon as there is text, before the results come.
+        OnPropertyChanged(nameof(ShowPills));
+        OnPropertyChanged(nameof(ShowRecent));
+        OnPropertyChanged(nameof(ShowNoRecent));
+        _ = Run();
+    }
     partial void OnFilterChanged(SearchFilter value) => Visibility();
     partial void OnTopChanged(SearchTopResult? value)
     {
@@ -584,14 +615,95 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     [RelayCommand] private void SetFilter(SearchFilter f) => Filter = f;
 
     [RelayCommand]
-    private void OpenTop()
+    private void ClearRecent()
     {
-        if (Top?.Artist is { } a) Shell.OpenArtist(a.Id, a.Name);
-        else if (Top?.Album is { } al) Shell.OpenAlbum(al.Id);
-        else if (Top?.Track is { } t) Shell.OpenAlbum(t.Album.Id);
+        Shell.RecentSearches.Clear();
+        RefreshRecent();
     }
 
-    protected override Task Load() => Run();
+    /// <summary>Opened or played from search: added to Recent searches, or moved to the top.</summary>
+    private void Remember(RecentSearch item)
+    {
+        Shell.RecentSearches.Add(item);
+        RefreshRecent();
+    }
+
+    /// <summary>The rows from the saved list (also when the page shows again, since another Search page may have changed it).</summary>
+    public void RefreshRecent()
+    {
+        Recent.Clear();
+        foreach (var item in Shell.RecentSearches.Items) Recent.Add(RecentRow(item));
+        Visibility();
+    }
+
+    private RecentSearchRowViewModel RecentRow(RecentSearch item)
+    {
+        MenuTarget? target = item.Kind switch
+        {
+            RecentSearchKind.Artist => new ArtistTarget(item.Id, item.Title),
+            // The album as search had it, so its menu matches the album's menu elsewhere (Go to artist too).
+            RecentSearchKind.Album => item.Album is { } a ? ShellViewModel.AlbumTarget(a) : new AlbumTarget(item.Id, item.Title, [], null),
+            _ => item.Track is { } t ? new TrackTarget(t) : null,
+        };
+        var cover = item.AlbumId is { } album ? Shell.AlbumArt(album) : null;
+        return new RecentSearchRowViewModel(item, cover, target, () => OpenRecent(item, target), () =>
+        {
+            Shell.RecentSearches.Remove(item);
+            RefreshRecent();
+        });
+    }
+
+    /// <summary>An artist or album opens (greyed ones too, as elsewhere); a track plays alone, unless it is greyed offline.</summary>
+    private void OpenRecent(RecentSearch item, MenuTarget? target)
+    {
+        switch (item.Kind)
+        {
+            case RecentSearchKind.Artist:
+                Remember(item);
+                Shell.OpenArtist(item.Id, item.Title);
+                break;
+            case RecentSearchKind.Album:
+                Remember(item);
+                Shell.OpenAlbum(item.Id);
+                break;
+            case RecentSearchKind.Track when item.Track is { } t:
+                if (target is not null && Shell.Downloads.Missing(target))
+                {
+                    DownloadMarks.Blocked?.Invoke(target);
+                    return;
+                }
+                Remember(item);
+                Shell.Play([t], 0, new PlaybackContext(PlaybackContextKind.Search, Guid.Empty, t.Title));
+                break;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenTop()
+    {
+        if (Top?.Artist is { } a)
+        {
+            Remember(RecentSearches.Artist(a.Id, a.Name));
+            Shell.OpenArtist(a.Id, a.Name);
+        }
+        else if (Top?.Album is { } al)
+        {
+            Remember(RecentSearches.Album(al));
+            Shell.OpenAlbum(al.Id);
+        }
+        else if (Top?.Track is { } t)
+        {
+            // A track's Top result opens its album: the album is what was opened.
+            Remember(RecentSearches.Album(t.Album));
+            Shell.OpenAlbum(t.Album.Id);
+        }
+    }
+
+    protected override Task Load()
+    {
+        RefreshRecent();
+        return Run();
+    }
 
     private async Task Run()
     {
@@ -616,13 +728,27 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
             {
                 var index = i;
                 var t = found[i];
-                Tracks.Add(new TrackRowViewModel(_tracks[i], i, $"{t.ArtistLine()} · {t.Album.Name}", Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, new PlaybackContext(PlaybackContextKind.Search, Guid.Empty, Query))));
+                Tracks.Add(new TrackRowViewModel(_tracks[i], i, $"{t.ArtistLine()} · {t.Album.Name}", Shell.AlbumArt(t.Album.Id), () =>
+                {
+                    Remember(RecentSearches.Track(_tracks[index]));
+                    Shell.Play(_tracks, index, new PlaybackContext(PlaybackContextKind.Search, Guid.Empty, Query));
+                }));
             }
-            foreach (var a in r.Albums.Where(a => Shows(ShellViewModel.AlbumTarget(a)))) Albums.Add(Shell.AlbumCard(a));
+            foreach (var a in r.Albums.Where(a => Shows(ShellViewModel.AlbumTarget(a))))
+            {
+                var album = a;
+                var card = Shell.AlbumCard(a);
+                card.Opened = () => Remember(RecentSearches.Album(album));
+                Albums.Add(card);
+            }
             foreach (var a in r.Artists.Where(a => Shows(new ArtistTarget(a.Id, a.Name))))
             {
                 var artist = a;
-                Artists.Add(new CardViewModel(a.Name, "Artist", null, null, () => Shell.OpenArtist(artist.Id, artist.Name))
+                Artists.Add(new CardViewModel(a.Name, "Artist", null, null, () =>
+                {
+                    Remember(RecentSearches.Artist(artist.Id, artist.Name));
+                    Shell.OpenArtist(artist.Id, artist.Name);
+                })
                 {
                     IsPerson = true,
                     Target = new ArtistTarget(artist.Id, artist.Name),
@@ -673,6 +799,9 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
 
     private void Visibility()
     {
+        OnPropertyChanged(nameof(ShowPills));
+        OnPropertyChanged(nameof(ShowRecent));
+        OnPropertyChanged(nameof(ShowNoRecent));
         OnPropertyChanged(nameof(ShowTop));
         OnPropertyChanged(nameof(ShowTracks));
         OnPropertyChanged(nameof(ShowTopRow));

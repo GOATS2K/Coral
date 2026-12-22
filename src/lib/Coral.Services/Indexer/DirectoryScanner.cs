@@ -21,8 +21,15 @@ public class DirectoryScanner : IDirectoryScanner
     private readonly CoralDbContext _context;
     private readonly ILogger<DirectoryScanner> _logger;
 
-    internal static readonly string[] AudioFileFormats =
-        [".flac", ".mp3", ".mp2", ".wav", ".m4a", ".ogg", ".alac", ".aif", ".opus", ".aiff"];
+    /// <summary>
+    /// The file types Coral adds to a library, in any case (".WMA" too). ATL must read a type's tags and FFmpeg its
+    /// audio, so check both before adding one.
+    /// </summary>
+    private static readonly HashSet<string> AudioFileFormats = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".flac", ".mp3", ".mp2", ".wav", ".m4a", ".ogg", ".alac", ".aif", ".opus", ".aiff",
+        ".wv", ".ape", ".wma", ".dsf", ".dff",
+    };
 
     public DirectoryScanner(
         CoralDbContext context,
@@ -56,9 +63,9 @@ public class DirectoryScanner : IDirectoryScanner
                         (f.LastWriteTimeUtc > library.LastScan || f.CreationTimeUtc > library.LastScan));
     }
 
-    private static bool IsAudioFile(FileInfo file) => AudioFileFormats.Contains(file.Extension);
+    private static bool IsAudioFile(FileInfo file) => IsAudioPath(file.Name);
 
-    internal static bool IsAudioPath(string path) => AudioFileFormats.Contains(Path.GetExtension(path));
+    public static bool IsAudioPath(string path) => AudioFileFormats.Contains(Path.GetExtension(path));
 
     /// <summary>
     /// The library's indexed files, and the files it skipped (no audio): path → the write time stored when it was

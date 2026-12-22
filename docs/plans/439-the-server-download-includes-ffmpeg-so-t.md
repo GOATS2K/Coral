@@ -90,21 +90,28 @@ bitstream filters, protocols `file`, `pipe` and `fd`, encoders `aac`, `alac`, `f
 | `AlacFFmpeg` | `... -c:a alac` | alac encoder, ipod/mp4 muxer | yes |
 | `FfmpegAac` (Linux, Windows) | `... -c:a aac -b:a <n>k` | aac encoder | yes |
 | `AudioToolboxAac` (macOS) | `... -c:a aac_at -b:a <n>k` | aac_at (AudioToolbox) | yes, macOS only |
-| `RemuxFFmpeg` | `... -c:a copy [-bsf:a aac_adtstoasc]` | the source's muxer, aac_adtstoasc | yes (all muxers, all bsfs) |
+| `RemuxFFmpeg` | `... -c:a copy [-bsf:a aac_adtstoasc]` + HLS, only for codecs HLS carries (fmp4: flac, alac, aac, mp3, opus; mpegts: aac, mp3) | hls, mp4, mpegts muxers, aac_adtstoasc | yes (all muxers, all bsfs) |
+| DSD sources (#288) | FLAC/ALAC with `-ar 88200`, AAC with `-ar 44100` | aresample, dsd_* and dst decoders | yes |
 | HLS (`HlsArguments`) | `-f hls -hls_segment_type mpegts` or `fmp4 -hls_fmp4_init_filename init.mp4` | hls, mpegts, mp4 muxers | yes |
 | `HlsSegmenterFromStdin` (qaac on Windows) | `-i - -c:a copy [-bsf:a aac_adtstoasc] -f hls ...` | `pipe` and `fd` protocols, aac demuxer | yes (`fd` was added for this in 420) |
 | `AudioDecoder` (sound analysis) | `-nostdin -threads 1 -i <file> -map 0:a:0 -af aformat=sample_fmts=flt:channel_layouts=mono\|stereo -c:a pcm_f32le -f wav -` | aformat, pcm_f32le, wav muxer, pipe | yes |
 | `Ffprobe` (indexer) | `-v quiet -print_format json -show_format -show_streams <file>` | demuxers, parsers | yes |
 | Artwork | none: ATL and SkiaSharp read covers, every ffmpeg call maps `0:a:0` only | | |
 
-The indexer's file types (`DirectoryScanner`: .flac .mp3 .mp2 .wav .m4a .ogg .alac .aif .opus .aiff) all have
-native decoders: flac, mp3, mp2, pcm_*, aac, alac, vorbis, opus. `make-test-media.sh` already makes one file of each
-(flac.flac, flac.ogg, mp3, mp2, aac.m4a, aac.aac, alac.m4a, vorbis.ogg, opus.opus, wav 16/24/float, aiff, aif). The
-check below runs every command line above on each of them with the zip's own programs.
+The indexer's file types (`DirectoryScanner`: .flac .mp3 .mp2 .wav .m4a .ogg .alac .aif .opus .aiff, and since #288
+.wv .ape .wma .dsf .dff) all have native decoders: flac, mp3, mp2, pcm_*, aac, alac, vorbis, opus, wavpack, ape,
+wmav1/wmav2/wmapro/wmalossless/wmavoice, dsd_* and dst. `make-test-media.sh` makes one file of each: flac.flac,
+flac.ogg, mp3, mp2, aac.m4a, aac.aac, alac.m4a, vorbis.ogg, opus.opus, wav 16/24/float, aiff, aif, and for #288
+wavpack.wv and wmav2.wma (Ubuntu's ffmpeg encodes them), dsd.dsf and dsd.dff (DSD64, written by `make-dsd.py`: FFmpeg
+can't write DSD), ape.ape and dst.dff (DST, compressed DSD) from FFmpeg's own test suite (FATE), pinned by SHA-256.
+The check below runs every command line above on each of them with the zip's own programs. verify.py plays them
+with libmpv too, so Desktop's player is checked on them as well.
 
-PR #288 (.wv, .ape, .wma, .dsf, .dff) is still open, so this task does not add those files. If it is merged before
-this PR, the check adds one file of each (made in `make-test-media.sh` where our ffmpeg or Ubuntu's can encode it)
-and fixes `audio-decoders.txt` for both apps if one cannot be read.
+#288 is merged. All of its types decode with `audio-decoders.txt` as it is (checked with Ubuntu's ffmpeg in the box;
+CI checks our build). DSD is never remuxed: DeliveryResolver sends it, WavPack, APE and WMA as FLAC, ALAC or AAC, or
+as the stored file. If CI finds one that our build can't read, `audio-decoders.txt` gets the fix for both apps.
+Changing `make-test-media.sh` changes the libmpv-build cache key, so the first CI run builds libmpv and the programs
+again on every platform.
 
 ## Check 2: macOS
 
@@ -175,8 +182,8 @@ every runner has Python 3). In `server.yml`'s `check` job, on a new runner with 
 
 1. Unpack the zip (`unzip`, or `Expand-Archive` on Windows) and check the executable bits.
 2. Run every command line of the table above with the zip's `ffprobe` and `ffmpeg` on each file of libmpv.yml's
-   test media: probe, FLAC, ALAC and AAC (`aac`, or `aac_at` on macOS) to a file, HLS in fmp4 and mpegts, remux,
-   the stdin segmenter, and the sound analysis decode.
+   test media: probe, FLAC, ALAC and AAC (`aac`, or `aac_at` on macOS) to a file and to HLS (`-ar` for DSD as the
+   server adds it), remux to HLS for the codecs HLS carries, the stdin segmenter, and the sound analysis decode.
 3. Make one 80 s FLAC track with the zip's ffmpeg (sound analysis skips tracks under 60 s), as 420's check does.
 4. Start `Coral.Api` on a free port of 127.0.0.1 with an empty data folder, an empty config folder and a PATH with
    no ffmpeg (system folders only; the script fails if ffmpeg is still found on it). The log must say the bundled

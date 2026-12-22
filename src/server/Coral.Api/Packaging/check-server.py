@@ -52,6 +52,23 @@ def check_bits(folder):
     print("Executable: Coral.Api, ffmpeg, ffprobe")
 
 
+# DeliveryResolver's codecs that each HLS segment type carries as they are (remuxed, never re-encoded).
+FMP4_CODECS = {"flac", "alac", "aac", "mp3", "opus"}
+TS_CODECS = {"aac", "mp3"}
+
+
+def normalize(codec):
+    """DeliveryResolver.NormalizeCodec: ffprobe's codec name as the server's codec token."""
+    codec = codec.lower()
+    if codec.startswith("pcm_"):
+        return "pcm"
+    if codec.startswith("dsd_") or codec == "dst":
+        return "dsd"
+    if codec in ("wmav1", "wmav2", "wmapro", "wmavoice"):
+        return "wma"
+    return codec
+
+
 def check_commands(folder, media, work):
     """The server's own command lines (Coral.Encoders, Coral.Inference's AudioDecoder, Helpers/Ffprobe)."""
     ffmpeg, ffprobe = folder / f"ffmpeg{EXE}", folder / f"ffprobe{EXE}"
@@ -79,7 +96,7 @@ def check_commands(folder, media, work):
         return out
 
     for source in files:
-        codec = probe(source)
+        codec = normalize(probe(source))
         out = work / "commands" / source.name.replace(".", "-")
         # Sound analysis (AudioDecoder): 32-bit float WAV on stdout.
         wav = run([ffmpeg, "-v", "error", "-nostdin", "-threads", "1", "-i", source, "-map", "0:a:0",
@@ -87,15 +104,26 @@ def check_commands(folder, media, work):
                   what=f"the analysis decode of {source.name}")
         if wav[:4] != b"RIFF" or len(wav) < 1000:
             raise CheckFailed(f"The analysis decode of {source.name} gave no WAV.")
-        probe(encode(source, out / "flac.flac", ["-c:a", "flac"], ["-y"]))
-        probe(encode(source, out / "alac.m4a", ["-c:a", "alac"], ["-y"]))
-        probe(encode(source, out / "aac.m4a", ["-c:a", aac, "-b:a", "256k"], ["-y"]))
-        encode(source, out / "fmp4" / "index.m3u8", ["-c:a", aac, "-b:a", "256k"], fmp4)
-        encode(source, out / "ts" / "index.m3u8", ["-c:a", aac, "-b:a", "256k"], ts)
-        encode(source, out / "flac-hls" / "index.m3u8", ["-c:a", "flac"], fmp4)
-        # Remux (RemuxFFmpeg): the source's own container; raw ADTS AAC gets aac_adtstoasc.
-        remux = ["-c:a", "copy"] + (["-bsf:a", "aac_adtstoasc"] if source.suffix == ".aac" else [])
-        probe(encode(source, out / "remux" / f"remux{source.suffix}", remux, ["-y"]))
+        # FfmpegEncoder: DSD comes down to 88.2 kHz for FLAC and ALAC, 44.1 kHz for AAC.
+        lossless_rate = ["-ar", "88200"] if codec == "dsd" else []
+        aac_rate = ["-ar", "44100"] if codec == "dsd" else []
+        flac = ["-c:a", "flac", *lossless_rate]
+        alac = ["-c:a", "alac", *lossless_rate]
+        to_aac = ["-c:a", aac, "-b:a", "256k", *aac_rate]
+        probe(encode(source, out / "flac.flac", flac, ["-y"]))
+        probe(encode(source, out / "alac.m4a", alac, ["-y"]))
+        probe(encode(source, out / "aac.m4a", to_aac, ["-y"]))
+        encode(source, out / "aac-fmp4" / "index.m3u8", to_aac, fmp4)
+        encode(source, out / "aac-ts" / "index.m3u8", to_aac, ts)
+        encode(source, out / "flac-fmp4" / "index.m3u8", flac, fmp4)
+        encode(source, out / "alac-fmp4" / "index.m3u8", alac, fmp4)
+        # Remux (RemuxFFmpeg): a codec HLS carries as it is goes into the playlist unchanged; raw ADTS AAC gets
+        # aac_adtstoasc. Other codecs are never remuxed (DeliveryResolver).
+        copy = ["-c:a", "copy"] + (["-bsf:a", "aac_adtstoasc"] if source.suffix == ".aac" else [])
+        if codec in FMP4_CODECS:
+            encode(source, out / "remux-fmp4" / "index.m3u8", copy, fmp4)
+        if codec in TS_CODECS:
+            encode(source, out / "remux-ts" / "index.m3u8", copy, ts)
         print(f"Commands: {source.name} ({codec})")
 
     # The stdin segmenter (HlsSegmenterFromStdin, after qaac on Windows): ADTS AAC from a pipe into HLS.

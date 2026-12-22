@@ -93,6 +93,8 @@ public interface ICoralApi
     /// <summary>The new folder; its <c>GpuOffer</c> is set when its scan waits for the GPU answer.</summary>
     Task<MusicFolderDto> AddMusicFolder(string path, CancellationToken ct = default);
     Task ScanAll(CancellationToken ct = default);
+    /// <summary>The server's OS (the folder placeholder follows it). Never cached.</summary>
+    Task<SystemInfoDto> SystemInfo(CancellationToken ct = default);
     Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default);
 
     // The NVIDIA GPU files (admins; others get 403).
@@ -222,7 +224,7 @@ public sealed class CoralApi : ICoralApi
         using var http = NewClient(server, handler);
         var status = await Send<AuthStatusResponse>(http, () => new HttpRequestMessage(HttpMethod.Get, "api/Auth/status"), ct);
         if (status.RequiresSetup)
-            throw new CoralApiException(new ApiError { Error = "This server isn’t set up yet. Finish setting it up in a browser." }) { NeedsSetup = true };
+            throw new CoralApiException(new ApiError { Error = NotSetUp }) { NeedsSetup = true };
         var body = new LoginRequest
         {
             Username = username,
@@ -240,16 +242,37 @@ public sealed class CoralApi : ICoralApi
         }
     }
 
+    /// <summary>The NeedsSetup error's line.</summary>
+    public const string NotSetUp = "This server isn’t set up yet.";
+
+    /// <summary>GET api/Auth/status: whether the server needs setup and allows local sign-in.</summary>
+    public static async Task<AuthStatusResponse> Status(Uri server, HttpMessageHandler? handler = null, CancellationToken ct = default)
+    {
+        using var http = NewClient(server, handler);
+        return await Send<AuthStatusResponse>(http, () => new HttpRequestMessage(HttpMethod.Get, "api/Auth/status"), ct);
+    }
+
+    /// <summary>
+    /// Creates the first user (the admin) on a server that isn't set up, as a native device; the server answers with
+    /// a token pair, as login does. 403 (Forbidden) once the server has a user; 400 for a name it refuses.
+    /// </summary>
+    public static async Task<LoginResponse> Register(Uri server, string username, string password, HttpMessageHandler? handler = null,
+        CancellationToken ct = default)
+    {
+        using var http = NewClient(server, handler);
+        var body = new RegisterRequest { Username = username, Password = password, Device = ThisDevice() };
+        return await Send<LoginResponse>(http, () => new HttpRequestMessage(HttpMethod.Post, "api/Auth/register") { Content = JsonContent.Create(body, options: Json) }, ct);
+    }
+
     /// <summary>
     /// Whether this server lets this computer sign in without a password (it's on the local network or Tailscale and
     /// the server allows it). False when the server can't be reached, answers an error or isn't set up.
     /// </summary>
     public static async Task<bool> LocalSignInAvailable(Uri server, HttpMessageHandler? handler = null, CancellationToken ct = default)
     {
-        using var http = NewClient(server, handler);
         try
         {
-            var status = await Send<AuthStatusResponse>(http, () => new HttpRequestMessage(HttpMethod.Get, "api/Auth/status"), ct);
+            var status = await Status(server, handler, ct);
             return !status.RequiresSetup && status.LocalSignInAvailable;
         }
         catch (CoralApiException)
@@ -272,7 +295,7 @@ public sealed class CoralApi : ICoralApi
         }
         catch (CoralApiException e) when (e.Status is HttpStatusCode.Conflict)
         {
-            throw new CoralApiException(new ApiError { Error = "This server isn’t set up yet. Finish setting it up in a browser." }, null, e) { NeedsSetup = true };
+            throw new CoralApiException(new ApiError { Error = NotSetUp }, null, e) { NeedsSetup = true };
         }
     }
 
@@ -510,6 +533,8 @@ public sealed class CoralApi : ICoralApi
     public Task RestartServer(CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Post, "api/gpu/restart"), ct);
 
+    public Task<SystemInfoDto> SystemInfo(CancellationToken ct = default) => Get<SystemInfoDto>("api/Onboarding/system-info", ct);
+
     public Task<ServerVersionDto> ServerVersion(CancellationToken ct = default) =>
         Get<ServerVersionDto>("api/version", ct);
 
@@ -609,7 +634,8 @@ public sealed class CoralApi : ICoralApi
     {
         if (_cache is null || path.StartsWith("api/Auth", StringComparison.OrdinalIgnoreCase) || path.StartsWith("api/stream") ||
             path.StartsWith("api/downloads") || path.StartsWith("api/Devices") || path.StartsWith("api/sound-analysis") ||
-            path.StartsWith("api/music-folders") || path.StartsWith("api/version") || path.StartsWith("api/gpu"))
+            path.StartsWith("api/music-folders") || path.StartsWith("api/version") || path.StartsWith("api/gpu") ||
+            path.StartsWith("api/Onboarding", StringComparison.OrdinalIgnoreCase))
             return null;
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)))[..32];
         return Path.Combine(_cache, hash + ".json");

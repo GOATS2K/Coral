@@ -21,7 +21,7 @@ public static class ApplicationConfiguration
     /// The data directory this instance was started with (CORAL_Paths__Data), if any. Not in a Docker install with a
     /// /config volume: config.json (and its JWT secret) stays there whatever the data directory.
     /// </summary>
-    private static string? DataDirectoryOverride => DataDirectoryOverrideFor(
+    public static string? DataDirectoryOverride => DataDirectoryOverrideFor(
         Environment.GetEnvironmentVariable("CORAL_Paths__Data"), RunningInDocker, DockerConfigDirectoryExists);
 
     /// <summary>
@@ -71,6 +71,9 @@ public static class ApplicationConfiguration
     }
 
     public static IConfiguration GetConfiguration() => Configuration.Value;
+
+    /// <summary>True once something read Coral's configuration in this process: its data folder is fixed then.</summary>
+    public static bool IsLoaded => Configuration.IsValueCreated;
 
     private static IConfiguration LoadConfiguration()
     {

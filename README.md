@@ -7,7 +7,7 @@
 <p align="center">Rediscover your music collection.</p>
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/5656183d-2b17-4bbb-a816-619753afa7fe" alt="Coral's desktop app playing an album, with similar albums below it" width="900">
+  <img src="https://github.com/user-attachments/assets/e4f492a4-fc44-476e-bbe3-c6e7b05825ad" alt="Coral's desktop app playing an album, with similar albums below it" width="900">
 </p>
 
 Coral is a free, open source music streaming platform. Its goal is to help you rediscover your music collection. Point
@@ -50,6 +50,10 @@ page too.
 If you're the type of person who searches for record labels and catalogue numbers, tag your music with them and Coral
 finds those as well. Your collection, your rules: Coral uses the tags you already have and never changes your files.
 
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/4efa1dc0-304e-451b-84f0-bb383066b7ca" alt="An artist's discography in Coral, with albums, EPs, singles and the releases they are featured in" width="900">
+</p>
+
 ### Take it with you
 
 Download albums and playlists to your phone or laptop before you leave. Or stream them on the way: when your connection
@@ -61,7 +65,7 @@ With **Play on**, every device can control the others. Start an album on your co
 your phone as the remote.
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/3a62a5f3-b441-4cec-a3d5-293eb51ef23c" alt="Coral on an iPhone, controlling the music on a computer" width="280">
+  <img src="https://github.com/user-attachments/assets/f1f7e7a7-c260-4b30-be8d-e63f04c71666" alt="Coral on an iPhone, controlling the music on a computer" width="280">
 </p>
 
 ### Hear every album as it was made

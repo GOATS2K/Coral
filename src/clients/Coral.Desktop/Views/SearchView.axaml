@@ -7,6 +7,26 @@
              x:Class="Coral.Desktop.Views.SearchView"
              x:DataType="vm:SearchPageViewModel">
   <StackPanel Margin="32,0,32,24">
+    <!-- Tablet: the rail has no search field, so the page shows its own (the sidebar field's look), 8 below the top bar. -->
+    <Border Name="PageSearch" Height="36" CornerRadius="8" Background="{DynamicResource SearchField}" Padding="12,0" Margin="0,8,0,24"
+            BorderThickness="1.5" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Tablet, FallbackValue=False}"
+            Classes.searching="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+      <Border.Styles>
+        <Style Selector="Border.searching">
+          <Setter Property="BorderBrush" Value="{DynamicResource BrandNav}" />
+        </Style>
+      </Border.Styles>
+      <DockPanel>
+        <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Search}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,8,0" />
+        <Button DockPanel.Dock="Right" Classes="plain" Width="18" Height="18" CornerRadius="9" Background="{DynamicResource Secondary}"
+                Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ClearSearchCommand, FallbackValue={x:Null}}" ToolTip.Tip="Clear search"
+                IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+          <c:Icon Data="{x:Static t:Icons.Close}" Size="12" StrokeWidth="2.4" Foreground="{DynamicResource Ground}" />
+        </Button>
+        <TextBox Name="PageSearchBox" Classes="bare" Watermark="Search" FontSize="15"
+                 Text="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SearchText, FallbackValue=''}" />
+      </DockPanel>
+    </Border>
     <!-- Pills: All / Tracks / Albums / Artists. -->
     <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,32" IsVisible="{Binding ShowPills}">
       <Button Classes="plain filter" Classes.selected="{Binding Filter, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:SearchFilter.All}}"

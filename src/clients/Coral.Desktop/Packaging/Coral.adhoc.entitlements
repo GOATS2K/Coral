@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Only for the pull request test of the hardened runtime (sign-macos.sh sign <app> adhoc-hardened). The real
+     signing uses Coral.entitlements and never this file.
+     allow-jit: as in Coral.entitlements.
+     disable-library-validation: ad hoc signatures have no team id, so library validation would refuse libmpv,
+     SkiaSharp, DuckDB and ONNX Runtime. A Developer ID build signs them all with its own team id and keeps it on. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>

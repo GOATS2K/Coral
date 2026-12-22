@@ -170,6 +170,32 @@ public sealed class GpuRuntimeServiceTests : IAsyncLifetime
         await loop;
     }
 
+    [Theory]
+    [InlineData(null, GpuState.InUse)]
+    [InlineData(true, GpuState.InUse)]
+    [InlineData(false, GpuState.NotUsed)]
+    public async Task BuiltInGpu_IsInUseWithNoFiles_AndNothingDownloads(bool? analysisOnGpu, GpuState expected)
+    {
+        var pins = Pins(("a", Zip(("lib/a.so", "AAAA"))));
+        var service = new GpuRuntimeService(new HttpClient(_http), pins, null, new GpuRuntimeFolder(_data),
+            new FakeDriver([]), _offer, _services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<GpuRuntimeService>.Instance, loader: () => new LoaderSnapshot(false, OnnxRuntimeBuild.Cpu, analysisOnGpu),
+            builtInGpu: "Apple M1 Pro");
+        using var stop = new CancellationTokenSource();
+        var loop = service.RunAsync(stop.Token);
+
+        var status = service.Status();
+        Assert.Equal(expected, status.State);
+        Assert.True(status.BuiltIn);
+        Assert.Equal("Apple M1 Pro", status.Gpu);
+        Assert.Empty(status.Files);
+        Assert.Equal(0, status.DownloadBytes);
+        Assert.Equal(GpuStartResult.NotUsable, await service.StartDownload());
+        Assert.False(Directory.Exists(new GpuRuntimeFolder(_data).Root) && Directory.EnumerateFileSystemEntries(new GpuRuntimeFolder(_data).Root).Any());
+        await stop.CancelAsync();
+        await loop;
+    }
+
     [Fact]
     public async Task Remove_AndASecondStart_AreRefusedWhileADownloadRuns()
     {

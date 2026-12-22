@@ -51,7 +51,15 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
     public bool ShowsMessage => HasMessage && !IsNotSetUp;
     partial void OnMessageChanged(string? value) => OnPropertyChanged(nameof(ShowsMessage));
 
-    public bool CanSubmit => Server.Trim().Length > 0 && (IsLocalSignIn || Username.Trim().Length > 0 && Password.Length > 0);
+    /// <summary>The server in Server said it isn't set up: the button reads "Set up" and opens setup's first step.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SubmitLabel))] [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
+    private bool _serverNeedsSetup;
+    public string SubmitLabel => ServerNeedsSetup ? "Set up" : "Sign in";
+    /// <summary>A line under the group in the secondary colour ("This server isn’t set up yet.").</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNote))] private string? _note;
+    public bool HasNote => !string.IsNullOrEmpty(Note);
+
+    public bool CanSubmit => Server.Trim().Length > 0 && (ServerNeedsSetup || IsLocalSignIn || Username.Trim().Length > 0 && Password.Length > 0);
 
     partial void OnServerChanged(string value)
     {

@@ -18,32 +18,7 @@
         </StackPanel>
 
         <!-- One glass group: 52px rows, 22px icons, 17px text, full-width separators between the rows. -->
-        <Border CornerRadius="12" Background="{DynamicResource FieldGroup}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1">
-          <Border.Styles>
-            <Style Selector="Border.field">
-              <Setter Property="Height" Value="52" />
-              <Setter Property="Padding" Value="16,0,12,0" />
-              <Setter Property="CornerRadius" Value="12" />
-              <Setter Property="BorderThickness" Value="1.5" />
-              <Setter Property="BorderBrush" Value="Transparent" />
-            </Style>
-            <Style Selector="Border.field.problem">
-              <Setter Property="BorderBrush" Value="{DynamicResource Error}" />
-            </Style>
-            <!-- Field icons and placeholders: the cover-hue secondary with the sign-in wash's hue. -->
-            <Style Selector="Border.field c|Icon.lead">
-              <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
-            </Style>
-            <Style Selector="TextBox.bare /template/ TextBlock#PART_Watermark">
-              <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
-            </Style>
-            <Style Selector="Border.field.problem c|Icon.lead">
-              <Setter Property="Foreground" Value="{DynamicResource Error}" />
-            </Style>
-            <Style Selector="TextBox.bare">
-              <Setter Property="FontSize" Value="17" />
-            </Style>
-          </Border.Styles>
+        <Border Classes="authGroup">
           <StackPanel>
             <Border Classes="field" Classes.problem="{Binding ServerProblem}">
               <DockPanel>
@@ -76,20 +51,13 @@
 
         <TextBlock Text="{Binding Message}" IsVisible="{Binding ShowsMessage}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap"
                    Foreground="{DynamicResource Error}" />
-        <!-- Not set up: the address is a link to the default browser, Coral's text colour, underlined. -->
-        <TextBlock IsVisible="{Binding IsNotSetUp}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap" Foreground="{DynamicResource Error}">
-          <Run Text="This server isn’t set up yet. Finish setting it up in a browser at " />
-          <InlineUIContainer BaselineAlignment="TextBottom">
-            <Button Name="SetupLink" Classes="plain" Padding="0" Cursor="Hand" AutomationProperties.Name="{Binding SetupAddress}">
-              <TextBlock Text="{Binding SetupAddress}" FontSize="15" TextDecorations="Underline" Foreground="{DynamicResource BrandNav}" />
-            </Button>
-          </InlineUIContainer>
-          <Run Text="." />
-        </TextBlock>
+        <!-- Not set up, or set up by someone else meanwhile: one line in the wash's secondary colour. -->
+        <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap"
+                   Foreground="{DynamicResource SignIn.Secondary}" />
         <!-- Sign in shares Settings' Sign out button; busy: a spinner in the label's place. -->
         <Button Classes="authButton" Margin="0,24,0,0" Command="{Binding SubmitCommand}" IsDefault="True">
           <Panel>
-            <TextBlock Text="Sign in" IsVisible="{Binding !SubmitCommand.IsRunning}" />
+            <TextBlock Text="{Binding SubmitLabel}" IsVisible="{Binding !SubmitCommand.IsRunning}" />
             <Path Classes="spinner" Width="18" Height="18" Stretch="Uniform" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11"
                   Stroke="{DynamicResource BrandNav}" StrokeThickness="2" StrokeLineCap="Round" IsVisible="{Binding SubmitCommand.IsRunning}"
                   AutomationProperties.Name="Signing in" />

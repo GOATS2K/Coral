@@ -155,7 +155,7 @@ struct UserPlaylistView: View {
                             .disabled(nothingHere).opacity(nothingHere ? 0.4 : 1)
                         Spacer(minLength: 8)
                         DownloadCircle(name: p.name, item: app.downloads.item(.playlist, p.id)) {
-                            app.downloads.download(playlist: p, quality: app.downloadQuality.query ?? "original")
+                            app.downloads.download(playlist: p, quality: app.settings.downloadQuality.query ?? "original")
                         }
                     }
                     .padding(.top, 16)

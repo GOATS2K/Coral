@@ -57,7 +57,7 @@ struct SettingsSheet: View {
                 }
                 SettingsSection("App") {
                     SettingsCard {
-                        SettingsLink(icon: "circle.lefthalf.filled", title: "Appearance", value: app.theme == .system ? "Match iPhone" : app.theme.rawValue) { AppearancePage() }
+                        SettingsLink(icon: "circle.lefthalf.filled", title: "Appearance", value: app.settings.theme == .system ? "Match iPhone" : app.settings.theme.rawValue) { AppearancePage() }
                         SettingsLink(icon: "play", title: "Playback") { PlaybackPage() }
                         SettingsLink(icon: "slider.horizontal.3", title: "Equalizer", value: player.equalizer.currentCurve?.name) {
                             EqualizerPage(device: player.equalizer.current).plainBack("Settings")

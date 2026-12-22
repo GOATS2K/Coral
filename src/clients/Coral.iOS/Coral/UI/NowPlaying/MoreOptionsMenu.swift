@@ -42,7 +42,7 @@ struct MoreOptionsMenu: View {
                             row(Image(systemName: "arrow.down.to.line"), "Download") {
                                 close()
                                 if app.explainOfflineDownload() { return }
-                                if let q = app.downloadQuality.query {
+                                if let q = app.settings.downloadQuality.query {
                                     app.downloads.download(track: t, artwork: app.artwork(t.album.id), quality: q)
                                 } else { app.downloadTrack = t }
                             }

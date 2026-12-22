@@ -8,7 +8,7 @@ struct AppearancePage: View {
 
     var body: some View {
         // With Match iPhone on, the preview of whatever the iPhone is using now shows as chosen.
-        let chosen: ThemeChoice = app.theme == .system ? (scheme == .light ? .light : .dark) : app.theme
+        let chosen: ThemeChoice = app.settings.theme == .system ? (scheme == .light ? .light : .dark) : app.settings.theme
         SettingsPage {
             SettingsCard {
                 HStack(spacing: 0) {
@@ -20,8 +20,8 @@ struct AppearancePage: View {
                 .accessibilityLabel("Theme")
             }
             SettingsCard {
-                Toggle(isOn: Binding(get: { app.theme == .system },
-                                     set: { app.theme = $0 ? .system : (scheme == .light ? .light : .dark) })) {
+                Toggle(isOn: Binding(get: { app.settings.theme == .system },
+                                     set: { app.settings.theme = $0 ? .system : (scheme == .light ? .light : .dark) })) {
                     Text("Match iPhone").font(.body)
                 }
                 .tint(accent.coral)
@@ -36,7 +36,7 @@ struct AppearancePage: View {
         let light = t == .light
         let ink = light ? Color(UIColor(hex: 0x10141A)) : Color(UIColor(hex: 0xEEF2F6))
         let swatches: [UInt32] = [0xFF6B5E, 0x6B8FCB, 0xC8A46E, 0x7FB08E]
-        return Button { app.theme = t } label: {
+        return Button { app.settings.theme = t } label: {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     Capsule().fill(ink).frame(width: 52, height: 5).padding(.bottom, 23)

@@ -15,7 +15,7 @@ struct PlaylistsPage: View {
         let store = app.playlists
         // Downloaded only: New playlist, then only the downloaded playlists; no library rows or header.
         // Sorted once per list and sort (Playlists.sorted).
-        let list = downloadedOnly ? store.sorted(by: app.playlistSort).filter(downloaded) : store.sorted(by: app.playlistSort)
+        let list = downloadedOnly ? store.sorted(by: app.settings.playlistSort).filter(downloaded) : store.sorted(by: app.settings.playlistSort)
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if !downloadedOnly {
@@ -144,11 +144,11 @@ struct PlaylistsControls: View {
     @DownloadedOnly("playlistsDownloadedOnly") private var downloadedOnly
 
     var body: some View {
-        @Bindable var app = app
+        @Bindable var settings = app.settings
         // The sort glyph only; no Edit mode.
-        SortButton(label: "Sort: \(["name": "name", "added": "recently added"][app.playlistSort] ?? "recently changed")", filtered: downloadedOnly) { sorting = true }
+        SortButton(label: "Sort: \(["name": "name", "added": "recently added"][app.settings.playlistSort] ?? "recently changed")", filtered: downloadedOnly) { sorting = true }
             .accessibilityIdentifier("sort-playlists")
-            .sortMenu("Sort by", isPresented: $sorting, selection: $app.playlistSort,
+            .sortMenu("Sort by", isPresented: $sorting, selection: $settings.playlistSort,
                       options: [("recent", "Recently changed"), ("added", "Recently added"), ("name", "Name")], trailing: true,
                       downloadedOnly: $downloadedOnly)
     }

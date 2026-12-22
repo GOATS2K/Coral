@@ -57,7 +57,7 @@ struct ArtistView: View {
                             // The album page's download circle, for everything by the artist.
                             DownloadCircle(name: name, item: app.downloads.item(.artist, id)) {
                                 // As on the album page: ask for the quality unless Settings set one.
-                                if let q = app.downloadQuality.query { downloadArtist(q) } else { downloadSheet = true }
+                                if let q = app.settings.downloadQuality.query { downloadArtist(q) } else { downloadSheet = true }
                             }
                         }
                         .padding(.top, 17)

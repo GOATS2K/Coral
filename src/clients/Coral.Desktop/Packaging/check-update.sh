@@ -23,6 +23,8 @@ exe=""
 [ "$rid" = win-x64 ] && exe=.exe
 native() { if [ -n "$exe" ] && command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1"; fi; }
 fail() { echo "::error::$*" >&2; exit 1; }
+# Windows runners have python, not python3.
+py=$(command -v python3 || command -v python)
 
 case "$rid" in
     linux-x64) packages=/var/tmp/velopack/CoralDesktop/packages ;;
@@ -130,7 +132,7 @@ echo "::endgroup::"
 echo "::group::A damaged update leaves $old_version working"
 damaged=$work/damaged
 cp -R "$feed" "$damaged"
-python3 -I -c 'import sys; p = sys.argv[1]; b = bytearray(open(p, "rb").read()); b[len(b) // 2] ^= 0xFF; open(p, "wb").write(b)' \
+"$py" -I -c 'import sys; p = sys.argv[1]; b = bytearray(open(p, "rb").read()); b[len(b) // 2] ^= 0xFF; open(p, "wb").write(b)' \
     "$(native "$(ls "$damaged"/*.nupkg)")"
 update_from "$(native "$damaged")"
 [ "$status" -eq 5 ] && grep -q 'download failed (Damaged)' "$work/update.log" || fail "a damaged package wasn't refused (exit $status)"
@@ -139,7 +141,7 @@ no_partial
 echo "::endgroup::"
 
 echo "::group::A cut-off download leaves $old_version working"
-python3 -I "$here/serve-cut.py" "$(native "$feed")" "$(native "$work/port")" 2>"$work/serve.log" &
+"$py" -I "$here/serve-cut.py" "$(native "$feed")" "$(native "$work/port")" 2>"$work/serve.log" &
 server=$!
 for _ in $(seq 50); do [ -s "$work/port" ] && break; sleep 0.2; done
 update_from "http://127.0.0.1:$(cat "$work/port")/"

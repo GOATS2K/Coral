@@ -14,18 +14,13 @@
 #              release without keys publishes; sign-macos.sh signs it again for the pull request test and with a
 #              Developer ID)
 #   and the update feed: CoralDesktop-<version>-desktop-<rid>-full.nupkg and releases.desktop-<rid>.json (signed
-#   later, by sign-feed.sh). The macOS app is also left in the output's bundle/ folder for macos-sign.
+#   later, by sign-feed.sh). macOS also writes unsigned-Coral.app.zip, the app before vpk, for macos-sign.
 set -euo pipefail
 
 # The AppImage runtime, pinned and checked like oasdiff in dotnet.yml: the static type 2 runtime (libfuse is linked
 # in, so users need no libfuse2).
 RUNTIME_URL=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
 RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
-
-# Velopack's vpk, pinned and checked by the SHA-512 of its NuGet package. It makes the update packages, the feed, the
-# Windows Setup.exe and the AppImage (with the runtime above, put in place of the one it brings).
-VPK_VERSION=1.2.161
-VPK_SHA512=359f48f056f0973e1b1cf971bd67862b1dd35c21147f801d3c78541e2769a6033708a56dd5b1801c7add0630a36344b5ba892997ad2f03cf3dc00ccedbf8b19b
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
@@ -63,17 +58,11 @@ if [ -n "$test_key" ]; then
     key=(-p:CoralUpdateKey="$(grep -v -- '-----' "$test_key" | tr -d '\n\r ')")
 fi
 
-# vpk from the checked package only (a nuget.config with just that folder), run with .NET 11 (it targets up to 10).
-sha512() { if command -v sha512sum >/dev/null; then sha512sum "$1"; else shasum -a 512 "$1"; fi | cut -d' ' -f1; }
-mkdir -p "$work/vpk/feed"
-curl -fsSL -o "$work/vpk/feed/vpk.$VPK_VERSION.nupkg" "https://api.nuget.org/v3-flatcontainer/vpk/$VPK_VERSION/vpk.$VPK_VERSION.nupkg"
-[ "$(sha512 "$work/vpk/feed/vpk.$VPK_VERSION.nupkg")" = "$VPK_SHA512" ] || { echo "vpk $VPK_VERSION does not have the pinned SHA-512." >&2; exit 1; }
-cat >"$work/vpk/nuget.config" <<CONFIG
-<?xml version="1.0" encoding="utf-8"?>
-<configuration><packageSources><clear /><add key="vpk" value="$work/vpk/feed" /></packageSources></configuration>
-CONFIG
-dotnet tool install vpk --version "$VPK_VERSION" --tool-path "$work/vpk/tool" --configfile "$work/vpk/nuget.config" >/dev/null
-vpk() { DOTNET_ROLL_FORWARD=Major "$work/vpk/tool/vpk" "$@" --yes --skip-updates; }
+# Velopack's vpk (vpk.sh: pinned and checked). It makes the update packages, the feed, the Windows Setup.exe and the
+# AppImage (with the runtime above, put in place of the one it brings).
+# shellcheck source=vpk.sh
+. "$here/vpk.sh"
+install_vpk "$work/vpk"
 velopack=$work/velopack
 channel=desktop-$rid
 
@@ -159,7 +148,7 @@ case "$rid" in
         # The static type 2 runtime 420 pinned (its licenses are in licenses/appimage-runtime), in place of the build
         # vpk brings. vpk needs mksquashfs (squashfs-tools); it compresses with gzip (it offers gzip or xz).
         download "$RUNTIME_URL" "$RUNTIME_SHA256" "$work/runtime-x86_64"
-        vendored=$(find "$work/vpk/tool" -path '*/vendor/appimagekit-runtime-x86_64' | head -1)
+        vendored=$(find "$vpk_dir/tool" -path '*/vendor/appimagekit-runtime-x86_64' | head -1)
         [ -n "$vendored" ] || { echo "vpk has no vendor/appimagekit-runtime-x86_64." >&2; exit 1; }
         cp "$work/runtime-x86_64" "$vendored"
         vpk "[linux]" pack --packDir "$appdir" -r linux-x64 --categories "AudioVideo;Audio;Player" "${pack[@]}"
@@ -189,10 +178,8 @@ case "$rid" in
         package=$out/coral-desktop-$version-$name.zip
         rm -f "$package"
         ditto -c -k --keepParent "$app" "$package"
-        # The app before vpk, for macos-sign.
-        rm -rf "$out/bundle"
-        mkdir -p "$out/bundle"
-        ditto "$work/app/Coral.app" "$out/bundle/Coral.app"
+        # The app before vpk, for macos-sign (pack-macos.sh signs it with a Developer ID and packs it again).
+        ditto -c -k --keepParent "$work/app/Coral.app" "$out/unsigned-Coral.app.zip"
         ;;
 esac
 # The update feed: the full package and releases.<channel>.json (sign-feed.sh signs it on a tag).

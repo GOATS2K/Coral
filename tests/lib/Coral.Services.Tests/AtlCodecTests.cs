@@ -52,6 +52,7 @@ public class AtlCodecTests : IDisposable
     [InlineData("a.wav", "pcm", new[] { "-c:a", "pcm_s16le" })]
     [InlineData("a.aiff", "pcm", new[] { "-c:a", "pcm_s16be" })]
     [InlineData("a.opus", "opus", new[] { "-c:a", "libopus", "-b:a", "96k" })]
+    [InlineData("a.wv", "wavpack", new[] { "-c:a", "wavpack" })]
     [InlineData("a.ogg", "vorbis", new[] { "-c:a", "vorbis", "-strict", "-2", "-ac", "2" })]
     public async Task From_UnambiguousFormat_MatchesFfprobe(string fileName, string expected, string[] args)
     {
@@ -62,8 +63,20 @@ public class AtlCodecTests : IDisposable
         Assert.Equal(expected, AtlCodec.From(new ATL.Track(path)));
     }
 
+    [SkippableFact]
+    public async Task From_Dsd_MatchesFfprobe()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var path = Path.Combine(_directory, "a.dsf");
+        DsfFile.Write(path, seconds: 1);
+
+        Assert.Equal("dsd", await Ffprobe(path));
+        Assert.Equal("dsd", AtlCodec.From(new ATL.Track(path)));
+    }
+
     [SkippableTheory]
     [InlineData("b.wav", new[] { "-c:a", "pcm_s24le" })]
+    [InlineData("a.wma", new[] { "-c:a", "wmav2", "-b:a", "192k" })]
     [InlineData("a.mp2", new[] { "-c:a", "mp2", "-b:a", "192k" })]
     public async Task From_OtherFormats_IsUnknownOrMatchesFfprobe(string fileName, string[] args)
     {

@@ -83,7 +83,7 @@ final class DownloadSession: NSObject, DownloadTransport, URLSessionDownloadDele
     }
     @MainActor private static var claimed = false
 
-    private static let log = Logger(subsystem: "app.coral.ios", category: "downloads")
+    private static let log = Log.downloads
     private let folder: URL
     private let queue: OperationQueue = {
         let q = OperationQueue()

@@ -6,13 +6,18 @@ import XCTest
 @MainActor
 final class RecommendationsTests: XCTestCase {
     private var player: Player!
+    private var mpvBefore = 0
 
     override func setUp() async throws {
+        mpvBefore = MPVLeaks.alive
         // No AppModel: nothing is fetched, and with no stream link nothing loads in mpv.
         player = Player()
     }
 
-    override func tearDown() async throws { player = nil }
+    override func tearDown() async throws {
+        player = nil
+        await MPVLeaks.assertBack(to: mpvBefore)
+    }
 
     private static func track(_ n: Int) -> Track {
         Track(id: "t\(n)", title: "Track \(n)", durationInSeconds: 180, trackNumber: Int32(n), discNumber: 1,

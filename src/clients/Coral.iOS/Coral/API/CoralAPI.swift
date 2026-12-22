@@ -3,6 +3,7 @@ import HTTPTypes
 import OpenAPIRuntime
 import OpenAPIURLSession
 import Security
+import Synchronization
 import UIKit
 
 enum APIError: LocalizedError, Equatable {
@@ -50,14 +51,14 @@ final class CoralAPI: Sendable {
     /// signs the app out. `onTokens` stores each new pair.
     init(base: URL, token: String, refreshToken: String?, onTokens: @escaping @Sendable (String, String) -> Void,
          onUnauthorized: @escaping @Sendable () -> Void, onReachable: @escaping @Sendable () -> Void = {},
-         onUnreachable: @escaping @Sendable () -> Void = {}) {
+         onUnreachable: @escaping @Sendable () -> Void = {}, transport: any ClientTransport = CoralAPI.transport) {
         self.base = base
         self.onReachable = onReachable
         self.onUnreachable = onUnreachable
         let tokens = Tokens(access: token, refresh: refreshToken)
         self.tokens = tokens
         let refresher = Refresher(base: base, tokens: tokens, onTokens: onTokens)
-        client = Self.client(base, Session(tokens: tokens, refresher: refresher, onUnauthorized: onUnauthorized))
+        client = Self.client(base, Session(tokens: tokens, refresher: refresher, onUnauthorized: onUnauthorized), transport: transport)
     }
 
     /// A server address as typed: "saturn", "100.80.166.36:5031", "https://coral.example.com", "[::1]:5031".
@@ -136,7 +137,10 @@ final class CoralAPI: Sendable {
     /// answer in time) is reported to `onUnreachable`; a cancelled call (the page went away) is not.
     /// With `report: false` a network failure isn't passed to `onUnreachable`: the caller counts it once for a
     /// page that makes several calls together (Favourites).
-    func run<T>(report: Bool = true, _ call: (Client) async throws -> T) async throws -> T {
+    /// `nonisolated(nonsending)`: the call starts on the caller's actor, so `call` is never sent to another one. The
+    /// generated client's own functions are plain `nonisolated async`, so the request and the decoding still run
+    /// off the main thread (CoralAPITests).
+    nonisolated(nonsending) func run<T>(report: Bool = true, _ call: (Client) async throws -> T) async throws -> T {
         do {
             let result = try await Self.run(client, call)
             onReachable()
@@ -160,7 +164,7 @@ final class CoralAPI: Sendable {
         }
     }
 
-    fileprivate static func run<T>(_ client: Client, _ call: (Client) async throws -> T) async throws -> T {
+    nonisolated(nonsending) fileprivate static func run<T>(_ client: Client, _ call: (Client) async throws -> T) async throws -> T {
         do { return try await call(client) } catch { throw appError(error) }
     }
 
@@ -171,19 +175,19 @@ final class CoralAPI: Sendable {
         case let e as APIError: return e
         case let e as URLError: return e.code == .timedOut ? .timedOut : .unreachable
         default:
-            console("\((error as? ClientError)?.operationID ?? "request") failed: \(cause)")
+            Log.network.error("\((error as? ClientError)?.operationID ?? "request", privacy: .public) failed: \(String(describing: cause), privacy: .public)")
             return .server("Coral couldn’t read the server’s answer. Update the app and the server.")
         }
     }
 
-    fileprivate static func client(_ base: URL, _ session: Session, transport: URLSessionTransport = transport) -> Client {
+    fileprivate static func client(_ base: URL, _ session: Session, transport: any ClientTransport = transport) -> Client {
         Client(serverURL: base, configuration: .init(dateTranscoder: ServerDates()), transport: transport, middlewares: [session])
     }
 
     /// 15 s without a byte fails a request; 60 s is the most any request may take. (The resource limit was the
     /// 7-day default, so a link that trickles bytes never failed and pages spun for good.) Pages don't wait this
     /// long: their first load has its own 4 s limit (`firstLoadTimeout`) and shows what's on the phone meanwhile.
-    private static let transport: URLSessionTransport = {
+    static let transport: URLSessionTransport = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 60
@@ -289,21 +293,6 @@ private struct ServerDates: DateTranscoder {
     }
 }
 
-/// Track-change timing: milliseconds since the last `trace(reset: true)`.
-@MainActor var traceStart = CACurrentMediaTime()
-@MainActor func trace(_ s: String, reset: Bool = false) {
-    #if DEBUG
-    if reset { traceStart = CACurrentMediaTime() }
-    NSLog("[Coral] TRACE %6.1f ms %@", (CACurrentMediaTime() - traceStart) * 1000, s)
-    #endif
-}
-
-func console(_ s: String) {
-    #if DEBUG
-    NSLog("[Coral] %@", s)
-    #endif
-}
-
 /// The bearer token lives in the keychain; everything else about the session is in UserDefaults.
 enum Keychain {
     private static let service = "app.coral.ios"
@@ -332,17 +321,28 @@ enum Keychain {
 /// A short log of sign-in events (keychain results, 401s, sign-outs), kept in UserDefaults so it can be read off
 /// a device. Diagnostics for "the app forgets my session"; the last 40 entries.
 enum AuthLog {
-    static func add(_ s: String) { DeviceLog.add(s, to: "authLog") }
+    static func add(_ s: String) {
+        Log.auth.info("\(s, privacy: .public)")
+        DeviceLog.add(s, to: "authLog")
+    }
 }
 
 /// Playback failures (UserDefaults "playLog"): the track, the URL without its signature, and mpv's or the
 /// server's error, so a track that wouldn't play can be traced on the server afterwards.
 enum PlayLog {
-    static func add(_ s: String) { DeviceLog.add(s, to: "playLog") }
+    static func add(_ s: String) {
+        Log.player.info("\(s, privacy: .public)")
+        DeviceLog.add(s, to: "playLog")
+    }
 
     /// A link without its query string (the signature and expiry).
     static func strip(_ url: URL) -> String {
         url.isFileURL ? "file:" + url.lastPathComponent : (url.host() ?? "") + url.path()
+    }
+
+    /// Free text (mpv's messages) with the query string cut from every http(s) link in it.
+    static func redact(_ text: String) -> String {
+        text.replacing(/(https?:\/\/[^\s?]*)\?\S*/) { $0.output.1 + "?…" }
     }
 }
 
@@ -356,14 +356,13 @@ enum DeviceLog {
 }
 
 /// The session's current pair. Read on every request, replaced by a refresh.
-final class Tokens: @unchecked Sendable {
-    private let lock = NSLock()
-    private var _access: String
-    private var _refresh: String?
-    init(access: String, refresh: String?) { _access = access; _refresh = refresh }
-    var access: String { lock.withLock { _access } }
-    var refresh: String? { lock.withLock { _refresh } }
-    func set(_ access: String, _ refresh: String) { lock.withLock { _access = access; _refresh = refresh } }
+final class Tokens: Sendable {
+    private struct Pair { var access: String; var refresh: String? }
+    private let pair: Mutex<Pair>
+    init(access: String, refresh: String?) { pair = Mutex(Pair(access: access, refresh: refresh)) }
+    var access: String { pair.withLock { $0.access } }
+    var refresh: String? { pair.withLock { $0.refresh } }
+    func set(_ access: String, _ refresh: String) { pair.withLock { $0 = Pair(access: access, refresh: refresh) } }
 }
 
 /// One refresh at a time: requests that hit a 401 together share it.

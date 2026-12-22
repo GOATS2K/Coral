@@ -83,7 +83,7 @@ final class DotGridView: UIView {
     private static let breathKey = "breath"
     /// How many copies breathe now, logged when it changes (a check that covered copies stop).
     private static var breathingCount = 0
-    private static let log = Logger(subsystem: "app.coral.ios", category: "dotgrid")
+    private static let log = Log.ui
 
     override init(frame: CGRect) {
         super.init(frame: frame)

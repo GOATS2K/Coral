@@ -7,6 +7,7 @@ import XCTest
 @MainActor
 final class PlayerNowPlayingTests: XCTestCase {
     private var player: Player!
+    private var mpvBefore = 0
     private var afterLoad: (writes: Int, info: NowPlayingInfo?)!
 
     static func track(_ n: Int) -> Track {
@@ -16,6 +17,7 @@ final class PlayerNowPlayingTests: XCTestCase {
     }
 
     override func setUp() async throws {
+        mpvBefore = MPVLeaks.alive
         player = Player()
         // mpv's first property events arrive on the main queue; let them pass first.
         try await Task.sleep(for: .milliseconds(200))
@@ -25,7 +27,10 @@ final class PlayerNowPlayingTests: XCTestCase {
         player.handleForTesting(.pause(false))
     }
 
-    override func tearDown() async throws { player = nil }
+    override func tearDown() async throws {
+        player = nil
+        await MPVLeaks.assertBack(to: mpvBefore)
+    }
 
     private var info: NowPlayingInfo? { player.publishedNowPlaying }
 

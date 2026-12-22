@@ -37,12 +37,11 @@ final class Prefetch {
                       (resp as? HTTPURLResponse)?.statusCode == 200, !Task.isCancelled else { return }
                 try? FileManager.default.removeItem(at: dest)
                 try? FileManager.default.moveItem(at: tmp, to: dest)
-                console("prefetched \(w.id)")
+                Log.player.debug("prefetched \(w.id, privacy: .public)")
             }
         }
     }
 
     func clear() { keep([]) }
 
-    private func console(_ s: String) { print("[Prefetch] \(s)") }
 }

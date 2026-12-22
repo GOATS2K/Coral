@@ -81,7 +81,7 @@ public class GpuTests
     public void BeforeTheFirstProgressTheFirstFileIsAtZero()
     {
         var d = GpuText.Current(Gpus.Status(GpuStateDto.Downloading))!;
-        Assert.Equal(("cuDNN", 1, 5, 0L), (d.Item, d.Index, d.Count, d.DoneBytes));
+        Assert.Equal(new GpuDownloadDto { Item = "cuDNN", Index = 1, Count = 5, DoneBytes = 0, TotalBytes = 839_000_000 }, d);
         Assert.Equal("0% · 0 MB of 839 MB · File 1 of 5", GpuText.Line(Gpus.Status(GpuStateDto.Downloading)));
     }
 
@@ -106,13 +106,15 @@ public class GpuTests
 
     // MARK: The Sound analysis group
 
-    private static async Task<(ViewShell Ui, SoundAnalysisPageViewModel Page)> Open(ICoralApi api)
+    private sealed record Opened(ViewShell Ui, SoundAnalysisPageViewModel Page);
+
+    private static async Task<Opened> Open(ICoralApi api)
     {
         var ui = await ViewShell.Create(api, name: "gpu");
         var page = new SoundAnalysisPageViewModel(ui.Shell);
         ui.Shell.Navigate(page);
         await Gpus.Pump(() => !page.IsLoading && page.Status is not null);
-        return (ui, page);
+        return new Opened(ui, page);
     }
 
     [AvaloniaFact]
@@ -222,7 +224,9 @@ public class GpuTests
         Assert.True(page.Gpu.InUse);
         await page.Gpu.PillCommand.ExecuteAsync(null);
         var confirm = Assert.IsType<ConfirmDialog>(ui.Shell.Modal);
-        Assert.Equal(("Remove the files?", "Analysis runs on the CPU after Coral restarts.", "Remove"), (confirm.Title, confirm.Body, confirm.ConfirmLabel));
+        Assert.Equal("Remove the files?", confirm.Title);
+        Assert.Equal("Analysis runs on the CPU after Coral restarts.", confirm.Body);
+        Assert.Equal("Remove", confirm.ConfirmLabel);
         api.Gpu(Arg.Any<CancellationToken>()).Returns(Task.FromResult(Gpus.Status(GpuStateDto.RemoveRestart)));
         await confirm.ConfirmCommand.ExecuteAsync(null);
         await api.Received(1).RemoveGpuFiles(Arg.Any<CancellationToken>());

@@ -25,18 +25,26 @@ public class GpuViewTests
 {
     private static readonly string? Dir = Environment.GetEnvironmentVariable("CORAL_VIEW_OUT");
 
-    private static readonly (string Name, GpuStatusDto Status, string Line)[] States =
+    /// <summary>A state of the group, its file name and the line it shows.</summary>
+    private sealed record GroupState(string Name, GpuStatusDto Status, string Line);
+
+    /// <summary>A theme and the file name suffix.</summary>
+    private sealed record Theme(ThemeVariant Variant, string Name);
+
+    private static readonly Theme[] Themes = [new(ThemeVariant.Light, "light"), new(ThemeVariant.Dark, "dark")];
+
+    private static readonly GroupState[] States =
     [
-        ("available", Gpus.Status(GpuStateDto.Available), "Download 2 GB of files to use it."),
-        ("downloading", Gpus.Status(GpuStateDto.Downloading, download: Gpus.Download), "41% · 352 MB of 839 MB · File 3 of 5"),
-        ("restart-needed", Gpus.Status(GpuStateDto.RestartNeeded), "Restart Coral to use it."),
-        ("in-use", Gpus.Status(GpuStateDto.InUse), "Analysis runs on this GPU."),
-        ("not-used", Gpus.Status(GpuStateDto.NotUsed), "Coral can’t use this GPU. Analysis runs on the CPU."),
-        ("failed-download", Gpus.Status(GpuStateDto.Failed, reason: GpuFailureDto.Download), "The download stopped. Try again."),
-        ("failed-checksum", Gpus.Status(GpuStateDto.Failed, reason: GpuFailureDto.Checksum), "The files were damaged. Try again."),
-        ("failed-space", Gpus.Status(GpuStateDto.Failed, reason: GpuFailureDto.Space), "The server is out of space."),
-        ("driver-too-old", Gpus.Status(GpuStateDto.DriverTooOld), "Update the NVIDIA driver to version 580 or newer."),
-        ("remove-restart", Gpus.Status(GpuStateDto.RemoveRestart), "Restart Coral to remove the files."),
+        new("available", Gpus.Status(GpuStateDto.Available), "Download 2 GB of files to use it."),
+        new("downloading", Gpus.Status(GpuStateDto.Downloading, download: Gpus.Download), "41% · 352 MB of 839 MB · File 3 of 5"),
+        new("restart-needed", Gpus.Status(GpuStateDto.RestartNeeded), "Restart Coral to use it."),
+        new("in-use", Gpus.Status(GpuStateDto.InUse), "Analysis runs on this GPU."),
+        new("not-used", Gpus.Status(GpuStateDto.NotUsed), "Coral can’t use this GPU. Analysis runs on the CPU."),
+        new("failed-download", Gpus.Status(GpuStateDto.Failed, reason: GpuFailureDto.Download), "The download stopped. Try again."),
+        new("failed-checksum", Gpus.Status(GpuStateDto.Failed, reason: GpuFailureDto.Checksum), "The files were damaged. Try again."),
+        new("failed-space", Gpus.Status(GpuStateDto.Failed, reason: GpuFailureDto.Space), "The server is out of space."),
+        new("driver-too-old", Gpus.Status(GpuStateDto.DriverTooOld), "Update the NVIDIA driver to version 580 or newer."),
+        new("remove-restart", Gpus.Status(GpuStateDto.RemoveRestart), "Restart Coral to remove the files."),
     ];
 
     [AvaloniaFact]
@@ -49,7 +57,7 @@ public class GpuViewTests
         var window = ui.Window();
         try
         {
-            foreach (var (theme, t) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+            foreach (var (theme, t) in Themes)
             {
                 Application.Current!.RequestedThemeVariant = theme;
                 foreach (var (name, s, line) in States)
@@ -96,7 +104,7 @@ public class GpuViewTests
         var window = ui.Window();
         try
         {
-            foreach (var (theme, t) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+            foreach (var (theme, t) in Themes)
             {
                 Application.Current!.RequestedThemeVariant = theme;
                 shell.GpuOfferTimings = null;

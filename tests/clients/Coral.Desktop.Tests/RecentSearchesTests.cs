@@ -113,6 +113,28 @@ public class RecentSearchesTests
     }
 
     [AvaloniaFact]
+    public async Task MenuActionsAddNothing()
+    {
+        var api = Make.Api();
+        var album = Album("Album A");
+        var track = Make.Track("Track C", album.Id, "Singer");
+        Results(api, [album], [Artist("Artist B")], [track]);
+        var shell = await Shell(api);
+        var page = await Search(shell);
+
+        void Pick(object source, string label) => shell.MenuFor(source)!.Single(e => e.Label == label).Pick!();
+        Pick(page.Tracks[0], "Play next");
+        Pick(page.Tracks[0], "Add to queue");
+        Pick(page.Albums[0], "Add to queue");
+        Pick(page.Artists[0], "Play next");
+        Pick(page.Tracks[0], "Go to album");
+        Assert.IsType<AlbumPageViewModel>(shell.CurrentPage);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Empty(shell.RecentSearches.Items);
+    }
+
+    [AvaloniaFact]
     public async Task OpeningAgainMovesToTheTop()
     {
         var api = Make.Api();
@@ -344,6 +366,48 @@ public class RecentSearchesTests
             window.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.None);
             await Settle();
             Assert.True(field.IsFocused);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task HoverShowsTheRemoveButton()
+    {
+        var ui = await ViewShell.Create(Make.Api(), name: "recent-hover", preferences: Prefs());
+        var shell = ui.Shell;
+        shell.Username = "ana";
+        foreach (var n in new[] { "B", "A" }) shell.RecentSearches.Add(RecentSearches.Artist(Guid.NewGuid(), n));
+        var window = ui.Window();
+        try
+        {
+            shell.Navigate(new SearchPageViewModel(shell));
+            await Settle();
+            Button Remove(Button row) => row.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("remove"));
+            var rows = Rows(window);
+            Assert.All(rows, r => Assert.False(Remove(r).IsVisible));
+
+            var at = rows[1].TranslatePoint(new Point(rows[1].Bounds.Width / 2, rows[1].Bounds.Height / 2), window)!.Value;
+            window.MouseMove(at);
+            await Settle();
+            Assert.False(Remove(rows[0]).IsVisible);
+            Assert.True(Remove(rows[1]).IsVisible);
+
+            // Clicking the × removes that row only; the row itself doesn't open.
+            var x = Remove(rows[1]);
+            var on = x.TranslatePoint(new Point(x.Bounds.Width / 2, x.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(on);
+            window.MouseDown(on, MouseButton.Left);
+            window.MouseUp(on, MouseButton.Left);
+            await Settle();
+            Assert.Equal(["A"], Titles(shell));
+            Assert.IsType<SearchPageViewModel>(shell.CurrentPage);
+
+            window.MouseMove(new Point(2, 2));
+            await Settle();
+            Assert.False(Remove(Rows(window).Single()).IsVisible);
         }
         finally
         {

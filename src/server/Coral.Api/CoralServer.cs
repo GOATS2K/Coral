@@ -361,7 +361,7 @@ public static class CoralServer
     /// A database a newer Coral migrated has migrations this build doesn't know. Running on it would use a schema this
     /// build was not written for, so it stops before anything opens the database (task 438).
     /// </summary>
-    internal static async Task RefuseNewerDatabase(CoralDbContext db)
+    public static async Task RefuseNewerDatabase(CoralDbContext db)
     {
         var known = db.Database.GetMigrations().ToHashSet(StringComparer.Ordinal);
         var unknown = (await db.Database.GetAppliedMigrationsAsync()).Where(m => !known.Contains(m)).ToList();
@@ -373,7 +373,7 @@ public static class CoralServer
     /// (coral-before-&lt;the last migration it had&gt;.db), so going back to the older Coral by hand is possible. Only the
     /// newest copy is kept. A failed copy is logged and the migration still runs.
     /// </summary>
-    internal static async Task BackUpBeforeMigrating(CoralDbContext db, ILogger logger)
+    public static async Task BackUpBeforeMigrating(CoralDbContext db, ILogger logger)
     {
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
         if (applied.Count == 0 || !(await db.Database.GetPendingMigrationsAsync()).Any()) return;

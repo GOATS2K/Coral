@@ -35,6 +35,31 @@ public class SharedFolderTests(LibraryFixture fixture)
         }
     }
 
+    /// <summary>
+    /// Task 438: a library a newer Coral (an updated Desktop) migrated stops an older standalone server before it
+    /// opens the database, with a line that says what to do.
+    /// </summary>
+    [Fact]
+    public async Task FolderMigratedByANewerCoral_StopsTheStandaloneServer()
+    {
+        var folder = TestFolders.New("newer");
+        await using (var server = await StandaloneServer.Start(folder))
+            await server.Stop();
+        var database = Directory.GetFiles(folder, "coral.db", SearchOption.AllDirectories).Single();
+        await using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={database};Pooling=False"))
+        {
+            await connection.OpenAsync();
+            await using var insert = connection.CreateCommand();
+            insert.CommandText = "INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) VALUES ('29991231000000_FromANewerCoral', '11.0.1')";
+            await insert.ExecuteNonQueryAsync();
+        }
+
+        await using var older = StandaloneServer.Launch(folder);
+        Assert.Equal(1, await older.Exited(TimeSpan.FromMinutes(1)));
+        Assert.Contains(DatabaseTooNewException.Line, older.Output);
+        Assert.Null(DataFolderLock.ReadHolder(folder));
+    }
+
     [Fact]
     public async Task FolderOfTheStandaloneServer_OpensInTheBuiltInServer_AsItsOwner()
     {

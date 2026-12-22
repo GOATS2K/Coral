@@ -486,6 +486,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description A user who has a password gives it as currentPassword; every other session then ends. A user who has no password (hasPassword false: an owner made by Coral Desktop's built-in server) sets the first one with no currentPassword, from any address, once; other sessions stay signed in. */
         post: operations["ChangePassword"];
         delete?: never;
         options?: never;
@@ -1888,6 +1889,7 @@ export interface components {
             requiresSetup: boolean;
             isAuthenticated: boolean;
             localSignInAvailable: boolean;
+            instanceId: string;
         };
         AvailableIntegrationDto: {
             name: string;
@@ -1897,7 +1899,7 @@ export interface components {
         /** @enum {string} */
         BpmSource: "Tag" | "Estimated";
         ChangePasswordRequest: {
-            currentPassword: string;
+            currentPassword?: string | null;
             newPassword: string;
         };
         CreatePlaylistRequest: {
@@ -2697,6 +2699,7 @@ export interface components {
             id: string;
             username: string;
             role: components["schemas"]["UserRole"];
+            hasPassword: boolean;
         };
         UserIntegrationDto: {
             integrationName: string;

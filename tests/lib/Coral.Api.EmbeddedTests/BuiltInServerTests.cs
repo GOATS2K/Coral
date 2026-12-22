@@ -7,6 +7,8 @@ using Coral.Services;
 using DuckDB.NET.Data;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Coral.Api.EmbeddedTests;
@@ -42,6 +44,25 @@ public class BuiltInServerTests(LibraryFixture fixture)
     {
         Assert.Equal(OwnerName.From(Environment.UserName), fixture.Library.OwnerName);
         Assert.False(fixture.Library.OwnerHasPassword);
+    }
+
+    [Fact]
+    public async Task Start_WhileTheOwnerHasNoPassword_LogsAWarning()
+    {
+        var log = new ListLoggerProvider();
+        await using (await CoralHost.StartEmbedded(new EmbeddedCoralOptions
+                     {
+                         DataDirectory = TestFolders.Data,
+                         ConfigureServices = services =>
+                         {
+                             NoModelDownload.Use(services);
+                             services.AddSingleton<ILoggerProvider>(log);
+                         },
+                     }))
+        {
+        }
+
+        Assert.Contains($"The owner {fixture.Library.OwnerName} has no password. Set one in Settings.", log.Warnings);
     }
 
     [Fact]
@@ -185,6 +206,33 @@ public class BuiltInServerTests(LibraryFixture fixture)
 
         using (DataFolderLock.Acquire(data))
         {
+        }
+    }
+}
+
+/// <summary>Keeps every warning logged.</summary>
+public sealed class ListLoggerProvider : ILoggerProvider
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _warnings = new();
+
+    public IReadOnlyCollection<string> Warnings => _warnings;
+
+    public ILogger CreateLogger(string categoryName) => new Logger(_warnings);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Logger(System.Collections.Concurrent.ConcurrentQueue<string> warnings) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+                warnings.Enqueue(formatter(state, exception));
         }
     }
 }

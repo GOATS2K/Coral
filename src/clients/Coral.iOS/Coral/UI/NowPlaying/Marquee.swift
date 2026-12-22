@@ -44,7 +44,8 @@ struct Marquee<Label: View>: View {
                 label(text).fixedSize().hidden()
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
             }
-            .accessibilityElement().accessibilityLabel(text)
+            // Read as plain text (VoiceOver, and UI tests that find the title as static text).
+            .accessibilityElement().accessibilityLabel(text).accessibilityAddTraits(.isStaticText)
             .task(id: "\(text)|\(scrolls)|\(phase == .active)") {
                 shift = 0
                 guard scrolls, phase == .active else { return }

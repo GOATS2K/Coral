@@ -237,6 +237,7 @@ Read the app's design rules before you change any UI.
 4. **New Plugins**: Implement IPlugin interface, place in plugin directory, PluginInitializer worker loads on startup
 5. **Audio Feature Extraction**: Coral.Essentia.Cli handles all audio analysis, invoked by InferenceService as a subprocess
 6. **Pull request titles**: every PR title follows `docs/pr-titles.md`, because release notes are built from them. PRs people who use Coral would not notice get the label `internal`.
+7. **Commit messages**: every commit must follow Conventional Commits, `type(scope): description`, for example `fix(indexer): skip empty files`. PR titles do not use the prefix. The details are in `docs/pr-titles.md`.
 
 ## Platform Notes
 

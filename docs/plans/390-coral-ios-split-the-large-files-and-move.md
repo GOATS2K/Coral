@@ -31,12 +31,13 @@ Paths below are under `src/clients/Coral.iOS/`. Line counts are main at ad252112
 Git history stays readable. Three kinds of commit, never mixed:
 
 1. **Access commits** (edits only). A type or member that moves to another file can no longer be `private` or
-   `fileprivate`. One commit per source file drops `private` from exactly those declarations (to internal). Nothing
-   else changes.
+   `fileprivate`. An access commit drops `private` from exactly those declarations (to internal): one for the UI
+   files, one for `Player` and `RemoteControl`. Nothing else changes.
 2. **Move commits** (moves only). Declarations are cut from one file and pasted unchanged into a new or existing file,
-   with the file's `import` lines and a one-line file comment. `work/check-move.sh <commit>` checks each one: the
-   removed lines and the added lines are the same lines, apart from `import`, the file comment and blank lines.
-3. **Edit commits** for the `AppModel` split, which cannot be a pure move (see below). Each one says what it rewires.
+   with the file's `import` lines. Members of `Player` and `RemoteControl` are wrapped in `extension Player { }`.
+   `work/check-move.sh <commit>` checks each one: the removed lines and the added lines are the same lines, apart
+   from `import`, blank lines and the extension wrappers.
+3. **Edit commits** for the `AppModel` split, which cannot be a pure move (see below). It says what it rewires.
 
 `xcodegen generate` runs after every commit that adds a file (`Coral.xcodeproj` is not in git). Every commit builds.
 New screen folders sit under `Coral/UI/` (`ci-smoke-tests.sh` matches `Coral/UI/*` and `Coral/App/*` with
@@ -128,7 +129,10 @@ Each file is under 230 lines.
 ### `Coral/Player/Player.swift` (1126 → about 410)
 
 The parts are moved as `extension Player` files. Stored properties cannot go in an extension, so they stay in
-`Player.swift`. An access commit first drops `private` from the members the new files share.
+`Player.swift`. An access commit first drops `private` from the members the new files share. That is 63 members of
+`Player` and 42 of `RemoteControl` (and the setters of their `private(set)` state), so the rest of the app can now
+reach them too. Swift has no access level for "these files only". Giving the parts their own objects (open question
+2) would take that back.
 
 | New file | Moves there | About |
 | --- | --- | --- |
@@ -172,14 +176,15 @@ The wiring between parts stays what it is now, written as closures set in `AppMo
 - `Reachability` reads the API through `AppModel` and tells `remote` about the network, as now.
 - `Catalog` gets `listening`, `store`, `playlists` and `offlineLibrary` in its `init`.
 
-Commits: one edit commit per part (the moved lines stay as they were, only the wiring lines change). Then one commit
-per part renames the call sites in the app (`app.offline` → `app.reachability.offline`, `app.tab` → `app.nav.tab`,
+Commits: one edit commit makes the four parts (the moved lines stay as they were, only the wiring lines change; one
+commit, since the four parts are cut from the same lines of `AppModel.swift`), with forwarders so no call site
+changes. Then one commit per part renames the call sites in the app (`app.offline` → `app.reachability.offline`, `app.tab` → `app.nav.tab`,
 and so on), with no other change. The 9 types with `weak var app` keep it and read through the parts.
 
 The tests stay unchanged (see open question 1), so `AppModel` keeps a forwarding property for each name the tests
-use: `offline`, `networkReturned`, `networkPath`, `countRequestFailure`, `reachable`, `tab`, `path`, `stacks`,
-`backTitle`, `albums`, `albumsById`, `artists`, `artistIndex`, `albumOrder`, `libraryError`, `loadLibrary`,
-`artistCover`, `design`. They sit in one marked block. A view reading a forwarder is tracked on the part's
+use: `offline`, `networkReturned`, `networkPath`, `countRequestFailure`, `reachable`, `networkFailure`, `tab`,
+`path`, `stacks`, `albums`, `albumsById`, `artists`, `artistIndex`, `albumOrder`, `libraryError`,
+`loadLibrary(fetch:)`, `LibraryAnswer`, `artistCover`, `design`. (`backTitle` stays a method of `AppModel`.) They sit in one marked block. A view reading a forwarder is tracked on the part's
 property, so it redraws as now.
 
 ### What stays over or near 500
@@ -206,8 +211,10 @@ No copy changes. Every string moves with its view, unchanged.
 - **Lint**: `scripts/lint.sh` (SwiftLint is not on this Mac; CI runs it).
 - **Line counts**: `find Coral -name '*.swift' -not -path '*Generated*' | xargs wc -l` in the PR, none over about 500.
 - **Same look**, before (main from `kiruna-main-checkout`) and after (the branch), same simulator, same coral server data:
-  - `PageShotsUITests` (library pages, tabs, Settings, Search), `ShotsUITests` (album hero, top bars, glass,
-    Now playing, Home scrolled), with real music.
+  - With real music: `PageShotsUITests.testCopyScreens` (Home, Settings pages, offline info), `ShotsUITests`
+    (album hero, top bars, glass surfaces), `DotGridUITests` (Home, album, artist, Now playing, queue, equalizer)
+    and `UpNextUITests`. The other screenshot tests type a username and password, and the coral service's user
+    has none, so they stop at sign-in on main and on the branch.
   - `ViewShots` with `CORAL_SHOTS` (every `ShotCases` case, light and dark, fake data). These cover the previews of
     the moved views, such as Up next and About.
   - A small Swift script in `work/` compares each pair pixel for pixel. Shots with playing bars or spinners

@@ -6,8 +6,8 @@
 
 <p align="center">Stream your own music collection to your browser, computer and iPhone.</p>
 
-Coral is a free, open source music server. You point it at your music folders, and it gives you apps to browse and play
-them. Your music stays on your own computer.
+Coral is a free, open source music streaming platform. Its goal is to help you rediscover your music collection. Point
+Coral to your library and listen to it everywhere.
 
 ## What Coral can do
 

@@ -521,7 +521,13 @@ Sign in and Sign out share one button.
   - An unreachable server gives a ring on Server and "Can’t reach this server".
   - When the server allows local sign-in, Sign in works with only the server address.
   - A refused local sign-in rings Password and shows "Enter your username and password".
-  - **Server not set up:** "This server isn’t set up yet. Finish setting it up in a browser at <host:port>." The address is a link that opens the default browser, in Coral's text colour and underlined. It is exactly what the user typed, with http:// added if they left it out. Sign in stays disabled.
+  - **Server not set up:** when the status says so, "This server isn’t set up yet." shows under the group in the wash's secondary colour, and the button reads "Set up". It works with only the server address and opens Desktop setup. A Sign in pressed before the status answers opens setup too.
+  - **Set up by someone else:** back from setup, the page shows "This server is set up. Sign in." in the same place, with the username kept and the password empty.
+- **Desktop setup:** web's two steps ("Create the admin account", then "Add your music") inside the window chrome, on the sign-in page's ground (wash, dot grid, logo, "Coral") with a 400px column. Under the step title, the server address as typed, 15 secondary.
+  - Step 1: Username and Password in the sign-in field group, "Continue", then a plain "Change server" that goes back to the sign-in page. A refused name rings Username and shows the server's line. The session is saved as soon as the account is made, so a restart opens Home signed in, and Home's "Add your music" covers the rest.
+  - Step 2: the folder rows, the add row and "Done". Done opens Home. When the server runs on this computer, a 32px folder button ("Choose folder") opens the system's folder picker, and the picked folder is added at once. Rows read "Scanning · n of m" while they scan. The GPU offer opens over this step, as in Settings › Music folders.
+  - Set up by someone else meanwhile: back to the sign-in page with its note.
+  - The server not answering, in either step: web's "Can’t reach Coral" state in the form's place, with Try again every 10 s. The username and the typed folder path stay. The password is cleared.
 - **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music", and "/path/to/music" if the OS is unknown. It is a placeholder only. Nothing is pre-filled.
 - **Can't reach Coral (web, before sign-in):**
   - Trigger: on the sign-in, setup and first-user pages, `/api` answers 502, 503 or 504, or the request fails with a network error. That includes the page's first status check and a submit. Under `bun run dev` the usual cause is the dev proxy pointing at an API that isn't running.

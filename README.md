@@ -39,6 +39,17 @@ Coral does this by listening to the music itself, with machine learning models f
 [Essentia](https://essentia.upf.edu/). It also learns what you like from how you listen to its recommendations. All of
 this runs on your own hardware, and your listening history stays there.
 
+### See who did what
+
+"Which tunes did this guy remix again?" "Did he collab with anyone?" Coral lets you know, just from reading your tags.
+
+Open an artist to see their albums, EPs and singles, the releases they are featured in, the ones they remixed on and the
+compilations they appear on. When a track is called "(feat. Someone)" or "(Someone Remix)", you find it on that artist's
+page too.
+
+If you're the type of person who searches for record labels and catalogue numbers, tag your music with them and Coral
+finds those as well. Your collection, your rules: Coral uses the tags you already have and never changes your files.
+
 ### Take it with you
 
 Download albums and playlists to your phone or laptop before you leave. Or stream them on the way: when your connection
@@ -93,8 +104,7 @@ I use Coral every day, but you may still find rough edges. If something breaks o
 
 ## How it works
 
-The server scans your music folders and saves the tags and covers in a SQLite database. It does not change your music
-files.
+The server scans your music folders and saves the tags and covers in a SQLite database.
 
 It then turns the sound of each track into a list of numbers. Tracks that sound alike get similar numbers, so Coral can
 compare them to find music that fits together. A large library can take a while to analyse, and you can play music while

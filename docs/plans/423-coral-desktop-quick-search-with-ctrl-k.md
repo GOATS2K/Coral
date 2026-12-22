@@ -49,6 +49,7 @@ panel from real search answers; the keys, the debounce and picking come after ap
   handler already runs ahead of the focused control, so it works from a text box (the sidebar field, the Search
   page). The same keys close it. It only runs in the main window: the mini player is another window and its keys
   never reach it, and the shortcut is not system-wide. It does nothing while signed out (the sign-in page), while
+  first-run setup shows (`Setup` is set: after step 1 the shell is already signed in under "Add your music"), while
   another dialog is up (`Modal` is set) or while a menu is open (`MenuHost`). The window's minimum width is 768, so
   the web's "below 768" rule never applies.
 - **Space:** `HandleKey` already leaves Space to a focused text box, so it types a space and the music goes on.
@@ -107,7 +108,7 @@ New lines on desktop (— → after); every line is web's, from the README's "Qu
 
 `QuickSearchTests` (headless, `ViewShell.Create()` with the fake API):
 1. Keys: Ctrl+K (⌘K with `Chrome.ForceMac`) opens from a page and from the focused sidebar field; Ctrl+K and Esc
-   close. Not over a dialog, not signed out. Space in the field types a space and the player stays paused/playing.
+   close. Not over a dialog, not signed out, not while setup shows (`Setup` set on a signed-in shell). Space in the field types a space and the player stays paused/playing.
 2. Picking each kind with the keys: a track plays alone with the search context and the page stays; an album, an
    artist and a playlist open their pages; Show all results opens Search with the text.
 3. A late answer: the first text's answer is held until the second's has shown; the rows stay the second's.

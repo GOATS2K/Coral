@@ -228,8 +228,8 @@ the row with a menu; Desktop starts its built-in server by itself when the share
 ## Start times (built)
 
 Linux box, Xvfb, `CORAL_LIBMPV` from conda-forge, tests/Content (6 albums):
-- Before (main, signed in to a Coral server that already runs): the window at 1.7 s; Home with that server at 1.7 to
-  3.2 s.
+- Before (main, Debug, signed in to a Coral server that already runs): the window at 1.7 s. Main logs no Home time;
+  this branch against the same running server loads Home at 1.7 to 3.2 s.
 - After, first start (Debug, empty folders): the window at 4.8 s; the built-in server up 5.8 s after "Use this
   computer" (migrations).
 - After, later start (Release publish, linux-x64): the window at 1.5 to 1.9 s; the built-in server up in 2.1 to 2.3 s;

@@ -77,6 +77,8 @@ public interface ICoralApi
     Task<PlaylistDto> CreatePlaylist(string name, IReadOnlyList<Guid>? trackIds, CancellationToken ct = default);
     Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
     Task<PlaylistDto> RemoveFromPlaylist(Guid playlistId, Guid playlistTrackId, CancellationToken ct = default);
+    /// <summary>Moves one entry (not a track: a track can be in a playlist twice) to a 0-based position.</summary>
+    Task<PlaylistDto> MovePlaylistTrack(Guid playlistId, Guid playlistTrackId, int position, CancellationToken ct = default);
     Task<PlaylistDto> RenamePlaylist(Guid playlistId, string name, CancellationToken ct = default);
     Task DeletePlaylist(Guid playlistId, CancellationToken ct = default);
 
@@ -368,6 +370,9 @@ public sealed class CoralApi : ICoralApi
 
     public Task<PlaylistDto> RemoveFromPlaylist(Guid playlistId, Guid playlistTrackId, CancellationToken ct = default) =>
         Call<PlaylistDto>(HttpMethod.Delete, $"api/playlists/{playlistId}/tracks/{playlistTrackId}", null, ct);
+
+    public Task<PlaylistDto> MovePlaylistTrack(Guid playlistId, Guid playlistTrackId, int position, CancellationToken ct = default) =>
+        Call<PlaylistDto>(HttpMethod.Put, $"api/playlists/{playlistId}/tracks/{playlistTrackId}/position", new SetPlaylistTrackPositionRequest { Position = position }, ct);
 
     public Task<PlaylistDto> RenamePlaylist(Guid playlistId, string name, CancellationToken ct = default) =>
         Call<PlaylistDto>(HttpMethod.Patch, $"api/playlists/{playlistId}", new UpdatePlaylistRequest { Name = name }, ct);

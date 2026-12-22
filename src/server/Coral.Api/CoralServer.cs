@@ -377,10 +377,13 @@ public static class CoralServer
 
     /// <summary>
     /// Before migrations change a database that already has data, a copy of it goes to backups/ next to it
-    /// (coral-before-&lt;the last migration it had&gt;.db), so going back to the older Coral by hand is possible. Only the
-    /// newest copy is kept. A failed copy is logged and the migration still runs.
+    /// (coral-before-&lt;the last migration it had&gt;.db), so going back to the older Coral by hand is possible. SQLite
+    /// writes it (VACUUM INTO): a file copy can miss what is still in the WAL. Only the newest copy is kept, and the
+    /// older one is deleted only after the new one is made. When the copy can't be made (no space, no access), this
+    /// throws <see cref="DatabaseBackupException"/> before anything changed: the migration never runs without it.
     /// </summary>
-    public static async Task BackUpBeforeMigrating(CoralDbContext db, ILogger logger)
+    /// <param name="freeBytes">For tests: the free bytes in a folder.</param>
+    public static async Task BackUpBeforeMigrating(CoralDbContext db, ILogger logger, Func<string, long>? freeBytes = null)
     {
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
         if (applied.Count == 0 || !(await db.Database.GetPendingMigrationsAsync()).Any()) return;
@@ -391,14 +394,25 @@ public static class CoralServer
         try
         {
             Directory.CreateDirectory(folder);
-            foreach (var old in Directory.EnumerateFiles(folder, "coral-before-*.db")) File.Delete(old);
-            // VACUUM INTO writes a consistent copy through SQLite itself.
+            // The copy is at most the database and its WAL; keep a little more for the file system.
+            var needed = new FileInfo(file).Length + (File.Exists(file + "-wal") ? new FileInfo(file + "-wal").Length : 0) + 16 * 1024 * 1024;
+            var free = freeBytes?.Invoke(folder) ?? new DriveInfo(Path.GetPathRoot(folder)!).AvailableFreeSpace;
+            if (free < needed)
+                throw new DatabaseBackupException(DatabaseBackupException.NoSpace,
+                    $"{free} bytes free in {folder}, {needed} needed");
+            if (File.Exists(backup)) File.Delete(backup);
             await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", backup);
+            foreach (var old in Directory.EnumerateFiles(folder, "coral-before-*.db").Where(f => !string.Equals(f, backup, StringComparison.Ordinal)))
+                File.Delete(old);
             logger.LogInformation("Copied the database to {Backup} before migrating it", backup);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
         {
-            logger.LogWarning(e, "Couldn't copy the database to {Backup} before migrating it", backup);
+            try { if (File.Exists(backup)) File.Delete(backup); } catch (IOException) { }
+            var noSpace = e is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 13 } // SQLITE_FULL
+                          || (e is IOException io && ((io.HResult & 0xFFFF) is 0x27 or 0x70 || io.HResult == 28));
+            logger.LogError(e, "Couldn't copy the database to {Backup} before migrating it: the migration doesn't run", backup);
+            throw new DatabaseBackupException(noSpace ? DatabaseBackupException.NoSpace : DatabaseBackupException.Failed, e.Message, e);
         }
     }
 
@@ -416,7 +430,7 @@ public static class CoralServer
             WarnAboutMissingTools(app.Logger);
             await WarnAboutOwnerWithoutPassword(db, app.Logger);
         }
-        catch (Exception ex) when (ex is not DatabaseTooNewException)
+        catch (Exception ex) when (ex is not (DatabaseTooNewException or DatabaseBackupException))
         {
             Console.WriteLine("Failed to run migrations or initialize databases.");
             Console.WriteLine(ex.Message);

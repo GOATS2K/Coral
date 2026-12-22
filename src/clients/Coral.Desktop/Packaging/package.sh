@@ -41,6 +41,8 @@ for file in "$library" ffmpeg$exe ffprobe$exe licenses/libmpv/BUILDINFO.txt lice
     [ -f "$stage/$file" ] || { echo "The publish has no $file." >&2; exit 1; }
 done
 chmod +x "$stage/ffmpeg$exe" "$stage/ffprobe$exe"
+# The Windows build is made on Linux: check its icon and version resource.
+if [ "$rid" = win-x64 ]; then python3 -I "$here/check-exe.py" "$stage/Coral.Desktop.exe" "$version"; fi
 
 case "$rid" in
     win-x64)

@@ -13,6 +13,10 @@
 		<RootNamespace>Coral.Desktop</RootNamespace>
 		<!-- macOS, Windows and Linux: dotnet publish -r osx-arm64 | osx-x64 | win-x64 | win-arm64 | linux-x64 | linux-arm64 -->
 		<RuntimeIdentifiers>osx-arm64;osx-x64;win-x64;win-arm64;linux-x64;linux-arm64</RuntimeIdentifiers>
+		<!-- The .exe's version resource (Windows: Properties › Details, Task Manager). -->
+		<Product>Coral</Product>
+		<AssemblyTitle>Coral</AssemblyTitle>
+		<Company>Coral</Company>
 		<!-- The app is in English: no resource folders for other languages. -->
 		<SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 	</PropertyGroup>

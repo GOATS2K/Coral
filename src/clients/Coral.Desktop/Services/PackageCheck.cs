@@ -39,6 +39,8 @@ public static class PackageCheck
             output.WriteLine($"Usage: Coral.Desktop {Argument} <music folder>");
             return 2;
         }
+        // For CI: which key this build's updates must be signed with ("none" in a build without one).
+        output.WriteLine($"update key: {UpdateKey.Fingerprint(UpdateKey.Current)}");
         var options = new PackageCheckOptions(Path.GetFullPath(args[index + 1]));
         return Task.Run(async () =>
         {

@@ -16,6 +16,7 @@ public partial class App : Application
 {
     private IAudioEngine? _engine;
     private System.Runtime.InteropServices.PosixSignalRegistration? _sigterm;
+    private UpdateController? _updates;
 
     /// <summary>Set by Program when this process is the one Coral (<see cref="SingleInstance"/>); null in tests.</summary>
     internal static SingleInstance? Instance { get; set; }
@@ -76,6 +77,28 @@ public partial class App : Application
                     Console.Error.WriteLine("[Coral] SIGTERM: closing");
                     Dispatcher.UIThread.Post(() => desktop.Shutdown());
                 });
+            // Settings › Updates (Services/UpdateController.cs). After a restart for an update, the music as it was.
+            var resume = new ResumeStore().Take();
+            shell.ResumeState = resume?.Player;
+            _updates = new UpdateController(shell.Updates, new VelopackUpdater(), new UpdateControllerOptions
+            {
+                Post = a => Dispatcher.UIThread.Post(a),
+                Daily = UpdateSettings.DailyCheck(),
+                LastChecked = shell.Prefs.UpdateChecked,
+                SaveChecked = at => Dispatcher.UIThread.Post(() => shell.SavePrefs(shell.Prefs with { UpdateChecked = at })),
+                ServerVersion = shell.UpdateServerVersion,
+                Expected = resume?.Expected,
+                OpenRelease = url => Dispatcher.UIThread.Post(() => _ = main.Launcher.LaunchUriAsync(new Uri(url))),
+                // Only from the Restart button: where the music is, paused, then the normal close (the built-in server
+                // stops cleanly) and Velopack installs once this process has exited.
+                Restart = release => Dispatcher.UIThread.Post(() =>
+                {
+                    new ResumeStore().Save(new ResumeState(release.Version, player.Snapshot()));
+                    player.SetPaused(true);
+                    desktop.Shutdown();
+                }),
+            });
+            desktop.ShutdownRequested += (_, _) => _ = _updates.DisposeAsync().AsTask();
             _ = player.Run();
             _ = shell.Start();
         }

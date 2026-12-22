@@ -103,6 +103,7 @@
               <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <Button DockPanel.Dock="Right" Classes="plain ib dim" ToolTip.Tip="Settings" Command="{Binding GoSettingsCommand}"
+                    AutomationProperties.Name="{Binding Updates.SettingsName}"
                     Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Settings}}">
               <Panel>
                 <c:Icon Data="{x:Static t:Icons.Settings}" Size="20" />

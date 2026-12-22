@@ -1,0 +1,270 @@
+using System.Diagnostics;
+using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
+using Coral.Configuration;
+using Velopack;
+using Velopack.Exceptions;
+using Velopack.Locators;
+
+namespace Coral.Desktop.Services;
+
+/// <summary>A newer release: its version ("2.2.0"), the package's size and its release notes (Markdown).</summary>
+public sealed record UpdateRelease(string Version, long Size, string Notes);
+
+/// <summary>Why Coral can't put an update in place where it is installed.</summary>
+public enum UpdatePlace
+{
+    Writable,
+    /// <summary>A read-only folder, or an AppImage (or its folder) owned by root.</summary>
+    ReadOnly,
+    /// <summary>A Mac app started from Downloads or a disk image: macOS runs it from a read-only copy.</summary>
+    Translocated,
+}
+
+/// <summary>Why a download failed.</summary>
+public enum DownloadFailure { Stopped, Damaged, NoSpace }
+
+/// <summary>Coral's own updates; Velopack in a package, fakes in tests.</summary>
+public interface IUpdater
+{
+    /// <summary>This app's version ("2.1.0").</summary>
+    string Current { get; }
+
+    /// <summary>Null when this copy updates itself; else why not, for the log.</summary>
+    string? OffReason { get; }
+
+    /// <summary>The newest release for this copy, or null when it is up to date. Throws when it can't check.</summary>
+    Task<UpdateRelease?> Check(CancellationToken cancellationToken);
+
+    /// <summary>Whether the update can be put in place.</summary>
+    UpdatePlace Place();
+
+    /// <summary>Free bytes where the download goes, or null when unknown.</summary>
+    long? FreeBytes();
+
+    /// <summary>Downloads the release <see cref="Check"/> found, with progress from 0 to 100. Throws <see cref="UpdateDownloadException"/>.</summary>
+    Task Download(Action<int> progress, CancellationToken cancellationToken);
+
+    /// <summary>Installs the downloaded release once this process has exited, then starts Coral again (unless not <paramref name="restart"/>).</summary>
+    void InstallOnExit(bool restart = true);
+}
+
+/// <summary>A download that failed, and why.</summary>
+public sealed class UpdateDownloadException(DownloadFailure failure, string message, Exception? inner = null) : Exception(message, inner)
+{
+    public DownloadFailure Failure { get; } = failure;
+}
+
+/// <summary>
+/// Velopack's UpdateManager with Coral's source (signed feeds) and checks: no deltas, the place and space checked
+/// before, the macOS signature checked after the download, silent installs (no password prompt).
+/// </summary>
+public sealed class VelopackUpdater : IUpdater
+{
+    private readonly UpdateManager? _manager;
+    private UpdateInfo? _found;
+
+    public string Current { get; }
+    public string? OffReason { get; }
+
+    /// <param name="feedFolder">CI's update test: a folder with a feed (--update-from); null for GitHub.</param>
+    public VelopackUpdater(string? feedFolder = null)
+    {
+        var build = BuildInfo.Of(typeof(VelopackUpdater).Assembly);
+        Current = build.Version;
+        OffReason = Off(UpdateKey.Current);
+        if (OffReason is not null) return;
+        try
+        {
+            var http = Http(build.Version);
+            IFeedReader reader = feedFolder is null ? new GitHubFeedReader(http, Prerelease(Current)) : new FolderFeedReader(feedFolder);
+            _manager = new UpdateManager(new CoralReleaseSource(reader, UpdateKey.Current!, http),
+                new UpdateOptions { MaximumDeltasBeforeFallback = 0 });
+            if (!_manager.IsInstalled) OffReason = "it was not installed by Coral's installer";
+            else Current = _manager.CurrentVersion?.ToString() ?? Current;
+        }
+        catch (Exception e)
+        {
+            OffReason = $"the updater didn't start: {e.Message}";
+        }
+    }
+
+    /// <summary>Copies that never update themselves: debug builds, try copies, builds with no update key.</summary>
+    internal static string? Off(string? key)
+    {
+#if DEBUG
+        return "a debug build";
+#else
+        if (TryCopy.Task is { } task) return $"a try copy of task {task}";
+        return key is null ? "this build has no update key" : null;
+#endif
+    }
+
+    /// <summary>A pre-release (2.0.0-beta.1) also gets newer pre-releases; a stable version stable releases only.</summary>
+    internal static bool Prerelease(string version) => version.Split('+')[0].Contains('-');
+
+    private static HttpClient Http(string version)
+    {
+        var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CoralDesktop", version.Split('+')[0]));
+        return http;
+    }
+
+    public async Task<UpdateRelease?> Check(CancellationToken cancellationToken)
+    {
+        if (_manager is null) return null;
+        _found = await _manager.CheckForUpdatesAsync().WaitAsync(cancellationToken);
+        return _found?.TargetFullRelease is { } r ? new UpdateRelease(r.Version.ToString(), r.Size, r.NotesMarkdown ?? "") : null;
+    }
+
+    public UpdatePlace Place() => PlaceOf(VelopackLocator.Current.RootAppDir, RuntimeInformation.IsOSPlatform(OSPlatform.OSX));
+
+    /// <summary>Linux: the AppImage file (its folder must be writable); macOS: the .app; Windows: the install root.</summary>
+    internal static UpdatePlace PlaceOf(string? root, bool mac)
+    {
+        if (root is null) return UpdatePlace.ReadOnly;
+        if (mac && root.Contains("/AppTranslocation/", StringComparison.Ordinal)) return UpdatePlace.Translocated;
+        var folder = File.Exists(root) || mac ? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(root)) : root;
+        if (folder is null || !CanWrite(folder)) return UpdatePlace.ReadOnly;
+        // An AppImage owned by root in a writable folder: mv could replace it, but it isn't ours to replace.
+        if (File.Exists(root) && !CanWriteFile(root)) return UpdatePlace.ReadOnly;
+        return UpdatePlace.Writable;
+    }
+
+    internal static bool CanWrite(string folder)
+    {
+        try
+        {
+            var probe = Path.Combine(folder, $".coral-write-{Guid.NewGuid():N}");
+            using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool CanWriteFile(string file)
+    {
+        try
+        {
+            using (new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) { }
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    public long? FreeBytes()
+    {
+        try
+        {
+            var dir = VelopackLocator.Current.PackagesDir;
+            if (dir is null) return null;
+            Directory.CreateDirectory(dir);
+            return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir))!).AvailableFreeSpace;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    public async Task Download(Action<int> progress, CancellationToken cancellationToken)
+    {
+        if (_manager is null || _found is null) throw new InvalidOperationException("Nothing to download.");
+        try
+        {
+            KeepPackagesPrivate();
+            await _manager.DownloadUpdatesAsync(_found, progress, cancellationToken);
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) await CheckMacSignature(cancellationToken);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (UpdateDownloadException) { throw; }
+        catch (ChecksumFailedException e) { throw new UpdateDownloadException(DownloadFailure.Damaged, e.Message, e); }
+        catch (IOException e) when (IsDiskFull(e)) { throw new UpdateDownloadException(DownloadFailure.NoSpace, e.Message, e); }
+        catch (Exception e) { throw new UpdateDownloadException(DownloadFailure.Stopped, e.Message, e); }
+    }
+
+    /// <summary>ENOSPC (28) on Linux and macOS, ERROR_HANDLE_DISK_FULL and ERROR_DISK_FULL on Windows.</summary>
+    internal static bool IsDiskFull(IOException e) => (e.HResult & 0xFFFF) is 0x27 or 0x70 || e.HResult == 28;
+
+    /// <summary>
+    /// Linux: Velopack downloads to /var/tmp/velopack/&lt;id&gt;, which every user can write. The folder must be this
+    /// user's (only the owner can change its mode) and is made private.
+    /// </summary>
+    private static void KeepPackagesPrivate()
+    {
+        if (!OperatingSystem.IsLinux() || VelopackLocator.Current.PackagesDir is not { } packages) return;
+        var root = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(packages))!;
+        try
+        {
+            Directory.CreateDirectory(packages);
+            File.SetUnixFileMode(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(packages, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new UpdateDownloadException(DownloadFailure.Stopped, $"{root} belongs to another user: {e.Message}", e);
+        }
+    }
+
+    /// <summary>
+    /// macOS: the new Coral.app must pass codesign --verify --deep --strict, and, when this app is signed with a
+    /// Developer ID, be signed by the same team. Gatekeeper doesn't check it: the download has no quarantine flag.
+    /// </summary>
+    private async Task CheckMacSignature(CancellationToken cancellationToken)
+    {
+        var package = Path.Combine(VelopackLocator.Current.PackagesDir!, _found!.TargetFullRelease.FileName);
+        var temp = Directory.CreateTempSubdirectory("coral-update-");
+        try
+        {
+            // ditto, as macOS packs it: it keeps the modes and symlinks the signature covers (ZipFile drops them).
+            var (unpacked, why) = await Run("ditto", ["-x", "-k", package, temp.FullName], cancellationToken);
+            if (!unpacked) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update didn't unpack: {why}");
+            var app = Directory.EnumerateDirectories(temp.FullName, "*.app", SearchOption.AllDirectories).FirstOrDefault()
+                      ?? throw new UpdateDownloadException(DownloadFailure.Damaged, "The update has no app bundle.");
+            var (ok, output) = await Run("codesign", ["--verify", "--deep", "--strict", app], cancellationToken);
+            if (!ok) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update's signature is not valid: {output}");
+            if (TeamOf(VelopackLocator.Current.RootAppDir) is { } team)
+            {
+                var (same, other) = await Run("codesign", ["--verify", "--deep", "--strict",
+                    $"-R=anchor apple generic and certificate leaf[subject.OU] = \"{team}\"", app], cancellationToken);
+                if (!same) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update is not signed by team {team}: {other}");
+            }
+        }
+        finally
+        {
+            try { temp.Delete(true); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>The Developer ID team of a signed app, or null for an ad hoc signature.</summary>
+    private static string? TeamOf(string? app)
+    {
+        if (app is null) return null;
+        var (_, output) = Run("codesign", ["-dv", app], CancellationToken.None).GetAwaiter().GetResult();
+        var line = output.Split('\n').FirstOrDefault(l => l.StartsWith("TeamIdentifier=", StringComparison.Ordinal));
+        return line?["TeamIdentifier=".Length..].Trim() is { Length: > 0 } t && t != "not set" ? t : null;
+    }
+
+    private static async Task<(bool Ok, string Output)> Run(string program, string[] args, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(program) { RedirectStandardError = true, RedirectStandardOutput = true };
+        foreach (var a in args) start.ArgumentList.Add(a);
+        using var process = Process.Start(start)!;
+        var output = await process.StandardOutput.ReadToEndAsync(cancellationToken) + await process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        return (process.ExitCode == 0, output.Trim());
+    }
+
+    public void InstallOnExit(bool restart = true)
+    {
+        if (_manager is null || _found is null) return;
+        // Silent: no password prompt (pkexec, osascript); a place Coral can't write was refused before the download.
+        _manager.WaitExitThenApplyUpdates(_found.TargetFullRelease, silent: true, restart: restart);
+    }
+}

@@ -38,9 +38,15 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     [ObservableProperty] private string _serverVersion = "";
 
     /// <summary>About: the line under the card when the newest release is newer than the server; empty otherwise.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasServerUpdate))] private string _serverUpdate = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasServerUpdate), nameof(ShowServerUpdate))] private string _serverUpdate = "";
 
     public bool HasServerUpdate => ServerUpdate.Length > 0;
+
+    /// <summary>
+    /// The server's update line. With the built-in server it is the app's own update, which the Updates card shows:
+    /// one notice (the built-in server doesn't check, so its latest is null anyway).
+    /// </summary>
+    public bool ShowServerUpdate => HasServerUpdate && !Shell.OnThisComputer;
 
     /// <summary>Settings › Updates: this app's own updates.</summary>
     public UpdatesViewModel Updates => Shell.Updates;

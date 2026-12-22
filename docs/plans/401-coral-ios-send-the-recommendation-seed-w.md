@@ -97,6 +97,18 @@ Only removals:
 - Tests: `CoralTests/PlayReportTests.swift` (or a new `CoralTests/PlaySeedTests.swift`), `CoralTests/RadioTests.swift`
 - `docs/design/ios/README.md`
 
+## Overlap with task 390 (iOS file split)
+Task 390 splits the files this plan edits: `PlaylistViews.swift`, `NowPlayingView.swift`, `LibraryPages.swift`
+(`TrackMenuItems`), `Player.swift` and `AppModel` (which holds `ratings`), and it changes the `CoralApp` and
+`OfflineViews` wiring. The file list above is today's layout. The edits are the same in either layout.
+- If 390 merges first: rebase onto main before building, and make each edit in the file that now holds that code
+  (for example `Coral/UI/Playlists/UserPlaylistView.swift`, `Coral/UI/Library/TrackMenuItems.swift`,
+  `Coral/UI/NowPlaying/UpNextRows.swift`, and the `AppModel` part that holds `ratings`). Find them with
+  `grep -rn "RatedMark\|RateButtons\|RateMenuItems\|RatingDesign\|ratings\|rateContext"`, which must come back empty
+  at the end.
+- If this task merges first: tell task 390 that `Ratings.swift`, `RateViews.swift` and `RatingDesign.swift` are gone,
+  with every use of them, and that `QueueItem` has `seedPlaylistId` and `play(tracks:…)` has `seedPlaylist:`.
+
 ## How I will test it
 - Unit tests (fake data, no server):
   - `APIPlaySink.request`: no seed; a seed track; a seed track equal to the track (none sent); a seed playlist;

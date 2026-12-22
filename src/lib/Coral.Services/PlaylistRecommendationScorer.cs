@@ -94,10 +94,11 @@ public static partial class PlaylistRecommendationScorer
     /// when the key is not compatible. A candidate without all five mood values gets the upper quartile of the rated
     /// candidates' fits plus <see cref="UnratedStep"/> for each unrated candidate before it in embedding order. So
     /// unrated tracks mix in below the best matches, and with nothing rated the score is the embedding order.
-    /// Ordered by score, then embedding order.
+    /// The user's listening signal (<see cref="ListeningSignal.PlaylistCost"/>) is added. Ordered by score, then
+    /// embedding order.
     /// </summary>
     public static List<ScoredCandidate> Score(PlaylistProfile playlist, FeatureSpread spread,
-        IEnumerable<PlaylistCandidate> candidates)
+        IEnumerable<PlaylistCandidate> candidates, IReadOnlyDictionary<Guid, TrackSignal>? signal = null)
     {
         var ratedPlaylist = playlist.Tracks.Where(t => t.IsRated).Select(t => Scale(t, spread)).ToList();
         var bpms = playlist.Tracks.Where(t => t.Bpm is > 0).Select(t => t.Bpm!.Value).ToList();
@@ -123,7 +124,8 @@ public static partial class PlaylistRecommendationScorer
             {
                 var fit = fits.TryGetValue(c.TrackId, out var f) ? f : unratedBase + UnratedStep * unratedOrder[c.TrackId];
                 var penalty = KeyCompatible(keys, c.Features.MusicalKey) ? 0 : KeyMismatchPenalty;
-                return new ScoredCandidate(c, fit + penalty);
+                return new ScoredCandidate(c,
+                    fit + penalty + ListeningSignal.PlaylistCost(signal?.GetValueOrDefault(c.TrackId)));
             })
             .OrderBy(s => s.Score)
             .ThenBy(s => s.Candidate.EmbeddingRank)

@@ -367,12 +367,6 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         Tick();
     }
 
-    /// <summary>
-    /// A mirrored item's seed (Like and Dislike): the interlude came from More like this, an auto item from autoplay.
-    /// The hub carries only the seed track.
-    /// </summary>
-    private static RateSeed? Seed(Guid? seedTrackId, TrackRatingSource source) => seedTrackId is { } id ? new(id, source) : null;
-
     /// <summary>Shows the server's state in the player, with the position brought up to now.</summary>
     private void MirrorNow(bool? playing = null)
     {
@@ -380,7 +374,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         if (_queue is { } queue && queue.QueueRevision != _itemsRevision)
         {
             _items = queue.Items.Where(i => i.Track is not null)
-                .Select(i => new QueueItem(i.Track!, null, i.Auto, i.PlaylistId, Seed(i.SeedTrackId, i.Auto ? TrackRatingSource.Autoplay : TrackRatingSource.MoreLikeThis)) { Id = i.ItemId }).ToList();
+                .Select(i => new QueueItem(i.Track!, null, i.Auto, i.PlaylistId, i.SeedTrackId) { Id = i.ItemId }).ToList();
             _itemsRevision = queue.QueueRevision;
         }
         var items = _items.ToList();
@@ -388,7 +382,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         if (state.Interlude is { Track: { } t } interlude)
         {
             index = Math.Min(index + 1, items.Count);
-            items.Insert(index, new QueueItem(t, null, Auto: true, Seed: Seed(interlude.SeedTrackId, TrackRatingSource.MoreLikeThis)) { Id = interlude.ItemId });
+            items.Insert(index, new QueueItem(t, null, Auto: true, Seed: interlude.SeedTrackId) { Id = interlude.ItemId });
         }
         _player.Mirror(new PlayerState(items, index >= 0 ? index : null, playing ?? state.IsPlaying, PositionNow(), state.Shuffle,
             state.UnshuffledOrder, Player.FromHub(state.Repeat), state.Autoplay, state.Volume * 100, Player.FromHub(state.Context)));
@@ -451,14 +445,14 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     {
         var s = _state!;
         _items = (_queue?.Items ?? []).Where(i => i.Track is not null)
-            .Select(i => new QueueItem(i.Track!, null, i.Auto, i.PlaylistId, Seed(i.SeedTrackId, i.Auto ? TrackRatingSource.Autoplay : TrackRatingSource.MoreLikeThis)) { Id = i.ItemId }).ToList();
+            .Select(i => new QueueItem(i.Track!, null, i.Auto, i.PlaylistId, i.SeedTrackId) { Id = i.ItemId }).ToList();
         _itemsRevision = _queue?.QueueRevision ?? -1;
         var items = _items.ToList();
         var index = items.FindIndex(i => i.Id == s.CurrentItemId);
         if (s.Interlude is { Track: { } t } interlude)
         {
             index = Math.Min(index + 1, items.Count);
-            items.Insert(index, new QueueItem(t, null, Auto: true, Seed: Seed(interlude.SeedTrackId, TrackRatingSource.MoreLikeThis)) { Id = interlude.ItemId });
+            items.Insert(index, new QueueItem(t, null, Auto: true, Seed: interlude.SeedTrackId) { Id = interlude.ItemId });
         }
         state = new PlayerState(items, index >= 0 ? index : null, s.IsPlaying, _anchor, s.Shuffle, s.UnshuffledOrder,
             Player.FromHub(s.Repeat), s.Autoplay, s.Volume * 100, Player.FromHub(s.Context));
@@ -560,7 +554,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         if (_queueDirty)
         {
             _queueDirty = false;
-            var items = _player.Queue.Select(q => new QueueItemReportDto(q.Id, q.Track.Id, q.Auto, q.Playlist, q.Seed?.TrackId)).ToList();
+            var items = _player.Queue.Select(q => new QueueItemReportDto(q.Id, q.Track.Id, q.Auto, q.Playlist, q.Seed)).ToList();
             await Send(() => _hub.ReportQueue(items));
         }
         var p = _player;

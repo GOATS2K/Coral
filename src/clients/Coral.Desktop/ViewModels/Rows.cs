@@ -61,10 +61,7 @@ public sealed partial class TrackRowViewModel : ObservableObject
     public Guid? PlaylistId { get; init; }
     public Guid? PlaylistTrackId { get; init; }
 
-    /// <summary>More like this rows: what the track was recommended from, for Like and Dislike in its menu.</summary>
-    public RateContext? Rate { get; init; }
-
-    public TrackTarget Target => new(Track, QueueId, PlaylistId, PlaylistTrackId, Rate);
+    public TrackTarget Target => new(Track, QueueId, PlaylistId, PlaylistTrackId);
 
     [ObservableProperty] private bool _isPlaying;
 

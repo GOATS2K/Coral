@@ -88,11 +88,12 @@ public class PlaylistRecommender(ILibraryService libraryService, IEmbeddingServi
             quotas = PlaylistSpread.Quotas(spread.Bands, spread.PlaylistDistances, limit);
         }
 
-        // Re-ranked by BPM, mood and key, then drawn band by band
+        // Re-ranked by BPM, mood, key and the user's skips and likes, then drawn band by band
         var scored = PlaylistRecommendationScorer.Score(
             new PlaylistProfile(playlistMoods.Select(t => t.Features).ToList()),
             await libraryService.GetFeatureSpread(),
-            candidates);
+            candidates,
+            await libraryService.GetListeningSignal(candidates.Select(c => c.TrackId).ToList()));
         return PlaylistRecommendationScorer.Pick(scored, limit, random, quotas: quotas);
     }
 }

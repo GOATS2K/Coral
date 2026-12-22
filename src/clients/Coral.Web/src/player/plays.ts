@@ -5,8 +5,18 @@ import { ListenedTime, threshold } from './listened'
  * heard (PUT api/history/plays/{id}) when it reaches the threshold, on pause, and when it ends. The server decides if
  * the play counts. Requests come in from the engine, so the unit tests can load this without Jotai or the DOM.
  */
+/**
+ * Where a play started: the playlist it was played from, and the recommendation it came from (a seed track for More
+ * like this, autoplay and radio, or the playlist a suggestion was made for). The server learns from seeded plays.
+ */
+export interface PlayFrom {
+  playlistId?: string | null
+  seedTrackId?: string | null
+  seedPlaylistId?: string | null
+}
+
 export interface PlayRequests {
-  log(id: string, trackId: string, playlistId: string | null): Promise<unknown>
+  log(id: string, trackId: string, from: PlayFrom | null): Promise<unknown>
   report(id: string, seconds: number): Promise<unknown>
 }
 
@@ -33,10 +43,10 @@ export class Plays {
   }
 
   /** A track starts: ends the play before and logs a new one. `time` carries on from a gapless join. */
-  start(trackId: string, playlistId: string | null, duration: number, time = new ListenedTime()) {
+  start(trackId: string, from: PlayFrom | null, duration: number, time = new ListenedTime()) {
     void this.end()
     const id = this.newId()
-    const logged = this.requests.log(id, trackId, playlistId).then(() => true, (e: unknown) => {
+    const logged = this.requests.log(id, trackId, from).then(() => true, (e: unknown) => {
       this.log('[player] Play log failed', trackId, e)
       return false
     })

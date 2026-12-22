@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219045830_AddTrackPlayListenedSeconds";
+    public override string LastMigrationId => "20261221220958_RecommendationSeedOnPlays";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -868,6 +868,12 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("PlaylistId")
                     .HasColumnType("TEXT");
 
+                b.Property<Guid?>("SeedPlaylistId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("SeedTrackId")
+                    .HasColumnType("TEXT");
+
                 b.Property<Guid>("TrackId")
                     .HasColumnType("TEXT");
 
@@ -885,66 +891,15 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("PlaylistId");
 
-                b.HasIndex("TrackId");
-
-                b.HasIndex("UserId", "PlayedAt");
-
-                b.ToTable("TrackPlays");
-            });
-
-        modelBuilder.Entity("Coral.Database.Models.TrackRating", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("CreatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT")
-                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                b.Property<int>("Rating")
-                    .HasColumnType("INTEGER");
-
-                b.Property<Guid?>("SeedPlaylistId")
-                    .HasColumnType("TEXT");
-
-                b.Property<Guid?>("SeedTrackId")
-                    .HasColumnType("TEXT");
-
-                b.Property<int>("Source")
-                    .HasColumnType("INTEGER");
-
-                b.Property<Guid>("TrackId")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("UpdatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT")
-                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                b.Property<Guid>("UserId")
-                    .HasColumnType("TEXT");
-
-                b.HasKey("Id");
-
                 b.HasIndex("SeedPlaylistId");
 
                 b.HasIndex("SeedTrackId");
 
                 b.HasIndex("TrackId");
 
-                b.HasIndex("UserId", "UpdatedAt");
+                b.HasIndex("UserId", "PlayedAt");
 
-                b.HasIndex("UserId", "TrackId", "SeedPlaylistId")
-                    .IsUnique()
-                    .HasFilter("SeedPlaylistId IS NOT NULL");
-
-                b.HasIndex("UserId", "TrackId", "SeedTrackId")
-                    .IsUnique()
-                    .HasFilter("SeedTrackId IS NOT NULL");
-
-                b.ToTable("TrackRatings");
+                b.ToTable("TrackPlays");
             });
 
         modelBuilder.Entity("Coral.Database.Models.User", b =>
@@ -1303,6 +1258,16 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("PlaylistId")
                     .OnDelete(DeleteBehavior.SetNull);
 
+                b.HasOne("Coral.Database.Models.Playlist", "SeedPlaylist")
+                    .WithMany()
+                    .HasForeignKey("SeedPlaylistId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Coral.Database.Models.Track", "SeedTrack")
+                    .WithMany()
+                    .HasForeignKey("SeedTrackId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("Coral.Database.Models.Track", "Track")
                     .WithMany()
                     .HasForeignKey("TrackId")
@@ -1318,35 +1283,6 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Device");
 
                 b.Navigation("Playlist");
-
-                b.Navigation("Track");
-
-                b.Navigation("User");
-            });
-
-        modelBuilder.Entity("Coral.Database.Models.TrackRating", b =>
-            {
-                b.HasOne("Coral.Database.Models.Playlist", "SeedPlaylist")
-                    .WithMany()
-                    .HasForeignKey("SeedPlaylistId")
-                    .OnDelete(DeleteBehavior.Cascade);
-
-                b.HasOne("Coral.Database.Models.Track", "SeedTrack")
-                    .WithMany()
-                    .HasForeignKey("SeedTrackId")
-                    .OnDelete(DeleteBehavior.Cascade);
-
-                b.HasOne("Coral.Database.Models.Track", "Track")
-                    .WithMany()
-                    .HasForeignKey("TrackId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.HasOne("Coral.Database.Models.User", "User")
-                    .WithMany()
-                    .HasForeignKey("UserId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
 
                 b.Navigation("SeedPlaylist");
 

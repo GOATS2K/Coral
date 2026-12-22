@@ -52,7 +52,8 @@ exists. Otherwise it prints one line saying what is missing and exits 1.
    restore between installs.
 3. `dotnet publish src\src\clients\Coral.Desktop -c Release -r win-x64 --self-contained false -o builds\<task>-<sha7>`
    with `-p:CoralLibmpvDir=<Coral Try>\libmpv/` (a `/` at the end, so no `\"` reaches the command line), `-p:SourceRevisionId=<commit>`, `-p:CoralCommitDate=<date>` (no `.git`
-   in the copy) and `-p:CoralTryTask=<task>`. It also passes `-p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
+   in the copy) and `-p:CoralTryTask=<task>`, with `--disable-build-servers` so no MSBuild node, VBCSCompiler or Razor server
+   outlives the install and holds the script's output. It also passes `-p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
    -p:SkipSwaggerGen=true`. They do nothing today. Once task 419 makes Coral.Desktop reference Coral.Api, they keep the
    Essentia C++ build, bun and the swagger tool out of the try build. The swagger step only writes openapi.json into
    the throwaway `src\` copy, and nothing is committed from it, so skipping it is safe here. Its output goes to `install.log`. On failure the script prints the last
@@ -166,7 +167,8 @@ A try build can also be started by hand: a pinned taskbar icon, or the exe in it
 2. Install from the task page: the build time, and that the window says "Coral (try 429)".
 3. The user's own Coral keeps running and keeps its sign-in while the try copy runs.
 4. Sign in once in the try copy, install again: the old copy closes, the new one opens signed in, `builds\` holds one folder.
-5. The install ends while the app stays open (the task page shows the result, and the app keeps running).
+5. The install ends while the app stays open (the task page shows the result, and the app keeps running). No
+   `dotnet` or `VBCSCompiler` process is left from the build.
 6. Playback works (libmpv found next to the exe).
 7. A failing build shows the build's last lines on the task page.
 8. Close the try copy and start its exe by hand from `Coral Try\builds\…`: it opens signed in, with its own data.

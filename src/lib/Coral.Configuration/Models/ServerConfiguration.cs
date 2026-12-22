@@ -5,7 +5,7 @@ namespace Coral.Configuration.Models;
 
 public class ServerConfiguration
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     public int ConfigVersion { get; set; } = CurrentVersion;
     public PathSettings Paths { get; set; } = new();

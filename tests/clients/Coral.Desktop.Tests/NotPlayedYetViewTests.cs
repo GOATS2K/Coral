@@ -51,6 +51,30 @@ public class NotPlayedYetViewTests
         }
     }
 
+    /// <summary>
+    /// How long Home takes on the coral server: navigate to Home until it has loaded, 10 times after one warm-up, and
+    /// print the median. For the PR's before/after numbers; prints nothing without KIRUNA_SERVICE_CORAL_URL.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task HomeLoadTime()
+    {
+        if (RealServer.Url is null) return;
+        var ui = await ViewShell.Create(await RealServer.SignIn(), name: "home-time");
+        var times = new List<double>();
+        for (var i = 0; i < 11; i++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            ui.Shell.GoHomeCommand.Execute(null);
+            var home = Assert.IsType<HomePageViewModel>(ui.Shell.CurrentPage);
+            await Pump(() => !home.IsLoading, TimeSpan.FromSeconds(20));
+            watch.Stop();
+            Assert.Null(home.Error);
+            if (i > 0) times.Add(watch.Elapsed.TotalMilliseconds);
+        }
+        times.Sort();
+        Console.WriteLine($"[home-time] median {times[times.Count / 2]:F1} ms, min {times[0]:F1}, max {times[^1]:F1}");
+    }
+
     private static string Name(ThemeVariant t) => t == ThemeVariant.Light ? "light" : "dark";
 
     private static async Task Settle(ShellViewModel shell)

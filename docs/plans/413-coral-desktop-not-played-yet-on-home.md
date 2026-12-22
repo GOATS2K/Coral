@@ -70,6 +70,9 @@ load (navigate to Home until `IsLoading` is false, median of 10) on main and on 
 with a live test, and put both numbers in the PR. If `albums/all` turns out to be the slowest call, the shell keeps
 the album list for the app run (the played set is read again each visit).
 
+Measured (`NotPlayedYetViewTests.HomeLoadTime`, coral server, 34 albums, median of 10 loads, 3 runs each, alternated):
+main 29.5, 29.6, 29.3 ms; branch 28.8, 29.5, 28.9 ms. No change, so the shell keeps no album list.
+
 ## Design (approved: after New to you)
 
 The row is the existing card row (`CardSection` / `CardRow`), title "Not played yet", 6 cards. Copy:

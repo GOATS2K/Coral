@@ -19,7 +19,7 @@ public enum DataFolderHolderKind
 /// <summary>
 /// What <c>coral.server.json</c> says about the process that has a data folder open.
 /// </summary>
-/// <param name="InstanceId">A new random id for each start. The server answers it at GET /api/version.</param>
+/// <param name="InstanceId">A new random id for each start. The server answers it at GET /api/auth/status (no sign-in needed).</param>
 /// <param name="Addresses">Where the server listens, loopback http first. Empty for a built-in server.</param>
 public record DataFolderHolder(
     DataFolderHolderKind Kind,
@@ -70,7 +70,7 @@ public sealed class DataFolderLock : IDisposable
 
     public string Folder { get; }
 
-    /// <summary>A new random id for each start, written to the server file and answered by GET /api/version.</summary>
+    /// <summary>A new random id for each start, written to the server file and answered by GET /api/auth/status.</summary>
     public string InstanceId { get; } = Guid.NewGuid().ToString("N");
 
     private string ServerFile => ServerFilePath(Folder);

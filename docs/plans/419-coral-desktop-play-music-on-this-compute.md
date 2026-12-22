@@ -164,6 +164,8 @@ The screenshots are on the task. Copy follows the copy rule.
   hub still connects (it carries this computer's own state); only the Play on button hides.
 - Can't reach while `Running`: the existing card; its retry (and every 5 s) calls `ThisComputer.Start` again.
   (Built) A page that never loaded (its own error state) also starts this watch on the library on this computer.
+  While a problem covers the window ("Coral is already open", "Coral can’t start"), the watch doesn't start again:
+  only the cover's Try again does, and it clears the cover when the library opens.
 - (Built) Home with no albums while a first scan runs stays loading until the first albums are in. Right after a
   folder is added, the server has queued the scan but doesn't report it yet: an empty folder counts as scanning for
   30 s after an add.

@@ -147,7 +147,9 @@ public sealed partial class ShellViewModel
     /// </summary>
     private async Task<bool> ReconnectThisComputer()
     {
-        if (Local is null) return false;
+        // A problem covers the window ("Coral is already open", "Coral can’t start"): only its Try again starts again,
+        // so the offline watch neither retries the start in the background nor leaves the cover over a working library.
+        if (Local is null || Welcome is { Problem: not LocalProblem.None }) return false;
         var start = await Local.Start();
         if (!start.Ok || !UsesThisComputer) return false;
         Connected(start.Connection!);

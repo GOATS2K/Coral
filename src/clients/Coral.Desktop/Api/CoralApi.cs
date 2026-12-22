@@ -90,9 +90,22 @@ public interface ICoralApi
     Task ChangePassword(string current, string fresh, CancellationToken ct = default);
     Task Logout(CancellationToken ct = default);
     Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default);
-    Task AddMusicFolder(string path, CancellationToken ct = default);
+    /// <summary>The new folder; its <c>GpuOffer</c> is set when its scan waits for the GPU answer.</summary>
+    Task<MusicFolderDto> AddMusicFolder(string path, CancellationToken ct = default);
     Task ScanAll(CancellationToken ct = default);
     Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default);
+
+    // The NVIDIA GPU files (admins; others get 403).
+    Task<GpuStatusDto> Gpu(CancellationToken ct = default);
+    /// <summary>GET api/gpu, or null for any answer but OK (the server is restarting). Never throws for a failed answer; never cached.</summary>
+    Task<GpuStatusDto?> ProbeGpu(CancellationToken ct = default);
+    Task StartGpuDownload(CancellationToken ct = default);
+    Task CancelGpuDownload(CancellationToken ct = default);
+    Task RemoveGpuFiles(CancellationToken ct = default);
+    /// <summary>No to the GPU offer: the held scans run on the CPU, and the server doesn't ask again.</summary>
+    Task DeclineGpuOffer(CancellationToken ct = default);
+    /// <summary>Stops the server so it starts again with the GPU files.</summary>
+    Task RestartServer(CancellationToken ct = default);
     /// <summary>Settings › About: the server's version, commit and date. Older servers answer 404.</summary>
     Task<ServerVersionDto> ServerVersion(CancellationToken ct = default);
 
@@ -450,14 +463,52 @@ public sealed class CoralApi : ICoralApi
     public Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default) =>
         Get<IReadOnlyList<MusicFolderDto>>("api/music-folders", ct);
 
-    public Task AddMusicFolder(string path, CancellationToken ct = default) =>
-        Send(() => Request(HttpMethod.Post, "api/music-folders", new AddMusicFolderRequest { Path = path }), ct);
+    public Task<MusicFolderDto> AddMusicFolder(string path, CancellationToken ct = default) =>
+        Call<MusicFolderDto>(HttpMethod.Post, "api/music-folders", new AddMusicFolderRequest { Path = path }, ct);
 
     public Task ScanAll(CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Post, "api/scan"), ct);
 
     public Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default) =>
         Get<SoundAnalysisStatusDto>("api/sound-analysis", ct);
+
+    public Task<GpuStatusDto> Gpu(CancellationToken ct = default) => Get<GpuStatusDto>("api/gpu", ct);
+
+    public async Task<GpuStatusDto?> ProbeGpu(CancellationToken ct = default)
+    {
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            return await Call<GpuStatusDto>(HttpMethod.Get, "api/gpu", null, wait.Token);
+        }
+        // Any answer but OK, as on web: unreachable, a proxy's 502 or 404 in front of a stopped server, a 401 while
+        // it comes up.
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] gpu probe: {e.Message}");
+            return null;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    public Task StartGpuDownload(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/gpu/download"), ct);
+
+    public Task CancelGpuDownload(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/gpu/cancel"), ct);
+
+    public Task RemoveGpuFiles(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, "api/gpu"), ct);
+
+    public Task DeclineGpuOffer(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/gpu/offer/decline"), ct);
+
+    public Task RestartServer(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/gpu/restart"), ct);
 
     public Task<ServerVersionDto> ServerVersion(CancellationToken ct = default) =>
         Get<ServerVersionDto>("api/version", ct);
@@ -558,7 +609,7 @@ public sealed class CoralApi : ICoralApi
     {
         if (_cache is null || path.StartsWith("api/Auth", StringComparison.OrdinalIgnoreCase) || path.StartsWith("api/stream") ||
             path.StartsWith("api/downloads") || path.StartsWith("api/Devices") || path.StartsWith("api/sound-analysis") ||
-            path.StartsWith("api/music-folders") || path.StartsWith("api/version"))
+            path.StartsWith("api/music-folders") || path.StartsWith("api/version") || path.StartsWith("api/gpu"))
             return null;
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)))[..32];
         return Path.Combine(_cache, hash + ".json");

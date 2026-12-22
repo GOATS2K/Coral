@@ -48,7 +48,7 @@ A server endpoint with all played album ids would remove both limits. That is a 
 - The row goes through `Add(...)`, which hides an empty row. Every album played (or all of them on Home already):
   the row is hidden. No "See all".
 - Cards are `Shell.AlbumCard(a)`, as Recently added, so click, menus and offline dimming are the same.
-- Its place: after "New to you", before "Playlists" (option A, if approved; see Design).
+- Its place: after "New to you", before "Playlists" (approved, see Design).
 
 `ShellViewModel.cs`: the `SampleSeed` property.
 
@@ -65,23 +65,21 @@ load (navigate to Home until `IsLoading` is false, median of 10) on main and on 
 with a live test, and put both numbers in the PR. If `albums/all` turns out to be the slowest call, the shell keeps
 the album list for the app run (the played set is read again each visit).
 
-## Design (waiting for approval)
+## Design (approved: after New to you)
 
 The row is the existing card row (`CardSection` / `CardRow`), title "Not played yet", 6 cards. Copy:
 - — → "Not played yet" (section header)
 
-Screenshots on the task, real music from the coral server, dark and light:
-- **A. After New to you (recommended).** Recently added, Most played, New to you, Not played yet, Playlists. The
-  two discovery rows sit together. Playlists stays last.
-- **B. After Recently added.** Recently added, Not played yet, Most played, New to you, Playlists.
+The user chose the place after New to you: Recently added, Most played, New to you, Not played yet, Playlists. The
+two discovery rows sit together. Playlists stays last.
 
-After approval, `docs/design/web/README.md` "Home" gets the rule:
+During the build, `docs/design/web/README.md` "Home" gets the rule:
 - — → "Not played yet: 6 albums with a cover the user hasn't played on any device, in a random order picked once
   per app run. Albums in Recently added, Most played or New to you are left out. The row sits after New to you. It is hidden
-  when every album was played." (wording to fit the chosen option)
+  when every album was played."
 
 The design shots come from `tests/clients/Coral.Desktop.Tests/NotPlayedYetViewTests.cs`, which puts the row in
-from the test. After approval it renders the real row and drops the option code.
+from the test. During the build it renders the real row from the view model.
 
 ## Files
 
@@ -120,4 +118,4 @@ A live timing test (skipped without `KIRUNA_SERVICE_CORAL_URL`) for the before/a
 
 ## Open questions
 
-- The row's place: A (after New to you) or B (after Recently added).
+None.

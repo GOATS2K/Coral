@@ -122,23 +122,98 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
             OnPropertyChanged(nameof(Download));
         }
         Mosaic = Shell.Mosaic(p.Artworks);
-        var entries = p.Tracks.OrderBy(t => t.Position).ToList();
-        _tracks = entries.Select(t => t.Track).ToList();
+        _saved = p.Tracks.OrderBy(t => t.Position).ToList();
+        ShowEntries(_saved);
+    }
+
+    /// <summary>The rows, in this order of entries. A row plays from its place at the time of the click.</summary>
+    private void ShowEntries(IReadOnlyList<PlaylistTrackDto> entries)
+    {
+        _entries = entries.ToList();
+        _tracks = _entries.Select(t => t.Track).ToList();
         Tracks.Clear();
         for (var i = 0; i < _tracks.Count; i++)
         {
-            var index = i;
             var t = _tracks[i];
-            Tracks.Add(new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, Ctx, Id))
+            TrackRowViewModel? row = null;
+            row = new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, Math.Max(0, Tracks.IndexOf(row!)), Ctx, Id))
             {
                 PlaylistId = Id,
-                PlaylistTrackId = entries[i].Id,
-            });
+                PlaylistTrackId = _entries[i].Id,
+            };
+            Tracks.Add(row);
         }
         Download?.Refresh();
         OnPropertyChanged(nameof(Details));
         Relight();
         PlayerChanged();
+    }
+
+    // MARK: Reorder
+
+    /// <summary>The entries as shown (the order the user made).</summary>
+    private List<PlaylistTrackDto> _entries = [];
+    /// <summary>The entries in the order the server last sent.</summary>
+    private List<PlaylistTrackDto> _saved = [];
+    /// <summary>The last move sent; each move waits for the one before, so the server gets them in order.</summary>
+    private Task _saving = Task.CompletedTask;
+    /// <summary>Bumped by each move. A failed save drops the moves up to <see cref="_dropped"/>.</summary>
+    private int _moveVersion;
+    private int _dropped;
+
+    /// <summary>Reordering needs the server. Offline it says so (the toast) and answers false.</summary>
+    public bool TryReorder()
+    {
+        if (!Shell.Offline) return true;
+        Shell.ShowOfflinePlaylistChange();
+        return false;
+    }
+
+    /// <summary>
+    /// Moves the row at <paramref name="from"/> to the 0-based place <paramref name="to"/>: at once on screen, then on
+    /// the server (the entry's own id, so the right copy of a track that is here twice moves). The queue stays as it
+    /// is, as on iOS. A failed save puts back the order the server last sent and shows "Couldn’t move &lt;title&gt;".
+    /// </summary>
+    public void Move(int from, int to)
+    {
+        if (from < 0 || from >= _entries.Count) return;
+        to = Math.Clamp(to, 0, _entries.Count - 1);
+        if (from == to || !TryReorder()) return;
+        var entry = _entries[from];
+        _entries.RemoveAt(from);
+        _entries.Insert(to, entry);
+        _tracks = _entries.Select(e => e.Track).ToList();
+        Tracks.Move(from, to);
+        PlayerChanged();
+        if (from == 0 || to == 0) Relight(); // the wash takes the first cover's hue
+        _saving = Save(_saving, entry, to, ++_moveVersion);
+    }
+
+    /// <summary>All moves sent so far have finished (tests).</summary>
+    public Task Saved => _saving;
+
+    private async Task Save(Task before, PlaylistTrackDto entry, int to, int version)
+    {
+        await before; // never throws: each save catches its own failure
+        if (version <= _dropped) return;
+        try
+        {
+            var p = await Api.MovePlaylistTrack(Id, entry.Id, to);
+            _saved = p.Tracks.OrderBy(t => t.Position).ToList();
+            // The newest answer: show the server's order only when it differs from the screen.
+            if (version != _moveVersion) return;
+            if (!_saved.Select(e => e.Id).SequenceEqual(_entries.Select(e => e.Id))) ShowEntries(_saved);
+            // The mosaic shows the first covers, and the change puts the playlist first in the sidebar.
+            Mosaic = Shell.Mosaic(p.Artworks);
+            await Shell.LoadSidebar();
+        }
+        catch (CoralApiException e)
+        {
+            _dropped = _moveVersion;
+            ShowEntries(_saved);
+            Shell.Failed(e);
+            Shell.ShowToast(new ToastViewModel(Shell.AlbumArt(entry.Track.Album.Id), $"Couldn’t move {entry.Track.Title}", null));
+        }
     }
 
     // MARK: More like this
@@ -178,8 +253,6 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
             _recommendationsShown = RecommendationsStep;
             RecommendationsLoaded = true;
             RefreshMoreLikeThis();
-            // The rows' Like / Dislike for this playlist, so their menus show the chosen one.
-            _ = Shell.LoadRatings(new RateContext(TrackRatingSource.PlaylistRecommendations, PlaylistId: Id));
         }
         catch (CoralApiException e)
         {
@@ -192,14 +265,12 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
 
     /// <summary>
     /// A row: plays that one track as a new queue, as iOS's playlist page does, named after the playlist for other
-    /// devices (hub context Other). + adds it here.
+    /// devices (hub context Other). Its play is logged as a suggestion for this playlist. + adds it here.
     /// </summary>
     private PlaylistRecommendationViewModel Recommendation(SimpleTrackDto t) =>
         new(new TrackRowViewModel(t, 0, t.ArtistLine(), Shell.AlbumArt(t.Album.Id),
-            () => Shell.Play([t], 0, new PlaybackContext(PlaybackContextKind.Other, Guid.Empty, Title)))
-        {
-            Rate = new RateContext(TrackRatingSource.PlaylistRecommendations, PlaylistId: Id),
-        }, AddRecommendation);
+            () => Shell.Player.Play([new QueueItem(t, null, SeedPlaylist: Id)], 0, new PlaybackContext(PlaybackContextKind.Other, Guid.Empty, Title))),
+            AddRecommendation);
 
     private void RefreshMoreLikeThis()
     {

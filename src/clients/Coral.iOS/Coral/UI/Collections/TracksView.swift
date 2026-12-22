@@ -70,8 +70,8 @@ struct TracksView: View {
                 Text(plural(shown.tracks.count, "track")).font(.subheadline).foregroundStyle(accent.secondary)
                     .monospacedDigit().padding(.top, local && library.tracksError != nil && !app.reachability.offline ? 16 : 12)
                 if !shown.tracks.isEmpty {
-                    PlayShuffle(name: "all tracks", play: { startPlaying(player, shown.tracks, from: "Tracks") },
-                                shuffle: { startPlaying(player, shown.tracks, shuffled: true, from: "Tracks") }, fill: true)
+                    PlayShuffle(name: "all tracks", play: { startPlaying(player, shown.tracks, from: "Tracks", context: .tracks) },
+                                shuffle: { startPlaying(player, shown.tracks, shuffled: true, from: "Tracks", context: .tracks) }, fill: true)
                         .padding(.top, 12)
                 }
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
@@ -80,7 +80,7 @@ struct TracksView: View {
                             .frame(height: 38, alignment: .bottom).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
                         // Keyed by track: keyed by place in the list, a search showed the old list's rows in places.
                         ForEach(shown.rows(g)) { r in
-                            LibraryTrackRow(track: r.track, marked: local) { startPlaying(player, shown.tracks, at: r.index, from: "Tracks") }
+                            LibraryTrackRow(track: r.track, marked: local) { startPlaying(player, shown.tracks, at: r.index, from: "Tracks", context: .tracks) }
                         }
                     }
                 }

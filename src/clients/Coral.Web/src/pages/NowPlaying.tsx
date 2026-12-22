@@ -18,8 +18,6 @@ import * as I from '../ui/icons'
 import { Slider } from '../ui/Slider'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { PlayOnButton } from '../ui/PlayOn'
-import { RateButtons } from '../ui/Rate'
-import { useRowRatings } from '../lib/ratings'
 import { CrossfadeCover, TrackSwap } from '../ui/TrackChange'
 import { EmptyLine } from '../ui/States'
 import { playerKnownAtom } from '../state/remote'
@@ -37,7 +35,6 @@ export function NowPlayingPage() {
   const index = useAtomValue(indexAtom)
   const recs = useAtomValue(moreLikeThisAtom)
   const recsFor = useAtomValue(moreLikeThisForAtom)
-  const rowRating = useRowRatings(recsFor ? { seedTrackId: recsFor, source: 'MoreLikeThis' } : null)
   const cantPlay = useAtomValue(cantPlayAtom)
   const paused = useAtomValue(pausedAtom)
   const shuffle = useAtomValue(shuffleAtom)
@@ -106,7 +103,6 @@ export function NowPlayingPage() {
             <h1>{track.title}</h1>
             {cantPlay ? <span className="cant-play">Can’t play this track · skipping</span> : <Link to={`/artists/${track.artists.find((a) => a.role === 'Main')?.id ?? track.artists[0]?.id}`}>{trackArtists(track)}</Link>}
           </TrackSwap>
-          <RateButtons size={22} large />
           <button className="ib lg" aria-label={fav ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav}
             style={fav ? { color: 'var(--accent-text)' } : undefined} onClick={() => void toggleFav()}><I.Heart filled={fav} size={22} /></button>
         </div>
@@ -143,7 +139,7 @@ export function NowPlayingPage() {
         {!recs.length && recsFor === track.id && <EmptyLine>Similar tracks appear here after Coral analyses this track.</EmptyLine>}
         <div role="list" className="npp-list">
           {recs.slice(0, n).map((t) => (
-            <TrackRow key={t.id} track={t} playing={interlude?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t, { rate: recsFor ? { seedTrackId: recsFor, source: 'MoreLikeThis' } : null })} rating={rowRating(t.id)} />
+            <TrackRow key={t.id} track={t} playing={interlude?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} onPlay={() => engine.playInterlude(t)} menu={() => trackMenu(t)} />
           ))}
         </div>
         {recs.length > n && n < 90 && (

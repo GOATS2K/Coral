@@ -557,6 +557,10 @@ public sealed record LogPlayRequest
     public DateTimeOffset? PlayedAt { get; init; }
     [JsonPropertyName("playlistId")]
     public Guid? PlaylistId { get; init; }
+    [JsonPropertyName("seedTrackId")]
+    public Guid? SeedTrackId { get; init; }
+    [JsonPropertyName("seedPlaylistId")]
+    public Guid? SeedPlaylistId { get; init; }
 }
 
 public sealed record LoginRequest
@@ -760,14 +764,6 @@ public sealed record PlaylistTrackDto
     public required SimpleTrackDto Track { get; init; }
     [JsonPropertyName("artworks")]
     public ArtworkDto? Artworks { get; init; }
-}
-
-public sealed record RatingPlaylistDto
-{
-    [JsonPropertyName("id")]
-    public required Guid Id { get; init; }
-    [JsonPropertyName("name")]
-    public required string Name { get; init; }
 }
 
 public sealed record RecentlyPlayedDto
@@ -974,18 +970,6 @@ public sealed record SetSoundAnalysisConcurrencyRequest
 {
     [JsonPropertyName("maxConcurrentInstances")]
     public required int MaxConcurrentInstances { get; init; }
-}
-
-public sealed record SetTrackRatingDto
-{
-    [JsonPropertyName("rating")]
-    public required TrackRatingValue Rating { get; init; }
-    [JsonPropertyName("source")]
-    public required TrackRatingSource Source { get; init; }
-    [JsonPropertyName("seedTrackId")]
-    public Guid? SeedTrackId { get; init; }
-    [JsonPropertyName("playlistId")]
-    public Guid? PlaylistId { get; init; }
 }
 
 public sealed record SetUserRoleRequest
@@ -1239,40 +1223,6 @@ public sealed record TrackMoodDto
     public required double Relaxed { get; init; }
     [JsonPropertyName("happy")]
     public required double Happy { get; init; }
-}
-
-public sealed record TrackRatingDto
-{
-    [JsonPropertyName("track")]
-    public required SimpleTrackDto Track { get; init; }
-    [JsonPropertyName("artworks")]
-    public ArtworkDto? Artworks { get; init; }
-    [JsonPropertyName("rating")]
-    public required TrackRatingValue Rating { get; init; }
-    [JsonPropertyName("source")]
-    public required TrackRatingSource Source { get; init; }
-    [JsonPropertyName("seedTrack")]
-    public SimpleTrackDto? SeedTrack { get; init; }
-    [JsonPropertyName("playlist")]
-    public RatingPlaylistDto? Playlist { get; init; }
-    [JsonPropertyName("ratedAt")]
-    public required DateTimeOffset RatedAt { get; init; }
-}
-
-[JsonConverter(typeof(JsonStringEnumConverter<TrackRatingSource>))]
-public enum TrackRatingSource
-{
-    MoreLikeThis,
-    Autoplay,
-    Radio,
-    PlaylistRecommendations,
-}
-
-[JsonConverter(typeof(JsonStringEnumConverter<TrackRatingValue>))]
-public enum TrackRatingValue
-{
-    Up,
-    Down,
 }
 
 public sealed record TranscodeJobDto

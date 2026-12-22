@@ -104,9 +104,8 @@ internal static class Make
             .Returns(Task.FromResult(new UserDto { Id = Guid.NewGuid(), Username = "tester", Role = admin ? UserRole.Admin : UserRole.User }));
         api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
         api.ExcludedTracks(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ExcludedTrackDto>>([]));
-        api.TrackRatings(Arg.Any<Guid?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<TrackRatingDto>>([]));
         api.Devices(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DeviceDto>>([]));
-        api.LogPlay(Arg.Any<Guid>(), Arg.Any<Guid?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        api.LogPlay(Arg.Any<LogPlayRequest>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         api.UpdatePlay(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         api.ServerVersion(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ServerVersionDto
         {
@@ -155,7 +154,7 @@ internal static class FakeHubData
         new(id, name, kind, online, active, CanPlay: true, SupportsVolume: volume, lastActive);
 
     public static PlaybackQueueDto Queue(IEnumerable<Coral.Desktop.Playback.QueueItem> items, long revision = 1) =>
-        new(revision, items.Select(i => new QueueItemDto(i.Id, i.Track.Id, i.Auto, i.Playlist, i.Track, i.Seed?.TrackId)).ToList());
+        new(revision, items.Select(i => new QueueItemDto(i.Id, i.Track.Id, i.Auto, i.Playlist, i.Track, i.Seed)).ToList());
 
     public static PlaybackStateDto State(long revision, Guid? active, Guid? current, bool playing, int positionMs = 0, long queueRevision = 1,
         PlaybackContextDto? context = null, double? volume = 0.7) =>

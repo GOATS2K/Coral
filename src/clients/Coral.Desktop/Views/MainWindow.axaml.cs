@@ -73,6 +73,19 @@ public partial class MainWindow : Window
         {
             if (e.Property == IsKeyboardFocusWithinProperty) Held();
         };
+        // The empty search field: a click opens the Search page (Recent searches); Down goes on to its first row.
+        // Tab only focuses the field.
+        Search.AddHandler(PointerPressedEvent, (_, _) =>
+        {
+            if (Shell is { SearchText.Length: 0 } shell) shell.OpenSearch();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        Search.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Down || e.KeyModifiers != KeyModifiers.None || Shell is not { SearchText.Length: 0 } shell) return;
+            if (shell.OpenSearch() is null) return;
+            SearchView.FocusFirstRow(this);
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
         Scroller.ScrollChanged += (_, _) => UpdateTopBar();
         // Card grids take as many columns as the content width holds.
         ContentArea.PropertyChanged += (_, e) =>
@@ -168,6 +181,9 @@ public partial class MainWindow : Window
     /// <summary>Right-click (or Shift+F10 / the Menu key): the nearest row, card, cell or menu source decides the menu.</summary>
     /// <summary>The pointer of the last press (see the Holding handler).</summary>
     private IPointer? _pressing;
+
+    /// <summary>Up from the first recent search: back to the sidebar's search field.</summary>
+    public void FocusSearchField() => Search.Focus(NavigationMethod.Directional);
 
     private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
     {

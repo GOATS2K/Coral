@@ -79,6 +79,7 @@ struct Wash: View {
 /// Thick rounded track inside the panel margins with the times under its ends (after Oto).
 struct SeekBar: View {
     @Environment(Player.self) private var player
+    @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @State private var scrub: Double?
 
@@ -111,7 +112,8 @@ struct SeekBar: View {
             HStack {
                 Text(fmt(t))
                 Spacer()
-                Text("-" + fmt(max(0, d - t)))
+                // Remaining or the track's length: Settings › Appearance.
+                Text(app.settings.nowPlayingTime == .total ? fmt(d) : "-" + fmt(max(0, d - t)))
             }
             .font(.footnote).monospacedDigit().opacity(0.8)
         }
@@ -146,7 +148,13 @@ struct BufferSweep: View {
     }
 }
 
-@Observable final class SheetScroll { var y: CGFloat = 0 }
+@Observable final class SheetScroll {
+    var y: CGFloat = 0
+    /// Now playing pulled down from the top: how far the whole player follows the finger.
+    var pull: CGFloat = 0
+    /// Fades the player out as a pull closes it into the mini player.
+    var fade: Double = 1
+}
 
 /// Reads a page's scroll offset in a view of its own, so a scroll frame redraws only what follows the
 /// offset (the wash's glow, the art's dimming) and not the page with its track list.

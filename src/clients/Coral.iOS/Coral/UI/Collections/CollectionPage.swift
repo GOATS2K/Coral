@@ -120,10 +120,11 @@ struct PageSegments<Value: Hashable>: View {
     }
 }
 
-@MainActor func startPlaying(_ player: Player, _ tracks: [Track], at i: Int = 0, shuffled: Bool = false, from source: String) {
+@MainActor func startPlaying(_ player: Player, _ tracks: [Track], at i: Int = 0, shuffled: Bool = false, from source: String,
+                             context: PlaybackContext) {
     guard !tracks.isEmpty else { return }
     player.shuffle = shuffled
-    player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: source)
+    player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : i, from: source, context: context)
 }
 
 /// A section title over a two-column grid of cards (Recently played, Recently added).

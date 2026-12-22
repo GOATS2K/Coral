@@ -329,7 +329,6 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - **Right group** 300 wide, gap 4: Play on, Up next (20px glyph), volume (20px glyph), the 96px volume slider (4 tall, fill in the text colour, 8 to its right), then the expand button (18px glyph). All glyphs secondary. Expand is hidden on web.
 - **Up next toggle** when on: the Pill fill with the glyph in the accent text colour (light `hsl(h 35% L)`).
 - **Previous:** restarts the track only after it has played 3 s since the change. Ignore a late position report from the track before, so Previous goes back.
-- **Like and Dislike:** while the playing track came from More like this, ∞ autoplay or a radio, the left group holds Dislike then Like between the title block and the ···. See "Like and Dislike".
 - **Links:**
   - The artwork opens the track's album.
   - The title opens where playback started (`context` in the playback state): the album, playlist, artist, Favourites, Tracks, discography, or search (with the query restored). If that place has no page or is gone (a deleted playlist, recommendations, a radio, `None`), the title opens the album and has no tooltip. When the artist context isn't one of the track's artists, the title still opens that artist, with no tooltip.
@@ -387,7 +386,6 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
   - Hide Go to album on that album's own page.
   - With 2+ main artists, Go to artist becomes a submenu of their names. On a compilation track it opens that track's own artist (the chooser when there are several), never Various Artists.
   - Then a group with "Don’t recommend this track" (circle-slash glyph). On a hidden track it reads "Recommend this track again" (sparkle glyph).
-  - On More like this rows (Up next, narrow Now playing, the playlist page), "Like" and "Dislike" (thumb glyphs) come first in that group. See "Like and Dislike".
   - **Analyse again** (waveform glyph): admins only, on tracks from 1 to 15 minutes (the ones Coral analyses), online only. It follows Track details in that item's group, on track and Queue rows. It shows a toast: "Analysing this track." The new key, BPM and mood show the next time a list loads. A key or BPM from a tag stays.
   - In a playlist, a last group holds "Remove from playlist" (destructive), after the recommend group.
   - Start radio is on library rows only. Queue and Up next rows have no Start radio.
@@ -521,6 +519,8 @@ Sign in and Sign out share one button.
   - Folder rows: 56 tall, the path 17px, the count 13px tabular secondary, a hairline under each. The add row has a text "Add" button (17/600, 40 tall, padding 0 12, .4 while disabled).
 - **Desktop sign-in:** inside the window chrome. Fields are Server, Username and Password. The column sits at top 90 in a 1040×720 window, and the coral wash is 503 tall. On sign out the Server field stays filled.
   - An unreachable server gives a ring on Server and "Can’t reach this server".
+  - When the server allows local sign-in, Sign in works with only the server address.
+  - A refused local sign-in rings Password and shows "Enter your username and password".
   - **Server not set up:** "This server isn’t set up yet. Finish setting it up in a browser at <host:port>." The address is a link that opens the default browser, in Coral's text colour and underlined. It is exactly what the user typed, with http:// added if they left it out. Sign in stays disabled.
 - **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music", and "/path/to/music" if the OS is unknown. It is a placeholder only. Nothing is pre-filled.
 - **Can't reach Coral (web, before sign-in):**
@@ -544,6 +544,8 @@ Sign in and Sign out share one button.
     - a 64px square, r12, at (46, 46), `#2A313A` dark / `#3A434E` light.
     - Each square has a .5px inner edge and the shadow `0 10px 24px rgba(0,0,0,.4)` (light .18).
   - The title has 8 below. The body is 15/22 secondary with 24 below. The button is 50 tall, padding 0 32, full radius, 17/600, the Accent fill with `0 8px 24px hsla(5,70%,55%,.3)` (light .2).
+- **Rows, in order:** Recently added, Most played, New to you, Not played yet (desktop only), Playlists.
+- **Not played yet** (desktop): 6 albums with a cover the user hasn't played on any device, in a random order picked once per app run. Albums in Recently added, Most played or New to you are left out. The row is hidden when every album was played. No See all.
 - **Nothing played yet:** sections with data render normally. A section waiting on plays keeps its header and shows one secondary line in place of cards. "New to you": "Play a few albums. New music like them appears here." A section that's empty for any other reason stays hidden.
 
 ### Search
@@ -555,6 +557,18 @@ Sign in and Sign out share one button.
 - Then "Albums" as a card row with See all. Desktop also has See all on Tracks and an "Artists" card row after Albums.
 - **No results:** centred, 120px down: "No results for “term”" 22/700 and "Check the spelling, or try an artist, album or track name." The column is 440 wide. The title has 8 below. The body is 15/22 secondary.
 - A merged-away spelling stays searchable: "Dj Marky" finds DJ Marky.
+- **Recent searches** (desktop; the web may follow): the empty field shows what was opened from search, as on iOS.
+  - What adds: opening an artist or album from the results (Top result, cards, a card's hover Play) and playing a track from the Tracks rows. A track Top result opens its album, so the album is added. Opening an item again, from the results or the list, moves it to the top. Menus add nothing. The typed text is never kept.
+  - Newest first, ten at most. Kept on this computer per server and user. Another user never sees it.
+  - The empty field hides the pills and the Downloaded only toggle.
+  - "Recent searches" h2, 8 below the top bar, with "Clear" (See all style, accessible name "Clear recent searches") on its baseline at the right, 16 above the rows. Clear removes all, with no confirm.
+  - Rows: track rows with art (52 tall, padding 0 12, r8, −12 side margins). 40px art: the album cover at r4 with the art inner edge, or for artists a round 40px Tile-fill tile with a 22px person glyph in the secondary colour. Title 15. Second line 13 secondary: "Artist", "Album · <artist>", "Track · <artist>".
+  - Hover: the Row hover fill and a 32px round × at the right end, 16px glyph in the secondary colour (the Pill fill and the text colour on its own hover), tooltip "Remove", accessible name "Remove <title>". The keyboard-focused row shows the × too.
+  - Clicking a row opens the artist or album, or plays the track alone. Right-click, the Menu key or Shift+F10 opens the item's own menu.
+  - Keyboard: Down in the empty search field moves to the first row. Up and Down move between rows. Up on the first row goes back to the field. Delete removes the focused row, and focus goes to the row in its place. The × is not a tab stop.
+  - A click in the empty search field, or Down in it, opens the Search page. Tab only focuses the field.
+  - Offline: rows with nothing downloaded are greyed (.4). A greyed track shows the offline toast. Albums and artists still open.
+  - No recent searches: "Your search history is empty" 22/700, centred, 96 down, like No results.
 
 ### Albums
 
@@ -605,6 +619,13 @@ Sign in and Sign out share one button.
   - Details line: "Playlist · 0 tracks".
   - Buttons: an accent "+ Add music" pill replaces Play and Shuffle. It focuses the sidebar Search field. Every result's menu has Add to playlist. The ··· circle stays, with Rename, then a separator, then Delete playlist. Add to queue is hidden while the playlist is empty.
   - Body: "Or use Add to playlist in any track’s ··· menu." (15px secondary), 16px under the pills.
+- **Reorder** (web and desktop): rows of the user's playlist move by dragging the whole row with a mouse or pen. Touch never starts a drag.
+  - Hover: the drag glyph (18px, secondary, "Drag to reorder") at the right end of the title column, 16 left of the duration. Titles keep 36 free for it. The duration never moves.
+  - While dragged: the row keeps the Row hover fill and the glyph. A 2px accent drop line (r1, 12 in from each side) marks the gap nearest the pointer. Near the top or bottom 40px of the page, it scrolls. Letting go above or below the list cancels.
+  - Keyboard: Alt+↑ and Alt+↓ move the focused row one place. Focus stays on it. The row's description ends with "Move: Alt+Up or Alt+Down."
+  - The new order shows at once, then saves. The move names the entry, so a track that is there twice moves the right copy. A failed save puts back the server's order, with the toast "Couldn’t move <title>".
+  - Offline (desktop): the glyph shows at .4. A drag or Alt+↑/↓ moves nothing and shows "You’re offline" / "You can change playlists when you’re back online."
+  - The queue keeps its order. More like this rows never reorder.
 - **More like this**: under the track list, 48 above. Hidden for an empty playlist and offline. It shows when its list arrives. The playlist never waits for it.
   - Header: "More like this" 22/700, with a 36px glass refresh circle on the right ("New recommendations"). The refresh glyph is 18px. The header row centres its items.
   - Rows: the playlist's 52px rows (40px art, title, artist, duration), then a 32px glass + circle ("Add <title> to this playlist"). Once added it is an accent circle with ✓ ("<title> added") until refresh. A click plays the track. Right-click opens the track menu.
@@ -676,7 +697,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Desktop shows the server it is connected to. Its host is already in the Account row.
   - The app and the server can be at different commits. Both show, with no warning.
   - A build without git shows the version alone ("0.2.0").
-  - When the newest Coral release is newer than the server, a line shows under the About card: "Server update available: 1.1.0". It is the card footer style (13/18, 8 under the card) in the brand text colour. Loading and error states show no line. Web only for now.
+  - When the newest Coral release is newer than the server, a line shows under the About card: "Server update available: 1.1.0". It is the card footer style (13/18, 8 under the card) in the brand text colour. Loading and error states show no line.
   - The Server row while it loads: empty, and the row keeps its height. It can't be reached: "Offline". An older server with no version answer: "Older version". Any other error: "Unknown".
 - **Sign out:** the card button.
 - **Narrow Appearance:** the segments keep their size. Below 768 the row reads "Appearance › Match system" and opens an Appearance page as on iOS: two light/dark previews, then a "Match system" toggle with the footer "Follows your device’s light and dark setting." No settings text below 13px.
@@ -769,19 +790,6 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - Several per-track problems in a row collapse into one: "Some tracks couldn’t play on <device>".
 - **Contrast on art:** wherever the device pill sits over cover art, its glass fill is rgba(10,12,16,.82) in every state, so the accent text keeps 4.5:1 over bright covers. That's the narrow (<768) Now playing top bar on web. On that dark glass the pill's text and glyph use the dark scheme's accent text, hsl(h 85% 85%), in both themes, as iOS does and like the fixed-light round buttons beside it. Those round buttons (collapse, ···) take a rgba(10,12,16,.55) fill on art, so their #F4F6F8 glyphs keep at least 3:1 over a white cover. In the desktop player bar the pill sits on the bar's own surface.
 - **Desktop hosting the server:** quitting it takes the server away. Remotes then show the Offline state (the Offline pill) in place of "went offline".
-
-### Like and Dislike
-
-The user rates a recommended track for the track or playlist it was recommended from. It saves a rating only. "Don’t recommend this track" stays a separate item.
-- **When:** the playing track came from a More like this click, ∞ autoplay or a radio (the radio's own first track has none). Other tracks show no buttons.
-- **Buttons:** Dislike then Like, 36px round buttons with 18px thumb glyphs in the secondary colour, touching. The chosen one has the filled glyph in the accent text colour and `aria-pressed`. Clicking it again clears the rating. Their group is named "Rate this track".
-  - Player bar: between the title block and the ···. The title shortens with "…" while they show.
-  - Narrow Now playing: 40px buttons with 22px glyphs, before the heart in the title row.
-- **Row menus** of More like this: "Like" and "Dislike" open the recommend group. The chosen one has the filled glyph and is checked. Choosing it again clears it.
-  - 768 and wider: a toast with the cover. "Coral will recommend more tracks like <title>", "Coral will recommend fewer tracks like <title>", or "Rating removed". A toast too long for the window ends in "…".
-  - Narrow: no toast. A rated row shows its filled thumb, 16px in the accent text colour, before the duration. Screen readers hear "Liked" or "Disliked". Wider rows show no glyph.
-- **Saving fails:** the old rating comes back and the toast reads "Can’t save your rating. Try again."
-- **Desktop:** the window is at least 1024 wide, so it follows the 768-and-wider rules. The chosen button and menu item are "Selected" for screen readers. Offline the buttons and items grey to .4, and a click shows "You’re offline" / "You can change recommendations when you’re back online." A More like this track's seed is the queued track whose own list ranks it best.
 
 ### Track radio
 

@@ -30,9 +30,6 @@ public static class Converters
     /// Offline: .4 for anything with nothing on disk. Values: the store's Offline and Version (so it re-reads),
     /// then the item's menu target.
     /// </summary>
-    /// <summary>The chosen Like or Dislike: screen readers hear "Selected".</summary>
-    public static readonly IValueConverter Selected = new FuncValueConverter<bool, string?>(on => on ? "Selected" : null);
-
     /// <summary>Server-only actions dim to .4 offline.</summary>
     public static readonly IValueConverter DimWhen = new FuncValueConverter<bool, double>(b => b ? 0.4 : 1.0);
 
@@ -59,7 +56,12 @@ public static class Converters
 
     /// <summary>A track row's screen reader description: values are the track, Show key, Show BPM and the notation.</summary>
     public static readonly IMultiValueConverter RowDescription = new FuncMultiValueConverter<object?, string>(values =>
-        values.ToList() is [SimpleTrackDto t, bool key, bool bpm, KeyNotation n] ? MusicalKey.RowDescription(t, key, bpm, n) : "Actions: Shift+F10");
+        values.ToList() switch
+        {
+            [SimpleTrackDto t, bool key, bool bpm, KeyNotation n, bool movable] => MusicalKey.RowDescription(t, key, bpm, n, movable),
+            [SimpleTrackDto t, bool key, bool bpm, KeyNotation n, ..] => MusicalKey.RowDescription(t, key, bpm, n),
+            _ => "Actions: Shift+F10",
+        });
 
     /// <summary>A track row's BPM cell: "174 BPM", "≈ 174 BPM", or empty.</summary>
     public static readonly IValueConverter BpmText = new FuncValueConverter<SimpleTrackDto?, string>(t => t is null ? "" : MusicalKey.BpmText(t));

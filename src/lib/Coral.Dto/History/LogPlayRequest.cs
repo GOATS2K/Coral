@@ -24,4 +24,16 @@ public record LogPlayRequest
     /// album. Ignored unless it's one of the user's playlists or Liked Songs.
     /// </summary>
     public Guid? PlaylistId { get; init; }
+
+    /// <summary>
+    /// The track this play was recommended from: More like this, autoplay or a track radio. Send at most one of
+    /// seedTrackId and seedPlaylistId. Dropped if the track isn't in the library or is the played track.
+    /// </summary>
+    public Guid? SeedTrackId { get; init; }
+
+    /// <summary>
+    /// The playlist this track was suggested for (playlist recommendations). Dropped unless it's one of the user's
+    /// playlists or Liked Songs.
+    /// </summary>
+    public Guid? SeedPlaylistId { get; init; }
 }

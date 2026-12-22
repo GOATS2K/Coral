@@ -58,6 +58,14 @@ final class Player {
         }
     }
     var repeatAll: Bool { repeatMode == .all }
+    /// The tracks a swipe on the Now playing cover would go to: the one before and the one after the playing track
+    /// (round the queue with Repeat All). What autoplay lined up counts; what it hasn't yet doesn't.
+    var neighbours: (previous: QueueItem?, next: QueueItem?) {
+        guard let i = index, queue.indices.contains(i) else { return (nil, nil) }
+        let prev = i > 0 ? queue[i - 1] : repeatAll && queue.count > 1 ? queue.last : nil
+        let next = i + 1 < queue.count ? queue[i + 1] : repeatAll && queue.count > 1 ? queue.first : nil
+        return (prev, next)
+    }
     func cycleRepeat() { repeatMode = switch repeatMode { case .off: .all; case .all: .one; case .one: .off } }
     /// When the queue runs out, keep playing down More like this. Remembered; off while repeat is on.
     var autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true {
@@ -208,6 +216,7 @@ final class Player {
         if send(HubCommand(kind: .PlayTracks, trackIds: items.map(\.track.id), startIndex: start,
                            context: Self.hubContext(context, source: source, playlist: items.first?.playlist))) { return }
         playedAt = Date()
+        similarRun = false
         queue = items
         self.source = source
         self.context = context
@@ -258,9 +267,9 @@ final class Player {
     /// "Playing from" for a radio.
     static func radioName(_ track: Track) -> String { "\(track.title) radio" }
 
-    /// A tapped recommendation plays now as if autoplay had picked it. It never joins the queue
-    /// (Up next is untouched and carries on after it), the playback context stays, and the interrupted track has
-    /// already counted as played.
+    /// A tapped recommendation plays now as if autoplay had picked it. It never joins the queue, the playback context
+    /// stays, and the interrupted track has already counted as played. Next then plays the next More like this track
+    /// (`similarRun`); Up next waits until the user picks from it or More like this runs out.
     func playRecommendation(_ track: Track) {
         if send(HubCommand(kind: .PlayInterlude, trackIds: [track.id])) { return }
         playedAt = Date()
@@ -270,14 +279,27 @@ final class Player {
         guard let i = index else { return play([QueueItem(track: track, artwork: item.artwork)], from: "Recommendations") }
         // Anything autoplay had lined up after the current track gives way to it.
         dropPendingAuto()
+        similarRun = true
         queue.insert(item, at: i + 1)
         load(i + 1)
     }
+
+    /// Playing through More like this after a tap: each track is followed by the next recommendation, ahead of Up
+    /// next. Ends when the user plays or picks something of theirs, turns repeat on, or the recommendations run out.
+    @ObservationIgnored var similarRun = false
 
     func jump(to i: Int) {
         guard queue.indices.contains(i) else { return }
         if send(HubCommand(kind: .JumpTo, itemId: queue[i].id.hub)) { return }
         playedAt = Date()
+        // Picked from Up next: the More like this run is over, and what it lined up goes.
+        if !queue[i].auto, similarRun {
+            similarRun = false
+            let id = queue[i].id
+            dropPendingAuto()
+            guard let j = queue.firstIndex(where: { $0.id == id }) else { return }
+            return load(j)
+        }
         load(i)
     }
 
@@ -307,6 +329,8 @@ final class Player {
     @discardableResult
     func playNext(_ track: Track) -> UUID {
         if send(HubCommand(kind: .PlayNext, trackIds: [track.id])) { return UUID() }
+        // The user chose what plays next: the More like this run ends there.
+        similarRun = false
         dropPendingAuto()
         let item = QueueItem(track: track, artwork: app?.catalog.artwork(track.album.id))
         defer { refreshNext(); reseed() }
@@ -424,13 +448,15 @@ final class Player {
         load(n)
     }
 
-    func previous() {
+    /// `restart`: past 3 s in, Previous starts the track again (the button and the lock screen). A swipe on the
+    /// cover always goes to the track before.
+    func previous(restart: Bool = true) {
         TrackTiming.mark("previous: index \(index.map(String.init) ?? "nil") of \(queue.count), position \(position), auto \(current?.auto ?? false)", reset: true)
         if send(HubCommand(kind: .Previous)) { return }
         guard let i = index else { return }
         // Only restart a track that has really played 3 s; a late time-pos from the track before
         // (or an HLS offset) can make `position` read high right after a change.
-        if position > 3, Date().timeIntervalSince(loadedAt) > 3 { return seek(to: 0) }
+        if restart, position > 3, Date().timeIntervalSince(loadedAt) > 3 { return seek(to: 0) }
         if i > 0 { load(i - 1) } else if repeatAll { load(queue.count - 1) } else { seek(to: 0) }
     }
 

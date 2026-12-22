@@ -44,18 +44,21 @@ public sealed class CoralReleaseSource(IFeedReader reader, IReadOnlyList<string>
         var feeds = await reader.Feeds(_channel, CancellationToken.None);
         var assets = new List<VelopackAsset>();
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Exception? refused = null;
+        var accepted = 0;
         foreach (var feed in feeds)
         {
-            if (feed.Signature is null || !UpdateKey.Verify(keys, feed.Json, feed.Signature))
-                throw new FeedSignatureException($"The update feed of {feed.Origin} has no valid signature.");
-            var parsed = VelopackAssetFeed.FromJson(Encoding.UTF8.GetString(feed.Json).TrimStart('﻿'));
-            foreach (var asset in parsed.Assets)
+            // A feed no key verifies, or one for another app, is skipped: after a key is replaced, older releases'
+            // feeds are signed with a key this app no longer trusts. The check fails only when no feed counts.
+            if (Accept(feed) is { } why)
             {
-                // Full packages only: a package rebuilt from deltas is not hashed again (Velopack's UpdateManager).
-                if (asset.Type != VelopackAssetType.Full) continue;
-                if (asset.PackageId != PackageId || asset.FileName != $"{PackageId}-{asset.Version}-{_channel}-full.nupkg")
-                    throw new FeedMismatchException(
-                        $"The update feed of {feed.Origin} has {asset.PackageId} {asset.FileName}, which is not Coral Desktop for {_channel}.");
+                refused ??= why;
+                Console.Error.WriteLine($"[Coral] updates: skipped a feed: {why.Message}");
+                continue;
+            }
+            accepted++;
+            foreach (var asset in Full(feed))
+            {
                 if (feed.Locate(asset.FileName) is not { } where) continue;
                 files[asset.FileName] = where;
                 // Shown as what is new: text only, never trusted for anything else.
@@ -63,9 +66,33 @@ public sealed class CoralReleaseSource(IFeedReader reader, IReadOnlyList<string>
                 assets.Add(asset);
             }
         }
+        if (accepted == 0 && refused is not null) throw refused;
         _files = files;
         return new VelopackAssetFeed { Assets = assets.ToArray() };
     }
+
+    /// <summary>Null when the feed counts; else why not (<see cref="FeedSignatureException"/>, <see cref="FeedMismatchException"/>).</summary>
+    private Exception? Accept(SignedFeed feed)
+    {
+        if (feed.Signature is null || !UpdateKey.Verify(keys, feed.Json, feed.Signature))
+            return new FeedSignatureException($"The update feed of {feed.Origin} has no valid signature.");
+        try
+        {
+            foreach (var asset in Full(feed))
+                if (asset.PackageId != PackageId || asset.FileName != $"{PackageId}-{asset.Version}-{_channel}-full.nupkg")
+                    return new FeedMismatchException(
+                        $"The update feed of {feed.Origin} has {asset.PackageId} {asset.FileName}, which is not Coral Desktop for {_channel}.");
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or FormatException or ArgumentException)
+        {
+            return new FeedMismatchException($"The update feed of {feed.Origin} can't be read: {e.Message}");
+        }
+        return null;
+    }
+
+    /// <summary>Full packages only: a package rebuilt from deltas is not hashed again (Velopack's UpdateManager).</summary>
+    private static IEnumerable<VelopackAsset> Full(SignedFeed feed) =>
+        VelopackAssetFeed.FromJson(Encoding.UTF8.GetString(feed.Json).TrimStart('\uFEFF')).Assets.Where(a => a.Type == VelopackAssetType.Full);
 
     public async Task DownloadReleaseEntry(IVelopackLogger logger, VelopackAsset releaseEntry, string localFile, Action<int> progress,
         CancellationToken cancelToken = default)

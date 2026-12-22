@@ -205,6 +205,34 @@ public class UpdateTests : IDisposable
         await Assert.ThrowsAsync<FeedMismatchException>(() => otherSource.GetReleaseFeed(new NoLog(), "CoralDesktop", "desktop-linux-x64"));
     }
 
+    /// <summary>Feeds of several releases.</summary>
+    private sealed class ManyFeeds(params string[] folders) : IFeedReader
+    {
+        public async Task<IReadOnlyList<SignedFeed>> Feeds(string channel, CancellationToken cancellationToken)
+        {
+            var all = new List<SignedFeed>();
+            foreach (var folder in folders) all.AddRange(await new FolderFeedReader(folder).Feeds(channel, cancellationToken));
+            return all;
+        }
+    }
+
+    /// <summary>After a key is replaced, older releases' feeds no longer verify: they are skipped, and the newer ones still count.</summary>
+    [Fact]
+    public async Task FeedsNoKeyVerifiesAreSkippedWhenAnotherCounts()
+    {
+        var dropped = NewKey();
+        var current = NewKey();
+        var reader = new ManyFeeds(Feed("desktop-linux-x64", "2.3.0", current), Feed("desktop-linux-x64", "2.1.0", dropped),
+            Feed("desktop-linux-x64", "2.0.0", null));
+        var source = new CoralReleaseSource(reader, [current.Public], new HttpClient(), "desktop-linux-x64");
+        var asset = Assert.Single((await source.GetReleaseFeed(new NoLog(), "CoralDesktop", "desktop-linux-x64")).Assets);
+        Assert.Equal("2.3.0", asset.Version.ToString());
+
+        // None counts: the check fails.
+        var none = new CoralReleaseSource(new ManyFeeds(Feed("desktop-linux-x64", "2.1.0", dropped)), [current.Public], new HttpClient(), "desktop-linux-x64");
+        await Assert.ThrowsAsync<FeedSignatureException>(() => none.GetReleaseFeed(new NoLog(), "CoralDesktop", "desktop-linux-x64"));
+    }
+
     [Fact]
     public async Task AFolderWithoutTheChannelsFeedHasNoUpdate()
     {

@@ -502,6 +502,30 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
 
 public enum SearchFilter { All, Tracks, Albums, Artists }
 
+public enum RecentSearchKind { Artist, Album, Track }
+
+/// <summary>
+/// One row of Recent searches: an artist, album or track opened from search (never the typed text). A track keeps
+/// itself, so it plays and greys offline without the server.
+/// </summary>
+public sealed record RecentSearch(RecentSearchKind Kind, Guid Id, string Title, string Subtitle, Guid? AlbumId = null, SimpleTrackDto? Track = null);
+
+/// <summary>A 52px Recent searches row: 40px art (a round person tile for artists), the name, its kind, and × on hover.</summary>
+public sealed partial class RecentSearchRowViewModel(RecentSearch item, Uri? cover, MenuTarget? target, Action open, Action remove)
+{
+    public RecentSearch Item { get; } = item;
+    public string Title => Item.Title;
+    public string Subtitle => Item.Subtitle;
+    public Uri? Cover { get; } = cover;
+    public bool IsArtist => Item.Kind == RecentSearchKind.Artist;
+    /// <summary>The item's own menu (right-click, Shift+F10) and the offline grey.</summary>
+    public MenuTarget? Target { get; } = target;
+    public string RemoveName => $"Remove {Item.Title}";
+
+    [RelayCommand] private void Open() => open();
+    [RelayCommand] private void Remove() => remove();
+}
+
 /// <summary>Search: pills All / Tracks / Albums / Artists; Top result (no Play), Tracks, Albums.</summary>
 public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
@@ -520,12 +544,19 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     [ObservableProperty] private string _query = "";
     [ObservableProperty] private SearchFilter _filter = SearchFilter.All;
     [ObservableProperty] private SearchTopResult? _top;
+    /// <summary>The empty field shows what was opened from search, newest first.</summary>
+    public ObservableCollection<RecentSearchRowViewModel> Recent { get; } = [];
     public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
     public ObservableCollection<CardViewModel> Albums { get; } = [];
     public ObservableCollection<CardViewModel> Artists { get; } = [];
     private CancellationTokenSource? _cts;
     private List<SimpleTrackDto> _tracks = [];
 
+    private bool Empty => Query.Trim().Length == 0;
+    /// <summary>The pills belong to results; the empty field shows Recent searches (or its empty line) alone.</summary>
+    public bool ShowPills => !Empty;
+    public bool ShowRecent => Empty && Recent.Count > 0;
+    public bool ShowNoRecent => Empty && Recent.Count == 0;
     public bool ShowTop => Filter == SearchFilter.All && Top is not null;
     public bool ShowTracks => Filter is SearchFilter.All or SearchFilter.Tracks && Tracks.Count > 0;
     /// <summary>The Top result and Tracks row: shown when either has something (a Top result can be all there is).</summary>
@@ -555,6 +586,13 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     }
 
     [RelayCommand] private void SetFilter(SearchFilter f) => Filter = f;
+
+    [RelayCommand]
+    private void ClearRecent()
+    {
+        Recent.Clear();
+        Visibility();
+    }
 
     [RelayCommand]
     private void OpenTop()
@@ -646,6 +684,9 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
 
     private void Visibility()
     {
+        OnPropertyChanged(nameof(ShowPills));
+        OnPropertyChanged(nameof(ShowRecent));
+        OnPropertyChanged(nameof(ShowNoRecent));
         OnPropertyChanged(nameof(ShowTop));
         OnPropertyChanged(nameof(ShowTracks));
         OnPropertyChanged(nameof(ShowTopRow));

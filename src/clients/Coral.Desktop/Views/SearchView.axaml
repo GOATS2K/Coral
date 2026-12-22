@@ -8,7 +8,7 @@
              x:DataType="vm:SearchPageViewModel">
   <StackPanel Margin="32,0,32,24">
     <!-- Pills: All / Tracks / Albums / Artists. -->
-    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,32">
+    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,32" IsVisible="{Binding ShowPills}">
       <Button Classes="plain filter" Classes.selected="{Binding Filter, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:SearchFilter.All}}"
               Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.All}">All</Button>
       <Button Classes="plain filter" Classes.selected="{Binding Filter, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:SearchFilter.Tracks}}"
@@ -22,6 +22,48 @@
               Command="{Binding ToggleDownloadedOnlyCommand}" ToolTip.Tip="Downloaded only" AutomationProperties.Name="Downloaded only">
         <c:Icon Data="{x:Static t:Icons.Download}" Size="18" />
       </Button>
+    </StackPanel>
+
+    <!-- The empty field: Recent searches, newest first, with Clear on the header's baseline. -->
+    <StackPanel IsVisible="{Binding ShowRecent}" Margin="0,8,0,0">
+      <DockPanel Margin="0,0,0,16">
+        <Button DockPanel.Dock="Right" Classes="plain seeAll" Command="{Binding ClearRecentCommand}"
+                AutomationProperties.Name="Clear recent searches">Clear</Button>
+        <TextBlock Classes="h2" Text="Recent searches" />
+      </DockPanel>
+      <ItemsControl Name="RecentRows" ItemsSource="{Binding Recent}" Margin="-12,0">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:RecentSearchRowViewModel">
+            <!-- A row: click opens the artist or album, or plays the track. × removes it (hover or keyboard focus). -->
+            <Button Classes="plain tr recent" Command="{Binding OpenCommand}" Tag="{Binding Target}" c:Offline.Target="{Binding Target}"
+                    AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="Remove: Delete. Actions: Shift+F10"
+                    HorizontalContentAlignment="Stretch">
+              <Grid ColumnDefinitions="40,*,Auto">
+                <Panel Width="40" Height="40">
+                  <Border CornerRadius="20" Background="{DynamicResource Tile}" IsVisible="{Binding IsArtist}">
+                    <c:Icon Data="{x:Static t:Icons.Person}" Size="22" Foreground="{DynamicResource Secondary}" />
+                  </Border>
+                  <c:Cover Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding !IsArtist}" />
+                </Panel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0">
+                  <TextBlock Classes="t15 title" Text="{Binding Title}" />
+                  <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button Grid.Column="2" Classes="plain remove" Command="{Binding RemoveCommand}" IsTabStop="False"
+                        ToolTip.Tip="Remove" AutomationProperties.Name="{Binding RemoveName}" Margin="16,0,-4,0">
+                  <c:Icon Data="{x:Static t:Icons.Close}" Size="16" StrokeWidth="2" />
+                </Button>
+              </Grid>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <!-- The empty field with nothing opened from search yet. -->
+    <StackPanel Width="440" Margin="0,96,0,0" HorizontalAlignment="Center" IsVisible="{Binding ShowNoRecent}">
+      <TextBlock Text="No recent searches" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,8" />
+      <TextBlock Text="What you open from search shows here." FontSize="15" Foreground="{DynamicResource Secondary}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" LineHeight="22" />
     </StackPanel>
 
     <!-- No results. -->

@@ -85,10 +85,15 @@ sign() {
     # So every file is signed (a file that isn't Mach-O keeps its signature in extended attributes, which ditto keeps).
     # Inside out: those files, then the executable with the entitlements, then the bundle. No --deep: it would give
     # every file the app's entitlements.
-    local files=()
+    local files=() machos=()
     while IFS= read -r -d '' file; do
         [ "$file" = "$main" ] || files+=("$file")
+        if file -b "$file" | grep -q 'Mach-O'; then machos+=("$file"); fi
     done < <(find "$app/Contents/MacOS" -type f -print0)
+    # The old signatures go first. codesign reads a signature it replaces, and refuses one whose signing time and
+    # secure timestamp differ by minutes: ONNX Runtime 1.32.0's libonnxruntime.dylib (signing time 07:27:15, its
+    # timestamp 07:24:14) failed with "timestamps differ by 181 seconds - check your system clock".
+    printf '%s\0' "${machos[@]}" | xargs -0 -n 50 codesign --remove-signature
     printf '%s\0' "${files[@]}" | xargs -0 -n 50 codesign "${options[@]}"
     codesign "${options[@]}" ${entitlements[@]+"${entitlements[@]}"} "$main"
     codesign "${options[@]}" ${entitlements[@]+"${entitlements[@]}"} "$app"

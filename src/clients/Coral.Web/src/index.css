@@ -981,7 +981,7 @@ dialog.dlg.wizard { width: 520px; margin-top: 120px; }
 
 /* MARK: Quick search (Ctrl+K / ⌘K): a 640 panel over the scrim, a 56 field row, then one list of results. */
 dialog.qs { margin: 120px auto auto; width: 640px; max-width: calc(100vw - 64px); padding: 0; border: 0; border-radius: 16px; color: var(--text);
-  background: var(--menu-bg); backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6);
+  background: var(--menu-bg); backdrop-filter: blur(30px) saturate(1.6);
   box-shadow: var(--menu-hairline), var(--shadow-4); overflow: hidden; }
 dialog.qs::backdrop { background: var(--scrim); }
 .qs-field { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 16px; color: var(--secondary); }

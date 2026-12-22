@@ -177,7 +177,7 @@ struct NowPlayingView: View {
         TrackTiming.mark("tap More like this: \(t.title) (\(t.id)); playing was \(player.current?.track.title ?? "nothing") (\(player.current?.track.id ?? "-"))", reset: true)
         anchor = rect == .zero ? nil : (t.id, rect.minY)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if anchor?.id == t.id { anchor = nil } }
-        let url = app.api?.url(app.artwork(t.album.id)?.small)
+        let url = app.api?.url(app.catalog.artwork(t.album.id)?.small)
         guard scrolled, !reduceMotion, rect != .zero, barArt != .zero else { return player.playRecommendation(t) }
         // An album without a cover flies its no-cover tile.
         let img = url.flatMap { ImageStore.shared.cached($0) } ?? NoCoverArt.image

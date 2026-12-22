@@ -116,7 +116,7 @@ struct SimilarRow: View {
         Button { action(coverRect) } label: {
             HStack(spacing: 12) {
                 // Tracks from the API carry no album artwork (SimpleTrackAlbumDto); take it from the library, like QueueRow.
-                Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 8).frame(width: 48, height: 48)
+                Cover(url: app.api?.url(app.catalog.artwork(track.album.id)?.small), radius: 8).frame(width: 48, height: 48)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("np")) } action: { coverRect = $0; moved($0) }
                     .overlay {
                         // The bars fade in over 200 ms once the flying cover has landed.

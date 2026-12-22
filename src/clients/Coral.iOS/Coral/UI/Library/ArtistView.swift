@@ -30,7 +30,7 @@ struct ArtistView: View {
     var body: some View {
         // Offline everything stays, greyed where nothing is on the phone.
         let offline = app.reachability.offline
-        let releases = detail?.releases ?? app.artistIndex.byId[id]?.albums ?? []
+        let releases = detail?.releases ?? app.catalog.artistIndex.byId[id]?.albums ?? []
         // Online the server's Featured in / Remixer in / Appears in; offline the same groups built from the
         // downloads, so an artist offline search finds also has a page with their music.
         let others = detail.map { ReleaseGroup.others($0) }
@@ -191,7 +191,7 @@ private struct MostPlayedRow: View {
                         }
                     }
                     .frame(width: 18)
-                    Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
+                    Cover(url: app.api?.url(app.catalog.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(track.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)
                             .foregroundStyle(playing ? accent.playingText : Theme.fg)

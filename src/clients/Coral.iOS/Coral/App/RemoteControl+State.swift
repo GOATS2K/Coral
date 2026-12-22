@@ -181,7 +181,7 @@ extension RemoteControl {
 
     private func item(_ i: HubItem) -> QueueItem? {
         guard let t = i.track else { return nil }
-        var q = QueueItem(track: t, artwork: app?.artwork(t.album.id), auto: i.auto, playlist: i.playlistId, seedTrackId: i.seedTrackId)
+        var q = QueueItem(track: t, artwork: app?.catalog.artwork(t.album.id), auto: i.auto, playlist: i.playlistId, seedTrackId: i.seedTrackId)
         q.id = UUID(uuidString: i.itemId) ?? UUID()
         return q
     }

@@ -10,7 +10,7 @@ struct RecentlyAddedView: View {
 
     var body: some View {
         // Every album has a date added: the list as it is, newest first.
-        let albums = app.albums
+        let albums = app.catalog.albums
         CollectionPage(route: .recentlyAdded, title: "Recently added") {
             ForEach(DayGroup.added(Array(albums.prefix(120)), date: { Self.added($0) ?? .distantPast }), id: \.title) { g in
                 CardSection(title: g.title) {

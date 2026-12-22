@@ -55,7 +55,7 @@ extension Player {
     func lineUpAuto() {
         guard !isRemote, autoOn, let i = index, i == queue.count - 1 else { return }
         if let t = recommendations.first(where: { !played.contains($0.id) && $0.id != queue[i].track.id }) {
-            var item = QueueItem(track: t, artwork: app?.artwork(t.album.id), auto: true)
+            var item = QueueItem(track: t, artwork: app?.catalog.artwork(t.album.id), auto: true)
             item.seedTrackId = recommendationSeeds[t.id]
             queue.append(item)
             if !loaded.isEmpty { refreshNext() }

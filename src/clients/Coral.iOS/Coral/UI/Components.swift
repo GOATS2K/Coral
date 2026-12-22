@@ -98,7 +98,7 @@ struct ArtistRow: View {
     var body: some View {
         Button { app.nav.path.append(Route.artist(id, plainName)) } label: {
             HStack(spacing: 14) {
-                Cover(url: app.api?.url(app.artistCover(id)?.small), circle: true).frame(width: 52, height: 52)
+                Cover(url: app.api?.url(app.catalog.artistCover(id)?.small), circle: true).frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 1) {
                     name.font(.headline).lineLimit(1)
                     if let detail { Text(detail).font(.footnote).foregroundStyle(Theme.dim) }
@@ -127,7 +127,7 @@ struct CoverTrackRow: View {
         let on = player.current?.track.id == track.id
         Button(action: action) {
             HStack(spacing: 14) {
-                Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 10).frame(width: 46, height: 46)
+                Cover(url: app.api?.url(app.catalog.artwork(track.album.id)?.small), radius: 10).frame(width: 46, height: 46)
                     .overlay { if on { ArtPlayingBars(radius: 10) } }
                 VStack(alignment: .leading, spacing: 1) {
                     (title ?? Text(track.title)).font(.callout.weight(.semibold)).lineLimit(1)

@@ -231,7 +231,7 @@ struct UserPlaylistView: View {
         return List {
             ForEach(entries, id: \.id) { e in
                 HStack(spacing: 12) {
-                    Cover(url: app.api?.url((e.artworks ?? app.artwork(e.track.album.id))?.small), radius: 6).frame(width: 40, height: 40)
+                    Cover(url: app.api?.url((e.artworks ?? app.catalog.artwork(e.track.album.id))?.small), radius: 6).frame(width: 40, height: 40)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(e.track.title).font(.callout).lineLimit(1)
                         Text(e.track.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
@@ -279,7 +279,7 @@ struct UserPlaylistView: View {
                     HStack(spacing: 12) {
                         Button { player.play(tracks: [t], from: p.name) } label: {
                             HStack(spacing: 12) {
-                                Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
+                                Cover(url: app.api?.url(app.catalog.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(t.title).font(.callout).lineLimit(1)
                                     Text(t.artistLine).font(.footnote).foregroundStyle(accent.secondary).lineLimit(1)
@@ -363,7 +363,7 @@ private struct PlaylistTrackRow: View {
         HStack(spacing: 4) {
             Button(action: action) {
                 HStack(spacing: 12) {
-                    Cover(url: app.api?.url((entry.artworks ?? app.artwork(t.album.id))?.small), radius: 6).frame(width: 40, height: 40)
+                    Cover(url: app.api?.url((entry.artworks ?? app.catalog.artwork(t.album.id))?.small), radius: 6).frame(width: 40, height: 40)
                         .overlay { if playing { ArtPlayingBars(radius: 6) } }
                     VStack(alignment: .leading, spacing: 0) {
                         Text(t.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)

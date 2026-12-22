@@ -18,7 +18,7 @@ struct ArtistsPage: View {
     var body: some View {
         // Downloaded only: only artists with something on the phone; empty letters drop out. The groups are built
         // once per change (ArtistIndex); Z to A reads them reversed.
-        let index = app.artistIndex
+        let index = app.catalog.artistIndex
         let shown = downloadedOnly ? index.downloaded(app.downloadedArtistIds) : index.all
         let letters = zToA ? Array(shown.letters.reversed()) : shown.letters
         ScrollViewReader { proxy in
@@ -146,9 +146,9 @@ struct AlbumsPage: View {
 
     var body: some View {
         // Downloaded only: only albums with something on the phone. Sorted and filtered once per change (AlbumOrder).
-        let albums = app.albumOrder.albums(sort, downloaded: downloadedOnly ? app.downloads.localAlbums : nil)
+        let albums = app.catalog.albumOrder.albums(sort, downloaded: downloadedOnly ? app.downloads.localAlbums : nil)
         VStack(spacing: 0) {
-            if app.albums.isEmpty { LibraryStatus() } else if albums.isEmpty {
+            if app.catalog.albums.isEmpty { LibraryStatus() } else if albums.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Show all albums") { downloadedOnly = false }
             } else if layout == "grid" {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {

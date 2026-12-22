@@ -17,7 +17,7 @@ struct AddToPlaylistSheet: View {
             ScrollView {
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
-                        Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 40, height: 40)
+                        Cover(url: app.api?.url(app.catalog.artwork(track.album.id)?.small), radius: 6).frame(width: 40, height: 40)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(track.title).font(.callout).lineLimit(1)
                             Text(track.artistLine).font(.footnote).foregroundStyle(SheetInk2.secondary).lineLimit(1)
@@ -45,7 +45,7 @@ struct AddToPlaylistSheet: View {
                         let has = store.contains(p.id, track)
                         Button {
                             dismiss()
-                            let notice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to \(p.name)",
+                            let notice = QueueNotice(artwork: app.catalog.artwork(track.album.id), text: "Added to \(p.name)",
                                                      undoPlaylist: PlaylistAdd(playlistId: p.id, trackId: track.id))
                             Task {
                                 await store.add([track], to: p.id)

@@ -49,7 +49,7 @@ struct FavouritesView: View {
                 status(loaded: artists != nil, empty: list.isEmpty, hint: "No favourite artists yet. Tap ♡ on any artist.")
             }
         }
-        .onAppear { lighting?.lightPage(app.api?.url(tracks?.first.flatMap { app.artwork($0.album.id) }?.medium), in: section) }
+        .onAppear { lighting?.lightPage(app.api?.url(tracks?.first.flatMap { app.catalog.artwork($0.album.id) }?.medium), in: section) }
         .task { await load() }
         // A heart changed elsewhere: follow it.
         .onChange(of: app.favourites.version) { Task { await load() } }
@@ -86,7 +86,7 @@ struct FavouritesView: View {
             if (error as? APIError)?.isNetwork == true { app.reachability.requestFailed() }
             self.error = error.localizedDescription
         }
-        lighting?.lightPage(app.api?.url(tracks?.first.flatMap { app.artwork($0.album.id) }?.medium), in: section)
+        lighting?.lightPage(app.api?.url(tracks?.first.flatMap { app.catalog.artwork($0.album.id) }?.medium), in: section)
     }
 }
 
@@ -103,7 +103,7 @@ private struct FavouriteArtistRow: View {
     var body: some View {
         Button { app.nav.path.append(Route.artist(id, name)) } label: {
             HStack(spacing: 12) {
-                Cover(url: app.api?.url((artwork ?? app.artistCover(id))?.small), circle: true).frame(width: 48, height: 48)
+                Cover(url: app.api?.url((artwork ?? app.catalog.artistCover(id))?.small), circle: true).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name).font(.body).lineLimit(1)
                     Text(count).font(.subheadline).foregroundStyle(accent.secondary)

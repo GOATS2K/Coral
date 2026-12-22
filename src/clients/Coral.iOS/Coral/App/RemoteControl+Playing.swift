@@ -60,7 +60,7 @@ extension RemoteControl {
             let startId = c.startIndex.flatMap { ids.indices.contains($0) ? ids[$0] : nil }
             let start = startId.flatMap { s in all.firstIndex { $0.id == s } } ?? 0
             let playlist = c.context?.kind == .Playlist ? c.context?.id : nil
-            let items = all.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id), playlist: playlist) }
+            let items = all.map { QueueItem(track: $0, artwork: app?.catalog.artwork($0.album.id), playlist: playlist) }
             player.play(items, at: start, from: c.context?.name ?? "", context: Player.context(c.context))
         case .PlayNext:
             for t in tracks(c).reversed() { player.playNext(t) }

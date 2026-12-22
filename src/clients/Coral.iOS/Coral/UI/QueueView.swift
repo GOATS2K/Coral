@@ -137,7 +137,7 @@ struct QueueView: View {
         return HStack(spacing: 4) {
             Button { player.playRecommendation(t) } label: {
                 HStack(spacing: 12) {
-                    Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
+                    Cover(url: app.api?.url(app.catalog.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
                         .overlay { if playing { ArtPlayingBars(radius: 6) } }
                     VStack(alignment: .leading, spacing: 0) {
                         Text(t.title).font(.callout.weight(playing ? .semibold : .regular))

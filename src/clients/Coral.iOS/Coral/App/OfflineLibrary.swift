@@ -54,8 +54,8 @@ final class OfflineLibrary {
     /// downloads' own (playlists) on the phone. Covers kept by an earlier sync are skipped.
     func sync() async {
         guard let app, let api = app.api else { return }
-        var art = albumIds.compactMap { app.albumsById[$0]?.artworks } + app.downloads.items.compactMap(\.artwork)
-        art += app.downloads.items.flatMap(\.entries).compactMap { app.albumsById[$0.track.album.id]?.artworks }
+        var art = albumIds.compactMap { app.catalog.albumsById[$0]?.artworks } + app.downloads.items.compactMap(\.artwork)
+        art += app.downloads.items.flatMap(\.entries).compactMap { app.catalog.albumsById[$0.track.album.id]?.artworks }
         await pin(art, url: { api.url($0) }) { await ImageStore.shared.pin($0) }
         // Every album a download has a track from (its files may still be on the way).
         let wanted = Set(app.downloads.items.flatMap(\.entries).map(\.track.album.id))
@@ -96,7 +96,7 @@ final class OfflineLibrary {
 
     /// An album's details offline: as saved, or built from the library's album and its downloaded tracks.
     func detail(_ id: String) -> AlbumDetail? {
-        Self.detail(saved: details[id], album: app?.albumsById[id], local: details[id] == nil ? tracks(album: id) : [])
+        Self.detail(saved: details[id], album: app?.catalog.albumsById[id], local: details[id] == nil ? tracks(album: id) : [])
     }
 
     /// The saved details, or details built from the library's album and its downloaded tracks; nil with neither.
@@ -114,7 +114,7 @@ final class OfflineLibrary {
     /// featured artist, or one on a compilation, has music on the phone even with no album of their own.
     func albums(crediting artist: String) -> [Album] {
         let ids = Set(tracks.filter { $0.artists.contains { $0.id == artist } }.map(\.album.id))
-        return ids.compactMap { app?.albumsById[$0] }
+        return ids.compactMap { app?.catalog.albumsById[$0] }
     }
 
     // MARK: Search
@@ -133,12 +133,12 @@ final class OfflineLibrary {
             xs.compactMap { x in (rank(name(x)) ?? rank(artists(x)).map { $0 + 2 }).map { (x, $0) } }
                 .sorted { $0.1 < $1.1 }.map(\.0)
         }
-        let artists = ranked(app.artists, \.name).map { ArtistRef(id: $0.id, name: $0.name, favorited: false) }
-        let albums = ranked(app.albums, \.name, artists: \.artistLine)
+        let artists = ranked(app.catalog.artists, \.name).map { ArtistRef(id: $0.id, name: $0.name, favorited: false) }
+        let albums = ranked(app.catalog.albums, \.name, artists: \.artistLine)
         var seen = Set<String>()
         let known = (self.tracks + details.values.flatMap(\.tracks)).filter { seen.insert($0.id).inserted }
         let tracks: [Components.Schemas.TrackDto] = ranked(known, \.title, artists: { $0.artists.map(\.name).joined(separator: " ") }).compactMap { t in
-            guard let a = app.albumsById[t.album.id] else { return nil }
+            guard let a = app.catalog.albumsById[t.album.id] else { return nil }
             return .init(id: t.id, title: t.title, durationInSeconds: t.durationInSeconds, trackNumber: t.trackNumber,
                          discNumber: t.discNumber, sortIndex: t.sortIndex, artists: t.artists, album: a, genre: t.genre,
                          genres: t.genres, favorited: t.favorited, format: t.format)

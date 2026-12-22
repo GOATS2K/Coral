@@ -63,7 +63,7 @@ private struct HiddenTrackRow: View {
         let t = entry.track
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Cover(url: app.api?.url((entry.artworks ?? app.artwork(t.album.id))?.small), radius: 6).frame(width: 40, height: 40)
+                Cover(url: app.api?.url((entry.artworks ?? app.catalog.artwork(t.album.id))?.small), radius: 6).frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(t.title).font(.body).lineLimit(1)
                     Text(t.artistLine).font(.subheadline).foregroundStyle(Theme.accessoryDim).lineLimit(1)

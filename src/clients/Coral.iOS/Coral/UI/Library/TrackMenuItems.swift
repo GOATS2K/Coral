@@ -21,11 +21,11 @@ struct TrackMenuItems: View {
         let favourite = app.favourites.track(track)
         Button {
             let id = player.playNext(track)
-            app.nav.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Playing next", undo: id)
+            app.nav.queueNotice = QueueNotice(artwork: app.catalog.artwork(track.album.id), text: "Playing next", undo: id)
         } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
         Button {
             let id = player.enqueue(track)
-            app.nav.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: "Added to queue", undo: id)
+            app.nav.queueNotice = QueueNotice(artwork: app.catalog.artwork(track.album.id), text: "Added to queue", undo: id)
         } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
         // After Add to queue. Offline a tap says why. It is not greyed: a
         // system menu only dims a disabled item, which takes no tap (checked on the simulator, task 148).
@@ -36,7 +36,7 @@ struct TrackMenuItems: View {
                 if app.explainOfflineDownload() { return }
                 // New downloads = Ask: choose the quality, as for albums and artists.
                 if let q = app.settings.downloadQuality.query {
-                    app.downloads.download(track: track, artwork: app.artwork(track.album.id), quality: q)
+                    app.downloads.download(track: track, artwork: app.catalog.artwork(track.album.id), quality: q)
                 } else { app.nav.nowPlayingOpen = false; app.nav.downloadTrack = track }
             } label: { Label("Download", systemImage: "arrow.down.to.line") }
         } else {
@@ -93,7 +93,7 @@ struct TrackMenuItems: View {
             do { try await player.startRadio(track) } catch {
                 Log.ui.error("Start radio for \(track.title, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 let none = if case APIError.notFound = error { true } else { false }
-                app.nav.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: none ? "No similar tracks yet" : "Can’t start radio. Try again.")
+                app.nav.queueNotice = QueueNotice(artwork: app.catalog.artwork(track.album.id), text: none ? "No similar tracks yet" : "Can’t start radio. Try again.")
             }
         }
     }

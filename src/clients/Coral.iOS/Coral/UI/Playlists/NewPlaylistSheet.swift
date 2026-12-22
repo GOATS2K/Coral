@@ -25,7 +25,7 @@ struct NewPlaylistSheet: View {
             .frame(height: 44).padding(.horizontal, 16).padding(.top, 12)
             Group {
                 if let seed {
-                    Cover(url: app.api?.url(app.artwork(seed.album.id)?.medium), radius: 16)
+                    Cover(url: app.api?.url(app.catalog.artwork(seed.album.id)?.medium), radius: 16)
                 } else {
                     // A glass tile with a note: the field's fill and edge; the glyph #B8C1CC / #4F5A67.
                     Image("music-notes").resizable().renderingMode(.template).scaledToFit().frame(width: 48, height: 48)

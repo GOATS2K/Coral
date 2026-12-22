@@ -256,9 +256,9 @@ struct SearchView: View {
 
     private func topArtwork(_ top: TopResult) -> Artwork? {
         switch top.target {
-        case .artist(let a): app.artistCover(a.id)
-        case .album(let a): a.artworks ?? app.artwork(a.id)
-        case .song(let t): app.artwork(t.album.id)
+        case .artist(let a): app.catalog.artistCover(a.id)
+        case .album(let a): a.artworks ?? app.catalog.artwork(a.id)
+        case .song(let t): app.catalog.artwork(t.album.id)
         }
     }
 
@@ -274,7 +274,7 @@ struct SearchView: View {
 
     private func artistRow(_ a: ArtistRef) -> some View {
         Button { opened(.artist(a)) } label: {
-            SearchRow(art: app.api?.url(app.artistCover(a.id)?.small), round: true, title: highlight(a.name, term, accent.coral), subtitle: "Artist") {
+            SearchRow(art: app.api?.url(app.catalog.artistCover(a.id)?.small), round: true, title: highlight(a.name, term, accent.coral), subtitle: "Artist") {
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
             }
         }
@@ -365,9 +365,9 @@ struct SearchView: View {
 
     private func artwork(_ item: RecentSearches.Item) -> Artwork? {
         switch item.kind {
-        case .artist: app.artistCover(item.id)
-        case .album: app.artwork(item.id)
-        case .song: item.albumId.flatMap { app.artwork($0) }
+        case .artist: app.catalog.artistCover(item.id)
+        case .album: app.catalog.artwork(item.id)
+        case .song: item.albumId.flatMap { app.catalog.artwork($0) }
         }
     }
 
@@ -470,7 +470,7 @@ private struct SearchSongRow: View {
     var body: some View {
         HStack(spacing: 4) {
             Button(action: play) {
-                SearchRow(art: app.api?.url(app.artwork(track.album.id)?.small), title: highlight(track.title, term, accent.coral),
+                SearchRow(art: app.api?.url(app.catalog.artwork(track.album.id)?.small), title: highlight(track.title, term, accent.coral),
                           subtitle: track.artistLine) { EmptyView() }
             }
             .buttonStyle(RowStyle())

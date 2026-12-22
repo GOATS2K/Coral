@@ -53,7 +53,7 @@ extension Player {
             appendNext(gen)
             prefetchAhead()
         }
-        app?.remember(item.track)
+        app?.catalog.remember(item.track)
         played.insert(item.track.id)
         lineUpAuto()
         // A track picked up part-way from another device was logged there.
@@ -259,7 +259,7 @@ extension Player {
             holdNowPlaying = false
             loadArtwork(queue[n])
             updateNowPlaying()
-            app?.remember(queue[n].track)
+            app?.catalog.remember(queue[n].track)
             played.insert(queue[n].track.id)
             lineUpAuto()
             startPlay(queue[n])

@@ -12,10 +12,10 @@ Coral to your library and listen to it everywhere.
 ## What Coral can do
 
 **Play your music**
-- Plays FLAC, ALAC, MP3, AAC (M4A), Ogg, Opus, WAV and AIFF files.
-- Plays albums without gaps between tracks. In the web app, this works for lossless files at original quality.
-- Streams the original file, or a smaller version at 128 to 320 kbps to save data.
-- Moves playback between your devices. Start on your computer and continue on your phone with **Play on**.
+- Native clients powered by [mpv](https://mpv.io/) support the vast majority of audio codecs.
+- Supports gapless playback of lossless audio.
+- Supports transcoding on demand to AAC, so you can stream your collection even on poor connections.
+- Use your clients as a jukebox with **Play on**. Start on your computer and continue on your phone.
 
 **Find something to play**
 - Listens to each track and finds others that sound alike.

@@ -103,9 +103,24 @@ Built in the `desktop` job on ubuntu-latest, from the same publish output (`Pack
 - The runtime (type2-runtime `src/runtime/runtime.c`, `Makefile`) is linked statically with libfuse 3, squashfuse,
   zstd, zlib, mimalloc and musl, so users need no libfuse2. To mount, it looks on PATH for a setuid `fusermount` or
   `fusermount3` and needs `/dev/fuse`. Without them it prints "Cannot mount AppImage, please check your FUSE setup."
-  and `--appimage-extract-and-run` (or `APPIMAGE_EXTRACT_AND_RUN=1`) extracts to `$TMPDIR` and runs from there. Its
-  licenses: `licenses/appimage-runtime/appimage-runtime.txt` (MIT for the runtime; LGPL 2.1 for libfuse, whose text is
-  the one in `licenses/ffmpeg`; BSD for squashfuse and zstd; zlib; MIT for mimalloc and musl).
+  and `--appimage-extract-and-run` (or `APPIMAGE_EXTRACT_AND_RUN=1`) extracts to `$TMPDIR` and runs from there.
+- Its licenses, in `licenses/appimage-runtime/` (from `Packaging/linux/appimage-runtime/`): the full text, with its
+  copyright lines, of each part, from the version the pinned runtime was built with, and a `README.txt` table of them.
+  The versions come from the runtime's build scripts at tag 20251108, the version strings in `runtime-x86_64`, and
+  Alpine 3.21's package index (the runtime is built on Alpine 3.21):
+  - type2-runtime 20251108: MIT
+  - libfuse 3.15.0 (`lib/`): LGPL 2.1 (`LGPL2.txt` and `LICENSE` from the release tarball, checked by the SHA-256 in
+    the runtime's script)
+  - squashfuse 0.5.2: BSD 2-Clause (from the tarball, checked the same way)
+  - zstd 1.5.6: BSD 3-Clause
+  - zlib 1.3.1: the zlib license (the notice in `zlib.h` 1.3.1)
+  - mimalloc 2.1.7: MIT
+  - musl 1.2.5: MIT (`COPYRIGHT` from the tarball, checked against Alpine's SHA-512)
+- The other license folders have full texts too (checked against the sources at the pinned tags): `licenses/libmpv`
+  has mpv's LGPL and Copyright, FFmpeg's LGPL, libplacebo, libass, freetype (with FTL), fribidi and harfbuzz, and
+  mbedTLS's Apache 2.0 on Linux. Added: FFmpeg's `LICENSE.md` and `CREDITS` (which license covers what, and where
+  its authors are) in `licenses/libmpv` and `licenses/ffmpeg`, and FFmpeg's GPLv3 text next to the Linux library's
+  LGPLv3, which adds its terms to the GPLv3.
 
 Inside an AppImage the app folder is a read-only mount with a new path at each start. Checked in the code:
 - The bundled ffmpeg: `Program.UseOwnPrograms` puts `AppContext.BaseDirectory` on PATH in this process at each start.
@@ -150,7 +165,7 @@ minutes. No job uses the self-hosted `coral-ios-vm`.
 | Job | Runs on | When | What |
 |---|---|---|---|
 | `version` | ubuntu | always | reads `VERSION`, checks the tag, outputs version and pre-release |
-| `libmpv` | (calls `libmpv.yml`) | always | builds libmpv and the ffmpeg programs and verifies them; cached by the hash of `src/tools/libmpv-build/**` |
+| `libmpv` | (calls `libmpv.yml`) | always | builds libmpv and the ffmpeg programs and verifies them; cached by a hash of the tracked files in `src/tools/libmpv-build` |
 | `server` | ubuntu, matrix of 6 RIDs | tags and dispatch | today's server zips. The pnpm steps are replaced by `oven-sh/setup-bun` (the web app moved to bun, so today's job can't build it) |
 | `desktop` | ubuntu (win-x64, linux-x64), macos (osx-arm64) | always | `Packaging/package.sh <rid> <version>`: publish, add libmpv and ffmpeg, make the zip, AppImage or .app, upload as artifact |
 | `desktop-check-fuse` | fresh ubuntu | always | the AppImage mounted with FUSE, with the package check |
@@ -158,8 +173,9 @@ minutes. No job uses the self-hosted `coral-ios-vm`.
 | `macos-sign` | fresh `macos-latest` | tags only, `environment: release` | signs, notarises, staples, checks, runs the package check on the signed app |
 | `publish` | ubuntu | tags only | `gh release create` (with `--prerelease` for a suffix) and uploads every zip. Replaces `vimtor/action-zip` and `svenstaro/upload-release-action` |
 
-`libmpv.yml` gets `workflow_call` and an `actions/cache` step per build job (key: RID + hash of
-`src/tools/libmpv-build/**`). A tag run reads main's cache. Its other steps and versions stay as they are.
+`libmpv.yml` gets `workflow_call` and an `actions/cache` step per build job (key: RID + a hash of the tracked files in
+`src/tools/libmpv-build`, taken once before the build with `git ls-files -s | git hash-object`; the first CI run
+showed `hashFiles` failing in the cache's post step, when the build's root-owned `work/` folder is there). A tag run reads main's cache. Its other steps and versions stay as they are.
 
 Action versions: `create-release.yml` uses `checkout@v3`, `setup-dotnet@v3`, `setup-node@v3.6.0`,
 `pnpm/action-setup@v2`, `cache@v3`, `github-script@v4`. They become `checkout@v7`, `setup-dotnet@v6`,
@@ -310,7 +326,7 @@ The app's own screens do not change.
   version resource
 - `src/clients/Coral.Desktop/Program.cs`: the app folder first on PATH, `--check-package`
 - `src/clients/Coral.Desktop/Services/PackageCheck.cs` (new)
-- `src/clients/Coral.Desktop/Packaging/linux/` (new): `AppRun`, `coral.desktop`, `appimage-runtime.txt`
+- `src/clients/Coral.Desktop/Packaging/linux/` (new): `AppRun`, `coral.desktop`, `appimage-runtime/` (license texts)
 - `src/clients/Coral.Desktop/Packaging/` (new): `package.sh`, `Info.plist`, `Coral.entitlements`,
   `Coral.adhoc.entitlements`, `sign-macos.sh`, `check-package.sh`, `icons.py`, `check-exe.py`
 - `.github/scripts/check-api-version.sh`: skips tags with a suffix; `check-api-version.test.sh` (new), run by

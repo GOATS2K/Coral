@@ -233,6 +233,8 @@ public sealed partial class ShellViewModel : ObservableObject
         // Nothing of this user's listening is left for the next one: the player bar and the queue are cleared.
         Player.Reset();
         Api = null;
+        // Only whether Sign in is enabled: nothing signs in until the user presses Sign in.
+        SignIn.CheckLocal();
         CurrentPage = null;
         Playlists.Clear();
         IsAdmin = false;

@@ -208,6 +208,7 @@ Lines a user can read (console, log, API errors):
 - — → "Another Coral server is using the data folder {folder}. Stop it and start again." (standalone console)
 - — → "The owner {name} has no password. Anyone on the local network can set one." (server log, warning)
 - — → "The first password for {name} was set from {address}." (server log)
+- — → "Couldn't write coral.server.json. Coral Desktop can't find this server." (server log, warning)
 - — → "Enter a new password." (changePassword, empty new password, 400)
 - "Current password is incorrect" stays as it is.
 

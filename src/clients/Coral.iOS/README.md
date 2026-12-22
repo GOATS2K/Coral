@@ -31,8 +31,13 @@ tests, and a comment on each `@unchecked Sendable`, `nonisolated(unsafe)` and `a
 
 - `Coral/API`: REST client and DTOs. Signs in as a native device and keeps the bearer token in the keychain.
 - `Coral/Player`: `MPV.swift` wraps libmpv (audio only, exclusive session so iOS shows Now Playing).
-  `Player.swift` owns the queue and keeps mpv's playlist at [current, next] for gapless playback.
-- `Coral/UI`: screens and design tokens (`Theme.swift`).
+  `Player.swift` owns the queue and keeps mpv's playlist at [current, next] for gapless playback. Its parts are in
+  `Player+Engine.swift` (the queue to mpv, mpv's events), `Player+Autoplay.swift`, `Player+LockScreen.swift` and
+  `Player+PlayOn.swift`.
+- `Coral/App`: the models. `AppModel` holds the session and its parts: `Navigation` (`app.nav`), `AppSettings`
+  (`app.settings`), `Reachability` (`app.reachability`) and `Catalog` (`app.catalog`, the albums and artists).
+- `Coral/UI`: screens and design tokens (`Theme.swift`), one screen per file. Screens with several files have a
+  folder: `NowPlaying`, `Settings`, `Library`, `Playlists`, `Collections`.
 
 ## Shoot a view
 

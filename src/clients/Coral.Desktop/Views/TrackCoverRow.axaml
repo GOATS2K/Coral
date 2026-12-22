@@ -26,10 +26,17 @@
           <v:PlayingBars Foreground="White" HorizontalAlignment="Center" IsVisible="{Binding IsPlaying}" Paused="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Player.Paused, FallbackValue=False}" />
         </Border>
       </Panel>
-      <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="16,0,0,0">
+      <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="16,0,0,0" Classes.handled="{Binding $parent[v:TrackCoverRow].Handle, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <StackPanel.Styles>
+          <!-- Room for the handle at the title column's end, so titles never run under it. -->
+          <Style Selector="StackPanel.handled"><Setter Property="Margin" Value="16,0,36,0" /></Style>
+        </StackPanel.Styles>
         <TextBlock Classes="t15 title" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}" />
         <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" />
       </StackPanel>
+      <!-- The playlist's drag handle: at the title column's right end, so the duration never moves. -->
+      <ContentPresenter Grid.Column="2" Content="{Binding $parent[v:TrackCoverRow].Handle}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        IsVisible="{Binding $parent[v:TrackCoverRow].Handle, Converter={x:Static ObjectConverters.IsNotNull}}" />
       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12" Margin="16,0,0,0">
         <v:TrackCells Margin="0,0,4,0" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Any, FallbackValue=False}" />
         <c:DownloadMark TrackId="{Binding Track.Id}" Foreground="{DynamicResource Page.Secondary}" />

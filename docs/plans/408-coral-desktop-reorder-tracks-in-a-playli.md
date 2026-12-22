@@ -10,7 +10,10 @@ No server change.
 ## Decisions
 
 - **Whole-row drag**, as the Up next panel does: press on a playlist row with the mouse or pen and move 4 px. A
-  handle (the Queue page's drag glyph, 18 px, secondary) shows at the row's right end on hover, as a hint. Touch never
+  handle (the Queue page's drag glyph, 18 px, secondary) shows on hover, as a hint. It sits at the right end of the
+  title column, 16 left of the duration (and the Key and BPM cells). The duration stays where it is in every state:
+  the first design put the handle after the duration, and the row's trailing slot (its 12 px gap, then the handle)
+  pushed the duration left. Titles keep 36 px free at their end for the handle. Touch never
   starts a drag. Right-click still opens the menu, a click still plays (a drag captures the pointer, so letting go
   never plays).
 - **While dragging**: the row keeps the Row hover fill and its handle. A 2 px accent drop line (`Page.AccentFill`, r1)
@@ -53,11 +56,13 @@ No server change.
 - `ViewModels/Rows.cs`: nothing new beyond what the index lookup needs (Index is fixed today; the play closure stops
   using it).
 - `ViewModels/Downloading.cs`: `ShowOfflinePlaylistChange()` with the offline toast.
-- `Views/PlaylistView.axaml` (designed in this commit): the row's handle in `Trailing`, the `Rows` list and the
-  `DropLine` in one panel.
+- `Views/TrackCoverRow.axaml(.cs)` (designed): a `Handle` slot at the title column's right end. A row with a handle
+  keeps 36 px free after its title. Rows without one draw as before.
+- `Views/PlaylistView.axaml` (designed): the row's handle in `Handle`, the `Rows` list and the `DropLine` in one
+  panel.
 - `Views/PlaylistView.axaml.cs`: drag (press, threshold, capture, drop slot, edge scroll on the page's ScrollViewer,
   `dragging` class on the row) and Alt+↑/↓, modelled on `NowPlayingPanel.axaml.cs`.
-- `Views/Styles.axaml` (designed in this commit): `Button.tr.dragging` keeps the hover fill and the handle.
+- `Views/Styles.axaml` (designed): `Button.tr.dragging` keeps the hover fill and the handle.
 - `Views/Controls/Converters.cs` / `TrackCoverRow.axaml`: the move hint in a playlist row's description.
 - `docs/design/web/README.md`, "Playlist page": a **Reorder** block for both apps (drag, handle on hover, drop line,
   edge scroll, keyboard, offline, failure toast, queue unchanged, More like this never reorders).

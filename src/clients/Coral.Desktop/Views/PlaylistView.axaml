@@ -51,7 +51,7 @@
         </StackPanel>
       </Grid>
     </DockPanel>
-    <!-- Rows reorder by dragging the whole row (mouse or pen); the handle at the row's end shows on hover, at .4
+    <!-- Rows reorder by dragging the whole row (mouse or pen); the handle at the title column's end shows on hover (the duration stays put), at .4
          offline. The dragged row keeps the row hover fill; a 2px accent drop line marks the gap. Alt+↑ / Alt+↓
          move the focused row. -->
     <Panel Margin="-12,0">
@@ -60,12 +60,12 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:TrackRowViewModel">
             <v:TrackCoverRow>
-              <v:TrackCoverRow.Trailing>
+              <v:TrackCoverRow.Handle>
                 <Border Classes="handle hoverOnly" Width="20" Height="20" Background="Transparent" Cursor="SizeNorthSouth" ToolTip.Tip="Drag to reorder"
                         Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, FallbackValue=False, Converter={x:Static c:Converters.DimWhen}}">
                   <c:Icon Data="{x:Static t:Icons.Drag}" Size="18" Foreground="{DynamicResource Page.Secondary}" />
                 </Border>
-              </v:TrackCoverRow.Trailing>
+              </v:TrackCoverRow.Handle>
             </v:TrackCoverRow>
           </DataTemplate>
         </ItemsControl.ItemTemplate>

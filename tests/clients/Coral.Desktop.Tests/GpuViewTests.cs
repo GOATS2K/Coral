@@ -100,6 +100,7 @@ public class GpuViewTests
             {
                 Application.Current!.RequestedThemeVariant = theme;
                 shell.GpuOfferTimings = null;
+                api.ClearReceivedCalls();
                 status = Gpus.Status(GpuStateDto.Available, held: 1);
                 probe = status;
 
@@ -110,22 +111,15 @@ public class GpuViewTests
                 Assert.Contains("Coral can scan your library faster with your GPU. This needs 2 GB of space. Coral must restart once.", Visible(window));
                 await Shot(window, $"gpu-offer-{t}.png");
 
-                // Esc and a click on the scrim leave it open.
-                window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
-                window.MouseDown(new Point(20, 880), MouseButton.Left);
-                window.MouseUp(new Point(20, 880), MouseButton.Left);
-                await Gpus.Pump(() => true);
-                Assert.Same(offer, shell.Modal);
-                Assert.True(offer.IsOffer);
+                // Esc and a click on the scrim leave it open, here and on every step below.
+                await EscAndScrim(window, shell, api, GpuOfferView.Offer);
 
                 // Files to download.
                 Click(window, "Yes");
                 await Gpus.Pump(() => Visible(window).Contains("Files to download") && Visible(window).Contains("cuDNN"));
                 Assert.Contains("Coral downloads these files from their owners.", Visible(window));
                 Assert.Contains("NVIDIA · developer.download.nvidia.com", Visible(window));
-                window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
-                await Gpus.Pump(() => true);
-                Assert.True(offer.IsFiles);
+                await EscAndScrim(window, shell, api, GpuOfferView.Files);
                 await Shot(window, $"gpu-offer-files-{t}.png");
 
                 // The download.
@@ -135,12 +129,16 @@ public class GpuViewTests
                 Assert.Contains("41% · 352 MB of 839 MB", Visible(window));
                 Assert.Contains("File 3 of 5", Visible(window));
                 Assert.Equal(["Cancel"], VisibleButtons(window));
+                await EscAndScrim(window, shell, api, GpuOfferView.Downloading);
+                await api.DidNotReceive().CancelGpuDownload(Arg.Any<CancellationToken>());
                 await Shot(window, $"gpu-offer-downloading-{t}.png");
 
                 // Restart Coral.
                 status = Gpus.Status(GpuStateDto.RestartNeeded, held: 1);
                 probe = status;
                 await Gpus.Pump(() => Visible(window).Contains("The download is done. Restart Coral to start the scan."), TimeSpan.FromSeconds(5));
+                await EscAndScrim(window, shell, api, GpuOfferView.Restart);
+                await api.DidNotReceive().RestartServer(Arg.Any<CancellationToken>());
                 await Shot(window, $"gpu-offer-restart-{t}.png");
 
                 // Restarting: the server is away; the app stays online and keeps the dialog.
@@ -149,6 +147,8 @@ public class GpuViewTests
                 await Gpus.Pump(() => Visible(window).Contains("Coral is restarting. The scan starts after that."));
                 shell.GoOffline();
                 Assert.False(shell.Offline);
+                await EscAndScrim(window, shell, api, GpuOfferView.Restart);
+                Assert.True(offer.IsRestarting);
                 await Shot(window, $"gpu-offer-restarting-{t}.png");
                 offer.Stop();
                 shell.Modal = null;
@@ -159,6 +159,7 @@ public class GpuViewTests
                 await Gpus.Pump(() => Visible(window).Contains("The download is done. Restart Coral to start the scan."));
                 Click(window, "Restart");
                 await Gpus.Pump(() => Visible(window).Contains("Start Coral again to finish."));
+                await EscAndScrim(window, shell, api, GpuOfferView.Gone);
                 await Shot(window, $"gpu-offer-gone-{t}.png");
                 Click(window, "OK");
                 await Gpus.Pump(() => shell.Modal is null);
@@ -174,6 +175,8 @@ public class GpuViewTests
                 Click(window, "Download");
                 await Gpus.Pump(() => Visible(window).Contains("Download failed"));
                 Assert.Contains("Coral scans your library on the CPU.", Visible(window));
+                api.ClearReceivedCalls();
+                await EscAndScrim(window, shell, api, GpuOfferView.Failed);
                 await Shot(window, $"gpu-offer-failed-{t}.png");
                 Click(window, "OK");
                 await Gpus.Pump(() => shell.Modal is null);
@@ -209,6 +212,29 @@ public class GpuViewTests
         {
             window.Close();
         }
+    }
+
+    /// <summary>
+    /// Presses Esc and clicks the scrim (bottom left, outside every dialog) through the real ModalLayer: the same offer
+    /// stays at the same step, and nothing was declined.
+    /// </summary>
+    private static async Task EscAndScrim(Window window, ShellViewModel shell, ICoralApi api, GpuOfferView step)
+    {
+        var offer = Assert.IsType<GpuOfferDialog>(shell.Modal);
+        Assert.Equal(step, offer.View);
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await Gpus.Pump(() => true);
+        Assert.Same(offer, shell.Modal);
+        var scrim = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Scrim");
+        Assert.True(scrim.IsEffectivelyVisible);
+        Assert.Same(scrim, window.InputHitTest(new Point(20, 880)));
+        window.MouseDown(new Point(20, 880), MouseButton.Left);
+        window.MouseUp(new Point(20, 880), MouseButton.Left);
+        await Gpus.Pump(() => true);
+        Assert.Same(offer, shell.Modal);
+        Assert.False(offer.IsClosed);
+        Assert.Equal(step, offer.View);
+        await api.DidNotReceive().DeclineGpuOffer(Arg.Any<CancellationToken>());
     }
 
     private static List<string> Visible(Window window) =>

@@ -492,3 +492,7 @@ libmpv folder: it made the AppImage (with 420's runtime bytes), the `.nupkg` and
 5. **Windows:** settled, both Setup.exe and the portable zip.
 6. **439:** this branch now has 439's branch merged in (its server zips, `sources.sh`, `Programs.targets`, and
    `Program.cs` without `UseOwnPrograms`). The release workflow's `publish` needs both tasks' jobs.
+   439 is being simplified (the user, 2026-12-22): `BundledPrograms.cs`, its tests and its calls go, because .NET
+   starts a program next to the app before it looks on PATH. Nothing of this task uses `BundledPrograms`. Before the
+   push, 439's finished branch is merged again, and its version wins where it removes that code (no copy of the old
+   code is kept in a conflict).

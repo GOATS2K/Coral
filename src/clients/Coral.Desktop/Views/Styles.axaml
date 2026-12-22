@@ -189,6 +189,13 @@
   <Style Selector="Button.tr:pointerover :is(Control).restOnly">
     <Setter Property="IsVisible" Value="False" />
   </Style>
+  <!-- A playlist row while it is dragged: it keeps the hover fill and its handle. -->
+  <Style Selector="Button.tr.dragging">
+    <Setter Property="Background" Value="{DynamicResource RowHover}" />
+  </Style>
+  <Style Selector="Button.tr.dragging :is(Control).hoverOnly">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
 
   <!-- Cards: art, title 15/600, subtitle 13. -->
   <Style Selector="Button.card">

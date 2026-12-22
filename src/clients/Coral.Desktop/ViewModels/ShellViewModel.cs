@@ -34,6 +34,12 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Settings › Key and BPM: the Key and BPM columns and the key notation every track row binds to.</summary>
     public TrackColumns TrackInfo { get; }
 
+    /// <summary>
+    /// Home's "Not played yet" order: picked once per app run, so the row stays the same when the user comes back to
+    /// Home and changes on the next start.
+    /// </summary>
+    public int SampleSeed { get; internal set; } = Random.Shared.Next();
+
     public void SavePrefs(Preferences prefs)
     {
         Prefs = prefs;

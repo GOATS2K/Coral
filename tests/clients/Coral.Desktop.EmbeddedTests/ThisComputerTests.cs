@@ -76,7 +76,8 @@ public class ThisComputerTests(FirstStart first)
     {
         await using var local = Library.NewLocal();
         Assert.True((await local.Start()).Ok);
-        var api = Library.Api(local, await local.SignIn(null));
+        await local.SignIn();
+        var api = Library.Api(local);
         var withCover = (await api.AllAlbums()).FirstOrDefault(a => a.Artworks is not null);
         Assert.NotNull(withCover);
         var images = new ImageStore();
@@ -95,8 +96,8 @@ public class ThisComputerTests(FirstStart first)
     {
         await using var local = Library.NewLocal();
         Assert.True((await local.Start()).Ok);
-        var login = await local.SignIn(null);
-        var api = Library.Api(local, login);
+        var login = await local.SignIn();
+        var api = Library.Api(local);
         await using var hub = new SignalRPlaybackHub(ThisComputer.Base, api.HubToken, local) { Transports = transport };
         var events = new HubEvents();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -114,7 +115,7 @@ public class ThisComputerTests(FirstStart first)
         await using (var local = Library.NewLocal())
         {
             Assert.True((await local.Start()).Ok);
-            var login = await local.SignIn(null);
+            var login = await local.SignIn();
             owner = login.User.Id;
             device = login.DeviceId;
             Assert.Equal(DataFolderHolderKind.Embedded, DataFolderLock.ReadHolder(TestFolders.Data)?.Kind);
@@ -126,10 +127,11 @@ public class ThisComputerTests(FirstStart first)
         await using (var local = Library.NewLocal())
         {
             Assert.True((await local.Start()).Ok);
-            var again = await local.SignIn(device);
+            local.DeviceId = device;
+            var again = await local.SignIn();
             Assert.Equal(owner, again.User.Id);
             Assert.Equal(device, again.DeviceId);
-            Assert.Equal(first.Albums.Count, (await Library.Api(local, again).AllAlbums()).Count);
+            Assert.Equal(first.Albums.Count, (await Library.Api(local).AllAlbums()).Count);
         }
     }
 
@@ -151,8 +153,8 @@ public class ThisComputerTests(FirstStart first)
         var before = ListeningSockets.OfThisProcess();
         await using var local = Library.NewLocal();
         Assert.True((await local.Start()).Ok);
-        var login = await local.SignIn(null);
-        var api = Library.Api(local, login);
+        var login = await local.SignIn();
+        var api = Library.Api(local);
         await api.ScanAll();
         await api.AllAlbums();
         await using var hub = new SignalRPlaybackHub(ThisComputer.Base, api.HubToken, local);

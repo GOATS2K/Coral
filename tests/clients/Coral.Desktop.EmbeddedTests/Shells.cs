@@ -29,9 +29,9 @@ internal sealed record AppShell(ShellViewModel Shell, Player Player, RecordingEn
     /// <summary>The app-data folder every test's app shares (CORAL_DESKTOP_DATA in the real app).</summary>
     public static readonly string AppData = TestFolders.New("app");
 
-    public static AppShell Create()
+    public static AppShell Create(Action<LocalConnection, string?>? sent = null)
     {
-        var local = Library.NewLocal();
+        var local = Library.NewLocal(sent);
         var engine = new RecordingEngine();
         ShellViewModel? shell = null;
         var player = new Player(engine, () => shell?.Api) { Autoplay = false };
@@ -40,6 +40,15 @@ internal sealed record AppShell(ShellViewModel Shell, Player Player, RecordingEn
             PickFolder = () => Task.FromResult<string?>(TestFolders.Music),
         };
         return new AppShell(shell, player, engine, local);
+    }
+
+    /// <summary>Every file in the app's data folder that holds one of <paramref name="secrets"/>, or a JWT.</summary>
+    public static List<string> FilesHolding(IEnumerable<string> secrets)
+    {
+        var all = secrets.Where(t => t.Length > 0).Append("eyJhbGciOi").ToList();
+        return Directory.EnumerateFiles(AppData, "*", SearchOption.AllDirectories)
+            .Where(f => File.ReadAllText(f) is var text && all.Any(t => text.Contains(t, StringComparison.Ordinal)))
+            .ToList();
     }
 
     /// <summary>Waits until <paramref name="done"/> holds.</summary>

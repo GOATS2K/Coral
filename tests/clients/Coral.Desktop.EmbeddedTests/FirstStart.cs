@@ -26,6 +26,9 @@ public sealed class FirstStart : IAsyncLifetime
     public LibraryChoice? Library { get; private set; }
     public bool FolderFreeAfterClose { get; private set; }
 
+    /// <summary>The tokens this start signed in with (in memory only).</summary>
+    public List<string> Tokens { get; } = [];
+
     public async Task InitializeAsync()
     {
         var app = AppShell.Create();
@@ -51,6 +54,9 @@ public sealed class FirstStart : IAsyncLifetime
         await AppShell.Until(() => home is { IsLoading: false, Sections.Count: > 0 }, "Home's albums");
         HomeHasAlbums = home!.Sections.Count > 0 && !home.NoMusic;
         Library = new PreferencesStore(AppShell.AppData).Load().Library;
+        var login = await app.Local.SignIn();
+        Tokens.Add(login.AccessToken!);
+        if (login.RefreshToken is { } refresh) Tokens.Add(refresh);
 
         await app.Close();
         try

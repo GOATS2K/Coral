@@ -155,7 +155,8 @@ export function playTracks(tracks: Track[], start = 0, context: PlaybackContext 
   if (!tracks.length) return
   if (isRemote()) {
     if (shuffle !== undefined) sendCommand({ kind: 'SetShuffle', on: shuffle })
-    return sendCommand({ kind: 'PlayTracks', trackIds: tracks.map((t) => t.id), startIndex: start, context: contextDto(context) })
+    return sendCommand({ kind: 'PlayTracks', trackIds: tracks.map((t) => t.id), startIndex: start, context: contextDto(context) },
+      () => playTracks(tracks, start, context, shuffle, seedPlaylistId))
   }
   claim()
   if (shuffle !== undefined) store.set(shuffleAtom, shuffle)
@@ -179,7 +180,7 @@ export function playTracks(tracks: Track[], start = 0, context: PlaybackContext 
 
 /** More like this: plays now, never joins the queue. */
 export function playInterlude(track: Track) {
-  if (isRemote()) return sendCommand({ kind: 'PlayInterlude', trackIds: [track.id] })
+  if (isRemote()) return sendCommand({ kind: 'PlayInterlude', trackIds: [track.id] }, () => playInterlude(track))
   claim()
   // Recommended from the track More like this was loaded for (the one playing when it was clicked).
   store.set(interludeAtom, item(track, false, store.get(moreLikeThisForAtom) ?? store.get(currentAtom)?.track.id ?? null))
@@ -189,7 +190,7 @@ export function playInterlude(track: Track) {
 export function playIndex(index: number) {
   if (isRemote()) {
     const key = store.get(queueAtom)[index]?.key
-    return key ? sendCommand({ kind: 'JumpTo', itemId: key }) : undefined
+    return key ? sendCommand({ kind: 'JumpTo', itemId: key }, () => playIndex(index)) : undefined
   }
   claim()
   store.set(interludeAtom, null)
@@ -200,7 +201,7 @@ export function playIndex(index: number) {
 /** Starts or resumes; nothing if it's already playing. */
 export function play() {
   if (!store.get(currentAtom)) return
-  if (isRemote()) return sendCommand({ kind: 'Play' })
+  if (isRemote()) return sendCommand({ kind: 'Play' }, play)
   // Not the player yet (the queue came from a device that went offline): resume it here, where it left off.
   if (!localPlayer) {
     claim()

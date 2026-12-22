@@ -609,8 +609,8 @@ const failedText = {
 } as const
 
 /**
- * Sound analysis › GPU: download the NVIDIA files, follow the download, remove them. Hidden when the server has no
- * NVIDIA GPU the files can use (state None).
+ * Sound analysis › GPU: download the NVIDIA files, follow the download, remove them. A Mac's own GPU (builtIn) needs
+ * no files: its state only. Hidden when the server has no GPU Coral can use (state None).
  */
 function GpuGroup() {
   const [removing, setRemoving] = useState(false)
@@ -629,8 +629,8 @@ function GpuGroup() {
   const pill = (label: string, onClick: () => void, dialog = false) =>
     <button className="pill text small" disabled={busy} aria-haspopup={dialog ? 'dialog' : undefined} onClick={onClick}>{label}</button>
   const download = s.state === 'Downloading' ? currentDownload(s) : null
-  const action =
-    s.state === 'Available' ? pill('Download', () => setFiles(true), true)
+  const action = s.builtIn ? null
+    : s.state === 'Available' ? pill('Download', () => setFiles(true), true)
       : s.state === 'Failed' ? pill('Try again', () => act(startDownload))
         : s.state === 'Downloading' ? pill('Cancel', () => act(cancelDownload))
           : s.state === 'RestartNeeded' || s.state === 'InUse' || s.state === 'NotUsed' ? pill('Remove', () => setRemoving(true), true)

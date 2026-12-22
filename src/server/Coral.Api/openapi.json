@@ -5671,6 +5671,7 @@
       },
       "GpuStatusDto": {
         "required": [
+          "builtIn",
           "downloadBytes",
           "files",
           "heldScans",
@@ -5708,6 +5709,9 @@
           "heldScans": {
             "type": "integer",
             "format": "int32"
+          },
+          "builtIn": {
+            "type": "boolean"
           }
         }
       },

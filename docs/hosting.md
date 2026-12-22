@@ -19,12 +19,12 @@ docker run -d --name coral \
 
 Open `http://localhost:5000` on the same machine, create the admin account and add `/music` as your music folder.
 
-Keep `/config` and `/data` on volumes. They hold your settings, accounts, playlists and history. Without them, you start
-from zero when you update.
+Keep `/config` and `/data` on volumes. They hold your settings, accounts, playlists and history, and
+volumes keep them safe when you update.
 
 The `latest` image is built from the newest code on the `main` branch.
 
-## Without Docker
+## With the server download
 
 Install [FFmpeg](https://ffmpeg.org/) and make sure `ffmpeg` and `ffprobe` are on your PATH. Then unzip the server from
 [Releases](https://github.com/GOATS2K/Coral/releases), start `Coral.Api` and open `http://localhost:5000`.
@@ -38,7 +38,7 @@ This works on your local network and over [Tailscale](https://tailscale.com/). T
 server needs an HTTPS address. Put a reverse proxy such as [Caddy](https://caddyserver.com/) in front of Coral. The proxy
 must send the `X-Forwarded-Proto` and `X-Forwarded-For` headers. Caddy does this by default.
 
-Devices on your local network or Tailscale can sign in as the server's owner without a password. If you share your
+Devices on your local network or Tailscale can use passwordless sign-in as the server's owner. If you share your
 network with others, turn this off: set `LocalNetworkSignIn` to `false` under `Auth` in `config.json`, then restart
 Coral.
 

@@ -48,7 +48,7 @@ compilations they appear on. When a track is called "(feat. Someone)" or "(Someo
 page too.
 
 If you're the type of person who searches for record labels and catalogue numbers, tag your music with them and Coral
-finds those as well. Your collection, your rules: Coral uses the tags you already have and never changes your files.
+finds those as well. Your collection, your rules: Coral works with the tags you already have.
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/4efa1dc0-304e-451b-84f0-bb383066b7ca" alt="An artist's discography in Coral, with albums, EPs, singles and the releases they are featured in" width="900">
@@ -71,7 +71,7 @@ your phone as the remote.
 ### Hear every album as it was made
 
 The desktop and iOS apps are native and powered by [mpv](https://mpv.io/). They support the vast majority of audio codecs
-and play lossless albums without gaps.
+and gapless playback of lossless albums.
 
 ### Plan your next set
 
@@ -81,8 +81,7 @@ Coral works out the key, BPM and mood of your music. Use them to plan a DJ set o
 
 **On one computer:** get the desktop app for Windows, macOS or Linux from
 [Releases](https://github.com/GOATS2K/Coral/releases). On first start, pick **Use this computer** and choose your music
-folder. The app is not signed on Windows yet, so Windows shows a warning the first time. Select **More info**, then **Run
-anyway**. On Linux, make the AppImage executable with `chmod +x` first.
+folder. Windows shows a warning the first time you open the app. Select **More info**, then **Run anyway**. On Linux, make the AppImage executable with `chmod +x` first.
 
 **On all your devices:** run the server, which includes the web app, and connect the other apps to it.
 
@@ -97,7 +96,7 @@ docker run -d --name coral \
 ```
 
 Open `http://localhost:5000`, create your account and add `/music` as your music folder. The
-[hosting guide](docs/hosting.md) covers running without Docker, HTTPS and passwordless sign-in on your network.
+[hosting guide](docs/hosting.md) covers the server download, HTTPS and passwordless sign-in on your network.
 
 **On your iPhone:** for now, you need a Mac to [build the iOS app with Xcode](src/clients/Coral.iOS/README.md).
 
@@ -119,4 +118,4 @@ Do you want to look inside or change something? See [how to build Coral](docs/bu
 ## Licence
 
 Coral's code uses the [Apache License 2.0](LICENSE). The sound analysis models have their own licence,
-[CC BY-NC-SA 4.0](src/tools/embedding-model/LICENSE.md), which does not allow commercial use.
+[CC BY-NC-SA 4.0](src/tools/embedding-model/LICENSE.md), which is for non-commercial use only.

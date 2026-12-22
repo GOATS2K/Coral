@@ -51,12 +51,28 @@
         </StackPanel>
       </Grid>
     </DockPanel>
-    <ItemsControl ItemsSource="{Binding Tracks}" Margin="-12,0">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <!-- Rows reorder by dragging the whole row (mouse or pen); the handle at the row's end shows on hover, at .4
+         offline. The dragged row keeps the row hover fill; a 2px accent drop line marks the gap. Alt+↑ / Alt+↓
+         move the focused row. -->
+    <Panel Margin="-12,0">
+      <ItemsControl Name="Rows" ItemsSource="{Binding Tracks}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:TrackRowViewModel">
+            <v:TrackCoverRow>
+              <v:TrackCoverRow.Trailing>
+                <Border Classes="handle hoverOnly" Width="20" Height="20" Background="Transparent" Cursor="SizeNorthSouth" ToolTip.Tip="Drag to reorder"
+                        Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, FallbackValue=False, Converter={x:Static c:Converters.DimWhen}}">
+                  <c:Icon Data="{x:Static t:Icons.Drag}" Size="18" Foreground="{DynamicResource Page.Secondary}" />
+                </Border>
+              </v:TrackCoverRow.Trailing>
+            </v:TrackCoverRow>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Border Name="DropLine" Height="2" CornerRadius="1" Background="{DynamicResource Page.AccentFill}" VerticalAlignment="Top"
+              Margin="12,0" IsVisible="False" IsHitTestVisible="False" />
+    </Panel>
     <!-- More like this: 48 above, header 22/700 with a 36px glass refresh circle, the
          playlist's rows plus a 32px + circle (accent ✓ once added), 10 rows then Show more. -->
     <StackPanel Margin="0,48,0,0" IsVisible="{Binding ShowRecommendations}">

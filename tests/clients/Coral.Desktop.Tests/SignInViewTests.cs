@@ -85,7 +85,7 @@ public class SignInViewTests
             Task.FromResult(request.RequestUri!.AbsolutePath == "/api/Auth/status"
                 ? new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent("""{"requiresSetup":false,"isAuthenticated":false,"localSignInAvailable":true}""", Encoding.UTF8, "application/json"),
+                    Content = new StringContent("""{"requiresSetup":false,"isAuthenticated":false,"localSignInAvailable":true,"instanceId":"test"}""", Encoding.UTF8, "application/json"),
                 }
                 : new HttpResponseMessage(HttpStatusCode.Forbidden)
                 {

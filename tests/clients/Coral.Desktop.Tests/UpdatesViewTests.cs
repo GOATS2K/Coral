@@ -45,7 +45,7 @@ public class UpdatesViewTests
         new("available", UpdateState.Available, "112 MB to download."),
         new("downloading", UpdateState.Downloading, "41% · 46 MB of 112 MB", 0.41),
         new("ready", UpdateState.Ready, "Restart Coral to finish the update."),
-        new("ready-playing", UpdateState.Ready, "Restart Coral to finish the update. The music pauses."),
+        new("ready-playing", UpdateState.Ready, "Restart Coral to finish the update."), // the same line while music plays
         new("check-failed", UpdateState.CheckFailed, "Couldn’t check for updates."),
         new("download-stopped", UpdateState.DownloadStopped, "The download stopped. Try again."),
         new("damaged", UpdateState.Damaged, "The files were damaged. Try again."),

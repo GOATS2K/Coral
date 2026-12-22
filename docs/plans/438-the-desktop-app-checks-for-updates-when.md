@@ -327,7 +327,7 @@ All new (— → after):
 - — → "112 MB to download."
 - — → "41% · 46 MB of 112 MB"
 - — → "Restart Coral to finish the update."
-- — → "Restart Coral to finish the update. The music pauses." (while music plays here)
+- — → "Restart Coral to finish the update." is the only Ready line. It is the same while music plays (no line about the music).
 - — → "Couldn’t check for updates."
 - — → "The download stopped. Try again." (the GPU card's line)
 - — → "The files were damaged. Try again." (the GPU card's line)

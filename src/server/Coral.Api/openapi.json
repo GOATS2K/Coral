@@ -3520,27 +3520,69 @@
       }
     },
     "/api/Plugin/load": {
-      "get": {
+      "post": {
         "tags": [
           "Plugin"
         ],
+        "summary": "Loads the plugins in the plugin folder.",
         "operationId": "LoadAllPlugins",
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/Plugin/unload": {
-      "get": {
+      "post": {
         "tags": [
           "Plugin"
         ],
+        "summary": "Unloads every loaded plugin.",
         "operationId": "UnloadPlugins",
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Coral.Configuration;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
@@ -33,6 +34,9 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>Settings › Key and BPM: the Key and BPM columns and the key notation every track row binds to.</summary>
     public TrackColumns TrackInfo { get; }
+
+    /// <summary>Settings › Updates and the quiet notice on the Settings gear (task 438).</summary>
+    public UpdatesViewModel Updates { get; } = new() { Current = BuildInfo.Of(typeof(ShellViewModel).Assembly).Version };
 
     /// <summary>
     /// Home's "Not played yet" order: picked once per app run, so the row stays the same when the user comes back to

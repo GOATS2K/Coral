@@ -42,6 +42,9 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
 
     public bool HasServerUpdate => ServerUpdate.Length > 0;
 
+    /// <summary>Settings › Updates: this app's own updates.</summary>
+    public UpdatesViewModel Updates => Shell.Updates;
+
     public string Quality => Shell.Prefs.Bitrate is { } br ? $"{br} kbps" : "Original";
 
     /// <summary>Library: "This computer", or the server's host and port.</summary>

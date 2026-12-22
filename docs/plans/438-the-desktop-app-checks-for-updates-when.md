@@ -1,0 +1,402 @@
+# 438: The desktop app checks for updates when asked, and installs them
+
+## Goal
+
+Coral Desktop looks for a newer release when the user asks (Settings › Updates) and once a day by itself. It
+downloads and installs the update only after a click. It restarts only when the user clicks Restart. After the
+restart it is back where it was: the queue, the position, paused. This is in the first public release, so later
+releases never need a hand install.
+
+Out of scope: updating a standalone server, the web app, iOS, a Windows certificate. No tag and no release.
+
+## Velopack: proven here, and it fits
+
+Read at tag `1.2.161` (commit `92d6a1c`, MIT) and tried in the box (linux-arm64: the box is aarch64, and the flow
+is the same for x64). The test is in `/job/work/velopack-proof` (a 15-line app with `Velopack` 1.2.161):
+1. Two self-contained publishes, 1.0.0 and 1.1.0. Each was packed with `vpk pack -r linux-arm64`, and 1.1.0 got
+   release notes.
+2. 1.0.0's AppImage ran from an install folder with `APPIMAGE_EXTRACT_AND_RUN=1` (the box has no FUSE). It read
+   a local feed (`SimpleFileSource`) and found 1.1.0 with its notes. It downloaded the update with progress and
+   called `ApplyUpdatesAndRestart`.
+3. `UpdateNix` waited for the process, put the new AppImage in place of the file at `$APPIMAGE` (`mv`), and
+   started it. It printed "restarted into 1.1.0" and kept the same data file.
+4. Checking again said "up to date".
+5. Damaged packages (one byte changed in the full and delta packages): the download threw
+   `ChecksumFailedException` (SHA-256), and 1.0.0 still ran.
+6. A read-only install folder: `mv` failed and `UpdateNix` tried `pkexec`. With no prompt available it gave up
+   and restarted 1.0.0, which still worked.
+7. vpk with its runtime file replaced by 420's pinned type2-runtime 20251108: the AppImage starts with exactly
+   that runtime (same SHA-256) and runs.
+
+What the source says (file:line in the Velopack tree):
+- **Feed and hashes.** `GithubSource` reads `https://api.github.com/repos/<owner>/<repo>/releases?per_page=10`.
+  For each release it reads only the asset named `releases.<channel>.json`, and takes each package's size and
+  SHA-256 from it (`UpdateManager.cs:482-507`). The feed is not signed. Nothing checks a code signature before
+  apply, on any OS. A package rebuilt from deltas is not hashed again (`UpdateManager.cs:270`).
+- **Startup.** `VelopackApp.Run()` installs an update it finds downloaded at the next start, unless
+  `SetAutoApplyOnStartup(false)` (`VelopackApp.cs:242`). Coral must turn this off, or a second start (or a
+  crash and restart) would install without a click. The proof showed it doing this.
+- **Where it applies.**
+  - Linux: replaces the `$APPIMAGE` file with `mv`. With `--silent` there is no `pkexec`.
+  - macOS: swaps the `.app` bundle with `renamex_np(RENAME_SWAP)`, and puts the old one back on failure. It
+    asks for an admin password through `osascript` when it can't write.
+  - Windows: `%LocalAppData%\<packId>\current`, per user, `asInvoker`. It renames `current` to a backup, then
+    the new folder to `current`. It kills processes whose exe is under the root.
+- **Packages folder.**
+  - Linux: `/var/tmp/velopack/<id>/packages`.
+  - macOS: `~/Library/Caches/velopack/<id>/packages`.
+  - Windows: `<root>\packages`.
+  - A download goes to `<file>.partial`. It is never resumed: a new try starts again. On a failure the
+    `.partial` files are deleted.
+- **Pre-releases.** `GithubSource(prerelease: false)` skips releases that GitHub marks as pre-releases. The
+  versions compare by SemVer 2, so `2.0.0-beta.1 < 2.0.0`. Only the 10 newest GitHub releases are read.
+- **vpk.**
+  - It is a dotnet tool for net8, net9 and net10. On .NET 11 alone it needs `DOTNET_ROLL_FORWARD=Major` (it
+    exits with 150 without it).
+  - On Linux and macOS it needs `mksquashfs` and, for deltas, `zstd`.
+  - `vpk [win] pack` runs on Linux. A macOS `pack` runs only on a Mac.
+
+Velopack fits: it reads GitHub releases with no token, checks SHA-256, and swaps the app in one step on each OS.
+Two gaps are closed in Coral (below): no auto-apply at start, and a signature check of the feed and of the macOS
+app before applying. Recommended: Velopack 1.2.161 (the `Velopack` package and `vpk`, pinned to the same version).
+
+## How it works
+
+### The flow
+
+`Services/Updates.cs` (new) owns update state in one loop fed by a `Channel` (no locks). Commands from the UI
+are Check, Download, Cancel and Restart. The daily timer posts Check. `UpdatesViewModel` (designed on this branch)
+shows the state.
+
+- **Start (`Program.Main`).** `VelopackApp.Build().SetAutoApplyOnStartup(false).Run()` runs first, before the
+  package check and the single-instance lock.
+- **Check.** It runs `UpdateManager.CheckForUpdatesAsync`.
+  - The source is `CoralReleaseSource`: `GithubSource` wrapped so that the feed's signature is checked (see
+    "Trust").
+  - The channel is `desktop-<rid>` (`desktop-win-x64`, `desktop-osx-arm64`, `desktop-linux-x64`). The feed files
+    are named after it: `releases.desktop-linux-x64.json`. A release that also holds the server zips (task 439)
+    only gives Velopack this file, so the zips are never seen.
+  - Pre-releases: `prerelease` is true only when the running version has a suffix (`2.0.0-beta.1`). Then it gets
+    newer pre-releases and then the stable release. From a stable version it gets stable releases only.
+- **Daily.** One minute after start, then every 24 h. It shows the notice and never downloads.
+  `UpdateCheck.Enabled: false` in Coral's config.json on this computer (the file the built-in server uses, or
+  `CORAL_UpdateCheck__Enabled=false`) turns the daily check off. The button still works.
+- **Download.**
+  - First, the free space where the package goes must be at least twice the package size (the download and
+    its unpacking). Otherwise the state is NoSpace.
+  - Then `DownloadUpdatesAsync` runs with progress and a cancellation token.
+  - On macOS, the downloaded bundle's signature is checked next (see "Trust").
+  - Errors: `ChecksumFailedException` gives Damaged. ENOSPC or `ERROR_DISK_FULL` gives NoSpace. Any other
+    HTTP or IO error gives DownloadStopped.
+  - Deltas are off (`UpdateOptions.MaximumDeltasBeforeFallback = 0`) because a package rebuilt from deltas is
+    not hashed. Every update downloads the full package (see Sizes).
+- **Restart** (only from the button).
+  1. Coral writes `resume.json` in its app data: the queue, the index, the position, shuffle, repeat, where it
+     plays from, `playing: false`, and the version it expects after the restart.
+  2. It pauses the music and calls `WaitExitThenApplyUpdates(silent: true, restart: true)`.
+  3. It closes the window. `Program.Main`'s normal shutdown stops the built-in server: workers, databases, then
+     `coral.lock` (up to 30 s; Update waits up to 60 s for the process).
+  4. Update swaps the app and starts it.
+  5. At start, Coral reads `resume.json` once and deletes it, then `Player.Resume`s the state, paused.
+  6. If the version is not the one expected, the state is NotInstalled. Update has already restarted the old
+     version, which works.
+- **Remote playback** (playing on another device): `resume.json` holds no queue, so nothing changes there.
+
+### Copies that never update themselves
+
+State Off with "This copy of Coral doesn’t update itself.", and no button and no daily check:
+- debug builds (`#if DEBUG`)
+- a build that Velopack did not install (`UpdateManager.IsInstalled` is false): `dotnet run`, the user's own
+  checkout, a folder copied by hand
+- try copies (`TryCopy.Task` is set, task 429)
+
+### 1. The built-in server
+
+- **It stops cleanly first.** The update only runs after Coral's process has exited. The exit already stops the
+  built-in server in order: workers (scans, transcodes, analysis), the databases, then `coral.lock`. Windows'
+  Update kills processes under its root only after the 60 s wait, and the server has a 30 s limit.
+- **The built-in server's own update check is turned off.** `EmbeddedCoralOptions` sets
+  `UpdateCheck.Enabled = false` for the embedded host. The app's check is the only one.
+- **A newer database and an older server.** Today an older server runs `MigrateAsync`, sees no pending
+  migrations, and uses a schema it doesn't know. Its queries may then fail anywhere. New in
+  `CoralServer.InitializeDatabases`: when the database has applied migrations that this build doesn't know, it
+  throws `DatabaseTooNewException` before anything else opens.
+  - The standalone server prints "This music library was opened by a newer Coral. Update this server to use
+    it." and exits with code 1, as `DataFolderInUseException` does.
+  - Desktop's built-in server shows the existing "Coral can’t start" problem. The log has the line.
+  - This protects every version from the first public release on. Older builds were never released.
+- **Before it migrates**, the server copies `coral.db` to `backups/coral-<old version>.db`. It keeps only the
+  newest copy, so going back by hand is possible. Open question 2.
+- DuckDB (`embeddings.db`) creates its tables only when they are missing, so it has no migrations to guard.
+
+### 2. Another server
+
+Versions follow API compatibility (`docs/versioning.md`): an app on X.Y works with a server on X.Z when Z ≥ Y
+(`CoralVersion.Supports`).
+- **Built-in server:** always compatible (same package).
+- **A standalone server** (remote, or `RunningConnection` on this computer): before Download is offered, Coral
+  compares the release's major.minor with the server's version from `GET /api/version`. It keeps the last value
+  in prefs for when it is offline.
+  - When the server is too old, the state is NeedsNewerServer, "Update your server to 2.2 first.", with no
+    button. What is new still shows.
+  - With no known server version, Coral offers the update.
+- **Several releases ahead:** Velopack offers the newest one. When that one needs a newer server, Coral shows
+  NeedsNewerServer, even if an older release would fit. That keeps it simple. Open question 3.
+
+### 3. One notice
+
+- With the built-in server, the About card's "Server update available" line is hidden. The Updates card says
+  it. The built-in server no longer checks (see 1), so its `latest` is null anyway.
+- With a standalone server, the server's line stays (it is about the server). The Updates card is about the app.
+  Both are correct and say different things.
+
+### 4. Trust
+
+- **What is checked:**
+  - HTTPS to `api.github.com` and to GitHub's asset downloads (HttpClient checks the certificate). No token is
+    in the app.
+  - Each package's SHA-256 and size come from the feed `releases.desktop-<rid>.json` (Velopack).
+  - **New: the feed is signed.** The release job signs each feed file with an ECDSA P-256 key (a sixth secret,
+    `UPDATE_FEED_KEY`, in the `release` environment) and uploads `releases.desktop-<rid>.json.sig`.
+    - The public key is in the app (`Services/UpdateKey.cs`).
+    - `CoralReleaseSource` reads the feed and its `.sig` and checks them with .NET's `ECDsa`. It rejects a feed
+      that fails the check. The state is then CheckFailed and the log says why.
+    - So the hashes, and through them the packages, are only trusted when the release job made them.
+    - Open question 1.
+  - **macOS:** after the download and before apply, Coral unpacks the new `Coral.app` from the package to a
+    temporary folder. It runs `codesign --verify --deep --strict` and
+    `codesign -R='anchor apple generic and certificate leaf[subject.OU] = "<team>"'`, with the team taken from
+    the running app's own signature.
+    - When the running app is ad hoc signed (a release without keys), only the `--strict` check runs. The feed
+      signature is the protection.
+    - Gatekeeper does not check the update: HttpClient downloads carry no quarantine flag. That is why Coral
+      checks.
+  - **Windows and Linux** are unsigned. HTTPS, the signed feed and the SHA-256 protect them.
+- **Someone who can write to the GitHub releases** (a stolen maintainer token, or the workflow's `contents: write`):
+  - Without the feed key, they can't make a feed Coral accepts. They can delete releases, which stops updates.
+    They can upload a bad `Setup.exe`, AppImage or zip that new users download by hand, as for any GitHub
+    release.
+  - With the feed key (only the `release` environment has it, and only on `v*` tags), they can ship code to
+    every Windows and Linux user. On macOS they would also need the Developer ID.
+  - Protections:
+    - the `release` environment limited to `v*` tags, with required reviewers
+    - tag protection on `v*`
+    - the key only in the step that signs
+- **Someone who can write to the packages folder** (`/var/tmp/velopack/CoralDesktop`, `~/Library/Caches/velopack/…`,
+  `%LocalAppData%\CoralDesktop\packages`):
+  - The files are hashed after the download, and on macOS the signature is checked. Between that check and
+    apply there is a short window.
+  - Anyone who can write there is the same user, or root. On Linux, `/var/tmp` is shared, but Velopack makes
+    the folder with the user's own permissions. Such a person can already change the app itself (it is in
+    the user's home or LocalAppData) or the user's shell profile, so the update adds no new way in.
+  - Linux has one extra step: the folder is created `0700`, and Coral checks that it is owned by the user
+    before it downloads. If not, the state is DownloadStopped and the log says why.
+- **vpk itself** ships `Update.exe`, `UpdateNix` and `UpdateMac` into every package. It is pinned to 1.2.161,
+  and the tool's `.nupkg` is checked by SHA-512 in `package.sh`, like the AppImage tools.
+
+### 5. The packages of 420
+
+Velopack makes the packages. `vpk pack` runs on the same publish output as today, so the bundled libmpv,
+ffmpeg, licenses and `SOURCES.txt` stay. `packId` is **`CoralDesktop`**, never `Coral`: on Windows the server's
+data folder is `%LocalAppData%\Coral`, and Velopack's root (which it deletes when it uninstalls) is
+`%LocalAppData%\<packId>`.
+
+Per RID (names change; the `coral-desktop-<version>-` prefix stays on what people download):
+
+| | Today (420) | After |
+|---|---|---|
+| Windows | `coral-desktop-<v>-windows-x64.zip` | `coral-desktop-<v>-windows-x64-setup.exe` (Velopack Setup: per user to `%LocalAppData%\CoralDesktop`, no admin, Start menu shortcut) and `coral-desktop-<v>-windows-x64-portable.zip` (Velopack's portable zip; it updates itself in its own folder) |
+| macOS | `coral-desktop-<v>-macos-arm64.zip` (Coral.app) | `coral-desktop-<v>-macos-arm64.zip` (Velopack's portable zip: Coral.app with `UpdateMac`, made with ditto). No `.pkg`. Open question 4 |
+| Linux | `coral-desktop-<v>-linux-x64.AppImage` | `coral-desktop-<v>-linux-x64.AppImage` (Velopack's AppImage, renamed; the update keeps whatever name the user gave it) |
+| Update feed, per RID | — | `CoralDesktop-<v>-desktop-<rid>-full.nupkg`, `releases.desktop-<rid>.json`, `releases.desktop-<rid>.json.sig`, `assets.desktop-<rid>.json` (not uploaded) |
+
+- **Sizes.** Each full `.nupkg` is about the same size as its package (Linux: the AppImage inside a zip, as in
+  the proof, 39.3 MB for 39.9 MB). A release grows by one `.nupkg` per RID, about 100 to 120 MB each. An update
+  downloads that once. With no deltas there are no `-delta.nupkg` files.
+- **Windows.**
+  - `vpk [win] pack` on ubuntu-latest, as today's cross build, with `--icon Coral.ico`.
+  - The portable zip stays (renamed) and now updates itself too.
+  - Setup.exe and Update.exe are Velopack's unsigned binaries. SmartScreen warns, as it does for today's zip.
+- **macOS.** `vpk pack` needs a Mac, and it adds `UpdateMac` and `Contents/Resources/sq.version` (with a link in
+  `Contents/MacOS`). Any signature made before it is then broken. So:
+  - `desktop.yml` › `package` (osx-arm64, on the Mac): publish, build the bundle as today, then `vpk pack
+    --packDir Coral.app` with no identity. Then `sign-macos.sh sign <app> adhoc` signs every file ad hoc again,
+    `UpdateMac` and the link included. Then `vpk` re-zips and re-hashes the bundle. Exact steps are proven in CI
+    (open risk below).
+  - `macos-sign` (tags, `release` environment, the same five secrets): it runs `sign-macos.sh sign` with the
+    Developer ID and the hardened runtime on every file, `notarise`, staples, and `verify`. Then it rebuilds
+    the `.nupkg` and the feed from the signed bundle, and signs the feed.
+  - Signing every file stays in `sign-macos.sh`. `vpk --signAppIdentity` is not used: its `--deep` doesn't sign
+    the loose `.dll` and `.json` files (420 found that `codesign --verify --strict` then fails).
+  - The hardened runtime and `Coral.entitlements` stay as they are. CI's ad hoc hardened check runs on the
+    Velopack bundle.
+  - **Open risk:** rebuilding the `.nupkg` after signing needs vpk to pack a ready bundle without changing it.
+    If that isn't possible, `macos-sign` runs `vpk pack` itself: it signs the publish output first, then
+    `vpk pack --signAppIdentity <id> --signDisableDeep --signEntitlements Coral.entitlements --keychain <ours>
+    --notaryProfile <made from the notary key>`. With `--signDisableDeep`, vpk signs only `UpdateMac` and the
+    bundle. The first CI run on a Mac settles which path is used. The plan's PR says which one.
+- **Linux.**
+  - vpk builds the AppImage itself, from an AppDir that `package.sh` makes (`--packDir <dir>.AppDir`, kept as
+    it is). The app moves from `usr/lib/coral` to `usr/bin` (Velopack's place), and `AppRun` and
+    `coral.desktop` change to match.
+  - The licenses folder (`licenses/appimage-runtime`) stays.
+  - **Runtime:** vpk ships its own type2-runtime build ("continuous, Mar 7 2026", not a tagged release).
+    `package.sh` puts 420's pinned `runtime-x86_64` 20251108 (same SHA-256) in place of vpk's vendor file
+    before it packs, and checks afterwards that the AppImage starts with exactly those bytes. Proven here with
+    aarch64. So the static runtime and its license files stay exactly as 420 has them.
+  - `mksquashfs` and `zstd` come from the runner's packages (`squashfs-tools`, `zstd`), with the
+    zstd compression flag `--compression zstd`. The old `appimagetool` download goes.
+- **vpk pinned:**
+  - `dotnet tool install vpk --version 1.2.161 --tool-path …`, with the `.nupkg`'s SHA-512 checked first.
+  - `DOTNET_ROLL_FORWARD=Major` is set only for vpk.
+  - The `Velopack` package reference is 1.2.161 too.
+- **Publish:** `publish` uploads the Desktop files above with `gh release create`, as today. The Velopack
+  upload command is not used. The three feeds have different channel names, so they sit in one release with
+  the server zips of task 439.
+- **Fitting 439:** 439 adds `server.yml` and five `server-*` calls and drops linux-arm. This task changes
+  `desktop.yml` (package, check, the update test), `macos-sign` (feed and `.nupkg`), and `publish`'s Desktop
+  downloads and the `.sig` step. It does not touch the `server` jobs. Whichever PR merges second takes the
+  other's `server` and `publish` `needs:` lists, and I check main and 439's branch again before building.
+
+### 6. When it can't update
+
+The old version keeps working in each case:
+
+| Case | What happens | State and line |
+|---|---|---|
+| Read-only place, or an AppImage owned by root | Before Download, Coral checks that it can write the app's place: the `$APPIMAGE` file and its folder, the `.app`'s parent folder, or Velopack's root on Windows. `silent: true` stops `pkexec` and the admin prompt | CantUpdateHere, "Coral can’t update itself in this folder.", "Open release" opens the GitHub release page |
+| macOS app run from Downloads (App Translocation: the path is under `/AppTranslocation/`) | the same check | CantUpdateHere, "Move Coral to Applications, then open it again." |
+| Disk full | free-space check before the download, and ENOSPC during it. The `.partial` file is deleted | NoSpace, "This computer is out of space." |
+| Coral running twice | One Coral per user (`SingleInstance`). A try copy has its own data and never updates. Velopack's packages lock makes a second downloader fail at once, and that shows as DownloadStopped. No auto-apply at start (see Velopack) | DownloadStopped |
+| Lost connection | The download throws and the `.partial` file is deleted. The next try starts again | DownloadStopped, "The download stopped. Try again." |
+| Damaged or changed package | SHA-256 mismatch, or the macOS signature check fails | Damaged, "The files were damaged. Try again." |
+| The update does not start (Update fails, or the swap fails) | Linux: `mv` is atomic. macOS: the swap puts the old bundle back. Windows: the rename puts the old `current` back, except when the final rename fails (Velopack logs it). Velopack restarts the old version | NotInstalled, "The update didn’t install. Try again." |
+| The feed signature is wrong, or GitHub can't be reached | | CheckFailed, "Couldn’t check for updates." |
+
+### 7. Copies that never update
+
+See "Copies that never update themselves": debug, not installed by Velopack (a checkout, `dotnet run`), and try
+copies. One line: "This copy of Coral doesn’t update itself."
+
+## Designs (on this branch, for approval)
+
+Settings gets an **Updates** group after About, before Sign out. It is one card in the GPU card's layout:
+- the title (17/600) with a 32px small pill at the right, or an 18px spinner while checking
+- the 8px bar in the brand colour while downloading
+- one 15px line: secondary, or the error colour when something failed
+- what is new: "What’s new" (13/600 secondary) and the release notes' items, 15/22 with bullets
+- Restart is the one accent small pill (the playing cover's accent, coral when nothing plays)
+
+The **quiet notice** is an 8px brand-colour dot with a 2px ground ring on the sidebar's Settings gear and on the
+tablet rail's initial circle. Its accessible name is "Settings, update available". Nothing pops up.
+
+Files: `ViewModels/Updates.cs` (`UpdateState`, `UpdateText`, `UpdatesViewModel`), `Views/SettingsView.axaml`
+(the card), `Views/Styles.axaml` (`smallPill.accent`, `updateLine`, `updateDot`), `Views/MainWindow.axaml` (the
+dots), `ShellViewModel.Updates`, and `SettingsPageViewModel.Updates`. The render is
+`tests/clients/Coral.Desktop.Tests/UpdatesViewTests.cs`: each state, light and dark, against the coral
+service's library. Nothing is wired yet.
+
+## Copy
+
+All new (— → after):
+- — → "Updates" (group header)
+- — → "Coral 2.1.0" (title when idle, checking, up to date, could not check, or off)
+- — → "Coral 2.2.0 is available"
+- — → "Downloading Coral 2.2.0"
+- — → "Coral 2.2.0 is ready"
+- — → "Last checked today at 09:12." / "Last checked 21 Dec." (no line when never checked)
+- — → "Checking for updates…"
+- — → "Coral is up to date."
+- — → "112 MB to download."
+- — → "41% · 46 MB of 112 MB"
+- — → "Restart Coral to finish the update."
+- — → "Restart Coral to finish the update. The music pauses." (while music plays here)
+- — → "Couldn’t check for updates."
+- — → "The download stopped. Try again." (the GPU card's line)
+- — → "The files were damaged. Try again." (the GPU card's line)
+- — → "This computer is out of space."
+- — → "The update didn’t install. Try again."
+- — → "Coral can’t update itself in this folder."
+- — → "Move Coral to Applications, then open it again."
+- — → "Update your server to 2.2 first."
+- — → "This copy of Coral doesn’t update itself."
+- — → "What’s new"
+- Pills: — → "Check now", "Download", "Cancel", "Restart", "Try again", "Open release"
+- — → "Settings, update available" (the gear's accessible name with the notice)
+- Standalone server: — → "This music library was opened by a newer Coral. Update this server to use it."
+- `docs/versioning.md`: "The apps never offer a pre-release as an update." → "The server never offers a
+  pre-release. Desktop on a pre-release also gets newer pre-releases, then the stable release."
+
+The design rules (`docs/design/web/README.md`, Settings) get an "Updates (desktop)" entry with these states and
+sizes, and the notice under Desktop › Window.
+
+## Files
+
+- `src/clients/Coral.Desktop/Coral.Desktop.csproj`: `Velopack` 1.2.161.
+- `Program.cs`: `VelopackApp…Run()` first; the resume after an update.
+- `Services/Updates.cs` (new): the loop, `CoralReleaseSource`, the space, write and translocation checks, the
+  macOS signature check, and `resume.json`. `Services/UpdateKey.cs` (new): the public key.
+- `ViewModels/Updates.cs`, `Settings.cs` (the server line hidden with the built-in server), `ShellViewModel.cs`,
+  and `Playback/Player.cs` (the resume state).
+- `Services/ThisComputer.cs`: the embedded host with `UpdateCheck` off.
+- `src/server/Coral.Api/CoralServer.cs`, `CoralHost.cs`, `Program.cs`: `DatabaseTooNewException`, the backup,
+  and the exit line.
+- `Packaging/package.sh`: vpk (pinned and checked), the runtime swap, the AppDir layout, the new names, and
+  `linux/AppRun` and `coral.desktop` for `usr/bin`.
+- `Packaging/sign-macos.sh`: signs `UpdateMac` and the `sq.version` link. `Packaging/sign-feed.sh` (new): ECDSA
+  signs a feed with `openssl`.
+- `Packaging/check-update.sh` (new): the update test below.
+- `.github/workflows/desktop.yml`: squashfs-tools and zstd, the update job. `create-release.yml`: `macos-sign`
+  rebuilds the feed and signs it, and `publish` uploads the new files. The macOS update test does not block
+  the other platforms.
+- `docs/versioning.md`, `docs/design/web/README.md`, `src/clients/Coral.Desktop/README` (install and update per
+  OS).
+
+## Tests
+
+- **Unit tests** (`tests/clients/Coral.Desktop.Tests`, fake source):
+  - each state and its line
+  - stable and pre-release choice (`2.0.0-beta.1` gets `2.0.0-beta.2` and `2.0.0`; `2.0.0` never gets
+    `2.1.0-beta.1`)
+  - NeedsNewerServer from server versions
+  - Off for debug, not installed and try copies
+  - `UpdateCheck.Enabled: false` stops the daily check, and the button still works
+  - the feed signature is accepted and a changed feed is rejected
+  - no auto-apply at start
+  - `resume.json` restores the queue and position, paused
+- **The server:** a test in `tests/lib/Coral.Api.EmbeddedTests` adds a fake applied migration to a data folder's
+  database, and checks that the standalone server exits with the line and the built-in server reports
+  StartFailed. The backup file is made once per version.
+- **`UpdatesViewTests`**: the card's states and the notice (already on this branch), and the server line hidden
+  with the built-in server.
+- **CI update test** (`desktop.yml` › `update`, per RID, `Packaging/check-update.sh`):
+  1. Build a second package of the same commit, version `<v>+1` (for example `2.1.1-update.1`), with its own
+     feed, signed with a test key made in the job. The test key's public half is passed through
+     `CORAL_UPDATE_TEST_KEY`, which a release build ignores.
+  2. Install the older package the way a user does: Setup.exe with `--silent` on Windows, the AppImage copied to
+     `~/Applications` on Linux (in both the FUSE and the container job), and the unzipped Coral.app on macOS.
+  3. Run `--check-package`, which writes data to an empty data folder.
+  4. Run the hidden `--update-from <feed folder>`: check, download and apply, the same code as the button.
+  5. Check that the new version runs the package check again on the **same data folder**, and finds the track
+     scanned before.
+  6. A damaged feed (one byte changed in the `.nupkg`) and a download cut off halfway (a small Python HTTP
+     server that closes the connection) each leave the old version working, with no `.partial` left.
+  7. The macOS job has `continue-on-error` on pull requests and no other job `needs` it. A missing arm64 Mac
+     holds up nothing. On tags it is strict.
+- Run the whole Desktop test project, `Coral.Desktop.EmbeddedTests` and `Coral.Api.EmbeddedTests`.
+
+## Open questions
+
+1. **Feed signing key.** Recommended: a sixth secret `UPDATE_FEED_KEY` in the `release` environment, with the
+   public key in the app. This needs the user to make a key pair once (`openssl ecparam -genkey -name
+   prime256v1`). Without it, Windows and Linux updates are protected only by HTTPS and by who can write the
+   GitHub releases.
+2. **Database backup before a migration** (`backups/coral-<old version>.db`, newest only). Recommended: yes. It
+   costs one copy of `coral.db`.
+3. **Several releases ahead with a too old server:** show NeedsNewerServer for the newest one (recommended,
+   simple), or offer the newest release the server supports. Velopack would need `AllowVersionDowngrade` and an
+   explicit target for that.
+4. **macOS `.pkg`:** Velopack can also make a `.pkg` that installs to /Applications. Recommended: no, keep the
+   zip as 420 does.
+5. **Windows:** Setup.exe and the portable zip, or Setup.exe only. Recommended: both. The portable zip updates
+   itself too.

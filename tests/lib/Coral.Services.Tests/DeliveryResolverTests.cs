@@ -64,6 +64,10 @@ public class DeliveryResolverTests
     [InlineData("pcm_s24be", "pcm")]
     [InlineData("FLAC", "flac")]
     [InlineData("mp3", "mp3")]
+    [InlineData("dsd_lsbf_planar", "dsd")]
+    [InlineData("dst", "dsd")]
+    [InlineData("wmav2", "wma")]
+    [InlineData("wmalossless", "wmalossless")]
     public void NormalizeCodec_MapsFfprobeNames(string ffprobe, string expected)
     {
         Assert.Equal(expected, DeliveryResolver.NormalizeCodec(ffprobe));
@@ -85,6 +89,28 @@ public class DeliveryResolverTests
 
         Assert.Equal("flac", plan.Codec);
         Assert.True(plan.Transcoded);
+    }
+
+    [Theory]
+    [InlineData("wavpack")]
+    [InlineData("ape")]
+    [InlineData("dsd")]
+    [InlineData("wmalossless")]
+    public void Resolve_LosslessNoBrowserPlays_BecomesFlacOrAac_AndIsTheStoredFileAtOriginalQuality(string codec)
+    {
+        Assert.Equal("flac", Plan(codec, Options(codecs: "aac,flac,mp3")).Codec);
+        Assert.Equal("aac", Plan(codec, Options(codecs: "aac,flac,mp3", quality: "aac:192")).Codec);
+
+        var stored = Plan(codec, Options(delivery: "original", quality: "original"));
+        Assert.Equal(codec, stored.Codec);
+        Assert.False(stored.Transcoded);
+    }
+
+    [Fact]
+    public void Resolve_Wma_IsNeverReencoded()
+    {
+        Assert.False(Plan("wma", Options(delivery: "original", quality: "original")).Transcoded);
+        Assert.Contains("wma", DeliveryResolver.Resolve("wma", Options(codecs: "aac,flac,mp3")).Error);
     }
 
     [Fact]

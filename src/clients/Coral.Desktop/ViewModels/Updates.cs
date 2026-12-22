@@ -93,15 +93,23 @@ public static class UpdateText
     public static string Downloading(int percent, long size) =>
         $"{percent}% · {GpuText.Bytes(size * percent / 100)} of {GpuText.Bytes(size)}";
 
-    /// <summary>What is new: the release notes' list items as plain text (links, bold and GitHub's "by @x in …" taken out), at most 8.</summary>
+    /// <summary>
+    /// What is new: the release notes' list items as plain text (links, bold, code and GitHub's "by @x in …" taken
+    /// out), at most 8. Hand-written notes (docs/releases/&lt;tag&gt;.md) give only the items under their "What's new"
+    /// heading; generated notes give all their items.
+    /// </summary>
     public static IReadOnlyList<string> Notes(string markdown)
     {
+        var lines = markdown.Replace("\r", "").Split('\n');
+        var start = Array.FindIndex(lines, l => ReleaseNotes.WhatsNew().IsMatch(l.Trim()));
         var items = new List<string>();
-        foreach (var raw in markdown.Replace("\r", "").Split('\n'))
+        for (var i = start >= 0 ? start + 1 : 0; i < lines.Length; i++)
         {
-            var line = raw.Trim();
+            var line = lines[i].Trim();
+            if (start >= 0 && line.StartsWith('#')) break; // the next section
             if (!(line.StartsWith("* ", StringComparison.Ordinal) || line.StartsWith("- ", StringComparison.Ordinal))) continue;
-            var text = ReleaseNotes.Link().Replace(line[2..], "$1").Replace("**", "").Replace("`", "");
+            var text = ReleaseNotes.Link().Replace(line[2..], "$1").Replace("**", "").Replace("__", "").Replace("`", "");
+            text = ReleaseNotes.Emphasis().Replace(text, "$1");
             text = ReleaseNotes.ByIn().Replace(text, "");
             text = ReleaseNotes.In().Replace(text, "").Trim();
             if (text.Length > 0) items.Add(text);

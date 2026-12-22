@@ -362,4 +362,12 @@ internal static partial class ReleaseNotes
 
     [GeneratedRegex(@"\s+in\s+https?://\S+$")]
     internal static partial Regex In();
+
+    /// <summary>A heading "What's new" (any level, straight or curly apostrophe).</summary>
+    [GeneratedRegex(@"^#{1,6}\s+What[’']s new\s*$", RegexOptions.IgnoreCase)]
+    internal static partial Regex WhatsNew();
+
+    /// <summary>*italic* and _italic_.</summary>
+    [GeneratedRegex(@"(?<![\w*])[*_]([^*_]+)[*_](?![\w*])")]
+    internal static partial Regex Emphasis();
 }

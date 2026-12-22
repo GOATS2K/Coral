@@ -301,11 +301,14 @@
       <v:PlayerBar Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Height="88" IsVisible="{Binding NowPlaying.ShowsBar}" />
     </Grid>
 
+    <!-- Setting up a new server: its two steps over the shell (step 2 is signed in, and the GPU offer opens over it). -->
+    <v:SetupView DataContext="{Binding Setup}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).IsSettingUp}" />
+
     <!-- The artist chooser and dialogs over everything. -->
     <v:ModalLayer IsVisible="{Binding IsSignedIn}" />
 
     <!-- Signed out: sign-in inside the window chrome. -->
-    <v:SignInView DataContext="{Binding SignIn}" IsVisible="{Binding !$parent[Window].((vm:ShellViewModel)DataContext).IsSignedIn}" />
+    <v:SignInView DataContext="{Binding SignIn}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ShowsSignIn}" />
 
     <!-- Windows: own caption buttons, 46×32 at the top right; glyphs in the text colour, as Windows 11 draws them. -->
     <StackPanel Name="CaptionButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" IsVisible="False">

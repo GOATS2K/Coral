@@ -82,7 +82,7 @@ public class OnnxSessionsTests
     {
         var sessions = OnnxSessions.Choose(false, new FakeProviders("CUDAExecutionProvider") { AppendThrows = true }, _ => null);
 
-        Assert.Throws<InvalidOperationException>(() => sessions.Open("model.onnx"));
+        Assert.Throws<InvalidOperationException>(() => sessions.Open("model.onnx", 128));
     }
 
     [Fact]
@@ -116,9 +116,38 @@ public class OnnxSessionsTests
         // Find the model first: inside the check, Choose would catch the skip and fall back to the CPU.
         var model = TestModel.Path();
         var sessions = OnnxSessions.Choose(false, new FakeProviders("CUDAExecutionProvider") { AppendNothing = true },
-            s => ProviderCheck.Run(s, [model]));
+            s => ProviderCheck.Run(s, [new(model, s.Provider.BatchSize)]));
 
         Assert.Equal(ExecutionProvider.Cuda, sessions.Provider);
+    }
+
+    [SkippableFact]
+    public void Check_WithFixedShapes_RunsTheFixedBatch()
+    {
+        // CoreML compiles one batch size: the session's batch dimension is fixed, and the check runs that many rows.
+        var model = TestModel.Path();
+        var sessions = OnnxSessions.Choose(false, new FakeProviders("CoreMLExecutionProvider") { AppendNothing = true },
+            s => ProviderCheck.Run(s, [new(model, s.Provider.BatchSize)]));
+
+        Assert.Equal(ExecutionProvider.CoreMl, sessions.Provider);
+        Assert.Null(sessions.FallbackReason);
+    }
+
+    [Fact]
+    public void CoreMl_IsTriedAfterTheOtherGpus_WithFixedShapes()
+    {
+        var tried = new List<string>();
+        var sessions = OnnxSessions.Choose(false, new FakeProviders("CoreMLExecutionProvider", "CPUExecutionProvider"), s =>
+        {
+            tried.Add(s.Provider.DisplayName);
+            return null;
+        });
+
+        Assert.Equal(["CoreML"], tried);
+        Assert.Equal(ExecutionProvider.CoreMl, sessions.Provider);
+        Assert.True(sessions.Provider.FixedShapes);
+        Assert.Equal([ExecutionProvider.Cuda, ExecutionProvider.DirectMl, ExecutionProvider.CoreMl], ExecutionProvider.Gpus);
+        Assert.False(ExecutionProvider.Cuda.FixedShapes);
     }
 
     [Theory]
@@ -129,6 +158,13 @@ public class OnnxSessionsTests
     [InlineData(128, 128)]
     public void GpuBatch_PadsToAFewFixedSizes(int count, int rows) =>
         Assert.Equal(rows, GpuBatch.Rows(count, 128, 128, 128));
+
+    [Theory]
+    [InlineData(1, 128, 128)]
+    [InlineData(100, 128, 128)]
+    [InlineData(5, 12, 12)]
+    public void GpuBatch_FixedSize_AlwaysTheLargest(int count, int largest, int rows) =>
+        Assert.Equal(rows, GpuBatch.Rows(count, largest, 128, 128, fixedSize: true));
 
     [Fact]
     public void GpuBatch_NeverPadsPastTheBuffers()

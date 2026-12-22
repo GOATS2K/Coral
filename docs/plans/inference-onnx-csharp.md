@@ -103,7 +103,7 @@ the full library re-scan in phase 2.
 ### Backend selection (CPU first, GPU when present)
 
 Built on branch `inference-gpu` (`OnnxSessions`, `ProviderCheck`, `GpuRunner`). `Inference:Device` = `Auto | Cpu | Gpu`
-(default Auto). Auto and Gpu try, in order, **CUDA** then **DirectML**, only those the loaded ONNX Runtime package
+(default Auto). Auto and Gpu try, in order, **CUDA**, **DirectML** then **CoreML**, only those the loaded ONNX Runtime package
 has; the first whose sessions open and whose outputs match the CPU's (cosine ≥ 0.9999 on every row, both models)
 wins. Anything else is the CPU, with one log line giving the reason (a warning with Gpu). The CPU package Coral ships
 has no GPU provider, so nothing changes until the package is chosen (the user's decision).
@@ -111,8 +111,18 @@ has no GPU provider, so nothing changes until the package is chosen (the user's 
 On a GPU: EffNet batches of 128 (0.12 ms per patch on an RTX 3080 against 0.67 at 16), padded to 16/32/64/128 rows
 because each new batch size costs about 200 ms once; MusiCNN padded to 12; the heads stay on the CPU; every GPU call
 runs on one thread (`GpuRunner`), as the CUDA provider keeps per-thread state (GPU memory 1.8 GB flat instead of
-about 7 GB with 12 workers). TF32 is off and cuDNN's algorithm search is HEURISTIC. CoreML (macOS) is left out until
-measured on a Mac. `MaxConcurrentInstances` still sets the number of decode workers.
+about 7 GB with 12 workers). TF32 is off and cuDNN's algorithm search is HEURISTIC. `MaxConcurrentInstances` still
+sets the number of decode workers.
+
+**CoreML** (Apple Silicon, in the macOS package Coral ships, so no download): measured 2026-12-22 on an M1 Pro, 24
+test-library tracks, 8 workers: 2.2 → 4.5 tracks/s and 2.0 → 0.3 CPU-seconds per track, embeddings equal to the
+CPU's (cosine 1.0000000), mood and valence/energy within 4e-6. It uses the ML Program format with all compute units
+(it ran on the GPU; the Neural Engine only was no faster than the CPU). The NeuralNetwork format ran EffNet on the
+Neural Engine at 4.8 tracks/s, but with fp16 rounding (cosine 0.99991) and it can't compile MusiCNN. CoreML compiles
+each model for one input shape, so its sessions fix the batch dimension ("batch": EffNet 128, MusiCNN 12) and every
+call is padded to it (`ExecutionProvider.FixedShapes`). It needed two model changes, made by `build_model.py` and
+output-neutral on the CPU: EffNet coral-1 kept the similarity head's Gemm, whose result nothing reads (CoreML then
+returns no output), and ML Program rejects Conv and MaxPool nodes that leave `pads` to its default.
 
 ### Storage and re-embedding
 
@@ -126,6 +136,12 @@ on, may now succeed). `--skip-existing` defaults to true; check how Spectre.Cons
 phase 2 library re-scan for the arena test is exactly this run.
 
 ### Model file
+
+Since 2026-12-22 (CoreML): `discogs-track-embeddings-effnet-coral-2.onnx`
+(`d84bf6747a6c0eedbcf03ddb647afc4b02c20d109d30ec7c9987631b6b130d26`) and `msd-musicnn-coral-1.onnx`
+(`7c84e34037ce77ae054d26f30a4259eae2b44f071eefbca2333905e97de5057c`, from upstream `msd-musicnn-1.onnx`
+`49668ffec47e52e94b96f45930bb46a28a1368d4bdfb5c05378fa834aca616e1`), both from `build_model.py`. coral-1 and the
+unchanged MusiCNN copy stay on the CDN for older builds. The paragraph below describes coral-1.
 
 Decided 2026-12-06: Coral hosts the modified `.onnx` on its own CDN, a Cloudflare R2 bucket:
 https://cdn.nectarine.sh/models/discogs-track-embeddings-effnet-coral-1.onnx (uploaded and verified 2026-12-06). Built by

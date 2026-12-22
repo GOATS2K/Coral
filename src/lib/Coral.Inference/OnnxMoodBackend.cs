@@ -12,6 +12,7 @@ public sealed class OnnxMoodBackend : IMoodBackend
     private readonly int[] _headIndex = [AggressiveIndex, RelaxedIndex, HappyIndex];
     private readonly RunOptions _runOptions = new();
     private readonly bool _isGpu;
+    private readonly bool _fixedShapes;
     private readonly OnnxSessions _sessions;
 
     /// <param name="directory">The folder with <see cref="MoodModel"/>'s files.</param>
@@ -27,7 +28,8 @@ public sealed class OnnxMoodBackend : IMoodBackend
     {
         _sessions = sessions;
         _isGpu = sessions.Provider.IsGpu;
-        _backbone = sessions.Open(Path.Combine(directory, BackboneFileName));
+        _fixedShapes = sessions.Provider.FixedShapes;
+        _backbone = sessions.Open(Path.Combine(directory, BackboneFileName), PatchesPerTrack);
         _heads = new[] { AggressiveFileName, RelaxedFileName, HappyFileName }
             .Select(file => sessions.OpenOnCpu(Path.Combine(directory, file)))
             .ToArray();
@@ -40,7 +42,7 @@ public sealed class OnnxMoodBackend : IMoodBackend
     public void Run(float[] patches, int count, float[] moods)
     {
         // On a GPU, padded to a fixed size as in OnnxEmbeddingBackend: a short track has fewer patches.
-        var rows = _isGpu ? GpuBatch.Rows(count, PatchesPerTrack, patches.Length / PatchSize, int.MaxValue) : count;
+        var rows = _isGpu ? GpuBatch.Rows(count, PatchesPerTrack, patches.Length / PatchSize, int.MaxValue, _fixedShapes) : count;
         var all = new float[rows * EmbeddingDimensions];
         using (var input = OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance,
                    patches.AsMemory(0, rows * PatchSize), [rows, PatchFrames, EmbeddingModel.Bands]))

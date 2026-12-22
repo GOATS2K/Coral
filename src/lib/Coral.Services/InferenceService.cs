@@ -40,21 +40,21 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
     /// <summary>Coral's build of the model (src/tools/embedding-model).</summary>
     private const string ModelUrl = CdnModels + EmbeddingModel.FileName;
 
-    private const string ModelSha256 = "87026dec9a824a241b4eb5b7ca24e101b39759cf50aa59b6b8b071446ccfd54d";
+    private const string ModelSha256 = "d84bf6747a6c0eedbcf03ddb647afc4b02c20d109d30ec7c9987631b6b130d26";
 
     /// <summary>A model file Coral fetches by name and checks by SHA-256.</summary>
     private sealed record ModelFile(string FileName, string Url, string Sha256);
 
     /// <summary>
-    /// Essentia's MusiCNN and mood heads: unchanged copies of essentia.upf.edu/models on Coral's CDN (CC BY-NC-SA 4.0,
-    /// as the embedding model). Optional:
+    /// Essentia's MusiCNN (Coral's build of it, src/tools/embedding-model) and mood heads (unchanged copies of
+    /// essentia.upf.edu/models) on Coral's CDN (CC BY-NC-SA 4.0, as the embedding model). Optional:
     /// without them, tracks get an embedding and a key, and no mood.
     /// </summary>
     private static readonly ModelFile[] MoodModels =
     [
         new(MoodModel.BackboneFileName,
             CdnModels + MoodModel.BackboneFileName,
-            "49668ffec47e52e94b96f45930bb46a28a1368d4bdfb5c05378fa834aca616e1"),
+            "7c84e34037ce77ae054d26f30a4259eae2b44f071eefbca2333905e97de5057c"),
         new(MoodModel.AggressiveFileName,
             CdnModels + MoodModel.AggressiveFileName,
             "28121d76b36549584f99d3ab2f2ea11561dd5a2617ae15c2d83b9a4cd96ae9a8"),
@@ -187,11 +187,11 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
         var settings = ApplicationConfiguration.Inference;
         var valenceEnergy = File.Exists(Path.Combine(ApplicationConfiguration.Models, ValenceEnergyModel.FileName));
         var moodPresent = MoodModelsPresent();
-        string[] models = moodPresent
-            ? [_modelPath, Path.Combine(ApplicationConfiguration.Models, MoodModel.BackboneFileName)]
-            : [_modelPath];
+        var backbone = Path.Combine(ApplicationConfiguration.Models, MoodModel.BackboneFileName);
         var choice = ChooseSessions(settings.Device, settings.CpuMemoryArena, new OrtProviderSource(),
-            sessions => ProviderCheck.Run(sessions, models));
+            sessions => ProviderCheck.Run(sessions, moodPresent
+                ? [new(_modelPath, sessions.Provider.BatchSize), new(backbone, MoodModel.PatchesPerTrack)]
+                : [new(_modelPath, sessions.Provider.BatchSize)]));
         Console.WriteLine(choice.Log);
         Coral.Inference.GpuRuntime.OnnxRuntimeLoader.ReportProvider(choice.Sessions.Provider.IsGpu);
         _sessions = choice.Sessions;

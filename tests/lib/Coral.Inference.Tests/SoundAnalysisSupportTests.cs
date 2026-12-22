@@ -13,33 +13,29 @@ public sealed class SoundAnalysisSupportTests : IDisposable
         : OperatingSystem.IsMacOS() ? "libonnxruntime.dylib"
         : "libonnxruntime.so";
 
-    // The test build has no RID: the library is in runtimes/<rid>/native, as for dotnet run.
+    // The test build has no RID: the library is in runtimes/<rid>/native, which the host names in
+    // NATIVE_DLL_SEARCH_DIRECTORIES (from deps.json, whatever RID the .NET install reports).
     [SkippableFact]
     public void ThisBuild_HasTheLibrary()
     {
         Skip.If(OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.X64,
             "ONNX Runtime has no osx-x64 library.");
-        Assert.True(SoundAnalysisSupport.CpuLibraryExists(AppContext.BaseDirectory, RuntimeInformation.RuntimeIdentifier));
+        Assert.Contains(SoundAnalysisSupport.SearchFolders(), f => f.Contains($"runtimes{Path.DirectorySeparatorChar}"));
+        Assert.True(SoundAnalysisSupport.CpuLibraryExists(SoundAnalysisSupport.SearchFolders()));
         Assert.Null(SoundAnalysisSupport.Unavailable);
     }
 
     [Fact]
-    public void NextToTheApp_Found()
+    public void InOneOfTheFolders_Found()
     {
-        File.WriteAllText(Path.Combine(_folder, LibraryName), "");
-        Assert.True(SoundAnalysisSupport.CpuLibraryExists(_folder, "linux-x64"));
-    }
-
-    [Fact]
-    public void InRuntimesFolder_Found()
-    {
-        var native = Directory.CreateDirectory(Path.Combine(_folder, "runtimes", "osx-arm64", "native")).FullName;
+        var other = Directory.CreateDirectory(Path.Combine(_folder, "other")).FullName;
+        var native = Directory.CreateDirectory(Path.Combine(_folder, "runtimes", "linux-x64", "native")).FullName;
         File.WriteAllText(Path.Combine(native, LibraryName), "");
-        Assert.True(SoundAnalysisSupport.CpuLibraryExists(_folder, "osx-arm64"));
-        Assert.False(SoundAnalysisSupport.CpuLibraryExists(_folder, "osx-x64"));
+        Assert.True(SoundAnalysisSupport.CpuLibraryExists([other, native]));
+        Assert.False(SoundAnalysisSupport.CpuLibraryExists([other]));
     }
 
     // osx-x64: the publish has no ONNX Runtime library.
     [Fact]
-    public void NoLibrary_NotFound() => Assert.False(SoundAnalysisSupport.CpuLibraryExists(_folder, "osx-x64"));
+    public void NoLibrary_NotFound() => Assert.False(SoundAnalysisSupport.CpuLibraryExists([_folder]));
 }

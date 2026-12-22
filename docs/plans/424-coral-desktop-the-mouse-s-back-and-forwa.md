@@ -74,7 +74,8 @@ The `KeyDownEvent` tunnel handler maps an X11 `Key.None` with `PhysicalKey.Brows
   shell is already signed in, with the pages hidden behind it. When this task is built, if 414 is on main, rebase on
   it and make `SideButton` (and the browser keys) also do nothing while `Shell.Setup` is set (or `IsSettingUp`), with
   test 11 below. If 414 is not merged yet, the PR says so, and 414's branch adds the check when it merges second.
-  When this was built (main at 1c2c5a52), 414 was not merged, so the check and test 11 are left to 414.
+  When this was built (main at 1c2c5a52), 414 was not merged. The PR says so; the user told 414 to add the check
+  and test 11 if this task merges first.
 
 ### `docs/design/web/README.md`
 
@@ -108,7 +109,11 @@ Headless `[AvaloniaFact]` tests from `ViewShell.Create()` and `Window()`, pressi
    `SearchPageViewModel`. With history, XButton1 over it goes back.
 7. **Dialog open:** `Modal = new ConfirmDialog(...)`. XButton1 over the dialog and over the scrim: page and
    `Modal` unchanged.
-8. **Menu open:** right-click a track row (the row menu opens). XButton1 elsewhere on the page: the menu is closed,
+8. **Menu open:** the test first checks the menu drew in the window's overlay layer (its `OverlayPopupHost` is a
+   child of `OverlayLayer.GetOverlayLayer(window)`, and the light-dismiss layer shows), so the headless tests run the
+   app's popup path. The test app (`Snapshots.cs`) needs no change: the headless window has no native popups
+   (`HeadlessWindowImpl.CreatePopup` returns null), so Avalonia falls back to overlay popups.
+   Then: right-click a track row (the row menu opens). XButton1 elsewhere on the page: the menu is closed,
    `CurrentPage` unchanged, nothing plays. A second XButton1 goes back.
 9. **Sign-in page:** after `SignOut()`, XButton1 does nothing and nothing throws.
 10. **Browser keys:** `KeyPress(Key.BrowserBack)` goes back, `Key.BrowserForward` goes forward; the X11 form

@@ -239,7 +239,7 @@ export function gpuStatus(state: S['GpuStateDto'], more: Partial<S['GpuStatusDto
   ]
   return {
     state, gpu: state === 'None' ? null : 'NVIDIA GeForce RTX 3080', minDriver: '580', downloadBytes: 2_014_709_167,
-    files, download: null, reason: null, heldScans: 0, ...more,
+    files, download: null, reason: null, heldScans: 0, builtIn: false, ...more,
   }
 }
 

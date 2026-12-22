@@ -24,7 +24,8 @@ public static class GpuRuntimeSetup
             new CudaDriver(),
             sp.GetRequiredService<IGpuOfferSettings>(),
             sp.GetRequiredService<IServiceScopeFactory>(),
-            sp.GetRequiredService<ILogger<GpuRuntimeService>>()));
+            sp.GetRequiredService<ILogger<GpuRuntimeService>>(),
+            builtInGpu: AppleGpu.Name()));
         services.AddHostedService<GpuRuntimeWorker>();
     }
 }

@@ -3,6 +3,7 @@
              xmlns:vm="using:Coral.Desktop.ViewModels"
              xmlns:c="using:Coral.Desktop.Views.Controls"
              xmlns:t="using:Coral.Desktop.Theme"
+             xmlns:v="using:Coral.Desktop.Views"
              x:Class="Coral.Desktop.Views.ModalLayer"
              x:DataType="vm:ShellViewModel">
   <UserControl.Resources>
@@ -18,7 +19,63 @@
         </DockPanel>
       </Border>
     </DataTemplate>
+    <!-- Files to download: a row of the list; the title 15/600 and the size at the right, what it does, "Owner · source". -->
+    <DataTemplate x:Key="GpuFileTemplate" DataType="vm:GpuFileRow">
+      <Border Classes="gpuFile">
+        <StackPanel>
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Classes="num" Text="{Binding Size}" FontSize="15" Foreground="{DynamicResource Secondary}" Margin="12,0,0,0" />
+            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+          <TextBlock Classes="t13 dim" Text="{Binding Does}" LineHeight="18" TextWrapping="Wrap" />
+          <TextBlock Classes="t13 dim" Text="{Binding From}" LineHeight="18" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
   </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="Border.gpuFile">
+      <Setter Property="Padding" Value="0,12" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="ContentPresenter:nth-child(1) > Border.gpuFile">
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Border.gpuList">
+      <Setter Property="Background" Value="{DynamicResource Pill}" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="TextBlock.dlgBody">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="LineHeight" Value="22" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <!-- Busy: the spinner in the label's place, at full strength; the label keeps the button's width. -->
+    <Style Selector="Button.dlgButton.busy:disabled">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.busy TextBlock.label">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="Path.spinner">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <!-- The GPU dialogs: 420 at top 260; Files to download and the download 520 at top 120, 24 in a window under 768 tall. -->
+    <Style Selector="Border.gpuDialog">
+      <Setter Property="Width" Value="420" />
+      <Setter Property="Margin" Value="0,260,0,24" />
+    </Style>
+    <Style Selector="Border.gpuDialog.wide">
+      <Setter Property="Width" Value="520" />
+      <Setter Property="Margin" Value="0,120,0,24" />
+    </Style>
+    <Style Selector=".short Border.gpuDialog.wide">
+      <Setter Property="Margin" Value="0,24" />
+    </Style>
+  </UserControl.Styles>
   <!-- The artist chooser and dialogs: a scrim over the whole window (a click on it closes), the dialog near the top. -->
   <Panel IsVisible="{Binding Modal, Converter={x:Static ObjectConverters.IsNotNull}}">
     <Border Name="Scrim" Background="{DynamicResource Scrim}" />
@@ -381,6 +438,100 @@
                 </DockPanel>
               </StackPanel>
             </ScrollViewer>
+          </Border>
+        </DataTemplate>
+        <!-- Files to download (Sound analysis' Download): the lead, the list in the Pill fill (scrolls inside), Cancel / Download. -->
+        <DataTemplate DataType="vm:GpuFilesDialog">
+          <Border Classes="dialog gpuDialog wide" Padding="24">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="h2" Text="Files to download" Margin="0,0,0,16" />
+              <TextBlock DockPanel.Dock="Top" Classes="dlgBody" Text="Coral downloads these files from their owners." Margin="0,0,0,16" />
+              <c:DialogButtons DockPanel.Dock="Bottom" Margin="0,24,0,0">
+                <Button Classes="plain dlgButton cancel" Content="Cancel"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                <Button Classes="plain dlgButton primary" Content="Download" Command="{Binding DownloadCommand}" />
+              </c:DialogButtons>
+              <Border Classes="gpuList">
+                <ScrollViewer MaxHeight="{Binding $parent[v:ModalLayer].ListHeight}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding Files}" ItemTemplate="{StaticResource GpuFileTemplate}" Margin="16,0" />
+                </ScrollViewer>
+              </Border>
+            </DockPanel>
+          </Border>
+        </DataTemplate>
+
+        <!-- The GPU offer: one dialog through its steps. Only its buttons answer it. -->
+        <DataTemplate DataType="vm:GpuOfferDialog">
+          <Border Classes="dialog gpuDialog" Classes.wide="{Binding IsWide}" Padding="24">
+            <Panel>
+              <!-- Use your GPU? No / Yes. -->
+              <StackPanel IsVisible="{Binding IsOffer}">
+                <TextBlock Classes="h2" Text="Use your GPU?" Margin="0,0,0,16" />
+                <TextBlock Classes="dlgBody" Text="{Binding Body}" />
+                <c:DialogButtons Margin="0,24,0,0">
+                  <Button Classes="plain dlgButton cancel" Content="No" Command="{Binding NoCommand}" />
+                  <Button Classes="plain dlgButton primary" Content="Yes" Command="{Binding YesCommand}" />
+                </c:DialogButtons>
+              </StackPanel>
+              <!-- Files to download: Cancel counts as No. -->
+              <DockPanel IsVisible="{Binding IsFiles}">
+                <TextBlock DockPanel.Dock="Top" Classes="h2" Text="Files to download" Margin="0,0,0,16" />
+                <TextBlock DockPanel.Dock="Top" Classes="dlgBody" Text="Coral downloads these files from their owners." Margin="0,0,0,16" />
+                <c:DialogButtons DockPanel.Dock="Bottom" Margin="0,24,0,0">
+                  <Button Classes="plain dlgButton cancel" Content="Cancel" Command="{Binding CancelFilesCommand}" />
+                  <Button Classes="plain dlgButton primary" Content="Download" Command="{Binding DownloadCommand}" />
+                </c:DialogButtons>
+                <Border Classes="gpuList">
+                  <ScrollViewer MaxHeight="{Binding $parent[v:ModalLayer].ListHeight}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Files}" ItemTemplate="{StaticResource GpuFileTemplate}" Margin="16,0" />
+                  </ScrollViewer>
+                </Border>
+              </DockPanel>
+              <!-- GPU: the item 15/600, the 8px bar 12 below, the two tabular lines. Cancel only (counts as No). -->
+              <StackPanel IsVisible="{Binding IsDownloading}">
+                <TextBlock Classes="h2" Text="GPU" Margin="0,0,0,16" />
+                <StackPanel IsVisible="{Binding Progress, Converter={x:Static ObjectConverters.IsNotNull}}">
+                  <TextBlock Text="{Binding Progress.Item}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <ProgressBar Classes="analysis" Minimum="0" Maximum="1" Value="{Binding Progress.Fraction}" Height="8" CornerRadius="4" Margin="0,12,0,12"
+                               Background="{DynamicResource SliderTrack}" Foreground="{DynamicResource BrandNav}" />
+                  <TextBlock Classes="dlgBody num" Text="{Binding Progress.Line}" />
+                  <TextBlock Classes="dlgBody num" Text="{Binding Progress.FileLine}" />
+                </StackPanel>
+                <c:DialogButtons Margin="0,24,0,0">
+                  <Button Classes="plain dlgButton cancel" Content="Cancel" Command="{Binding CancelDownloadCommand}" />
+                </c:DialogButtons>
+              </StackPanel>
+              <!-- Restart Coral: Restart alone, busy while the server restarts. -->
+              <StackPanel IsVisible="{Binding IsRestart}">
+                <TextBlock Classes="h2" Text="Restart Coral" Margin="0,0,0,16" />
+                <TextBlock Classes="dlgBody" Text="{Binding RestartBody}" />
+                <c:DialogButtons Margin="0,24,0,0">
+                  <Button Classes="plain dlgButton primary" Classes.busy="{Binding IsRestarting}" Command="{Binding RestartCommand}">
+                    <Panel>
+                      <TextBlock Classes="label" Text="Restart" />
+                      <Path Classes="spinner" Width="18" Height="18" Stretch="Uniform" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11"
+                            Stroke="{DynamicResource OnAccent}" StrokeThickness="2" StrokeLineCap="Round" IsVisible="{Binding IsRestarting}"
+                            AutomationProperties.Name="Restarting" />
+                    </Panel>
+                  </Button>
+                </c:DialogButtons>
+              </StackPanel>
+              <!-- The server didn't answer again in 60 s. -->
+              <StackPanel IsVisible="{Binding IsGone}">
+                <TextBlock Classes="h2" Text="Restart Coral" Margin="0,0,0,16" />
+                <TextBlock Classes="dlgBody" Text="Start Coral again to finish." />
+                <c:DialogButtons Margin="0,24,0,0">
+                  <Button Classes="plain dlgButton primary" Content="OK" Command="{Binding OkCommand}" />
+                </c:DialogButtons>
+              </StackPanel>
+              <StackPanel IsVisible="{Binding IsFailed}">
+                <TextBlock Classes="h2" Text="Download failed" Margin="0,0,0,16" />
+                <TextBlock Classes="dlgBody" Text="Coral scans your library on the CPU." />
+                <c:DialogButtons Margin="0,24,0,0">
+                  <Button Classes="plain dlgButton primary" Content="OK" Command="{Binding OkCommand}" />
+                </c:DialogButtons>
+              </StackPanel>
+            </Panel>
           </Border>
         </DataTemplate>
       </ContentControl.DataTemplates>

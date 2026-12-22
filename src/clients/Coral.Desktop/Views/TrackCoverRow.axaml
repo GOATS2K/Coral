@@ -14,6 +14,7 @@
         <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowKey" />
         <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowBpm" />
         <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Notation" />
+        <Binding Path="$parent[v:TrackCoverRow].Handle" Converter="{x:Static ObjectConverters.IsNotNull}" />
       </MultiBinding>
     </AutomationProperties.HelpText>
     <!-- No ColumnSpacing: Grid adds it after an empty Leading column too, which pushed the art 16 right. -->

@@ -67,8 +67,9 @@ public static class MusicalKey
     /// A track row's description for screen readers: the shown key and BPM, then the menu hint, as
     /// "Key 8A. 174 BPM. Actions: Shift+F10". A hidden or missing value is left out.
     /// </summary>
-    public static string RowDescription(SimpleTrackDto t, bool showKey, bool showBpm, KeyNotation n) =>
-        string.Join(". ", new[] { showKey ? KeyLabel(t, n) : null, showBpm ? BpmLabel(t) : null, "Actions: Shift+F10" }.OfType<string>());
+    /// <summary>A row's description: the shown key and BPM, the menu key, and on a playlist row the move keys.</summary>
+    public static string RowDescription(SimpleTrackDto t, bool showKey, bool showBpm, KeyNotation n, bool movable = false) =>
+        string.Join(". ", new[] { showKey ? KeyLabel(t, n) : null, showBpm ? BpmLabel(t) : null, "Actions: Shift+F10", movable ? "Move: Alt+Up or Alt+Down." : null }.OfType<string>());
 
     /// <summary>Valence or energy (about 1 to 9) as its place on that scale: 1 is 0 %, 9 is 100 %.</summary>
     public static int ScalePercent(double v) => (int)Math.Round(Math.Clamp((v - 1) / 8, 0, 1) * 100, MidpointRounding.AwayFromZero);

@@ -160,6 +160,10 @@ change there before the PR.
   - Everything is in `%LOCALAPPDATA%\Coral Try`: `src\` (a local copy of the clone; bin and obj stay between installs),
     `builds\<task>-<sha7>\`, `data\` (`CORAL_DESKTOP_DATA`: sign-in, preferences, logs, downloads, its own
     single-instance lock), `data\server\` (`CORAL_Paths__Data`) and `install.log` (the last install's full log).
+  - A try build started by hand (a pinned taskbar icon, its exe) has no variables. It picks the same `Coral Try\data`
+    and `data\server` folders by itself (`AppData.Override`, `TryCopy.KeepServerDataApart`).
+  - The script starts the app with `Start-Process` and no `-Redirect` option. With one, the app inherits the script's
+    output handles, and kiruna waits through WSL interop until the app closes.
   - It runs beside the user's own Coral.Desktop. A new install closes only the last try copy (a `Coral.Desktop.exe`
     started from `Coral Try\builds\`) and removes the older builds. It never stops or changes the user's Coral, its
     data, or the server on port 5031. The sign-in stays in `data\`, so the user signs in once.
@@ -175,8 +179,8 @@ change there before the PR.
   - Tests (no Windows needed): `pwsh -NoProfile -File .kiruna/try-desktop.test.ps1` and
     `bash .kiruna/try-desktop.test.sh`.
   - **Built-in server (task 419).** A try copy must never open the user's real library or server data. The script
-    starts it with `CORAL_Paths__Data=%LOCALAPPDATA%\Coral Try\data\server`, so the built-in server must keep honouring
-    that variable. It must not use port 5031 or `%LOCALAPPDATA%\Coral`. The publish already passes
+    starts it with `CORAL_Paths__Data=%LOCALAPPDATA%\Coral Try\data\server`, and a try build started by hand sets it
+    itself, so the built-in server must keep honouring that variable. It must not use port 5031 or `%LOCALAPPDATA%\Coral`. The publish already passes
     `-p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true -p:SkipSwaggerGen=true` for the Coral.Api build steps.
 
 ## Tests in a box with little memory

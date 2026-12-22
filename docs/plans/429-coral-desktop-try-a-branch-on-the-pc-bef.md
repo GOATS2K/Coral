@@ -61,7 +61,9 @@ exists. Otherwise it prints one line saying what is missing and exits 1.
    by path prefix with a trailing `\`, case-insensitive. `CloseMainWindow()`, wait 10 s, then `Stop-Process`. The
    user's own Coral has another path, so it is never matched. Nothing touches port 5031.
 5. Starts `Coral.Desktop.exe` from the new build with `CORAL_DESKTOP_DATA=<Coral Try>\data` and
-   `CORAL_Paths__Data=<Coral Try>\data\server` (`Start-Process`). The second one does nothing today. Once task 419
+   `CORAL_Paths__Data=<Coral Try>\data\server`, set with `$env:` before `Start-Process`. `Start-Process` has no
+   `-Redirect` option: with one, the app inherits the script's output handles, and kiruna (through WSL interop) waits
+   until the app closes. Without, it returns at once (the user tested this through WSL on saturn). The second one does nothing today. Once task 419
    runs `CoralHost.StartEmbedded` in the app, it gives the try copy's built-in server its own config and data, so
    "Use this computer" can't open the user's library in `%LOCALAPPDATA%\Coral` or share a folder with their 5031 server.
 6. Waits up to 15 s for a main window. If the process ended, prints the last 20 lines of
@@ -81,6 +83,15 @@ try copies, which builds to remove, last lines of a file.
 - `Services/TryCopy.cs` (new): reads the metadata. `TitleFor(string? task)`.
 - `MainWindow` and `MiniPlayerWindow` set `Title` from it. Normal builds keep "Coral". Nothing else changes.
 - On Windows the app draws its own caption, so the title shows in the taskbar, Alt-Tab and the taskbar preview.
+
+### 4b. A try build never uses the user's data (the user's addition)
+A try build can also be started by hand: a pinned taskbar icon, or the exe in its folder. Then it has no variables.
+- `AppData.Override`: a build with a `CoralTryTask` and no `CORAL_DESKTOP_DATA` uses `<local app data>\Coral Try\data`,
+  the same folder the script gives it. `CORAL_DESKTOP_DATA`, when set, still wins.
+- `TryCopy.KeepServerDataApart()`, first in `Main`: in a try build with no `CORAL_Paths__Data`, it sets it to
+  `<AppData.Root>\server`, so task 419's built-in server reads it.
+- The log's start says where a try copy keeps its data: `[Coral] try copy of task 429: data in …, server data in …`.
+- Normal builds change nothing.
 
 ### 5. `.kiruna/README.md`
 - "QA: preview and Install on iPhone" becomes "QA: preview and installs". The desktop line says what the button does,
@@ -126,7 +137,7 @@ try copies, which builds to remove, last lines of a file.
 - `.kiruna/areas.yml`, `.kiruna/README.md`
 - `.kiruna/try-desktop.sh`, `.kiruna/try-desktop.ps1` (new)
 - `.kiruna/try-desktop.test.ps1`, `.kiruna/try-desktop.test.sh` (new)
-- `src/clients/Coral.Desktop/Coral.Desktop.csproj`, `Services/TryCopy.cs` (new), `Views/MainWindow.axaml.cs`,
+- `src/clients/Coral.Desktop/Coral.Desktop.csproj`, `Program.cs`, `Services/AppData.cs`, `Services/TryCopy.cs` (new), `Views/MainWindow.axaml.cs`,
   `Views/MiniPlayerWindow.axaml.cs`
 - `tests/clients/Coral.Desktop.Tests/TryCopyTests.cs` (new)
 
@@ -141,7 +152,11 @@ try copies, which builds to remove, last lines of a file.
 - `bash .kiruna/try-desktop.test.sh`: a fake `powershell.exe` and `wslpath` on PATH check the shim's arguments,
   `WSLENV` and exit codes for `check` and `install`.
 - `TryCopyTests`: `TitleFor(null)` is "Coral", `TitleFor("429")` is "Coral (try 429)"; a test build without the
-  property has no task.
+  property has no task. The data folders of a try build and a normal build, with and without `CORAL_DESKTOP_DATA`
+  and `CORAL_Paths__Data`. The script's folders match the app's.
+- The script test checks there is one `Start-Process` with no `-Redirect`, and the two `$env:` lines.
+- A Linux build with `-p:CoralTryTask=429`, started with no variables, with `CORAL_DESKTOP_DATA`, and with both: its
+  log lands in the try folder each time.
 - A cross-publish in the box (`dotnet publish -r win-x64 -p:CoralTryTask=429`) to check the arguments and the
   metadata. Its time goes in the PR as a reference.
 
@@ -151,19 +166,19 @@ try copies, which builds to remove, last lines of a file.
 2. Install from the task page: the build time, and that the window says "Coral (try 429)".
 3. The user's own Coral keeps running and keeps its sign-in while the try copy runs.
 4. Sign in once in the try copy, install again: the old copy closes, the new one opens signed in, `builds\` holds one folder.
-5. The started app keeps running after powershell.exe and the worker's call end.
+5. The install ends while the app stays open (the task page shows the result, and the app keeps running).
 6. Playback works (libmpv found next to the exe).
 7. A failing build shows the build's last lines on the task page.
+8. Close the try copy and start its exe by hand from `Coral Try\builds\…`: it opens signed in, with its own data.
 
 ## Open questions
 
-1. **libmpv.** No release has a libmpv, and building it needs Docker and a long first build. Assumed: the agent puts the
+1. **libmpv.** Settled: the agent on saturn puts it in place. No release has a libmpv, and building it needs Docker and a long first build. Assumed: the agent puts the
    CI's `libmpv-win-x64` artifact (libmpv.yml on main) in `Coral Try\libmpv\win-x64\` once, when it adds the machine.yml
    line. A branch that changes `src/tools/libmpv-build` still gets that cached library.
-2. **The shim.** Assumed: kiruna starts the machine.yml path as a program, so it needs the `.sh` shim. If the worker
+2. **The shim.** Settled: the user is fine with it. kiruna starts the machine.yml path as a program, so it needs the `.sh` shim. If the worker
    can run `powershell.exe -File …` itself, the shim can go.
 3. **machine.yml format.** I can't read the kiruna repo here. The README line copies the ios shape. The agent on saturn checks it.
-4. **Started by hand.** Started without `CORAL_DESKTOP_DATA`, a try build would use the user's own data folder. Only
-   the script starts it, so I leave the app's data folder logic as it is.
+4. **Started by hand.** Settled by the user: a try build picks the Coral Try folders by itself (4b).
 5. **CI.** The script tests are not in a workflow, since this task changes `.kiruna` only. They could join
    `dotnet.yml` later (GitHub's Ubuntu runners have pwsh).

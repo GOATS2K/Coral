@@ -30,6 +30,59 @@ public class TryCopyTests
         Assert.Null(TryCopy.TaskOf(typeof(TryCopyTests).Assembly));
     }
 
+    private static readonly string Local = Path.Combine(TestTemp.Root, "local");
+    private static readonly string TryData = Path.Combine(Local, "Coral Try", "data");
+
+    [Fact]
+    public void ATryCopyStartedByHandUsesTheCoralTryFolder()
+    {
+        Assert.Equal(TryData, AppData.OverrideFor(null, "429", Local));
+        Assert.Equal(TryData, AppData.OverrideFor("", "429", Local));
+        Assert.Equal(Path.Combine(TryData, "server"), TryCopy.ServerDataFor("429", null, AppData.RootFor(AppData.OverrideFor(null, "429", Local))));
+        Assert.Equal(Path.Combine(TryData, "server"), TryCopy.ServerDataFor("429", "", TryData));
+    }
+
+    [Fact]
+    public void ATryCopyKeepsTheFoldersItIsGiven()
+    {
+        var given = Path.Combine(TestTemp.Root, "given");
+        Assert.Equal(given, AppData.OverrideFor(given, "429", Local));
+        Assert.Null(TryCopy.ServerDataFor("429", Path.Combine(given, "server"), given)); // CORAL_Paths__Data set: left alone
+        Assert.Equal(Path.Combine(given, "server"), TryCopy.ServerDataFor("429", null, given)); // only the app's: the server's goes beside it
+    }
+
+    [Fact]
+    public void ANormalBuildKeepsTheUsersFolders()
+    {
+        Assert.Null(AppData.OverrideFor(null, null, Local));
+        Assert.Null(AppData.OverrideFor(null, "", Local));
+        Assert.EndsWith("Coral Desktop", AppData.RootFor(AppData.OverrideFor(null, null, Local)));
+        Assert.Null(TryCopy.ServerDataFor(null, null, AppData.Root));
+        var given = Path.Combine(TestTemp.Root, "given");
+        Assert.Equal(given, AppData.OverrideFor(given, null, Local));
+    }
+
+    [Fact]
+    public void ANormalBuildSetsNoServerData()
+    {
+        var before = Environment.GetEnvironmentVariable(TryCopy.ServerDataVariable);
+        TryCopy.KeepServerDataApart();
+        Assert.Equal(before, Environment.GetEnvironmentVariable(TryCopy.ServerDataVariable));
+    }
+
+    /// <summary>The script starts the copy in the same folders the app picks by itself.</summary>
+    [Fact]
+    public void TheScriptUsesTheSameFolders()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "VERSION"))) dir = dir.Parent;
+        var script = File.ReadAllText(Path.Combine(dir!.FullName, ".kiruna", "try-desktop.ps1"));
+        Assert.Contains($"+ '\\{AppData.TryFolder}'", script);
+        Assert.Contains("Data       = \"$root\\data\"", script);
+        Assert.Contains("ServerData = \"$root\\data\\server\"", script);
+        Assert.Contains($"-p:{TryCopy.MetadataKey}=", script);
+    }
+
     [AvaloniaFact]
     public async Task TheWindowsAreCalledCoral()
     {

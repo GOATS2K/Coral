@@ -137,9 +137,8 @@ The screenshots are on the task. Copy follows the copy rule.
 - Switching (Settings › Library): to a server → the saved server session if there is one, else the sign-in page; to
   this computer → the same start as first start, without the folder picker when the library has folders. Switching
   stops the built-in server and keeps everything (both libraries, the server session, the device ids).
-- `OnThisComputer` (embedded) and `UsesThisComputer` (picked) on the shell drive the design above. `RemoteControl`
-  doesn't connect a hub… it does: the hub is the server's playback hub, used for this computer's own state and
-  history; only the Play on button hides.
+- `OnThisComputer` (embedded) and `UsesThisComputer` (picked) on the shell drive the design above. The playback
+  hub still connects (it carries this computer's own state); only the Play on button hides.
 - Can't reach while `Running`: the existing card; its retry (and every 10 s) calls `ThisComputer.Start` again.
 
 ### Docs

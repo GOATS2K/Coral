@@ -155,11 +155,13 @@ programs.
 ONNX Runtime 1.32 has no osx-x64 native library (its NuGet package has android, ios, linux-arm64, linux-x64,
 osx-arm64, win-arm64 and win-x64; 419 found the same). So the Intel Mac server cannot make embeddings, key, BPM or
 mood. The server must say so clearly:
-- At implementation, read what the server does today when the ONNX Runtime library is missing (where it fails and
-  what the log, `/api/health` and `GET /api/sound-analysis` show).
-- If it is not clear, add it: at start the server checks that ONNX Runtime's native library loads. If it does not,
-  analysis does not start, the log has one line, and `/api/health` has a `sound-analysis` entry, Degraded, with
-  the line below. No API type changes, so openapi.json stays the same.
+- Found at implementation: it was not clear. The pipeline is created on the first track, so every track failed with
+  a DllNotFoundException, each with an error and a stack trace in the log, and each was recorded as failed.
+- Added: `Coral.Inference/SoundAnalysisSupport.cs` loads ONNX Runtime's native library once
+  (`NativeLibrary.TryLoad` with ONNX Runtime's assembly, the same lookup as its own P/Invokes). If it does not load,
+  the embedding worker skips every track and logs one line, and `/api/health` has a `sound-analysis` entry,
+  Degraded, with the line below. No API type changes, so openapi.json stays the same. Checked by removing
+  `libonnxruntime.so` from a linux-x64 zip: the log line and the health line appear, and the rest of the check passes.
 - The README's Intel Mac line says sound analysis does not run there.
 
 ## Tests
@@ -175,10 +177,11 @@ every runner has Python 3). In `server.yml`'s `check` job, on a new runner with 
 4. Start `Coral.Api` on a free port of 127.0.0.1 with an empty data folder, an empty config folder and a PATH with
    no ffmpeg (system folders only; the script fails if ffmpeg is still found on it). The log must say the bundled
    programs are used.
-5. Register the first user (`POST /api/auth/register`), add the music folder (`POST /api/onboarding/register`), wait
-   for the albums, read a track and the web page at `/`.
-6. Transcode to AAC: `GET /api/stream/tracks/{id}` as HLS fMP4 AAC 256, then read the playlist and a segment. Also a
-   FLAC download (`/api/downloads/tracks/{id}`).
+5. Register the first user (`POST /api/auth/register`), add the music folder (`POST /api/music-folders`, as Desktop's
+   check does), wait for the albums, read a track and the web page at `/`.
+6. Transcode to AAC: `GET /api/stream/tracks/{id}` as HLS fMP4 AAC 256, then read the playlist and a segment. Also an
+   AAC file (`delivery=original&quality=aac:256`). The test music is FLAC, so the server has no FLAC transcode to
+   make: step 2 runs the FLAC and ALAC command lines.
 7. Wait for sound analysis (`GET /api/sound-analysis` until not analysing, with embeddings). On osx-x64 this step
    checks that `/api/health` says sound analysis is not available. Step 2 still runs the analysis decode there.
 8. Stop the server and print one line per step. On failure, print the server's log.
@@ -209,7 +212,9 @@ again and fit the section into what is there then. The lines, as a new "Coral se
 Server log (at start, one of):
 - — → "Using ffmpeg and ffprobe in {Folder}" (Information)
 - — → "The bundled ffmpeg does not start ({Problem}). Coral uses ffmpeg from PATH." (Warning)
-- — → "Sound analysis is not available on this computer." (Warning, osx-x64; also the `/api/health` text)
+- — → "Tracks won't be analysed: Sound analysis is not available on this computer. ({Reason})" (Warning, osx-x64,
+  with the worker's existing prefix)
+- — → "Sound analysis is not available on this computer." (the `/api/health` text)
 
 `src/tools/libmpv-build/README.md`: "the `ffmpeg` and `ffprobe` programs that Desktop's built-in server runs" →
 "the `ffmpeg` and `ffprobe` programs that Coral's server runs, in Desktop and in the server zips". The workflow
@@ -223,14 +228,15 @@ summary line "Pull request build. Nothing was published." stays.
 - `src/server/Coral.Api/Coral.Api.csproj`: import `Programs.targets` when `CoralBundlePrograms=true`.
 - `src/server/Coral.Api/CoralServer.cs`: call `BundledPrograms.UseOwn()`, the log lines, the `sound-analysis`
   health entry if needed.
-- `src/lib/Coral.Services/InferenceService.cs` or `EmbeddingWorker`: stop analysis when ONNX Runtime cannot load,
-  if it does not already.
+- `src/lib/Coral.Inference/SoundAnalysisSupport.cs`: new. `src/server/Coral.Api/Workers/EmbeddingWorker.cs`: skip
+  analysis when ONNX Runtime cannot load.
 - `src/lib/Coral.Encoders/BundledPrograms.cs`: new.
 - `src/clients/Coral.Desktop/Program.cs`: remove `UseOwnPrograms`.
 - `src/clients/Coral.Desktop/Coral.Desktop.csproj`: import `Programs.targets`.
 - `src/clients/Coral.Desktop/Packaging/package.sh`: source `sources.sh`.
-- `src/tools/libmpv-build/Programs.targets`, `sources.sh`: new. `README.md`: the line above.
-- `tests/lib/Coral.Services.Tests` (or Coral.Encoders.Tests): the `UseOwn` test.
+- `src/tools/libmpv-build/Programs.targets`, `sources.sh` (`sources_of`, `sources_header`, `sources_ffmpeg`): new.
+  `README.md`: the lines above, and how the server finds the programs.
+- `tests/lib/Coral.Encoders.Tests/BundledProgramsTests.cs`: the `UseOwn` tests.
 - `README.md`: the server section.
 
 ## Decided (2026-12-22)

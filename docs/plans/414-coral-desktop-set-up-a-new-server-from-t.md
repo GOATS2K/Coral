@@ -49,6 +49,8 @@ The server has everything this needs. No server, web or iOS change.
 - — → "Username", "Password", "Show password", "Problem with this field" (as on sign-in)
 - — → "Continue", "Change server", "Add", "Done"
 - — → "Choose folder" (folder button tooltip and picker title)
+- — → "Creating the account" (screen-reader name of Continue's spinner, as sign-in's "Signing in")
+- — → "Folder path" (screen-reader name of the add row's field)
 - — → "C:\Music", "/Users/you/Music", "/srv/music", "/path/to/music" (placeholder by the server's OS)
 - — → "Can’t reach Coral", "The server isn’t answering. It may be starting up or offline.", "Try again", "Trying…"
 - Server errors (a bad name, a missing folder) show the server's own line, as Settings does.
@@ -125,6 +127,6 @@ The server has everything this needs. No server, web or iOS change.
   "Set up" on a server that isn't set up.
 - Task 424 (mouse side buttons and browser back/forward keys, `SideButton` in `ViewModels/Keys.cs`): they must do
   nothing while setup shows, also in step 2 when the shell is signed in. 424 was not on main when this was built, so
-  424 adds that check (`Shell.IsSettingUp`) when it merges second.
+  424 would add the check. 424 then merged first, so this task adds `IsSettingUp` to `SideButton`, with a test.
 - Tests: the shell's signed-in API takes a test HTTP handler (`ShellViewModel.ApiHandler`), so `SetupTests` runs
   both steps through the real `CoralApi` against a fake server.

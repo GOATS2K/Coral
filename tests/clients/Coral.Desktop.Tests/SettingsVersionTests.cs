@@ -98,6 +98,20 @@ public class SettingsVersionTests
     }
 
     [Fact]
+    public async Task AReloadThatFailsClearsTheUpdateLine()
+    {
+        _api.ServerVersion(Arg.Any<CancellationToken>()).Returns(new ServerVersionDto { Version = "0.2.0", Latest = "0.2.1" });
+        var page = await Loaded();
+        Assert.True(page.HasServerUpdate);
+
+        _api.ServerVersion(Arg.Any<CancellationToken>()).ThrowsAsync(new CoralApiException(new ApiError { Error = "nope" }, null));
+        await page.Reload();
+        Assert.Equal("Offline", page.ServerVersion);
+        Assert.Equal("", page.ServerUpdate);
+        Assert.False(page.HasServerUpdate);
+    }
+
+    [Fact]
     public void WhileItLoadsThereIsNoUpdateLine() => Assert.False(new SettingsPageViewModel(_shell).HasServerUpdate);
 
     [Fact]

@@ -363,9 +363,15 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         Message = null;
         try
         {
-            await Api.AddMusicFolder(NewPath.Trim());
+            var folder = await Api.AddMusicFolder(NewPath.Trim());
             NewPath = "";
             await Reload();
+            // The scan waits for the GPU answer; it starts once the offer closes.
+            if (folder is { GpuOffer: { } offer })
+                Shell.OpenGpuOffer(offer.DownloadBytes, GpuOfferStart.Offer, () =>
+                {
+                    if (Shell.CurrentPage == this) _ = Reload();
+                });
         }
         catch (CoralApiException e)
         {
@@ -395,6 +401,10 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
     [ObservableProperty] private SoundAnalysisStatusDto? _status;
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(LessCommand), nameof(MoreCommand))] private int _atOnce = 1;
     private int _sendVersion;
+    private GpuGroupViewModel? _gpu;
+
+    /// <summary>The GPU group under "Tracks at once" (admins, a server with a usable NVIDIA GPU).</summary>
+    public GpuGroupViewModel Gpu => _gpu ??= new GpuGroupViewModel(Shell, () => Shell.CurrentPage == this);
 
     public bool Analysing => Status is { Analysing: true, TotalTracks: > 0 };
     public string Progress => Status is { } s ? $"{s.AnalysedTracks:N0} of {s.TotalTracks:N0}" : "";
@@ -405,9 +415,11 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
 
     protected override async Task Load()
     {
+        var gpu = Gpu.Load();
         Status = await Api.SoundAnalysis();
         AtOnce = Status.MaxConcurrentInstances;
         if (Analysing) _ = Watch();
+        await gpu;
     }
 
     partial void OnStatusChanged(SoundAnalysisStatusDto? value)

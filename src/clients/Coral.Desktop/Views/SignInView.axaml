@@ -55,7 +55,8 @@
         <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap"
                    Foreground="{DynamicResource SignIn.Secondary}" />
         <!-- Sign in shares Settings' Sign out button; busy: a spinner in the label's place. -->
-        <Button Classes="authButton" Margin="0,24,0,0" Command="{Binding SubmitCommand}" IsDefault="True">
+        <Button Classes="authButton" Margin="0,24,0,0" Command="{Binding SubmitCommand}"
+                IsDefault="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ShowsSignIn}">
           <Panel>
             <TextBlock Text="{Binding SubmitLabel}" IsVisible="{Binding !SubmitCommand.IsRunning}" />
             <Path Classes="spinner" Width="18" Height="18" Stretch="Uniform" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11"

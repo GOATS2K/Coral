@@ -183,7 +183,7 @@ public sealed class GpuRuntimeService
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
         foreach (var file in Directory.EnumerateFiles(folder, "*", options))
         {
-            if (!Indexer.DirectoryScanner.AudioFileFormats.Contains(Path.GetExtension(file).ToLowerInvariant())) continue;
+            if (!Indexer.DirectoryScanner.IsAudioPath(file)) continue;
             if (++count >= limit) break;
         }
 

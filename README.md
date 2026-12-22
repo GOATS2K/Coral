@@ -86,9 +86,12 @@ Install [FFmpeg](https://ffmpeg.org/) and make sure `ffmpeg` and `ffprobe` are o
 
 ### Connect from other devices
 
-- **Desktop and iOS apps**: enter the server's address, for example `http://192.168.1.20:5000`.
-- **Web app**: to sign in from another device, the server needs an HTTPS address. Put a reverse proxy such as
-  [Caddy](https://caddyserver.com/) in front of Coral. Over plain HTTP, browsers only keep you signed in on `localhost`.
+- **Web app**: open the server's address in a browser, for example `http://192.168.1.20:5000`.
+- **Desktop and iOS apps**: enter the same address when you connect.
+
+This works on your local network and over [Tailscale](https://tailscale.com/). To use the web app from the internet, the
+server needs an HTTPS address. Put a reverse proxy such as [Caddy](https://caddyserver.com/) in front of Coral. The proxy
+must send the `X-Forwarded-Proto` and `X-Forwarded-For` headers. Caddy does this by default.
 
 Devices on your local network or Tailscale can sign in as the server's owner without a password. If you share your
 network with others, turn this off: set `LocalNetworkSignIn` to `false` under `Auth` in `config.json`, then restart

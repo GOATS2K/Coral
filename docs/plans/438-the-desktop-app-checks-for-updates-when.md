@@ -134,6 +134,14 @@ State Off with "This copy of Coral doesn’t update itself.", and no button and 
 - **Before it migrates**, the server copies `coral.db` (with SQLite's `VACUUM INTO`) to
   `backups/coral-before-<the last migration it had>.db`. It keeps only the newest copy, so going back by hand is
   possible. The server doesn't know which Coral version wrote the database, so the name is the migration's.
+  - SQLite writes the copy (`VACUUM INTO`): a file copy can miss what is still in the WAL. A test checks a row
+    that is only in the WAL.
+  - No copy, no migration (the user, 2026-12-22): when the free space is less than the database and its WAL (plus
+    16 MB), or the copy fails, the server throws `DatabaseBackupException` before anything changes and keeps the
+    older copy. The standalone server prints "There is not enough space to back up the database. Free some space
+    and start Coral again." (or "Coral can’t back up the database before it updates it. The log has the
+    details.") and exits 1; Desktop's built-in server shows "Coral can’t start". This is for the standalone server
+    too: the notes of the first release with it say so (the operator writes them).
 - DuckDB (`embeddings.db`) creates its tables only when they are missing, so it has no migrations to guard.
 
 ### 2. Another server
@@ -178,6 +186,13 @@ Versions follow API compatibility (`docs/versioning.md`): an app on X.Y works wi
       default. A test signs a feed with openssl itself. A feed that fails is refused: the state is CheckFailed
       and the log says why.
     - So the hashes, and through them the packages, are only trusted when the release job made them.
+    - **The right app (the user, 2026-12-22):** a signed feed counts only when its packages are `CoralDesktop`
+      for this app's channel (`desktop-<rid>`, the file name `CoralDesktop-<version>-desktop-<rid>-full.nupkg`), and
+      Velopack asks for that channel. A correctly signed feed of another platform is refused (`FeedMismatchException`,
+      CheckFailed).
+    - **Replacing a key:** `docs/versioning.md` › The update keys: the spare becomes current, a new pair becomes the
+      spare, and one release signed with a key installed apps know ships both. The commands are there (Git Bash or
+      WSL on Windows). Nobody asks for or pastes a private key.
     - **No key from outside.** The app reads the public key only from its own assembly. There is no
       environment variable, setting or argument that adds or replaces one. The key is an
       `AssemblyMetadata("CoralUpdateKey", …)` attribute set by the MSBuild property `CoralUpdateKey`. Its
@@ -290,10 +305,10 @@ Per RID (names change; the `coral-desktop-<version>-` prefix stays on what peopl
 - **Publish:** `publish` uploads the Desktop files above with `gh release create`, as today. The Velopack
   upload command is not used. The three feeds have different channel names, so they sit in one release with
   the server zips of task 439.
-- **Fitting 439 (as built):** 439's branch still had only its plan when this was built, so this task builds on
-  main's versions of `package.sh`, `Program.cs` and the csproj. Whichever merges second moves its changes onto the
-  other's: here the vpk steps sit after the SOURCES.txt part of `package.sh`, `Program.cs` only gains the Velopack
-  start and `--update-from` at the top, and the csproj only gains the `Velopack` package and `CoralUpdateKey`.
+- **Fitting 439 (as built):** 439's branch is merged into this one. `package.sh` keeps 439's SOURCES.txt from
+  `sources.sh` and adds the vpk steps after it; `Program.cs` has no `UseOwnPrograms` and gains the Velopack start
+  and `--update-from`; the csproj keeps 439's `Programs.targets` and gains the `Velopack` package and
+  `CoralUpdateKey`; `publish` needs 439's five server jobs and `sign-feeds`.
 - 439 adds `server.yml` and five `server-*` calls and drops linux-arm. This task changes
   `desktop.yml` (package, check, the update test), `macos-sign` (feed and `.nupkg`), and `publish`'s Desktop
   downloads and the `.sig` step. It does not touch the `server` jobs. Whichever PR merges second takes the
@@ -465,10 +480,8 @@ libmpv folder: it made the AppImage (with 420's runtime bytes), the `.nupkg` and
 1. **Feed signing key.** Settled: the user made the keys (current and spare) and set `UPDATE_FEED_KEY` on
    2026-12-22. That the secret matches the current key is first checked on the first `v*` tag.
 2. **Database backup before a migration.** Built (`backups/coral-before-<migration>.db`, newest only).
-3. **Several releases ahead with a too old server:** show NeedsNewerServer for the newest one (recommended,
-   simple), or offer the newest release the server supports. Velopack would need `AllowVersionDowngrade` and an
-   explicit target for that.
-4. **macOS `.pkg`:** Velopack can also make a `.pkg` that installs to /Applications. Recommended: no, keep the
-   zip as 420 does.
-5. **Windows:** Setup.exe and the portable zip, or Setup.exe only. Recommended: both. The portable zip updates
-   itself too.
+3. **Several releases ahead with a too old server:** settled, NeedsNewerServer for the newest release only.
+4. **macOS `.pkg`:** settled, no.
+5. **Windows:** settled, both Setup.exe and the portable zip.
+6. **439:** this branch now has 439's branch merged in (its server zips, `sources.sh`, `Programs.targets`, and
+   `Program.cs` without `UseOwnPrograms`). The release workflow's `publish` needs both tasks' jobs.

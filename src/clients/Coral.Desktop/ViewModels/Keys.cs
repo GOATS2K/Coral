@@ -27,8 +27,25 @@ public sealed partial class ShellViewModel
             case Key.MediaStop:
                 Player.SetPaused(true);
                 return true;
+            case Key.BrowserBack:
+                SideButton(back: true);
+                return true;
+            case Key.BrowserForward:
+                SideButton(back: false);
+                return true;
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// The mouse's back and forward buttons (and the browser keys): one step through history, as the top bar's
+    /// buttons. Nothing while signed out (the sign-in page) or while a dialog is up.
+    /// </summary>
+    public void SideButton(bool back)
+    {
+        if (!IsSignedIn || Modal is not null) return;
+        if (back) GoBack();
+        else GoForward();
     }
 }

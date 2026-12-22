@@ -103,8 +103,9 @@ View tests (headless, `ViewShell.Create()`, fake API) in `tests/clients/Coral.De
 - Volume is a panel from the volume button.
 - The rail's Search item focuses the page's own field; Down in the empty field goes to the first recent search,
   as in the sidebar's field. Up from the first recent search goes back to the page's field in tablet.
-- Tasks 414 (setup) and 424 (mouse back and forward) weren't in main when this was built. Whichever lands second
-  checks the setup steps at 768/950 and keeps 424's handler working over the rail and the logo's drag area.
+- Task 424 (mouse back and forward) merged first. Its window-wide handler works over the rail and the logo's drag
+  area (`SideButtonTests.OverTheRail`).
+- Task 414 (setup) isn't in main yet. The PR says so, and whichever lands second checks the setup steps at 768/950.
 - Tests: `TabletLayoutTests.cs` (fake API) and `TabletPagesViewTests.cs` (every page at 950 and 768 with real music).
 
 ## Web has the same gaps

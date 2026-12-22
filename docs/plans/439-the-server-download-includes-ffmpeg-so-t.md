@@ -159,8 +159,10 @@ osx-arm64, win-arm64 and win-x64; 419 found the same). So the Intel Mac server c
 mood. The server must say so clearly:
 - Found at implementation: it was not clear. The pipeline is created on the first track, so every track failed with
   a DllNotFoundException, each with an error and a stack trace in the log, and each was recorded as failed.
-- Added: `Coral.Inference/SoundAnalysisSupport.cs` loads ONNX Runtime's native library once
-  (`NativeLibrary.TryLoad` with ONNX Runtime's assembly, the same lookup as its own P/Invokes). If it does not load,
+- Added: `Coral.Inference/SoundAnalysisSupport.cs` looks once for ONNX Runtime's CPU library file, next to the app
+  (a publish) or in `runtimes/<rid>/native` (a build without a RID). It loads nothing: `NativeLibrary.TryLoad`
+  does not call `OnnxRuntimeLoader`'s DllImport resolver (checked with a test program), so loading it would put a
+  second ONNX Runtime in a process that uses the GPU build. If the file is not there,
   the embedding worker skips every track and logs one line, and `/api/health` has a `sound-analysis` entry,
   Degraded, with the line below. No API type changes, so openapi.json stays the same. Checked by removing
   `libonnxruntime.so` from a linux-x64 zip: the log line and the health line appear, and the rest of the check passes.

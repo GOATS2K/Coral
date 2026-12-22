@@ -316,9 +316,11 @@ Also: the whole `dotnet test`; a build of `src/server/Coral.Api`, and openapi.js
 `bunx eslint .` in Coral.Web after the type change; and the standalone server started by hand on a scratch folder
 and a free port (sign-in, albums, stop).
 
-Checked on one OS only: CI runs on Linux. The lock on macOS (flock) and Windows (share mode), reading the server file
-while the lock is held on Windows, and lock release after a crash there are checked by reading the .NET source, not
-by a test. The PR says so.
+Checked on one OS only: CI runs on Linux. The lock on macOS (flock) is checked by reading the .NET source, not by a
+test. On Windows the user ran Coral.Api.EmbeddedTests natively at a7e2f75e: the lock (share mode), reading the server
+file while the lock is held, and the crash cases pass there. Windows has no SIGTERM to send, so `StandaloneServer.Stop()`
+is a kill there: a clean stop of the standalone server (exit code 0, coral.server.json removed) is tested on Linux only,
+and `FolderOfTheBuiltInServer_OpensInTheStandaloneServer` checks it only off Windows. The PR says so.
 
 ## Open questions
 

@@ -27,8 +27,12 @@ public class SharedFolderTests(LibraryFixture fixture)
         Assert.False(login.User.HasPassword);
         Assert.Equivalent(fixture.Library, await api.Snapshot(), strict: true);
         await server.Stop();
-        Assert.Equal(0, server.Process.ExitCode);
-        Assert.False(File.Exists(Path.Combine(TestFolders.Data, DataFolderLock.ServerFileName)));
+        // Stop() is a clean stop (SIGTERM) only where it can send one; on Windows it is a kill
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(0, server.Process.ExitCode);
+            Assert.False(File.Exists(Path.Combine(TestFolders.Data, DataFolderLock.ServerFileName)));
+        }
     }
 
     [Fact]

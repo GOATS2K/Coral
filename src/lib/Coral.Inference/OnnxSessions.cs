@@ -6,7 +6,11 @@ namespace Coral.Inference;
 /// <param name="Name">ONNX Runtime's name for it, as GetAvailableProviders lists it.</param>
 /// <param name="DisplayName">For logs.</param>
 /// <param name="BatchSize">EffNet patches per model call on it.</param>
-public sealed record ExecutionProvider(string Name, string DisplayName, bool IsGpu, int BatchSize)
+/// <param name="FixedShapes">
+/// It compiles each model for one input shape: every call runs the same batch size (EffNet <see cref="BatchSize"/>,
+/// MusiCNN <see cref="MoodModel.PatchesPerTrack"/>), set when the session opens.
+/// </param>
+public sealed record ExecutionProvider(string Name, string DisplayName, bool IsGpu, int BatchSize, bool FixedShapes = false)
 {
     public static readonly ExecutionProvider Cpu = new("CPUExecutionProvider", "CPU", false, EmbeddingModel.BatchSize);
 
@@ -14,11 +18,15 @@ public sealed record ExecutionProvider(string Name, string DisplayName, bool IsG
     public static readonly ExecutionProvider Cuda = new("CUDAExecutionProvider", "CUDA", true, GpuBatchSize);
     public static readonly ExecutionProvider DirectMl = new("DmlExecutionProvider", "DirectML", true, GpuBatchSize);
 
+    // Apple Silicon, in the macOS package. On an M1 Pro (24 tracks, 8 workers) analysis went from 2.2 to 4.5 tracks/s
+    // and from 2.0 to 0.3 CPU-seconds per track, with the CPU's embeddings (cosine 1.0000000). Its ML Program format
+    // ran on the GPU; the Neural Engine was no faster than the CPU for it.
+    public static readonly ExecutionProvider CoreMl = new("CoreMLExecutionProvider", "CoreML", true, GpuBatchSize, FixedShapes: true);
+
     /// <summary>
     /// The GPU providers Coral tries, in order. Only the ones the ONNX Runtime package was built with are tried.
-    /// CoreML (in the macOS package) is left out until it is measured on a Mac: it could be slower than the CPU.
     /// </summary>
-    public static readonly IReadOnlyList<ExecutionProvider> Gpus = [Cuda, DirectMl];
+    public static readonly IReadOnlyList<ExecutionProvider> Gpus = [Cuda, DirectMl, CoreMl];
 
     private const int GpuBatchSize = 128;
 }
@@ -57,6 +65,15 @@ public sealed class OrtProviderSource : IProviderSource
             options.EnableMemoryPattern = false;
             options.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
             options.AppendExecutionProvider_DML();
+        }
+        else if (provider == ExecutionProvider.CoreMl)
+        {
+            // ML Program: the NeuralNetwork format ran EffNet with fp16 rounding and couldn't compile MusiCNN.
+            options.AppendExecutionProvider("CoreML", new Dictionary<string, string>
+            {
+                ["ModelFormat"] = "MLProgram",
+                ["MLComputeUnits"] = "ALL",
+            });
         }
     }
 }
@@ -145,12 +162,16 @@ public sealed class OnnxSessions : IDisposable
     public void Dispose() => _runner?.Dispose();
 
     /// <summary>Opens a session for the model on <see cref="Provider"/>.</summary>
-    public InferenceSession Open(string modelPath) => Open(modelPath, Provider);
+    /// <param name="batch">
+    /// The rows of every call, on a provider with <see cref="ExecutionProvider.FixedShapes"/>: the model's batch
+    /// dimension, named "batch" (src/tools/embedding-model), is fixed to it.
+    /// </param>
+    public InferenceSession Open(string modelPath, int batch) => Open(modelPath, Provider, batch);
 
     /// <summary>Opens a session for the model on the CPU, whatever <see cref="Provider"/> is (to check a GPU against).</summary>
-    public InferenceSession OpenOnCpu(string modelPath) => Open(modelPath, ExecutionProvider.Cpu);
+    public InferenceSession OpenOnCpu(string modelPath) => Open(modelPath, ExecutionProvider.Cpu, 0);
 
-    private InferenceSession Open(string modelPath, ExecutionProvider provider)
+    private InferenceSession Open(string modelPath, ExecutionProvider provider, int batch)
     {
         using var options = new SessionOptions
         {
@@ -159,6 +180,7 @@ public sealed class OnnxSessions : IDisposable
             IntraOpNumThreads = 1,
             EnableCpuMemArena = _memoryArena,
         };
+        if (provider.FixedShapes) options.AddFreeDimensionOverrideByName("batch", batch);
         if (provider.IsGpu) _source.Append(options, provider);
         return new InferenceSession(modelPath, options);
     }

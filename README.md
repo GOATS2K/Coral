@@ -78,11 +78,11 @@ and gapless playback of lossless albums.
 Coral works out the key, BPM and mood of your music. Use them to plan a DJ set or to build a playlist that flows.
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/85f5ceb1-0644-470c-9399-5d33447da3a1" alt="The key, BPM and mood of a track in Coral" width="900">
+  <img src="https://github.com/user-attachments/assets/6c74beab-24f7-49bf-81bd-07f75896684c" alt="The key, BPM and mood of a track in Coral" width="420">
 </p>
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/0f56a91c-c049-43f4-9644-7b1949561ff5" alt="An album in Coral with the key and BPM of each track" width="900">
+  <img src="https://github.com/user-attachments/assets/ec763330-32a7-4447-8e43-8db8adc95d20" alt="An album in Coral with the key and BPM of each track" width="900">
 </p>
 
 ## Get Coral

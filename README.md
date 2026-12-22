@@ -7,7 +7,7 @@
 <p align="center">Rediscover your music collection.</p>
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/ca861521-b52b-44e5-a6d4-682dd33e2e6e" alt="Coral's desktop app playing an album, with similar albums below it" width="900">
+  <img src="https://github.com/user-attachments/assets/ccf1ad2d-9f11-47a5-bac7-a5452a45f960" alt="Coral's desktop app playing an album, with similar albums below it" width="900">
 </p>
 
 Coral is a free, open source music streaming platform. Its goal is to help you rediscover your music collection. Point

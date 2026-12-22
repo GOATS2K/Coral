@@ -151,3 +151,21 @@ public sealed class FolderFeedReader(string folder) : IFeedReader
             name => File.Exists(Path.Combine(folder, name)) ? Path.Combine(folder, name) : null)];
     }
 }
+
+/// <summary>
+/// The same as <see cref="FolderFeedReader"/>, served over HTTP (CI's update test: a server that cuts the download off).
+/// Package URLs are relative to <paramref name="folder"/>.
+/// </summary>
+public sealed class WebFolderFeedReader(HttpClient http, Uri folder) : IFeedReader
+{
+    public async Task<IReadOnlyList<SignedFeed>> Feeds(string channel, CancellationToken cancellationToken)
+    {
+        var name = GitHubFeedReader.FeedName(channel);
+        using var feed = await http.GetAsync(new Uri(folder, name), cancellationToken);
+        if (!feed.IsSuccessStatusCode) return [];
+        using var sig = await http.GetAsync(new Uri(folder, name + ".sig"), cancellationToken);
+        return [new SignedFeed(folder.ToString(), await feed.Content.ReadAsByteArrayAsync(cancellationToken),
+            sig.IsSuccessStatusCode ? await sig.Content.ReadAsByteArrayAsync(cancellationToken) : null,
+            file => new Uri(folder, Uri.EscapeDataString(file)).ToString())];
+    }
+}

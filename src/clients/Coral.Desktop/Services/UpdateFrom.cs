@@ -1,7 +1,7 @@
 namespace Coral.Desktop.Services;
 
 /// <summary>
-/// <c>Coral.Desktop --update-from &lt;folder&gt;</c>: CI's update test (Packaging/check-update.sh). The same check,
+/// <c>Coral.Desktop --update-from &lt;folder or http:// address&gt;</c>: CI's update test (Packaging/check-update.sh). The same check,
 /// download and install as Settings › Updates, from a folder with a signed feed, with no window. One line per step.
 /// The update is installed when this process exits; it doesn't start Coral after it.
 /// Exit codes: 0 installing (or up to date), 3 off, 4 the check failed, 5 the download failed, 6 can't update here.
@@ -18,7 +18,9 @@ public static class UpdateFrom
             output.WriteLine($"Usage: Coral.Desktop {Argument} <feed folder>");
             return 2;
         }
-        return Task.Run(() => Run(new VelopackUpdater(Path.GetFullPath(args[index + 1])), output)).GetAwaiter().GetResult();
+        var from = args[index + 1];
+        if (!from.StartsWith("http://", StringComparison.Ordinal) && !from.StartsWith("https://", StringComparison.Ordinal)) from = Path.GetFullPath(from);
+        return Task.Run(() => Run(new VelopackUpdater(from), output)).GetAwaiter().GetResult();
     }
 
     public static async Task<int> Run(IUpdater updater, TextWriter output)

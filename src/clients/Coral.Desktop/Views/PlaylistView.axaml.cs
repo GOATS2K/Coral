@@ -24,6 +24,8 @@ public partial class PlaylistView : UserControl
     private int _from;
     private Point _start;
     private bool _dragging;
+    /// <summary>Offline: a drag started and was refused; the release is swallowed so it doesn't play.</summary>
+    private bool _blocked;
     private int? _slot;
     /// <summary>The pointer in the scroller's space, so an edge scroll can find the gap under a pointer that stays still.</summary>
     private Point _pointer;
@@ -84,12 +86,20 @@ public partial class PlaylistView : UserControl
     private void OnMove(object? sender, PointerEventArgs e)
     {
         if (_pressed is null) return;
+        if (_blocked) { e.Handled = true; return; }
         var at = e.GetPosition(this);
         if (!_dragging)
         {
             if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { _pressed = null; return; }
             if (Math.Abs(at.Y - _start.Y) < Threshold && Math.Abs(at.X - _start.X) < Threshold) return;
-            if (Vm?.TryReorder() != true) { _pressed = null; return; }
+            if (Vm?.TryReorder() != true)
+            {
+                // Offline: nothing moves, and letting go must not play the row, so the list takes the pointer.
+                _blocked = true;
+                e.Pointer.Capture(_rows);
+                e.Handled = true;
+                return;
+            }
             _dragging = true;
             _pressed.Classes.Add("dragging");
             e.Pointer.Capture(_rows); // the row's button lets go, so letting go here won't play it
@@ -102,6 +112,13 @@ public partial class PlaylistView : UserControl
 
     private void OnRelease(object? sender, PointerReleasedEventArgs e)
     {
+        if (_blocked)
+        {
+            e.Pointer.Capture(null);
+            EndDrag();
+            e.Handled = true;
+            return;
+        }
         if (!_dragging)
         {
             _pressed = null;
@@ -119,6 +136,7 @@ public partial class PlaylistView : UserControl
     private void EndDrag()
     {
         _dragging = false;
+        _blocked = false;
         _pressed?.Classes.Remove("dragging");
         _pressed = null;
         _slot = null;

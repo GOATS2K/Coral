@@ -27,16 +27,16 @@ struct PlaylistsPage: View {
                 // Offline, a row is greyed only when none of its tracks is on the phone. (Favourites'
                 // tracks load on its page, so offline it can't tell: it stays as it is.)
                 libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil,
-                           greyed: app.offline && !app.listening.history.songInfo.keys.contains { app.downloads.local($0) != nil })
+                           greyed: app.reachability.offline && !app.listening.history.songInfo.keys.contains { app.downloads.local($0) != nil })
                 libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") },
-                           greyed: app.offline && !app.downloads.items.contains { $0.entries.contains { app.downloads.local($0.track.id) != nil } })
+                           greyed: app.reachability.offline && !app.downloads.items.contains { $0.entries.contains { app.downloads.local($0.track.id) != nil } })
 
                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
                 }
                 Button {
                     // Greyed offline; a tap says why in a banner.
-                    if app.offline {
+                    if app.reachability.offline {
                         app.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can make playlists when you’re back online.")
                     } else { app.newPlaylist = NewPlaylistRequest() }
                 } label: {
@@ -51,12 +51,12 @@ struct PlaylistsPage: View {
                     .overlay(alignment: .bottom) { if !list.isEmpty { PlaylistsLine.color.frame(height: 0.5) } }
                 }
                 .buttonStyle(RowStyle())
-                .greyed(app.offline)
+                .greyed(app.reachability.offline)
             }
             ForEach(list) { p in
                 row(p, last: p.id == list.last?.id)
                     // Swipe left any time: a 104pt red Delete with a trash glyph; it asks first.
-                    .modifier(SwipeToRemove(enabled: !app.offline, queue: true, playlist: true, title: "Delete", actionName: "Delete \(p.name)") { deleting = p })
+                    .modifier(SwipeToRemove(enabled: !app.reachability.offline, queue: true, playlist: true, title: "Delete", actionName: "Delete \(p.name)") { deleting = p })
             }
             if downloadedOnly, list.isEmpty, store.list != nil {
                 // Nothing downloaded: 76pt under New playlist, the same height on screen as Albums and Artists.
@@ -118,8 +118,8 @@ struct PlaylistsPage: View {
                     Text(p.name).font(.body).lineLimit(1)
                     // Offline, a downloaded playlist shows ↓; the rest say so and dim.
                     HStack(spacing: 4) {
-                        if app.offline, downloaded(p) { Image(systemName: "arrow.down.to.line").font(.system(size: 11, weight: .semibold)) }
-                        Text((p.trackCount == 0 ? "No tracks yet" : plural(Int(p.trackCount), "track")) + (app.offline && !downloaded(p) ? " · Not downloaded" : ""))
+                        if app.reachability.offline, downloaded(p) { Image(systemName: "arrow.down.to.line").font(.system(size: 11, weight: .semibold)) }
+                        Text((p.trackCount == 0 ? "No tracks yet" : plural(Int(p.trackCount), "track")) + (app.reachability.offline && !downloaded(p) ? " · Not downloaded" : ""))
                     }
                     .font(.subheadline).foregroundStyle(accent.secondary)
                 }
@@ -130,8 +130,8 @@ struct PlaylistsPage: View {
             .overlay(alignment: .bottom) { if !last { PlaylistsLine.color.frame(height: 0.5) } }
         }
         .buttonStyle(RowStyle())
-        .opacity(app.offline && !downloaded(p) ? 0.4 : 1)
-        .accessibilityLabel("\(p.name), \(plural(Int(p.trackCount), "track"))\(app.offline && !downloaded(p) ? ", not downloaded" : "")")
+        .opacity(app.reachability.offline && !downloaded(p) ? 0.4 : 1)
+        .accessibilityLabel("\(p.name), \(plural(Int(p.trackCount), "track"))\(app.reachability.offline && !downloaded(p) ? ", not downloaded" : "")")
     }
 }
 

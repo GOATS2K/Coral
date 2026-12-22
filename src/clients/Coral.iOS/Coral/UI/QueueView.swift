@@ -36,7 +36,7 @@ struct QueueView: View {
                     .onMove { player.move(fromOffsets: $0, toOffset: $1) }
                     // More like this with its ∞ switch; no handles, swipe skips, ··· moves into the queue.
                     // Offline, More like this is hidden here too.
-                    if !app.offline {
+                    if !app.reachability.offline {
                     similarHeader.listRowBackground(PanelGlass()).listRowSeparator(.hidden)
                     ForEach(player.shownRecommendations) { t in
                         similarRow(t).listRowBackground(PanelGlass()).listRowSeparator(.hidden)

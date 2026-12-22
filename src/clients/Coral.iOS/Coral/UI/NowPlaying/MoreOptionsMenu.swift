@@ -46,8 +46,8 @@ struct MoreOptionsMenu: View {
                                     app.downloads.download(track: t, artwork: app.artwork(t.album.id), quality: q)
                                 } else { app.downloadTrack = t }
                             }
-                            .opacity(app.offline ? 0.4 : 1)
-                            .accessibilityValue(app.offline ? "Unavailable offline" : "")
+                            .opacity(app.reachability.offline ? 0.4 : 1)
+                            .accessibilityValue(app.reachability.offline ? "Unavailable offline" : "")
                         } else {
                             row(Image("download-slash"), "Remove download") { close(); app.downloads.removeTrack(t.id) }
                         }

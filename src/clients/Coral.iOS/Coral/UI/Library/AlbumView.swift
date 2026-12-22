@@ -35,7 +35,7 @@ struct AlbumView: View {
                     .ignoresSafeArea()
                 // The art sits under the top bar, so the bar never covers it.
                 // Offline, the original when the download kept it, else the medium cover cards have cached.
-                Cover(url: ImageStore.fullSize(album?.artworks, api: app.api, offline: app.offline), radius: 0)
+                Cover(url: ImageStore.fullSize(album?.artworks, api: app.api, offline: app.reachability.offline), radius: 0)
                     .frame(width: w, height: w)
                     .clipped()
                     // The glass slides over the art; the art darkens as it is covered.
@@ -68,12 +68,12 @@ struct AlbumView: View {
         }
         .onAppear { lighting?.lightPage(app.api?.url(album?.artworks?.medium), in: section) }
         // A failed load tries again when the network comes back; a loaded page doesn't.
-        .onChange(of: app.networkReturned) { if !loader.loaded, !app.offline { reload += 1 } }
-        .task(id: "\(reload) \(app.offline)") {
+        .onChange(of: app.reachability.networkReturned) { if !loader.loaded, !app.reachability.offline { reload += 1 } }
+        .task(id: "\(reload) \(app.reachability.offline)") {
             guard let api = app.api else { return }
             let local = app.offlineLibrary.detail(id)
             // Offline, the saved details; tracks with no file on the phone are greyed.
-            if app.offline {
+            if app.reachability.offline {
                 if detail == nil { loader.show(local: local) }
                 ordered = detail.map { Track.albumOrder($0.tracks) } ?? []
                 return
@@ -141,7 +141,7 @@ struct AlbumView: View {
                 // The server didn't answer: the saved tracks stay under the notice.
                 if loadFailed { LoadFailedNotice { reload += 1 }.padding(.top, 20) }
                 tracks(detail).padding(.top, 16)
-                if !app.offline { similarSection.padding(.top, 32) }
+                if !app.reachability.offline { similarSection.padding(.top, 32) }
             } else if let error = loader.errorMessage {
                 PageError(message: error) { reload += 1 }.padding(.top, 20)
             } else {
@@ -152,13 +152,13 @@ struct AlbumView: View {
     }
 
     /// Online, the server didn't answer (in time), and the page shows what's saved.
-    private var loadFailed: Bool { !app.offline && loader.failedWithContent }
+    private var loadFailed: Bool { !app.reachability.offline && loader.failedWithContent }
 
     /// Offline, and the album's tracks were never saved on this phone.
-    private var notDownloaded: Bool { app.offline && detail == nil }
+    private var notDownloaded: Bool { app.reachability.offline && detail == nil }
 
     /// Offline with none of the album's tracks on the phone: Play, Shuffle and Download dim.
-    private var nothingHere: Bool { app.offline && !app.downloads.hasAlbum(id) }
+    private var nothingHere: Bool { app.reachability.offline && !app.downloads.hasAlbum(id) }
 
     /// The tracks on the phone, in album order.
     private func local(_ d: AlbumDetail) -> [Track] { sorted(d).filter { app.downloads.local($0.id) != nil } }
@@ -268,7 +268,7 @@ struct AlbumView: View {
     private func meta(_ a: Album, spoken: Bool = false) -> String {
         var parts: [String] = []
         if a.releaseYear > 0 { parts.append(String(a.releaseYear)) }
-        if app.offline {
+        if app.reachability.offline {
             // Offline: "2021 · 3 of 8 tracks downloaded"; without saved details the total isn't known.
             let have = detail.map { local($0).count } ?? 0
             if have > 0 {
@@ -297,7 +297,7 @@ struct AlbumView: View {
 
     private func enqueueAll() {
         guard let d = detail else { return }
-        for t in app.offline ? local(d) : sorted(d) { player.enqueue(t) }
+        for t in app.reachability.offline ? local(d) : sorted(d) { player.enqueue(t) }
     }
 
 }

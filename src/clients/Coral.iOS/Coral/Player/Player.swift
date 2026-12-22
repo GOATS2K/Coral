@@ -224,7 +224,7 @@ final class Player {
     func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil, context: PlaybackContext? = nil) {
         var tracks = tracks, start = start
         // Offline: only what's downloaded can play.
-        if let app, app.offline {
+        if let app, app.reachability.offline {
             let picked = tracks.indices.contains(start) ? tracks[start] : nil
             if let picked, app.downloads.local(picked.id) == nil, tracks.count == 1 || start > 0 {
                 return app.toast = Toast(symbol: "icloud.slash", title: "\(picked.title) isn’t downloaded", detail: "It’ll play when you’re back online.")

@@ -71,7 +71,7 @@ final class Playlists {
 
     func load() async {
         // Offline the saved list stands; it reloads when the server is back (AppModel.offline).
-        guard let app, let api = app.api, !app.offline else { return }
+        guard let app, let api = app.api, !app.reachability.offline else { return }
         async let summary = try? api.run { try await $0.favoritesSummary().ok.body.json }
         do {
             list = try await api.run { try await $0.getPlaylists().ok.body.json }
@@ -91,7 +91,7 @@ final class Playlists {
 
     /// `open` with the request passed in (tests give their own).
     func open(_ id: String, fetch: @escaping @Sendable () async throws -> Playlist) async -> Playlist? {
-        guard let app, !app.offline else { return local(id) }
+        guard let app, !app.reachability.offline else { return local(id) }
         do {
             let p = Self.ordered(try await fetch())
             details[id] = p

@@ -34,7 +34,7 @@ struct HubView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 OfflinePill().padding(.leading, -4)
-                if !app.offline { DownloadPill() }   // on the 16pt page margin
+                if !app.reachability.offline { DownloadPill() }   // on the 16pt page margin
                 Spacer()
                 switch s {
                 case .artists: ArtistsSortButton()
@@ -232,7 +232,7 @@ struct HomePage: View {
     var body: some View {
         // Offline, every section keeps only what's downloaded, and empty sections drop out. The lists are made once
         // per change (AlbumOrder, Listening): body only reads them.
-        let offline = app.offline
+        let offline = app.reachability.offline
         let albums = offline ? app.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.albums
         LazyVStack(alignment: .leading, spacing: 28) {
             if app.albums.isEmpty {
@@ -277,14 +277,14 @@ struct HomePage: View {
                 }
             }
         }
-        .task(id: "\(app.albums.count) \(app.offline)") { pickSample() }
+        .task(id: "\(app.albums.count) \(app.reachability.offline)") { pickSample() }
         .task(id: app.listening.lastAlbum) { await loadDiscover() }
     }
 
     /// A fresh handful of albums you haven't played, beyond the ones already in Recently added.
     /// Offline, picked from the downloaded albums.
     private func pickSample() {
-        let pool = app.offline ? app.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.albums
+        let pool = app.reachability.offline ? app.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.albums
         let recent = Set(pool.prefix(24).map(\.id))
         let played = app.listening.history.albums
         sample = Array(pool.filter { !recent.contains($0.id) && played[$0.id] == nil && $0.artworks != nil }.shuffled().prefix(20))
@@ -346,7 +346,7 @@ struct LibraryStatus: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if app.offline {
+            if app.reachability.offline {
                 // An offline tab before the library has ever loaded.
                 OfflineEmpty()
             } else if let e = app.libraryError {

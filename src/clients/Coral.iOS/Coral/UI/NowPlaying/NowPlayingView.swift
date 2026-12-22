@@ -118,7 +118,7 @@ struct NowPlayingView: View {
     private func art(_ w: CGFloat) -> some View {
         let item = player.current
         let side = w - 48
-        return Cover(url: ImageStore.fullSize(item?.artwork, api: app.api, offline: app.offline), radius: 14, crossfade: reduceMotion ? 0.2 : 0.24)
+        return Cover(url: ImageStore.fullSize(item?.artwork, api: app.api, offline: app.reachability.offline), radius: 14, crossfade: reduceMotion ? 0.2 : 0.24)
             .frame(width: side, height: side)
             .scaleEffect(player.paused ? 0.94 : 1)
             .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.6), value: player.paused)
@@ -406,7 +406,7 @@ struct NowPlayingView: View {
                     .modifier(SwipeToRemove(enabled: true) { withAnimation(Theme.ease) { player.remove(atOffsets: [i]) } })
             }
             // Offline, More like this is hidden (it's the server's).
-            if !app.offline {
+            if !app.reachability.offline {
                 HStack(alignment: .center) {
                     Text("More like this").font(.headline)
                     Spacer()

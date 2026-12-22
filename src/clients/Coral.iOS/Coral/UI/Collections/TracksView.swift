@@ -64,11 +64,11 @@ struct TracksView: View {
             .padding(.top, 14)
             if let all, let shown {
                 // The server didn't answer: the downloaded tracks stay under the notice.
-                if local, library.tracksError != nil, !app.offline {
+                if local, library.tracksError != nil, !app.reachability.offline {
                     LoadFailedNotice { Task { await library.loadTracks(force: true) } }.padding(.top, 20)
                 }
                 Text(plural(shown.tracks.count, "track")).font(.subheadline).foregroundStyle(accent.secondary)
-                    .monospacedDigit().padding(.top, local && library.tracksError != nil && !app.offline ? 16 : 12)
+                    .monospacedDigit().padding(.top, local && library.tracksError != nil && !app.reachability.offline ? 16 : 12)
                 if !shown.tracks.isEmpty {
                     PlayShuffle(name: "all tracks", play: { startPlaying(player, shown.tracks, from: "Tracks") },
                                 shuffle: { startPlaying(player, shown.tracks, shuffled: true, from: "Tracks") }, fill: true)
@@ -97,8 +97,8 @@ struct TracksView: View {
         .task(id: SearchKey(query: q, list: all?.id)) { await search(q, in: all) }
         // A failed load tries again when the network comes back or the app is back online. The path can come
         // back while `offline` is still true, and the app can go offline with the path never dropping, so both count.
-        .onChange(of: app.networkReturned) { retryIfFailed() }
-        .onChange(of: app.offline) { _, off in if !off { retryIfFailed() } }
+        .onChange(of: app.reachability.networkReturned) { retryIfFailed() }
+        .onChange(of: app.reachability.offline) { _, off in if !off { retryIfFailed() } }
     }
 
     private struct TrackListKey: Equatable {
@@ -122,7 +122,7 @@ struct TracksView: View {
     }
 
     private func retryIfFailed() {
-        guard app.library.tracksError != nil, !app.offline else { return }
+        guard app.library.tracksError != nil, !app.reachability.offline else { return }
         Task { await app.library.loadTracks(force: true) }
     }
 }

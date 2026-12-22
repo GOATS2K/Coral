@@ -72,7 +72,7 @@ private struct HiddenTrackRow: View {
                 .accessibilityElement(children: .combine)
                 PillButton(title: "Recommend again") { app.recommendations.recommendAgain(t, player: player) }
                     .fixedSize()
-                    .opacity(app.offline ? 0.4 : 1)
+                    .opacity(app.reachability.offline ? 0.4 : 1)
                     .accessibilityLabel("Recommend \(t.title) again")
             }
             .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 6).frame(minHeight: 64)

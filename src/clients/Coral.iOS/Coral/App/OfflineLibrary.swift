@@ -60,7 +60,7 @@ final class OfflineLibrary {
         // Every album a download has a track from (its files may still be on the way).
         let wanted = Set(app.downloads.items.flatMap(\.entries).map(\.track.album.id))
         for id in wanted where details[id] == nil {
-            guard !app.offline else { return }
+            guard !app.reachability.offline else { return }
             if let d = try? await api.run({ try await $0.album(path: .init(albumId: id)).ok.body.json }) { save(d) }
         }
     }

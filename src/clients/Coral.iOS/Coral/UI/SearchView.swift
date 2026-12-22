@@ -37,7 +37,7 @@ struct SearchView: View {
         // A track menu's Go to album / Go to artist pushes onto search's (stackless) path; leave search
         // so the page opens on the section's stack, as results do.
         .onChange(of: app.stacks[.search]!.routes.count) { _, n in if n > 0, app.searchOpen { close() } }
-        .task(id: "\(query) \(app.offline)") { await search() }
+        .task(id: "\(query) \(app.reachability.offline)") { await search() }
         .onChange(of: term) { _, t in if t.isEmpty { filter = .all } }
         .onChange(of: filter) { page = SearchPage() }
     }
@@ -87,14 +87,14 @@ struct SearchView: View {
             } else {
                 let k = kept(r)
                 VStack(alignment: .leading, spacing: 0) {
-                    pills.padding(.top, 8).padding(.bottom, app.offline ? 4 : 16)
-                    if app.offline {
+                    pills.padding(.top, 8).padding(.bottom, app.reachability.offline ? 4 : 16)
+                    if app.reachability.offline {
                         // Offline: the Offline pill alone under the filters; VoiceOver says what it means.
                         OfflinePill(label: "Offline. Only downloaded music plays.").padding(.bottom, 8)
                     }
                     if k.artists.isEmpty && k.albums.isEmpty && k.tracks.isEmpty {
                         // Nothing downloaded: 120pt under the scopes, counting the pills' 16pt bottom padding. The scopes and the filled toggle stay, so it can be turned off.
-                        DownloadedOnlyEmpty(title: "Nothing downloaded matches “\(term)”", action: "Show everything", top: app.offline ? 120 : 104) { downloadedOnly = false }
+                        DownloadedOnlyEmpty(title: "Nothing downloaded matches “\(term)”", action: "Show everything", top: app.reachability.offline ? 120 : 104) { downloadedOnly = false }
                     } else {
                         results(k)
                     }
@@ -393,7 +393,7 @@ struct SearchView: View {
     }
 
     private func loadPage() async {
-        if app.offline {
+        if app.reachability.offline {
             // The saved library is searched whole; there's no next page.
             let r = app.offlineLibrary.search(term)
             page.tracks = r.tracks; page.albums = r.albums; page.artists = r.artists
@@ -417,7 +417,7 @@ struct SearchView: View {
     private func search() async {
         page = SearchPage()
         guard !term.isEmpty, let api = app.api else { result = nil; return }
-        if app.offline {
+        if app.reachability.offline {
             // Offline, search the library saved on the phone.
             result = app.offlineLibrary.search(term)
             error = nil

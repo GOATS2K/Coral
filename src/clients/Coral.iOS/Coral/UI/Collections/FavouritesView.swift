@@ -83,7 +83,7 @@ struct FavouritesView: View {
         } catch {
             guard !Task.isCancelled else { return }
             // A network failure or the shared limit running out counts once toward offline, however many calls failed.
-            if (error as? APIError)?.isNetwork == true { app.requestFailed() }
+            if (error as? APIError)?.isNetwork == true { app.reachability.requestFailed() }
             self.error = error.localizedDescription
         }
         lighting?.lightPage(app.api?.url(tracks?.first.flatMap { app.artwork($0.album.id) }?.medium), in: section)

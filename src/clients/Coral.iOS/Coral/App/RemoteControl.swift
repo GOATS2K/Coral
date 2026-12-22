@@ -213,7 +213,7 @@ final class RemoteControl {
             let data = try await hub.invoke("Register", true, false)
             let snapshot = try PlaybackHub.decoder.decode(HubSnapshot.self, from: data)
             connected = true
-            app?.hubConnected = true
+            app?.reachability.hubConnected = true
             devices = snapshot.devices
             revision = -1
             let s = snapshot.state
@@ -232,7 +232,7 @@ final class RemoteControl {
 
     func disconnected() {
         connected = false
-        app?.hubConnected = false
+        app?.reachability.hubConnected = false
         connecting = nil
         // A drop while another device played: the silence stays a while so a locked iPhone is still running when the
         // hub is back.

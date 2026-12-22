@@ -39,7 +39,7 @@ struct CoralApp: App {
             .environment(lighting.chrome)
             .environment(remote)
             .onAppear {
-                player.app = app; remote.app = app; app.remote = remote; app.player = player
+                player.app = app; remote.app = app; app.reachability.remote = remote; app.player = player
                 #if DEBUG
                 UITestProbe.install()
                 let args = CommandLine.arguments
@@ -127,8 +127,8 @@ struct RootView: View {
         .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
         .modifier(StatusBarScheme(scheme: app.heroStatusBar && !app.nowPlayingOpen && !app.searchOpen ? .dark : nil))
-        .animation(Theme.ease, value: app.offline)
-        .animation(Theme.ease, value: app.backOnline)
+        .animation(Theme.ease, value: app.reachability.offline)
+        .animation(Theme.ease, value: app.reachability.backOnline)
         .foregroundStyle(Theme.fg)
         .preferredColorScheme(app.settings.theme == .system ? nil : app.settings.theme == .light ? .light : .dark)
         .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55), value: app.nowPlayingOpen)

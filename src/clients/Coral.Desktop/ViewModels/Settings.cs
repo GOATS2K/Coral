@@ -72,6 +72,8 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     /// <summary>The About group's Server row. A failure shows in the row and never fails the page.</summary>
     private async Task LoadServerVersion()
     {
+        // A reload (Try again) shows no update line while it loads or when it fails.
+        ServerUpdate = "";
         try
         {
             var v = await Api.ServerVersion();
@@ -82,6 +84,7 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
         {
             Console.Error.WriteLine($"[Coral] server version: {e.Message}");
             ServerVersion = ServerVersionError(e);
+            ServerUpdate = "";
         }
     }
 

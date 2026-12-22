@@ -51,6 +51,9 @@
             <Border Height="36" CornerRadius="8" Background="{DynamicResource SearchField}" Padding="12,0" Margin="0,0,0,16"
                     BorderThickness="1.5" Classes.searching="{Binding SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
               <Border.Styles>
+                <Style Selector="Border:focus-within TextBlock.keyHint">
+                  <Setter Property="Opacity" Value="0" />
+                </Style>
                 <Style Selector="Border.searching">
                   <Setter Property="BorderBrush" Value="{DynamicResource BrandNav}" />
                 </Style>
@@ -62,6 +65,9 @@
                         IsVisible="{Binding SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                   <c:Icon Data="{x:Static t:Icons.Close}" Size="12" StrokeWidth="2.4" Foreground="{DynamicResource Ground}" />
                 </Button>
+                <!-- The quick search keys, while the field is empty and has no focus. -->
+                <TextBlock Name="SearchHint" DockPanel.Dock="Right" Classes="t13 dim keyHint" VerticalAlignment="Center" Margin="8,0,0,0"
+                           IsVisible="{Binding SearchText, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
                 <TextBox Name="Search" Classes="bare" Watermark="Search" Text="{Binding SearchText}" FontSize="15" />
               </DockPanel>
             </Border>

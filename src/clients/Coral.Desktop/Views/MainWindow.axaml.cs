@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Title = Services.TryCopy.Title; // "Coral (try 429)" for a try copy of a task's branch
 #if DEBUG
         // Avalonia DevTools on F12 (Debug builds only; Release has no Avalonia.Diagnostics).
         this.AttachDevTools();

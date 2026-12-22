@@ -18,15 +18,10 @@ Coral to your library and listen to it everywhere.
 - Use your clients as a jukebox with **Play on**. Start on your computer and continue on your phone.
 
 **Find something to play**
-- Listens to each track and finds others that sound alike.
-- Uses this for track radio, playlist suggestions and what plays when your queue ends.
-- Learns from what you listen to and what you skip.
-- Shows the key, BPM and mood of each track.
 
-**Keep your library in order**
-- Finds new and changed files on its own.
-- Has playlists, favourites and listening history.
-- Merges artists that are spelled in different ways.
+Coral aids with music discovery by recommending music you like based on what the music sounds like, using
+[Essentia's](https://essentia.upf.edu/) machine learning models. Coral can also learn what you like based on how you
+listen to its recommendations.
 
 **Listen offline**
 - The desktop and iOS apps can download tracks, albums, artists and playlists.

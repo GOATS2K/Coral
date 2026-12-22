@@ -12,7 +12,6 @@ public partial class PlayerBar : UserControl
     public PlayerBar()
     {
         AvaloniaXamlLoader.Load(this);
-        var shell = () => DataContext as ShellViewModel;
         // Picking a device closes the menu.
         var playOn = this.FindControl<Button>("PlayOnButton")!;
         if (playOn.Flyout is Flyout { Content: Control menu } flyout)
@@ -48,7 +47,20 @@ public partial class PlayerBar : UserControl
             var right = more.TranslatePoint(new Point(more.Bounds.Width, 0), bar)?.X ?? bar.Padding.Left + 300;
             MenuHost.Show(bar, menu, atPointer: false, width: 300, owner: more, above: new Vector(Math.Max(8, right - 300), 8));
         };
-        this.FindControl<Button>("MuteButton")!.Click += (_, _) =>
+        this.FindControl<Button>("MuteButton")!.Click += (_, _) => ToggleMute();
+        this.FindControl<Button>("PanelMuteButton")!.Click += (_, _) => ToggleMute();
+        // Tablet: left 240, centre 360, right 240, so Play stays in the window's centre; volume moves to its button.
+        DataContextChanged += (_, _) =>
+        {
+            if (shell() is not { } s) return;
+            ApplyTablet(s.Tablet);
+            s.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ShellViewModel.Tablet)) ApplyTablet(s.Tablet);
+            };
+        };
+
+        void ToggleMute()
         {
             if (shell()?.Player is not { } p) return;
             if (p.Volume > 0)
@@ -60,6 +72,16 @@ public partial class PlayerBar : UserControl
             {
                 p.Volume = _unmuted;
             }
-        };
+        }
     }
+
+    private void ApplyTablet(bool tablet)
+    {
+        var columns = this.FindControl<Avalonia.Controls.Grid>("Groups")!.ColumnDefinitions;
+        columns[0].Width = new GridLength(tablet ? 240 : 300);
+        columns[2].MaxWidth = tablet ? 360 : 520;
+        columns[4].Width = new GridLength(tablet ? 240 : 300);
+    }
+
+    private ShellViewModel? shell() => DataContext as ShellViewModel;
 }

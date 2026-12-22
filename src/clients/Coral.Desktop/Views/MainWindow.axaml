@@ -8,7 +8,7 @@
         x:Class="Coral.Desktop.Views.MainWindow"
         x:DataType="vm:ShellViewModel"
         Title="Coral"
-        Width="1440" Height="900" MinWidth="1024" MinHeight="640"
+        Width="1440" Height="900" MinWidth="768" MinHeight="640"
         WindowStartupLocation="CenterScreen"
         Icon="avares://Coral.Desktop/Assets/logo.png">
 
@@ -38,10 +38,10 @@
 
   <Panel>
     <!-- Signed in: sidebar, content, Now playing panel, player bar. -->
-    <Grid RowDefinitions="*,Auto" ColumnDefinitions="240,*,Auto" IsVisible="{Binding IsSignedIn}">
+    <Grid Name="Frame" RowDefinitions="*,Auto" ColumnDefinitions="240,*,Auto" IsVisible="{Binding IsSignedIn}" Classes.tablet="{Binding Tablet}">
 
       <!-- Sidebar: vibrancy/Mica tint, or solid on Linux (set in code). -->
-      <Border Name="Sidebar" Grid.Row="0" Grid.Column="0" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
+      <Border Name="Sidebar" Grid.Row="0" Grid.Column="0" IsVisible="{Binding !Tablet}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
         <DockPanel Name="SidebarPanel" Margin="12,52,12,16" LastChildFill="True">
           <StackPanel DockPanel.Dock="Top">
             <StackPanel Name="Brand" Orientation="Horizontal" Spacing="12" Height="40" Margin="8,0,0,16" Background="Transparent">
@@ -142,6 +142,37 @@
         </DockPanel>
       </Border>
 
+      <!-- Tablet (under 1024 wide): the 76px icon rail in the sidebar's place, with the same tint and hairline.
+           Home, Artists, Albums, Playlists, Search; the initial circle at the bottom opens the rest and Settings. -->
+      <Border Name="Rail" Grid.Row="0" Grid.Column="0" IsVisible="{Binding Tablet}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
+        <DockPanel Name="RailPanel" Margin="8,52,8,16">
+          <Image Name="RailLogo" DockPanel.Dock="Top" Source="avares://Coral.Desktop/Assets/logo.png" Width="36" Height="36" Margin="0,4,0,16" />
+          <Button Name="RailAccount" DockPanel.Dock="Bottom" Classes="plain rail" ToolTip.Tip="More" AutomationProperties.Name="More"
+                  Classes.active="{Binding RailMenuLit}">
+            <Border Width="28" Height="28" CornerRadius="14" Background="{DynamicResource AvatarFill}">
+              <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </Button>
+          <StackPanel Spacing="4" HorizontalAlignment="Center">
+            <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Home}}" Command="{Binding GoHomeCommand}" AutomationProperties.Name="Home">
+              <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Home}" /><TextBlock Text="Home" /></StackPanel>
+            </Button>
+            <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Artists}}" Command="{Binding GoArtistsCommand}" AutomationProperties.Name="Artists">
+              <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Person}" /><TextBlock Text="Artists" /></StackPanel>
+            </Button>
+            <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Albums}}" Command="{Binding GoAlbumsCommand}" AutomationProperties.Name="Albums">
+              <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Albums}" /><TextBlock Text="Albums" /></StackPanel>
+            </Button>
+            <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Command="{Binding GoPlaylistsCommand}" AutomationProperties.Name="Playlists">
+              <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Playlists}" /><TextBlock Text="Playlists" /></StackPanel>
+            </Button>
+            <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Search}}" Command="{Binding GoSearchCommand}" AutomationProperties.Name="Search">
+              <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Search}" /><TextBlock Text="Search" /></StackPanel>
+            </Button>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
       <!-- Content: ground, Wash, dot grid, the page, the top bar. -->
       <Panel Name="ContentArea" Grid.Row="0" Grid.Column="1" Background="{DynamicResource Ground}" ClipToBounds="True">
         <Panel Name="WashLayer" VerticalAlignment="Top" IsVisible="{Binding CurrentPage.HasWash, FallbackValue=False}">
@@ -237,8 +268,10 @@
       </Panel>
 
       <!-- Now playing panel (360px), opened by Up next. -->
-      <v:NowPlayingPanel Grid.Row="0" Grid.Column="2" Width="360" DataContext="{Binding NowPlaying}"
-                         IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NowPlayingOpen}" />
+      <!-- Tablet: it lies over the content at the right, with the panel shadow (code). -->
+      <Border Name="UpNextHost" Grid.Row="0" Grid.Column="2" Width="360" HorizontalAlignment="Right" IsVisible="{Binding NowPlayingOpen}">
+        <v:NowPlayingPanel DataContext="{Binding NowPlaying}" />
+      </Border>
 
       <!-- Toast: centred on the window, so it sits over the player bar's Play, 20px above the bar (over the Up next
            panel too when it is open); 8 s with Undo, 4 without, held while hovered or focused. -->

@@ -9,11 +9,11 @@
   <StackPanel Margin="32,0,32,24">
     <!-- Header: the person-glyph tile (no artist images), name 48/700, Play / Shuffle / heart. -->
     <DockPanel Margin="0,8,0,40">
-      <Border DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" Background="{DynamicResource Pill}">
+      <Border DockPanel.Dock="Left" Classes="headArt" CornerRadius="8" Background="{DynamicResource Pill}">
         <c:Icon Data="{x:Static t:Icons.Person}" Size="96" StrokeWidth="1.1" Foreground="{DynamicResource Secondary}" />
       </Border>
       <!-- The title and the button row sit at the bottom of the header row. -->
-      <StackPanel Margin="32,0,0,0" VerticalAlignment="Bottom" Spacing="2">
+      <StackPanel Classes="headName" VerticalAlignment="Bottom" Spacing="2">
         <TextBlock Classes="hero" Text="{Binding Name}" />
         <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,24,0,0">
           <Button Classes="plain pill accent" Command="{Binding PlayCommand}">

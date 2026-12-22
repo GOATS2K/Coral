@@ -135,6 +135,24 @@ public class RecentSearchesTests
     }
 
     [AvaloniaFact]
+    public async Task ARecentAlbumKeepsItsMenuAfterARestart()
+    {
+        var album = Album("With artist") with { Artists = [new SimpleArtistDto { Id = Guid.NewGuid(), Name = "Band", Favorited = false }] };
+        var shell = await Shell(Make.Api());
+        shell.RecentSearches.Add(RecentSearches.Album(album));
+
+        var again = await Shell(Make.Api());
+        var page = new SearchPageViewModel(again);
+        again.Navigate(page);
+        await Until(() => page.Recent.Count == 1);
+        var target = Assert.IsType<AlbumTarget>(page.Recent[0].Target);
+        Assert.Equal("Band", Assert.Single(target.Artists).Name);
+        var menu = again.MenuFor(target)!;
+        menu.Single(e => e.Label == "Go to artist").Pick!();
+        Assert.Equal("Band", Assert.IsType<ArtistPageViewModel>(again.CurrentPage).Name);
+    }
+
+    [AvaloniaFact]
     public async Task OpeningAgainMovesToTheTop()
     {
         var api = Make.Api();

@@ -614,7 +614,8 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
         MenuTarget? target = item.Kind switch
         {
             RecentSearchKind.Artist => new ArtistTarget(item.Id, item.Title),
-            RecentSearchKind.Album => new AlbumTarget(item.Id, item.Title, [], null),
+            // The album as search had it, so its menu matches the album's menu elsewhere (Go to artist too).
+            RecentSearchKind.Album => item.Album is { } a ? ShellViewModel.AlbumTarget(a) : new AlbumTarget(item.Id, item.Title, [], null),
             _ => item.Track is { } t ? new TrackTarget(t) : null,
         };
         var cover = item.AlbumId is { } album ? Shell.AlbumArt(album) : null;

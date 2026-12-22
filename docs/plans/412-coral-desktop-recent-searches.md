@@ -24,7 +24,8 @@ Desktop only. The server, Coral.Web and Coral.iOS don't change. The server alrea
   (`Hash($"{server}\n{username}")`). It shows after a restart. Another user, or the same user on another server,
   gets their own list. Sign out leaves the list on disk for that user's next sign-in.
 - **Missing items.** A row keeps its title and second line, so the page draws without the server. A track keeps its
-  `SimpleTrackDto`, so it plays and greys offline without a call. An album or artist that is gone opens its page,
+  `SimpleTrackDto`, so it plays and greys offline without a call. An album keeps its `SimpleAlbumDto`, so its
+  menu has its artists (Go to artist), as the album's menu elsewhere. An album or artist that is gone opens its page,
   which shows the usual page error. A track that is gone gets the player's "Can’t play this track · skipping".
   Covers that fail show the cover tile.
 - **Offline.** Rows with nothing downloaded are greyed (.4) through `c:Offline.Target`, as on other pages. Clicking

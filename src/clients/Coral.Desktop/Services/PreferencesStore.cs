@@ -14,9 +14,10 @@ public enum RecentSearchKind { Artist, Album, Track }
 
 /// <summary>
 /// One row of Recent searches: an artist, album or track opened from search (never the typed text). A track keeps
-/// itself, so it plays and greys offline without the server.
+/// itself, so it plays and greys offline without the server; an album keeps itself, so its menu has its artists.
 /// </summary>
-public sealed record RecentSearch(RecentSearchKind Kind, Guid Id, string Title, string Subtitle, Guid? AlbumId = null, SimpleTrackDto? Track = null);
+public sealed record RecentSearch(RecentSearchKind Kind, Guid Id, string Title, string Subtitle, Guid? AlbumId = null, SimpleTrackDto? Track = null,
+    SimpleAlbumDto? Album = null);
 
 /// <summary>
 /// What the app remembers apart from the session: the server address (kept after Sign out), the appearance and

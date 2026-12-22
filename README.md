@@ -43,6 +43,19 @@ Coral Desktop looks for updates once a day and shows a dot on Settings when ther
 to check now, download the update and restart Coral. Turn the daily check off with
 `"UpdateCheck": { "Enabled": false }` in Coral's `config.json`.
 
+## Coral server
+
+Run Coral on a computer that stays on. Use it from a browser, the iOS app or Coral Desktop.
+Download the zip for your system from the [latest release](https://github.com/GOATS2K/Coral/releases/latest).
+There are zips for Windows x64, Linux x64 and arm64, and macOS on Intel and Apple silicon.
+Unzip it and start `Coral.Api` (`Coral.Api.exe` on Windows).
+
+- The zip has its own ffmpeg and ffprobe. Coral uses them to transcode and to analyse sound.
+- To use your own ffmpeg, delete `ffmpeg` and `ffprobe` from the folder. Coral then uses the ones on PATH.
+- On Linux, the bundled ffmpeg needs glibc 2.35 or newer. On older systems, Coral uses the ffmpeg on PATH.
+- On macOS, run `xattr -dr com.apple.quarantine <folder>` once after you unzip it. The server is not signed.
+- On Intel Macs, sound analysis does not run.
+
 ## Run with Docker
 
 ```bash

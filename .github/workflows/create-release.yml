@@ -1,10 +1,12 @@
 name: Release
 
-# A v* tag publishes a GitHub release: the standalone server for six RIDs, and Coral Desktop with the built-in server
-# for win-x64 (Setup.exe and a portable zip), linux-x64 (AppImage) and osx-arm64 (Coral.app in a zip), with the
-# update packages and signed feeds the app updates itself from (releases.desktop-<rid>.json and its .sig). The tag is v<VERSION> or
-# v<VERSION>-<suffix> (v2.0.0-beta.1), which is published as a pre-release. A pull request that changes Desktop or its packaging builds the Desktop packages and
-# checks each one on a fresh runner with no .NET (Packaging/check-package.sh). It publishes nothing.
+# A v* tag publishes a GitHub release: the standalone server for five RIDs (win-x64, linux-x64, linux-arm64, osx-x64,
+# osx-arm64), each with Coral's own ffmpeg and ffprobe, and Coral Desktop with the built-in server for win-x64
+# (Setup.exe and a portable zip), linux-x64 (AppImage) and osx-arm64 (Coral.app in a zip), with the update packages
+# and signed feeds the app updates itself from (releases.desktop-<rid>.json and its .sig). The tag is v<VERSION> or
+# v<VERSION>-<suffix> (v2.0.0-beta.1), which is published as a pre-release. A pull request that changes Desktop, the
+# server's packaging or the programs builds the server zips and the Desktop packages and checks each one on a fresh
+# runner with no .NET (server.yml, desktop.yml). It publishes nothing.
 # macOS signing (macos-sign) runs only for tags, in the "release" environment, which only v* tags can use. Every runner
 # here is GitHub's own, new for each job.
 on:
@@ -15,10 +17,13 @@ on:
     paths:
       - "src/clients/Coral.Desktop/**"
       - "src/tools/libmpv-build/**"
+      - "src/server/Coral.Api/Packaging/**"
+      - "src/server/Coral.Api/Coral.Api.csproj"
       - "VERSION"
       - ".github/workflows/create-release.yml"
       - ".github/workflows/libmpv.yml"
       - ".github/workflows/desktop.yml"
+      - ".github/workflows/server.yml"
   workflow_dispatch:
 
 permissions:
@@ -80,47 +85,51 @@ jobs:
     with:
       platform: macos
 
-  server:
-    name: Server (${{ matrix.platform }})
-    needs: version
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - platform: win-x64
-            folder_name: windows-x64
-          - platform: linux-x64
-            folder_name: linux-amd64
-          - platform: linux-arm
-            folder_name: linux-arm
-          - platform: linux-arm64
-            folder_name: linux-arm64
-          - platform: osx-x64
-            folder_name: macos-x64
-          - platform: osx-arm64
-            folder_name: macos-arm64
-    env:
-      FOLDER: coral-v${{ needs.version.outputs.version }}-${{ matrix.folder_name }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: 11.0.x
-      # The publish builds the web client (Coral.Api's PublishRunWebpack: bun install, bun run build).
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
-      - name: Publish
-        working-directory: src/server/Coral.Api
-        run: |
-          dotnet publish -c Release -r ${{ matrix.platform }} --self-contained -o "$FOLDER" \
-            -p:Version=${{ needs.version.outputs.version }} -p:SkipSwaggerGen=true -p:EnableCompressionInSingleFile=true
-          zip -qr9 "$FOLDER.zip" "$FOLDER"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: server-${{ matrix.platform }}
-          path: src/server/Coral.Api/${{ env.FOLDER }}.zip
+  # Each server zip and its check (server.yml), after its platform's programs were built and verified.
+  server-windows:
+    name: Server (win-x64)
+    needs: [version, libmpv-windows]
+    uses: ./.github/workflows/server.yml
+    with:
+      rid: win-x64
+      platform: windows
+      version: ${{ needs.version.outputs.version }}
+
+  server-linux-x64:
+    name: Server (linux-x64)
+    needs: [version, libmpv-linux]
+    uses: ./.github/workflows/server.yml
+    with:
+      rid: linux-x64
+      platform: linux
+      version: ${{ needs.version.outputs.version }}
+
+  server-linux-arm64:
+    name: Server (linux-arm64)
+    needs: [version, libmpv-linux]
+    uses: ./.github/workflows/server.yml
+    with:
+      rid: linux-arm64
+      platform: linux
+      version: ${{ needs.version.outputs.version }}
+
+  server-macos-arm64:
+    name: Server (osx-arm64)
+    needs: [version, libmpv-macos]
+    uses: ./.github/workflows/server.yml
+    with:
+      rid: osx-arm64
+      platform: macos
+      version: ${{ needs.version.outputs.version }}
+
+  server-macos-x64:
+    name: Server (osx-x64)
+    needs: [version, libmpv-macos]
+    uses: ./.github/workflows/server.yml
+    with:
+      rid: osx-x64
+      platform: macos
+      version: ${{ needs.version.outputs.version }}
 
   # Each platform's package and checks (desktop.yml), after that platform's libmpv was built and verified.
   desktop-windows:
@@ -276,9 +285,10 @@ jobs:
 
   publish:
     name: Publish
-    # Strict: every libmpv build and verify, every package and check, and the macOS signing passed.
-    needs: [version, server, libmpv-windows, libmpv-linux, libmpv-macos, desktop-windows, desktop-linux, desktop-macos,
-      macos-sign, sign-feeds]
+    # Strict: every libmpv build and verify, every server zip and Desktop package and their checks, the macOS
+    # signing and the signed update feeds passed.
+    needs: [version, server-windows, server-linux-x64, server-linux-arm64, server-macos-arm64, server-macos-x64,
+      libmpv-windows, libmpv-linux, libmpv-macos, desktop-windows, desktop-linux, desktop-macos, macos-sign, sign-feeds]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

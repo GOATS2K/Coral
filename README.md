@@ -20,8 +20,11 @@ Download the file for your system from the [latest release](https://github.com/G
 - **macOS** (Apple silicon): open the zip in Finder and move Coral to Applications. Open it.
   A build that Apple has not notarised does not open the first time. macOS says it could not verify Coral. Select
   **Done**, then open **System Settings › Privacy & Security** and select **Open Anyway**.
-- **Linux** (x64, glibc 2.35 or newer): unpack the file and run `Coral.Desktop` in the `Coral` folder.
+- **Linux** (x64, glibc 2.35 or newer): the file is an AppImage. Make it executable, then open it:
+  `chmod +x coral-desktop-*-linux-x64.AppImage` and `./coral-desktop-*-linux-x64.AppImage`.
   It needs ALSA or PulseAudio, fontconfig, ICU and OpenSSL. Most desktops have them.
+  It also needs FUSE. If it says it cannot mount the AppImage, install `fuse3`. Or run it with
+  `--appimage-extract-and-run`.
 
 On first start, pick **Use this computer** and then your music folder.
 

@@ -1,0 +1,55 @@
+The AppImage runtime
+
+Coral's Linux package is an AppImage. Its first part is the AppImage type 2 runtime, release 20251108 of
+https://github.com/AppImage/type2-runtime (src/runtime/runtime.c at that tag). It mounts the package with FUSE, or
+extracts it with --appimage-extract-and-run, and starts Coral. It is linked statically with:
+
+- libfuse 3.15.0 (the lib/ part): GNU Lesser General Public License 2.1, https://github.com/libfuse/libfuse.
+  The license text is in ../ffmpeg/ffmpeg-LGPL.txt (the same LGPL 2.1).
+- squashfuse 0.5.2: BSD 2-Clause License, https://github.com/vasi/squashfuse
+- zstd: BSD 3-Clause License, https://github.com/facebook/zstd
+- zlib: zlib License, https://zlib.net
+- mimalloc: MIT License, https://github.com/microsoft/mimalloc
+- musl libc: MIT License, https://musl.libc.org
+
+The sources and build scripts for each are in the type2-runtime repository at tag 20251108
+(scripts/common/install-dependencies.sh and scripts/chroot/build.sh name the exact versions).
+
+The runtime's own license:
+
+MIT License
+
+Copyright (c) 2004-23 probonopd
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The AppImage runtime executable contains statically linked code from
+the following third party libraries, which are licensed under
+the following terms:
+
+* musl libc, licensed under the terms of
+  https://git.musl-libc.org/cgit/musl/tree/COPYRIGHT
+* libfuse, licensed under the terms of
+  https://github.com/libfuse/libfuse/blob/master/LGPL2.txt
+* squashfuse, licensed under the terms of
+  https://github.com/vasi/squashfuse/blob/master/LICENSE
+* libzstd, licensed under the terms of
+  https://github.com/facebook/zstd/blob/dev/LICENSE
+* zlib, licensed under the terms of
+  https://zlib.net/zlib_license.html

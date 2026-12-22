@@ -5,10 +5,17 @@
 #     rid             win-x64 | linux-x64 | osx-arm64
 #     version         2.0.0, or 2.0.0-beta.1 for a pre-release tag
 #     libmpv folder   holds <rid>/ (the libmpv-<rid> artifact of libmpv.yml: the library, licenses/, programs/)
-# Writes coral-desktop-<version>-windows-x64.zip | -linux-x64.tar.gz | -macos-arm64.zip (Coral.app) to the output
+# Writes coral-desktop-<version>-windows-x64.zip | -linux-x64.AppImage | -macos-arm64.zip (Coral.app) to the output
 # folder. The macOS app is ad hoc signed with no hardened runtime (what a release without keys publishes);
 # sign-macos.sh signs it again for the pull request test and with a Developer ID.
 set -euo pipefail
+
+# The AppImage tools, pinned and checked like oasdiff in dotnet.yml: appimagetool, and the static type 2 runtime
+# (libfuse is linked in, so users need no libfuse2). appimagetool gets the runtime file and never downloads one.
+APPIMAGETOOL_URL=https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+APPIMAGETOOL_SHA256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+RUNTIME_URL=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
@@ -28,6 +35,13 @@ esac
 for file in "$library" programs/ffmpeg$exe programs/ffprobe$exe; do
     [ -f "$libmpv/$rid/$file" ] || { echo "$libmpv/$rid/$file is missing: a package needs libmpv-build's output." >&2; exit 1; }
 done
+
+# A pinned download, checked by its SHA-256, made executable.
+download() {
+    curl -fsSL -o "$3" "$1"
+    echo "$2  $3" | sha256sum -c - >/dev/null || { echo "$1 does not have the pinned SHA-256." >&2; exit 1; }
+    chmod +x "$3"
+}
 
 python3 -I "$here/icons.py" "$work/icons"
 icon=()
@@ -52,8 +66,27 @@ case "$rid" in
         (cd "$work" && zip -qr9 "$package" Coral)
         ;;
     linux-x64)
-        package=$out/coral-desktop-$version-$name.tar.gz
-        tar -C "$work" -czf "$package" Coral
+        # AppDir: AppRun, the .desktop file and icon at the top, the app in usr/lib/coral.
+        appdir=$work/AppDir
+        mkdir -p "$appdir/usr/lib" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps"
+        mv "$stage" "$appdir/usr/lib/coral"
+        mkdir -p "$appdir/usr/lib/coral/licenses/appimage-runtime"
+        cp "$here/linux/appimage-runtime.txt" "$appdir/usr/lib/coral/licenses/appimage-runtime/"
+        cp "$here/linux/AppRun" "$appdir/AppRun"
+        chmod +x "$appdir/AppRun"
+        cp "$here/linux/coral.desktop" "$appdir/coral.desktop"
+        cp "$here/linux/coral.desktop" "$appdir/usr/share/applications/coral.desktop"
+        cp "$repo/src/clients/Coral.Desktop/Assets/logo.png" "$appdir/coral.png"
+        cp "$appdir/coral.png" "$appdir/usr/share/icons/hicolor/256x256/apps/coral.png"
+        ln -s coral.png "$appdir/.DirIcon"
+        download "$APPIMAGETOOL_URL" "$APPIMAGETOOL_SHA256" "$work/appimagetool"
+        download "$RUNTIME_URL" "$RUNTIME_SHA256" "$work/runtime-x86_64"
+        package=$out/coral-desktop-$version-$name.AppImage
+        rm -f "$package"
+        # appimagetool is an AppImage too: extract-and-run, so the build needs no FUSE.
+        APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$work/appimagetool" --no-appstream \
+            --runtime-file "$work/runtime-x86_64" "$appdir" "$package"
+        chmod +x "$package"
         ;;
     osx-arm64)
         app=$work/app/Coral.app
@@ -71,7 +104,11 @@ case "$rid" in
 esac
 
 size() { du -sh "$1" | cut -f1; }
-unpacked=$([ "$rid" = osx-arm64 ] && size "$work/app" || size "$work/Coral")
+case "$rid" in
+    osx-arm64) unpacked=$(size "$work/app") ;;
+    linux-x64) unpacked=$(size "$work/AppDir") ;;
+    *) unpacked=$(size "$work/Coral") ;;
+esac
 echo "$(basename "$package"): $(size "$package"), $unpacked unpacked"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     printf '| Package | Download | Unpacked |\n|---|---|---|\n| %s | %s | %s |\n' \

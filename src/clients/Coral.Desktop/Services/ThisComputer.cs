@@ -173,8 +173,8 @@ public sealed class ThisComputer : IAsyncDisposable
         {
             try { done.TrySetResult(await work()); }
             catch (Exception e) { done.TrySetException(e); }
-        });
-        return await done.Task;
+        }).ConfigureAwait(false);
+        return await done.Task.ConfigureAwait(false);
     }
 
     private static TaskCompletionSource<LocalConnection> NewReady() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -256,12 +256,12 @@ public sealed class ThisComputer : IAsyncDisposable
     {
         try
         {
-            await Stop();
+            await Stop().ConfigureAwait(false);
         }
         finally
         {
             _work.Writer.TryComplete();
-            await _loop;
+            await _loop.ConfigureAwait(false);
         }
     }
 }

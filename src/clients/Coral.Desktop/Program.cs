@@ -38,7 +38,8 @@ internal static class Program
         {
             try
             {
-                if (!local.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(10)))
+                // On the thread pool: the UI thread's context is gone, and continuations posted to it would never run.
+                if (!Task.Run(() => local.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(10)))
                     Console.Error.WriteLine("[Coral] the built-in server didn't stop within 10 s");
             }
             catch (AggregateException e)

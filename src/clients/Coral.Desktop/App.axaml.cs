@@ -15,6 +15,7 @@ namespace Coral.Desktop;
 public partial class App : Application
 {
     private IAudioEngine? _engine;
+    private System.Runtime.InteropServices.PosixSignalRegistration? _sigterm;
 
     /// <summary>Set by Program when this process is the one Coral (<see cref="SingleInstance"/>); null in tests.</summary>
     internal static SingleInstance? Instance { get; set; }
@@ -66,6 +67,15 @@ public partial class App : Application
                 media?.Dispose();
                 _engine?.Dispose();
             };
+            // Linux and macOS: SIGTERM (logout, `kill`) closes the app as its window does, so the built-in server
+            // stops cleanly (Program disposes it once the lifetime ends).
+            if (!OperatingSystem.IsWindows())
+                _sigterm = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, signal =>
+                {
+                    signal.Cancel = true;
+                    Console.Error.WriteLine("[Coral] SIGTERM: closing");
+                    Dispatcher.UIThread.Post(() => desktop.Shutdown());
+                });
             _ = player.Run();
             _ = shell.Start();
         }

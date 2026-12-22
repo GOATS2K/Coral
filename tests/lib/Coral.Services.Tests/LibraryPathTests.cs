@@ -21,8 +21,9 @@ namespace Coral.Services.Tests;
 /// </summary>
 public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fixture), IDisposable
 {
-    private readonly string _root = Directory.CreateDirectory(
-        Path.Combine(Path.GetTempPath(), $"coral-library-path-{Guid.NewGuid():N}")).FullName;
+    // Normal: the temp folder is an 8.3 short path on GitHub's Windows runner (C:\Users\RUNNER~1\...)
+    private readonly string _root = LibraryPaths.Normalize(Directory.CreateDirectory(
+        Path.Combine(Path.GetTempPath(), $"coral-library-path-{Guid.NewGuid():N}")).FullName);
 
     private readonly IEmbeddingService _embeddings = Substitute.For<IEmbeddingService>();
     private readonly LogLines _indexerLog = new();

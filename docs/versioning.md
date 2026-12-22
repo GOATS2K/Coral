@@ -34,15 +34,17 @@ An app on X.Y works with a server on X.Z when Z >= Y. The server's patch and the
 ## The CI check
 
 The `build` job in `.github/workflows/dotnet.yml` runs `.github/scripts/check-api-version.sh`. It compares
-`src/server/Coral.Api/openapi.json` with the file at the newest `v*` tag, using
+`src/server/Coral.Api/openapi.json` with the file at the newest release tag (`v1.2.3`), using
 [oasdiff](https://github.com/oasdiff/oasdiff):
 - A breaking change (oasdiff ERR or WARN) needs a higher major in `VERSION`.
 - Any other API change (oasdiff INFO) needs a higher major or minor.
 - Edits to summaries and descriptions are no API change.
 - `.github/oasdiff-levels.txt` counts a removed optional response field as breaking.
-- With no tag, or a tag without openapi.json, the check passes.
+- Pre-release tags (`v2.0.0-beta.1`) are skipped.
+- With no release tag, or a tag without openapi.json, the check passes.
 
-To run it locally: install oasdiff, then `.github/scripts/check-api-version.sh` (or `OASDIFF=<path>`).
+To run it locally: install oasdiff, then `.github/scripts/check-api-version.sh` (or `OASDIFF=<path>`). Its test:
+`bash .github/scripts/check-api-version.test.sh`.
 
 ## Update check
 
@@ -54,3 +56,5 @@ outside the Development environment. Turn it off with `"UpdateCheck": { "Enabled
 ## Releasing
 
 Change `VERSION` in a pull request and merge it. Then push the matching tag (`v1.1.0` for 1.1.0).
+A tag with a suffix on the same version (`v1.1.0-beta.1`) is published as a GitHub pre-release. The apps never offer
+a pre-release as an update.

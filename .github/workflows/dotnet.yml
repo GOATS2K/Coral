@@ -54,7 +54,7 @@ jobs:
           exit 1
         }
     - name: Check the API change against VERSION
-      # docs/versioning.md: compares openapi.json with the one at the newest v* tag using oasdiff
+      # docs/versioning.md: compares openapi.json with the one at the newest v* release tag (no -suffix) using oasdiff
       # (github.com/oasdiff/oasdiff). A breaking change needs a higher major, any other API change a higher minor.
       env:
         OASDIFF_VERSION: 1.46.0
@@ -65,6 +65,7 @@ jobs:
         curl -fsSL -o "$dir/oasdiff.tar.gz" "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
         echo "$OASDIFF_SHA256  $dir/oasdiff.tar.gz" | sha256sum -c -
         tar -xzf "$dir/oasdiff.tar.gz" -C "$dir" oasdiff
+        bash .github/scripts/check-api-version.test.sh
         OASDIFF="$dir/oasdiff" .github/scripts/check-api-version.sh
     - name: Check Coral.Desktop's Models.g.cs is up to date
       # Api/generate-models.py writes Models.g.cs from the openapi.json the build wrote; the committed file must match it

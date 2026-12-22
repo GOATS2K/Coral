@@ -11,7 +11,7 @@ namespace Coral.Services;
 
 public enum GpuState
 {
-    /// <summary>No NVIDIA GPU Coral can use, or a platform with no GPU files: Settings hides the option.</summary>
+    /// <summary>No GPU Coral can use: Settings hides the option.</summary>
     None,
     DriverTooOld,
     Available,
@@ -47,7 +47,8 @@ public sealed record GpuStatus(
     long DownloadBytes,
     IReadOnlyList<GpuArchive> Files,
     GpuProgress? Download,
-    GpuFailure? Reason);
+    GpuFailure? Reason,
+    bool BuiltIn = false);
 
 /// <summary>What the loader decided at start, for the status.</summary>
 public sealed record LoaderSnapshot(bool GpuChosenAtStart, OnnxRuntimeBuild Build, bool? AnalysisOnGpu)
@@ -108,6 +109,7 @@ public sealed class GpuRuntimeService
     private readonly ILogger<GpuRuntimeService> _logger;
     private readonly Channel<Command> _commands = Channel.CreateUnbounded<Command>(new UnboundedChannelOptions { SingleReader = true });
     private readonly Lazy<GpuDetection> _detection;
+    private readonly string? _builtInGpu;
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>Done once the loop has released the scans held before this start.</summary>
@@ -121,8 +123,10 @@ public sealed class GpuRuntimeService
 
     public GpuRuntimeService(HttpClient http, GpuRuntimePins pins, string? platform, GpuRuntimeFolder folder,
         INvidiaDriver driver, IGpuOfferSettings offerSettings, IServiceScopeFactory scopes,
-        ILogger<GpuRuntimeService> logger, Func<string, long>? freeSpace = null, Func<LoaderSnapshot>? loader = null)
+        ILogger<GpuRuntimeService> logger, Func<string, long>? freeSpace = null, Func<LoaderSnapshot>? loader = null,
+        string? builtInGpu = null)
     {
+        _builtInGpu = builtInGpu;
         _http = http;
         _pins = pins;
         _platform = platform;
@@ -141,6 +145,11 @@ public sealed class GpuRuntimeService
 
     public GpuStatus Status()
     {
+        // An Apple Silicon GPU: CoreML is in the ONNX Runtime Coral ships, so there are no files to get or remove.
+        if (_builtInGpu != null)
+            return new GpuStatus(_loader().AnalysisOnGpu == false ? GpuState.NotUsed : GpuState.InUse, _builtInGpu,
+                _pins.MinDriver, 0, [], null, null, BuiltIn: true);
+
         var detection = Detection;
         var files = _platformPins?.Archives ?? [];
         var download = _platformPins?.DownloadBytes ?? 0;
@@ -297,7 +306,7 @@ public sealed class GpuRuntimeService
     private GpuStartResult Start(ref CancellationTokenSource? download, CancellationToken stoppingToken)
     {
         var state = Status().State;
-        if (state is GpuState.None or GpuState.DriverTooOld) return GpuStartResult.NotUsable;
+        if (_builtInGpu != null || state is GpuState.None or GpuState.DriverTooOld) return GpuStartResult.NotUsable;
         // One download at a time: the phase says so, and so does a download the loop hasn't heard finish yet.
         if (state is not (GpuState.Available or GpuState.Failed) || download != null) return GpuStartResult.Busy;
 

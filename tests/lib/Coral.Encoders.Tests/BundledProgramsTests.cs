@@ -14,6 +14,7 @@ public sealed class BundledProgramsTests : IDisposable
     public void Dispose()
     {
         Environment.SetEnvironmentVariable("PATH", _path);
+        BundledPrograms.StartTimeout = TimeSpan.FromSeconds(20);
         Directory.Delete(_folder, recursive: true);
     }
 
@@ -98,5 +99,35 @@ public sealed class BundledProgramsTests : IDisposable
         Assert.False(result.Used);
         Assert.StartsWith("ffprobe: ", result.Problem);
         Assert.Equal(_path, Environment.GetEnvironmentVariable("PATH"));
+    }
+
+    // A first start that waits for a virus scan or a slow SD card: still used, and the log says so.
+    [SkippableFact]
+    public void SlowToAnswer_StillUsed()
+    {
+        Skip.If(OperatingSystem.IsWindows());
+        BundledPrograms.StartTimeout = TimeSpan.FromSeconds(1);
+        Program("ffmpeg", "exit 0");
+        Program("ffprobe", "sleep 5");
+
+        var result = BundledPrograms.UseOwn(_folder);
+
+        Assert.Equal(new BundledProgramsResult(_folder, true, true, null, "ffprobe"), result);
+        Assert.Equal(_folder, FirstOnPath());
+    }
+
+    [SkippableFact]
+    public void BothAreCheckedAtTheSameTime()
+    {
+        Skip.If(OperatingSystem.IsWindows());
+        Program("ffmpeg", "sleep 2");
+        Program("ffprobe", "sleep 2");
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = BundledPrograms.UseOwn(_folder);
+
+        Assert.True(result.Used);
+        Assert.Null(result.Slow);
+        Assert.InRange(watch.Elapsed.TotalSeconds, 1.9, 3.5);
     }
 }

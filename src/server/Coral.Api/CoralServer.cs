@@ -400,6 +400,9 @@ public static class CoralServer
         {
             case { Used: true } used:
                 logger.LogInformation("Using ffmpeg and ffprobe in {Folder}", used.Folder);
+                if (used.Slow != null)
+                    logger.LogWarning("{Programs} took more than {Seconds:0} s to start. Coral uses the bundled programs.",
+                        used.Slow, Coral.Encoders.BundledPrograms.StartTimeout.TotalSeconds);
                 break;
             case { Found: true, Problem: var problem }:
                 logger.LogWarning("The bundled ffmpeg does not start ({Problem}). Coral uses ffmpeg from PATH.", problem);

@@ -92,5 +92,8 @@ jobs:
       run: bun install --frozen-lockfile
     - name: Build
       run: bun run build
+    # The minifier can drop backdrop-filter, and Chrome then draws menus and bars with no blur (scripts/check-built-css.ts).
+    - name: Built CSS keeps the blur
+      run: bun run check-css
     - name: Lint
       run: bunx eslint .

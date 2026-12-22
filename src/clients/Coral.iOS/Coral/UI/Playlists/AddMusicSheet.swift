@@ -61,7 +61,7 @@ struct AddMusicSheet: View {
         let on = added.contains(t.id)
         let light = scheme == .light
         return HStack(spacing: 12) {
-            Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
+            Cover(url: app.api?.url(app.catalog.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 0) {
                 // 16/13.
                 Text(t.title).font(.callout).lineLimit(1)

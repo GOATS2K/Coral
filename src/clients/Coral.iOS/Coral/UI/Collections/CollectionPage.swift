@@ -62,7 +62,7 @@ struct LibraryTrackRow: View {
         HStack(spacing: 4) {
             Button(action: action) {
                 HStack(spacing: 12) {
-                    Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
+                    Cover(url: app.api?.url(app.catalog.artwork(track.album.id)?.small), radius: 6).frame(width: 44, height: 44)
                         .overlay { if playing { ArtPlayingBars(radius: 6) } }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(track.title).font(.callout.weight(playing ? .semibold : .regular)).lineLimit(1)

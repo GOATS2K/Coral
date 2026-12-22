@@ -25,7 +25,7 @@ struct AlbumView: View {
     @State private var downloadSheet = false
 
     var body: some View {
-        let album = detail?.album ?? app.albumsById[id]
+        let album = detail?.album ?? app.catalog.albumsById[id]
         GeometryReader { geo in
             let w = geo.size.width
             let top = geo.safeAreaInsets.top

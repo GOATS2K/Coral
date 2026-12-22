@@ -235,7 +235,7 @@ final class Player {
             }
             start = picked.flatMap { p in tracks.firstIndex { $0.id == p.id } } ?? 0
         }
-        play(tracks.map { QueueItem(track: $0, artwork: app?.artwork($0.album.id), playlist: playlist) }, at: start, from: source, context: context)
+        play(tracks.map { QueueItem(track: $0, artwork: app?.catalog.artwork($0.album.id), playlist: playlist) }, at: start, from: source, context: context)
     }
 
     /// Track radio: the track, then up to 50 similar tracks (never two from one album in a row), from the server.
@@ -264,7 +264,7 @@ final class Player {
     func playRecommendation(_ track: Track) {
         if send(HubCommand(kind: .PlayInterlude, trackIds: [track.id])) { return }
         playedAt = Date()
-        var item = QueueItem(track: track, artwork: app?.artwork(track.album.id), auto: true)
+        var item = QueueItem(track: track, artwork: app?.catalog.artwork(track.album.id), auto: true)
         item.seedTrackId = recommendationSeeds[track.id] ?? current?.track.id
         item.picked = true
         guard let i = index else { return play([QueueItem(track: track, artwork: item.artwork)], from: "Recommendations") }
@@ -286,7 +286,7 @@ final class Player {
     func enqueue(_ track: Track) -> UUID {
         if send(HubCommand(kind: .AddToQueue, trackIds: [track.id])) { return UUID() }
         dropPendingAuto()
-        let item = QueueItem(track: track, artwork: app?.artwork(track.album.id))
+        let item = QueueItem(track: track, artwork: app?.catalog.artwork(track.album.id))
         defer { reseed() }
         queue.append(item)
         recommendations.removeAll { $0.id == track.id }
@@ -308,7 +308,7 @@ final class Player {
     func playNext(_ track: Track) -> UUID {
         if send(HubCommand(kind: .PlayNext, trackIds: [track.id])) { return UUID() }
         dropPendingAuto()
-        let item = QueueItem(track: track, artwork: app?.artwork(track.album.id))
+        let item = QueueItem(track: track, artwork: app?.catalog.artwork(track.album.id))
         defer { refreshNext(); reseed() }
         if let i = index { queue.insert(item, at: i + 1) } else { queue.append(item) }
         recommendations.removeAll { $0.id == track.id }

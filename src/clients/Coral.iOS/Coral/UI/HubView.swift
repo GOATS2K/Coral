@@ -26,7 +26,7 @@ struct HubView: View {
             pages
         }
         .overlay(alignment: .bottom) { bottomScrim }
-        .task { if app.albums.isEmpty { await app.loadLibrary() } }
+        .task { if app.catalog.albums.isEmpty { await app.loadLibrary() } }
     }
 
     /// Account avatar on the right of a 44pt bar, then the section's large title (34/41 bold).
@@ -89,7 +89,7 @@ struct HubView: View {
             LazyHStack(spacing: 0) {
                 page(.home) { HomePage() }
                 page(.artists) { ArtistsPage(jump: artistJump) }
-                    .overlay(alignment: .trailing) { LetterIndex(letters: app.artistIndex.all.letters) { artistJump = $0 } }
+                    .overlay(alignment: .trailing) { LetterIndex(letters: app.catalog.artistIndex.all.letters) { artistJump = $0 } }
                 page(.albums) { AlbumsPage() }
                 page(.playlists) { PlaylistsPage() }
             }
@@ -233,9 +233,9 @@ struct HomePage: View {
         // Offline, every section keeps only what's downloaded, and empty sections drop out. The lists are made once
         // per change (AlbumOrder, Listening): body only reads them.
         let offline = app.reachability.offline
-        let albums = offline ? app.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.albums
+        let albums = offline ? app.catalog.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.catalog.albums
         LazyVStack(alignment: .leading, spacing: 28) {
-            if app.albums.isEmpty {
+            if app.catalog.albums.isEmpty {
                 if offline { OfflineEmpty() } else { LibraryStatus() }
             } else if albums.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Downloads") {
@@ -277,14 +277,14 @@ struct HomePage: View {
                 }
             }
         }
-        .task(id: "\(app.albums.count) \(app.reachability.offline)") { pickSample() }
+        .task(id: "\(app.catalog.albums.count) \(app.reachability.offline)") { pickSample() }
         .task(id: app.listening.lastAlbum) { await loadDiscover() }
     }
 
     /// A fresh handful of albums you haven't played, beyond the ones already in Recently added.
     /// Offline, picked from the downloaded albums.
     private func pickSample() {
-        let pool = app.reachability.offline ? app.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.albums
+        let pool = app.reachability.offline ? app.catalog.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.catalog.albums
         let recent = Set(pool.prefix(24).map(\.id))
         let played = app.listening.history.albums
         sample = Array(pool.filter { !recent.contains($0.id) && played[$0.id] == nil && $0.artworks != nil }.shuffled().prefix(20))
@@ -292,7 +292,7 @@ struct HomePage: View {
 
     private func loadDiscover() async {
         guard let id = app.listening.lastAlbum, let api = app.api else { return }
-        discoverFrom = app.albumsById[id]
+        discoverFrom = app.catalog.albumsById[id]
         let recs = (try? await api.run { try await $0.recommendationsForAlbum(path: .init(albumId: id)).ok.body.json }) ?? []
         let played = app.listening.history.albums
         discover = recs.filter { played[$0.album.id] == nil && $0.album.id != id }
@@ -309,7 +309,7 @@ private struct FavouriteArtists: View {
         let ranked = app.listening.rankedArtists
         let downloaded = offline ? app.downloadedArtistIds : []
         let favs = (offline ? ranked.lazy.filter { downloaded.contains($0) }.prefix(20).map { $0 } : Array(ranked.prefix(20)))
-            .compactMap { app.artistIndex.byId[$0] }
+            .compactMap { app.catalog.artistIndex.byId[$0] }
         if !(offline && favs.isEmpty) {
         VStack(alignment: .leading, spacing: 0) {
             SectionTitle(title: "Favourites", hig: true)
@@ -349,7 +349,7 @@ struct LibraryStatus: View {
             if app.reachability.offline {
                 // An offline tab before the library has ever loaded.
                 OfflineEmpty()
-            } else if let e = app.libraryError {
+            } else if let e = app.catalog.libraryError {
                 Text(e).font(.subheadline).lineSpacing(2).foregroundStyle(Theme.dim)
                     .accessibilityIdentifier("library-error")
                 PillButton(title: "Try again") { Task { await app.loadLibrary() } }.padding(.vertical, -6)

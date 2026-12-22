@@ -142,9 +142,9 @@ struct RootView: View {
         .sheet(item: $nav.newPlaylist) { r in NewPlaylistSheet(seed: r.seed) }
         .sheet(item: $nav.addToPlaylist) { t in AddToPlaylistSheet(track: t) }
         // Over Now playing too: it is an overlay in this view, so the sheet covers it.
-        .sheet(item: $nav.trackDetails) { t in TrackDetailsSheet(track: t, artwork: app.api?.url(app.artwork(t.album.id)?.medium)) }
+        .sheet(item: $nav.trackDetails) { t in TrackDetailsSheet(track: t, artwork: app.api?.url(app.catalog.artwork(t.album.id)?.medium)) }
         .sheet(item: $nav.downloadTrack) { t in
-            DownloadSheet(title: t.title, tracks: [t]) { q in app.downloads.download(track: t, artwork: app.artwork(t.album.id), quality: q) }
+            DownloadSheet(title: t.title, tracks: [t]) { q in app.downloads.download(track: t, artwork: app.catalog.artwork(t.album.id), quality: q) }
         }
         // The hub and Now playing are lit by what's playing; album and artist pages light themselves.
         .background { LightingDriver() }

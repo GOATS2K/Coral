@@ -16,7 +16,7 @@ final class AppModel {
 
     /// The library's albums and artists as the app lists them.
     let catalog: Catalog
-    // Until the next commit moves the call sites to `catalog`.
+    // CoralTests and the shot cases read these.
     var albums: [Album] { catalog.albums }
     var albumsById: [String: Album] { catalog.albumsById }
     var artists: [LibraryArtist] { catalog.artists }
@@ -26,9 +26,7 @@ final class AppModel {
     typealias LibraryAnswer = Catalog.LibraryAnswer
     @discardableResult
     func loadLibrary(fetch: @escaping @Sendable () async throws -> LibraryAnswer) async -> Bool { await catalog.loadLibrary(fetch: fetch) }
-    func artwork(_ albumId: String) -> Artwork? { catalog.artwork(albumId) }
     func artistCover(_ artistId: String) -> Artwork? { catalog.artistCover(artistId) }
-    func remember(_ track: Track) { catalog.remember(track) }
     #if DEBUG
     func design(artists: [LibraryArtist]) { catalog.design(artists: artists) }
     func design(albums: [Album]) { catalog.design(albums: albums) }
@@ -81,7 +79,7 @@ final class AppModel {
     /// The title a page shows in its navigation bar, and that the page above it carries on its back button (HIG).
     func title(_ r: Route) -> String {
         switch r {
-        case .album(let id): albumsById[id]?.name ?? "Album"
+        case .album(let id): catalog.albumsById[id]?.name ?? "Album"
         case .artist(_, let name): name
         case .discography: "Discography"
         case .playlist: "Favourites"

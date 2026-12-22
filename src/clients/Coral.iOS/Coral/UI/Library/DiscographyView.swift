@@ -32,9 +32,9 @@ struct DiscographyView: View {
     var body: some View {
         // Offline, the library's releases (greyed where nothing is on the phone).
         let offline = app.reachability.offline
-        let own = detail.map { ReleaseGroup.own($0.releases) } ?? ReleaseGroup.own(app.artists.first { $0.id == id }?.albums ?? [])
+        let own = detail.map { ReleaseGroup.own($0.releases) } ?? ReleaseGroup.own(app.catalog.artists.first { $0.id == id }?.albums ?? [])
         let groups = own + (detail.map { ReleaseGroup.others($0) }
-            ?? (offline ? ReleaseGroup.others(offline: id, own: app.artists.first { $0.id == id }?.albums ?? [], library: app.offlineLibrary) : []))
+            ?? (offline ? ReleaseGroup.others(offline: id, own: app.catalog.artists.first { $0.id == id }?.albums ?? [], library: app.offlineLibrary) : []))
         let shown = (filter == "All" ? groups : groups.filter { $0.title == filter })
             .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
         let isOwn = Set(own.flatMap(\.albums).map(\.id))
@@ -97,7 +97,7 @@ struct DiscographyView: View {
         }
         .overlay(alignment: .bottom) { BottomScrim() }
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { lighting?.lightPage(app.api?.url(ArtistView.cover(app.artists.first { $0.id == id }?.albums ?? [])?.medium), in: section) }
+        .onAppear { lighting?.lightPage(app.api?.url(ArtistView.cover(app.catalog.artists.first { $0.id == id }?.albums ?? [])?.medium), in: section) }
         .task(id: "\(reload) \(app.reachability.offline)") {
             guard !app.reachability.offline else { return }
             do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: id)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }

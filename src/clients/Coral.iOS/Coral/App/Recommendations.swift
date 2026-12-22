@@ -87,7 +87,7 @@ final class Recommendations {
 
     private func post(_ track: Track, text: String, undoHides: Bool) {
         guard let app else { return }
-        app.nav.queueNotice = QueueNotice(artwork: app.artwork(track.album.id), text: text,
+        app.nav.queueNotice = QueueNotice(artwork: app.catalog.artwork(track.album.id), text: text,
                                       undoRecommend: RecommendUndo(track: track, hides: undoHides))
     }
 }

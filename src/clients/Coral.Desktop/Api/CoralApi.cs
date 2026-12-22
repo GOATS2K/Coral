@@ -61,8 +61,11 @@ public interface ICoralApi
     /// <summary>"Recommend this track again" / "Recommend again".</summary>
     Task IncludeTrack(Guid trackId, CancellationToken ct = default);
     Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default);
-    /// <param name="playId">A new GUID for this play: <see cref="UpdatePlay"/> reports its listened time.</param>
-    Task LogPlay(Guid trackId, Guid? playlistId, Guid? playId = null, CancellationToken ct = default);
+    /// <summary>
+    /// POST api/history/plays. Give the play a new <see cref="LogPlayRequest.Id"/>: <see cref="UpdatePlay"/> reports its
+    /// listened time. A recommended play sends its seed (at most one of SeedTrackId and SeedPlaylistId).
+    /// </summary>
+    Task LogPlay(LogPlayRequest play, CancellationToken ct = default);
     /// <summary>The total seconds really heard so far in a play logged with an id. The server keeps the highest value.</summary>
     Task UpdatePlay(Guid playId, int listenedSeconds, CancellationToken ct = default);
     Task SetFavoriteTrack(Guid trackId, bool favorite, CancellationToken ct = default);
@@ -334,10 +337,10 @@ public sealed class CoralApi : ICoralApi
     public Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default) =>
         Get<StreamDto>($"api/stream/tracks/{trackId}?delivery={Uri.EscapeDataString(delivery)}&quality={Uri.EscapeDataString(quality)}", ct);
 
-    public Task LogPlay(Guid trackId, Guid? playlistId, Guid? playId = null, CancellationToken ct = default) =>
+    public Task LogPlay(LogPlayRequest play, CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Post, "api/history/plays")
         {
-            Content = JsonContent.Create(new LogPlayRequest { Id = playId, TrackId = trackId, PlaylistId = playlistId }, options: Json),
+            Content = JsonContent.Create(play, options: Json),
         }, ct);
 
     public Task UpdatePlay(Guid playId, int listenedSeconds, CancellationToken ct = default) =>

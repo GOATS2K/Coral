@@ -105,7 +105,7 @@ internal static class Make
         api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
         api.ExcludedTracks(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ExcludedTrackDto>>([]));
         api.Devices(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DeviceDto>>([]));
-        api.LogPlay(Arg.Any<Guid>(), Arg.Any<Guid?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        api.LogPlay(Arg.Any<LogPlayRequest>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         api.UpdatePlay(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         api.ServerVersion(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ServerVersionDto
         {

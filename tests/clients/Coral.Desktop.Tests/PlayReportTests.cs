@@ -25,7 +25,7 @@ public class PlayReportTests
     private sealed record Put(Guid PlayId, int Seconds);
 
     private List<Logged> Logs => _api.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ICoralApi.LogPlay))
-        .Select(c => new Logged((Guid)c.GetArguments()[0]!, (Guid)c.GetArguments()[2]!)).ToList();
+        .Select(c => (LogPlayRequest)c.GetArguments()[0]!).Select(r => new Logged(r.TrackId, r.Id!.Value)).ToList();
 
     private List<Put> Puts => _api.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ICoralApi.UpdatePlay))
         .Select(c => new Put((Guid)c.GetArguments()[0]!, (int)c.GetArguments()[1]!)).ToList();
@@ -295,7 +295,7 @@ public class PlayReportTests
     [Fact]
     public void AFailedLogKeepsPlayingAndSendsNoReports()
     {
-        _api.LogPlay(Arg.Any<Guid>(), Arg.Any<Guid?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+        _api.LogPlay(Arg.Any<LogPlayRequest>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new CoralApiException(new ApiError { Error = "Track not found." }, System.Net.HttpStatusCode.NotFound));
         var tracks = new[] { Make.Track("One"), Make.Track("Two") };
         Play(tracks);
@@ -331,7 +331,7 @@ public class PlayReportTests
     public async Task AReportWaitsForItsLog()
     {
         var logged = new TaskCompletionSource();
-        _api.LogPlay(Arg.Any<Guid>(), Arg.Any<Guid?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>()).Returns(logged.Task);
+        _api.LogPlay(Arg.Any<LogPlayRequest>(), Arg.Any<CancellationToken>()).Returns(logged.Task);
         Play([Make.Track("One")]);
         Hear(0, 3);
         Pause();

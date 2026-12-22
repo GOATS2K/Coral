@@ -5,6 +5,14 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.SoundAnalysisView"
              x:DataType="vm:SoundAnalysisPageViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.gpuLine">
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+    <Style Selector="TextBlock.gpuLine.error">
+      <Setter Property="Foreground" Value="{DynamicResource Error}" />
+    </Style>
+  </UserControl.Styles>
   <!-- Sound analysis: what it does, progress or "Up to date", then "Tracks at once" with − and +. -->
   <StackPanel Classes="settings">
     <TextBlock Classes="h1" Text="Sound analysis" Margin="0,0,0,24" />
@@ -46,6 +54,33 @@
         </Border>
       </Border>
       <TextBlock Classes="t13" Text="{Binding Footer}" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="4,0,0,0" />
+
+      <!-- GPU (admins, a usable NVIDIA GPU): the name 17/600 with a 32px glass pill, then one 15px secondary line;
+           while downloading the item, the 8px bar and the tabular line. -->
+      <StackPanel x:DataType="vm:GpuGroupViewModel" DataContext="{Binding Gpu}" IsVisible="{Binding IsVisible}" Margin="0,32,0,0">
+        <TextBlock Classes="setHeader" Text="GPU" AutomationProperties.HeadingLevel="2" />
+        <Border Classes="setCard gpu" Padding="16" Margin="0,0,0,8">
+          <StackPanel>
+            <DockPanel MinHeight="32">
+              <Button DockPanel.Dock="Right" Classes="plain smallPill" Content="{Binding PillLabel}" IsVisible="{Binding HasPill}"
+                      Command="{Binding PillCommand}" Margin="12,0,0,0" />
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <c:Icon Data="{x:Static t:Icons.Check}" Size="20" StrokeWidth="2.25" Foreground="{DynamicResource BrandNav}" IsVisible="{Binding InUse}" />
+                <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </StackPanel>
+            </DockPanel>
+            <StackPanel IsVisible="{Binding IsDownloading}" Margin="0,8,0,0">
+              <TextBlock Text="{Binding Progress.Item}" FontSize="15" />
+              <ProgressBar Classes="analysis" Minimum="0" Maximum="1" Value="{Binding Progress.Fraction}" Height="8" CornerRadius="4" Margin="0,8,0,0"
+                           Background="{DynamicResource SliderTrack}" Foreground="{DynamicResource BrandNav}" />
+            </StackPanel>
+            <TextBlock Classes="gpuLine" Classes.num="{Binding IsDownloading}" Classes.error="{Binding IsFailed}" Text="{Binding Line}"
+                       FontSize="15" TextWrapping="Wrap" Margin="0,8,0,0" />
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="t13" Text="{x:Static vm:GpuText.Footer}" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" Margin="4,0,0,0"
+                   IsVisible="{Binding HasFooter}" />
+      </StackPanel>
     </StackPanel>
   </StackPanel>
 </UserControl>

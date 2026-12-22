@@ -2,6 +2,7 @@ import { useAtom } from 'jotai'
 import { useEffect, useRef } from 'react'
 import { NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { searchTextAtom } from '../state/atoms'
+import { quickSearchKeys } from '../state/quickSearch'
 import * as I from './icons'
 
 /** Marks the navigations the field makes while the user types. */
@@ -13,9 +14,6 @@ const isTyped = (state: unknown) => (state as Typed | null)?.typed === true
  * at once. The URL follows the text. React Router renders a new URL in a transition, so it can be a key behind:
  * the field must never take its text back from a URL it wrote itself. Back, Forward and links do set the text.
  */
-/** The quick search keys as the hint names them: ⌘K on macOS, Ctrl K elsewhere. */
-export const quickSearchKeys = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘K' : 'Ctrl K'
-
 export function SearchField({ className, focusIfVisible, hint }: { className?: string, focusIfVisible?: boolean, hint?: boolean }) {
   const [text, setText] = useAtom(searchTextAtom)
   const location = useLocation()

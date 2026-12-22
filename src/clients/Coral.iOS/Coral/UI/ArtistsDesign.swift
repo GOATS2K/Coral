@@ -27,7 +27,7 @@ enum ArtistsDesign {
     @MainActor static func app(_ c: Case) -> AppModel {
         let app = AppModel()
         let all = artists
-        app.design(artists: all)
+        app.catalog.design(artists: all)
         let kept = c == .downloaded ? all.filter { downloaded.contains($0.name) } : []
         let entries = kept.enumerated().map { n, a in
             var t = DownloadProgressDesign.track(n + 1)

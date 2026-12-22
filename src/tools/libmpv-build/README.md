@@ -92,7 +92,7 @@ zips bring their own. `build.sh` makes them from the same FFmpeg source as the l
 Like the library, each program needs only what the OS has (the checks in `package_programs`). On Linux that is
 glibc 2.35 or newer. `Programs.targets` copies them next to the app when `programs/` is there: Coral.Desktop imports it, and
 Coral.Api imports it for a server zip (`-p:CoralBundlePrograms=true`, `src/server/Coral.Api/Packaging/package.sh`).
-At start the server puts its own folder first on PATH when both programs run `-version`
+At start the server puts its own folder first on PATH unless one of the programs fails `-version`
 (`Coral.Encoders/BundledPrograms.cs`). Otherwise it keeps PATH. `sources.sh` writes the lines of
 `licenses/SOURCES.txt` both packages share. The Release workflow checks them in each Desktop package
 (`src/clients/Coral.Desktop/Packaging/check-package.sh`) and each server zip

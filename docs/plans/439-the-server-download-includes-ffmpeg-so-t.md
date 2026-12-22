@@ -17,10 +17,12 @@ header, "six RIDs"). Both go. No project file, script, README or doc names it.
 ### 2. One shared place that finds the bundled programs
 
 - New `Coral.Encoders/BundledPrograms.cs`: `UseOwn()` looks for `ffmpeg` and `ffprobe` (`.exe` on Windows) in
-  `AppContext.BaseDirectory`. When both are there, it runs each with `-version` once, with a 5 s timeout. When both
-  start and exit with 0, it puts the folder first on PATH (once: nothing when it is already first). When one does not
-  start (for example glibc older than 2.35), PATH stays as it is. It returns a record (`Folder`, `Used`, `Problem`)
-  and writes no log itself: the server logs it (below). It is today's `Program.UseOwnPrograms`, moved, plus the
+  `AppContext.BaseDirectory`. When both are there, it runs `ffmpeg -version` and `ffprobe -version` at the same
+  time, once, and waits up to 20 s. PATH stays as it is only when one fails to start or exits with an error (for
+  example glibc older than 2.35). A program that is only slow (a first start that waits for the Windows virus scan,
+  a Raspberry Pi's SD card) is still used: on a timeout the folder goes first on PATH and the log says so. The folder
+  goes first once (nothing when it is already first). It returns a record (`Folder`, `Found`, `Used`, `Problem`,
+  `Slow`) and writes no log itself: the server logs it (below). It is today's `Program.UseOwnPrograms`, moved, plus the
   start check. It runs once, before the host is built, with no lock: a plain process start and wait.
 - `CoralServer.Build` calls it first. That covers the standalone server and Desktop's built-in server
   (`CoralHost.StartEmbedded` goes through `CoralServer.Build`). For a single-file `Coral.Api`, `AppContext.BaseDirectory`
@@ -191,7 +193,8 @@ linux-arm64 on `ubuntu-24.04-arm`, osx-arm64 on `macos-latest`, osx-x64 on `maco
 macOS checks wait for a Mac; the other three do not wait for them.
 
 Local: `dotnet test` for the moved PATH code (a unit test of `BundledPrograms.UseOwn` with a temp folder: first on
-PATH, once, nothing without ffmpeg, PATH kept when the program does not start), Desktop's `PackageCheck` tests, and a local run of the server's `package.sh`
+PATH, once, nothing without ffmpeg, PATH kept when a program fails, still used when it is slow, both checked at the
+same time), Desktop's `PackageCheck` tests, and a local run of the server's `package.sh`
 for linux-x64 with a CI libmpv artifact if one can be read here (the box has no C compiler, so the programs cannot
 be built here). CI runs the full check.
 
@@ -212,6 +215,7 @@ again and fit the section into what is there then. The lines, as a new "Coral se
 Server log (at start, one of):
 - — → "Using ffmpeg and ffprobe in {Folder}" (Information)
 - — → "The bundled ffmpeg does not start ({Problem}). Coral uses ffmpeg from PATH." (Warning)
+- — → "{Programs} took more than 20 s to start. Coral uses the bundled programs." (Warning)
 - — → "Tracks won't be analysed: Sound analysis is not available on this computer. ({Reason})" (Warning, osx-x64,
   with the worker's existing prefix)
 - — → "Sound analysis is not available on this computer." (the `/api/health` text)
@@ -242,7 +246,9 @@ summary line "Pull request build. Nothing was published." stays.
 ## Decided (2026-12-22)
 
 - Deleting the two files is how an admin uses their own ffmpeg. No new setting or variable.
-- The bundled programs are used only when they start (`-version`, once at start, 5 s timeout). Otherwise PATH.
+- The bundled programs are used unless one fails to start or exits with an error (`-version`, once at start, both at
+  the same time). A timeout (20 s) keeps them and logs it. (First 5 s and PATH on a timeout; changed by the user:
+  a slow first start is no failed start.)
 - osx-x64: the check runs the analysis decode and checks that the server says analysis is not available.
 - macOS signing for the server and the smaller Docker image are follow-ups. The PR gives their numbers
   (Check 2 and Check 3) and builds neither.

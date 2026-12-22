@@ -48,11 +48,11 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     public string Library => Shell.UsesThisComputer ? "This computer" : Api.Base.Authority;
     public string LibraryIcon => Shell.UsesThisComputer ? Theme.Icons.DeviceComputer : Theme.Icons.Server;
 
-    /// <summary>Library's menu: where the music comes from, with a checkmark column. Design only: wired after approval.</summary>
+    /// <summary>Library's menu: where the music comes from, with a checkmark column. Switching deletes nothing.</summary>
     public IReadOnlyList<MenuEntry> LibraryMenu() =>
     [
-        new("This computer", null, () => { }) { Checked = Shell.UsesThisComputer },
-        new("A Coral server", null, () => { }) { Checked = !Shell.UsesThisComputer },
+        new("This computer", null, () => { if (!Shell.UsesThisComputer) _ = Shell.SwitchToThisComputer(); }) { Checked = Shell.UsesThisComputer },
+        new("A Coral server", null, () => { if (Shell.UsesThisComputer) _ = Shell.SwitchToServer(); }) { Checked = !Shell.UsesThisComputer },
     ];
 
     public Appearance Appearance
@@ -372,9 +372,20 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         FolderPlaceholder = PlaceholderFor(await ServerOs(Api));
         var folders = await Api.MusicFolders();
         Folders.Clear();
-        foreach (var f in folders)
-            Folders.Add(Shell.MissingFolders.Contains(f.Path) ? new FolderRow(f.Path, "Can’t find this folder", Missing: true) : new FolderRow(f.Path, Detail(f)));
+        foreach (var f in folders) Folders.Add(Row(f));
         if (folders.Any(f => f.Scan is { CompletedAt: null }) && !_watching) _ = Watch();
+    }
+
+    /// <summary>A folder of the library on this computer that isn't on this disk reads "Can’t find this folder".</summary>
+    private FolderRow Row(MusicFolderDto f) => Shell.MissingFolders.Contains(f.Path)
+        ? new FolderRow(f.Path, "Can’t find this folder", Missing: true)
+        : new FolderRow(f.Path, Detail(f));
+
+    /// <summary>The system's folder picker picked a folder: it is added at once.</summary>
+    public async Task AddPicked(string path)
+    {
+        NewPath = path;
+        await AddCommand.ExecuteAsync(null);
     }
 
     internal static string Detail(MusicFolderDto f) => f.Scan is { CompletedAt: null } scan
@@ -391,7 +402,7 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
             {
                 await Task.Delay(TimeSpan.FromSeconds(2));
                 var folders = await Api.MusicFolders();
-                for (var i = 0; i < folders.Count && i < Folders.Count; i++) Folders[i] = new FolderRow(folders[i].Path, Detail(folders[i]));
+                for (var i = 0; i < folders.Count && i < Folders.Count; i++) Folders[i] = Row(folders[i]);
                 if (!folders.Any(f => f.Scan is { CompletedAt: null })) break;
             }
         }

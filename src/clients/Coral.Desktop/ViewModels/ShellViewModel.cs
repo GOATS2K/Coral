@@ -61,10 +61,12 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly string? _cacheRoot;
 
     public ShellViewModel(Player player, SessionStore sessions, Lighting? lighting, PreferencesStore? preferences = null,
-        DownloadStore? downloads = null, string? cacheRoot = null)
+        DownloadStore? downloads = null, string? cacheRoot = null, ThisComputer? thisComputer = null)
     {
         Player = player;
         _sessions = sessions;
+        _localSessions = new SessionStore(sessions.Folder, "this-computer.json");
+        Local = thisComputer;
         _preferences = preferences;
         _cacheRoot = cacheRoot;
         Prefs = preferences?.Load() ?? new Preferences();
@@ -178,6 +180,21 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Restores the saved session; in dev builds, CORAL_DEV_SERVER/USER/PASSWORD sign in without the form.</summary>
     public async Task Start()
     {
+        // The library on this computer: Home opens at once, and its requests wait for the server.
+        if (Local is not null && Prefs.Library == LibraryChoice.ThisComputer)
+        {
+            if (_localSessions.Load() is { } local)
+            {
+                OpenThisComputer(local);
+                await ConnectThisComputer();
+            }
+            else
+            {
+                Welcome = new WelcomeViewModel(this);
+                await UseThisComputer();
+            }
+            return;
+        }
         if (_sessions.Load() is { } saved && CoralApi.Normalize(saved.Server) is { } server)
         {
             SignIn.Server = saved.Server;
@@ -186,6 +203,8 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         // Signed out before: the sign-in form keeps the server, and nothing signs in on its own.
         if (Prefs.Server is { } last) SignIn.Server = last;
+        // First start: where the music is.
+        else if (Local is not null && Prefs.Library is null) Welcome = new WelcomeViewModel(this);
 #if DEBUG
         if (Environment.GetEnvironmentVariable("CORAL_DEV_SERVER") is { Length: > 0 } dev)
         {
@@ -202,7 +221,8 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         var session = new StoredSession(typedServer, login.User.Username, login.DeviceId, login.AccessToken ?? "", login.RefreshToken);
         _sessions.Save(session);
-        SavePrefs(Prefs with { Server = typedServer });
+        SavePrefs(Prefs with { Server = typedServer, Library = LibraryChoice.Server });
+        _ = Local?.Stop();
         Open(server, session);
     }
 
@@ -228,14 +248,23 @@ public sealed partial class ShellViewModel : ObservableObject
     private void Open(Uri server, StoredSession session)
     {
         Username = session.Username;
+        UsesThisComputer = false;
+        OnThisComputer = false;
+        Player.FileOnThisComputer = null;
         var api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
             onTokens: t => _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
             onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut), handler: ApiHandler,
             // Per server and user: what one user's library, favourites and history looked like is never shown to another.
             cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash($"{server}\n{session.Username}")),
             onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(GoOffline));
+        Opened(api, new Coral.Desktop.Playback.SignalRPlaybackHub(server, api.HubToken), session);
+    }
+
+    /// <summary>A signed-in API: the hub, the downloads, Home and the sidebar.</summary>
+    private void Opened(CoralApi api, Coral.Desktop.Playback.IPlaybackHub hub, StoredSession session)
+    {
         Api = api;
-        _ = PlayOn.Connect(new Coral.Desktop.Playback.SignalRPlaybackHub(server, api.HubToken), session.DeviceId);
+        _ = PlayOn.Connect(hub, session.DeviceId);
         Downloads.Resume();
         _history.Clear();
         _at = -1;
@@ -278,6 +307,14 @@ public sealed partial class ShellViewModel : ObservableObject
     public void SignOut()
     {
         _sessions.Save(null);
+        Close();
+        // Only whether Sign in is enabled: nothing signs in until the user presses Sign in.
+        SignIn.CheckLocal();
+    }
+
+    /// <summary>Closes the signed-in library without signing out (switching keeps both sessions).</summary>
+    private void Close()
+    {
         Setup = null;
         _ = PlayOn.Disconnect();
         SignIn.Password = "";
@@ -288,8 +325,12 @@ public sealed partial class ShellViewModel : ObservableObject
         // Nothing of this user's listening is left for the next one: the player bar and the queue are cleared.
         Player.Reset();
         Api = null;
-        // Only whether Sign in is enabled: nothing signs in until the user presses Sign in.
-        SignIn.CheckLocal();
+        UsesThisComputer = false;
+        OnThisComputer = false;
+        Player.FileOnThisComputer = null;
+        MissingFolders.Clear();
+        _folderWatch++;
+        OnPropertyChanged(nameof(HasMissingFolder));
         CurrentPage = null;
         Playlists.Clear();
         IsAdmin = false;

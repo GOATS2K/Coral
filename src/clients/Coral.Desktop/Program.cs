@@ -33,6 +33,19 @@ internal static class Program
         };
         TaskScheduler.UnobservedTaskException += (_, e) => Console.Error.WriteLine($"[Coral] unobserved task: {e.Exception}");
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        // Closing the app stops the built-in server cleanly: workers, databases, then the data folder's lock.
+        if (App.Local is { } local)
+        {
+            try
+            {
+                if (!local.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(10)))
+                    Console.Error.WriteLine("[Coral] the built-in server didn't stop within 10 s");
+            }
+            catch (AggregateException e)
+            {
+                Console.Error.WriteLine($"[Coral] stopping the built-in server: {e.InnerException}");
+            }
+        }
     }
 
     public static AppBuilder BuildAvaloniaApp() =>

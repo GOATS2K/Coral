@@ -1,22 +1,12 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
-
-/// <summary>Why the built-in server can't open the library on this computer.</summary>
-public enum LocalProblem
-{
-    None,
-    /// <summary>Another Coral has the data folder, and it can't be reached (another built-in server).</summary>
-    InUse,
-    /// <summary>The built-in server failed to start.</summary>
-    StartFailed,
-}
 
 /// <summary>
 /// First start: "Use this computer" or "Connect to a server", on the sign-in page's ground. While the built-in server
 /// starts, the first row shows a spinner. When it can't open the library, a problem takes the rows' place.
-/// Design only: the commands are wired after approval.
 /// </summary>
 public sealed partial class WelcomeViewModel(ShellViewModel shell) : ObservableObject
 {
@@ -46,11 +36,11 @@ public sealed partial class WelcomeViewModel(ShellViewModel shell) : ObservableO
         _ => "",
     };
 
-    [RelayCommand] private void UseThisComputer() { }
+    [RelayCommand] private Task UseThisComputer() => Shell.UseThisComputer();
 
-    [RelayCommand] private void ConnectToServer() => Shell.Welcome = null;
+    [RelayCommand] private Task ConnectToServer() => Shell.SwitchToServer();
 
-    [RelayCommand] private Task TryAgain() => Task.CompletedTask;
+    [RelayCommand] private Task TryAgain() => Shell.UseThisComputer();
 
     [RelayCommand] private void ShowLog() => Services.FileReveal.Show(Services.LogFile.CurrentPath);
 }

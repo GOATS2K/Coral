@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
+using Coral.Desktop.Services;
 using Coral.Desktop.Theme;
 using Coral.Desktop.ViewModels;
 using static Coral.Desktop.Tests.ServerModeViewTests;
@@ -77,14 +78,14 @@ public class ThisComputerViewTests
                 await Save(window, $"local-account-{t}.png");
 
                 // A music folder is gone: Home's notice, and its row in Music folders.
-                shell.MissingFolders.Add(folder);
+                shell.SetMissingFolders([folder]);
                 shell.GoHomeCommand.Execute(null);
                 await Settle(shell);
                 await Save(window, $"local-home-missing-folder-{t}.png");
                 shell.Navigate(new MusicFoldersPageViewModel(shell));
                 await Settle(shell);
                 await Save(window, $"local-music-folders-missing-{t}.png");
-                shell.MissingFolders.Clear();
+                shell.SetMissingFolders([]);
                 shell.Navigate(new MusicFoldersPageViewModel(shell));
                 await Settle(shell);
                 await Save(window, $"local-music-folders-{t}.png");

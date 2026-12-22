@@ -274,6 +274,16 @@ Per RID (names change; the `coral-desktop-<version>-` prefix stays on what peopl
   `desktop.yml` (package, check, the update test), `macos-sign` (feed and `.nupkg`), and `publish`'s Desktop
   downloads and the `.sig` step. It does not touch the `server` jobs. Whichever PR merges second takes the
   other's `server` and `publish` `needs:` lists, and I check main and 439's branch again before building.
+  439 also changes three Desktop files this task changes. The build starts from 439's versions of them (after 439
+  merges, or rebased on its branch):
+  - `Packaging/package.sh`: 439 moves the ffmpeg part of SOURCES.txt into `src/tools/libmpv-build/sources.sh`,
+    which `package.sh` sources. SOURCES.txt keeps coming from `sources.sh`. This task only adds the vpk steps,
+    the runtime swap, the AppDir layout and the names after that part, and touches no SOURCES.txt line except
+    the AppImage runtime paragraph, which stays as 420 wrote it.
+  - `Program.cs`: 439 removes `UseOwnPrograms` (the server finds its programs). This task adds
+    `VelopackApp…Run()` and the resume on 439's `Main`, and does not bring `UseOwnPrograms` back.
+  - `Coral.Desktop.csproj`: 439 moves the ffmpeg items to `src/tools/libmpv-build/Programs.targets`. This task
+    adds only the `Velopack` package and the `CoralUpdateKey` attribute.
 
 ### 6. When it can't update
 
@@ -393,8 +403,14 @@ sizes, and the notice under Desktop › Window.
      feed for it and signs the feed with the test key. So the update installs exactly the package that ships.
      No shipped build reads a key from outside (see Trust).
   2. **The shipped package rejects the test key:** the real package, installed, runs `--update-from` against the
-     test-signed feed. It must end in CheckFailed, with the log line about the signature, and stay the same
-     version. Its `--check-package` fingerprint must be the release key's.
+     test-signed feed and must stay the same version. What it must show depends on `UpdateKey.cs`:
+     - With the release key: it ends in CheckFailed with the log line about the signature, and its
+       `--check-package` fingerprint is the release key's.
+     - With no release key yet (until the user gives the public key): its `--check-package` prints
+       "update key: none", and `--update-from` ends in Off with the line "This copy of Coral doesn’t update
+       itself." and reads no feed. The rest of the test runs the same: the test-key build still updates to this
+       package, which then shows Off.
+     The job reads `UpdateKey.cs` to know which case applies, so PR runs pass before and after the key is added.
   3. Install the older package the way a user does: Setup.exe with `--silent` on Windows, the AppImage copied to
      `~/Applications` on Linux (in both the FUSE and the container job), and the unzipped Coral.app on macOS.
   4. Run `--check-package`, which writes data to an empty data folder.

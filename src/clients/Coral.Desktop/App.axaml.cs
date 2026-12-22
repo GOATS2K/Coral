@@ -15,9 +15,13 @@ namespace Coral.Desktop;
 public partial class App : Application
 {
     private IAudioEngine? _engine;
+    private System.Runtime.InteropServices.PosixSignalRegistration? _sigterm;
 
     /// <summary>Set by Program when this process is the one Coral (<see cref="SingleInstance"/>); null in tests.</summary>
     internal static SingleInstance? Instance { get; set; }
+
+    /// <summary>The library on this computer; Program stops its server once the window has closed.</summary>
+    internal static ThisComputer? Local { get; set; }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -36,7 +40,10 @@ public partial class App : Application
             DownloadStore.Current = downloads;
             Services.AppData.MoveOldCache();
             var cache = Services.AppData.Cache;
-            shell = new ShellViewModel(player, new SessionStore(), lighting, preferences, downloads, cache);
+            // The library on this computer: Coral's built-in server in this process (started by the shell when used).
+            Local ??= new ThisComputer();
+            ImageStore.Shared.UseThisComputer(Local.Handler);
+            shell = new ShellViewModel(player, new SessionStore(), lighting, preferences, downloads, cache, Local);
             shell.ApplyAppearance(shell.Prefs.Appearance);
             var main = new MainWindow { DataContext = shell };
             desktop.MainWindow = main;
@@ -60,6 +67,15 @@ public partial class App : Application
                 media?.Dispose();
                 _engine?.Dispose();
             };
+            // Linux and macOS: SIGTERM (logout, `kill`) closes the app as its window does, so the built-in server
+            // stops cleanly (Program disposes it once the lifetime ends).
+            if (!OperatingSystem.IsWindows())
+                _sigterm = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, signal =>
+                {
+                    signal.Cancel = true;
+                    Console.Error.WriteLine("[Coral] SIGTERM: closing");
+                    Dispatcher.UIThread.Post(() => desktop.Shutdown());
+                });
             _ = player.Run();
             _ = shell.Start();
         }

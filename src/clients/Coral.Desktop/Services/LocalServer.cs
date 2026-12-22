@@ -20,6 +20,8 @@ public static class LocalServer
     /// <summary>Answers from the URL alone; a host name other than localhost or this machine's needs <see cref="IsLocalAsync"/>.</summary>
     public static bool IsLocal(Uri server, IReadOnlyCollection<IPAddress>? own = null)
     {
+        // The library on this computer (the built-in server, or a Coral server on the same data folder).
+        if (ThisComputer.IsBase(server)) return true;
         if (AssumeRemote) return false;
         var host = server.IdnHost.Trim('[', ']');
         if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))
@@ -31,6 +33,7 @@ public static class LocalServer
     /// <summary>Also resolves other host names (a LAN name or a Tailscale MagicDNS name for this machine).</summary>
     public static async Task<bool> IsLocalAsync(Uri server, CancellationToken ct = default)
     {
+        if (ThisComputer.IsBase(server)) return true;
         if (AssumeRemote) return false;
         if (IsLocal(server)) return true;
         if (IPAddress.TryParse(server.IdnHost.Trim('[', ']'), out _)) return false;

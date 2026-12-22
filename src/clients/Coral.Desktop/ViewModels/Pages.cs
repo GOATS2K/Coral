@@ -56,7 +56,14 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         await Task.WhenAll(recent, most, forYou, playlists, me);
         var recentAlbums = recent.Result;
         IsAdmin = me.Result.Role == UserRole.Admin;
+        // A first scan is running: Home stays loading until its first albums are in.
+        if (recentAlbums.Count == 0 && IsAdmin && await WaitForFirstAlbums())
+        {
+            await Load();
+            return;
+        }
         NoMusic = recentAlbums.Count == 0;
+        LogFirstLoad();
         if (NoMusic) return;
         var recentShown = recentAlbums.Take(6).ToList();
         var mostShown = most.Result.Take(6).ToList();
@@ -95,9 +102,58 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             .OrderBy(a => HashCode.Combine(seed, a.Id)).ThenBy(a => a.Id).Take(6).ToList();
     }
 
-    /// <summary>"Add a music folder": Settings › Music folders.</summary>
+    private static int _loggedFirstLoad;
+
+    /// <summary>The log's startup line for the first Home with an answer (how long a start takes until the library shows).</summary>
+    private static void LogFirstLoad()
+    {
+        if (Interlocked.Exchange(ref _loggedFirstLoad, 1) == 0)
+            Console.Error.WriteLine($"[Coral] startup: Home loaded at {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalSeconds:0.00} s");
+    }
+
+    /// <summary>How often Home looks for the first albums of a scan.</summary>
+    internal static TimeSpan ScanPoll { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>While a folder scans and the library is empty: true once albums are in, false when no scan runs.</summary>
+    private async Task<bool> WaitForFirstAlbums()
+    {
+        try
+        {
+            while (Shell.CurrentPage == this && await Scanning())
+            {
+                await Task.Delay(ScanPoll);
+                if ((await Api.RecentlyAddedAlbums()).Count > 0) return true;
+            }
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] waiting for the scan: {e.Message}");
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// A scan runs, or a folder was just added and its scan hasn't shown yet (the server queues it): an empty folder
+    /// counts as scanning until <see cref="ShellViewModel.ScanExpectedUntil"/>.
+    /// </summary>
+    private async Task<bool> Scanning() =>
+        await Api.MusicFolders() is { } folders && (folders.Any(f => f.Scan is { CompletedAt: null })
+            || DateTime.UtcNow < Shell.ScanExpectedUntil && folders.Any(f => f.Scan is null && f.TrackCount == 0));
+
+    /// <summary>The empty library's line: on this computer the user picks a folder here; a server's admin adds one there.</summary>
+    public string AddMusicLine => Shell.UsesThisComputer
+        ? "Choose the folder that has your music. Coral adds new files from it."
+        : "Add the folder on the server that has your music. Coral adds new files from it.";
+
+    [RelayCommand] private void OpenMusicFolders() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));
+
+    /// <summary>"Add a music folder": on this computer the system's folder picker, else Settings › Music folders.</summary>
     [RelayCommand]
-    private void AddMusicFolder() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));
+    private async Task AddMusicFolder()
+    {
+        if (Shell.UsesThisComputer && Shell.PickFolder is not null) await Shell.PickAndAddFolder();
+        else Shell.Navigate(new MusicFoldersPageViewModel(Shell));
+    }
 
     private void Add(string title, IEnumerable<CardViewModel> cards, string? seeAll = null, Action? openAll = null)
     {

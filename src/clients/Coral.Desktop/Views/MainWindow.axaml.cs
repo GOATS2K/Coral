@@ -135,6 +135,13 @@ public partial class MainWindow : Window
         {
             if (DataContext is not ShellViewModel shell) return;
             UpdateLayoutMode();
+            // The library on this computer: its folders come from the system's folder picker.
+            shell.PickFolder = async () =>
+            {
+                var picked = await StorageProvider.OpenFolderPickerAsync(
+                    new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Choose folder", AllowMultiple = false });
+                return picked is [var folder] ? Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(folder) : null;
+            };
             shell.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ShellViewModel.Modal)) QuickSearchFocus(shell.Modal);

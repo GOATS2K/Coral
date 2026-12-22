@@ -1,0 +1,74 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.WelcomeView"
+             x:DataType="vm:WelcomeViewModel">
+  <!-- First start: the sign-in page's ground with a 400px column, then two choices in one glass group. -->
+  <Panel Background="{DynamicResource Ground}">
+    <c:Wash Height="503" VerticalAlignment="Top" Brush="{DynamicResource SignIn.Wash}" />
+    <c:DotGrid DotA="{DynamicResource DotA}" DotB="{DynamicResource DotB}" Opacity="0.35" />
+    <Panel Name="DragArea" Height="52" VerticalAlignment="Top" Background="Transparent" />
+    <ScrollViewer>
+      <StackPanel Width="400" Margin="0,90,0,40" HorizontalAlignment="Center">
+        <StackPanel Spacing="8" Margin="0,0,0,32" HorizontalAlignment="Center">
+          <Image Source="avares://Coral.Desktop/Assets/logo.png" Width="96" Height="96" />
+          <TextBlock Text="Coral" FontSize="34" LineHeight="41" FontWeight="Bold" LetterSpacing="-0.68" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <!-- The two choices: 72px rows, a 22px icon, the title 17/600 and one 13/18 line, a chevron. -->
+        <Border Classes="authGroup" ClipToBounds="True" IsVisible="{Binding Choosing}">
+          <StackPanel>
+            <Button Name="UseThisComputer" Classes="plain welcomeRow" Command="{Binding UseThisComputerCommand}" IsEnabled="{Binding !Starting}">
+              <DockPanel>
+                <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.DeviceComputer}" Margin="0,0,16,0" />
+                <Panel DockPanel.Dock="Right" Width="18" Margin="12,0,0,0">
+                  <c:Icon Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource SignIn.Secondary}" IsVisible="{Binding !Starting}" />
+                  <Path Classes="spinner" Width="18" Height="18" Stretch="Uniform" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11"
+                        Stroke="{DynamicResource BrandNav}" StrokeThickness="2" StrokeLineCap="Round" IsVisible="{Binding Starting}"
+                        AutomationProperties.Name="Starting Coral" />
+                </Panel>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="Use this computer" FontSize="17" LineHeight="22" FontWeight="SemiBold" />
+                  <TextBlock Classes="welcomeLine" Text="Play the music in a folder on this computer." />
+                </StackPanel>
+              </DockPanel>
+            </Button>
+            <Border Height="1" Background="{DynamicResource Hairline}" />
+            <Button Classes="plain welcomeRow" Command="{Binding ConnectToServerCommand}" IsEnabled="{Binding !Starting}">
+              <DockPanel>
+                <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Server}" Margin="0,0,16,0" />
+                <Panel DockPanel.Dock="Right" Width="18" Margin="12,0,0,0">
+                  <c:Icon Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource SignIn.Secondary}" />
+                </Panel>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="Connect to a server" FontSize="17" LineHeight="22" FontWeight="SemiBold" />
+                  <TextBlock Classes="welcomeLine" Text="Sign in to your Coral server." />
+                </StackPanel>
+              </DockPanel>
+            </Button>
+          </StackPanel>
+        </Border>
+
+        <!-- The library on this computer can't open: the choices' place, as "Can’t reach Coral". -->
+        <StackPanel IsVisible="{Binding !Choosing}">
+          <TextBlock Text="{Binding ProblemTitle}" FontSize="22" LineHeight="28" FontWeight="Bold" HorizontalAlignment="Center" />
+          <TextBlock Text="{Binding ProblemLine}" FontSize="15" LineHeight="20" TextWrapping="Wrap"
+                     TextAlignment="Center" Foreground="{DynamicResource SignIn.Secondary}" Margin="0,8,0,0" />
+          <Button Classes="authButton" Margin="0,24,0,0" Command="{Binding TryAgainCommand}">
+            <Panel>
+              <TextBlock Text="Try again" IsVisible="{Binding !TryAgainCommand.IsRunning}" />
+              <TextBlock Text="Trying…" IsVisible="{Binding TryAgainCommand.IsRunning}" />
+            </Panel>
+          </Button>
+          <Button Classes="plain" HorizontalAlignment="Center" Margin="0,16,0,0" Padding="8,4" FontSize="15"
+                  Foreground="{DynamicResource SignIn.Secondary}" Content="Show log" Command="{Binding ShowLogCommand}"
+                  IsVisible="{Binding IsStartFailed}" />
+          <Button Classes="plain" HorizontalAlignment="Center" Margin="0,8,0,0" Padding="8,4" FontSize="15"
+                  Foreground="{DynamicResource SignIn.Secondary}" Content="Connect to a server" Command="{Binding ConnectToServerCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Panel>
+</UserControl>

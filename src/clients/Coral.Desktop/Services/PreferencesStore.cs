@@ -6,6 +6,9 @@ namespace Coral.Desktop.Services;
 
 public enum Appearance { System, Light, Dark }
 
+/// <summary>Where the music comes from: the library on this computer, or a Coral server (null: not chosen yet).</summary>
+public enum LibraryChoice { ThisComputer, Server }
+
 /// <summary>How keys show on rows and in Track details: Camelot ("8A") or Traditional ("A minor").</summary>
 public enum KeyNotation { Camelot, Traditional }
 
@@ -23,13 +26,15 @@ public sealed record RecentSearch(RecentSearchKind Kind, Guid Id, string Title, 
 /// What the app remembers apart from the session: the server address (kept after Sign out), the appearance and
 /// the streaming quality (null bitrate: Original), New downloads and the download folder (null: ~/Music/Coral), and
 /// each screen's sort order (it used to reset on every visit), Settings › Key and BPM (both columns off, Camelot), and
-/// Recent searches, keyed per server and user (<see cref="ViewModels.RecentSearches.Key"/>).
+/// Recent searches, keyed per server and user (<see cref="ViewModels.RecentSearches.Key"/>). For the library on this
+/// computer: this device's id and the owner's name (no tokens: the owner signs in again with each connection).
 /// </summary>
 public sealed record Preferences(string? Server = null, Appearance Appearance = Appearance.System, int? Bitrate = null,
     DownloadQuality NewDownloads = DownloadQuality.Ask, string? DownloadLocation = null,
     IReadOnlyList<string>? DownloadedOnly = null, IReadOnlyDictionary<string, string>? Sorts = null, double? Volume = null,
     bool ShowKey = false, bool ShowBpm = false, KeyNotation KeyNotation = KeyNotation.Camelot,
-    IReadOnlyDictionary<string, IReadOnlyList<RecentSearch>>? RecentSearches = null);
+    IReadOnlyDictionary<string, IReadOnlyList<RecentSearch>>? RecentSearches = null, LibraryChoice? Library = null,
+    Guid? ThisComputerDevice = null, string? ThisComputerOwner = null);
 
 /// <summary>prefs.json next to session.json; unlike the session it survives Sign out.</summary>
 public sealed class PreferencesStore(string? directory = null)

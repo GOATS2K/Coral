@@ -20,6 +20,8 @@ public static class TestTemp
     internal static void Init()
     {
         Sweep();
+        // Coral's configuration is process-wide: a built-in server started by a test never opens the real data folder.
+        Environment.SetEnvironmentVariable("CORAL_Paths__Data", Path.Combine(Root, "coral-data"));
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             Delete(Root);

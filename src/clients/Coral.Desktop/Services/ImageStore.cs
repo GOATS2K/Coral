@@ -20,6 +20,15 @@ public sealed class ImageStore
 
     /// <summary>Tests: answers from <paramref name="handler"/>.</summary>
     internal ImageStore(HttpMessageHandler handler) => _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+
+    private HttpClient? _thisComputer;
+
+    /// <summary>Covers of the library on this computer (<see cref="ThisComputer.Base"/>) go through its handler.</summary>
+    public void UseThisComputer(HttpMessageHandler handler) =>
+        _thisComputer = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
+
+    private HttpClient ClientFor(Uri url) => _thisComputer is { } local && ThisComputer.IsBase(url) ? local : _http;
+
     private readonly Dictionary<string, Task<Bitmap?>> _bitmaps = [];
     private readonly Dictionary<Uri, Task<CoverColors>> _colors = [];
     private readonly LinkedList<string> _order = [];
@@ -81,7 +90,7 @@ public sealed class ImageStore
     {
         try
         {
-            return await _http.GetByteArrayAsync(url);
+            return await ClientFor(url).GetByteArrayAsync(url);
         }
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
         {

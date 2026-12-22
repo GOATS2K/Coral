@@ -1186,4 +1186,30 @@
     <Setter Property="Width" Value="20" />
     <Setter Property="Background" Value="{DynamicResource BrandNav}" />
   </Style>
+  <!-- First start: the two choices, 72px rows in the sign-in group (padding 0 16, the row hover on hover), the line 13/18 in the wash's secondary. -->
+  <Style Selector="Border.authGroup Button.welcomeRow">
+    <Setter Property="Height" Value="72" />
+    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Border.authGroup Button.welcomeRow:pointerover">
+    <Setter Property="Background" Value="{DynamicResource RowHover}" />
+  </Style>
+  <Style Selector="Border.authGroup Button.welcomeRow:pressed">
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
+  <Style Selector="Border.authGroup Button.welcomeRow:disabled">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Border.authGroup Button.welcomeRow c|Icon.lead">
+    <Setter Property="Size" Value="22" />
+    <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
+  </Style>
+  <Style Selector="TextBlock.welcomeLine">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="LineHeight" Value="18" />
+    <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
+  </Style>
 </Styles>

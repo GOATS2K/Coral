@@ -17,7 +17,11 @@
                 <Border Classes="setRow" Height="52">
                   <DockPanel>
                     <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="20" />
-                    <TextBlock DockPanel.Dock="Right" Classes="t13 dim num" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <TextBlock DockPanel.Dock="Right" Classes="t13 dim num" Classes.missing="{Binding Missing}" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0">
+                      <TextBlock.Styles>
+                        <Style Selector="TextBlock.missing"><Setter Property="Foreground" Value="{DynamicResource Error}" /></Style>
+                      </TextBlock.Styles>
+                    </TextBlock>
                     <TextBlock Text="{Binding Path}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   </DockPanel>
                 </Border>
@@ -30,6 +34,11 @@
           <DockPanel>
             <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Plus}" Size="20" />
             <Button DockPanel.Dock="Right" Classes="plain smallPill" Height="40" CornerRadius="20" Padding="24,0" FontSize="15" Content="Add" Command="{Binding AddCommand}" />
+            <!-- The library on this computer: the system's folder picker. -->
+            <Button Name="PickFolder" DockPanel.Dock="Right" Classes="plain ib dim" Width="32" Height="32" Margin="4,0,8,0"
+                    IsVisible="{Binding CanPickFolder}" ToolTip.Tip="Choose folder" AutomationProperties.Name="Choose folder">
+              <c:Icon Data="{x:Static t:Icons.Folder}" Size="20" />
+            </Button>
             <TextBox Classes="bare" Watermark="{Binding FolderPlaceholder}" Text="{Binding NewPath}" />
           </DockPanel>
         </Border>

@@ -65,11 +65,15 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         Player = player;
         _sessions = sessions;
-        _localSessions = new SessionStore(sessions.Folder, "this-computer.json");
         Local = thisComputer;
+        // An earlier build kept the owner's tokens in a file: nothing is stored for this computer now.
+        try { File.Delete(Path.Combine(sessions.Folder, OldSessionFile)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"[Coral] {OldSessionFile}: {e.Message}"); }
         _preferences = preferences;
         _cacheRoot = cacheRoot;
         Prefs = preferences?.Load() ?? new Preferences();
+        // This device on the library on this computer: every sign-in sends it, so the server reuses the device.
+        if (Local is not null) Local.DeviceId ??= Prefs.ThisComputerDevice;
         Player.Bitrate = Prefs.Bitrate;
         // Key and BPM: kept on this computer with the other display settings; a change is saved at once.
         TrackInfo = new TrackColumns(Prefs.ShowKey, Prefs.ShowBpm, Prefs.KeyNotation);
@@ -183,9 +187,9 @@ public sealed partial class ShellViewModel : ObservableObject
         // The library on this computer: Home opens at once, and its requests wait for the server.
         if (Local is not null && Prefs.Library == LibraryChoice.ThisComputer)
         {
-            if (_localSessions.Load() is { } local)
+            if (Prefs.ThisComputerDevice is { } device && Prefs.ThisComputerOwner is { Length: > 0 } name)
             {
-                OpenThisComputer(local);
+                OpenThisComputer(name, device);
                 await ConnectThisComputer();
             }
             else
@@ -257,14 +261,14 @@ public sealed partial class ShellViewModel : ObservableObject
             // Per server and user: what one user's library, favourites and history looked like is never shown to another.
             cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash($"{server}\n{session.Username}")),
             onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(GoOffline));
-        Opened(api, new Coral.Desktop.Playback.SignalRPlaybackHub(server, api.HubToken), session);
+        Opened(api, new Coral.Desktop.Playback.SignalRPlaybackHub(server, api.HubToken), session.DeviceId);
     }
 
     /// <summary>A signed-in API: the hub, the downloads, Home and the sidebar.</summary>
-    private void Opened(CoralApi api, Coral.Desktop.Playback.IPlaybackHub hub, StoredSession session)
+    private void Opened(CoralApi api, Coral.Desktop.Playback.IPlaybackHub hub, Guid deviceId)
     {
         Api = api;
-        _ = PlayOn.Connect(hub, session.DeviceId);
+        _ = PlayOn.Connect(hub, deviceId);
         Downloads.Resume();
         _history.Clear();
         _at = -1;

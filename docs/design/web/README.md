@@ -519,6 +519,8 @@ Sign in and Sign out share one button.
   - Folder rows: 56 tall, the path 17px, the count 13px tabular secondary, a hairline under each. The add row has a text "Add" button (17/600, 40 tall, padding 0 12, .4 while disabled).
 - **Desktop sign-in:** inside the window chrome. Fields are Server, Username and Password. The column sits at top 90 in a 1040×720 window, and the coral wash is 503 tall. On sign out the Server field stays filled.
   - An unreachable server gives a ring on Server and "Can’t reach this server".
+  - When the server allows local sign-in, Sign in works with only the server address.
+  - A refused local sign-in rings Password and shows "Enter your username and password".
   - **Server not set up:** "This server isn’t set up yet. Finish setting it up in a browser at <host:port>." The address is a link that opens the default browser, in Coral's text colour and underlined. It is exactly what the user typed, with http:// added if they left it out. Sign in stays disabled.
 - **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music", and "/path/to/music" if the OS is unknown. It is a placeholder only. Nothing is pre-filled.
 - **Can't reach Coral (web, before sign-in):**
@@ -681,7 +683,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Desktop shows the server it is connected to. Its host is already in the Account row.
   - The app and the server can be at different commits. Both show, with no warning.
   - A build without git shows the version alone ("0.2.0").
-  - When the newest Coral release is newer than the server, a line shows under the About card: "Server update available: 1.1.0". It is the card footer style (13/18, 8 under the card) in the brand text colour. Loading and error states show no line. Web only for now.
+  - When the newest Coral release is newer than the server, a line shows under the About card: "Server update available: 1.1.0". It is the card footer style (13/18, 8 under the card) in the brand text colour. Loading and error states show no line.
   - The Server row while it loads: empty, and the row keeps its height. It can't be reached: "Offline". An older server with no version answer: "Older version". Any other error: "Unknown".
 - **Sign out:** the card button.
 - **Narrow Appearance:** the segments keep their size. Below 768 the row reads "Appearance › Match system" and opens an Appearance page as on iOS: two light/dark previews, then a "Match system" toggle with the footer "Follows your device’s light and dark setting." No settings text below 13px.

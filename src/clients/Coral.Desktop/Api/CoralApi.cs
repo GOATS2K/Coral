@@ -215,7 +215,7 @@ public sealed class CoralApi : ICoralApi
             Username = username,
             Password = password,
             DeviceId = deviceId,
-            Device = new DeviceInfo { Name = DeviceName(), Type = DeviceType.Native, Os = CurrentOs() },
+            Device = ThisDevice(),
         };
         try
         {
@@ -226,6 +226,44 @@ public sealed class CoralApi : ICoralApi
             throw new CoralApiException(new ApiError { Error = "Username or password is incorrect" }, e.Status, e);
         }
     }
+
+    /// <summary>
+    /// Whether this server lets this computer sign in without a password (it's on the local network or Tailscale and
+    /// the server allows it). False when the server can't be reached, answers an error or isn't set up.
+    /// </summary>
+    public static async Task<bool> LocalSignInAvailable(Uri server, HttpMessageHandler? handler = null, CancellationToken ct = default)
+    {
+        using var http = NewClient(server, handler);
+        try
+        {
+            var status = await Send<AuthStatusResponse>(http, () => new HttpRequestMessage(HttpMethod.Get, "api/Auth/status"), ct);
+            return !status.RequiresSetup && status.LocalSignInAvailable;
+        }
+        catch (CoralApiException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Signs in as the server's owner without a password, as a native device. 403 (Forbidden) when the server refuses
+    /// it; a server that isn't set up throws the same <see cref="CoralApiException.NeedsSetup"/> error as <see cref="Login"/>.
+    /// </summary>
+    public static async Task<LoginResponse> LocalLogin(Uri server, Guid? deviceId, HttpMessageHandler? handler = null, CancellationToken ct = default)
+    {
+        using var http = NewClient(server, handler);
+        var body = new LocalLoginRequest { DeviceId = deviceId, Device = ThisDevice() };
+        try
+        {
+            return await Send<LoginResponse>(http, () => new HttpRequestMessage(HttpMethod.Post, "api/Auth/local") { Content = JsonContent.Create(body, options: Json) }, ct);
+        }
+        catch (CoralApiException e) when (e.Status is HttpStatusCode.Conflict)
+        {
+            throw new CoralApiException(new ApiError { Error = "This server isn’t set up yet. Finish setting it up in a browser." }, null, e) { NeedsSetup = true };
+        }
+    }
+
+    private static DeviceInfo ThisDevice() => new() { Name = DeviceName(), Type = DeviceType.Native, Os = CurrentOs() };
 
     /// <summary>
     /// The name people know this computer by: on macOS the Computer Name (System Settings › General › Sharing), not

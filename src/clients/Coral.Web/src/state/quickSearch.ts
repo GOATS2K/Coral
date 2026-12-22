@@ -1,4 +1,4 @@
-import { atom, getDefaultStore } from 'jotai'
+import { atom } from 'jotai'
 import type { PlaylistSummary, Schemas, Track } from '../api/client'
 
 /** One row of quick search (Ctrl+K / ⌘K). The top result is marked, so its second line names its kind. */
@@ -8,18 +8,22 @@ export type QuickItem =
   | { kind: 'artist'; artist: Schemas['SimpleArtistDto']; top?: boolean }
   | { kind: 'playlist'; playlist: PlaylistSummary }
 
+/** What the panel draws. */
 export interface QuickView {
   text: string
   items: QuickItem[]
   /** The highlighted row: an index into items, or items.length for "Show all results". */
   selected: number
   loading?: boolean
-  none?: boolean
+  /** The text that had no results. */
+  none?: string
   error?: string
 }
 
-/** DESIGN STAGE: the panel draws this view. Keys, search and picking come after approval. */
-export const quickSearchViewAtom = atom<QuickView | null>(null)
+/** Quick search is open. */
+export const quickSearchOpenAtom = atom(false)
 
-/** Design stage: draws a state from the browser console or a Playwright eval. */
-export const showQuickSearch = (v: QuickView | null) => getDefaultStore().set(quickSearchViewAtom, v)
+export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+
+/** The quick search keys as the hint names them: ⌘K on macOS, Ctrl K elsewhere. */
+export const quickSearchKeys = isMac ? '⌘K' : 'Ctrl K'

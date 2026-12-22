@@ -49,9 +49,10 @@ struct AlbumView: View {
                             .frame(maxWidth: .infinity, minHeight: geo.size.height - PageBar<AnyView>.height, alignment: .top)
                             .background(alignment: .top) { PanelGlass().padding(.bottom, -1200) }
                     }
+                    .pinnedAtTop()
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in
-                    pageScroll.y = v
+                    pageScroll.y = max(0, v)
                     // Frosted once the panel reaches the bar.
                     let s = v > w - 8
                     if s != scrolled { scrolled = s }

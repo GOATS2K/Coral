@@ -43,6 +43,9 @@ public sealed class SignalRPlaybackHub(Uri server, Func<Task<string?>> token, Se
 {
     private HubConnection? _connection;
 
+    /// <summary>For tests: the transports to use (null: SignalR picks, WebSockets first).</summary>
+    internal Microsoft.AspNetCore.Http.Connections.HttpTransportType? Transports { get; init; }
+
     /// <summary>How hub messages are read and written; tests read hub frames with the same setup.</summary>
     internal static void Json(Microsoft.AspNetCore.SignalR.JsonHubProtocolOptions o) =>
         o.PayloadSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
@@ -53,6 +56,7 @@ public sealed class SignalRPlaybackHub(Uri server, Func<Task<string?>> token, Se
             .WithUrl(new Uri(server, "hubs/playback"), o =>
             {
                 o.AccessTokenProvider = token;
+                if (Transports is { } transports) o.Transports = transports;
                 if (local is null) return;
                 o.HttpMessageHandlerFactory = _ => local.Handler;
                 o.WebSocketFactory = local.ConnectWebSocket;

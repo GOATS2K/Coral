@@ -36,7 +36,12 @@ small FFmpeg configure (`--disable-everything` plus what Coral uses):
 - encoders `aac`, `alac`, `flac`, `pcm_f32le`, `pcm_s16le`, plus `aac_at` on macOS (AudioToolbox, `FfmpegForMacOS`)
 - muxers `hls`, `mp4`, `ipod`, `mov`, `adts`, `flac`, `wav`, `mpegts`, `null`
 - bitstream filter `aac_adtstoasc`, the filters `aformat`, `aresample`, `anull`, `abuffer`, `abuffersink`, `format`
-- protocols `file`, `pipe`. No network protocols, so Linux needs no mbedTLS and stays LGPLv2.1+
+- protocols `file`, `pipe`, `fd` (FFmpeg 8 reads `-i -` through `fd`). No network protocols, so Linux needs no
+  mbedTLS and stays LGPLv2.1+
+
+Built and tried here for linux-x64 (a conda gcc, as the box has none): `ffmpeg` and `ffprobe` are 7 MB each, need
+only libc and libm, and ran every command Coral uses (AAC, ALAC and FLAC transcodes, a remux, HLS fMP4, ADTS from a
+pipe, the WAV pipe for sound analysis, ffprobe JSON).
 
 It goes to `output/<rid>/programs/` (`ffmpeg`, `ffprobe`, `licenses/`), so the csproj's `libmpv*` glob is untouched.
 
@@ -51,7 +56,10 @@ it gives the try copy the bundled ffmpeg too. One sentence in that README says s
 
 Measured here: `dotnet publish src/clients/Coral.Desktop -c Release -r linux-x64 --self-contained` is 245 MB in 466
 files, and 97 MB as tar.gz. The biggest parts: DuckDB 55 MB, ONNX Runtime 34 MB, CoreLib 18 MB, Skia 9 MB. libmpv
-and the two ffmpeg programs add an estimated 30 to 40 MB unpacked. Estimates per package:
+and the two ffmpeg programs add an estimated 30 to 40 MB unpacked.
+
+Built here with `Packaging/package.sh linux-x64` (with the real ffmpeg programs, and no libmpv, which the box can't
+build): 103 MB as tar.gz, 256 MB unpacked, without the 13 language folders. Estimates per package:
 
 | Package | Download | Unpacked |
 |---|---|---|
@@ -71,11 +79,13 @@ app is English only.
   (`LibMpv.Candidates()` already looks there), `Contents/Info.plist` (bundle id `app.coral.desktop`, like
   `app.coral.ios`; name Coral; version from `VERSION`; `LSMinimumSystemVersion` 13.0, libmpv's minimum),
   `Contents/Resources/Coral.icns`.
-- **Linux: tar.gz** (keeps the executable bits). Unpack, run `./Coral.Desktop`. AppImage or Flatpak is a follow-up.
+- **Linux: tar.gz** (keeps the executable bits), with one `Coral` folder, as in the Windows zip. Unpack, run
+  `./Coral/Coral.Desktop`. AppImage or Flatpak is a follow-up.
 
 Icons: `Packaging/icons.py` (Python standard library only) writes `Coral.ico` and `Coral.icns` from the existing
 `Assets/logo.png` (256 px, stored as PNG inside both formats) at package time. Nothing binary is added to the repo. The
-csproj sets `ApplicationIcon` only when the .ico is there.
+Windows build gets `-p:CoralAppIcon=<Coral.ico>`, which the csproj turns into `ApplicationIcon`. Other builds have
+no icon file and change nothing.
 
 ## Version and tags
 
@@ -123,19 +133,26 @@ folders it:
 2. signs in, adds the folder, waits for the scan (as `Library.WaitForAlbums` in the embedded tests)
 3. reads a track's bytes, an album's artwork (Skia), and an AAC transcode and an HLS playlist (the bundled ffmpeg)
 4. checks that `ffmpeg` and `ffprobe` resolve to the app's own folder
-5. loads libmpv and plays the track's local file with `ao=null` until its time passes 0.5 s
-6. waits until sound analysis has an embedding for a track (ONNX Runtime and DuckDB; downloads the 22 MB of models)
+5. waits until sound analysis has an embedding for a track (ONNX Runtime and DuckDB; downloads the 22 MB of models)
+6. loads libmpv and plays the track's local file with `ao=null` until its time passes 0.5 s
 7. prints one line per step and exits 0, or names the failed step and exits 1
 
-CI copies `tests/Content` next to it and runs it:
+`Packaging/check-package.sh` copies `tests/Content` and runs it. The test tracks last 2 s, and sound analysis only
+analyses tracks of 60 s or more, so the script first makes one 80 s track with the package's own ffmpeg
+(`-stream_loop`). CI runs the script on each package:
 - **Linux**: in `ubuntu:22.04` (the oldest glibc libmpv supports) with only `libicu70 libssl3 libasound2 libpulse0
-  libfontconfig1 ca-certificates`. This also proves the README's list for the server part.
-- **Windows**: removes `C:\Program Files\dotnet` first, PATH without any ffmpeg.
-- **macOS**: removes `/usr/local/share/dotnet` and `~/.dotnet`, `PATH=/usr/bin:/bin`, runs
-  `Coral.app/Contents/MacOS/Coral.Desktop`.
+  libfontconfig1 ca-certificates` (and git, for the checkout). This also proves the README's list for the server part.
+- **Windows**: moves `C:\Program Files\dotnet` away first. The check fails if the ffmpeg it finds is outside the
+  app's folder.
+- **macOS**: removes `/usr/local/share/dotnet` and `~/.dotnet`, runs `Coral.app/Contents/MacOS/Coral.Desktop`.
+- Each job fails if `dotnet` is still on PATH.
 
 `tests/clients/Coral.Desktop.EmbeddedTests/PackageCheckTests.cs` runs the same check in process against
-`tests/Content` (libmpv and the bundled-path step off, as the box has no libmpv).
+`tests/Content` (libmpv, the bundled-path and sound analysis steps off: the box has no libmpv, and the tests
+download no model).
+
+Run here on the linux-x64 package from `package.sh`, with `env -i` and no `DOTNET_ROOT`: every step passed up to
+libmpv, which failed as expected (the box has no libmpv).
 
 ## macOS signing and notarisation
 
@@ -160,7 +177,9 @@ agent branches.
      `--options runtime --timestamp`, then `Coral.Desktop` with the entitlements, then the bundle. No `--deep`
   3. `ditto` zip, `notarytool submit --wait` with the API key, `stapler staple`, zip again
   4. `codesign --verify --strict --verbose=2`, `spctl --assess --type execute`, `stapler validate`
-- Secrets go in through `env:` and files in `$RUNNER_TEMP`, never on a command line that is echoed. No `set -x`.
+- Secrets go in through `env:` of only the steps that use them (keys, keychain, notarise), and files in
+  `$RUNNER_TEMP`, never on a command line that is echoed. No `set -x`. `security import` takes the .p12 password
+  as an argument (it has no other way); GitHub masks it in the log.
 - Entitlements (`Packaging/Coral.entitlements`), the fewest that work:
   - `com.apple.security.cs.allow-jit`: CoreCLR's JIT writes code into `MAP_JIT` memory. Without it the hardened
     runtime stops the app at start.
@@ -185,19 +204,20 @@ README:
 - — → "Windows shows "Windows protected your PC" the first time. The app is not signed yet. Select **More info**, then **Run anyway**."
 - — → "**macOS** (Apple silicon): unzip the file and move Coral to Applications. Open it."
 - — → "A pre-release or test build may be unsigned. macOS then says it can’t check Coral for malware. Open **System Settings › Privacy & Security** and select **Open Anyway**."
-- — → "**Linux** (x64, glibc 2.35 or newer): unpack the file and run `./Coral.Desktop`."
+- — → "**Linux** (x64, glibc 2.35 or newer): unpack the file and run `Coral.Desktop` in the `Coral` folder."
 - — → "It needs ALSA or PulseAudio, fontconfig, ICU and OpenSSL. Most desktops have them."
 - — → "On first start, pick **Use this computer** and then your music folder."
 
-Package check (log lines, `Coral.Desktop --check-package`):
+Package check (log lines, `Coral.Desktop --check-package`; the errors after "Check failed" are for CI logs):
 - — → "Server started"
 - — → "Scanned {n} albums"
-- — → "Read {track}"
+- — → "Read {track} ({bytes} bytes)"
 - — → "Read artwork"
-- — → "Transcoded to AAC"
 - — → "ffmpeg: {path}"
-- — → "libmpv played {track}"
+- — → "ffprobe: {path}"
+- — → "Transcoded to AAC"
 - — → "Sound analysis done"
+- — → "libmpv played {track}"
 - — → "Check passed"
 - — → "Check failed: {step}. {error}"
 

@@ -64,7 +64,7 @@ with real music from the coral service. The design stage draws the panel from an
   wider, and not while another `dialog[open]` or a menu (MenuHost) is open.
 - **Open:** remember `document.activeElement`, show the modal dialog, focus the field. The text starts empty each
   time. The panel keeps its own text: `searchTextAtom`, the URL and the Search page don't change.
-- **Search:** debounce 150 ms, then `GET /api/search?query=…&type=All&limit=24` through `useServer` with its own
+- **Search:** debounce 150 ms, then `GET /api/search?query=…&type=All&limit=24` through `useQuery` (with `keepPreviousData`, so the older rows stay) and its own
   key (`keys.quickSearch(q)`), so an answer only shows for the text it was asked for. A late answer for older text
   lands in the cache under its own key and never replaces newer rows. Playlists come from `usePlaylists()` (the
   sidebar's list), filtered by name with a case-insensitive "contains".

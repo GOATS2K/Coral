@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds Coral's audio-only libmpv: FFmpeg with only the decoders, demuxers and protocols Coral plays, and libmpv on
-# top, all linked statically into the one library Coral.Desktop loads (LibMpv.Candidates). See README.md.
+# top, all linked statically into the one library Coral.Desktop loads (LibMpv.Candidates). Also the ffmpeg and
+# ffprobe programs Desktop's built-in server runs (output/<rid>/programs). See README.md.
 #   build.sh win-x64                  in the Dockerfile.windows container, cross-compiled with MinGW-w64
 #   build.sh linux-x64 | linux-arm64  in the Dockerfile.linux container, on a machine of that architecture
 #   build.sh osx-arm64 | osx-x64      on a Mac with Xcode, meson, ninja, pkg-config (and nasm for osx-x64)
@@ -28,6 +29,14 @@ streaming_demuxers=rtsp,rtp,sdp,sap
 protocols=file,http,https,tcp,tls,udp
 filters=aformat,anull,aresample
 
+# The ffmpeg and ffprobe programs: what Coral's server asks of them (Coral.Encoders, Coral.Inference's AudioDecoder,
+# Helpers/Ffprobe). Every audio decoder, the encoders it transcodes to, and every muxer, as a remux keeps the source's
+# container. Local files and pipes only: no network.
+program_encoders=aac,alac,flac,pcm_f32le,pcm_s16le
+# The ffmpeg program's filter graph always has buffer sources and sinks; format and null are its video defaults.
+program_filters=abuffer,abuffersink,aformat,anull,aresample,buffer,buffersink,format,null
+program_muxers_off=rtsp,rtp,rtp_mpegts,sap
+
 # Per platform: the compilers, FFmpeg's target, threads and TLS, mpv's audio output, and how the library links.
 case "$rid" in
     win-x64)
@@ -46,6 +55,9 @@ dlltool = '$target-dlltool'"
         platform_flags=""
         # --disable-autodetect also turns off Win32 threads and SChannel (TLS for https), so they're named here.
         ffmpeg_platform=(--target-os=mingw32 --cross-prefix="$target-" --enable-w32threads --enable-schannel)
+        programs_platform=(--target-os=mingw32 --cross-prefix="$target-" --enable-w32threads
+            --extra-ldflags="-static")
+        exe=.exe
         mpv_platform=(-Dwin32-threads=enabled -Dwasapi=enabled)
         # libplacebo has a little C++ (std::to_chars) and mpv links with the C compiler, so the C++ runtime is
         # named here; -static links it and the rest of the MinGW runtime into the DLL.
@@ -67,6 +79,11 @@ strip = 'strip'"
         # SecureTransport is macOS's own TLS, so https needs nothing bundled.
         ffmpeg_platform=(--target-os=darwin --enable-pthreads --enable-securetransport
             --extra-ldflags="$platform_flags")
+        # AudioToolbox: Apple's AAC encoder (aac_at), which Coral prefers on macOS (FfmpegForMacOS).
+        programs_platform=(--target-os=darwin --enable-pthreads --enable-audiotoolbox
+            --extra-ldflags="$platform_flags")
+        program_encoders+=,aac_at
+        exe=""
         mpv_platform=(-Dcoreaudio=enabled)
         mpv_link="-Wl,-dead_strip -lc++"
         ;;
@@ -89,6 +106,9 @@ strip = 'strip'"
         # --enable-version3: the Linux library is LGPLv3, the others LGPLv2.1+. --enable-pic because the static
         # libraries end up in a shared one.
         ffmpeg_platform=(--target-os=linux --enable-pthreads --enable-pic --enable-mbedtls --enable-version3)
+        # No TLS in the programs, so they stay LGPLv2.1+.
+        programs_platform=(--target-os=linux --enable-pthreads)
+        exe=""
         # PulseAudio also covers PipeWire desktops (pipewire-pulse); 22.04's PipeWire is older than mpv supports.
         mpv_platform=(-Dalsa=enabled -Dpulse=enabled)
         # The C++ runtime and libgcc are linked in so the library doesn't depend on the system's libstdc++
@@ -192,6 +212,39 @@ build_ffmpeg() {
     make -C "$build" -j"$jobs" install
     printf '%s\n' "$config" >"$stamp"
     echo "::endgroup::"
+}
+
+# ffmpeg and ffprobe, from the same FFmpeg source in a build of their own, linked statically. Only these two targets
+# are made; nothing is installed into the prefix, so libmpv's FFmpeg stays as it is.
+build_programs() {
+    local args=(
+        --arch="$arch" --enable-cross-compile --cc="$cc" --cxx="$cxx"
+        "${programs_platform[@]}"
+        --enable-static --disable-shared --disable-doc --disable-debug --enable-small
+        --disable-autodetect --disable-everything --disable-avdevice --disable-network --disable-ffplay
+        --enable-ffmpeg --enable-ffprobe
+        --enable-decoder="$decoders" --enable-encoder="$program_encoders"
+        --enable-demuxers --disable-demuxer="$streaming_demuxers" --enable-muxers --disable-muxer="$program_muxers_off"
+        --enable-parsers --enable-bsfs --enable-protocol=file,pipe,fd --enable-filter="$program_filters"
+        --extra-cflags="$platform_flags"
+    )
+    local build=$src/ffmpeg/build-programs-$rid
+    local stamp=$build/configure-args.txt
+    local config
+    config=$(printf '%s\n' "$FFMPEG_TAG" "${args[@]}")
+    if [ ! -f "$build/ffprobe$exe" ] || [ "$(cat "$stamp" 2>/dev/null)" != "$config" ]; then
+        echo "::group::ffmpeg programs"
+        rm -rf "$build"
+        mkdir -p "$build"
+        (cd "$build" && "$src/ffmpeg/configure" "${args[@]}" | tee configure.out)
+        if grep -q "did not match anything" "$build/configure.out"; then
+            echo "FFmpeg doesn't know one of the program components listed in build.sh." >&2
+            exit 1
+        fi
+        make -C "$build" -j"$jobs" "ffmpeg$exe" "ffprobe$exe"
+        printf '%s\n' "$config" >"$stamp"
+        echo "::endgroup::"
+    fi
 }
 
 build_mbedtls() {
@@ -308,6 +361,64 @@ package_linux() {
     fi
 }
 
+# Like the library, each program has to run on a bare system.
+package_programs() {
+    local dir=$out/programs build=$src/ffmpeg/build-programs-$rid program
+    mkdir -p "$dir/licenses"
+    for program in ffmpeg ffprobe; do
+        local file=$dir/$program$exe
+        case "$rid" in
+            win-*)
+                "$target-strip" --strip-unneeded -o "$file" "$build/$program$exe"
+                local imports
+                imports=$("$target-objdump" -p "$file" | sed -n 's/^\s*DLL Name: //p' | sort -u)
+                echo "$program imports:" $imports
+                if grep -qi '^lib' <<<"$imports"; then
+                    echo "$program needs DLLs that don't ship with Windows: $(grep -i '^lib' <<<"$imports")" >&2
+                    exit 1
+                fi
+                ;;
+            osx-*)
+                cp "$build/$program" "$file"
+                strip "$file"
+                codesign --force --sign - "$file"
+                local links
+                links=$(otool -L "$file" | tail -n +2 | awk '{print $1}')
+                echo "$program links:" $links
+                if grep -vqE "^(/usr/lib/|/System/Library/)" <<<"$links"; then
+                    echo "$program links libraries macOS doesn't have: $(grep -vE "^(/usr/lib/|/System/Library/)" <<<"$links")" >&2
+                    exit 1
+                fi
+                ;;
+            linux-*)
+                strip --strip-unneeded -o "$file" "$build/$program"
+                local needed
+                needed=$(readelf -d "$file" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p')
+                echo "$program needs:" $needed
+                if grep -vqE '^(libc|libm|libdl|libpthread|librt)\.so\.[0-9]+$|^ld-linux.*\.so\.[0-9]+$' <<<"$needed"; then
+                    echo "$program needs libraries a desktop may not have: $needed" >&2
+                    exit 1
+                fi
+                ;;
+        esac
+        chmod +x "$file"
+    done
+    cp "$src/ffmpeg/COPYING.LGPLv2.1" "$dir/licenses/ffmpeg-LGPL.txt"
+    {
+        echo "Coral's ffmpeg and ffprobe for $rid, built $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        printf '%-11s %s %s\n' ffmpeg "$(git -C "$src/ffmpeg" describe --tags --always)" "$(git -C "$src/ffmpeg" rev-parse HEAD)"
+        echo "decoders:  $(tr ',' '\n' <<<"$decoders" | wc -l | tr -d ' ') audio decoders, see audio-decoders.txt"
+        echo "encoders:  $program_encoders"
+        echo "demuxers:  all but $streaming_demuxers"
+        echo "muxers:    all but $program_muxers_off"
+        echo "parsers:   all"
+        echo "bsfs:      all"
+        echo "protocols: file, pipe, fd"
+        echo "filters:   $program_filters"
+    } >"$dir/licenses/BUILDINFO.txt"
+    ls -l "$dir"
+}
+
 package() {
     rm -rf "$out"
     mkdir -p "$out/licenses"
@@ -346,6 +457,7 @@ package() {
     } >"$out/BUILDINFO.txt"
     cat "$out/BUILDINFO.txt"
     ls -l "$out/$library"
+    package_programs
 }
 
 fetch mpv "$MPV_REPO" "$MPV_TAG"
@@ -370,4 +482,5 @@ meson_dep harfbuzz harfbuzz -Dauto_features=disabled -Draster=disabled -Dvector=
     -Dsubset=disabled -Dtests=disabled -Dutilities=disabled -Ddocs=disabled
 meson_dep libass libass -Dauto_features=disabled -Drequire-system-font-provider=false -Dasm=disabled
 build_mpv
+build_programs
 package

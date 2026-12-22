@@ -29,13 +29,15 @@ esac
 music=$work/music
 mkdir -p "$work/data" "$work/desktop" "$music/Package check"
 cp -R "$content/." "$music/"
-first=$(find "$music" -name '*.flac' | sort | head -1)
-"$ffmpeg" -hide_banner -loglevel error -stream_loop 39 -i "$first" -map 0:a:0 -map_metadata -1 \
-    -metadata title="Long tone" -metadata artist="Coral" -metadata album="Package check" -metadata track=1 \
-    -c:a flac "$music/Package check/01 - Long tone.flac"
-
-# Windows paths for the Windows app (Git Bash on the runner).
+# Windows paths for the Windows app and its ffmpeg (Git Bash on the runner): Git Bash doesn't turn every POSIX path
+# argument into a Windows one for a native program, so the first run of ffmpeg.exe couldn't open /tmp/....
 native() { if [ -n "$exe" ] && command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1"; fi; }
+
+first=$(find "$music" -name '*.flac' | sort | head -1)
+"$ffmpeg" -hide_banner -loglevel error -stream_loop 39 -i "$(native "$first")" -map 0:a:0 -map_metadata -1 \
+    -metadata title="Long tone" -metadata artist="Coral" -metadata album="Package check" -metadata track=1 \
+    -c:a flac "$(native "$music/Package check/01 - Long tone.flac")"
+
 export CORAL_Paths__Data CORAL_DESKTOP_DATA
 CORAL_Paths__Data=$(native "$work/data")
 CORAL_DESKTOP_DATA=$(native "$work/desktop")

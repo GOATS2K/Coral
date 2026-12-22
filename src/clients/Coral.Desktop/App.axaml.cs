@@ -21,7 +21,7 @@ public partial class App : Application
     internal static SingleInstance? Instance { get; set; }
 
     /// <summary>The library on this computer; Program stops its server once the window has closed.</summary>
-    internal static ThisComputer? Local { get; private set; }
+    internal static ThisComputer? Local { get; set; }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -41,7 +41,7 @@ public partial class App : Application
             Services.AppData.MoveOldCache();
             var cache = Services.AppData.Cache;
             // The library on this computer: Coral's built-in server in this process (started by the shell when used).
-            Local = new ThisComputer();
+            Local ??= new ThisComputer();
             ImageStore.Shared.UseThisComputer(Local.Handler);
             shell = new ShellViewModel(player, new SessionStore(), lighting, preferences, downloads, cache, Local);
             shell.ApplyAppearance(shell.Prefs.Appearance);

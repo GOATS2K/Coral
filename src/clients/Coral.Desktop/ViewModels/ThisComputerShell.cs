@@ -14,14 +14,19 @@ public sealed partial class ShellViewModel
     /// <summary>The library on this computer; null where the app can't host it (tests that don't need it).</summary>
     public ThisComputer? Local { get; }
 
-    /// <summary>this-computer.json: the owner's session on the library on this computer, kept apart from a server's.</summary>
-    private readonly SessionStore _localSessions;
-
     /// <summary>The system's folder picker (set by the main window); null when there is none.</summary>
     public Func<Task<string?>>? PickFolder { get; set; }
 
-    /// <summary>The name the session file keeps for this computer.</summary>
-    internal const string ThisComputerServer = "this-computer";
+    /// <summary>
+    /// The file an earlier build kept the owner's tokens in. Nothing is stored for the library on this computer now:
+    /// the owner signs in again with each connection.
+    /// </summary>
+    internal const string OldSessionFile = "this-computer.json";
+
+    /// <summary>
+    /// A stand-in for CoralApi's token: the library's handler sets the connection's own token on every request.
+    /// </summary>
+    private const string HandlerSetsTheToken = "set-by-the-handler";
 
     /// <summary>
     /// First start's "Use this computer" (and Try again): starts the library on this computer, signs in as its owner,
@@ -42,33 +47,14 @@ public sealed partial class ShellViewModel
                 welcome.Problem = start.Problem;
                 return;
             }
-            LoginResponse login;
-            try
+            if (await SignInThisComputer(start.Connection!) is not { } login)
             {
-                login = await Local.SignIn(_localSessions.Load()?.DeviceId);
-            }
-            catch (CoralApiException e) when (e.Status == HttpStatusCode.Forbidden && start.Connection is RunningConnection running)
-            {
-                // That server turned local sign-in off: its own sign-in page, with its address.
-                Console.Error.WriteLine($"[Coral] the Coral server on this computer refused local sign-in: {e.Message}");
-                Welcome = null;
-                SignIn.Server = running.Address.Authority;
-                SignIn.Message = "Enter your username and password";
-                SignIn.PasswordProblem = true;
-                return;
-            }
-            catch (Exception e) when (e is CoralApiException or InvalidOperationException or HttpRequestException)
-            {
-                Console.Error.WriteLine($"[Coral] couldn't sign in to the library on this computer: {e}");
                 if (Welcome == welcome) welcome.Problem = LocalProblem.StartFailed;
                 return;
             }
             if (Welcome != welcome) return;
-            var session = new StoredSession(ThisComputerServer, login.User.Username, login.DeviceId, login.AccessToken ?? "", login.RefreshToken);
-            _localSessions.Save(session);
-            SavePrefs(Prefs with { Library = LibraryChoice.ThisComputer });
             if (Api is not null) Close();
-            OpenThisComputer(session);
+            OpenThisComputer(login.User.Username, login.DeviceId);
             Connected(start.Connection!);
             Welcome = null;
             await AskForMusicIfEmpty();
@@ -79,19 +65,56 @@ public sealed partial class ShellViewModel
         }
     }
 
-    /// <summary>The library on this computer, from its saved session. Requests wait in the handler for the server.</summary>
-    internal void OpenThisComputer(StoredSession session)
+    /// <summary>
+    /// Signs in as the owner on <paramref name="connection"/> (the API's local sign-in) and keeps this device's id with
+    /// the preferences. Null when it fails; a running server that refuses local sign-in opens its sign-in page.
+    /// </summary>
+    private async Task<LoginResponse?> SignInThisComputer(LocalConnection connection)
+    {
+        try
+        {
+            var login = await Local!.SignIn();
+            if (Prefs.ThisComputerDevice != login.DeviceId || Prefs.ThisComputerOwner != login.User.Username
+                || Prefs.Library != LibraryChoice.ThisComputer)
+                SavePrefs(Prefs with
+                {
+                    ThisComputerDevice = login.DeviceId, ThisComputerOwner = login.User.Username, Library = LibraryChoice.ThisComputer,
+                });
+            return login;
+        }
+        catch (CoralApiException e) when (e.Status == HttpStatusCode.Forbidden && connection is RunningConnection running)
+        {
+            // That server turned local sign-in off: its own sign-in page, with its address.
+            Console.Error.WriteLine($"[Coral] the Coral server on this computer refused local sign-in: {e.Message}");
+            if (Api is not null) Close();
+            Welcome = null;
+            SignIn.Server = running.Address.Authority;
+            SignIn.Message = "Enter your username and password";
+            SignIn.PasswordProblem = true;
+            return null;
+        }
+        catch (Exception e) when (e is CoralApiException or InvalidOperationException or HttpRequestException)
+        {
+            Console.Error.WriteLine($"[Coral] couldn't sign in to the library on this computer: {e}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The library on this computer. Requests wait in the handler for the server, and carry the token of the connection
+    /// they go to; nothing is saved but the device id.
+    /// </summary>
+    internal void OpenThisComputer(string username, Guid deviceId)
     {
         if (Local is not { } local) return;
-        Username = session.Username;
+        Username = username;
         UsesThisComputer = true;
         Player.FileOnThisComputer = id => local.FileOf(id);
-        var api = new CoralApi(ThisComputer.Base, new Tokens(session.AccessToken, session.RefreshToken),
-            onTokens: t => _localSessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
-            // The owner signs in again without a password, in-process or with local sign-in.
-            onSignedOut: () => Dispatcher.UIThread.Post(() => _ = UseThisComputer()),
+        var api = new CoralApi(ThisComputer.Base, new Tokens(HandlerSetsTheToken, null), onTokens: _ => { },
+            // The handler signs in again on a 401; one that still gets through means local sign-in itself fails.
+            onSignedOut: () => Console.Error.WriteLine("[Coral] the library on this computer refused the owner's sign-in"),
             handler: local.Handler);
-        Opened(api, new Coral.Desktop.Playback.SignalRPlaybackHub(ThisComputer.Base, api.HubToken, local), session);
+        Opened(api, new Coral.Desktop.Playback.SignalRPlaybackHub(ThisComputer.Base, api.HubToken, local), deviceId);
         _ = WatchMissingFolders(++_folderWatch);
     }
 
@@ -101,8 +124,15 @@ public sealed partial class ShellViewModel
         if (Local is null) return;
         var start = await Local.Start();
         if (!UsesThisComputer) return;
-        if (start.Ok) Connected(start.Connection!);
-        else Welcome = new WelcomeViewModel(this) { Problem = start.Problem };
+        if (!start.Ok)
+        {
+            Welcome = new WelcomeViewModel(this) { Problem = start.Problem };
+            return;
+        }
+        Connected(start.Connection!);
+        // The owner's name for the sidebar; the pages' requests share this sign-in.
+        if (await SignInThisComputer(start.Connection!) is { } login) Username = login.User.Username;
+        else if (UsesThisComputer && Api is not null) Welcome = new WelcomeViewModel(this) { Problem = LocalProblem.StartFailed };
     }
 
     private void Connected(LocalConnection connection)

@@ -114,8 +114,7 @@ public class ThisComputerTests
     {
         await using var local = Failing(problem: LocalProblem.StartFailed);
         var (shell, prefs) = NewShell(local);
-        prefs.Save(new Preferences(Library: LibraryChoice.ThisComputer));
-        new SessionStore(_folder, "this-computer.json").Save(new StoredSession("this-computer", "jp", Guid.NewGuid(), "a", "r"));
+        prefs.Save(new Preferences(Library: LibraryChoice.ThisComputer, ThisComputerDevice: Guid.NewGuid(), ThisComputerOwner: "jp"));
         var (again, _) = NewShell(local);
         await again.Start();
         Assert.True(again.IsSignedIn);
@@ -129,9 +128,8 @@ public class ThisComputerTests
     {
         await using var local = Failing();
         var (shell, prefs) = NewShell(local);
-        prefs.Save(new Preferences(Library: LibraryChoice.ThisComputer, Server: "saturn:5031"));
-        var localSession = new StoredSession("this-computer", "jp", Guid.NewGuid(), "a", "r");
-        new SessionStore(_folder, "this-computer.json").Save(localSession);
+        var device = Guid.NewGuid();
+        prefs.Save(new Preferences(Library: LibraryChoice.ThisComputer, Server: "saturn:5031", ThisComputerDevice: device, ThisComputerOwner: "jp"));
         var serverSession = new StoredSession("saturn:5031", "jp", Guid.NewGuid(), "b", "s");
         new SessionStore(_folder).Save(serverSession);
         var (again, _) = NewShell(local);
@@ -142,7 +140,7 @@ public class ThisComputerTests
         Assert.False(again.UsesThisComputer);
         Assert.Equal(new Uri("http://saturn:5031/"), again.Api!.Base);
         Assert.Equal(LibraryChoice.Server, prefs.Load().Library);
-        Assert.Equal(localSession, new SessionStore(_folder, "this-computer.json").Load());
+        Assert.Equal(device, prefs.Load().ThisComputerDevice);
         Assert.Equal(serverSession, new SessionStore(_folder).Load());
     }
 
@@ -203,5 +201,15 @@ public class ThisComputerTests
         Directory.CreateDirectory(gone);
         await shell.CheckMissingFolders();
         Assert.False(shell.HasMissingFolder);
+    }
+
+    [Fact]
+    public async Task TheOldTokenFileIsDeleted()
+    {
+        var old = Path.Combine(_folder, ShellViewModel.OldSessionFile);
+        File.WriteAllText(old, """{"server":"this-computer","accessToken":"secret"}""");
+        await using var local = Failing();
+        NewShell(local);
+        Assert.False(File.Exists(old));
     }
 }

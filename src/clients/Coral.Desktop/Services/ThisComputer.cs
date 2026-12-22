@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Threading.Channels;
 using Coral.Api;
@@ -7,8 +10,12 @@ using Microsoft.AspNetCore.Http.Connections.Client;
 
 namespace Coral.Desktop.Services;
 
-/// <summary>Where the library on this computer is served from.</summary>
-public abstract record LocalConnection;
+/// <summary>Where the library on this computer is served from. Each connection has its own owner token.</summary>
+public abstract record LocalConnection
+{
+    /// <summary>This connection's sign-in, in memory only: never sent to another connection, never saved.</summary>
+    internal OwnerToken Token { get; } = new();
+}
 
 /// <summary>Coral's built-in server, in this process, with no network port.</summary>
 public sealed record EmbeddedConnection(EmbeddedCoral Coral) : LocalConnection
@@ -43,6 +50,9 @@ public sealed record ThisComputerOptions
 
     public Func<DataFolderInUseException, CancellationToken, Task<RunningCoral?>> FindRunning { get; init; } =
         (e, ct) => CoralHost.FindRunningServer(e, ct);
+
+    /// <summary>For tests: told of every request the handler sends, with its connection and the token it carries.</summary>
+    public Action<LocalConnection, string?>? Sent { get; init; }
 }
 
 /// <summary>
@@ -106,42 +116,93 @@ public sealed class ThisComputer : IAsyncDisposable
         Current is EmbeddedConnection e ? await e.Coral.GetLocalFile(trackId, ct) : null;
 
     /// <summary>
-    /// Signs in as the library's owner: in-process on the built-in server, with local sign-in on a running one.
-    /// Throws <see cref="CoralApiException"/> (403) when the running server turned local sign-in off.
+    /// This device on the library on this computer: sent with every sign-in, so the server signs the same device in
+    /// again (one device, its old session replaced). Kept by the app with its preferences; it is no secret.
     /// </summary>
-    public async Task<LoginResponse> SignIn(Guid? deviceId, CancellationToken ct = default)
+    public Guid? DeviceId { get; set; }
+
+    private int _signIns;
+
+    /// <summary>How many sign-ins were made (for tests).</summary>
+    internal int SignIns => Volatile.Read(ref _signIns);
+
+    internal ThisComputerOptions Options => _options;
+
+    /// <summary>
+    /// Signs in as the library's owner on the current connection, or gives the sign-in already made on it (requests
+    /// share one). The token stays in memory with the connection. Throws <see cref="CoralApiException"/> (403) when a
+    /// running server turned local sign-in off.
+    /// </summary>
+    public async Task<LoginResponse> SignIn(CancellationToken ct = default)
     {
-        switch (await Ready(ct))
+        var connection = await Ready(ct);
+        return await connection.Token.Get(() => SignInOn(connection), stale: null).WaitAsync(ct);
+    }
+
+    /// <summary>
+    /// The API's local sign-in (POST /api/auth/local) on <paramref name="connection"/>: in-process on the built-in
+    /// server, over HTTP on a running one. The built-in server makes the owner on the first start (409, no user yet), and
+    /// signs the owner in itself when local sign-in is turned off (403).
+    /// </summary>
+    private async Task<LoginResponse> SignInOn(LocalConnection connection)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Interlocked.Increment(ref _signIns);
+        LoginResponse login;
+        switch (connection)
         {
             case EmbeddedConnection e:
-                var device = new Coral.Dto.Auth.DeviceInfo(CoralApi.DeviceName(), Coral.Database.Models.DeviceType.Native,
-                    Enum.Parse<Coral.Database.Models.OperatingSystem>(CoralApi.CurrentOs().ToString()));
-                var r = await e.Coral.SignInOwner(device, deviceId, ct);
-                return new LoginResponse
+                try
                 {
-                    AccessToken = r.AccessToken,
-                    RefreshToken = r.RefreshToken,
-                    DeviceId = r.DeviceId,
-                    User = new UserDto
-                    {
-                        Id = r.User.Id,
-                        Username = r.User.Username,
-                        Role = Enum.Parse<UserRole>(r.User.Role.ToString()),
-                        HasPassword = r.User.HasPassword,
-                    },
-                };
-            case RunningConnection running:
-                return await CoralApi.LocalLogin(running.Address, deviceId, ct: ct);
+                    login = await CoralApi.LocalLogin(e.Coral.BaseAddress, DeviceId, e.Coral.Handler);
+                }
+                catch (CoralApiException x) when (x.NeedsSetup || x.Status == HttpStatusCode.Forbidden)
+                {
+                    login = await OwnerSignIn(e);
+                }
+                break;
+            case RunningConnection r:
+                login = await CoralApi.LocalLogin(r.Address, DeviceId);
+                break;
             default:
                 throw new InvalidOperationException("No connection");
         }
+        DeviceId = login.DeviceId;
+        Console.Error.WriteLine($"[Coral] signed in to the library on this computer in {clock.ElapsedMilliseconds} ms");
+        return login;
     }
+
+    /// <summary>In-process only: makes the owner (no password) when there is none, then signs in.</summary>
+    private async Task<LoginResponse> OwnerSignIn(EmbeddedConnection e)
+    {
+        var device = new Coral.Dto.Auth.DeviceInfo(CoralApi.DeviceName(), Coral.Database.Models.DeviceType.Native,
+            Enum.Parse<Coral.Database.Models.OperatingSystem>(CoralApi.CurrentOs().ToString()));
+        var r = await e.Coral.SignInOwner(device, DeviceId);
+        return new LoginResponse
+        {
+            AccessToken = r.AccessToken,
+            RefreshToken = r.RefreshToken,
+            DeviceId = r.DeviceId,
+            User = new UserDto
+            {
+                Id = r.User.Id,
+                Username = r.User.Username,
+                Role = Enum.Parse<UserRole>(r.User.Role.ToString()),
+                HasPassword = r.User.HasPassword,
+            },
+        };
+    }
+
+    /// <summary>The owner token on <paramref name="connection"/> (a new sign-in when <paramref name="stale"/> is its token).</summary>
+    internal Task<LoginResponse> TokenOn(LocalConnection connection, string? stale) =>
+        connection.Token.Get(() => SignInOn(connection), stale);
 
     /// <summary>For SignalR's WebSocketFactory: a WebSocket to the hub on the current connection, the token in the query.</summary>
     public async ValueTask<WebSocket> ConnectWebSocket(WebSocketConnectionContext context, CancellationToken ct)
     {
-        var token = context.Options.AccessTokenProvider is { } provider ? await provider() : null;
         var connection = await Ready(ct);
+        // This connection's own token (the hub reads it from the query on WebSockets).
+        var token = (await connection.Token.Get(() => SignInOn(connection), stale: null).WaitAsync(ct)).AccessToken;
         var query = context.Uri.Query.TrimStart('?');
         if (token is { Length: > 0 }) query = $"{query}{(query.Length > 0 ? "&" : "")}access_token={Uri.EscapeDataString(token)}";
         switch (connection)
@@ -266,24 +327,114 @@ public sealed class ThisComputer : IAsyncDisposable
     }
 }
 
-/// <summary>Sends a request for <see cref="ThisComputer.Base"/> to the current connection, once there is one.</summary>
+/// <summary>
+/// One connection's owner token: one sign-in at a time, shared by every request that waits for it. Swapped in one step
+/// (compare-and-swap), so there are no locks.
+/// </summary>
+internal sealed class OwnerToken
+{
+    private Task<LoginResponse>? _current;
+
+    /// <summary>
+    /// The current sign-in, or a new one when there is none, the last one failed, or its token is
+    /// <paramref name="stale"/> (the server answered 401 to it). Requests that saw the same stale token share one sign-in.
+    /// </summary>
+    public Task<LoginResponse> Get(Func<Task<LoginResponse>> signIn, string? stale)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref _current);
+            if (current is not null && !current.IsFaulted && !current.IsCanceled
+                && (stale is null || !current.IsCompletedSuccessfully || current.Result.AccessToken != stale))
+                return current;
+            var fresh = new TaskCompletionSource<LoginResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (Interlocked.CompareExchange(ref _current, fresh.Task, current) != current) continue;
+            _ = Run(signIn, fresh);
+            return fresh.Task;
+        }
+    }
+
+    private static async Task Run(Func<Task<LoginResponse>> signIn, TaskCompletionSource<LoginResponse> done)
+    {
+        try { done.TrySetResult(await signIn()); }
+        catch (Exception e) { done.TrySetException(e); }
+    }
+}
+
+/// <summary>
+/// Sends a request for <see cref="ThisComputer.Base"/> to the current connection, once there is one, with that
+/// connection's owner token. A 401 signs in again on the same connection (once for all waiting requests) and sends
+/// the request again.
+/// </summary>
 internal sealed class ThisComputerHandler(ThisComputer owner) : HttpMessageHandler
 {
     private readonly HttpMessageInvoker _network = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        switch (await owner.Ready(ct))
+        var connection = await owner.Ready(ct);
+        // Sent twice on a 401: read the body once.
+        var body = request.Content is null ? null : await request.Content.ReadAsByteArrayAsync(ct);
+        LoginResponse login;
+        try
         {
-            case EmbeddedConnection e:
-                request.RequestUri = ThisComputer.Rebase(request.RequestUri!, e.Coral.BaseAddress);
-                return await e.Invoker.SendAsync(request, ct);
-            case RunningConnection r:
-                request.RequestUri = ThisComputer.Rebase(request.RequestUri!, r.Address);
-                return await _network.SendAsync(request, ct);
-            default:
-                throw new HttpRequestException("No connection");
+            login = await owner.TokenOn(connection, stale: null).WaitAsync(ct);
         }
+        catch (CoralApiException e) when (e.Status is { } status)
+        {
+            return Refused(status, e);
+        }
+        catch (CoralApiException e)
+        {
+            // Unreachable: as any request that can't reach a server.
+            throw new HttpRequestException(e.Message, e);
+        }
+        var response = await Send(connection, request, body, login.AccessToken, ct);
+        if (response.StatusCode != HttpStatusCode.Unauthorized) return response;
+        response.Dispose();
+        try
+        {
+            login = await owner.TokenOn(connection, stale: login.AccessToken).WaitAsync(ct);
+        }
+        catch (CoralApiException e) when (e.Status is { } status)
+        {
+            return Refused(status, e);
+        }
+        catch (CoralApiException e)
+        {
+            // Unreachable: as any request that can't reach a server.
+            throw new HttpRequestException(e.Message, e);
+        }
+        return await Send(connection, request, body, login.AccessToken, ct);
+    }
+
+    /// <summary>A sign-in the server refused (local sign-in off on a running server): its answer, for the API client.</summary>
+    private static HttpResponseMessage Refused(HttpStatusCode status, CoralApiException e) =>
+        new(status) { Content = JsonContent.Create(e.Error, options: CoralApi.Json) };
+
+    private async Task<HttpResponseMessage> Send(LocalConnection connection, HttpRequestMessage original, byte[]? body, string? token,
+        CancellationToken ct)
+    {
+        var server = connection switch
+        {
+            EmbeddedConnection e => e.Coral.BaseAddress,
+            RunningConnection r => r.Address,
+            _ => throw new HttpRequestException("No connection"),
+        };
+        var request = new HttpRequestMessage(original.Method, ThisComputer.Rebase(original.RequestUri!, server)) { Version = original.Version };
+        foreach (var header in original.Headers)
+            request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        if (body is not null)
+        {
+            request.Content = new ByteArrayContent(body);
+            foreach (var header in original.Content!.Headers)
+                request.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+        request.Headers.Authorization = token is null ? null : new AuthenticationHeaderValue("Bearer", token);
+        owner.Options.Sent?.Invoke(connection, token);
+        return connection is EmbeddedConnection embedded
+            ? await embedded.Invoker.SendAsync(request, ct)
+            : await _network.SendAsync(request, ct);
     }
 
     /// <summary>

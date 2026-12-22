@@ -103,13 +103,12 @@ public class UpdateTests : IDisposable
     }
 
     [Fact]
-    public void ABuildWithoutAKeyHasNone()
+    public void ThisBuildHasTheReleaseKeys()
     {
-        // The test build has no CoralUpdateKey and UpdateKey.Release is empty until the user gives the key.
+        // The test build has no CoralUpdateKey: the release keys, current first.
         Assert.Equal(UpdateKey.Release, UpdateKey.Current);
         Assert.Equal("none", UpdateKey.Fingerprint([]));
-        var key = NewKey();
-        Assert.Matches("^[0-9a-f]{16}$", UpdateKey.Fingerprint([key.Public]));
+        Assert.Equal("b8de01e526c5dec5", UpdateKey.Fingerprint(UpdateKey.Current));
     }
 
     /// <summary>Writes releases.&lt;channel&gt;.json with one full and one delta package (and the files), signed with <paramref name="key"/>.</summary>
@@ -209,6 +208,7 @@ public class UpdateTests : IDisposable
     private static object Release(string tag, bool prerelease, params string[] assets) => new
     {
         tag_name = tag,
+        body = $"* Notes of {tag}",
         draft = false,
         prerelease,
         assets = assets.Select(a => new { name = a, browser_download_url = $"https://github.com/GOATS2K/Coral/releases/download/{tag}/{a}" }),
@@ -241,6 +241,7 @@ public class UpdateTests : IDisposable
         Assert.Equal("https://github.com/GOATS2K/Coral/releases/download/v2.2.0/CoralDesktop-2.2.0-desktop-linux-x64-full.nupkg",
             stable.Locate("CoralDesktop-2.2.0-desktop-linux-x64-full.nupkg"));
         Assert.Null(stable.Locate("CoralDesktop-2.3.0-desktop-linux-x64-full.nupkg"));
+        Assert.Equal("* Notes of v2.2.0", stable.Notes);
     }
 
     [Theory]

@@ -9,7 +9,8 @@ namespace Coral.Desktop.Services;
 
 /// <summary>One release's feed: <c>releases.&lt;channel&gt;.json</c>, its signature, and where its files are.</summary>
 /// <param name="Locate">A file name in the feed → its URL or path; null when the release has no such file.</param>
-public sealed record SignedFeed(string Origin, byte[] Json, byte[]? Signature, Func<string, string?> Locate);
+/// <param name="Notes">The release's notes (GitHub's release text), for packages whose feed has none.</param>
+public sealed record SignedFeed(string Origin, byte[] Json, byte[]? Signature, Func<string, string?> Locate, string? Notes = null);
 
 /// <summary>Where the feeds come from: GitHub's releases, or a folder (CI's update test).</summary>
 public interface IFeedReader
@@ -44,6 +45,8 @@ public sealed class CoralReleaseSource(IFeedReader reader, IReadOnlyList<string>
                 if (asset.Type != VelopackAssetType.Full) continue;
                 if (feed.Locate(asset.FileName) is not { } where) continue;
                 files[asset.FileName] = where;
+                // Shown as what is new: text only, never trusted for anything else.
+                if (string.IsNullOrWhiteSpace(asset.NotesMarkdown) && feed.Notes is { Length: > 0 } notes) asset.NotesMarkdown = notes;
                 assets.Add(asset);
             }
         }
@@ -131,7 +134,8 @@ public sealed class GitHubFeedReader(HttpClient http, bool prerelease) : IFeedRe
             var tag = release.TryGetProperty("tag_name", out var t) ? t.GetString() : "a release";
             var feedJson = await http.GetByteArrayAsync(feedUrl, cancellationToken);
             var signature = assets.TryGetValue(feedName + ".sig", out var sigUrl) ? await http.GetByteArrayAsync(sigUrl, cancellationToken) : null;
-            feeds.Add(new SignedFeed(tag ?? "a release", feedJson, signature, name => assets.GetValueOrDefault(name)));
+            var notes = release.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : null;
+            feeds.Add(new SignedFeed(tag ?? "a release", feedJson, signature, name => assets.GetValueOrDefault(name), notes));
         }
         return feeds;
     }

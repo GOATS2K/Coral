@@ -1,9 +1,65 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
 
 public partial class SearchView : UserControl
 {
-    public SearchView() => AvaloniaXamlLoader.Load(this);
+    public SearchView()
+    {
+        AvaloniaXamlLoader.Load(this);
+        // Recent searches: Up and Down move between rows (Up on the first goes back to the search field); Delete
+        // removes the focused row, and focus moves to the row that takes its place.
+        this.FindControl<ItemsControl>("RecentRows")!.AddHandler(KeyDownEvent, OnRecentKey, RoutingStrategies.Tunnel);
+    }
+
+    private List<Button> Rows() =>
+        this.FindControl<ItemsControl>("RecentRows")!.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("recent")).ToList();
+
+    private void OnRecentKey(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.None) return;
+        var rows = Rows();
+        var at = rows.FindIndex(r => r.IsFocused);
+        if (at < 0) return;
+        switch (e.Key)
+        {
+            case Key.Down when at < rows.Count - 1:
+                rows[at + 1].Focus(NavigationMethod.Directional);
+                break;
+            case Key.Up when at > 0:
+                rows[at - 1].Focus(NavigationMethod.Directional);
+                break;
+            case Key.Up:
+                (TopLevel.GetTopLevel(this) as MainWindow)?.FocusSearchField();
+                break;
+            case Key.Delete:
+                if (rows[at].DataContext is not RecentSearchRowViewModel row) return;
+                row.RemoveCommand.Execute(null);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    var left = Rows();
+                    if (left.Count > 0) left[Math.Min(at, left.Count - 1)].Focus(NavigationMethod.Directional);
+                    else (TopLevel.GetTopLevel(this) as MainWindow)?.FocusSearchField();
+                }, DispatcherPriority.Loaded);
+                break;
+            default:
+                return;
+        }
+        e.Handled = true;
+    }
+
+    /// <summary>Down in the empty search field: the first recent row, once the page has drawn it.</summary>
+    public static void FocusFirstRow(Visual root) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            var view = root.GetVisualDescendants().OfType<SearchView>().FirstOrDefault();
+            view?.Rows().FirstOrDefault()?.Focus(NavigationMethod.Directional);
+        }, DispatcherPriority.Loaded);
 }

@@ -24,10 +24,14 @@ public class AuthController : ControllerBase
     private readonly IUserService _userService;
     private readonly IDeviceService _deviceService;
     private readonly IOptions<ServerConfiguration> _serverConfiguration;
+    private readonly ServerInstance _instance;
+    private readonly ILogger<AuthController> _logger;
 
     public AuthController(IAuthService authService, IUserService userService, IDeviceService deviceService,
-        IOptions<ServerConfiguration> serverConfiguration)
+        IOptions<ServerConfiguration> serverConfiguration, ServerInstance instance, ILogger<AuthController> logger)
     {
+        _instance = instance;
+        _logger = logger;
         _serverConfiguration = serverConfiguration;
         _authService = authService;
         _userService = userService;
@@ -44,7 +48,7 @@ public class AuthController : ControllerBase
         // Check if user has a valid session (not just a valid cookie)
         var isAuthenticated = false;
         if (User.Identity?.IsAuthenticated != true) 
-            return Ok(new AuthStatusResponse(requiresSetup, isAuthenticated, localSignIn));
+            return Ok(new AuthStatusResponse(requiresSetup, isAuthenticated, localSignIn, _instance.Id));
         
         var deviceIdClaim = User.FindFirst(AuthConstants.ClaimTypes.DeviceId)?.Value;
         var tokenIdClaim = User.FindFirst(JwtRegisteredClaimNames.Jti)?.Value
@@ -52,12 +56,12 @@ public class AuthController : ControllerBase
 
         if (!Guid.TryParse(deviceIdClaim, out var deviceId) ||
             !Guid.TryParse(tokenIdClaim, out var tokenId))
-            return Ok(new AuthStatusResponse(requiresSetup, isAuthenticated, localSignIn));
+            return Ok(new AuthStatusResponse(requiresSetup, isAuthenticated, localSignIn, _instance.Id));
         
         var result = await _authService.ValidateAndExtendSessionAsync(deviceId, tokenId);
         isAuthenticated = result.IsValid;
 
-        return Ok(new AuthStatusResponse(requiresSetup, isAuthenticated, localSignIn));
+        return Ok(new AuthStatusResponse(requiresSetup, isAuthenticated, localSignIn, _instance.Id));
     }
 
     [HttpPost("local")]
@@ -224,6 +228,10 @@ public class AuthController : ControllerBase
 
     [HttpPost("changePassword")]
     [Authorize]
+    [EndpointDescription(
+        "A user who has a password gives it as currentPassword; every other session then ends. A user who has no "
+        + "password (hasPassword false: an owner made by Coral Desktop's built-in server) sets the first one with no "
+        + "currentPassword, from any address, once; other sessions stay signed in.")]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
     {
         var userIdClaim = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
@@ -232,6 +240,21 @@ public class AuthController : ControllerBase
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
             return Unauthorized(new ApiError("Your sign-in isn’t valid. Sign in again."));
+        }
+
+        if (string.IsNullOrEmpty(request.NewPassword))
+        {
+            return BadRequest(new ApiError("Enter a new password."));
+        }
+
+        // The first password: no current one to give. Local sign-in lets anyone on the local network sign in as the
+        // owner, so this is logged with the address it came from.
+        if (await _userService.GetUserByIdAsync(userId) is { HasPassword: false } user
+            && await _userService.SetFirstPasswordAsync(userId, request.NewPassword))
+        {
+            _logger.LogInformation("The first password for {Username} was set from {Address}.",
+                user.Username, HttpContext.Connection.RemoteIpAddress);
+            return Ok();
         }
 
         var success = await _userService.ChangePasswordAsync(userId, request.CurrentPassword, request.NewPassword);

@@ -1021,6 +1021,7 @@
         "tags": [
           "Auth"
         ],
+        "description": "A user who has a password gives it as currentPassword; every other session then ends. A user who has no password (hasPassword false: an owner made by Coral Desktop's built-in server) sets the first one with no currentPassword, from any address, once; other sessions stay signed in.",
         "operationId": "ChangePassword",
         "requestBody": {
           "content": {
@@ -5274,6 +5275,7 @@
       },
       "AuthStatusResponse": {
         "required": [
+          "instanceId",
           "isAuthenticated",
           "localSignInAvailable",
           "requiresSetup"
@@ -5288,6 +5290,9 @@
           },
           "localSignInAvailable": {
             "type": "boolean"
+          },
+          "instanceId": {
+            "type": "string"
           }
         }
       },
@@ -5319,13 +5324,13 @@
       },
       "ChangePasswordRequest": {
         "required": [
-          "currentPassword",
           "newPassword"
         ],
         "type": "object",
         "properties": {
           "currentPassword": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "newPassword": {
             "type": "string"
@@ -7989,6 +7994,7 @@
       },
       "UserDto": {
         "required": [
+          "hasPassword",
           "id",
           "role",
           "username"
@@ -8004,6 +8010,9 @@
           },
           "role": {
             "$ref": "#/components/schemas/UserRole"
+          },
+          "hasPassword": {
+            "type": "boolean"
           }
         }
       },

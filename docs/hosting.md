@@ -41,6 +41,10 @@ Devices on your local network or Tailscale can use passwordless sign-in as the s
 network with others, turn this off: set `LocalNetworkSignIn` to `false` under `Auth` in `config.json`, then restart
 Coral.
 
+## Share a server
+
+Every account on the server can see the server's folders and add music folders. Give accounts only to people you trust.
+
 ## Update check
 
 Once a day, the server asks GitHub if there is a new version. To turn this off, set `Enabled` to `false` under

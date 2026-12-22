@@ -56,6 +56,43 @@ for file in "$library" ffmpeg$exe ffprobe$exe licenses/libmpv/BUILDINFO.txt lice
     [ -f "$stage/$file" ] || { echo "The publish has no $file." >&2; exit 1; }
 done
 chmod +x "$stage/ffmpeg$exe" "$stage/ffprobe$exe"
+
+# Where the LGPL parts' sources and build scripts are (licenses/SOURCES.txt). CI passes the commit it built; the
+# libraries come from that commit's src/tools/libmpv-build (CI's cache key is a hash of that folder).
+source_repo=${CORAL_SOURCE_REPO:-GOATS2K/Coral}
+source_commit=${CORAL_SOURCE_COMMIT:-$(git -C "$repo" rev-parse HEAD)}
+sources_of() { grep -E '^[a-z0-9]+ +[^ ]+ +[0-9a-f]{40} ' "$1" | awk '{ printf "  %-11s %s, commit %s\n  %11s %s\n", $1, $2, $3, "", $4 }'; }
+{
+    echo "Sources of the LGPL parts of Coral Desktop $version ($rid)"
+    echo
+    echo "Built from https://github.com/$source_repo/tree/$source_commit"
+    echo "The build scripts and their options are in that commit:"
+    echo "  src/tools/libmpv-build: build.sh (the configure and meson options), versions.sh (the pinned sources),"
+    echo "    audio-decoders.txt, and Dockerfile.windows and Dockerfile.linux (the toolchains)"
+    echo "  src/clients/Coral.Desktop/Packaging: package.sh (this package)"
+    echo
+    echo "libmpv ($library, LGPL; licenses/libmpv): mpv and the libraries linked into it, from these sources."
+    echo "The exact options are in licenses/libmpv/BUILDINFO.txt."
+    sources_of "$stage/licenses/libmpv/BUILDINFO.txt"
+    echo
+    echo "ffmpeg and ffprobe (LGPL 2.1 or later; licenses/ffmpeg), from this source."
+    echo "The exact configure options are in licenses/ffmpeg/BUILDINFO.txt."
+    sources_of "$stage/licenses/ffmpeg/BUILDINFO.txt"
+    if [ "$rid" = linux-x64 ]; then
+        echo
+        echo "libfuse (LGPL 2.1), linked statically into the AppImage runtime (licenses/appimage-runtime):"
+        echo "  libfuse     3.15.0"
+        echo "              https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15.0.tar.xz"
+        echo "              SHA-256 70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0"
+        echo "  The runtime and how it is built (with patches/libfuse/mount.c.diff), so it can be linked again with a"
+        echo "  changed libfuse:"
+        echo "  type2-runtime 20251108"
+        echo "              https://github.com/AppImage/type2-runtime/tree/20251108"
+        echo "              scripts/common/install-dependencies.sh, scripts/chroot/build.sh, src/runtime/Makefile"
+        echo "  The runtime file itself: $RUNTIME_URL"
+        echo "              SHA-256 $RUNTIME_SHA256"
+    fi
+} >"$stage/licenses/SOURCES.txt"
 # The Windows build is made on Linux: check its icon and version resource.
 if [ "$rid" = win-x64 ]; then python3 -I "$here/check-exe.py" "$stage/Coral.Desktop.exe" "$version"; fi
 

@@ -136,14 +136,46 @@ Inside an AppImage the app folder is a read-only mount with a new path at each s
   libmpv (the box has none), and no file in the folder changed.
 
 CI runs the real AppImage twice:
-- `desktop-check` in the `ubuntu:22.04` container (no FUSE): `APPIMAGE_EXTRACT_AND_RUN=1`. The check's ffmpeg line must
+- `desktop.yml` › `check` in the `ubuntu:22.04` container (no FUSE): `APPIMAGE_EXTRACT_AND_RUN=1`. The check's ffmpeg line must
   be in `/tmp/appimage_extracted_…`.
-- `desktop-check-fuse` on ubuntu-latest itself, mounted: `/dev/fuse`, `fusermount3` from `fuse3` if the image has no
+- `desktop.yml` › `check-fuse` on ubuntu-latest itself, mounted: `/dev/fuse`, `fusermount3` from `fuse3` if the image has no
   fusermount, .NET removed. The ffmpeg line must be in `/tmp/.mount_…`. If FUSE does not work on the runner, this job
   fails, and the PR says so.
 
 upload-artifact and a browser download drop the executable bit: `check-package.sh` runs `chmod +x`, and the README
 says to.
+
+## Sources of the LGPL parts
+
+Each package has `licenses/SOURCES.txt` (`package.sh` writes it):
+- the Coral commit it was built from (`https://github.com/<repo>/tree/<commit>`; a pull request's head commit, a
+  tag's commit), and where the build scripts and options are in it: `src/tools/libmpv-build` (`build.sh`,
+  `versions.sh`, `audio-decoders.txt`, the Dockerfiles) and `Packaging/package.sh`
+- libmpv: each source linked into it (mpv, FFmpeg, libplacebo, libass, freetype, fribidi, harfbuzz, and mbedTLS on
+  Linux) with its tag, commit and repository, from `licenses/libmpv/BUILDINFO.txt`
+- ffmpeg and ffprobe: FFmpeg's tag, commit and repository, from `licenses/ffmpeg/BUILDINFO.txt`
+- Linux: libfuse 3.15.0 (its tarball URL and SHA-256), the type2-runtime 20251108 tree and its build scripts, and
+  the runtime file's URL and SHA-256
+
+`build.sh` now writes the repository URL next to each commit in `BUILDINFO.txt`, and the exact FFmpeg configure
+options and mpv meson options (one per line). The libraries in a package come from the same `src/tools/libmpv-build`
+as the commit named (CI's cache key is a hash of that folder).
+
+LGPL 2.1, what it asks:
+- Section 4 (libmpv and ffmpeg/ffprobe, which are LGPL code we distribute as object code): give the complete source
+  with it, or "equivalent access to copy the source code from the same place".
+- Section 6 (the AppImage runtime, a work linked statically with libfuse): say that libfuse is used and is under the
+  LGPL, give a copy of the license, and allow changes for the user's own use. And one of: (a) give libfuse's source
+  and the runtime's source or object code, so the user can link it again with a changed libfuse; (c) a written offer,
+  valid 3 years; (d) equivalent access to copy those from the same place as the binary; (e) check the user already
+  has them.
+
+Concluded: the notice, the license copy and the relinking are covered (the runtime is MIT, its source and build
+scripts are public and pinned, and `SOURCES.txt` names libfuse's exact tarball). What is not fully covered is the
+"same place": the sources are linked from their upstream homes, which we don't control, and not offered next to the
+release files. The strict way to meet sections 4 and 6(d) is to attach the sources to each GitHub release (libfuse
+3.15.0's tarball, type2-runtime 20251108, and the libmpv and FFmpeg sources at the BUILDINFO commits). That is a
+follow-up for `publish`; this task only names them.
 
 ## Version and tags
 
@@ -158,24 +190,45 @@ says to.
 ## The workflow
 
 `.github/workflows/create-release.yml`, with `name: Release`. Triggers: `v*` tags, `workflow_dispatch`, and
-`pull_request` on `src/clients/Coral.Desktop/**`, `src/tools/libmpv-build/**`, `VERSION` and the two workflows. All
+`pull_request` on `src/clients/Coral.Desktop/**`, `src/tools/libmpv-build/**`, `VERSION`, this workflow, `libmpv.yml` and `desktop.yml`. All
 runners are GitHub-hosted (`ubuntu-latest`, `windows-latest`, `macos-latest`). The repo is public, so they cost no
 minutes. No job uses the self-hosted `coral-ios-vm`.
 
 | Job | Runs on | When | What |
 |---|---|---|---|
 | `version` | ubuntu | always | reads `VERSION`, checks the tag, outputs version and pre-release |
-| `libmpv` | (calls `libmpv.yml`) | always | builds libmpv and the ffmpeg programs and verifies them; cached by a hash of the tracked files in `src/tools/libmpv-build` |
+| `libmpv-windows`, `libmpv-linux`, `libmpv-macos` | (call `libmpv.yml` with `platform`) | always | each builds and verifies one platform's libmpv and ffmpeg programs; cached by a hash of the tracked files in `src/tools/libmpv-build` |
 | `server` | ubuntu, matrix of 6 RIDs | tags and dispatch | today's server zips. The pnpm steps are replaced by `oven-sh/setup-bun` (the web app moved to bun, so today's job can't build it) |
-| `desktop` | ubuntu (win-x64, linux-x64), macos (osx-arm64) | always | `Packaging/package.sh <rid> <version>`: publish, add libmpv and ffmpeg, make the zip, AppImage or .app, upload as artifact |
-| `desktop-check-fuse` | fresh ubuntu | always | the AppImage mounted with FUSE, with the package check |
-| `desktop-check` | fresh windows, ubuntu (in an `ubuntu:22.04` container), macos | always | runs the package check below on the artifact, with no .NET. macOS also verifies the ad hoc signature after the zip, signs a copy ad hoc with the hardened runtime and checks it again (below) |
+| `desktop-windows`, `desktop-linux`, `desktop-macos` | (call `desktop.yml` with `rid`) | after that platform's libmpv passed | the package and its checks, below |
+| `desktop.yml` › `package` | ubuntu (win-x64, linux-x64), macos (osx-arm64) | | `Packaging/package.sh <rid> <version>`: publish, add libmpv and ffmpeg, make the zip, AppImage or .app, upload as artifact |
+| `desktop.yml` › `check` | fresh windows, ubuntu (in an `ubuntu:22.04` container), macos | | runs the package check below on the artifact, with no .NET. macOS also verifies the ad hoc signature after the zip, signs a copy ad hoc with the hardened runtime and checks it again (below) |
+| `desktop.yml` › `check-fuse` | fresh ubuntu | linux-x64 | the AppImage mounted with FUSE, with the package check |
 | `macos-sign` | fresh `macos-latest` | tags only, `environment: release` | signs, notarises, staples, checks, runs the package check on the signed app |
-| `publish` | ubuntu | tags only | `gh release create` (with `--prerelease` for a suffix) and uploads every zip. Replaces `vimtor/action-zip` and `svenstaro/upload-release-action` |
+| `publish` | ubuntu | tags only, after every libmpv, package, check and the signing passed | `gh release create` (with `--prerelease` for a suffix) and uploads every zip. Replaces `vimtor/action-zip` and `svenstaro/upload-release-action` |
 
 `libmpv.yml` gets `workflow_call` and an `actions/cache` step per build job (key: RID + a hash of the tracked files in
 `src/tools/libmpv-build`, taken once before the build with `git ls-files -s | git hash-object`; the first CI run
-showed `hashFiles` failing in the cache's post step, when the build's root-owned `work/` folder is there). A tag run reads main's cache. Its other steps and versions stay as they are.
+showed `hashFiles` failing in the cache's post step, when the build's root-owned `work/` folder is there). A tag run reads main's cache.
+
+One missing runner must not stop the other platforms (the second CI run: GitHub had no free Apple silicon runner,
+and every package job was skipped). So:
+- `libmpv.yml` takes a `platform` input (windows, linux or macos; empty for all). Release calls it three times, and
+  each platform's `desktop.yml` call needs only its own. `publish` needs all of them.
+- The test media is its own job (in the Windows toolchain image, as before), with the artifact named after the
+  platform (`test-media-<platform>`), so the three calls don't clash.
+- `libmpv.yml` no longer has a `pull_request` trigger: Release has the same paths and calls it, so a pull request that
+  changes only libmpv-build still gets the full build and verify, once. Main keeps its push trigger: main's caches
+  (which tags read) and the `libmpv-win-x64` artifact try copies use.
+- macOS: one Mac job builds osx-arm64 and osx-x64 and verifies both (osx-x64 under Rosetta), and saves the cache
+  only after both passed (`actions/cache/save`, `enableCrossOsArchive`). A `macos-cache` job on Linux restores it
+  first; on a hit, it uploads both libraries and no Mac runs.
+
+Mac jobs per pull request:
+
+| Pull request changes | Before | After |
+|---|---|---|
+| `src/tools/libmpv-build` | 10: libmpv.yml on its own (2 builds, 2 verifies) and through Release (the same 4), Desktop package and check | 3: one libmpv job, Desktop package and check |
+| only Desktop (libmpv cached) | 6: Release's libmpv (2 builds that restore the cache, 2 verifies), package, check | 2: package and check |
 
 Action versions: `create-release.yml` uses `checkout@v3`, `setup-dotnet@v3`, `setup-node@v3.6.0`,
 `pnpm/action-setup@v2`, `cache@v3`, `github-script@v4`. They become `checkout@v7`, `setup-dotnet@v6`,
@@ -225,7 +278,7 @@ agent branches.
   environment to `v*` tags, so no branch or PR job can read the secrets. Nothing uses repository secrets.
 - It counts the five secrets (`MACOS_CERTIFICATE_P12`, `MACOS_CERTIFICATE_PASSWORD`, `NOTARY_KEY_P8`, `NOTARY_KEY_ID`,
   `NOTARY_ISSUER_ID`):
-  - none: uploads the ad hoc signed app with no hardened runtime (as `package.sh` made it and `desktop-check`
+  - none: uploads the ad hoc signed app with no hardened runtime (as `package.sh` made it and `desktop.yml`
     checked it) and writes "The macOS app is ad hoc signed. The release environment has no signing keys." to the job
     summary. A valid ad hoc signature matters: on Apple silicon an app with a broken or missing bundle signature
     shows as "damaged", with no Open Anyway
@@ -249,7 +302,7 @@ agent branches.
 - The same `sign-macos.sh sign <app> <mode>` signs all three ways: `adhoc` (`package.sh`, every build: ad hoc, no
   hardened runtime; what a release without keys publishes), `adhoc-hardened` (the pull request test) and a Developer
   ID identity (tags with keys).
-- Pull request test, so the first tag isn't the first try (`desktop-check` on macOS, no secrets): verify the `adhoc`
+- Pull request test, so the first tag isn't the first try (`desktop.yml` › `check` on macOS, no secrets): verify the `adhoc`
   app after the artifact's unzip, run the package check; sign a copy `adhoc-hardened` with
   `Packaging/Coral.adhoc.entitlements`, zip and unzip it with `ditto`, `codesign --verify --strict` and the hardened
   runtime flag, run the package check again. Ad hoc signatures have no team id, so library validation would refuse

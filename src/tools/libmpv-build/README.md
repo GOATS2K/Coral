@@ -105,9 +105,14 @@ does Homebrew. `verify.py` loads the library and plays every sample silently, fr
 requests, plus an HLS fMP4 stream, and fails if anything doesn't decode. It also plays over HTTPS, which has to
 work with the test CA from `make-test-media.sh` and fail without it, so certificate checking is on. (On Windows,
 SChannel only trusts the system store, so the working case runs with checking off.) The `libmpv` GitHub workflow
-builds every RID on every change here and runs `verify.py` against each library on its own platform (osx-x64 under
-Rosetta). It caches each build by the hash of this folder, and the Release workflow calls it for Desktop's packages. The Linux and macOS builds also fail on unresolved symbols, the main thing that would stop a library from
-loading.
+builds every RID and runs `verify.py` against each library on its own platform (osx-x64 under Rosetta): on main
+after a change here, and on pull requests through the Release workflow, which calls it once per platform for
+Desktop's packages. It caches each build by a hash of this folder's tracked files. One Mac builds and verifies both
+macOS RIDs and saves their cache only when both passed, so a later run restores them on Linux with no Mac. The Linux
+and macOS builds also fail on unresolved symbols, the main thing that would stop a library from loading.
+
+`BUILDINFO.txt` (next to the library, and in `programs/licenses/`) names each source's tag, commit and repository,
+and the exact FFmpeg configure and mpv meson options. Desktop's packages point to them in `licenses/SOURCES.txt`.
 
 ## Licensing
 

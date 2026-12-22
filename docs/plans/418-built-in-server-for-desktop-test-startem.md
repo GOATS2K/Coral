@@ -209,6 +209,7 @@ Lines a user can read (console, log, API errors):
 - — → "The owner {name} has no password. Anyone on the local network can set one." (server log, warning)
 - — → "The first password for {name} was set from {address}." (server log)
 - — → "Couldn't write coral.server.json. Coral Desktop can't find this server." (server log, warning)
+- — → "A user with a password gives currentPassword. Other sessions then end. A user with no password sets the first one without currentPassword. This works once, from any address. Other sessions stay signed in." (changePassword description in openapi.json)
 - — → "Enter a new password." (changePassword, empty new password, 400)
 - "Current password is incorrect" stays as it is.
 

@@ -84,7 +84,7 @@ jobs:
         run: |
           src/clients/Coral.Desktop/Packaging/package.sh ${{ inputs.rid }} 0.0.1-update.0 \
             "$RUNNER_TEMP/libmpv" "$RUNNER_TEMP/package-old" "$RUNNER_TEMP/key/test-key.pub.pem"
-          rm -f "$RUNNER_TEMP/package-old/unsigned-Coral.app.zip"
+          # macOS keeps the app before vpk: on a tag, macos-sign signs it with the Developer ID to test that update too.
           cp "$RUNNER_TEMP/key/test-key.pem" "$RUNNER_TEMP/package-old/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

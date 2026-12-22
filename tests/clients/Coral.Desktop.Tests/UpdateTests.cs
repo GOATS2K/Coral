@@ -335,6 +335,22 @@ public class UpdateTests : IDisposable
         Assert.Equal(UpdatePlace.ReadOnly, VelopackUpdater.PlaceOf(null, mac: false));
     }
 
+    [Theory]
+    [InlineData(1000u, "755", null)]           // this user's, only it writes
+    [InlineData(0u, "1777", null)]             // root's, sticky as /tmp
+    [InlineData(1000u, "1777", null)]          // this user's, sticky
+    [InlineData(1000u, "777", "Other users can write")]
+    [InlineData(0u, "775", "Other users can write")]
+    [InlineData(1001u, "755", "belongs to another user")]
+    [InlineData(1001u, "1777", "belongs to another user")]
+    public void TheSharedVelopackFolderMustBeSafe(uint owner, string mode, string? problem)
+    {
+        var why = VelopackUpdater.SharedFolderProblem("/var/tmp/velopack", new VelopackUpdater.FolderOwner(owner, Convert.ToInt32(mode, 8)), 1000);
+        if (problem is null) Assert.Null(why);
+        else Assert.Contains(problem, why);
+        Assert.NotNull(VelopackUpdater.SharedFolderProblem("/var/tmp/velopack", null, 1000));
+    }
+
     [Fact]
     public void ADiskFullErrorIsKnown()
     {

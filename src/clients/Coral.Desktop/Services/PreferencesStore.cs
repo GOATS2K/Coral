@@ -34,7 +34,10 @@ public sealed record Preferences(string? Server = null, Appearance Appearance = 
     IReadOnlyList<string>? DownloadedOnly = null, IReadOnlyDictionary<string, string>? Sorts = null, double? Volume = null,
     bool ShowKey = false, bool ShowBpm = false, KeyNotation KeyNotation = KeyNotation.Camelot,
     IReadOnlyDictionary<string, IReadOnlyList<RecentSearch>>? RecentSearches = null, LibraryChoice? Library = null,
-    Guid? ThisComputerDevice = null, string? ThisComputerOwner = null);
+    Guid? ThisComputerDevice = null, string? ThisComputerOwner = null,
+    // Settings › Updates: when Coral last checked, and the standalone server's version it last read (for the check
+    // while offline).
+    DateTimeOffset? UpdateChecked = null, string? LastServerVersion = null);
 
 /// <summary>prefs.json next to session.json; unlike the session it survives Sign out.</summary>
 public sealed class PreferencesStore(string? directory = null)

@@ -938,6 +938,14 @@ public sealed partial class Player : ObservableObject
         }
     }
 
+    /// <summary>
+    /// This computer's queue, track, position and settings, paused, to carry on after Coral restarts for an update.
+    /// Null while another device plays (that device keeps the music) or when nothing is queued.
+    /// </summary>
+    public PlayerState? Snapshot() => Remote is null && _queue.Count > 0
+        ? new PlayerState(_queue.ToList(), Index, false, Position, Shuffle, UnshuffledOrder, Repeat, Autoplay, Volume, Context)
+        : null;
+
     /// <summary>Carries on here from another device's state (TakeOver, Play here): its queue, at its position.</summary>
     public void Resume(PlayerState state)
     {

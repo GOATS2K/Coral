@@ -277,6 +277,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _history.Clear();
         _at = -1;
         GoHome();
+        ResumeAfterUpdate();
         _ = LoadSidebarThenHeldScans();
         _ = LoadExcludedTracks();
         WarnIfNoAudio();
@@ -286,6 +287,42 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         await LoadSidebar();
         await CheckHeldScans();
+    }
+
+    /// <summary>The music here before Coral restarted for an update (resume.json); used once, at the first sign-in.</summary>
+    public PlayerState? ResumeState { get; set; }
+
+    /// <summary>After a restart for an update: the queue, the track and the position as they were, paused.</summary>
+    private void ResumeAfterUpdate()
+    {
+        if (ResumeState is not { } state) return;
+        ResumeState = null;
+        Console.Error.WriteLine($"[Coral] updates: carrying on with the queue of {state.Queue.Count} at {state.Position:0} s, paused");
+        Player.Resume(state with { Playing = false });
+    }
+
+    /// <summary>
+    /// For the update check: the version of the standalone server this app talks to (null with the built-in server,
+    /// which ships with the app). Offline, the version read last.
+    /// </summary>
+    public async Task<string?> UpdateServerVersion()
+    {
+        if (OnThisComputer) return null;
+        if (Api is { } api)
+        {
+            try
+            {
+                var version = (await api.ServerVersion()).Version;
+                if (version != Prefs.LastServerVersion)
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => SavePrefs(Prefs with { LastServerVersion = version }));
+                return version;
+            }
+            catch (CoralApiException e)
+            {
+                Console.Error.WriteLine($"[Coral] updates: the server's version: {e.Message}");
+            }
+        }
+        return Prefs.LastServerVersion;
     }
 
     /// <summary>When the audio engine didn't load, the dialog over Home, once per launch.</summary>

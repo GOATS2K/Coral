@@ -172,7 +172,7 @@
       </Border>
       <!-- A newer release than the server: the card's footer line (13/18, 8 under the card: the card keeps its 32 below, so -24) in the brand text colour. -->
       <TextBlock Classes="t13 num serverUpdate" Text="{Binding ServerUpdate}" Foreground="{DynamicResource BrandNav}"
-                 TextWrapping="Wrap" Margin="4,-24,0,32" IsVisible="{Binding HasServerUpdate}" />
+                 TextWrapping="Wrap" Margin="4,-24,0,32" IsVisible="{Binding ShowServerUpdate}" />
     </StackPanel>
 
     <!-- Updates: this app's own updates (task 438). The GPU card's layout: the title 17/600 with a 32px pill (an 18px
@@ -184,7 +184,8 @@
         <StackPanel>
           <DockPanel MinHeight="32">
             <Panel DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
-              <Button Classes="plain smallPill" Classes.accent="{Binding IsReady}" Content="{Binding PillLabel}" IsVisible="{Binding HasPill}" />
+              <Button Classes="plain smallPill" Classes.accent="{Binding IsReady}" Content="{Binding PillLabel}" IsVisible="{Binding HasPill}"
+                      Command="{Binding PillCommand}" />
               <Panel Width="18" Height="18" IsVisible="{Binding IsChecking}" Margin="0,0,7,0">
                 <Ellipse Stroke="{DynamicResource Hairline}" StrokeThickness="2" />
                 <Path Classes="spinner" Width="18" Height="18" Data="M9,1 A8,8 0 0 1 17,9" Stroke="{DynamicResource Secondary}" StrokeThickness="2" StrokeLineCap="Round" />

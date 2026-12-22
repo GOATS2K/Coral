@@ -87,6 +87,11 @@
 		      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
 	</ItemGroup>
 
+	<!-- The .exe's icon: Packaging/package.sh passes -p:CoralAppIcon=<Coral.ico> (Packaging/icons.py). -->
+	<PropertyGroup Condition="'$(CoralAppIcon)' != ''">
+		<ApplicationIcon>$(CoralAppIcon)</ApplicationIcon>
+	</PropertyGroup>
+
 	<!-- Settings › About's BuildInfo and CoralVersion come from Coral.Configuration, through Coral.Api. -->
 
 	<!-- A try copy of a task's branch (.kiruna/try-desktop.ps1 passes -p:CoralTryTask=<task>): its window title names

@@ -202,7 +202,7 @@ Package check (log lines, `Coral.Desktop --check-package`):
 - — → "Check failed: {step}. {error}"
 
 `.kiruna/README.md` (try copy setup):
-- — → "The artifact also has `programs\\` with ffmpeg and ffprobe. Without it, the try copy uses ffmpeg from PATH."
+- — → "The artifact also has `programs\` with ffmpeg and ffprobe. Without it, the try copy uses ffmpeg from PATH."
 
 Job summaries:
 - — → "The macOS app is unsigned. The release environment has no signing keys."

@@ -80,9 +80,9 @@ enum VolumeTimers {
 @MainActor @Observable
 final class RemoteControl {
     /// The user's devices, as the hub lists them.
-    private(set) var devices: [PlaybackDevice] = []
+    var devices: [PlaybackDevice] = []
     /// The other device playing now; nil while this iPhone plays or nothing does.
-    private(set) var playingOn: PlaybackDevice? {
+    var playingOn: PlaybackDevice? {
         didSet {
             // Another device or none: a held volume was for the one before.
             guard playingOn?.id != oldValue?.id else { return }
@@ -90,13 +90,13 @@ final class RemoteControl {
         }
     }
     /// The device a transfer is waiting on, for up to 10 s.
-    private(set) var connecting: String?
+    var connecting: String?
     private(set) var connected = false
     var banner: RemoteBanner?
     /// The volume of the device playing elsewhere (0–1), when it has one.
     var volume: Double? { playingOn?.supportsVolume == true ? state?.volume : nil }
     /// #306's hold for Play on's volume row: the value set here shows until its report comes.
-    private(set) var volumeHold = VolumeHold()
+    var volumeHold = VolumeHold()
     /// The volume to show: the held one while a change from here waits for its report, else the reported one.
     var shownVolume: Double? { volume.map { volumeHold.value ?? $0 } }
     @ObservationIgnored var holdDuration = VolumeHold.duration
@@ -107,36 +107,36 @@ final class RemoteControl {
 
     @ObservationIgnored private(set) var thisDevice = ""
     @ObservationIgnored weak var app: AppModel?
-    @ObservationIgnored private let player: Player
-    @ObservationIgnored private var hub: PlaybackHub?
-    private var state: HubState?
-    @ObservationIgnored private var queue: HubQueue?
-    @ObservationIgnored private var revision: Int64 = -1
-    @ObservationIgnored private var anchor: Double = 0
-    @ObservationIgnored private var anchorAt = Date()
-    @ObservationIgnored private var queueDirty = true
-    @ObservationIgnored private var reportPending = false
-    @ObservationIgnored private var heartbeat: Task<Void, Never>?
-    @ObservationIgnored private var ticking: Task<Void, Never>?
-    @ObservationIgnored private var connectingVersion = 0
+    @ObservationIgnored let player: Player
+    @ObservationIgnored var hub: PlaybackHub?
+    var state: HubState?
+    @ObservationIgnored var queue: HubQueue?
+    @ObservationIgnored var revision: Int64 = -1
+    @ObservationIgnored var anchor: Double = 0
+    @ObservationIgnored var anchorAt = Date()
+    @ObservationIgnored var queueDirty = true
+    @ObservationIgnored var reportPending = false
+    @ObservationIgnored var heartbeat: Task<Void, Never>?
+    @ObservationIgnored var ticking: Task<Void, Never>?
+    @ObservationIgnored var connectingVersion = 0
     /// The device this iPhone last asked to play, so its TransferFailed (sent a moment after the 10 s spinner
     /// ends) still finds who asked.
-    @ObservationIgnored private var asked: String?
+    @ObservationIgnored var asked: String?
     /// The TakeOver this iPhone is playing for, until the server reports it active (echoed as transferId).
-    @ObservationIgnored private var transfer: String?
+    @ObservationIgnored var transfer: String?
     /// Counts failed transfers; Now playing closes Play on when it changes (a failed transfer shows the menu closed).
-    private(set) var transferFailures = 0
-    @ObservationIgnored private var problemDevice: String?
-    @ObservationIgnored private var problemCount = 0
-    @ObservationIgnored private var problemVersion = 0
+    var transferFailures = 0
+    @ObservationIgnored var problemDevice: String?
+    @ObservationIgnored var problemCount = 0
+    @ObservationIgnored var problemVersion = 0
     /// When the other device paused, in this iPhone's clock: the silence stays 5 minutes after it (task 374).
-    @ObservationIgnored private(set) var remotePausedAt: Date?
-    @ObservationIgnored private var silenceVersion = 0
+    @ObservationIgnored var remotePausedAt: Date?
+    @ObservationIgnored var silenceVersion = 0
     /// This iPhone's clock (tests set it).
     @ObservationIgnored var now: () -> Date = Date.init
     /// Lock screen and in-app commands that came while the hub was down (the app was woken from a suspension). Sent
     /// after the hub is back if they are under `commandWait` old.
-    @ObservationIgnored private var waiting: [(command: HubCommand, at: Date)] = []
+    @ObservationIgnored var waiting: [(command: HubCommand, at: Date)] = []
     static let commandWait: TimeInterval = 10
     /// Task 374's lines: waiting commands and the silence across a hub drop.
     nonisolated static let log = Log.hub
@@ -230,7 +230,7 @@ final class RemoteControl {
         }
     }
 
-    private func disconnected() {
+    func disconnected() {
         connected = false
         app?.hubConnected = false
         connecting = nil
@@ -335,7 +335,7 @@ final class RemoteControl {
         mirrorNow()
     }
 
-    private func enterRemote() {
+    func enterRemote() {
         guard !player.isRemote else { return }
         player.remote = { [weak self] c in self?.send(c) }
         player.halt()
@@ -350,7 +350,7 @@ final class RemoteControl {
     }
 
     /// `since`: when the command first had to wait (it keeps that time through every retry).
-    private func send(_ c: HubCommand, since: Date? = nil) {
+    func send(_ c: HubCommand, since: Date? = nil) {
         if let commandSent { commandSent(c); return }
         guard let hub else { return }
         // Just woken from a suspension (a lock screen tap): the socket may be gone. Reconnect, then send.
@@ -370,7 +370,7 @@ final class RemoteControl {
         return e.lostConnection
     }
 
-    private func wait(_ c: HubCommand, since: Date? = nil) {
+    func wait(_ c: HubCommand, since: Date? = nil) {
         let at = since ?? now()
         guard now().timeIntervalSince(at) < Self.commandWait else {
             return Self.log.info("dropped waiting \(c.kind.rawValue, privacy: .public)")
@@ -384,7 +384,7 @@ final class RemoteControl {
     }
 
     /// Back on the hub: sends what waited, unless it is too old or this iPhone plays now.
-    private func sendWaiting() {
+    func sendWaiting() {
         let due = waiting
         waiting = []
         for w in due {
@@ -435,7 +435,7 @@ final class RemoteControl {
         }
     }
 
-    private func mirrored() -> Player.Mirrored? {
+    func mirrored() -> Player.Mirrored? {
         guard let s = state else { return nil }
         var items = (queue?.items ?? []).compactMap(item)
         var index = items.firstIndex { $0.id.hub == s.currentItemId }
@@ -458,7 +458,7 @@ final class RemoteControl {
     }
 
     /// Shows the server's state in the player, with the position brought up to now.
-    private func mirrorNow(playing: Bool? = nil) {
+    func mirrorNow(playing: Bool? = nil) {
         guard var m = mirrored() else { return }
         if let playing { m.playing = playing }
         player.mirror(m)
@@ -471,7 +471,7 @@ final class RemoteControl {
 
     // MARK: Being the player
 
-    private func takeOver(_ t: HubTakeOver) {
+    func takeOver(_ t: HubTakeOver) {
         // Echoed on reports until the server makes this iPhone the player (transfer-timeout).
         transfer = t.transferId.flatMap { $0 == "00000000-0000-0000-0000-000000000000" ? nil : $0 }
         queue = t.queue
@@ -492,7 +492,7 @@ final class RemoteControl {
         Task { await report() }
     }
 
-    private func stop() {
+    func stop() {
         transfer = nil
         enterRemote()
         if let active = state?.activeDeviceId, active != thisDevice {
@@ -502,7 +502,7 @@ final class RemoteControl {
         updateSilence()
     }
 
-    private func execute(_ c: HubCommand) {
+    func execute(_ c: HubCommand) {
         Log.hub.debug("playback hub command \(String(describing: c.kind), privacy: .public) (remote \(self.player.isRemote, privacy: .public))")
         guard !player.isRemote else { return }
         switch c.kind {
@@ -538,7 +538,7 @@ final class RemoteControl {
     }
 
     /// The command's tracks as the server filled them in. Missing ones are reported (NotFound).
-    private func tracks(_ c: HubCommand) -> [Track] {
+    func tracks(_ c: HubCommand) -> [Track] {
         let ids = c.trackIds ?? []
         let found = Dictionary((c.tracks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let tracks = ids.compactMap { found[$0] }
@@ -552,18 +552,18 @@ final class RemoteControl {
         return tracks
     }
 
-    private func report(problem track: Track) {
+    func report(problem track: Track) {
         guard connected, !player.isRemote else { return }
         send(problem: HubProblem(deviceId: thisDevice, trackId: track.id, reason: .Other, message: nil))
     }
 
-    private func send(problem: HubProblem) {
+    func send(problem: HubProblem) {
         guard let hub else { return }
         Task { try? await hub.invoke("ReportProblem", problem) }
     }
 
     /// The player changed here: report it (once per burst of changes) while this iPhone is the player.
-    private func localChanged(queue changedQueue: Bool) {
+    func localChanged(queue changedQueue: Bool) {
         if changedQueue { queueDirty = true }
         guard !player.isRemote, !player.mirroring, connected, !reportPending else { return }
         if !player.paused, banner?.sticky == true { banner = nil }
@@ -575,7 +575,7 @@ final class RemoteControl {
         }
     }
 
-    private func report() async {
+    func report() async {
         guard !player.isRemote, connected, let hub else { return }
         // Just woken from a suspension: what's buffered may say another device took over. Wait for the hub to catch
         // up (or reconnect) instead of claiming the music with a stale report.
@@ -694,7 +694,7 @@ final class RemoteControl {
     /// The wait after a change is over: the hold ends unless a later change came.
     func endVolumeHold(_ generation: Int) { volumeHold.end(generation) }
 
-    private func failed(_ deviceId: String, _ reason: HubTransferFailure) {
+    func failed(_ deviceId: String, _ reason: HubTransferFailure) {
         // Only the device that asked hears about it.
         guard asked == deviceId else { return }
         asked = nil
@@ -715,7 +715,7 @@ final class RemoteControl {
         banner = RemoteBanner(kind: device?.kind ?? .Web, title: "Couldn’t play on \(device?.name ?? "that device")", detail: detail)
     }
 
-    private func problem(_ p: HubProblem) {
+    func problem(_ p: HubProblem) {
         guard p.deviceId != thisDevice else { return }
         let device = devices.first { $0.id == p.deviceId }
         let name = device?.name ?? "that device"

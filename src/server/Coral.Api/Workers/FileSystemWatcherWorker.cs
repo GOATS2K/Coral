@@ -226,12 +226,6 @@ public class FileSystemWatcherWorker : BackgroundService
         private readonly FileSystemWatcher _watcher;
         private readonly ConcurrentDictionary<string, DirectoryEventTracker> _directoryTrackers = new();
 
-        // Get audio extensions from DirectoryScanner's supported formats
-        private static readonly string[] AudioExtensions =
-        {
-            ".flac", ".mp3", ".mp2", ".wav", ".m4a", ".ogg", ".alac", ".aif", ".opus"
-        };
-
         public LibraryWatcher(
             Guid libraryId,
             string libraryPath,
@@ -534,11 +528,7 @@ public class FileSystemWatcherWorker : BackgroundService
             });
         }
 
-        private bool IsAudioFile(string path)
-        {
-            var extension = Path.GetExtension(path).ToLowerInvariant();
-            return AudioExtensions.Contains(extension);
-        }
+        private static bool IsAudioFile(string path) => DirectoryScanner.IsAudioPath(path);
 
         public void Dispose()
         {

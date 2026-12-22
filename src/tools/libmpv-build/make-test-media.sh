@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Encodes a two-second tone in every format Coral plays, for verify.py. Usage: make-test-media.sh [directory]
+# Encodes a two-second tone in every format Coral plays, for verify.py and the server zip's check (check-server.py).
+# Usage: make-test-media.sh [directory]
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -26,6 +27,19 @@ tone -c:a pcm_s24le "$media/pcm24.wav"
 tone -c:a pcm_f32le "$media/float32.wav"
 tone -c:a pcm_s16be "$media/pcm16.aiff"
 tone -c:a pcm_s24be "$media/pcm24.aif"
+tone -c:a wavpack "$media/wavpack.wv"
+tone -c:a wmav2 -b:a 128k "$media/wmav2.wma"
+# FFmpeg reads DSD and Monkey's Audio but can't write them: DSD64 silence as .dsf and .dff, and two files from
+# FFmpeg's own test suite (FATE), pinned by SHA-256: Monkey's Audio 13.26, and DST (compressed DSD) in a .dff.
+python3 -I "$here/make-dsd.py" "$media"
+fate() {
+    # Python's download: the toolchain image has no curl.
+    python3 -I -c 'import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])' \
+        "https://fate-suite.ffmpeg.org/$1" "$media/$3"
+    echo "$2  $media/$3" | sha256sum -c - >/dev/null || { echo "$1 does not have the pinned SHA-256." >&2; exit 1; }
+}
+fate lossless-audio/sine-24bit-mac1326-c5000.ape 606cb24d0119018630eb3fd9068410edfddb55e71bec7e38b19ac987278c2d38 ape.ape
+fate dst/dst-64fs44-2ch.dff 29d305bd19731ce079324ed14ac17254f254115d7787b5646a943e367b238ed0 dst.dff
 # The server's lower streaming qualities: AAC in fragmented MP4 over HLS.
 tone -c:a aac -b:a 128k -f hls -hls_time 1 -hls_playlist_type vod -hls_segment_type fmp4 \
     -hls_segment_filename "$media/hls/seg%d.m4s" "$media/hls/index.m3u8"

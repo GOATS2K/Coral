@@ -49,9 +49,10 @@ struct AlbumView: View {
                             .frame(maxWidth: .infinity, minHeight: geo.size.height - PageBar<AnyView>.height, alignment: .top)
                             .background(alignment: .top) { PanelGlass().padding(.bottom, -1200) }
                     }
+                    .pinnedAtTop()
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in
-                    pageScroll.y = v
+                    pageScroll.y = max(0, v)
                     // Frosted once the panel reaches the bar.
                     let s = v > w - 8
                     if s != scrolled { scrolled = s }
@@ -979,7 +980,14 @@ struct PageBar<Trailing: View>: View {
     let trailing: Trailing
     @State private var backWidth: CGFloat = 0
     @State private var trailingWidth: CGFloat = 0
-    private var leadingWidth: CGFloat { min(110, 30 + backWidth) }
+    @State private var titleWidth: CGFloat = 0
+    @State private var barWidth: CGFloat = 0
+    /// The back label is shown in full when it fits. With an inline title, it gets what the centred title
+    /// leaves free, and at least 110pt.
+    private var leadingWidth: CGFloat {
+        guard title != nil else { return 30 + backWidth }
+        return min(max(110, (barWidth - 16 - titleWidth) / 2 - 4), 30 + backWidth)
+    }
 
     init(back: String, title: String?, frosted: Bool, @ViewBuilder menu: () -> some View) where Trailing == AnyView {
         self.back = back; self.title = title; self.frosted = frosted
@@ -1000,7 +1008,12 @@ struct PageBar<Trailing: View>: View {
         // The inline title is centred on the screen, clear of the wider of the back button and the trailing controls.
         ZStack {
             Text(title ?? "").font(.headline).lineLimit(1)
-                .padding(.horizontal, max(leadingWidth, trailingWidth) + 4)
+                // With no title the back label can be wider than half the bar; padding by it would widen the page.
+                .padding(.horizontal, title == nil ? 0 : max(leadingWidth, trailingWidth) + 4)
+                .background {
+                    Text(title ?? "").font(.headline).fixedSize().hidden()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0 }
+                }
                 .accessibilityAddTraits(.isHeader).accessibilityHidden(title == nil)
             HStack(spacing: 0) {
                 Button { let stack = app.stacks[section]!; if !stack.routes.isEmpty { stack.routes.removeLast() } } label: {
@@ -1010,8 +1023,8 @@ struct PageBar<Trailing: View>: View {
                     }
                     // Tracks, Recently played: the back label in the page's text colour.
                     .foregroundStyle(Theme.fg)
-                    // As wide as the label, up to 110pt.
-                    .frame(width: leadingWidth, alignment: .leading)
+                    // As wide as the label; it truncates only when the trailing controls need the room.
+                    .frame(maxWidth: leadingWidth, alignment: .leading)
                     .background(alignment: .leading) {
                         Text(back).font(.body).fixedSize().hidden()
                             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { backWidth = $0 }
@@ -1028,6 +1041,7 @@ struct PageBar<Trailing: View>: View {
         .padding(.horizontal, 8)
         .frame(height: 44)
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
         .background {
             if frosted {
                 Rectangle().fill(.ultraThinMaterial)
@@ -1036,6 +1050,15 @@ struct PageBar<Trailing: View>: View {
                     .ignoresSafeArea(edges: .top)
                     .transition(.opacity)
             }
+        }
+    }
+}
+
+extension View {
+    /// The panel under a cover can't be pulled down off the art: pulling past the top holds the content still.
+    func pinnedAtTop() -> some View {
+        visualEffect { content, proxy in
+            content.offset(y: -max(0, proxy.frame(in: .scrollView(axis: .vertical)).minY))
         }
     }
 }

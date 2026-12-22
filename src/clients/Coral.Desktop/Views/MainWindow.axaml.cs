@@ -103,6 +103,8 @@ public partial class MainWindow : Window
             // Above the circle, left edges aligned, 8 clear of it.
             MenuHost.Show(RailAccount, shell.RailMenu(), atPointer: false, width: 248, above: new Vector(0, 8));
         };
+        // The rail's Search item: the Search page with its own field focused.
+        RailSearch.Click += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusSearchField(), Avalonia.Threading.DispatcherPriority.Loaded);
         RailLogo.PointerPressed += BeginDrag;
         DragArea.PointerPressed += BeginDrag;
         TopBar.PointerPressed += BeginDrag;
@@ -138,9 +140,23 @@ public partial class MainWindow : Window
     private void UpdateLayoutMode()
     {
         if (Shell is not { } shell || ClientSize.Width <= 0) return;
-        shell.Tablet = ClientSize.Width < ShellViewModel.TabletBelow;
-        ApplyLayoutMode(shell.Tablet);
+        var tablet = ClientSize.Width < ShellViewModel.TabletBelow;
+        if (tablet == shell.Tablet)
+        {
+            ApplyLayoutMode(tablet);
+            return;
+        }
+        // Typing in one search field: the other one takes over, with the caret where it was.
+        var typing = FocusManager?.GetFocusedElement() is TextBox box && (box == Search || box == PageSearchBox()) ? box : null;
+        var caret = typing?.CaretIndex ?? 0;
+        shell.Tablet = tablet;
+        ApplyLayoutMode(tablet);
+        if (typing is not null) Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusSearchField(caret), Avalonia.Threading.DispatcherPriority.Loaded);
     }
+
+    /// <summary>The Search page's own field (tablet), when the Search page is open.</summary>
+    private TextBox? PageSearchBox() =>
+        this.GetVisualDescendants().OfType<SearchView>().FirstOrDefault()?.FindControl<TextBox>("PageSearchBox");
 
     /// <summary>The rail's 76 or the sidebar's 240; the Up next panel beside the content, or over it with the panel shadow.</summary>
     private void ApplyLayoutMode(bool tablet)
@@ -213,8 +229,14 @@ public partial class MainWindow : Window
     /// <summary>The pointer of the last press (see the Holding handler).</summary>
     private IPointer? _pressing;
 
-    /// <summary>Up from the first recent search: back to the sidebar's search field.</summary>
-    public void FocusSearchField() => Search.Focus(NavigationMethod.Directional);
+    /// <summary>Up from the first recent search: back to the search field (the sidebar's, or the Search page's in tablet).</summary>
+    public void FocusSearchField(int? caret = null)
+    {
+        var field = Shell is { Tablet: true } ? PageSearchBox() : Search;
+        if (field is null) return;
+        field.Focus(NavigationMethod.Directional);
+        if (caret is { } at) field.CaretIndex = Math.Min(at, field.Text?.Length ?? 0);
+    }
 
     private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
     {

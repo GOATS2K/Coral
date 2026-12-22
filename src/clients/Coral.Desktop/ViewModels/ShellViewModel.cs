@@ -319,7 +319,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     // MARK: Navigation
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Section))] [NotifyPropertyChangedFor(nameof(RailMenuLit))] private PageViewModel? _currentPage;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Section))] [NotifyPropertyChangedFor(nameof(RailMenuLit))] [NotifyPropertyChangedFor(nameof(RailSection))] private PageViewModel? _currentPage;
 
     partial void OnCurrentPageChanged(PageViewModel? value) => LightPlaylistRow();
 
@@ -329,6 +329,9 @@ public sealed partial class ShellViewModel : ObservableObject
         foreach (var p in Playlists) p.IsActive = p.Playlist.Id == open;
     }
     public NavSection Section => CurrentPage?.Section ?? NavSection.None;
+
+    /// <summary>The rail's lit item: as the sidebar, but a playlist lights Playlists (the rail has no playlist rows).</summary>
+    public NavSection RailSection => CurrentPage is PlaylistPageViewModel ? NavSection.Playlists : Section;
 
     public bool CanGoBack => _at > 0;
     public bool CanGoForward => _at < _history.Count - 1;

@@ -50,6 +50,21 @@ Every surface that sets a blur in `src/clients/Coral.Web/src/index.css` keeps it
    after Build. That job already builds the app on every pull request.
 4. `package.json`: the `check-css` script. No new packages.
 
+## Overlap with task 422 (Quick search, PR open)
+
+422 adds the Quick search panel (`dialog.qs` in `src/index.css`) with
+`backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6)`. That rule has the
+same bug, and the new check fails on it.
+
+- If 422 merges first: rebase this branch on main, convert the `dialog.qs` rule to `backdrop-filter` only, and run
+  the check.
+- If this task merges first: 422 must drop its `-webkit-backdrop-filter` line when it rebases. The check names the
+  rule and says what to write, so 422's CI shows the fix. I also leave a note for 422 (suggest_note) to write only
+  `backdrop-filter`.
+- Either way, the Quick search panel is one of the surfaces checked. The check covers every source rule with a blur,
+  so `dialog.qs` is checked once it is in `index.css`. The computed-style check and the screenshots add the open
+  panel when it is on main.
+
 ## Files
 
 - `src/clients/Coral.Web/src/index.css`

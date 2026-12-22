@@ -37,18 +37,18 @@ fit.
 
 Coral does this by listening to the music itself, with machine learning models from
 [Essentia](https://essentia.upf.edu/). It also learns what you like from how you listen to its recommendations. All of
-this runs on your own hardware, and your listening history stays there.
+this runs on your own hardware.
 
 ### See who did what
 
 "Which tunes did this guy remix again?" "Did he collab with anyone?" Coral lets you know, just from reading your tags.
 
-Open an artist to see their albums, EPs and singles, the releases they are featured in, the ones they remixed on and the
-compilations they appear on. When a track is called "(feat. Someone)" or "(Someone Remix)", you find it on that artist's
+Open an artist to see their albums, EPs and singles. You also see where they are featured, what they remixed and which
+compilations they are on. When a track is called "(feat. Someone)" or "(Someone Remix)", you find it on that artist's
 page too.
 
-If you're the type of person who searches for record labels and catalogue numbers, tag your music with them and Coral
-finds those as well. Your collection, your rules: Coral works with the tags you already have.
+You can also search for record labels and catalogue numbers, if they are in your tags. Your collection, your rules: Coral
+works with the tags you already have.
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/4efa1dc0-304e-451b-84f0-bb383066b7ca" alt="An artist's discography in Coral, with albums, EPs, singles and the releases they are featured in" width="900">
@@ -103,7 +103,7 @@ Open `http://localhost:5000`, create your account and add `/music` as your music
 
 ## Coral is in beta
 
-I use Coral every day, but you may still find rough edges. If something breaks or feels wrong,
+I use Coral every day. Some things may still break. If you find a problem,
 [open an issue](https://github.com/GOATS2K/Coral/issues) and tell me about it.
 
 ## How it works

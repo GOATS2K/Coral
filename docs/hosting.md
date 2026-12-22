@@ -19,8 +19,7 @@ docker run -d --name coral \
 
 Open `http://localhost:5000` on the same machine, create the admin account and add `/music` as your music folder.
 
-Keep `/config` and `/data` on volumes. They hold your settings, accounts, playlists and history, and
-volumes keep them safe when you update.
+Keep `/config` and `/data` on volumes. They hold your settings, accounts, playlists and history.
 
 The `latest` image is built from the newest code on the `main` branch.
 

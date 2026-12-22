@@ -73,7 +73,7 @@ export function Search() {
               {r.topResult && (
                 <section>
                   <div className="h2"><h2>Top result</h2></div>
-                  <TopResult top={r.topResult} />
+                  <TopResult top={r.topResult} q={q} />
                 </section>
               )}
               {tracks.length > 0 && (
@@ -115,8 +115,8 @@ export function Search() {
   )
 }
 
-/** Top result has no Play button (iOS rule). */
-function TopResult({ top }: { top: Schemas['SearchTopResult'] }) {
+/** Top result has no Play button (iOS rule). A track plays alone, as on iOS. An artist or album opens its page. */
+function TopResult({ top, q }: { top: Schemas['SearchTopResult'], q: string }) {
   if (top.kind === 'Artist' && top.artist) {
     return (
       <Link to={`/artists/${top.artist.id}`} className="top-result">
@@ -136,10 +136,11 @@ function TopResult({ top }: { top: Schemas['SearchTopResult'] }) {
   if (top.kind === 'Track' && top.track) {
     const t = top.track
     return (
-      <Link to={`/albums/${t.album.id}`} className="top-result">
+      <button type="button" className="top-result" aria-label={`Top result: ${t.title}, Track`}
+        onClick={() => engine.playTracks([t], 0, { kind: 'search', id: q })}>
         <Cover artwork={t.album.artworks} alt={`Cover of ${t.album.name}`} className="tile" size="small" />
         <span><b className="ell">{t.title}</b><i className="ell">Track · {t.artists.map((a) => a.name).join(', ')}</i></span>
-      </Link>
+      </button>
     )
   }
   return null

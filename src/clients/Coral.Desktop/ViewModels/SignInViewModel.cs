@@ -171,4 +171,7 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         CheckLocal();
         Note = SetUpElsewhere;
     }
+
+    /// <summary>"Use this computer" under Sign in: back to the first start's choice.</summary>
+    [RelayCommand] private void UseThisComputer() => shell.Welcome = new WelcomeViewModel(shell);
 }

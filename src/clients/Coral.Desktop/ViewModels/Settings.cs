@@ -44,6 +44,17 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
 
     public string Quality => Shell.Prefs.Bitrate is { } br ? $"{br} kbps" : "Original";
 
+    /// <summary>Library: "This computer", or the server's host and port.</summary>
+    public string Library => Shell.UsesThisComputer ? "This computer" : Api.Base.Authority;
+    public string LibraryIcon => Shell.UsesThisComputer ? Theme.Icons.DeviceComputer : Theme.Icons.Server;
+
+    /// <summary>Library's menu: where the music comes from, with a checkmark column. Design only: wired after approval.</summary>
+    public IReadOnlyList<MenuEntry> LibraryMenu() =>
+    [
+        new("This computer", null, () => { }) { Checked = Shell.UsesThisComputer },
+        new("A Coral server", null, () => { }) { Checked = !Shell.UsesThisComputer },
+    ];
+
     public Appearance Appearance
     {
         get => Shell.Prefs.Appearance;
@@ -104,7 +115,7 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     {
         var me = await Api.Me();
         Username = me.Username;
-        AccountLine = $"{Api.Base.Authority} · {ShellViewModel.RoleName(me.Role)}";
+        AccountLine = $"{(Shell.UsesThisComputer ? "This computer" : Api.Base.Authority)} · {ShellViewModel.RoleName(me.Role)}";
         IsAdmin = me.Role == UserRole.Admin;
         var devices = Api.Devices();
         if (IsAdmin)
@@ -194,7 +205,11 @@ public sealed partial class AccountPageViewModel(ShellViewModel shell) : PageVie
         var me = await Api.Me();
         Username = me.Username;
         Role = ShellViewModel.RoleName(me.Role);
+        HasPassword = me.HasPassword;
     }
+
+    /// <summary>The owner of the library on this computer has no password: the page shows no Change password card.</summary>
+    [ObservableProperty] private bool _hasPassword = true;
 
     private bool CanChange() => Current.Length > 0 && New.Length > 0 && New == Repeat;
 
@@ -306,7 +321,8 @@ public sealed partial class SessionsPageViewModel(ShellViewModel shell) : PageVi
 }
 
 /// <summary>A music folder row: path, then its track count or "Scanning · n of m".</summary>
-public sealed record FolderRow(string Path, string Detail);
+/// <param name="Missing">On this computer, the folder can't be found: the detail reads "Can’t find this folder" in the error colour.</param>
+public sealed record FolderRow(string Path, string Detail, bool Missing = false);
 
 /// <summary>Music folders: the folders, the add row (/path/to/music and Add), and "Scan all folders now".</summary>
 public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : PageViewModel(shell)
@@ -323,6 +339,9 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
 
     /// <summary>The new-folder field's placeholder follows the server's OS (the neutral one until it answers).</summary>
     [ObservableProperty] private string _folderPlaceholder = PlaceholderFor(null);
+
+    /// <summary>The library is on this computer: the add row offers the system's folder picker, as setup does.</summary>
+    public bool CanPickFolder => Shell.UsesThisComputer;
 
     /// <summary>A path in the server OS's own form; the neutral one when the OS isn't known.</summary>
     internal static string PlaceholderFor(DeviceOs? os) => os switch
@@ -353,7 +372,8 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         FolderPlaceholder = PlaceholderFor(await ServerOs(Api));
         var folders = await Api.MusicFolders();
         Folders.Clear();
-        foreach (var f in folders) Folders.Add(new FolderRow(f.Path, Detail(f)));
+        foreach (var f in folders)
+            Folders.Add(Shell.MissingFolders.Contains(f.Path) ? new FolderRow(f.Path, "Can’t find this folder", Missing: true) : new FolderRow(f.Path, Detail(f)));
         if (folders.Any(f => f.Scan is { CompletedAt: null }) && !_watching) _ = Watch();
     }
 

@@ -310,6 +310,9 @@
     <!-- Signed out: sign-in inside the window chrome. -->
     <v:SignInView DataContext="{Binding SignIn}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ShowsSignIn}" />
 
+    <!-- First start: where the music is (this computer or a server). -->
+    <v:WelcomeView DataContext="{Binding Welcome}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ShowsWelcome}" />
+
     <!-- Windows: own caption buttons, 46×32 at the top right; glyphs in the text colour, as Windows 11 draws them. -->
     <StackPanel Name="CaptionButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" IsVisible="False">
       <StackPanel.Styles>

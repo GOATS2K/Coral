@@ -64,6 +64,8 @@
                   AutomationProperties.Name="Signing in" />
           </Panel>
         </Button>
+        <Button Classes="plain" HorizontalAlignment="Center" Margin="0,16,0,0" Padding="8,4" FontSize="15"
+                Foreground="{DynamicResource SignIn.Secondary}" Content="Use this computer" Command="{Binding UseThisComputerCommand}" />
       </StackPanel>
     </ScrollViewer>
   </Panel>

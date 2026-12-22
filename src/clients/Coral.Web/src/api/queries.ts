@@ -46,6 +46,7 @@ export const keys = {
   artists: (sort: string) => ['library', 'artists', sort] as const,
   tracks: ['library', 'tracks'] as const,
   search: (q: string, filter: string) => ['library', 'search', q, filter] as const,
+  quickSearch: (q: string) => ['library', 'quick-search', q] as const,
   favourites: ['library', 'favorites'] as const,
   favourite: (kind: 'tracks' | 'albums' | 'artists' | 'summary') => ['library', 'favorites', kind] as const,
   playlists: ['playlists'] as const,

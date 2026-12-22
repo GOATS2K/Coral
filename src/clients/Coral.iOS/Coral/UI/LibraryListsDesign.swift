@@ -70,7 +70,7 @@ enum LibraryListsDesign {
     @MainActor static func app(_ c: Case) -> AppModel {
         let app = AppModel()
         app.listening.design(history)
-        app.design(albums: albums)
+        app.catalog.design(albums: albums)
         app.library.design(tracks: tracks)
         app.playlists.design(playlist)
         return app

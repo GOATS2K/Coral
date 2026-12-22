@@ -36,8 +36,8 @@ struct SearchView: View {
         .onAppear { focused = true }
         // A track menu's Go to album / Go to artist pushes onto search's (stackless) path; leave search
         // so the page opens on the section's stack, as results do.
-        .onChange(of: app.stacks[.search]!.routes.count) { _, n in if n > 0, app.searchOpen { close() } }
-        .task(id: "\(query) \(app.offline)") { await search() }
+        .onChange(of: app.nav.stacks[.search]!.routes.count) { _, n in if n > 0, app.nav.searchOpen { close() } }
+        .task(id: "\(query) \(app.reachability.offline)") { await search() }
         .onChange(of: term) { _, t in if t.isEmpty { filter = .all } }
         .onChange(of: filter) { page = SearchPage() }
     }
@@ -87,14 +87,14 @@ struct SearchView: View {
             } else {
                 let k = kept(r)
                 VStack(alignment: .leading, spacing: 0) {
-                    pills.padding(.top, 8).padding(.bottom, app.offline ? 4 : 16)
-                    if app.offline {
+                    pills.padding(.top, 8).padding(.bottom, app.reachability.offline ? 4 : 16)
+                    if app.reachability.offline {
                         // Offline: the Offline pill alone under the filters; VoiceOver says what it means.
                         OfflinePill(label: "Offline. Only downloaded music plays.").padding(.bottom, 8)
                     }
                     if k.artists.isEmpty && k.albums.isEmpty && k.tracks.isEmpty {
                         // Nothing downloaded: 120pt under the scopes, counting the pills' 16pt bottom padding. The scopes and the filled toggle stay, so it can be turned off.
-                        DownloadedOnlyEmpty(title: "Nothing downloaded matches “\(term)”", action: "Show everything", top: app.offline ? 120 : 104) { downloadedOnly = false }
+                        DownloadedOnlyEmpty(title: "Nothing downloaded matches “\(term)”", action: "Show everything", top: app.reachability.offline ? 120 : 104) { downloadedOnly = false }
                     } else {
                         results(k)
                     }
@@ -256,9 +256,9 @@ struct SearchView: View {
 
     private func topArtwork(_ top: TopResult) -> Artwork? {
         switch top.target {
-        case .artist(let a): app.artistCover(a.id)
-        case .album(let a): a.artworks ?? app.artwork(a.id)
-        case .song(let t): app.artwork(t.album.id)
+        case .artist(let a): app.catalog.artistCover(a.id)
+        case .album(let a): a.artworks ?? app.catalog.artwork(a.id)
+        case .song(let t): app.catalog.artwork(t.album.id)
         }
     }
 
@@ -274,7 +274,7 @@ struct SearchView: View {
 
     private func artistRow(_ a: ArtistRef) -> some View {
         Button { opened(.artist(a)) } label: {
-            SearchRow(art: app.api?.url(app.artistCover(a.id)?.small), round: true, title: highlight(a.name, term, accent.coral), subtitle: "Artist") {
+            SearchRow(art: app.api?.url(app.catalog.artistCover(a.id)?.small), round: true, title: highlight(a.name, term, accent.coral), subtitle: "Artist") {
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accessoryDim)
             }
         }
@@ -331,7 +331,7 @@ struct SearchView: View {
     private func open(_ top: TopResult) {
         switch top.target {
         case .artist(let a): opened(.artist(a))
-        case .album(let a): app.path.append(.album(a.id)); opened(.album(a))
+        case .album(let a): app.nav.path.append(.album(a.id)); opened(.album(a))
         case .song(let t):
             remember(.song(t))
             player.play(tracks: [t], from: "Search")
@@ -341,14 +341,14 @@ struct SearchView: View {
     /// Album cards push their own route; artists and the top result push theirs here. Either way: remember it, close.
     private func opened(_ target: TopResult.Target) {
         remember(target)
-        if case .artist(let a) = target { app.path.append(.artist(a.id, a.name)) }
+        if case .artist(let a) = target { app.nav.path.append(.artist(a.id, a.name)) }
         close()
     }
 
     private func openRecent(_ item: RecentSearches.Item) {
         switch item.kind {
-        case .artist: app.path.append(.artist(item.id, item.title)); close()
-        case .album: app.path.append(.album(item.id)); close()
+        case .artist: app.nav.path.append(.artist(item.id, item.title)); close()
+        case .album: app.nav.path.append(.album(item.id)); close()
         case .song:
             Task {
                 guard let api = app.api,
@@ -365,9 +365,9 @@ struct SearchView: View {
 
     private func artwork(_ item: RecentSearches.Item) -> Artwork? {
         switch item.kind {
-        case .artist: app.artistCover(item.id)
-        case .album: app.artwork(item.id)
-        case .song: item.albumId.flatMap { app.artwork($0) }
+        case .artist: app.catalog.artistCover(item.id)
+        case .album: app.catalog.artwork(item.id)
+        case .song: item.albumId.flatMap { app.catalog.artwork($0) }
         }
     }
 
@@ -375,10 +375,10 @@ struct SearchView: View {
     /// selected tab, which has no stack of its own: it moves onto the section's stack.
     private func close() {
         focused = false
-        let opened = app.stacks[.search]!.routes
-        app.stacks[.search]!.routes = []
-        app.searchOpen = false
-        app.path += opened
+        let opened = app.nav.stacks[.search]!.routes
+        app.nav.stacks[.search]!.routes = []
+        app.nav.searchOpen = false
+        app.nav.path += opened
     }
 
     /// The chips page their own list from the server (type=Tracks/Albums/Artists), 100 at a time.
@@ -393,7 +393,7 @@ struct SearchView: View {
     }
 
     private func loadPage() async {
-        if app.offline {
+        if app.reachability.offline {
             // The saved library is searched whole; there's no next page.
             let r = app.offlineLibrary.search(term)
             page.tracks = r.tracks; page.albums = r.albums; page.artists = r.artists
@@ -417,7 +417,7 @@ struct SearchView: View {
     private func search() async {
         page = SearchPage()
         guard !term.isEmpty, let api = app.api else { result = nil; return }
-        if app.offline {
+        if app.reachability.offline {
             // Offline, search the library saved on the phone.
             result = app.offlineLibrary.search(term)
             error = nil
@@ -433,87 +433,6 @@ struct SearchView: View {
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
-    }
-}
-
-/// One chip's list, filled page by page.
-struct SearchPage {
-    var tracks: [Components.Schemas.TrackDto] = []
-    var albums: [Album] = []
-    var artists: [ArtistRef] = []
-    var offset = 0
-    var hasMore = true
-    /// New for each query and chip. A load checks it after its request, so an answer for another list is dropped.
-    let list = UUID()
-
-    /// A load's answer for `list` at `offset` (nil: the request failed). An answer for an older list or offset (a
-    /// query or chip that changed while it ran) leaves the page alone.
-    mutating func take(_ res: Components.Schemas.SearchResultPaginatedCustomData?, list: UUID, offset: Int) {
-        guard list == self.list, offset == self.offset else { return }
-        guard let res else { hasMore = false; return }
-        tracks += res.data.tracks
-        albums += res.data.albums
-        artists += res.data.artists
-        self.offset = offset + 100
-        hasMore = res.availableRecords > 0 && res.resultCount > 0
-    }
-}
-
-/// The Top result card's item, as the server ranks it.
-struct TopResult {
-    enum Target { case artist(ArtistRef), album(Album), song(Track) }
-    let target: Target
-
-    static func pick(_ r: SearchResult) -> TopResult? {
-        guard let t = r.topResult else { return nil }
-        return switch t.kind {
-        case .artist: t.artist.map { TopResult(target: .artist($0)) }
-        case .album: t.album.map { TopResult(target: .album($0)) }
-        case .track: t.track.map { TopResult(target: .song(Track($0))) }
-        }
-    }
-
-    var id: String {
-        switch target { case .artist(let a): a.id; case .album(let a): a.id; case .song(let t): t.id }
-    }
-    var title: String {
-        switch target { case .artist(let a): a.name; case .album(let a): a.name; case .song(let t): t.title }
-    }
-    /// "Artist" alone: the API has no release count.
-    var kind: String {
-        switch target { case .artist: "Artist"; case .album(let a): "Album · \(a.artistLine)"; case .song(let t): "Track · \(t.artistLine)" }
-    }
-    var round: Bool { if case .artist = target { true } else { false } }
-}
-
-/// Recent searches: what was opened from search, newest first, ten at most.
-struct RecentSearches {
-    enum Kind: String, Codable { case artist, album, song }
-    struct Item: Codable, Identifiable, Equatable {
-        let kind: Kind
-        let id: String
-        let title: String
-        let subtitle: String
-        var albumId: String?
-    }
-    var items: [Item]
-
-    static func load() -> RecentSearches {
-        RecentSearches(items: (UserDefaults.standard.data(forKey: "recentSearches").flatMap { try? JSONDecoder().decode([Item].self, from: $0) }) ?? [])
-    }
-    func save() {
-        if let d = try? JSONEncoder().encode(items) { UserDefaults.standard.set(d, forKey: "recentSearches") }
-    }
-    mutating func add(_ t: TopResult.Target) {
-        let item: Item = switch t {
-        case .artist(let a): Item(kind: .artist, id: a.id, title: a.name, subtitle: "Artist")
-        case .album(let a): Item(kind: .album, id: a.id, title: a.name, subtitle: "Album · \(a.artistLine)", albumId: a.id)
-        case .song(let s): Item(kind: .song, id: s.id, title: s.title, subtitle: "Track · \(s.artistLine)", albumId: s.album.id)
-        }
-        items.removeAll { $0.id == item.id }
-        items.insert(item, at: 0)
-        items = Array(items.prefix(10))
-        save()
     }
 }
 
@@ -551,7 +470,7 @@ private struct SearchSongRow: View {
     var body: some View {
         HStack(spacing: 4) {
             Button(action: play) {
-                SearchRow(art: app.api?.url(app.artwork(track.album.id)?.small), title: highlight(track.title, term, accent.coral),
+                SearchRow(art: app.api?.url(app.catalog.artwork(track.album.id)?.small), title: highlight(track.title, term, accent.coral),
                           subtitle: track.artistLine) { EmptyView() }
             }
             .buttonStyle(RowStyle())

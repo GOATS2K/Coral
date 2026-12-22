@@ -3,14 +3,24 @@ namespace Coral.Desktop.Services;
 /// <summary>
 /// Where the app keeps its session, preferences, cache, download index and logs: "Coral Desktop" in the user's app
 /// data. CORAL_DESKTOP_DATA moves all of it, the default download folder and the one-Coral-per-user lock, so a test
-/// copy can run beside the user's own without touching their sign-in.
+/// copy can run beside the user's own without touching their sign-in. A try copy always has one (<see cref="Override"/>).
 /// </summary>
 public static class AppData
 {
     public const string Variable = "CORAL_DESKTOP_DATA";
 
-    /// <summary>The override, when set to a path.</summary>
-    public static string? Override => Parse(Environment.GetEnvironmentVariable(Variable));
+    /// <summary>
+    /// The override, when set to a path. A try copy (<see cref="TryCopy"/>) started without it, from a pinned taskbar
+    /// icon or its folder, uses "Coral Try\data" in local app data: it never opens the user's own data.
+    /// </summary>
+    public static string? Override => OverrideFor(Environment.GetEnvironmentVariable(Variable), TryCopy.Task,
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify));
+
+    /// <summary>The try copies' folder in local app data (.kiruna/try-desktop.ps1 uses the same).</summary>
+    public const string TryFolder = "Coral Try";
+
+    internal static string? OverrideFor(string? value, string? tryTask, string localAppData) =>
+        Parse(value) ?? (tryTask is { Length: > 0 } ? Path.Combine(localAppData, TryFolder, "data") : null);
 
     public static string Root => RootFor(Override);
 

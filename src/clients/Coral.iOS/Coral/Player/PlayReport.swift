@@ -48,12 +48,25 @@ protocol PlaySink {
 struct APIPlaySink: PlaySink {
     let api: CoralAPI
 
+    /// The play's request: the playlist it was played from and at most one recommendation seed (the server answers
+    /// 400 to two). A seed track equal to the track is no seed (a radio's first track).
+    static func request(id: UUID, item: QueueItem) -> Components.Schemas.LogPlayRequest {
+        var body = Components.Schemas.LogPlayRequest(id: id.hub, trackId: item.track.id, playlistId: item.playlist)
+        if let s = item.seedTrackId, s != item.track.id {
+            body.seedTrackId = s
+        } else {
+            body.seedPlaylistId = item.seedPlaylistId
+        }
+        return body
+    }
+
     func log(id: UUID, item: QueueItem) async -> Bool {
-        let body = Components.Schemas.LogPlayRequest(id: id.hub, trackId: item.track.id, playlistId: item.playlist)
+        let body = Self.request(id: id, item: item)
+        let seed = body.seedTrackId.map { ", seed track \($0)" } ?? body.seedPlaylistId.map { ", seed playlist \($0)" } ?? ""
         return await Self.inBackground("log play") {
             do {
                 _ = try await api.run { try await $0.logPlay(body: .json(body)).noContent }
-                Log.player.debug("play \(id.hub, privacy: .public): started \(item.track.title, privacy: .public)")
+                Log.player.debug("play \(id.hub, privacy: .public): started \(item.track.title, privacy: .public)\(seed, privacy: .public)")
                 return true
             } catch {
                 PlayLog.add("couldn't log play \(id.hub) of \(item.track.id): \(error.localizedDescription)")

@@ -104,7 +104,7 @@ final class LiveDownloads {
         guard let cur = queue.first else { return nil }
         let p = d.progress(cur)
         var waiting: String?
-        if let app = d.app, app.onMobile, !app.downloadOnMobile { waiting = "Waiting for Wi-Fi" }
+        if let app = d.app, app.reachability.onMobile, !app.settings.downloadOnMobile { waiting = "Waiting for Wi-Fi" }
         else if d.failed.contains(cur.id) { waiting = "Waiting for the server" }
         let active = waiting == nil && d.isActive(cur)
         let speed = active ? ((d.transfer?.speed ?? 0) / 1e5).rounded() * 1e5 : 0   // 0.1 MB/s steps: fewer updates

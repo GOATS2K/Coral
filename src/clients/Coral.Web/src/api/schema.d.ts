@@ -486,6 +486,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description A user with a password gives currentPassword. Other sessions then end. A user with no password sets the first one without currentPassword. This works once, from any address. Other sessions stay signed in. */
         post: operations["ChangePassword"];
         delete?: never;
         options?: never;
@@ -1888,6 +1889,7 @@ export interface components {
             requiresSetup: boolean;
             isAuthenticated: boolean;
             localSignInAvailable: boolean;
+            instanceId: string;
         };
         AvailableIntegrationDto: {
             name: string;
@@ -1897,7 +1899,7 @@ export interface components {
         /** @enum {string} */
         BpmSource: "Tag" | "Estimated";
         ChangePasswordRequest: {
-            currentPassword: string;
+            currentPassword?: string | null;
             newPassword: string;
         };
         CreatePlaylistRequest: {
@@ -2697,6 +2699,7 @@ export interface components {
             id: string;
             username: string;
             role: components["schemas"]["UserRole"];
+            hasPassword: boolean;
         };
         UserIntegrationDto: {
             integrationName: string;

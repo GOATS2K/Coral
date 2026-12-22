@@ -584,7 +584,15 @@ public sealed partial class ShellViewModel
     /// <summary>The dialog over the window, or null. The scrim and Esc close it.</summary>
     [ObservableProperty] private object? _modal;
 
-    [RelayCommand] private void CloseModal() => Modal = null;
+    /// <summary>Esc, the scrim and Cancel. The GPU offer answers only from its own buttons.</summary>
+    [RelayCommand]
+    private void CloseModal()
+    {
+        if (Modal is GpuOfferDialog) return;
+        // Quick search also drops its search in flight and a waiting Enter.
+        if (Modal is QuickSearchViewModel quick) quick.Close();
+        Modal = null;
+    }
 
     /// <summary>The artist line on an album with 2+ album artists opens the chooser; one artist opens straight away.</summary>
     public void ChooseArtist(IReadOnlyList<SimpleArtistDto> artists)

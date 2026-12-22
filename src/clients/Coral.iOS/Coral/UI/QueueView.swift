@@ -36,7 +36,7 @@ struct QueueView: View {
                     .onMove { player.move(fromOffsets: $0, toOffset: $1) }
                     // More like this with its ∞ switch; no handles, swipe skips, ··· moves into the queue.
                     // Offline, More like this is hidden here too.
-                    if !app.offline {
+                    if !app.reachability.offline {
                     similarHeader.listRowBackground(PanelGlass()).listRowSeparator(.hidden)
                     ForEach(player.shownRecommendations) { t in
                         similarRow(t).listRowBackground(PanelGlass()).listRowSeparator(.hidden)
@@ -137,7 +137,7 @@ struct QueueView: View {
         return HStack(spacing: 4) {
             Button { player.playRecommendation(t) } label: {
                 HStack(spacing: 12) {
-                    Cover(url: app.api?.url(app.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
+                    Cover(url: app.api?.url(app.catalog.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
                         .overlay { if playing { ArtPlayingBars(radius: 6) } }
                     VStack(alignment: .leading, spacing: 0) {
                         Text(t.title).font(.callout.weight(playing ? .semibold : .regular))
@@ -149,11 +149,10 @@ struct QueueView: View {
                 .padding(.vertical, 6).frame(minHeight: 56).contentShape(Rectangle())
             }
             .buttonStyle(RowStyle())
-            .accessibilityLabel("\(t.title), \(t.artistLine)\(RatedMark.spoken(app.ratings.rating(t.id, player.rateContext(forRecommendation: t))))")
-            RatedMark(trackId: t.id, context: player.rateContext(forRecommendation: t))
+            .accessibilityLabel("\(t.title), \(t.artistLine)")
             Menu {
                 // The whole track menu.
-                TrackMenuItems(track: t, rate: player.rateContext(forRecommendation: t))
+                TrackMenuItems(track: t)
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingDots : accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())

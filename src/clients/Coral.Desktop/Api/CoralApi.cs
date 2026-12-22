@@ -77,6 +77,8 @@ public interface ICoralApi
     Task<PlaylistDto> CreatePlaylist(string name, IReadOnlyList<Guid>? trackIds, CancellationToken ct = default);
     Task<PlaylistDto> AddToPlaylist(Guid playlistId, IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
     Task<PlaylistDto> RemoveFromPlaylist(Guid playlistId, Guid playlistTrackId, CancellationToken ct = default);
+    /// <summary>Moves one entry (not a track: a track can be in a playlist twice) to a 0-based position.</summary>
+    Task<PlaylistDto> MovePlaylistTrack(Guid playlistId, Guid playlistTrackId, int position, CancellationToken ct = default);
     Task<PlaylistDto> RenamePlaylist(Guid playlistId, string name, CancellationToken ct = default);
     Task DeletePlaylist(Guid playlistId, CancellationToken ct = default);
 
@@ -88,9 +90,24 @@ public interface ICoralApi
     Task ChangePassword(string current, string fresh, CancellationToken ct = default);
     Task Logout(CancellationToken ct = default);
     Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default);
-    Task AddMusicFolder(string path, CancellationToken ct = default);
+    /// <summary>The new folder; its <c>GpuOffer</c> is set when its scan waits for the GPU answer.</summary>
+    Task<MusicFolderDto> AddMusicFolder(string path, CancellationToken ct = default);
     Task ScanAll(CancellationToken ct = default);
+    /// <summary>The server's OS (the folder placeholder follows it). Never cached.</summary>
+    Task<SystemInfoDto> SystemInfo(CancellationToken ct = default);
     Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default);
+
+    // The NVIDIA GPU files (admins; others get 403).
+    Task<GpuStatusDto> Gpu(CancellationToken ct = default);
+    /// <summary>GET api/gpu, or null for any answer but OK (the server is restarting). Never throws for a failed answer; never cached.</summary>
+    Task<GpuStatusDto?> ProbeGpu(CancellationToken ct = default);
+    Task StartGpuDownload(CancellationToken ct = default);
+    Task CancelGpuDownload(CancellationToken ct = default);
+    Task RemoveGpuFiles(CancellationToken ct = default);
+    /// <summary>No to the GPU offer: the held scans run on the CPU, and the server doesn't ask again.</summary>
+    Task DeclineGpuOffer(CancellationToken ct = default);
+    /// <summary>Stops the server so it starts again with the GPU files.</summary>
+    Task RestartServer(CancellationToken ct = default);
     /// <summary>Settings › About: the server's version, commit and date. Older servers answer 404.</summary>
     Task<ServerVersionDto> ServerVersion(CancellationToken ct = default);
 
@@ -207,13 +224,13 @@ public sealed class CoralApi : ICoralApi
         using var http = NewClient(server, handler);
         var status = await Send<AuthStatusResponse>(http, () => new HttpRequestMessage(HttpMethod.Get, "api/Auth/status"), ct);
         if (status.RequiresSetup)
-            throw new CoralApiException(new ApiError { Error = "This server isn’t set up yet. Finish setting it up in a browser." }) { NeedsSetup = true };
+            throw new CoralApiException(new ApiError { Error = NotSetUp }) { NeedsSetup = true };
         var body = new LoginRequest
         {
             Username = username,
             Password = password,
             DeviceId = deviceId,
-            Device = new DeviceInfo { Name = DeviceName(), Type = DeviceType.Native, Os = CurrentOs() },
+            Device = ThisDevice(),
         };
         try
         {
@@ -224,6 +241,65 @@ public sealed class CoralApi : ICoralApi
             throw new CoralApiException(new ApiError { Error = "Username or password is incorrect" }, e.Status, e);
         }
     }
+
+    /// <summary>The NeedsSetup error's line.</summary>
+    public const string NotSetUp = "This server isn’t set up yet.";
+
+    /// <summary>GET api/Auth/status: whether the server needs setup and allows local sign-in.</summary>
+    public static async Task<AuthStatusResponse> Status(Uri server, HttpMessageHandler? handler = null, CancellationToken ct = default)
+    {
+        using var http = NewClient(server, handler);
+        return await Send<AuthStatusResponse>(http, () => new HttpRequestMessage(HttpMethod.Get, "api/Auth/status"), ct);
+    }
+
+    /// <summary>
+    /// Creates the first user (the admin) on a server that isn't set up, as a native device; the server answers with
+    /// a token pair, as login does. 403 (Forbidden) once the server has a user; 400 for a name it refuses.
+    /// </summary>
+    public static async Task<LoginResponse> Register(Uri server, string username, string password, HttpMessageHandler? handler = null,
+        CancellationToken ct = default)
+    {
+        using var http = NewClient(server, handler);
+        var body = new RegisterRequest { Username = username, Password = password, Device = ThisDevice() };
+        return await Send<LoginResponse>(http, () => new HttpRequestMessage(HttpMethod.Post, "api/Auth/register") { Content = JsonContent.Create(body, options: Json) }, ct);
+    }
+
+    /// <summary>
+    /// Whether this server lets this computer sign in without a password (it's on the local network or Tailscale and
+    /// the server allows it). False when the server can't be reached, answers an error or isn't set up.
+    /// </summary>
+    public static async Task<bool> LocalSignInAvailable(Uri server, HttpMessageHandler? handler = null, CancellationToken ct = default)
+    {
+        try
+        {
+            var status = await Status(server, handler, ct);
+            return !status.RequiresSetup && status.LocalSignInAvailable;
+        }
+        catch (CoralApiException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Signs in as the server's owner without a password, as a native device. 403 (Forbidden) when the server refuses
+    /// it; a server that isn't set up throws the same <see cref="CoralApiException.NeedsSetup"/> error as <see cref="Login"/>.
+    /// </summary>
+    public static async Task<LoginResponse> LocalLogin(Uri server, Guid? deviceId, HttpMessageHandler? handler = null, CancellationToken ct = default)
+    {
+        using var http = NewClient(server, handler);
+        var body = new LocalLoginRequest { DeviceId = deviceId, Device = ThisDevice() };
+        try
+        {
+            return await Send<LoginResponse>(http, () => new HttpRequestMessage(HttpMethod.Post, "api/Auth/local") { Content = JsonContent.Create(body, options: Json) }, ct);
+        }
+        catch (CoralApiException e) when (e.Status is HttpStatusCode.Conflict)
+        {
+            throw new CoralApiException(new ApiError { Error = NotSetUp }, null, e) { NeedsSetup = true };
+        }
+    }
+
+    private static DeviceInfo ThisDevice() => new() { Name = DeviceName(), Type = DeviceType.Native, Os = CurrentOs() };
 
     /// <summary>
     /// The name people know this computer by: on macOS the Computer Name (System Settings › General › Sharing), not
@@ -369,6 +445,9 @@ public sealed class CoralApi : ICoralApi
     public Task<PlaylistDto> RemoveFromPlaylist(Guid playlistId, Guid playlistTrackId, CancellationToken ct = default) =>
         Call<PlaylistDto>(HttpMethod.Delete, $"api/playlists/{playlistId}/tracks/{playlistTrackId}", null, ct);
 
+    public Task<PlaylistDto> MovePlaylistTrack(Guid playlistId, Guid playlistTrackId, int position, CancellationToken ct = default) =>
+        Call<PlaylistDto>(HttpMethod.Put, $"api/playlists/{playlistId}/tracks/{playlistTrackId}/position", new SetPlaylistTrackPositionRequest { Position = position }, ct);
+
     public Task<PlaylistDto> RenamePlaylist(Guid playlistId, string name, CancellationToken ct = default) =>
         Call<PlaylistDto>(HttpMethod.Patch, $"api/playlists/{playlistId}", new UpdatePlaylistRequest { Name = name }, ct);
 
@@ -407,14 +486,54 @@ public sealed class CoralApi : ICoralApi
     public Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default) =>
         Get<IReadOnlyList<MusicFolderDto>>("api/music-folders", ct);
 
-    public Task AddMusicFolder(string path, CancellationToken ct = default) =>
-        Send(() => Request(HttpMethod.Post, "api/music-folders", new AddMusicFolderRequest { Path = path }), ct);
+    public Task<MusicFolderDto> AddMusicFolder(string path, CancellationToken ct = default) =>
+        Call<MusicFolderDto>(HttpMethod.Post, "api/music-folders", new AddMusicFolderRequest { Path = path }, ct);
 
     public Task ScanAll(CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Post, "api/scan"), ct);
 
     public Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default) =>
         Get<SoundAnalysisStatusDto>("api/sound-analysis", ct);
+
+    public Task<GpuStatusDto> Gpu(CancellationToken ct = default) => Get<GpuStatusDto>("api/gpu", ct);
+
+    public async Task<GpuStatusDto?> ProbeGpu(CancellationToken ct = default)
+    {
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            return await Call<GpuStatusDto>(HttpMethod.Get, "api/gpu", null, wait.Token);
+        }
+        // Any answer but OK, as on web: unreachable, a proxy's 502 or 404 in front of a stopped server, a 401 while
+        // it comes up.
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] gpu probe: {e.Message}");
+            return null;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    public Task StartGpuDownload(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/gpu/download"), ct);
+
+    public Task CancelGpuDownload(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/gpu/cancel"), ct);
+
+    public Task RemoveGpuFiles(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, "api/gpu"), ct);
+
+    public Task DeclineGpuOffer(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/gpu/offer/decline"), ct);
+
+    public Task RestartServer(CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/gpu/restart"), ct);
+
+    public Task<SystemInfoDto> SystemInfo(CancellationToken ct = default) => Get<SystemInfoDto>("api/Onboarding/system-info", ct);
 
     public Task<ServerVersionDto> ServerVersion(CancellationToken ct = default) =>
         Get<ServerVersionDto>("api/version", ct);
@@ -515,7 +634,8 @@ public sealed class CoralApi : ICoralApi
     {
         if (_cache is null || path.StartsWith("api/Auth", StringComparison.OrdinalIgnoreCase) || path.StartsWith("api/stream") ||
             path.StartsWith("api/downloads") || path.StartsWith("api/Devices") || path.StartsWith("api/sound-analysis") ||
-            path.StartsWith("api/music-folders") || path.StartsWith("api/version"))
+            path.StartsWith("api/music-folders") || path.StartsWith("api/version") || path.StartsWith("api/gpu") ||
+            path.StartsWith("api/Onboarding", StringComparison.OrdinalIgnoreCase))
             return null;
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)))[..32];
         return Path.Combine(_cache, hash + ".json");

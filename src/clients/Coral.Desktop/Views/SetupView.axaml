@@ -1,0 +1,120 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.SetupView"
+             x:DataType="vm:SetupViewModel">
+  <!-- Setup: the sign-in page's ground, with a 400px column. -->
+  <Panel Background="{DynamicResource Ground}">
+    <c:Wash Height="503" VerticalAlignment="Top" Brush="{DynamicResource SignIn.Wash}" />
+    <c:DotGrid DotA="{DynamicResource DotA}" DotB="{DynamicResource DotB}" Opacity="0.35" />
+    <Panel Name="DragArea" Height="52" VerticalAlignment="Top" Background="Transparent" />
+    <ScrollViewer>
+      <StackPanel Width="400" Margin="0,90,0,40" HorizontalAlignment="Center">
+        <StackPanel Spacing="8" Margin="0,0,0,32" HorizontalAlignment="Center">
+          <Image Source="avares://Coral.Desktop/Assets/logo.png" Width="96" Height="96" />
+          <TextBlock Text="Coral" FontSize="34" LineHeight="41" FontWeight="Bold" LetterSpacing="-0.68" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <!-- The form: steps, title, the server's address, then the step's group. -->
+        <StackPanel IsVisible="{Binding Form}">
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,0,0,24">
+            <Border Classes="step" Classes.active="{Binding IsAccount}" />
+            <Border Classes="step" Classes.active="{Binding IsMusic}" />
+          </StackPanel>
+          <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" HorizontalAlignment="Center" />
+          <TextBlock Text="{Binding ServerAddress}" FontSize="15" LineHeight="20" Foreground="{DynamicResource SignIn.Secondary}"
+                     HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,4,0,16" />
+
+          <!-- Step 1: Username and Password, then Continue (it creates the account). -->
+          <StackPanel IsVisible="{Binding IsAccount}">
+            <Border Classes="authGroup">
+              <StackPanel>
+                <Border Classes="field" Classes.problem="{Binding UsernameProblem}">
+                  <DockPanel>
+                    <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Person}" Margin="0,0,16,0" />
+                    <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Warning}" Size="20" Foreground="{DynamicResource Error}" IsVisible="{Binding UsernameProblem}" ToolTip.Tip="Problem with this field" />
+                    <TextBox Name="UsernameBox" Classes="bare" Watermark="Username" Text="{Binding Username}" />
+                  </DockPanel>
+                </Border>
+                <Border Height="1" Background="{DynamicResource Hairline}" />
+                <Border Classes="field">
+                  <DockPanel>
+                    <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Lock}" Margin="0,0,16,0" />
+                    <Button DockPanel.Dock="Right" Classes="plain ib dim" Width="32" Height="32" Command="{Binding TogglePasswordCommand}" ToolTip.Tip="Show password">
+                      <c:Icon Data="{x:Static t:Icons.Eye}" Size="20" />
+                    </Button>
+                    <TextBox Classes="bare" Watermark="Password" Text="{Binding Password}" PasswordChar="•" RevealPassword="{Binding ShowPassword}" />
+                  </DockPanel>
+                </Border>
+              </StackPanel>
+            </Border>
+            <TextBlock Text="{Binding Message}" IsVisible="{Binding HasMessage}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap" Foreground="{DynamicResource Error}" />
+            <Button Classes="authButton" Margin="0,24,0,0" Command="{Binding ContinueCommand}" IsDefault="{Binding IsAccountForm}">
+              <Panel>
+                <TextBlock Text="Continue" IsVisible="{Binding !ContinueCommand.IsRunning}" />
+                <Path Classes="spinner" Width="18" Height="18" Stretch="Uniform" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11"
+                      Stroke="{DynamicResource BrandNav}" StrokeThickness="2" StrokeLineCap="Round" IsVisible="{Binding ContinueCommand.IsRunning}"
+                      AutomationProperties.Name="Creating the account" />
+              </Panel>
+            </Button>
+            <Button Classes="plain" HorizontalAlignment="Center" Margin="0,16,0,0" Padding="8,4" FontSize="15"
+                    Foreground="{DynamicResource SignIn.Secondary}" Content="Change server" Command="{Binding ChangeServerCommand}" />
+          </StackPanel>
+
+          <!-- Step 2: the folders, the add row, then Done. -->
+          <StackPanel IsVisible="{Binding IsMusic}">
+            <Border Classes="authGroup" ClipToBounds="True">
+              <StackPanel>
+                <ItemsControl ItemsSource="{Binding Folders}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:FolderRow">
+                      <StackPanel>
+                        <Border Classes="field folder">
+                          <DockPanel>
+                            <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Margin="0,0,16,0" />
+                            <TextBlock DockPanel.Dock="Right" Classes="num folderCount" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            <TextBlock Text="{Binding Path}" FontSize="17" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          </DockPanel>
+                        </Border>
+                        <Border Height="1" Background="{DynamicResource Hairline}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Classes="field folder" Padding="16,0,8,0">
+                  <DockPanel>
+                    <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Plus}" Margin="0,0,16,0" />
+                    <Button DockPanel.Dock="Right" Classes="plain authAdd" Content="Add" Command="{Binding AddCommand}" IsDefault="{Binding IsMusicForm}" />
+                    <!-- A server on this computer: the system's folder picker. -->
+                    <Button Name="PickFolder" DockPanel.Dock="Right" Classes="plain ib dim" Width="32" Height="32" Margin="4,0,0,0"
+                            IsVisible="{Binding CanPickFolder}" ToolTip.Tip="Choose folder" AutomationProperties.Name="Choose folder">
+                      <c:Icon Data="{x:Static t:Icons.Folder}" Size="20" />
+                    </Button>
+                    <TextBox Classes="bare" Watermark="{Binding FolderPlaceholder}" Text="{Binding NewPath}" AutomationProperties.Name="Folder path" />
+                  </DockPanel>
+                </Border>
+              </StackPanel>
+            </Border>
+            <TextBlock Text="{Binding Message}" IsVisible="{Binding HasMessage}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap" Foreground="{DynamicResource Error}" />
+            <Button Classes="authButton" Margin="0,24,0,0" Content="Done" Command="{Binding DoneCommand}" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- The server isn't answering: the form's place, with what was typed kept. -->
+        <StackPanel IsVisible="{Binding Down}">
+          <TextBlock Text="Can’t reach Coral" FontSize="22" LineHeight="28" FontWeight="Bold" HorizontalAlignment="Center" />
+          <TextBlock Text="The server isn’t answering. It may be starting up or offline." FontSize="15" LineHeight="20" TextWrapping="Wrap"
+                     TextAlignment="Center" Foreground="{DynamicResource SignIn.Secondary}" Margin="0,8,0,0" />
+          <Button Classes="authButton" Margin="0,24,0,0" Command="{Binding TryAgainCommand}">
+            <Panel>
+              <TextBlock Text="Try again" IsVisible="{Binding !TryAgainCommand.IsRunning}" />
+              <TextBlock Text="Trying…" IsVisible="{Binding TryAgainCommand.IsRunning}" />
+            </Panel>
+          </Button>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Panel>
+</UserControl>

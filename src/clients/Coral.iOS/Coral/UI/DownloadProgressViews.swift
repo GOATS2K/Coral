@@ -26,7 +26,7 @@ private struct DownloadPillLabel: View {
     var body: some View {
         let p = app.downloads.progress(item)
         let speed = app.downloads.transfer?.speed ?? 0
-        Button { app.settingsOpensDownloads = true; app.accountOpen = true } label: {
+        Button { app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true } label: {
             HStack(spacing: 5) {
                 // Dark: track white .22, text #C9D0D8; light: ink .126 and the cover-tinted secondary.
                 DownloadRing(fraction: p.fraction, track: scheme == .light ? StorageColor.ringTrack : DownloadInk.track, glyph: Theme.fg)

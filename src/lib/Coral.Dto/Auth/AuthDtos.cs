@@ -23,8 +23,9 @@ public record RegisterRequest(
     DeviceInfo Device
 );
 
+/// <param name="CurrentPassword">Needed when the user has a password. A user who has none leaves it out.</param>
 public record ChangePasswordRequest(
-    string CurrentPassword,
+    string? CurrentPassword,
     string NewPassword
 );
 
@@ -51,10 +52,15 @@ public record RefreshResponse(string AccessToken, string RefreshToken);
 /// This client may sign in without a password (POST /api/auth/local): it connects from this machine, the local
 /// network or Tailscale, the server allows it, and setup is done.
 /// </param>
+/// <param name="InstanceId">
+/// A new random id each time the server starts. Coral Desktop compares it with the data folder's coral.server.json,
+/// to know the server that answers is the one that has the folder open.
+/// </param>
 public record AuthStatusResponse(
     bool RequiresSetup,
     bool IsAuthenticated,
-    bool LocalSignInAvailable
+    bool LocalSignInAvailable,
+    string InstanceId
 );
 
 // Entity DTOs
@@ -63,6 +69,9 @@ public record UserDto
     public Guid Id { get; init; }
     public string Username { get; init; } = null!;
     public UserRole Role { get; init; }
+
+    /// <summary>False for an owner made by Coral Desktop's built-in server who has not set a password yet.</summary>
+    public bool HasPassword { get; init; }
 }
 
 /// <summary>Renames one of the user's devices. Empty: back to the name the device signs in with.</summary>

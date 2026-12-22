@@ -14,7 +14,7 @@ struct MiniPlayer: View {
         let item = player.current
         let failed = player.error != nil && player.canSkipError
         HStack(spacing: 10) {
-            Button { app.nowPlayingOpen = true } label: {
+            Button { app.nav.nowPlayingOpen = true } label: {
                 HStack(spacing: 10) {
                     Cover(url: app.api?.url(item?.artwork?.small), radius: 8).frame(width: 34, height: 34)
                         .grayscale(failed ? 1 : 0).opacity(failed ? 0.5 : 1)
@@ -46,7 +46,7 @@ struct MiniPlayer: View {
         .padding(.leading, 14).padding(.trailing, 10)
         .frame(maxHeight: .infinity)
         .overlay(alignment: .top) { MiniProgress(failed: failed) }
-        .gesture(DragGesture(minimumDistance: 12).onEnded { v in if v.translation.height < -30 { app.nowPlayingOpen = true } })
+        .gesture(DragGesture(minimumDistance: 12).onEnded { v in if v.translation.height < -30 { app.nav.nowPlayingOpen = true } })
     }
 
     /// #FF8A7F on dark; on light the cover's accent at 35% saturation. The track is white .2 / ink .2.

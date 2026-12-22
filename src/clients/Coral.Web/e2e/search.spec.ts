@@ -47,3 +47,38 @@ test('clear and links set the field', async ({ page }) => {
   await expect(page).toHaveURL(/\/search$/)
   await expect(field).toBeFocused()
 })
+
+// Terms whose Top result is a track, an album and an artist: in the fake library, or in the coral service's music.
+const top = real
+  ? { track: ['love', 'Love Somebody'], album: 'light', artist: 'hybrid' }
+  : { track: ['low tide 2', 'Low Tide 2'], album: 'salt', artist: 'tidal' }
+
+// A track Top result plays that track and stays on Search, as on iOS. Enter and Space play it too.
+test('a track Top result plays', async ({ page }) => {
+  const [term, title] = top.track
+  await page.goto(`/search?q=${encodeURIComponent(term)}`)
+  const card = page.getByRole('button', { name: `Top result: ${title}, Track` })
+  await expect(card).toBeVisible()
+  const player = page.getByRole('region', { name: 'Player' }).filter({ visible: true })
+  await card.click()
+  await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await expect(player).toContainText(title)
+  await expect(page).toHaveURL(/\/search\?q=/)
+  for (const key of ['Enter', 'Space']) {
+    await player.getByRole('button', { name: 'Pause' }).click()
+    await expect(player.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+    await card.focus()
+    await card.press(key)
+    await expect(player.getByRole('button', { name: 'Pause' }), key).toBeVisible()
+    await expect(page).toHaveURL(/\/search\?q=/)
+  }
+})
+
+// An album or artist Top result opens its page.
+test('an album or artist Top result opens its page', async ({ page }) => {
+  for (const [term, path] of [[top.album, 'albums'], [top.artist, 'artists']]) {
+    await page.goto(`/search?q=${encodeURIComponent(term)}`)
+    await page.locator('a.top-result').click()
+    await expect(page, term).toHaveURL(new RegExp(`/${path}/[\\w-]+$`))
+  }
+})

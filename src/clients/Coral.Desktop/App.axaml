@@ -13,6 +13,7 @@
           <SolidColorBrush x:Key="Brand" Color="#FF6B5E" />
           <SolidColorBrush x:Key="BrandNav" Color="#FF8A7F" />
           <SolidColorBrush x:Key="Hairline" Color="#14FFFFFF" />
+          <SolidColorBrush x:Key="StepDot" Color="#47FFFFFF" />
           <!-- Dark Settings groups keep their fill and drop the hairline; light keeps it. -->
           <SolidColorBrush x:Key="SettingsGroupEdge" Color="Transparent" />
           <SolidColorBrush x:Key="Glass" Color="#B8161B22" />
@@ -72,6 +73,7 @@
           <SolidColorBrush x:Key="Brand" Color="#7C403C" />
           <SolidColorBrush x:Key="BrandNav" Color="#7C403C" />
           <SolidColorBrush x:Key="Hairline" Color="#1A111821" />
+          <SolidColorBrush x:Key="StepDot" Color="#33111821" />
           <SolidColorBrush x:Key="SettingsGroupEdge" Color="#1A111821" />
           <SolidColorBrush x:Key="Glass" Color="#CCECF1F6" />
           <SolidColorBrush x:Key="Pill" Color="#12111821" />

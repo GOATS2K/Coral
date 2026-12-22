@@ -28,7 +28,7 @@
       </StackPanel>
     </StackPanel>
 
-    <!-- Album, artist, playlist: the header (232px art, title, details, two pills) and 8 row bars; no shimmer. -->
+    <!-- Album, artist, playlist: the header (232px art, 180 in tablet, title, details, two pills) and 8 row bars; no shimmer. -->
     <StackPanel IsVisible="{Binding ShowSkeleton}" Margin="0,8,0,0">
       <StackPanel.Styles>
         <Style Selector="Border.bone">
@@ -36,8 +36,9 @@
           <Setter Property="HorizontalAlignment" Value="Left" />
         </Style>
       </StackPanel.Styles>
-      <DockPanel Height="232" Margin="0,0,0,32">
-        <Border Classes="bone" DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" Margin="0,0,32,0" />
+      <!-- headArt and headGap: 232 and 32, or 180 and 24 in the tablet layout, as the loaded header. -->
+      <DockPanel Margin="0,0,0,32">
+        <Border Classes="bone headArt headGap" DockPanel.Dock="Left" CornerRadius="8" />
         <StackPanel VerticalAlignment="Bottom">
           <Border Classes="bone" Width="420" Height="44" CornerRadius="8" Margin="0,0,0,12" />
           <Border Classes="bone" Width="160" Height="18" CornerRadius="4" Margin="0,0,0,12" />

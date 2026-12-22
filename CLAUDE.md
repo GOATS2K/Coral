@@ -8,7 +8,7 @@ Coral is a self-hosted music streaming platform with:
 - **Coral.Web**: React + Vite web client (see `src/clients/Coral.Web`)
 - **Coral.iOS**: native SwiftUI iOS app (see `src/clients/Coral.iOS`)
 - **Coral.Api**: C# ASP.NET Core backend API
-- **Coral.Desktop**: Avalonia desktop app that embeds the server (see `src/clients/Coral.Desktop`)
+- **Coral.Desktop**: Avalonia desktop app (see `src/clients/Coral.Desktop`). It connects to a Coral server over HTTP. `CoralHost.StartEmbedded` (src/server/Coral.Api/CoralHost.cs) can run the server inside the app, but Desktop does not call it yet
 - **Coral.Essentia.Cli**: C++ CLI for audio feature extraction
 - **Coral.Essentia.API**: Python FastAPI inference service, kept as the only GPU inference path
 
@@ -81,7 +81,16 @@ dotnet test --verbosity normal
 dotnet test tests/lib/Coral.Services.Tests
 dotnet test tests/lib/Coral.Encoders.Tests
 dotnet test tests/lib/Coral.Dto.Tests
+
+# The built-in server (CoralHost.StartEmbedded) and the standalone server on one data folder (about 40 s).
+# It runs the real Coral.Api and Coral.Api.EmbeddedTests.Runner as child processes, on free ports of 127.0.0.1.
+dotnet test tests/lib/Coral.Api.EmbeddedTests
 ```
+
+One Coral process per data folder: the holder keeps `coral.lock` open and writes `coral.server.json` (its kind, pid,
+instance id and addresses). A second server on the folder stops with `DataFolderInUseException`; the standalone
+server prints a line and exits with code 1. Coral's configuration is process-wide, so a test process opens one data
+folder; tests that need another folder start a child process.
 
 Tests use xUnit with NSubstitute for mocking. The test projects include a Coral.TestProviders project for shared test utilities. Tests use in-memory SQLite for fast integration testing.
 

@@ -246,6 +246,8 @@ public sealed record AuthStatusResponse
     public required bool IsAuthenticated { get; init; }
     [JsonPropertyName("localSignInAvailable")]
     public required bool LocalSignInAvailable { get; init; }
+    [JsonPropertyName("instanceId")]
+    public required string InstanceId { get; init; }
 }
 
 public sealed record AvailableIntegrationDto
@@ -268,7 +270,7 @@ public enum BpmSource
 public sealed record ChangePasswordRequest
 {
     [JsonPropertyName("currentPassword")]
-    public required string CurrentPassword { get; init; }
+    public string? CurrentPassword { get; init; }
     [JsonPropertyName("newPassword")]
     public required string NewPassword { get; init; }
 }
@@ -1297,6 +1299,8 @@ public sealed record UserDto
     public required string Username { get; init; }
     [JsonPropertyName("role")]
     public required UserRole Role { get; init; }
+    [JsonPropertyName("hasPassword")]
+    public required bool HasPassword { get; init; }
 }
 
 public sealed record UserIntegrationDto

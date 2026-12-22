@@ -27,7 +27,7 @@ export function Sidebar() {
   return (
     <nav className="sidebar" aria-label="Library">
       <Link to="/" className="brand" style={{ textDecoration: 'none' }}><img src="/logo.png" alt="" />Coral</Link>
-      <SearchField />
+      <SearchField hint />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {nav.map(({ to, label, Icon, end }) => (
           <NavLink key={to} to={to} end={end || (to === '/playlists' && pinned)} className="nav">

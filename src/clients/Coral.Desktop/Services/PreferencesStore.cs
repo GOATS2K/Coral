@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Coral.Desktop.Api;
 
 namespace Coral.Desktop.Services;
@@ -8,15 +9,27 @@ public enum Appearance { System, Light, Dark }
 /// <summary>How keys show on rows and in Track details: Camelot ("8A") or Traditional ("A minor").</summary>
 public enum KeyNotation { Camelot, Traditional }
 
+[JsonConverter(typeof(JsonStringEnumConverter<RecentSearchKind>))]
+public enum RecentSearchKind { Artist, Album, Track }
+
+/// <summary>
+/// One row of Recent searches: an artist, album or track opened from search (never the typed text). A track keeps
+/// itself, so it plays and greys offline without the server; an album keeps itself, so its menu has its artists.
+/// </summary>
+public sealed record RecentSearch(RecentSearchKind Kind, Guid Id, string Title, string Subtitle, Guid? AlbumId = null, SimpleTrackDto? Track = null,
+    SimpleAlbumDto? Album = null);
+
 /// <summary>
 /// What the app remembers apart from the session: the server address (kept after Sign out), the appearance and
 /// the streaming quality (null bitrate: Original), New downloads and the download folder (null: ~/Music/Coral), and
-/// each screen's sort order (it used to reset on every visit), and Settings › Key and BPM (both columns off, Camelot).
+/// each screen's sort order (it used to reset on every visit), Settings › Key and BPM (both columns off, Camelot), and
+/// Recent searches, keyed per server and user (<see cref="ViewModels.RecentSearches.Key"/>).
 /// </summary>
 public sealed record Preferences(string? Server = null, Appearance Appearance = Appearance.System, int? Bitrate = null,
     DownloadQuality NewDownloads = DownloadQuality.Ask, string? DownloadLocation = null,
     IReadOnlyList<string>? DownloadedOnly = null, IReadOnlyDictionary<string, string>? Sorts = null, double? Volume = null,
-    bool ShowKey = false, bool ShowBpm = false, KeyNotation KeyNotation = KeyNotation.Camelot);
+    bool ShowKey = false, bool ShowBpm = false, KeyNotation KeyNotation = KeyNotation.Camelot,
+    IReadOnlyDictionary<string, IReadOnlyList<RecentSearch>>? RecentSearches = null);
 
 /// <summary>prefs.json next to session.json; unlike the session it survives Sign out.</summary>
 public sealed class PreferencesStore(string? directory = null)

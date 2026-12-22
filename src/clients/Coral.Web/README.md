@@ -1,5 +1,11 @@
 # React + TypeScript + Vite
 
+## CSS prefixes
+
+Write the standard property only, for example `backdrop-filter`. The build adds `-webkit-` where Safari needs it. With
+both written, the minifier can keep only the prefixed one. `bun run build && bun run check-css` checks that every blur
+in `src/index.css` is in the build (CI runs it).
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

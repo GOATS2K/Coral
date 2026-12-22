@@ -443,6 +443,31 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - On desktop the dialog's top is 120, so it fits an 800 tall window. Below 768 it is centred.
   - Desktop: the meter's fill is the playing cover's accent fill (coral when nothing plays), as the dialog's primary buttons.
 
+### Quick search
+
+Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the page, as Spotlight does.
+- **Keys:** Ctrl+K / ⌘K opens it from every page, also while a text field has focus. The same keys close it. It replaces the browser's own Ctrl+K. It does not open over a dialog or an open menu, or before sign-in. Below 768 wide the keys do nothing.
+- **Panel:** a modal dialog named "Quick search", 640 wide (at most the window less 64), 120 from the window top, centred on the window. The menu surface (blur 30 saturate 1.6, the menu edge), r16, shadow level 4, over the dialog scrim. The same panel at 1440 and 834.
+- **Field row:** 56 tall, padding 0 16, gap 12. A 22px magnifier in the secondary colour, the field 22/28 400 in the text colour, placeholder "Search". No clear button. The text starts empty each time. The Search page's text and the URL don't change.
+- **List:** under a hairline, padding 0 8 8, at most 560 tall (less on short windows), then it scrolls. Groups in this order, each under a 13/18 600 secondary header (padding 12 12 4): Top result (1), Tracks (4), Albums (3), Artists (3), Playlists (3). The top result is left out of its own group. Playlists are the user's playlists whose name contains the text.
+- **Rows:** 52 tall, padding 0 12, gap 16, r8. A 40px tile: the cover at r4 with the art inner edge, for artists a round Tile-fill tile with a 22px person glyph, for playlists the 40px mosaic. Title 15/20, second line 13/18 secondary, each one line with "…".
+  - Top result: "Track · Artist", "Album · Artist", "Artist". Tracks: "Artist · Album". Albums: "Artist · Year". Artists: "Artist". Playlists: "N tracks".
+- **Selected row:** the menu highlight, and at the right end what Enter does: "Play" on a track, "Open" on the rest. The first row is selected when results come.
+- **Last row:** after a hairline (margin 8 12), a 40px Tile-fill tile with a 20px magnifier and "Show all results". It opens the Search page with the typed text.
+- **Just opened:** web shows the field row alone. Desktop shows its recent searches under the field (the "Recent searches" rows, ten at most).
+- **Loading:** after 300 ms with no answer for the current text, the 22px spinner at the field row's right end. The rows for the older text stay until the new answer comes. A late answer for older text never replaces newer rows.
+- **No results:** under the hairline, centred, padding 32 24, gap 8: "No results for “term”" 17/22 600 and "Check the spelling, or try an artist, album or track name." 15/22 secondary.
+- **Error:** the same block with the server's message (or "Couldn’t reach the server.") and a small glass "Try again" pill.
+- **Keyboard:** Up and Down move the selection and stop at the ends. Enter picks. Esc closes. Tab stays inside: the field is the only stop, and Try again the second one when it shows. Space types a space.
+- **Enter waits for the current text:** Enter never picks from the rows of older text. When the answer for the current text has not come yet, Enter waits and picks the first row when it comes. Typing again, moving the selection or closing the panel cancels it. With no results or an error, nothing is picked. The Enter that ends an input method's composition is not a pick.
+- **Mouse:** moving over a row selects it, a click picks that row, and a click on the scrim closes.
+- **Pick:** a track plays alone, with the search as its context, and the page stays. An artist, album or playlist opens its page. The panel closes.
+- **Close:** focus goes back to where it was. Nothing else changes: the page, its scroll and the music stay.
+- **Screen readers:** the field is a combobox with the list as its listbox ("Results"), one group per header, and option rows. No results is a status, an error an alert.
+- **Sidebar hint:** the sidebar's Search field shows "Ctrl K" (macOS "⌘K") at its right end, 13/18 secondary. It hides while the field has focus or text. The rail and narrow widths show no hint.
+- Quick search only: no commands.
+- **Desktop:** the same panel and rules, on its menu surface. The empty panel shows its recent searches. The keys are Ctrl+K, and ⌘K on macOS.
+
 ### Card button (Sign in and Sign out)
 
 Sign in and Sign out share one button.
@@ -519,7 +544,15 @@ Sign in and Sign out share one button.
   - Folder rows: 56 tall, the path 17px, the count 13px tabular secondary, a hairline under each. The add row has a text "Add" button (17/600, 40 tall, padding 0 12, .4 while disabled).
 - **Desktop sign-in:** inside the window chrome. Fields are Server, Username and Password. The column sits at top 90 in a 1040×720 window, and the coral wash is 503 tall. On sign out the Server field stays filled.
   - An unreachable server gives a ring on Server and "Can’t reach this server".
-  - **Server not set up:** "This server isn’t set up yet. Finish setting it up in a browser at <host:port>." The address is a link that opens the default browser, in Coral's text colour and underlined. It is exactly what the user typed, with http:// added if they left it out. Sign in stays disabled.
+  - When the server allows local sign-in, Sign in works with only the server address.
+  - A refused local sign-in rings Password and shows "Enter your username and password".
+  - **Server not set up:** when the status says so, "This server isn’t set up yet." shows under the group in the wash's secondary colour, and the button reads "Set up". It works with only the server address and opens Desktop setup. A Sign in pressed before the status answers opens setup too.
+  - **Set up by someone else:** back from setup, the page shows "This server is set up. Sign in." in the same place, with the username kept and the password empty.
+- **Desktop setup:** web's two steps ("Create the admin account", then "Add your music") inside the window chrome, on the sign-in page's ground (wash, dot grid, logo, "Coral") with a 400px column. Under the step title, the server address as typed, 15 secondary.
+  - Step 1: Username and Password in the sign-in field group, "Continue", then a plain "Change server" that goes back to the sign-in page. A refused name rings Username and shows the server's line. The session is saved as soon as the account is made, so a restart opens Home signed in, and Home's "Add your music" covers the rest.
+  - Step 2: the folder rows, the add row and "Done". Done opens Home. When the server runs on this computer, a 32px folder button ("Choose folder") opens the system's folder picker, and the picked folder is added at once. Rows read "Scanning · n of m" while they scan. The GPU offer opens over this step, as in Settings › Music folders.
+  - Set up by someone else meanwhile: back to the sign-in page with its note.
+  - The server not answering, in either step: web's "Can’t reach Coral" state in the form's place, with Try again every 10 s. The username and the typed folder path stay. The password is cleared.
 - **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music", and "/path/to/music" if the OS is unknown. It is a placeholder only. Nothing is pre-filled.
 - **Can't reach Coral (web, before sign-in):**
   - Trigger: on the sign-in, setup and first-user pages, `/api` answers 502, 503 or 504, or the request fails with a network error. That includes the page's first status check and a submit. Under `bun run dev` the usual cause is the dev proxy pointing at an API that isn't running.
@@ -542,6 +575,8 @@ Sign in and Sign out share one button.
     - a 64px square, r12, at (46, 46), `#2A313A` dark / `#3A434E` light.
     - Each square has a .5px inner edge and the shadow `0 10px 24px rgba(0,0,0,.4)` (light .18).
   - The title has 8 below. The body is 15/22 secondary with 24 below. The button is 50 tall, padding 0 32, full radius, 17/600, the Accent fill with `0 8px 24px hsla(5,70%,55%,.3)` (light .2).
+- **Rows, in order:** Recently added, Most played, New to you, Not played yet (desktop only), Playlists.
+- **Not played yet** (desktop): 6 albums with a cover the user hasn't played on any device, in a random order picked once per app run. Albums in Recently added, Most played or New to you are left out. The row is hidden when every album was played. No See all.
 - **Nothing played yet:** sections with data render normally. A section waiting on plays keeps its header and shows one secondary line in place of cards. "New to you": "Play a few albums. New music like them appears here." A section that's empty for any other reason stays hidden.
 
 ### Search
@@ -549,10 +584,23 @@ Sign in and Sign out share one button.
 - Search: pills All / Tracks / Albums / Artists, 32 below them.
 - Then a two-column row (2 : 3, gap 32): "Top result" and "Tracks".
   - Top result card: 216 tall, padding 24, r12, the Pill fill with the glass pill edge. The content sits at the bottom, gap 16: a 96px tile (the cover at r8, or for artists a person glyph tile at r12 in the Tile fill), then the name 28/34 700 (−.02em) and its kind ("Artist") 13px secondary. Top result has no Play button.
+  - Top result: a track plays. An artist or album opens its page.
   - Tracks: rows with art. The second line reads "Artist · Album".
 - Then "Albums" as a card row with See all. Desktop also has See all on Tracks and an "Artists" card row after Albums.
 - **No results:** centred, 120px down: "No results for “term”" 22/700 and "Check the spelling, or try an artist, album or track name." The column is 440 wide. The title has 8 below. The body is 15/22 secondary.
 - A merged-away spelling stays searchable: "Dj Marky" finds DJ Marky.
+- **Recent searches** (desktop; the web may follow): the empty field shows what was opened from search, as on iOS.
+  - What adds: opening an artist or album from the results (Top result, cards, a card's hover Play) and playing a track from the Tracks rows. Playing a track Top result adds the track. Opening an item again, from the results or the list, moves it to the top. Menus add nothing. The typed text is never kept.
+  - Newest first, ten at most. Kept on this computer per server and user. Another user never sees it.
+  - The empty field hides the pills and the Downloaded only toggle.
+  - "Recent searches" h2, 8 below the top bar, with "Clear" (See all style, accessible name "Clear recent searches") on its baseline at the right, 16 above the rows. Clear removes all, with no confirm.
+  - Rows: track rows with art (52 tall, padding 0 12, r8, −12 side margins). 40px art: the album cover at r4 with the art inner edge, or for artists a round 40px Tile-fill tile with a 22px person glyph in the secondary colour. Title 15. Second line 13 secondary: "Artist", "Album · <artist>", "Track · <artist>".
+  - Hover: the Row hover fill and a 32px round × at the right end, 16px glyph in the secondary colour (the Pill fill and the text colour on its own hover), tooltip "Remove", accessible name "Remove <title>". The keyboard-focused row shows the × too.
+  - Clicking a row opens the artist or album, or plays the track alone. Right-click, the Menu key or Shift+F10 opens the item's own menu.
+  - Keyboard: Down in the empty search field moves to the first row. Up and Down move between rows. Up on the first row goes back to the field. Delete removes the focused row, and focus goes to the row in its place. The × is not a tab stop.
+  - A click in the empty search field, or Down in it, opens the Search page. Tab only focuses the field.
+  - Offline: rows with nothing downloaded are greyed (.4). A greyed track shows the offline toast. Albums and artists still open.
+  - No recent searches: "Your search history is empty" 22/700, centred, 96 down, like No results.
 
 ### Albums
 
@@ -603,6 +651,13 @@ Sign in and Sign out share one button.
   - Details line: "Playlist · 0 tracks".
   - Buttons: an accent "+ Add music" pill replaces Play and Shuffle. It focuses the sidebar Search field. Every result's menu has Add to playlist. The ··· circle stays, with Rename, then a separator, then Delete playlist. Add to queue is hidden while the playlist is empty.
   - Body: "Or use Add to playlist in any track’s ··· menu." (15px secondary), 16px under the pills.
+- **Reorder** (web and desktop): rows of the user's playlist move by dragging the whole row with a mouse or pen. Touch never starts a drag.
+  - Hover: the drag glyph (18px, secondary, "Drag to reorder") at the right end of the title column, 16 left of the duration. Titles keep 36 free for it. The duration never moves.
+  - While dragged: the row keeps the Row hover fill and the glyph. A 2px accent drop line (r1, 12 in from each side) marks the gap nearest the pointer. Near the top or bottom 40px of the page, it scrolls. Letting go above or below the list cancels.
+  - Keyboard: Alt+↑ and Alt+↓ move the focused row one place. Focus stays on it. The row's description ends with "Move: Alt+Up or Alt+Down."
+  - The new order shows at once, then saves. The move names the entry, so a track that is there twice moves the right copy. A failed save puts back the server's order, with the toast "Couldn’t move <title>".
+  - Offline (desktop): the glyph shows at .4. A drag or Alt+↑/↓ moves nothing and shows "You’re offline" / "You can change playlists when you’re back online."
+  - The queue keeps its order. More like this rows never reorder.
 - **More like this**: under the track list, 48 above. Hidden for an empty playlist and offline. It shows when its list arrives. The playlist never waits for it.
   - Header: "More like this" 22/700, with a 36px glass refresh circle on the right ("New recommendations"). The refresh glyph is 18px. The header row centres its items.
   - Rows: the playlist's 52px rows (40px art, title, artist, duration), then a 32px glass + circle ("Add <title> to this playlist"). Once added it is an accent circle with ✓ ("<title> added") until refresh. A click plays the track. Right-click opens the track menu.
@@ -674,7 +729,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Desktop shows the server it is connected to. Its host is already in the Account row.
   - The app and the server can be at different commits. Both show, with no warning.
   - A build without git shows the version alone ("0.2.0").
-  - When the newest Coral release is newer than the server, a line shows under the About card: "Server update available: 1.1.0". It is the card footer style (13/18, 8 under the card) in the brand text colour. Loading and error states show no line. Web only for now.
+  - When the newest Coral release is newer than the server, a line shows under the About card: "Server update available: 1.1.0". It is the card footer style (13/18, 8 under the card) in the brand text colour. Loading and error states show no line.
   - The Server row while it loads: empty, and the row keeps its height. It can't be reached: "Offline". An older server with no version answer: "Older version". Any other error: "Unknown".
 - **Sign out:** the card button.
 - **Narrow Appearance:** the segments keep their size. Below 768 the row reads "Appearance › Match system" and opens an Appearance page as on iOS: two light/dark previews, then a "Match system" toggle with the footer "Follows your device’s light and dark setting." No settings text below 13px.
@@ -745,7 +800,7 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - Rows: 44px, padding 0 12, r8, gap 12. A 22px kind glyph (browser, computer, phone, tablet) in the secondary colour, and the name 15/20 in the text colour.
   - Order: this device first, then the active device, then the other online devices by `lastActiveAt`, newest first. Web and desktop have no platform output picker, so nothing follows.
   - Active device: the glyph, name and an 18px ✓ at the right end take the accent text colour.
-  - Volume row: only where the player bar has no volume slider (web below 1024), so there is always one slider. Desktop never shows it (its window is at least 1024 wide). If the active device supports volume, the row sits under it: 32 tall, padding 0 12 4 12 (the speaker glyph lines up with the device glyphs), gap 12, a 16px speaker glyph in the secondary colour, then a 4px slider (r2, the Slider track, the filled part in the text colour). It's the active device's volume (SetVolume). The iPhone has none.
+  - Volume row: only where the player bar has no volume slider (web below 1024), so there is always one slider. Desktop never shows it. Under 1024 its player bar has the volume button and panel (see "Tablet window"). If the active device supports volume, the row sits under it: 32 tall, padding 0 12 4 12 (the speaker glyph lines up with the device glyphs), gap 12, a 16px speaker glyph in the secondary colour, then a 4px slider (r2, the Slider track, the filled part in the text colour). It's the active device's volume (SetVolume). The iPhone has none.
   - Offline devices and remote-only devices (`canPlay` false) are not listed. There are no greyed or "Offline" rows. A device that goes offline drops out of the open menu.
   - No other devices online: after "This browser" / "This computer" (checked, with its volume row below 1024 on web) comes the menu separator, then "Open Coral on another device to play there." It is 13/18 secondary text, not interactive, padding 8 12 12, so it uses the whole menu width.
   - Connecting: clicking a row transfers playback (`Transfer(id, play: isPlaying)`). A ring replaces the ✓ position on the target row for up to 10 s.
@@ -790,7 +845,7 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 
 ### Window
 
-- The window opens at 1440×900, centred, and never below 1024×640. On a smaller screen it shrinks to the work area. The system draws the corners, edge and shadow. The sidebar keeps its right hairline.
+- The window opens at 1440×900, centred, and never below 768×640. Under 1024 wide it uses the tablet layout (see "Tablet window"). On a smaller screen it shrinks to the work area. The system draws the corners, edge and shadow. The sidebar keeps its right hairline.
 - macOS and Windows set `ExtendClientAreaToDecorationsHint=true`, so the content runs under the title bar.
 - **macOS:** `TransparencyLevelHint=AcrylicBlur` (native blur) shows behind the sidebar only. The content area paints the solid ground. Sidebar tint `rgba(22,26,32,.66)` dark, `rgba(236,240,244,.60)` light. The traffic lights take the sidebar's top 52px.
   - Traffic lights: three 12px circles, gap 8, at left 20 and top 20, over the sidebar. Colours `#FF5F57`, `#FEBC2E`, `#28C840`, each with an inset .5px `rgba(0,0,0,.2)` edge.
@@ -808,7 +863,19 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 - **Scrollbars:** the system's overlay scrollbar, which shows while scrolling and on hover, on every scrolling area, the sidebar list too.
 - **Dialog buttons:** primary first on Windows (see "Dialogs").
 - **Touch screens (Windows):** press-and-hold, Windows' own right-click gesture, opens the same anchored menu at the finger, like right-click.
+- **Mouse side buttons:** back and forward go back and forward, like the top bar's buttons. They do nothing while a dialog is open. With a menu open, a press closes the menu.
 - **System artwork** (Windows SMTC thumbnail, macOS Now Playing): a release with no cover uses the flat iOS image, a #2A3039 → #1A1F26 vertical gradient with the note at 36% of the width in #9AA3AE.
+
+### Tablet window
+
+From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it looks as above. The limit is in the app's own units, so it is the same at any display scaling. The layout switches while the window is resized or snapped, both ways. The page, its scroll position, the search text and an open Up next panel stay. A focused search field hands focus and the caret to the other field.
+- **Rail top:** the rail keeps the sidebar's top inset: 52 on macOS (the traffic lights end at x 72, inside the 76 rail), 44 on Windows, 24 on Linux. Then the 36px logo, 4 above and 16 below. The logo is a drag area. Windows' caption buttons stay at the top right, over the content.
+- **Initial circle:** a button with the tooltip "More". It opens the app menu above it, left edges aligned, 8 clear. The menu has the username as a header, then Favourites, Recently played, Downloads (only with a server on another machine), a separator and Settings. Its 60×56 item takes the active look while one of those pages is open.
+- **Playlists:** the rail's Playlists page lists them all. A playlist page lights Playlists in the rail.
+- **Search:** the rail's Search item opens the Search page with its own field focused. The field has the sidebar field's look, 8 below the top bar and 24 above the pills. Down in the empty field goes to the first recent search.
+- **Volume:** the right group keeps Play on, Up next, Volume and the mini player (4 × 36 in 240). The volume button opens a menu panel 8 above the bar, right edges aligned, as Play on's menu. It holds a mute button and a 160px slider.
+- **Page headers** (album, playlist, artist, Queue): 180px art, 24 to the text, title 34/41.
+- **Up next** lies over the content at the right with the panel shadow. The cards keep their columns.
 
 ### Mini player
 

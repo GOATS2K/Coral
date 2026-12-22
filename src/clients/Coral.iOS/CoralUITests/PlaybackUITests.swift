@@ -237,7 +237,7 @@ final class PlaybackUITests: CoralUITestCase {
         XCTAssertTrue(row.appears(within: 10), "no \(last) on the album page")
         row.tap()
         openNowPlaying()
-        let title = app.staticTexts["np-title"].firstMatch
+        let title = app.descendants(matching: .any)["np-title"].firstMatch
         XCTAssertTrue(waitUntil { title.label == last }, "the last track isn't playing: \(title.label)")
         settledShot("ap-last")
         // Autoplay lines up its track once More like this has loaded: scroll down to its rows, then back up.

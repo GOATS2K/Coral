@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "check-css": "bun scripts/check-built-css.ts",
     "lint": "eslint .",
     "test": "bun test ../../../tests/clients/Coral.Web.Tests",
     "e2e": "playwright test",

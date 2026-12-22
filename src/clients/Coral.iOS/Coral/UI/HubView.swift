@@ -26,7 +26,7 @@ struct HubView: View {
             pages
         }
         .overlay(alignment: .bottom) { bottomScrim }
-        .task { if app.albums.isEmpty { await app.loadLibrary() } }
+        .task { if app.catalog.albums.isEmpty { await app.loadLibrary() } }
     }
 
     /// Account avatar on the right of a 44pt bar, then the section's large title (34/41 bold).
@@ -34,7 +34,7 @@ struct HubView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 OfflinePill().padding(.leading, -4)
-                if !app.offline { DownloadPill() }   // on the 16pt page margin
+                if !app.reachability.offline { DownloadPill() }   // on the 16pt page margin
                 Spacer()
                 switch s {
                 case .artists: ArtistsSortButton()
@@ -89,7 +89,7 @@ struct HubView: View {
             LazyHStack(spacing: 0) {
                 page(.home) { HomePage() }
                 page(.artists) { ArtistsPage(jump: artistJump) }
-                    .overlay(alignment: .trailing) { LetterIndex(letters: app.artistIndex.all.letters) { artistJump = $0 } }
+                    .overlay(alignment: .trailing) { LetterIndex(letters: app.catalog.artistIndex.all.letters) { artistJump = $0 } }
                 page(.albums) { AlbumsPage() }
                 page(.playlists) { PlaylistsPage() }
             }
@@ -101,13 +101,13 @@ struct HubView: View {
             // A swipe settled on another section: select it in the tab bar, then put this copy back on its own
             // section for when its tab is picked again.
             guard phase == .idle, let p = page, p != section.rawValue, let s = Section(rawValue: p) else { return }
-            app.tab = s
+            app.nav.tab = s
             Task { @MainActor in page = section.rawValue }
         }
     }
 
     private func page<C: View>(_ s: Section, @ViewBuilder _ content: () -> C) -> some View {
-        PullScroll(pull: $pull, threshold: pullThreshold, onRelease: { app.searchOpen = true },
+        PullScroll(pull: $pull, threshold: pullThreshold, onRelease: { app.nav.searchOpen = true },
                    onScrolledUnder: { under in
                        if under != scrolledUnder.contains(s) {
                            withAnimation(.easeOut(duration: 0.18)) { if under { scrolledUnder.insert(s) } else { scrolledUnder.remove(s) } }
@@ -162,7 +162,7 @@ private struct AccountAvatar: View {
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        Button { app.accountOpen = true } label: {
+        Button { app.nav.accountOpen = true } label: {
             Text(String(app.username.prefix(1)).uppercased())
                 .font(.subheadline.weight(.semibold)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
                 .frame(width: 32, height: 32).background(Circle().fill(accent.coral))
@@ -232,14 +232,14 @@ struct HomePage: View {
     var body: some View {
         // Offline, every section keeps only what's downloaded, and empty sections drop out. The lists are made once
         // per change (AlbumOrder, Listening): body only reads them.
-        let offline = app.offline
-        let albums = offline ? app.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.albums
+        let offline = app.reachability.offline
+        let albums = offline ? app.catalog.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.catalog.albums
         LazyVStack(alignment: .leading, spacing: 28) {
-            if app.albums.isEmpty {
+            if app.catalog.albums.isEmpty {
                 if offline { OfflineEmpty() } else { LibraryStatus() }
             } else if albums.isEmpty {
                 DownloadedOnlyEmpty(title: "Nothing downloaded yet", action: "Downloads") {
-                    app.settingsOpensDownloads = true; app.accountOpen = true
+                    app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -247,7 +247,7 @@ struct HomePage: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text("Recently added").font(.title2.weight(.bold)).tracking(-0.2).accessibilityAddTraits(.isHeader)
                         Spacer()
-                        SeeAllButton { app.path.append(Route.recentlyAdded) }
+                        SeeAllButton { app.nav.path.append(Route.recentlyAdded) }
                             .accessibilityLabel("See all recently added")
                             .accessibilityIdentifier("home-recently-added")
                     }
@@ -277,14 +277,14 @@ struct HomePage: View {
                 }
             }
         }
-        .task(id: "\(app.albums.count) \(app.offline)") { pickSample() }
+        .task(id: "\(app.catalog.albums.count) \(app.reachability.offline)") { pickSample() }
         .task(id: app.listening.lastAlbum) { await loadDiscover() }
     }
 
     /// A fresh handful of albums you haven't played, beyond the ones already in Recently added.
     /// Offline, picked from the downloaded albums.
     private func pickSample() {
-        let pool = app.offline ? app.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.albums
+        let pool = app.reachability.offline ? app.catalog.albumOrder.albums(.added, downloaded: app.downloads.localAlbums) : app.catalog.albums
         let recent = Set(pool.prefix(24).map(\.id))
         let played = app.listening.history.albums
         sample = Array(pool.filter { !recent.contains($0.id) && played[$0.id] == nil && $0.artworks != nil }.shuffled().prefix(20))
@@ -292,7 +292,7 @@ struct HomePage: View {
 
     private func loadDiscover() async {
         guard let id = app.listening.lastAlbum, let api = app.api else { return }
-        discoverFrom = app.albumsById[id]
+        discoverFrom = app.catalog.albumsById[id]
         let recs = (try? await api.run { try await $0.recommendationsForAlbum(path: .init(albumId: id)).ok.body.json }) ?? []
         let played = app.listening.history.albums
         discover = recs.filter { played[$0.album.id] == nil && $0.album.id != id }
@@ -309,7 +309,7 @@ private struct FavouriteArtists: View {
         let ranked = app.listening.rankedArtists
         let downloaded = offline ? app.downloadedArtistIds : []
         let favs = (offline ? ranked.lazy.filter { downloaded.contains($0) }.prefix(20).map { $0 } : Array(ranked.prefix(20)))
-            .compactMap { app.artistIndex.byId[$0] }
+            .compactMap { app.catalog.artistIndex.byId[$0] }
         if !(offline && favs.isEmpty) {
         VStack(alignment: .leading, spacing: 0) {
             SectionTitle(title: "Favourites", hig: true)
@@ -320,7 +320,7 @@ private struct FavouriteArtists: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 18) {
                         ForEach(favs) { a in
-                            Button { app.path.append(Route.artist(a.id, a.name)) } label: {
+                            Button { app.nav.path.append(Route.artist(a.id, a.name)) } label: {
                                 VStack(spacing: 6) {
                                     Cover(url: app.api?.url(a.albums.first { $0.artworks != nil }?.artworks?.small), circle: true)
                                         .frame(width: 72, height: 72).shadow(color: .black.opacity(0.25), radius: 10, y: 8)
@@ -346,10 +346,10 @@ struct LibraryStatus: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if app.offline {
+            if app.reachability.offline {
                 // An offline tab before the library has ever loaded.
                 OfflineEmpty()
-            } else if let e = app.libraryError {
+            } else if let e = app.catalog.libraryError {
                 Text(e).font(.subheadline).lineSpacing(2).foregroundStyle(Theme.dim)
                     .accessibilityIdentifier("library-error")
                 PillButton(title: "Try again") { Task { await app.loadLibrary() } }.padding(.vertical, -6)

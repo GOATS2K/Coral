@@ -19,7 +19,7 @@ public class SetupTests
     private const string Remote = "coral-remote.invalid:1";
 
     private const string LoginBody = """
-        {"accessToken":"a","refreshToken":"r","deviceId":"5b1d7f0e-8d0a-4f43-9d55-0c6c3a1b2a10","user":{"id":"0f8fad5b-d9cb-469f-a165-70867728950e","username":"owner","role":"Admin"}}
+        {"accessToken":"a","refreshToken":"r","deviceId":"5b1d7f0e-8d0a-4f43-9d55-0c6c3a1b2a10","user":{"id":"0f8fad5b-d9cb-469f-a165-70867728950e","username":"owner","role":"Admin","hasPassword":true}}
         """;
 
     private sealed class FakeServer : HttpMessageHandler
@@ -38,7 +38,7 @@ public class SetupTests
             switch (request.Method.Method, path)
             {
                 case ("GET", "/api/Auth/status"):
-                    return Json(HttpStatusCode.OK, $$"""{"requiresSetup":{{(HasUser ? "false" : "true")}},"isAuthenticated":false,"localSignInAvailable":false}""");
+                    return Json(HttpStatusCode.OK, $$"""{"requiresSetup":{{(HasUser ? "false" : "true")}},"isAuthenticated":false,"localSignInAvailable":false,"instanceId":"test"}""");
                 case ("POST", "/api/Auth/register"):
                     if (HasUser) return new HttpResponseMessage(HttpStatusCode.Forbidden);
                     var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct)).RootElement;

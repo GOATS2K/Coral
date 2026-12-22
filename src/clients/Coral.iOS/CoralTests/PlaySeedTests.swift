@@ -16,6 +16,7 @@ final class PlaySeedTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        player.autoplay = true  // the stored default
         player.shuffle = false
         player = nil
         await MPVLeaks.assertBack(to: mpvBefore)
@@ -102,5 +103,54 @@ final class PlaySeedTests: XCTestCase {
         player.setRecommendationsForTesting([Self.track(9, album: "a9")], seeds: ["t9": "t2"])
         player.playRecommendation(Self.track(9, album: "a9"))
         XCTAssertEqual(player.queue.map(\.seedTrackId), ["t2"])
+    }
+
+    func testAnAutoplayItemHasTheTrackItCameFrom() {
+        player.play(tracks: [Self.track(1)], from: "Album")
+        player.setRecommendationsForTesting([Self.track(9, album: "a9")], seeds: ["t9": "t1"])
+        player.autoplay = true
+        let auto = player.queue.last
+        XCTAssertEqual(auto?.track.id, "t9")
+        XCTAssertEqual(auto?.auto, true)
+        XCTAssertEqual(auto?.picked, false)
+        XCTAssertEqual(auto?.seedTrackId, "t1")
+    }
+
+    func testEachRecommendationTakesTheSeedThatRanksItHighest() {
+        let seeds = Player.bestSeeds(["t1", "t5"], [
+            [Self.track(7), Self.track(8), Self.track(9)],
+            [Self.track(9), Self.track(8), Self.track(6)],
+        ])
+        XCTAssertEqual(seeds, ["t7": "t1", "t8": "t1", "t9": "t5", "t6": "t5"])
+    }
+
+    // MARK: Play on
+
+    private func item(_ n: Int, auto: Bool = false, seed: String? = nil, picked: Bool = false) -> QueueItem {
+        QueueItem(track: Self.track(n), artwork: nil, auto: auto, seedTrackId: seed, picked: picked)
+    }
+
+    /// The seed goes out in the queue report and comes back on the hub's items, so the device that plays the track
+    /// sends it with the play.
+    func testTheSeedTravelsOverPlayOn() throws {
+        let out = try JSONSerialization.jsonObject(with: JSONEncoder().encode(
+            HubItemReport(itemId: "i1", trackId: "t2", auto: true, playlistId: nil, seedTrackId: "t1"))) as? [String: Any]
+        XCTAssertEqual(out?["seedTrackId"] as? String, "t1")
+        let json = #"{"itemId":"i1","trackId":"t2","auto":false,"playlistId":null,"track":null,"seedTrackId":"t1"}"#
+        XCTAssertEqual(try JSONDecoder().decode(HubItem.self, from: Data(json.utf8)).seedTrackId, "t1")
+        let old = #"{"itemId":"i1","trackId":"t2","auto":false,"playlistId":null,"track":null}"#
+        XCTAssertNil(try JSONDecoder().decode(HubItem.self, from: Data(old.utf8)).seedTrackId)
+    }
+
+    /// A More like this tap is reported as not auto, so other devices list it as queued; an autoplay item stays auto.
+    /// Both keep their seed.
+    func testAPickIsReportedAsNotAuto() {
+        let pick = HubItemReport(item(2, auto: true, seed: "t1", picked: true))
+        XCTAssertFalse(pick.auto)
+        XCTAssertEqual(pick.seedTrackId, "t1")
+        let autoplayed = HubItemReport(item(3, auto: true, seed: "t1"))
+        XCTAssertTrue(autoplayed.auto)
+        XCTAssertEqual(autoplayed.seedTrackId, "t1")
+        XCTAssertFalse(HubItemReport(item(4)).auto)
     }
 }

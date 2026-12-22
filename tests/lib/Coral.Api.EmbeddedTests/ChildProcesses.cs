@@ -137,6 +137,9 @@ public sealed class StandaloneServer : ChildProcess
 /// <summary>The built-in server in another process (Coral.Api.EmbeddedTests.Runner): for a second data folder.</summary>
 public sealed class Runner : ChildProcess
 {
+    /// <summary>The runner's result line starts with this (its Program.cs).</summary>
+    private const string ResultPrefix = "result: ";
+
     private Runner(string folder) : base("Coral.Api.EmbeddedTests.Runner.dll", [folder], new Dictionary<string, string>
     {
         ["CORAL_Paths__Data"] = folder,
@@ -151,6 +154,8 @@ public sealed class Runner : ChildProcess
         var exitCode = await runner.Exited(TimeSpan.FromMinutes(1));
         if (exitCode != 0)
             throw new InvalidOperationException($"The runner exited with {exitCode}:\n{runner.Output}");
-        return JsonSerializer.Deserialize<LibrarySnapshot>(runner.Lines[^1], CoralApi.Json)!;
+        var result = runner.Lines.LastOrDefault(l => l.StartsWith(ResultPrefix))
+                     ?? throw new InvalidOperationException($"The runner gave no result:\n{runner.Output}");
+        return JsonSerializer.Deserialize<LibrarySnapshot>(result[ResultPrefix.Length..], CoralApi.Json)!;
     }
 }

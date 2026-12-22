@@ -140,9 +140,8 @@ public class AuthSettings
     public List<string> TrustedOrigins { get; set; } = [];
 
     /// <summary>
-    /// Only for test servers that browsers reach over plain http by a host name. On, the sign-in cookie is marked
-    /// Secure only for https requests (directly or per X-Forwarded-Proto), so those browsers keep it. Never needed
-    /// for https or localhost. Default: false (in Production the cookie is always Secure).
+    /// Lets browsers stay signed in over plain http from any address. Browsers on the local network or Tailscale
+    /// can already do that, and https works from anywhere, so only test servers need it. Default: false.
     /// </summary>
     public bool AllowHttpCookies { get; set; }
 }

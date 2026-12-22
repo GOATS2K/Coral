@@ -153,10 +153,10 @@ public static class CoralServer
         })
         .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, cookieOptions =>
         {
-            // Secure in Production, unless Auth:AllowHttpCookies lets a test server on plain http keep it
+            // Plain http works from the local network; from anywhere outside Production or with Auth:AllowHttpCookies
             var allowHttpCookies = coralConfig.GetValue<bool>("Auth:AllowHttpCookies");
             cookieOptions.Cookie = new AuthCookieBuilder(
-                alwaysSecure: builder.Environment.EnvironmentName == "Production" && !allowHttpCookies)
+                allowHttpFromAnywhere: builder.Environment.EnvironmentName != "Production" || allowHttpCookies)
             {
                 Name = AuthConstants.Cookies.AuthCookie,
                 HttpOnly = true,

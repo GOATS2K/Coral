@@ -31,9 +31,8 @@ You can read [the whole story](https://coral.nectarine.sh/story.html) on the web
 
 ### Find music you forgot you had
 
-Put on a track you love and start a radio. Coral finds the tracks in your library that sound like it, including the ones
-you forgot you had. When your queue ends, it keeps the music going. When you make a playlist, it suggests what else would
-fit.
+Put on a track you love and start a radio. Coral finds the tracks in your library that sound like it. When your
+queue ends, it keeps the music going. When you make a playlist, it suggests what else would fit.
 
 Coral does this by listening to the music itself, with machine learning models from
 [Essentia](https://essentia.upf.edu/). It also learns what you like from how you listen to its recommendations. All of
@@ -56,8 +55,8 @@ works with the tags you already have.
 
 ### Take it with you
 
-Download albums and playlists to your phone or laptop before you leave. Or stream them on the way: when your connection
-is poor, Coral converts your music to AAC while you listen.
+Download albums and playlists to your phone or laptop before you leave. Or stream them on the way: pick a
+lower quality, and Coral converts your music to AAC while you listen.
 
 ### Turn your devices into a jukebox
 
@@ -91,7 +90,8 @@ Coral works out the key, BPM and mood of your music. Use them to plan a DJ set o
 [Releases](https://github.com/GOATS2K/Coral/releases). On first start, pick **Use this computer** and choose your music
 folder. The [install guide](docs/desktop.md) has the steps for each system.
 
-**On all your devices:** run the server, which includes the web app, and connect the other apps to it.
+**On all your devices:** to use your phone or **Play on**, run the server. It includes the web app, and the other apps
+connect to it.
 
 ```bash
 docker run -d --name coral \
@@ -119,9 +119,9 @@ I wrote most of Coral by hand until the autumn of 2025, when I started experimen
 models. That's when I realised how powerful LLMs are. I never had the time to build everything I wanted by myself, so I
 started using Claude Code to bring Coral back to life. Today, Claude writes most of the new code.
 
-I'm a software engineer by trade. I decide what gets built, and I use and test Coral every day. Still, I may not catch
-every bug or security issue that Claude introduces, so you run Coral at your own risk. I'm not responsible for damage to
-your server or music collection.
+I'm a software engineer by trade. I decide what gets built, and I test it myself. Still, I may not catch every bug or
+security issue that Claude introduces, so you run Coral at your own risk. I'm not responsible for damage to your server
+or music collection.
 
 To be on the safe side, run Coral in Docker with read-only access to your music. The Docker command above does this.
 

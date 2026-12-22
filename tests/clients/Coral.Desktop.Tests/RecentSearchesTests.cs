@@ -1,5 +1,6 @@
 using System.Net;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -7,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
 using Coral.Desktop.Views;
@@ -99,17 +101,121 @@ public class RecentSearchesTests
     }
 
     [AvaloniaFact]
-    public async Task TopResultTrackAddsItsAlbum()
+    public async Task TopResultTrackPlaysAloneAndAddsTheTrack()
     {
         var api = Make.Api();
         var track = Make.Track("Song", Guid.NewGuid());
-        Results(api, top: new SearchTopResult { Kind = SearchResultKind.Track, Track = Full(track) });
+        Results(api, tracks: [Make.Track("Other")], top: new SearchTopResult { Kind = SearchResultKind.Track, Track = Full(track) });
         var shell = await Shell(api);
         var page = await Search(shell);
         page.OpenTopCommand.Execute(null);
+
+        Assert.Same(page, shell.CurrentPage);
+        Assert.Equal(track.Id, shell.Player.Current?.Track.Id);
+        Assert.Equal(track.Id, Assert.Single(shell.Player.Queue).Track.Id);
+        Assert.Equal(new PlaybackContext(PlaybackContextKind.Search, Guid.Empty, "q"), shell.Player.Context);
+        var item = Assert.Single(shell.RecentSearches.Items);
+        Assert.Equal(RecentSearchKind.Track, item.Kind);
+        Assert.Equal(track.Id, item.Id);
+        Assert.Equal(track.Id, item.Track?.Id);
+    }
+
+    [AvaloniaFact]
+    public async Task TopResultAlbumOpensItsPage()
+    {
+        var api = Make.Api();
+        var album = Album("Album A");
+        Results(api, top: new SearchTopResult { Kind = SearchResultKind.Album, Album = album });
+        var shell = await Shell(api);
+        var page = await Search(shell);
+        page.OpenTopCommand.Execute(null);
+
+        Assert.Equal(album.Id, Assert.IsType<AlbumPageViewModel>(shell.CurrentPage).Id);
+        Assert.Null(shell.Player.Current);
         var item = Assert.Single(shell.RecentSearches.Items);
         Assert.Equal(RecentSearchKind.Album, item.Kind);
-        Assert.Equal(track.Album.Id, item.Id);
+        Assert.Equal(album.Id, item.Id);
+    }
+
+    [AvaloniaFact]
+    public async Task TopResultArtistOpensItsPage()
+    {
+        var api = Make.Api();
+        var artist = Artist("Artist B");
+        Results(api, top: new SearchTopResult { Kind = SearchResultKind.Artist, Artist = artist });
+        var shell = await Shell(api);
+        var page = await Search(shell);
+        page.OpenTopCommand.Execute(null);
+
+        Assert.IsType<ArtistPageViewModel>(shell.CurrentPage);
+        Assert.Null(shell.Player.Current);
+        var item = Assert.Single(shell.RecentSearches.Items);
+        Assert.Equal(RecentSearchKind.Artist, item.Kind);
+        Assert.Equal(artist.Id, item.Id);
+    }
+
+    [AvaloniaFact]
+    public async Task OfflineATopResultTrackWithNothingDownloadedSaysSo()
+    {
+        var api = Make.Api();
+        var root = Path.Combine(_root, "dl");
+        var store = new DownloadStore(() => api, Path.Combine(root, "music"), root, new FakeFiles());
+        var track = Make.Track("Far", Guid.NewGuid());
+        Results(api, top: new SearchTopResult { Kind = SearchResultKind.Track, Track = Full(track) });
+        var shell = await Shell(api, downloads: store);
+        var page = await Search(shell);
+        shell.Offline = true;
+        page.OpenTopCommand.Execute(null);
+
+        Assert.Null(shell.Player.Current);
+        Assert.Equal("Far", shell.Toast?.Text);
+        Assert.Same(page, shell.CurrentPage);
+        Assert.Empty(shell.RecentSearches.Items);
+    }
+
+    [AvaloniaFact]
+    public async Task ATopResultTrackOnAComputerThatCantPlayActsAsARow()
+    {
+        var api = Make.Api();
+        var track = Make.Track("Song", Guid.NewGuid());
+        var row = Make.Track("Row");
+        Results(api, tracks: [row], top: new SearchTopResult { Kind = SearchResultKind.Track, Track = Full(track) });
+        var shell = await Shell(api);
+        var page = await Search(shell);
+        var blocked = 0;
+        shell.Player.CantPlayHere = () => blocked++;
+        shell.Player.CanPlayHere = false;
+
+        page.Tracks[0].PlayCommand.Execute(null);
+        page.OpenTopCommand.Execute(null);
+
+        Assert.Equal(2, blocked);
+        Assert.Null(shell.Player.Current);
+        var play = shell.Player.Attempted!.Single(c => c.Kind == PlaybackCommandKind.PlayTracks);
+        Assert.Equal([track.Id], play.TrackIds);
+        // Both were played from search, so both are recent, as a row is.
+        Assert.Equal(["Song", "Row"], Titles(shell));
+    }
+
+    [AvaloniaFact]
+    public async Task TheTopResultSaysWhatItIs()
+    {
+        var api = Make.Api();
+        Results(api, top: new SearchTopResult { Kind = SearchResultKind.Track, Track = Full(Make.Track("Song", Guid.NewGuid())) });
+        var shell = await Shell(api);
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        try
+        {
+            var page = await Search(shell);
+            Dispatcher.UIThread.RunJobs();
+            var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Command == page.OpenTopCommand);
+            Assert.Equal("Top result: Song, Track", AutomationProperties.GetName(button));
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     [AvaloniaFact]

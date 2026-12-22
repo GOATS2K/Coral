@@ -71,13 +71,13 @@
       <TextBlock Text="Check the spelling, or try an artist, album or track name." FontSize="15" Foreground="{DynamicResource Secondary}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" LineHeight="22" />
     </StackPanel>
 
-    <!-- Top result (no Play) beside Tracks; either can be alone. -->
+    <!-- Top result (no Play button; a track plays on click) beside Tracks; either can be alone. -->
     <Grid ColumnDefinitions="2*,3*" ColumnSpacing="32" Margin="0,0,0,48" IsVisible="{Binding ShowTopRow}">
       <StackPanel Grid.Column="0" IsVisible="{Binding ShowTop}">
         <TextBlock Classes="h2" Text="Top result" Margin="0,0,0,16" />
         <!-- The Pill fill with the glass pill edge; the tile, name and kind at the bottom, gap 16. -->
         <Border CornerRadius="12" Background="{DynamicResource Pill}" BoxShadow="{DynamicResource PillEdge}" Height="216">
-          <Button Classes="plain" CornerRadius="12" Padding="24" Command="{Binding OpenTopCommand}"
+          <Button Classes="plain" CornerRadius="12" Padding="24" Command="{Binding OpenTopCommand}" AutomationProperties.Name="{Binding TopName}"
                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Bottom">
             <StackPanel Spacing="16">
               <Panel Width="96" Height="96" HorizontalAlignment="Left">

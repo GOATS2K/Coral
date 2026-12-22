@@ -26,6 +26,7 @@ import { HeldScanOffer } from './ui/GpuOffer'
 import { ToastHost } from './ui/Toast'
 import { PlaylistDialogs } from './ui/PlaylistDialogs'
 import { TrackDetailsDialog } from './ui/TrackDetails'
+import { QuickSearch } from './ui/QuickSearch'
 import { ArtistMergeDialogs } from './ui/ArtistMerge'
 import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
@@ -105,6 +106,7 @@ function Shell() {
       <TrackDetailsDialog />
       <ArtistMergeDialogs />
       <HeldScanOffer />
+      <QuickSearch />
     </div>
   )
 }

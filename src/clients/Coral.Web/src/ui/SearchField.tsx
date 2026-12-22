@@ -13,7 +13,10 @@ const isTyped = (state: unknown) => (state as Typed | null)?.typed === true
  * at once. The URL follows the text. React Router renders a new URL in a transition, so it can be a key behind:
  * the field must never take its text back from a URL it wrote itself. Back, Forward and links do set the text.
  */
-export function SearchField({ className, focusIfVisible }: { className?: string, focusIfVisible?: boolean }) {
+/** The quick search keys as the hint names them: ⌘K on macOS, Ctrl K elsewhere. */
+export const quickSearchKeys = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘K' : 'Ctrl K'
+
+export function SearchField({ className, focusIfVisible, hint }: { className?: string, focusIfVisible?: boolean, hint?: boolean }) {
   const [text, setText] = useAtom(searchTextAtom)
   const location = useLocation()
   const navigationType = useNavigationType()
@@ -56,6 +59,7 @@ export function SearchField({ className, focusIfVisible }: { className?: string,
       <input ref={input} type="search" placeholder="Search" aria-label="Search" value={text}
         onChange={(e) => search(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && location.pathname !== '/search' && search(text)} />
+      {hint && !text && <kbd className="kbd" aria-hidden="true">{quickSearchKeys}</kbd>}
       {text && <button className="clear" aria-label="Clear search" onClick={() => { search(''); input.current?.focus() }}><I.Close size={12} /></button>}
     </label>
   )

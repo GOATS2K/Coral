@@ -38,6 +38,21 @@ public class UpdateCheckTests
         Assert.Equal(newer, v.IsNewerThan(Server));
     }
 
+    /// <summary>
+    /// A pre-release tag (v2.0.0-beta.1, Release workflow) is never offered: /releases/latest skips pre-releases, and
+    /// even if one came back, its suffix is dropped, so it is never newer than the version it comes before.
+    /// </summary>
+    [Fact]
+    public async Task Run_PreRelease_IsNotNewerThanItsVersion()
+    {
+        Assert.Equal("https://api.github.com/repos/GOATS2K/Coral/releases/latest", GitHubReleaseSource.Latest.ToString());
+        var (check, _) = Make(() => "v2.0.0-beta.1");
+        await check.Run(CancellationToken.None);
+        Assert.Equal("2.0.0", check.Latest);
+        Assert.True(CoralVersion.TryParse(check.Latest, out var latest));
+        Assert.False(latest.IsNewerThan(new CoralVersion(2, 0, 0)));
+    }
+
     [Fact]
     public async Task Run_Failure_LeavesLatestNull()
     {

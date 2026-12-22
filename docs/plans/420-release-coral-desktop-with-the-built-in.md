@@ -270,13 +270,24 @@ The app's own screens do not change.
 
 ## How it is tested
 
-- Here: `dotnet test tests/clients/Coral.Desktop.EmbeddedTests` and `tests/lib/Coral.Api.Tests`. `package.sh
-  linux-x64` and the check in an `ubuntu:22.04`-like run, if the box can (it has no libmpv; libmpv comes from CI).
-- CI on the branch: all three packages built, and each package check passes on a fresh runner with no .NET. The PR
-  links the run and gives the sizes.
-- Signing can only run on a tag with the keys. The PR lists what was not checked: signing and notarisation, the
-  Gatekeeper and SmartScreen prompts, the GUI on a real desktop of each OS (the check starts the app's server part,
-  not its window), media keys and audio output on real hardware.
+Which check runs on which package, in CI on every pull request and tag:
+
+| Check | Windows zip | Linux tar.gz | macOS ad hoc | macOS ad hoc, hardened | macOS Developer ID (tag with keys) |
+|---|---|---|---|---|---|
+| icon and version resource (`check-exe.py`) | yes | | | | |
+| `codesign --verify --strict` after the zip | | | yes | yes | yes |
+| hardened runtime flag | | | no runtime (checked) | yes | yes |
+| `spctl`, `stapler validate` | | | | | yes |
+| package check, no .NET on the runner | yes | yes (`ubuntu:22.04`) | yes | yes | yes |
+
+Not checked anywhere by CI: the app's window and menus (the check starts the server part), SmartScreen and
+Gatekeeper prompts as a user sees them after a browser download, audio output and media keys on real hardware, and
+unzipping with tools other than `ditto` and Finder.
+
+Here in the box: `dotnet test` of `Coral.Desktop.EmbeddedTests`, `Coral.Desktop.Tests` and `UpdateCheckTests`;
+`check-api-version.test.sh`; `actionlint` on the workflows; `package.sh linux-x64` and `win-x64` (with stand-in
+libmpv files), `check-exe.py` on the Windows exe, and `check-package.sh` on the Linux package (every step but libmpv,
+which the box lacks). Nothing on macOS: that runs first in the pull request's CI.
 
 ## Steps for the user (in the PR)
 

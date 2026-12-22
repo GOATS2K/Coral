@@ -29,7 +29,7 @@ public class PlaylistReorderTests
     {
         public readonly Guid Id = Guid.NewGuid();
         public List<PlaylistTrackDto> Entries;
-        public readonly List<(Guid Entry, int Position)> Moves = [];
+        public readonly List<MoveCall> Moves = [];
         public bool Fail;
 
         public Server(IReadOnlyList<SimpleTrackDto> tracks) =>
@@ -44,7 +44,7 @@ public class PlaylistReorderTests
 
         public PlaylistDto Move(Guid entry, int position)
         {
-            Moves.Add((entry, position));
+            Moves.Add(new MoveCall(entry, position));
             if (Fail) throw new CoralApiException(new ApiError { Error = "Something went wrong." }, HttpStatusCode.InternalServerError);
             var e = Entries.Single(x => x.Id == entry);
             Entries.Remove(e);
@@ -53,7 +53,13 @@ public class PlaylistReorderTests
         }
     }
 
-    private static (ICoralApi Api, Server Server) Make(int count = 5, bool twice = false)
+    /// <summary>One PUT .../position the fake server got: the entry and its new 0-based place.</summary>
+    private sealed record MoveCall(Guid Entry, int Position);
+
+    /// <summary>A page's API with its fake server behind it.</summary>
+    private sealed record Setup(ICoralApi Api, Server Server);
+
+    private static Setup Make(int count = 5, bool twice = false)
     {
         var tracks = Enumerable.Range(1, count).Select(i => Coral.Desktop.Tests.Make.Track($"Track {i}")).ToList();
         if (twice) tracks.Add(tracks[1]);
@@ -68,7 +74,7 @@ public class PlaylistReorderTests
                 await Task.Yield(); // the answer comes later, as from a real server
                 return server.Move(c.ArgAt<Guid>(1), c.ArgAt<int>(2));
             });
-        return (api, server);
+        return new Setup(api, server);
     }
 
     private static async Task<PlaylistPageViewModel> Open(ViewShell ui, Server server)
@@ -96,7 +102,7 @@ public class PlaylistReorderTests
         page.Move(from, to);
         Assert.Equal(order.Select(i => $"Track {i}"), Titles(page));
         await page.Saved;
-        Assert.Equal([(entry, to)], server.Moves);
+        Assert.Equal([new MoveCall(entry, to)], server.Moves);
         Assert.Equal(server.Entries.Select(e => e.Id), Entries(page));
         // A row plays from its new place.
         page.Tracks[to].PlayCommand.Execute(null);
@@ -115,7 +121,7 @@ public class PlaylistReorderTests
 
         page.Move(3, 0);
         await page.Saved;
-        Assert.Equal([(second, 0)], server.Moves);
+        Assert.Equal([new MoveCall(second, 0)], server.Moves);
         Assert.Equal(["Track 2", "Track 1", "Track 2", "Track 3"], Titles(page));
         Assert.Equal(second, page.Tracks[0].PlaylistTrackId);
     }
@@ -271,8 +277,13 @@ public class PlaylistReorderTests
             window.MouseMove(edge, RawInputModifiers.LeftMouseButton);
             await Pump(() => scroller.Offset.Y > 200);
             Assert.True(scroller.Offset.Y > 200, $"scrolled {scroller.Offset.Y}");
+            // Only the dragged track is lifted, also once its row has scrolled away and the row containers are reused.
+            Assert.Equal(["Track 1"], page.Tracks.Where(t => t.Dragging).Select(t => t.Title));
+            Assert.All(Rows(view).Where(b => b.Classes.Contains("dragging")), b => Assert.Equal("Track 1", ((TrackRowViewModel)b.DataContext!).Title));
             window.MouseUp(edge, MouseButton.Left);
             await page.Saved;
+            Assert.DoesNotContain(page.Tracks, t => t.Dragging);
+            Assert.DoesNotContain(Rows(view), b => b.Classes.Contains("dragging"));
             // It lands where the pointer let go, far below its first place.
             Assert.True(page.Tracks.IndexOf(page.Tracks.Single(t => t.Title == "Track 1")) > 5);
             Assert.Single(server.Moves);

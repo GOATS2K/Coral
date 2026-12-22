@@ -64,6 +64,8 @@ public sealed partial class TrackRowViewModel : ObservableObject
     public TrackTarget Target => new(Track, QueueId, PlaylistId, PlaylistTrackId);
 
     [ObservableProperty] private bool _isPlaying;
+    /// <summary>A playlist row being dragged: it keeps the hover fill and its handle. On the item, so a recycled row container never carries it.</summary>
+    [ObservableProperty] private bool _dragging;
 
     /// <summary>Offline, a track that isn't downloaded says so instead of playing (same as iOS).</summary>
     [RelayCommand]

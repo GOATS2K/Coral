@@ -149,9 +149,6 @@ struct QueueNoticeView: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: n.id) {
                 UIAccessibility.post(notification: .announcement, argument: n.text)
-                #if DEBUG
-                if RatingDesign.launched != nil { return } // design shots keep the notice
-                #endif
                 try? await Task.sleep(for: .seconds(4))
                 if app.queueNotice?.id == n.id { withAnimation(Theme.ease) { app.queueNotice = nil } }
             }

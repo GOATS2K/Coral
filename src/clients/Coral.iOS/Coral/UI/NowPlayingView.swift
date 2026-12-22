@@ -109,13 +109,6 @@ struct NowPlayingView: View {
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             elsewhere = PlayOn.elsewhere()
         }
-        #if DEBUG
-        .task {
-            guard RatingDesign.scrollsToSimilar else { return }
-            try? await Task.sleep(for: .seconds(2))
-            scroll.scrollTo(id: "similar", anchor: .top)
-        }
-        #endif
     }
 
     // MARK: Art and bars
@@ -343,8 +336,6 @@ struct NowPlayingView: View {
                 Spacer(minLength: 0)
                 if let t = item?.track {
                     HStack(spacing: 0) {
-                        // Dislike and Like, touching, before the heart (task 324).
-                        if let ctx = RateContext.playing(item, context: player.context) { RateButtons(track: t, context: ctx) }
                         let fav = app.favourites.track(t)
                         Button { toggleFavourite(t, fav) } label: {
                             Image(systemName: fav ? "heart.fill" : "heart").font(.system(size: 22))
@@ -913,12 +904,11 @@ private struct SimilarRow: View {
         .buttonStyle(RowStyle())
         .accessibilityAddTraits(playing ? .isSelected : [])
         // "<title>, <artist>, Playing", like the playing Up next row.
-        .accessibilityLabel("\(track.title), \(track.artistLine)\(playing ? ", Playing" : "")\(RatedMark.spoken(app.ratings.rating(track.id, player.rateContext(forRecommendation: track))))")
+        .accessibilityLabel("\(track.title), \(track.artistLine)\(playing ? ", Playing" : "")")
         .accessibilityIdentifier("similar-row")
-            RatedMark(trackId: track.id, context: player.rateContext(forRecommendation: track))
             // The track menu on a recommendation: Play next and Add to queue move it into the queue.
             Menu {
-                TrackMenuItems(track: track, rate: player.rateContext(forRecommendation: track))
+                TrackMenuItems(track: track)
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingDots : accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())

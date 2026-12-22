@@ -1,6 +1,6 @@
 import XCTest
 
-/// The waits and element helpers every UI test uses (CoralUITestCase and the Rating tests): polling every 0.1 s,
+/// The waits and element helpers every UI test uses (CoralUITestCase and the tests that run without it): polling every 0.1 s,
 /// settle() before a screenshot, scrolling to an element, and typing into a field.
 
 /// Waits until `condition` is true, checking it every 0.1 s (and returning as soon as it holds), at most `timeout`.

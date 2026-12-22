@@ -820,6 +820,10 @@ extension Components {
             internal var playedAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/LogPlayRequest/playlistId`.
             internal var playlistId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/LogPlayRequest/seedTrackId`.
+            internal var seedTrackId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/LogPlayRequest/seedPlaylistId`.
+            internal var seedPlaylistId: Swift.String?
             /// Creates a new `LogPlayRequest`.
             ///
             /// - Parameters:
@@ -827,22 +831,30 @@ extension Components {
             ///   - trackId:
             ///   - playedAt:
             ///   - playlistId:
+            ///   - seedTrackId:
+            ///   - seedPlaylistId:
             internal init(
                 id: Swift.String? = nil,
                 trackId: Swift.String,
                 playedAt: Foundation.Date? = nil,
-                playlistId: Swift.String? = nil
+                playlistId: Swift.String? = nil,
+                seedTrackId: Swift.String? = nil,
+                seedPlaylistId: Swift.String? = nil
             ) {
                 self.id = id
                 self.trackId = trackId
                 self.playedAt = playedAt
                 self.playlistId = playlistId
+                self.seedTrackId = seedTrackId
+                self.seedPlaylistId = seedPlaylistId
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
                 case trackId
                 case playedAt
                 case playlistId
+                case seedTrackId
+                case seedPlaylistId
             }
         }
         /// - Remark: Generated from `#/components/schemas/LoginRequest`.
@@ -1167,29 +1179,6 @@ extension Components {
                 case addedAt
                 case track
                 case artworks
-            }
-        }
-        /// - Remark: Generated from `#/components/schemas/RatingPlaylistDto`.
-        internal struct RatingPlaylistDto: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/RatingPlaylistDto/id`.
-            internal var id: Swift.String
-            /// - Remark: Generated from `#/components/schemas/RatingPlaylistDto/name`.
-            internal var name: Swift.String
-            /// Creates a new `RatingPlaylistDto`.
-            ///
-            /// - Parameters:
-            ///   - id:
-            ///   - name:
-            internal init(
-                id: Swift.String,
-                name: Swift.String
-            ) {
-                self.id = id
-                self.name = name
-            }
-            internal enum CodingKeys: String, CodingKey {
-                case id
-                case name
             }
         }
         /// - Remark: Generated from `#/components/schemas/RecentlyPlayedDto`.
@@ -1629,41 +1618,6 @@ extension Components {
             }
             internal enum CodingKeys: String, CodingKey {
                 case maxConcurrentInstances
-            }
-        }
-        /// - Remark: Generated from `#/components/schemas/SetTrackRatingDto`.
-        internal struct SetTrackRatingDto: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/SetTrackRatingDto/rating`.
-            internal var rating: Components.Schemas.TrackRatingValue
-            /// - Remark: Generated from `#/components/schemas/SetTrackRatingDto/source`.
-            internal var source: Components.Schemas.TrackRatingSource
-            /// - Remark: Generated from `#/components/schemas/SetTrackRatingDto/seedTrackId`.
-            internal var seedTrackId: Swift.String?
-            /// - Remark: Generated from `#/components/schemas/SetTrackRatingDto/playlistId`.
-            internal var playlistId: Swift.String?
-            /// Creates a new `SetTrackRatingDto`.
-            ///
-            /// - Parameters:
-            ///   - rating:
-            ///   - source:
-            ///   - seedTrackId:
-            ///   - playlistId:
-            internal init(
-                rating: Components.Schemas.TrackRatingValue,
-                source: Components.Schemas.TrackRatingSource,
-                seedTrackId: Swift.String? = nil,
-                playlistId: Swift.String? = nil
-            ) {
-                self.rating = rating
-                self.source = source
-                self.seedTrackId = seedTrackId
-                self.playlistId = playlistId
-            }
-            internal enum CodingKeys: String, CodingKey {
-                case rating
-                case source
-                case seedTrackId
-                case playlistId
             }
         }
         /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto`.
@@ -2297,71 +2251,6 @@ extension Components {
                 case relaxed
                 case happy
             }
-        }
-        /// - Remark: Generated from `#/components/schemas/TrackRatingDto`.
-        internal struct TrackRatingDto: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/TrackRatingDto/track`.
-            internal var track: Components.Schemas.SimpleTrackDto
-            /// - Remark: Generated from `#/components/schemas/TrackRatingDto/artworks`.
-            internal var artworks: Components.Schemas.ArtworkDto?
-            /// - Remark: Generated from `#/components/schemas/TrackRatingDto/rating`.
-            internal var rating: Components.Schemas.TrackRatingValue
-            /// - Remark: Generated from `#/components/schemas/TrackRatingDto/source`.
-            internal var source: Components.Schemas.TrackRatingSource
-            /// - Remark: Generated from `#/components/schemas/TrackRatingDto/seedTrack`.
-            internal var seedTrack: Components.Schemas.SimpleTrackDto?
-            /// - Remark: Generated from `#/components/schemas/TrackRatingDto/playlist`.
-            internal var playlist: Components.Schemas.RatingPlaylistDto?
-            /// - Remark: Generated from `#/components/schemas/TrackRatingDto/ratedAt`.
-            internal var ratedAt: Foundation.Date
-            /// Creates a new `TrackRatingDto`.
-            ///
-            /// - Parameters:
-            ///   - track:
-            ///   - artworks:
-            ///   - rating:
-            ///   - source:
-            ///   - seedTrack:
-            ///   - playlist:
-            ///   - ratedAt:
-            internal init(
-                track: Components.Schemas.SimpleTrackDto,
-                artworks: Components.Schemas.ArtworkDto? = nil,
-                rating: Components.Schemas.TrackRatingValue,
-                source: Components.Schemas.TrackRatingSource,
-                seedTrack: Components.Schemas.SimpleTrackDto? = nil,
-                playlist: Components.Schemas.RatingPlaylistDto? = nil,
-                ratedAt: Foundation.Date
-            ) {
-                self.track = track
-                self.artworks = artworks
-                self.rating = rating
-                self.source = source
-                self.seedTrack = seedTrack
-                self.playlist = playlist
-                self.ratedAt = ratedAt
-            }
-            internal enum CodingKeys: String, CodingKey {
-                case track
-                case artworks
-                case rating
-                case source
-                case seedTrack
-                case playlist
-                case ratedAt
-            }
-        }
-        /// - Remark: Generated from `#/components/schemas/TrackRatingSource`.
-        internal enum TrackRatingSource: String, Codable, Hashable, Sendable, CaseIterable {
-            case moreLikeThis = "MoreLikeThis"
-            case autoplay = "Autoplay"
-            case radio = "Radio"
-            case playlistRecommendations = "PlaylistRecommendations"
-        }
-        /// - Remark: Generated from `#/components/schemas/TrackRatingValue`.
-        internal enum TrackRatingValue: String, Codable, Hashable, Sendable, CaseIterable {
-            case up = "Up"
-            case down = "Down"
         }
         /// - Remark: Generated from `#/components/schemas/UpdatePlayRequest`.
         internal struct UpdatePlayRequest: Codable, Hashable, Sendable {

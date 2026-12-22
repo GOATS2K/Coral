@@ -93,6 +93,9 @@ public sealed partial class QuickSearchViewModel : ObservableObject
 
     /// <summary>The text whose answer the rows show (null: recent searches, or nothing yet).</summary>
     private string? _shownFor;
+
+    /// <summary>The text whose answer the rows show; null under Recent searches or an error.</summary>
+    public string? ShownFor => _shownFor;
     private int _version;
     private CancellationTokenSource? _cts;
 

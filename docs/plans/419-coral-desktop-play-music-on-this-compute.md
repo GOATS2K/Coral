@@ -69,7 +69,7 @@ The screenshots are on the task. Copy follows the copy rule.
     folder" opens the folder picker.
 - **The Coral server on the shared folder stops** while Desktop uses it: the normal "Can’t reach 127.0.0.1:5000." card
   with Try again. Decision: Desktop then **starts its built-in server by itself** as soon as the folder is free (each
-  retry, every 10 s, runs the same start: find a holder → connect; folder free → start built in). No question to the
+  retry, every 5 s as the card already retries, runs the same start: find a holder → connect; folder free → start built in). No question to the
   user. When it took over, the card goes and Play on hides.
 
 ### Copy (before → after)
@@ -92,13 +92,19 @@ The screenshots are on the task. Copy follows the copy rule.
 ## What changes (after approval)
 
 ### Project
-- `Coral.Desktop.csproj` references `src/server/Coral.Api` (with `SkipEssentiaBuild`, `SkipFrontendBuild` for the
-  reference; Coral.Api's swagger step stays as it is). No new package: Coral.Api's packages are already in the solution.
-- **RIDs:** I build `dotnet publish -r` for all six. Expected: all build. On **osx-x64** ONNX Runtime has no native
-  library, so the built-in server runs but sound analysis (key, BPM, mood, recommendations from embeddings) is
-  unavailable there; the server already reports that as "analysis unavailable". If a RID fails to build, the plan's
-  fallback is a build property that leaves `Coral.Api` out for it and the first start then shows only "Connect to a
-  server". The PR lists the result per RID.
+- `Coral.Desktop.csproj` references `src/server/Coral.Api`. No new package: Coral.Api's packages are already in the
+  solution. (Built: a plain reference, as Coral.Api.EmbeddedTests has; Essentia's copy step has nothing to copy, and
+  the frontend build runs only on publish of Coral.Api itself.) Desktop's linked copies of `BuildInfo.cs` and
+  `CoralVersion.cs` go: Coral.Configuration now comes through the reference.
+- (Built) With a RID, Coral.Api is a self-contained single-file executable, which the SDK refuses as a reference of a
+  framework-dependent one (NETSDK1151). Desktop uses it as a library, so Desktop sets
+  `ValidateExecutableReferencesMatchSelfContained=false`. Coral.Api's swagger step now runs only for a build this
+  machine can load (no RID, or the SDK's own): a publish of Desktop for another RID builds Coral.Api for that RID, and
+  the swagger CLI can't load it. openapi.json is unchanged.
+- **RIDs:** `dotnet publish -r` builds all six (checked on Linux: linux-x64, linux-arm64, osx-arm64, osx-x64, win-x64,
+  win-arm64), each with DuckDB and SQLite natives. On **osx-x64** ONNX Runtime has no native library, so the built-in
+  server runs but sound analysis (key, BPM, mood, recommendations from embeddings) is unavailable there; the server
+  already reports that as "analysis unavailable".
 - Coral.Essentia.Cli is not shipped with Desktop in this task (as in the standalone server's `SkipEssentiaBuild`
   builds); analysis then waits for it. Open question below.
 
@@ -110,7 +116,11 @@ The screenshots are on the task. Copy follows the copy rule.
 - One owner: start, retry and stop go through a `Channel<Command>` read by one loop; the current connection is an
   immutable record swapped in one step. No locks.
 - `Stop()`: `EmbeddedCoral.DisposeAsync()`, called from `Program.Main` after the Avalonia lifetime returns, with a
-  10 s limit (logged). So closing the app stops the server cleanly (workers, databases, `coral.lock`).
+  10 s limit (logged), on the thread pool (the ended UI context never runs posted continuations). So closing the app
+  stops the server cleanly (workers, databases, `coral.lock`). (Built) SIGTERM on Linux and macOS closes the app the
+  same way.
+- (Built) A later start with the library on this computer starts the server in `Program.Main`, beside Avalonia's own
+  start (after the one-Coral-per-user check), so Home loads sooner.
 - `MissingFolders(api)`: `Directory.Exists` for each `MusicFolderDto.Path`.
 
 ### Everything through the handler
@@ -130,8 +140,11 @@ The screenshots are on the task. Copy follows the copy rule.
 ### Shell, sign-in and preferences
 - `Preferences.Library` (`ThisComputer` | `Server` | null). Null and no saved session → `Welcome`. `ThisComputer` →
   `Open` at once with the handler, then `SignInOwner(device, savedDeviceId)` (embedded) or
-  `CoralApi.LocalLogin(address, savedDeviceId)` (running). The device id is kept in `Preferences.ThisComputerDevice`.
-  Tokens are not saved for this computer: each start signs in again in-process.
+  `CoralApi.LocalLogin(address, savedDeviceId)` (running).
+  (Built) The owner's session is saved in `this-computer.json`, next to the server's `session.json`, with the device
+  id and tokens. A later start opens Home with it at once (requests wait in the handler), and needs no sign-in: both
+  servers on the folder share its users and keys, so the tokens work on either. When they don't (401 after a failed
+  refresh), the owner signs in again without a password.
 - Running server with local sign-in off (403): the sign-in page with its address filled and the existing "Enter your
   username and password" line.
 - Switching (Settings › Library): to a server → the saved server session if there is one, else the sign-in page; to
@@ -139,7 +152,11 @@ The screenshots are on the task. Copy follows the copy rule.
   stops the built-in server and keeps everything (both libraries, the server session, the device ids).
 - `OnThisComputer` (embedded) and `UsesThisComputer` (picked) on the shell drive the design above. The playback
   hub still connects (it carries this computer's own state); only the Play on button hides.
-- Can't reach while `Running`: the existing card; its retry (and every 10 s) calls `ThisComputer.Start` again.
+- Can't reach while `Running`: the existing card; its retry (and every 5 s) calls `ThisComputer.Start` again.
+  (Built) A page that never loaded (its own error state) also starts this watch on the library on this computer.
+- (Built) Home with no albums while a first scan runs stays loading until the first albums are in. Right after a
+  folder is added, the server has queued the scan but doesn't report it yet: an empty folder counts as scanning for
+  30 s after an add.
 
 ### Docs
 - `docs/design/web/README.md`, under "Desktop": a new "This computer" section with the first start, the problems,
@@ -160,7 +177,10 @@ The screenshots are on the task. Copy follows the copy rule.
   commit), unit tests.
 - `tests/clients/Coral.Desktop.EmbeddedTests/` (new project, in the solution): the end-to-end tests below, in their
   own process (Coral's configuration is process-wide: one data folder per process).
-- `docs/design/web/README.md`, `CLAUDE.md`.
+- `docs/design/web/README.md`, `CLAUDE.md`, `Coral.sln`.
+- (Built) `src/server/Coral.Api/Coral.Api.csproj`: the swagger step's RID condition (see Project).
+- (Built) `Services/SessionStore.cs` (the file name), `ViewModels/ThisComputerShell.cs` (the shell's part for this
+  computer), `ViewModels/PageViewModel.cs`, `ViewModels/Keys.cs` (no side buttons over the first start).
 
 ## Tests
 
@@ -168,12 +188,16 @@ The screenshots are on the task. Copy follows the copy rule.
 `ThisComputer` opens Home at once; the problems show their state; Settings hides Sessions, Streaming quality and Sign
 out on this computer; Account hides the password card when `hasPassword` is false; the missing-folder notice and row;
 the Library menu switches and deletes nothing (session file and both prefs stay); `ThisComputerHandler` waits for the
-start and rewrites to a running server's address. The test process sets `CORAL_Paths__Data` to a temp folder in a
+start and fails as unreachable when it fails; requests keep their path on the server (`ThisComputer.Rebase`). The test process sets `CORAL_Paths__Data` to a temp folder in a
 module initializer, so it never touches the real default folder.
 
 **End to end** (`Coral.Desktop.EmbeddedTests`, Desktop's own `CoralApi`, `ImageStore`, `SignalRPlaybackHub` and
 `Player` with a fake engine; data folder = a new temp folder; never 5031):
-- First start: `ThisComputer.Start` on the empty folder → owner signed in, `hasPassword: false`.
+- First start, through the shell as the user does it (once, a collection fixture): the choice shows; "Use this
+  computer" while another built-in server holds the folder → `InUse`, nothing written; Try again → owner signed in,
+  `hasPassword: false`, the folder picker (a stub) adds tests/Content, Home shows its albums; the app closes and the
+  folder is free.
+- A later start opens Home before the server is up, then plays a track from its file.
 - Add `tests/Content` through `AddMusicFolder`, wait for the scan, albums and covers load through the handler.
 - Play a track: the player opens the file path `GetLocalFile` gives (the fake engine records the URI: a `file://` of
   a file in tests/Content); the play is logged (`RecentlyPlayed`).
@@ -186,7 +210,8 @@ module initializer, so it never touches the real default folder.
 - Shared folder (a real standalone `Coral.Api` child on the same folder and a free port, as #418's tests run it):
   "Use this computer" connects to it with local sign-in and starts no server (no `embedded` server file); Play on
   shows. Kill the child → the can't-reach card → Desktop starts its built-in server and the library loads again.
-  An `embedded` holder in another process (#418's runner) → `InUse`.
+  (Built) An `embedded` holder is simulated in the fixture by holding `DataFolderLock` and writing an `embedded` server
+  file, which is what another built-in server leaves.
 
 **By hand:** the real app on Linux (Xvfb) with `CORAL_DESKTOP_DATA` and `CORAL_Paths__Data` in two new temp folders,
 no other server running: Use this computer → pick `tests/Content` → a track plays (mpv). Time to the window and to
@@ -195,11 +220,18 @@ light on the task.
 
 `dotnet test` for both Desktop test projects and the whole solution; `dotnet publish -r` for the six RIDs.
 
-## Open questions
+## Decisions
 
-- **Sound analysis on Desktop** needs Coral.Essentia.Cli next to the app (and ONNX on osx-x64). I leave shipping it
-  to a follow-up and say in the PR what the built-in server shows without it. OK?
-- **Settings › Library** as a row with a menu (drawn) or a plain row "Connect to a server" / "Use this computer"
-  under Sign out. I recommend the row with the menu: it also says which one is used.
-- **Starting the built-in server by itself** when the shared server stops (drawn as the existing card, then it takes
-  over). The other way is a button on the card. I recommend by itself: the user sees their library either way.
+Approved with the plan and the designs: sound analysis without Coral.Essentia.Cli is a follow-up; Settings › Library is
+the row with a menu; Desktop starts its built-in server by itself when the shared server stops.
+
+## Start times (built)
+
+Linux box, Xvfb, `CORAL_LIBMPV` from conda-forge, tests/Content (6 albums):
+- Before (main, signed in to a Coral server that already runs): the window at 1.7 s; Home with that server at 1.7 to
+  3.2 s.
+- After, first start (Debug, empty folders): the window at 4.8 s; the built-in server up 5.8 s after "Use this
+  computer" (migrations).
+- After, later start (Release publish, linux-x64): the window at 1.5 to 1.9 s; the built-in server up in 2.1 to 2.3 s;
+  Home loaded at 4.1 to 4.3 s (5.4 to 5.7 s before the server started in Program).
+- Closing stops the built-in server in under 0.1 s.

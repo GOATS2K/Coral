@@ -543,6 +543,7 @@ Sign in and Sign out share one button.
   2. "Add your music": one list of folders, each row showing its track count or "Scanning", then an add field with the placeholder "/path/to/music" and Add (disabled while the field is empty), then Done. Done goes to Home, which shows its scanning state.
   - Folder rows: 56 tall, the path 17px, the count 13px tabular secondary, a hairline under each. The add row has a text "Add" button (17/600, 40 tall, padding 0 12, .4 while disabled).
 - **Desktop sign-in:** inside the window chrome. Fields are Server, Username and Password. The column sits at top 90 in a 1040×720 window, and the coral wash is 503 tall. On sign out the Server field stays filled.
+  - Under the button, a plain "Use this computer" (15, the wash's secondary colour, 16 below) goes back to the first start's choice (see "This computer").
   - An unreachable server gives a ring on Server and "Can’t reach this server".
   - When the server allows local sign-in, Sign in works with only the server address.
   - A refused local sign-in rings Password and shows "Enter your username and password".
@@ -719,7 +720,8 @@ Sign in and Sign out share one button.
 A page reached from the sidebar gear. Content is a 640px column under the h1 (24 below), made of cards.
 - **Cards:** the settings group fill, r12, 32 apart. Dark has no border. Light keeps the hairline. Group headers are 17/22 600 in the text colour, 12 below.
 - **Rows:** 52px, padding 0 16, gap 16, a 22px icon, 15px text, value and chevron. The value is 15px secondary, tabular. The chevron is 16px, secondary. Separators span the full width of the card.
-- **Account card:** a 76px row with a 52px initial circle, the username 17/22 600 and the role 13/18 secondary (desktop: `host · role`, for example "coral.home:7124 · Admin"), leading to Account. Under it, Sessions with its count, then "Hidden from recommendations".
+- **Account card:** a 76px row with a 52px initial circle, the username 17/22 600 and the role 13/18 secondary (desktop: `host · role`, for example "coral.home:7124 · Admin", or "This computer · Admin"), leading to Account. Under it, Sessions with its count, then "Hidden from recommendations".
+  - Desktop: a **Library** row under the account row (the computer or server glyph, the value "This computer" or the server's host and port, a ⌄). It opens a menu with the checkmark column: "This computer", "A Coral server". See "This computer".
   - The circle is `#FF6B5E` with `#10141A` text 22/600 (light `#7C403C` with white).
 - **Server (admins only):** Music folders (count), Sound analysis ("N at once"), then Manage artists.
 - **App:** Appearance as an inline segmented control (Match system / Light / Dark), then Streaming quality with a value ("Original") and a ⌄ (gap 8) that opens a menu: Original, 320 kbps, 256 kbps, 192 kbps, 128 kbps. There's one quality, since big screens have no Wi-Fi/mobile split. No Equalizer, and no Downloads on web.
@@ -821,7 +823,7 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - **One track couldn’t play** (a problem with a trackId, alone within 10 s): "“<title>” couldn’t play on <device>" / "Skipped to the next track." It's the same for every reason. The title follows the banner's long-title rule. If the track isn't in the queue this client knows, the line reads "A track couldn’t play on <device>" without quotes, with the same second line.
   - Several per-track problems in a row collapse into one: "Some tracks couldn’t play on <device>".
 - **Contrast on art:** wherever the device pill sits over cover art, its glass fill is rgba(10,12,16,.82) in every state, so the accent text keeps 4.5:1 over bright covers. That's the narrow (<768) Now playing top bar on web. On that dark glass the pill's text and glyph use the dark scheme's accent text, hsl(h 85% 85%), in both themes, as iOS does and like the fixed-light round buttons beside it. Those round buttons (collapse, ···) take a rgba(10,12,16,.55) fill on art, so their #F4F6F8 glyphs keep at least 3:1 over a white cover. In the desktop player bar the pill sits on the bar's own surface.
-- **Desktop hosting the server:** quitting it takes the server away. Remotes then show the Offline state (the Offline pill) in place of "went offline".
+- **Desktop's built-in server** ("This computer"): no other device can connect, so the player bar has no Play on control. Remotes never see it. Desktop on a Coral server that runs on the same data folder keeps Play on.
 
 ### Track radio
 
@@ -887,6 +889,32 @@ From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it
 - Title row, gap 8: title 15/20 600 with "…", artist 13/18 in the wash secondary, then a 32px heart in the text colour. The artist line always stays the artist, also while another device plays.
 - Seek bar 4px, r2, 12 above, the Slider track with the Accent fill. No times.
 - Controls 8 below, spread across the width: shuffle and repeat (36px, wash secondary), previous and next (36px), and the 40px accent play/pause.
+
+### This computer
+
+The user plays the music on this computer with Coral's built-in server, in the app, with no network port. Or Desktop uses a Coral server that already runs on the same data folder.
+- **First start:** the sign-in page's ground (wash, dot grid, logo, "Coral") with a 400px column, then one glass group (the sign-in field group) of two 72px rows: a 22px glyph in the wash's secondary colour, the title 17/22 600, one 13/18 line in the wash's secondary colour, a 16px chevron. Row hover is the Row hover fill.
+  - "Use this computer" / "Play the music in a folder on this computer."
+  - "Connect to a server" / "Sign in to your Coral server." It opens the sign-in page.
+  - It shows when nothing was chosen yet. Someone who used a server before (a server is remembered) gets the sign-in page.
+- **Use this computer:** the chevron becomes the 18px spinner ("Starting Coral") and both rows are disabled while the server starts. Then the owner signs in with no password, Home opens, and an empty library opens the system's folder picker ("Choose folder"). The picked folder is added and scans. Cancel leaves Home's empty library.
+  - When a Coral server already has the data folder and answers, Desktop signs in to it with local sign-in and starts no server. When that server refuses local sign-in, the sign-in page opens with its address, the Password ring and "Enter your username and password".
+- **Later starts** open Home at once. The server starts beside the window, and the pages load when it is up.
+- **Problems** replace the two rows, in the "Can’t reach Coral" layout (title 22/28 700, line 15/20 secondary 8 below, the card button "Try again" 24 below, which reads "Trying…"), then plain 15px links in the wash's secondary colour:
+  - another Coral has the data folder and can't be reached: "Coral is already open" / "Another Coral is using the music library on this computer. Close it and try again." Then "Connect to a server".
+  - the server doesn't start: "Coral can’t start" / "Coral can’t open the music library on this computer. The log has the details." Then "Show log" (the log folder with coral-desktop.log selected) and "Connect to a server".
+  - On a later start they cover the window the same way.
+- **The Coral server on the same folder stops:** the "Can’t reach <host:port>." card. Each retry (Try again, and every 5 s) starts again: a server that has the folder again is used, else the built-in server starts, and the card goes. Play on then hides.
+- **What the library on this computer shows:**
+  - No Play on control, no Downloads and no offline mode (it is a server on this computer).
+  - Settings: no Sessions row (only this computer connects), no Streaming quality (tracks play from their files), no Sign out (the owner signs in with no password). The Library row switches.
+  - Account: no "Change password" card while the user has no password.
+  - Music folders: the add row has setup's 32px folder button ("Choose folder"). A picked folder is added at once.
+  - Home's empty library reads "Choose the folder that has your music. Coral adds new files from it." and "Add a music folder" opens the folder picker.
+  - Home with no albums while a folder's first scan runs stays in its loading state until the first albums are in (every app).
+- **Music folder gone** (the folder isn't on this disk, checked on open and every 30 s): Home shows a notice in the offline card's look (56 tall, r12, a 22px warning glyph in the error colour, 15/600 text, a "Music folders" dialog button): "Can’t find the music folder <path>." or "Can’t find <n> music folders.". In Music folders the row's count reads "Can’t find this folder" in the error colour. Both go when the folder is back.
+- **Switching** (Settings › Library): to a server opens its saved session, else the sign-in page. To this computer runs "Use this computer". The built-in server stops when Desktop uses a server. Nothing is deleted: both sessions and both libraries stay.
+- **Closing** the app stops the built-in server: its workers, its databases, then the data folder.
 
 ### Downloads
 

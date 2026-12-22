@@ -404,6 +404,8 @@ package_programs() {
         chmod +x "$file"
     done
     cp "$src/ffmpeg/COPYING.LGPLv2.1" "$dir/licenses/ffmpeg-LGPL.txt"
+    cp "$src/ffmpeg/LICENSE.md" "$dir/licenses/ffmpeg-LICENSE.md"
+    cp "$src/ffmpeg/CREDITS" "$dir/licenses/ffmpeg-CREDITS.txt"
     {
         echo "Coral's ffmpeg and ffprobe for $rid, built $(date -u +%Y-%m-%dT%H:%M:%SZ)"
         printf '%-11s %s %s\n' ffmpeg "$(git -C "$src/ffmpeg" describe --tags --always)" "$(git -C "$src/ffmpeg" rev-parse HEAD)"
@@ -430,8 +432,13 @@ package() {
 
     cp "$src/mpv/LICENSE.LGPL" "$out/licenses/mpv-LGPL.txt"
     cp "$src/mpv/Copyright" "$out/licenses/mpv-Copyright.txt"
+    # FFmpeg's LICENSE.md says which license applies to which part, and CREDITS where its copyright holders are.
+    cp "$src/ffmpeg/LICENSE.md" "$out/licenses/ffmpeg-LICENSE.md"
+    cp "$src/ffmpeg/CREDITS" "$out/licenses/ffmpeg-CREDITS.txt"
     if [ "$cross_system" = linux ]; then
+        # The LGPLv3 adds its terms to the GPLv3, so both texts ship.
         cp "$src/ffmpeg/COPYING.LGPLv3" "$out/licenses/ffmpeg-LGPLv3.txt"
+        cp "$src/ffmpeg/COPYING.GPLv3" "$out/licenses/ffmpeg-GPLv3.txt"
         cp "$src/mbedtls/LICENSE" "$out/licenses/mbedtls.txt"
     else
         cp "$src/ffmpeg/COPYING.LGPLv2.1" "$out/licenses/ffmpeg-LGPL.txt"

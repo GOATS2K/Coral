@@ -70,8 +70,7 @@ case "$rid" in
         appdir=$work/AppDir
         mkdir -p "$appdir/usr/lib" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps"
         mv "$stage" "$appdir/usr/lib/coral"
-        mkdir -p "$appdir/usr/lib/coral/licenses/appimage-runtime"
-        cp "$here/linux/appimage-runtime.txt" "$appdir/usr/lib/coral/licenses/appimage-runtime/"
+        cp -R "$here/linux/appimage-runtime" "$appdir/usr/lib/coral/licenses/appimage-runtime"
         cp "$here/linux/AppRun" "$appdir/AppRun"
         chmod +x "$appdir/AppRun"
         cp "$here/linux/coral.desktop" "$appdir/coral.desktop"

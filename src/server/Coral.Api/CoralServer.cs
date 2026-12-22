@@ -258,7 +258,7 @@ public static class CoralServer
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                app.Logger.LogWarning(e, "Couldn't write {File}: Coral Desktop won't find this server.",
+                app.Logger.LogWarning(e, "Couldn't write {File}. Coral Desktop can't find this server.",
                     DataFolderLock.ServerFileName);
             }
         });

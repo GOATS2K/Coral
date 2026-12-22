@@ -153,7 +153,7 @@ public class SignInLocalTests
         Assert.True(Page.PasswordProblem);
         Assert.False(Page.ServerProblem);
         Assert.Equal("Enter your username and password", Page.Message);
-        Assert.True(Page.ShowsMessage);
+        Assert.True(Page.HasMessage);
         Assert.False(Page.SubmitCommand.CanExecute(null));
     }
 
@@ -169,22 +169,25 @@ public class SignInLocalTests
     }
 
     [Fact]
-    public async Task ServerNotSetUpWorksAsBefore()
+    public async Task ServerNotSetUpOffersSetup()
     {
         _server.RequiresSetup = true;
         await TypeServer();
         Assert.False(Page.LocalAvailable);
-        Assert.False(Page.SubmitCommand.CanExecute(null));
+        Assert.True(Page.ServerNeedsSetup);
+        Assert.Equal("Set up", Page.SubmitLabel);
+        Assert.Equal("This server isn’t set up yet.", Page.Note);
+        Assert.True(Page.SubmitCommand.CanExecute(null));
 
         Page.Username = "someone";
-        Page.Password = "secret";
         await Page.SubmitCommand.ExecuteAsync(null);
-        Assert.True(Page.IsNotSetUp);
-        Assert.Equal("http://127.0.0.1:1", Page.SetupAddress);
+        Assert.Equal("someone", _shell.Setup?.Username);
+        Assert.False(_shell.ShowsSignIn);
+        Assert.Equal(0, _server.Count("/api/Auth/login"));
     }
 
     [Fact]
-    public async Task ALocalSignInBeforeSetupShowsTheSetupLine()
+    public async Task ALocalSignInBeforeSetupOpensSetup()
     {
         // The status said yes, then the server was reset before Sign in.
         _server.Local = HttpStatusCode.Conflict;
@@ -193,9 +196,9 @@ public class SignInLocalTests
         await Page.SubmitCommand.ExecuteAsync(null);
 
         Assert.False(_shell.IsSignedIn);
-        Assert.True(Page.IsNotSetUp);
-        Assert.False(Page.ShowsMessage);
-        Assert.Equal("http://127.0.0.1:1", Page.SetupAddress);
+        Assert.NotNull(_shell.Setup);
+        Assert.Equal(SetupStep.Account, _shell.Setup.Step);
+        Assert.False(Page.HasMessage);
     }
 
     [Fact]

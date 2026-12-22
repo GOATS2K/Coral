@@ -69,6 +69,39 @@ public class SetupEnterTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task Step1FocusesUsername()
+    {
+        var ui = await ViewShell.Create(name: "setup-focus");
+        var shell = ui.Shell;
+        shell.SignOut();
+        shell.SignIn.AskDelay = TimeSpan.FromHours(1);
+        var window = ui.Window(1040, 720);
+        window.Activate();
+        try
+        {
+            await Settle();
+            // Setup opens after the window started, as Set up does.
+            shell.StartSetup(new Uri("http://127.0.0.1:1/"), "127.0.0.1:1", "", "");
+            await Settle();
+            var box = window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "UsernameBox");
+            Assert.True(box.IsFocused);
+
+            // Again after Change server and Set up.
+            shell.Setup!.ChangeServerCommand.Execute(null);
+            await Settle();
+            window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ServerBox").Focus();
+            shell.StartSetup(new Uri("http://127.0.0.1:1/"), "127.0.0.1:1", "", "");
+            await Settle();
+            box = window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "UsernameBox");
+            Assert.True(box.IsFocused);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static async Task Settle()
     {
         for (var i = 0; i < 10; i++)

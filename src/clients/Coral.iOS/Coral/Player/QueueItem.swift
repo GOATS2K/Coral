@@ -13,9 +13,11 @@ struct QueueItem: Identifiable, Hashable {
     var auto = false
     /// The user playlist it was played from: plays are logged against it.
     var playlist: String? = nil
-    /// The track it was recommended from (a More like this tap or autoplay): Like and Dislike rate it for that seed.
+    /// The track it was recommended from (a More like this tap, autoplay or a radio), sent with its play.
     var seedTrackId: String? = nil
-    /// Tapped in More like this (source MoreLikeThis); other auto items are autoplay's.
+    /// The playlist it was suggested for (playlist recommendations), sent with its play. Stays on this iPhone.
+    var seedPlaylistId: String? = nil
+    /// Tapped in More like this: the hub lists it as queued. Other auto items are autoplay's.
     var picked = false
 }
 

@@ -80,13 +80,9 @@ final class Player {
     /// album, duplicates or anything played this session.
     var recommendations: [Track] = []
     var recommendationsLoaded = false
-    /// For each recommendation, the queued track it was recommended from (task 324): the seed whose list ranks it
-    /// highest, the newest seed on a tie. Like and Dislike rate a recommendation for it.
+    /// For each recommendation, the queued track it was recommended from: the seed whose list ranks it
+    /// highest, the newest seed on a tie. Its plays are sent with that seed.
     var recommendationSeeds: [String: String] = [:]
-    /// A More like this row's rating context. Nil before its seed is known.
-    func rateContext(forRecommendation t: Track) -> RateContext? {
-        recommendationSeeds[t.id].flatMap { $0 == t.id ? nil : .track($0, .moreLikeThis) }
-    }
     /// How many of `recommendations` the lists show; Show more adds 10, up to 90.
     /// A new seed set starts again at 10. Autoplay goes through the whole list either way.
     var recommendationsShown = 10
@@ -230,7 +226,10 @@ final class Player {
         reseed()
     }
 
-    func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil, context: PlaybackContext? = nil) {
+    /// `seedPlaylist`: the tracks are suggestions for that playlist. A radio's tracks were recommended from its first
+    /// track; their plays are sent with it as the seed.
+    func play(tracks: [Track], at start: Int = 0, from source: String, playlist: String? = nil, context: PlaybackContext? = nil,
+              seedPlaylist: String? = nil) {
         var tracks = tracks, start = start
         // Offline: only what's downloaded can play.
         if let app, app.reachability.offline {
@@ -244,7 +243,13 @@ final class Player {
             }
             start = picked.flatMap { p in tracks.firstIndex { $0.id == p.id } } ?? 0
         }
-        play(tracks.map { QueueItem(track: $0, artwork: app?.catalog.artwork($0.album.id), playlist: playlist) }, at: start, from: source, context: context)
+        let radioSeed = context?.kind == .radio ? context?.id : nil
+        play(tracks.map { t in
+            var item = QueueItem(track: t, artwork: app?.catalog.artwork(t.album.id), playlist: playlist)
+            if let radioSeed, radioSeed != t.id { item.seedTrackId = radioSeed }
+            item.seedPlaylistId = seedPlaylist
+            return item
+        }, at: start, from: source, context: context)
     }
 
     /// Track radio: the track, then up to 50 similar tracks (never two from one album in a row), from the server.
@@ -276,7 +281,9 @@ final class Player {
         var item = QueueItem(track: track, artwork: app?.catalog.artwork(track.album.id), auto: true)
         item.seedTrackId = recommendationSeeds[track.id] ?? current?.track.id
         item.picked = true
-        guard let i = index else { return play([QueueItem(track: track, artwork: item.artwork)], from: "Recommendations") }
+        guard let i = index else {
+            return play([QueueItem(track: track, artwork: item.artwork, seedTrackId: item.seedTrackId)], from: "Recommendations")
+        }
         // Anything autoplay had lined up after the current track gives way to it.
         dropPendingAuto()
         similarRun = true

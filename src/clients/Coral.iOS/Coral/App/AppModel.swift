@@ -57,8 +57,6 @@ final class AppModel {
     let favourites = Favourites()
     /// The tracks hidden from recommendations.
     let recommendations = Recommendations()
-    /// Like and Dislike on recommended tracks (task 324).
-    let ratings = Ratings()
     let playlists: Playlists
     /// Every track (the Tracks page), loaded when first needed.
     let library = LibraryTracks()
@@ -119,7 +117,6 @@ final class AppModel {
         reachability.startMonitor()
         favourites.app = self
         recommendations.app = self
-        ratings.app = self
         playlists.app = self
         library.app = self
         offlineLibrary.app = self
@@ -242,7 +239,6 @@ final class AppModel {
         AuthLog.add("sign out")
         favourites.reset()
         recommendations.reset()
-        ratings.reset()
         library.reset()
         Task { _ = try? await api.run { try await $0.logout() } }
         Keychain.set(nil, for: "token")

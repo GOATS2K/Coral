@@ -236,11 +236,10 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   2. Go to album, then Go to artist. These labels are fixed in every track menu. Several artists open an Artists
      submenu with every credited artist (main, then guests, then remixers), each with their role under the name. No Go to album on the track's own album page. Never offer Various Artists.
   3. Track details (`pianokeys`), in its own group. It opens the Track details sheet.
-  4. On More like this rows (Now playing, Queue, the playlist page): Like and Dislike (`hand.thumbsup`,
-     `hand.thumbsdown`; a check and the filled glyph when chosen). Then Don't recommend this track
-     (`circle.slash`), or Recommend this track again (`sparkles`).
+  4. Don't recommend this track (`circle.slash`), or Recommend this track again (`sparkles`).
   5. On a playlist page: Remove from playlist, in its own group.
   - Queue and Up next rows have no Start radio.
+  - On the playlist page's More like this rows, the ··· sits between the title and the +.
   - Stop download (cancel in progress) keeps `xmark.circle`.
 - **Now playing More options**: Add to queue, Start radio, Add to playlist, Download or Remove
   download, then Track details, then Go to album with the album name as the value, then Equalizer with
@@ -429,22 +428,6 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Scrolled: a frosted compact bar with the cover, title and artist, a flat 44pt pause, and a 3pt progress line under
   it.
 - Offline: More like this is hidden.
-
-### Like and Dislike
-- The user rates a recommended track for what it was recommended from: the queued track (More like this, autoplay),
-  the radio's first track, or the playlist (the playlist page's More like this). It saves a rating only. "Don’t
-  recommend this track" stays a separate item.
-- **Now playing:** while the track came from a More like this tap, ∞ autoplay or a radio (not the radio's first
-  track), Dislike then Like sit before the heart in the title row: 44pt buttons, 20pt thumb glyphs in the
-  cover-tinted secondary, touching the heart. The chosen one is filled in the accent. Tapping it again clears it.
-  Other tracks show the heart alone. VoiceOver: "Dislike" and "Like" in the group "Rate this track", the chosen one
-  "Selected".
-- **Rows:** More like this rows (Now playing, Queue, the playlist page) have Like and Dislike in their ···. A rated
-  row shows its filled thumb (15pt, accent text colour) before the ···, and VoiceOver adds "Liked" or "Disliked".
-  No notice after a rating. On the playlist page the ··· sits between the title and the +.
-- **Saving fails:** the old rating comes back and the glass notice "Can’t save your rating. Try again." shows, whole.
-- **Offline:** the banner "You’re offline" / "You can change recommendations when you’re back online."
-- No buttons on the lock screen.
 
 ### Queue
 - Opened from "See all" on Up next. The queue's mosaic heads the list and scrolls away. Then a frosted 91pt bar

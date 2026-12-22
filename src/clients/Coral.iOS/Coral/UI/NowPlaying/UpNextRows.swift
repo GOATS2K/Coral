@@ -138,12 +138,11 @@ struct SimilarRow: View {
         .buttonStyle(RowStyle())
         .accessibilityAddTraits(playing ? .isSelected : [])
         // "<title>, <artist>, Playing", like the playing Up next row.
-        .accessibilityLabel("\(track.title), \(track.artistLine)\(playing ? ", Playing" : "")\(RatedMark.spoken(app.ratings.rating(track.id, player.rateContext(forRecommendation: track))))")
+        .accessibilityLabel("\(track.title), \(track.artistLine)\(playing ? ", Playing" : "")")
         .accessibilityIdentifier("similar-row")
-            RatedMark(trackId: track.id, context: player.rateContext(forRecommendation: track))
             // The track menu on a recommendation: Play next and Add to queue move it into the queue.
             Menu {
-                TrackMenuItems(track: track, rate: player.rateContext(forRecommendation: track))
+                TrackMenuItems(track: track)
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(playing ? accent.playingDots : accent.secondary)
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())

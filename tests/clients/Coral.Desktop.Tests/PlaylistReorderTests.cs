@@ -237,6 +237,10 @@ public class PlaylistReorderTests
             Assert.Equal(["Track 2", "Track 3", "Track 1", "Track 4", "Track 5"], Titles(page));
             Assert.Single(server.Moves);
 
+            // Titles keep 36 free at their end for the handle; other rows don't.
+            Assert.All(Rows(view), r => Assert.Equal(new Thickness(16, 0, 36, 0), Titles(r).Margin));
+            Assert.Equal(new Thickness(16, 0, 0, 0), Titles(rec).Margin);
+
             // A playlist row's description names the move keys.
             Assert.EndsWith("Actions: Shift+F10. Move: Alt+Up or Alt+Down.", AutomationProperties.GetHelpText(Rows(view)[0]));
             Assert.DoesNotContain("Move:", AutomationProperties.GetHelpText(rec) ?? "");
@@ -301,6 +305,27 @@ public class PlaylistReorderTests
             Assert.Equal("You’re offline", ui.Shell.Toast?.Line);
             Assert.Equal("Track 1", page.Tracks[0].Title);
             Assert.Empty(server.Moves);
+
+            // Letting go over the row it started on doesn't play it (or say it isn't downloaded).
+            await Pump(() => false, TimeSpan.FromMilliseconds(100));
+            ui.Shell.Toast = null;
+            var row = Rows(view)[1];
+            var start = Centre(row, window);
+            var end = start + new Point(40, 8);
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(start + new Point(10, 0), RawInputModifiers.LeftMouseButton);
+            window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(end, MouseButton.Left);
+            await Pump(() => false, TimeSpan.FromMilliseconds(200));
+            Assert.Null(ui.Player.Current);
+            Assert.Equal("You’re offline", ui.Shell.Toast?.Line);
+            Assert.Empty(server.Moves);
+
+            // A plain click afterwards still reaches the row (no pointer left captured).
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseUp(start, MouseButton.Left);
+            await Pump(() => ui.Shell.Toast?.Line != "You’re offline");
+            Assert.Equal("Track 2 isn’t downloaded", ui.Shell.Toast?.Line);
         }
         finally
         {
@@ -341,6 +366,8 @@ public class PlaylistReorderTests
             window.Close();
         }
     }
+
+    private static StackPanel Titles(Button row) => row.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Classes.Contains("titles"));
 
     private static Button? Focused(TopLevel window) =>
         (window.FocusManager?.GetFocusedElement() as Visual)?.FindAncestorOfType<Button>(includeSelf: true);

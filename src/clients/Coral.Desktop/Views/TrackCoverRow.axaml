@@ -27,10 +27,12 @@
           <v:PlayingBars Foreground="White" HorizontalAlignment="Center" IsVisible="{Binding IsPlaying}" Paused="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Player.Paused, FallbackValue=False}" />
         </Border>
       </Panel>
-      <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="16,0,0,0" Classes.handled="{Binding $parent[v:TrackCoverRow].Handle, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Grid.Column="2" VerticalAlignment="Center" Classes="titles" Classes.handled="{Binding $parent[v:TrackCoverRow].Handle, Converter={x:Static ObjectConverters.IsNotNull}}">
         <StackPanel.Styles>
-          <!-- Room for the handle at the title column's end, so titles never run under it. -->
-          <Style Selector="StackPanel.handled"><Setter Property="Margin" Value="16,0,36,0" /></Style>
+          <!-- Both margins are styles: a local Margin would win over the .handled style. With a handle the titles keep
+               36 free at their end, so they never run under it. -->
+          <Style Selector="StackPanel.titles"><Setter Property="Margin" Value="16,0,0,0" /></Style>
+          <Style Selector="StackPanel.titles.handled"><Setter Property="Margin" Value="16,0,36,0" /></Style>
         </StackPanel.Styles>
         <TextBlock Classes="t15 title" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}" />
         <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" />

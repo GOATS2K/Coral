@@ -46,6 +46,9 @@ control:
    menu. The host's logical parent is its `Popup` (`Popup.cs` sets it with `SetParent(this)`). Walk up the logical
    tree to the outermost `ContextMenu` (a submenu's popup sits under the root menu) and `Close()` it; for any other
    popup (a Flyout such as the banner's Play on menu) set the outermost `Popup.IsOpen = false`. No navigation.
+   A press inside a popup never reaches the window: its route goes host → `Popup` and ends there, since a `Popup`
+   has no visual parent (`Interactive.InteractiveParent`). So a static class handler on `OverlayPopupHost` (tunnel,
+   handled too) passes side-button presses in a main-window popup to the same handler.
 4. Otherwise mark it handled, so no row, card, button, text field or drag area acts on it, and call
    `Shell.SideButton(back: kind == XButton1Pressed)`.
 
@@ -71,6 +74,7 @@ The `KeyDownEvent` tunnel handler maps an X11 `Key.None` with `PhysicalKey.Brows
   shell is already signed in, with the pages hidden behind it. When this task is built, if 414 is on main, rebase on
   it and make `SideButton` (and the browser keys) also do nothing while `Shell.Setup` is set (or `IsSettingUp`), with
   test 11 below. If 414 is not merged yet, the PR says so, and 414's branch adds the check when it merges second.
+  When this was built (main at 1c2c5a52), 414 was not merged, so the check and test 11 are left to 414.
 
 ### `docs/design/web/README.md`
 

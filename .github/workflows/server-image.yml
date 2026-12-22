@@ -7,7 +7,8 @@ name: server-image
 # it's on the machine: after main changes, `docker pull` it there.
 #
 # Each platform builds on its own native runner (no QEMU) and pushes by digest; `merge` joins the digests into the
-# tags: :latest and :sha-<short>. Only main pushes, so unmerged code never becomes latest.
+# tags: :latest and :sha-<short>. Only main pushes, so unmerged code never becomes latest. The build cache is in the
+# same package as :cache-amd64 and :cache-arm64 (registry caches: no 10 GB limit, unlike the Actions cache).
 on:
   push:
     branches: [main]
@@ -70,8 +71,10 @@ jobs:
             org.opencontainers.image.licenses=${{ env.LICENSES }}
             org.opencontainers.image.revision=${{ github.sha }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true
-          cache-from: type=gha,scope=server-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=server-${{ matrix.arch }}
+          # The build cache lives in ghcr.io next to the image (tags cache-amd64, cache-arm64), out of the repo's 10 GB
+          # Actions cache. Each run overwrites its tag. mode=max keeps the build stages' layers too.
+          cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
+          cache-to: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }},mode=max,image-manifest=true,oci-mediatypes=true
       - run: |
           mkdir -p /tmp/digests
           touch "/tmp/digests/$(echo '${{ steps.build.outputs.digest }}' | sed 's/^sha256://')"

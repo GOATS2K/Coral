@@ -109,13 +109,6 @@ struct NowPlayingView: View {
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             elsewhere = PlayOn.elsewhere()
         }
-        #if DEBUG
-        .task {
-            guard RatingDesign.scrollsToSimilar else { return }
-            try? await Task.sleep(for: .seconds(2))
-            scroll.scrollTo(id: "similar", anchor: .top)
-        }
-        #endif
     }
 
     // MARK: Art and bars
@@ -342,8 +335,6 @@ struct NowPlayingView: View {
                 Spacer(minLength: 0)
                 if let t = item?.track {
                     HStack(spacing: 0) {
-                        // Dislike and Like, touching, before the heart (task 324).
-                        if let ctx = RateContext.playing(item, context: player.context) { RateButtons(track: t, context: ctx) }
                         let fav = app.favourites.track(t)
                         Button { toggleFavourite(t, fav) } label: {
                             Image(systemName: fav ? "heart.fill" : "heart").font(.system(size: 22))

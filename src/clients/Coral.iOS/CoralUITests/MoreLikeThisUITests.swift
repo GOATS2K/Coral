@@ -43,7 +43,7 @@ final class MoreLikeThisUITests: CoralUITestCase {
         openAlbum(albumName)
         app.buttons["Play \(albumName)"].firstMatch.tap()
         openNowPlaying()
-        let title = app.staticTexts["np-title"].firstMatch
+        let title = app.descendants(matching: .any)["np-title"].firstMatch
         XCTAssertTrue(title.appears(within: 10))
         let before = title.label
         settledShot("next-in-place-before")

@@ -80,9 +80,6 @@ struct UserPlaylistView: View {
             if !editing { name = p?.name ?? "" }
             lighting?.lightPage(app.api?.url(p?.artworks.first?.medium), in: section)
             if !app.reachability.offline, recs == nil { recs = await app.playlists.recommendations(id) }
-            #if DEBUG
-            RatingDesign.ratePlaylistRecs(recs ?? [], playlist: id, app: app)
-            #endif
         }
     }
 
@@ -277,7 +274,7 @@ struct UserPlaylistView: View {
                 ForEach(recs) { t in
                     let done = added.contains(t.id)
                     HStack(spacing: 12) {
-                        Button { player.play(tracks: [t], from: p.name) } label: {
+                        Button { player.play(tracks: [t], from: p.name, seedPlaylist: id) } label: {
                             HStack(spacing: 12) {
                                 Cover(url: app.api?.url(app.catalog.artwork(t.album.id)?.small), radius: 6).frame(width: 40, height: 40)
                                 VStack(alignment: .leading, spacing: 0) {
@@ -289,11 +286,10 @@ struct UserPlaylistView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(RowStyle())
-                        .accessibilityLabel("\(t.title), \(t.artistLine)\(RatedMark.spoken(app.ratings.rating(t.id, .playlist(id))))")
-                        RatedMark(trackId: t.id, context: .playlist(id))
-                        // The track menu, with Like and Dislike for this playlist (task 324).
+                        .accessibilityLabel("\(t.title), \(t.artistLine)")
+                        // The track menu.
                         Menu {
-                            TrackMenuItems(track: t, rate: .playlist(id))
+                            TrackMenuItems(track: t)
                         } label: {
                             Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(accent.secondary)
                                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())

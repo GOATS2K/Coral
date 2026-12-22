@@ -68,7 +68,4 @@ filter:
     - ExcludedTracks
     - ExcludeTrack
     - IncludeTrack
-    - TrackRatings
-    - RateTrack
-    - ClearTrackRating
     - ServerVersion

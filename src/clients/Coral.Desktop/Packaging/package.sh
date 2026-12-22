@@ -6,7 +6,8 @@
 #     version         2.0.0, or 2.0.0-beta.1 for a pre-release tag
 #     libmpv folder   holds <rid>/ (the libmpv-<rid> artifact of libmpv.yml: the library, licenses/, programs/)
 # Writes coral-desktop-<version>-windows-x64.zip | -linux-x64.tar.gz | -macos-arm64.zip (Coral.app) to the output
-# folder. The macOS app is ad-hoc signed: sign-macos.sh signs it with a Developer ID.
+# folder. The macOS app is ad hoc signed with no hardened runtime (what a release without keys publishes);
+# sign-macos.sh signs it again for the pull request test and with a Developer ID.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -35,7 +36,7 @@ icon=()
 stage=$work/Coral
 # Single-file and trimming stay off: the server loads its plugins, EF Core models and native libraries by reflection.
 dotnet publish "$repo/src/clients/Coral.Desktop/Coral.Desktop.csproj" -c Release -r "$rid" --self-contained \
-    -o "$stage" -p:Version="$version" -p:CoralLibmpvDir="$libmpv/" "${icon[@]}" \
+    -o "$stage" -p:Version="$version" -p:CoralLibmpvDir="$libmpv/" ${icon[@]+"${icon[@]}"} \
     -p:SkipSwaggerGen=true -p:SkipFrontendBuild=true -p:SkipEssentiaBuild=true
 for file in "$library" ffmpeg$exe ffprobe$exe licenses/libmpv/BUILDINFO.txt licenses/ffmpeg/BUILDINFO.txt; do
     [ -f "$stage/$file" ] || { echo "The publish has no $file." >&2; exit 1; }
@@ -61,7 +62,8 @@ case "$rid" in
         cp "$work/icons/Coral.icns" "$app/Contents/Resources/"
         # CFBundleVersion is numbers only: 2.0.0-beta.1 is 2.0.0 there. About shows the full version.
         sed "s/@VERSION@/${version%%-*}/g" "$here/Info.plist" >"$app/Contents/Info.plist"
-        "$here/sign-macos.sh" sign "$app" -
+        "$here/sign-macos.sh" sign "$app" adhoc
+        "$here/sign-macos.sh" verify "$app" adhoc
         package=$out/coral-desktop-$version-$name.zip
         rm -f "$package"
         ditto -c -k --keepParent "$app" "$package"

@@ -194,15 +194,36 @@ jobs:
             osx-*) ditto -x -k coral-desktop-*.zip . ;;
           esac
           ls
+      # macOS: the ad hoc signature (what a release without keys publishes) after the zip, as a download has it.
+      - name: Verify the signature after the zip
+        if: matrix.rid == 'osx-arm64'
+        run: src/clients/Coral.Desktop/Packaging/sign-macos.sh verify "$RUNNER_TEMP/package/Coral.app" adhoc
       - name: Check the package
         run: |
           app="$RUNNER_TEMP/package/Coral"
           [ -d "$RUNNER_TEMP/package/Coral.app" ] && app="$RUNNER_TEMP/package/Coral.app"
           src/clients/Coral.Desktop/Packaging/check-package.sh "$app" tests/Content
+      # The same signing as a tag's, ad hoc (no secrets): every file, the hardened runtime and the entitlements, then
+      # a zip and unzip with ditto, codesign --verify --strict and the package check again. Library validation is off
+      # for this ad hoc build only (Coral.adhoc.entitlements).
+      - name: Sign ad hoc with the hardened runtime
+        if: matrix.rid == 'osx-arm64'
+        run: |
+          sign=src/clients/Coral.Desktop/Packaging/sign-macos.sh
+          hardened="$RUNNER_TEMP/hardened"
+          mkdir -p "$hardened"
+          ditto "$RUNNER_TEMP/package/Coral.app" "$RUNNER_TEMP/signing/Coral.app"
+          "$sign" sign "$RUNNER_TEMP/signing/Coral.app" adhoc-hardened
+          ditto -c -k --keepParent "$RUNNER_TEMP/signing/Coral.app" "$RUNNER_TEMP/hardened.zip"
+          ditto -x -k "$RUNNER_TEMP/hardened.zip" "$hardened"
+          "$sign" verify "$hardened/Coral.app" adhoc-hardened
+      - name: Check the hardened app
+        if: matrix.rid == 'osx-arm64'
+        run: src/clients/Coral.Desktop/Packaging/check-package.sh "$RUNNER_TEMP/hardened/Coral.app" tests/Content
 
   # Tags only, in the "release" environment (limited to v* tags) on a new GitHub-hosted Mac. With the five secrets it
-  # signs with the hardened runtime, notarises, staples and checks the app; with none it keeps the unsigned app; with
-  # only some it fails. A failure here stops the release: an unsigned app is never published because signing broke.
+  # signs with the hardened runtime, notarises, staples and checks the app; with none it keeps the ad hoc signed app
+  # (no hardened runtime), which desktop-check checked; with only some it fails. A failure here stops the release: an unsigned app is never published because signing broke.
   macos-sign:
     name: Sign macOS
     needs: [version, desktop, desktop-check]
@@ -237,7 +258,7 @@ jobs:
           }
           echo "keys=$keys" >> "$GITHUB_OUTPUT"
           if [ "$keys" = none ]; then
-            echo "The macOS app is unsigned. The release environment has no signing keys." >> "$GITHUB_STEP_SUMMARY"
+            echo "The macOS app is ad hoc signed. The release environment has no signing keys." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Make the keychain
         if: steps.keys.outputs.keys == 'all'
@@ -257,7 +278,7 @@ jobs:
           ditto -x -k "$PACKAGE" .
           "$GITHUB_WORKSPACE/$sign" sign Coral.app "$CORAL_SIGNING_IDENTITY"
           "$GITHUB_WORKSPACE/$sign" notarise Coral.app
-          "$GITHUB_WORKSPACE/$sign" verify Coral.app
+          "$GITHUB_WORKSPACE/$sign" verify Coral.app "$CORAL_SIGNING_IDENTITY"
           rm "$PACKAGE"
           ditto -c -k --keepParent Coral.app "$PACKAGE"
           echo "Signed and notarised." >> "$GITHUB_STEP_SUMMARY"

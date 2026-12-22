@@ -110,7 +110,7 @@ minutes. No job uses the self-hosted `coral-ios-vm`.
 | `libmpv` | (calls `libmpv.yml`) | always | builds libmpv and the ffmpeg programs and verifies them; cached by the hash of `src/tools/libmpv-build/**` |
 | `server` | ubuntu, matrix of 6 RIDs | tags and dispatch | today's server zips. The pnpm steps are replaced by `oven-sh/setup-bun` (the web app moved to bun, so today's job can't build it) |
 | `desktop` | ubuntu (win-x64, linux-x64), macos (osx-arm64) | always | `Packaging/package.sh <rid> <version>`: publish, add libmpv and ffmpeg, make the zip/tar.gz/.app, upload as artifact |
-| `desktop-check` | fresh windows, ubuntu (in an `ubuntu:22.04` container), macos | always | runs the package check below on the artifact, with no .NET |
+| `desktop-check` | fresh windows, ubuntu (in an `ubuntu:22.04` container), macos | always | runs the package check below on the artifact, with no .NET. macOS also verifies the ad hoc signature after the zip, signs a copy ad hoc with the hardened runtime and checks it again (below) |
 | `macos-sign` | fresh `macos-latest` | tags only, `environment: release` | signs, notarises, staples, checks, runs the package check on the signed app |
 | `publish` | ubuntu | tags only | `gh release create` (with `--prerelease` for a suffix) and uploads every zip. Replaces `vimtor/action-zip` and `svenstaro/upload-release-action` |
 
@@ -164,8 +164,10 @@ agent branches.
   environment to `v*` tags, so no branch or PR job can read the secrets. Nothing uses repository secrets.
 - It counts the five secrets (`MACOS_CERTIFICATE_P12`, `MACOS_CERTIFICATE_PASSWORD`, `NOTARY_KEY_P8`, `NOTARY_KEY_ID`,
   `NOTARY_ISSUER_ID`):
-  - none: uploads the unsigned app and writes "The macOS app is unsigned. The release environment has no signing
-    keys." to the job summary
+  - none: uploads the ad hoc signed app with no hardened runtime (as `package.sh` made it and `desktop-check`
+    checked it) and writes "The macOS app is ad hoc signed. The release environment has no signing keys." to the job
+    summary. A valid ad hoc signature matters: on Apple silicon an app with a broken or missing bundle signature
+    shows as "damaged", with no Open Anyway
   - some: fails and names the missing ones
   - all five: signs. Any failure fails the job, and `publish` needs it, so an unsigned app is never published after
     a signing failure
@@ -173,10 +175,25 @@ agent branches.
   `spctl`):
   1. a temporary keychain in `$RUNNER_TEMP` with a random password, the .p12 imported for `codesign` only. A last
      step with `if: always()` deletes the keychain and the decoded .p12 and .p8 files
-  2. every Mach-O file in `Contents/MacOS` (found with `file`: dylibs, `ffmpeg`, `ffprobe`, `createdump`) signed with
-     `--options runtime --timestamp`, then `Coral.Desktop` with the entitlements, then the bundle. No `--deep`
+  2. every file in `Contents/MacOS` signed with `--options runtime --timestamp`, then `Coral.Desktop` with the
+     entitlements, then the bundle. No `--deep`. Every file, also the .dll, .json and license files of the .NET
+     publish: codesign counts everything in `Contents/MacOS` as code, and one unsigned file there fails
+     `codesign --verify --strict` ("code object is not signed at all"). A file that is not Mach-O keeps its signature
+     in extended attributes, which `ditto` keeps in the zip. Moving those files to `Contents/Resources` would need
+     .NET to load its assemblies from another folder, which a self-contained app does not support. Avalonia's own
+     macOS guide signs every file the same way.
   3. `ditto` zip, `notarytool submit --wait` with the API key, `stapler staple`, zip again
-  4. `codesign --verify --strict --verbose=2`, `spctl --assess --type execute`, `stapler validate`
+  4. `codesign --verify --strict --verbose=2`, the hardened runtime flag, `spctl --assess --type execute`,
+     `stapler validate`
+- The same `sign-macos.sh sign <app> <mode>` signs all three ways: `adhoc` (`package.sh`, every build: ad hoc, no
+  hardened runtime; what a release without keys publishes), `adhoc-hardened` (the pull request test) and a Developer
+  ID identity (tags with keys).
+- Pull request test, so the first tag isn't the first try (`desktop-check` on macOS, no secrets): verify the `adhoc`
+  app after the artifact's unzip, run the package check; sign a copy `adhoc-hardened` with
+  `Packaging/Coral.adhoc.entitlements`, zip and unzip it with `ditto`, `codesign --verify --strict` and the hardened
+  runtime flag, run the package check again. Ad hoc signatures have no team id, so library validation would refuse
+  every library: `Coral.adhoc.entitlements` adds `disable-library-validation` to `allow-jit`. The real signing never
+  uses that file.
 - Secrets go in through `env:` of only the steps that use them (keys, keychain, notarise), and files in
   `$RUNNER_TEMP`, never on a command line that is echoed. No `set -x`. `security import` takes the .p12 password
   as an argument (it has no other way); GitHub masks it in the log.
@@ -187,8 +204,8 @@ agent branches.
     re-signed with the same Developer ID, so `disable-library-validation` is not needed. The macOS app never loads the
     downloaded GPU files (NVIDIA only).
   - If the signed package check shows .NET needs more (for example `allow-unsigned-executable-memory`), it is added
-    with the reason in the file. The check in step 5 above is what proves libmpv, Skia, DuckDB and ONNX Runtime still
-    load.
+    with the reason in the file. The package check after signing is what proves libmpv, Skia, DuckDB and ONNX Runtime
+    still load.
 
 ## README
 
@@ -202,8 +219,8 @@ README:
 - — → "Download the file for your system from the latest release."
 - — → "**Windows**: unzip the file and open `Coral.Desktop.exe`."
 - — → "Windows shows "Windows protected your PC" the first time. The app is not signed yet. Select **More info**, then **Run anyway**."
-- — → "**macOS** (Apple silicon): unzip the file and move Coral to Applications. Open it."
-- — → "A pre-release or test build may be unsigned. macOS then says it can’t check Coral for malware. Open **System Settings › Privacy & Security** and select **Open Anyway**."
+- — → "**macOS** (Apple silicon): open the zip in Finder and move Coral to Applications. Open it."
+- — → "A build that Apple has not notarised does not open the first time. macOS says it could not verify Coral. Select **Done**, then open **System Settings › Privacy & Security** and select **Open Anyway**."
 - — → "**Linux** (x64, glibc 2.35 or newer): unpack the file and run `Coral.Desktop` in the `Coral` folder."
 - — → "It needs ALSA or PulseAudio, fontconfig, ICU and OpenSSL. Most desktops have them."
 - — → "On first start, pick **Use this computer** and then your music folder."
@@ -225,7 +242,7 @@ Package check (log lines, `Coral.Desktop --check-package`; the errors after "Che
 - — → "The artifact also has `programs\` with ffmpeg and ffprobe. Without it, the try copy uses ffmpeg from PATH."
 
 Job summaries:
-- — → "The macOS app is unsigned. The release environment has no signing keys."
+- — → "The macOS app is ad hoc signed. The release environment has no signing keys."
 - — → "Missing secrets: {names}."
 - — → "Signed and notarised."
 - — → "Pull request build. Nothing was published."
@@ -237,12 +254,15 @@ The app's own screens do not change.
 - `.github/workflows/create-release.yml`: rewritten as above
 - `.github/workflows/libmpv.yml`: `workflow_call`, cache
 - `src/tools/libmpv-build/build.sh`, `README.md`: the ffmpeg programs
-- `src/clients/Coral.Desktop/Coral.Desktop.csproj`: copy `programs/` and its licenses, `ApplicationIcon` when present,
-  `SatelliteResourceLanguages`
+- `src/clients/Coral.Desktop/Coral.Desktop.csproj`: copy `programs/` and its licenses, `ApplicationIcon` from
+  `CoralAppIcon`, `SatelliteResourceLanguages`, and `Product`, `AssemblyTitle` and `Company` "Coral" for the .exe's
+  version resource
 - `src/clients/Coral.Desktop/Program.cs`: the app folder first on PATH, `--check-package`
 - `src/clients/Coral.Desktop/Services/PackageCheck.cs` (new)
-- `src/clients/Coral.Desktop/Packaging/` (new): `package.sh`, `Info.plist`, `Coral.entitlements`, `sign-macos.sh`,
-  `icons.py`
+- `src/clients/Coral.Desktop/Packaging/` (new): `package.sh`, `Info.plist`, `Coral.entitlements`,
+  `Coral.adhoc.entitlements`, `sign-macos.sh`, `check-package.sh`, `icons.py`, `check-exe.py`
+- `.github/scripts/check-api-version.sh`: skips tags with a suffix; `check-api-version.test.sh` (new), run by
+  `dotnet.yml`; `docs/versioning.md` says so
 - `tests/clients/Coral.Desktop.EmbeddedTests/PackageCheckTests.cs` (new)
 - `tests/lib/Coral.Api.Tests/UpdateCheckTests.cs`: pre-release test
 - `README.md`: the Coral Desktop section
@@ -267,10 +287,23 @@ The app's own screens do not change.
    `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`.
 4. Merge with `VERSION` at 2.0.0 and push the tag `v2.0.0-beta.1`. It becomes a pre-release.
 
-## Open questions
+## The Windows .exe
 
-- Build ffmpeg ourselves in `libmpv-build` (recommended) or download a pinned third-party build? Building adds one
-  small FFmpeg build per RID, cached.
-- The pull request trigger: only Desktop, libmpv-build, `VERSION` and the workflows. A server-only change then shows
-  up in the packages only at the next tag or a manual run. Main could also run it on every push (about 20 min, free).
-- Windows on arm64, macOS on Intel and Linux on arm64 are follow-ups. libmpv already builds for them.
+The win-x64 package is built on Linux. The SDK writes the icon and the version resource there too: checked on a
+package built here (a 256 px icon; ProductName Coral, ProductVersion `2.0.0-beta.1+<commit>`, FileVersion 2.0.0.0).
+`package.sh` runs `Packaging/check-exe.py` on every Windows build, which reads the PE resources and fails without
+the icon or a Coral version resource for this version. So it stays on `ubuntu-latest`.
+
+## API version check and pre-releases
+
+`.github/scripts/check-api-version.sh` compared with the newest `v*` tag, so a `v2.0.0-beta.1` tag would have become
+the release it compares with. It now takes only tags of the form `v1.2.3`. `check-api-version.test.sh` makes a
+scratch repo with a stand-in oasdiff and checks: no tag, a release and a later pre-release (compares with the
+release), a release after the pre-release, and only a pre-release (nothing to compare). The old script fails it.
+
+## Decided (2026-12-22)
+
+- ffmpeg is built in `libmpv-build`.
+- The pull request paths stay as planned. No run on every push to main.
+- Other RIDs are a follow-up.
+- No tag and no release from this task. Auto-merge stays off.

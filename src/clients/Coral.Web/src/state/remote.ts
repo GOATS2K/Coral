@@ -29,8 +29,11 @@ export const remoteClockAtom = atom<RemoteClock | null>(null)
 /** The hub has answered (or failed) once since sign-in: until then a missing track may still be on its way. */
 export const playerKnownAtom = atom(false)
 
-/** The hub registers how commands go out; the engine sends through it while remote. */
-let sender: ((c: PlaybackCommand) => void) | null = null
+/**
+ * The hub registers how commands go out; the engine sends through it while remote. `here`: a command that starts
+ * playback does it in this tab when the server has no player online (the player closed), as if it was clicked here.
+ */
+let sender: ((c: PlaybackCommand, here?: () => void) => void) | null = null
 export function setCommandSender(s: typeof sender) { sender = s }
 export const isRemote = () => getDefaultStore().get(remoteAtom)
-export function sendCommand(c: PlaybackCommand) { sender?.(c) }
+export function sendCommand(c: PlaybackCommand, here?: () => void) { sender?.(c, here) }

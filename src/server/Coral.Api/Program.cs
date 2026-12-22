@@ -20,6 +20,12 @@ try
 {
     await CoralServer.InitializeDatabases(app);
 }
+catch (DatabaseBackupException e)
+{
+    Console.Error.WriteLine(e.Line);
+    Console.Error.WriteLine(e.Message);
+    return 1;
+}
 catch (DatabaseTooNewException e)
 {
     Console.Error.WriteLine(DatabaseTooNewException.Line);

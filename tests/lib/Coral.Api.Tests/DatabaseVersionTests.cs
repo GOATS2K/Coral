@@ -68,4 +68,39 @@ public class DatabaseVersionTests : IDisposable
         await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance);
         Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "backups")));
     }
+
+    [Fact]
+    public async Task NoSpaceForTheCopyStopsBeforeTheMigration()
+    {
+        await using var db = Open();
+        var migrations = db.Database.GetMigrations().ToList();
+        await db.GetService<IMigrator>().MigrateAsync(migrations[^2]);
+        // An older copy stays when no new one could be made.
+        var folder = Directory.CreateDirectory(Path.Combine(_dir, "backups")).FullName;
+        File.WriteAllText(Path.Combine(folder, "coral-before-older.db"), "older");
+
+        var e = await Assert.ThrowsAsync<DatabaseBackupException>(() => CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, _ => 1000));
+        Assert.Equal("There is not enough space to back up the database. Free some space and start Coral again.", e.Line);
+        Assert.Equal(["coral-before-older.db"], Directory.GetFiles(folder).Select(Path.GetFileName));
+        Assert.Equal(migrations[^2], (await db.Database.GetAppliedMigrationsAsync()).Last());
+    }
+
+    [Fact]
+    public async Task TheCopyHasWhatIsStillInTheWal()
+    {
+        var file = Path.Combine(_dir, "coral.db");
+        await using var db = Open();
+        var migrations = db.Database.GetMigrations().ToList();
+        await db.GetService<IMigrator>().MigrateAsync(migrations[^2]);
+        await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;");
+        await db.Database.ExecuteSqlRawAsync("CREATE TABLE Kept (Value TEXT); INSERT INTO Kept VALUES ('in the WAL');");
+        Assert.True(new FileInfo(file + "-wal").Length > 0);
+
+        await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance);
+        await using var copy = new SqliteConnection($"Data Source={Path.Combine(_dir, "backups", $"coral-before-{migrations[^2]}.db")};Pooling=False");
+        await copy.OpenAsync();
+        await using var read = copy.CreateCommand();
+        read.CommandText = "SELECT Value FROM Kept";
+        Assert.Equal("in the WAL", await read.ExecuteScalarAsync());
+    }
 }

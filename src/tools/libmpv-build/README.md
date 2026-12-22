@@ -106,8 +106,8 @@ python verify.py                                                               #
 arch -x86_64 /usr/bin/python3 verify.py output/osx-x64/libmpv.2.dylib          # osx-x64, under Rosetta
 ```
 
-`make-test-media.sh` needs `openssl`, `python3`, an `ffmpeg` with libmp3lame and libopus, and the internet (an APE and a
-DST file from FFmpeg's test suite). The Docker images have all of them, as does Homebrew. `verify.py` loads the library and plays every sample silently, from disk and over HTTP with range
+`make-test-media.sh` needs `openssl`, `python3` and an `ffmpeg` with libmp3lame and libopus: the Docker images have
+all of them, as does Homebrew. An APE and a DST file, which no ffmpeg can write, are in `samples/`. `verify.py` loads the library and plays every sample silently, from disk and over HTTP with range
 requests, plus an HLS fMP4 stream, and fails if anything doesn't decode. It also plays over HTTPS, which has to
 work with the test CA from `make-test-media.sh` and fail without it, so certificate checking is on. (On Windows,
 SChannel only trusts the system store, so the working case runs with checking off.) The `libmpv` GitHub workflow

@@ -20,21 +20,27 @@ public static class SoundAnalysisSupport
 
     private static string? Check()
     {
-        if (CpuLibraryExists(AppContext.BaseDirectory, RuntimeInformation.RuntimeIdentifier)) return null;
+        if (CpuLibraryExists(SearchFolders())) return null;
         Reason = $"no ONNX Runtime library for {RuntimeInformation.RuntimeIdentifier}";
         return UnavailableText;
     }
 
     /// <summary>
-    /// ONNX Runtime's CPU library where .NET loads it from: next to the app (a publish for a RID), or in
-    /// runtimes/&lt;rid&gt;/native (a build without a RID, such as dotnet run and the tests).
+    /// The folders .NET loads native libraries from: the app's folder, and the ones the host found in deps.json
+    /// (runtimes/&lt;rid&gt;/native for a build without a RID, such as dotnet run and the tests). The host resolves the
+    /// RID itself, so a distro's .NET (RID ubuntu.24.04-x64) still finds runtimes/linux-x64.
     /// </summary>
-    public static bool CpuLibraryExists(string appFolder, string rid)
+    public static IEnumerable<string> SearchFolders() =>
+        ((AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES") as string) ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Prepend(AppContext.BaseDirectory);
+
+    /// <summary>Whether ONNX Runtime's CPU library is in one of <paramref name="folders"/>.</summary>
+    public static bool CpuLibraryExists(IEnumerable<string> folders)
     {
         var name = OperatingSystem.IsWindows() ? "onnxruntime.dll"
             : OperatingSystem.IsMacOS() ? "libonnxruntime.dylib"
             : "libonnxruntime.so";
-        return File.Exists(Path.Combine(appFolder, name))
-            || File.Exists(Path.Combine(appFolder, "runtimes", rid, "native", name));
+        return folders.Any(folder => File.Exists(Path.Combine(folder, name)));
     }
 }

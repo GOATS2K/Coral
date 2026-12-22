@@ -103,7 +103,8 @@ The indexer's file types (`DirectoryScanner`: .flac .mp3 .mp2 .wav .m4a .ogg .al
 wmav1/wmav2/wmapro/wmalossless/wmavoice, dsd_* and dst. `make-test-media.sh` makes one file of each: flac.flac,
 flac.ogg, mp3, mp2, aac.m4a, aac.aac, alac.m4a, vorbis.ogg, opus.opus, wav 16/24/float, aiff, aif, and for #288
 wavpack.wv and wmav2.wma (Ubuntu's ffmpeg encodes them), dsd.dsf and dsd.dff (DSD64, written by `make-dsd.py`: FFmpeg
-can't write DSD), ape.ape and dst.dff (DST, compressed DSD) from FFmpeg's own test suite (FATE), pinned by SHA-256.
+can't write DSD), ape.ape and dst.dff (DST, compressed DSD) from FFmpeg's own test suite (FATE), committed in
+`src/tools/libmpv-build/samples` (about 90 KB) so CI calls no new host.
 The check below runs every command line above on each of them with the zip's own programs. verify.py plays them
 with libmpv too, so Desktop's player is checked on them as well.
 

@@ -4,7 +4,7 @@ name: agent-image
 # shell and CLI, actionlint, ffmpeg, the desktop tests' native libs and the embedding model) and pushes it as
 # ghcr.io/goats2k/coral-agent:latest for amd64 and arm64. Each platform is built and smoke-tested on its own machine
 # (no emulation, so the browser really runs on arm64), as uid 1000 with a fresh HOME, the way kiruna runs it. The push
-# (main only) reuses those builds' cache. The image no longer derives from kiruna's, so kiruna's runner updates need no
+# (main only) reuses those builds' cache, which lives in ghcr.io as :cache-amd64 and :cache-arm64. The image no longer derives from kiruna's, so kiruna's runner updates need no
 # rebuild; run it by hand for a new SDK patch.
 on:
   push:
@@ -15,6 +15,7 @@ on:
       - '.kiruna/smoke-playwright.mjs'
       - 'src/clients/Coral.Web/package.json' # Playwright's version
       - '.github/workflows/agent-image.yml'
+      - '.github/workflows/agent-image-build.yml'
   pull_request:
     paths:
       - '.kiruna/Dockerfile.agent'
@@ -22,70 +23,32 @@ on:
       - '.kiruna/smoke-playwright.mjs'
       - 'src/clients/Coral.Web/package.json'
       - '.github/workflows/agent-image.yml'
+      - '.github/workflows/agent-image-build.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # Pull requests: read the public build cache with no login, write none, and keep the read-only token.
+  build-pr:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/agent-image-build.yml
+    with:
+      write-cache: false
+
+  # Main and by hand: also write the build cache to ghcr.io/goats2k/coral-agent:cache-<arch> (a registry cache, out of
+  # the repo's 10 GB Actions cache), hence packages: write.
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: amd64, runner: ubuntu-latest }
-          - { arch: arm64, runner: ubuntu-24.04-arm }
-    runs-on: ${{ matrix.runner }}
-    # Builds and smoke-tests only: the workflow's contents: read is enough. The push job alone holds packages: write.
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-      - name: Playwright versions match Coral.Web's package.json
-        run: bun .kiruna/check-playwright.ts
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
-        with:
-          context: .kiruna
-          file: .kiruna/Dockerfile.agent
-          platforms: linux/${{ matrix.arch }}
-          pull: true
-          load: true
-          tags: coral-agent:smoke
-          cache-from: type=gha,scope=agent-${{ matrix.arch }}
-          cache-to: type=gha,scope=agent-${{ matrix.arch }},mode=max
-      - name: Smoke test as uid 1000
-        run: |
-          docker run --rm --user 1000:1000 -e HOME=/tmp/home -v "$PWD/.kiruna:/smoke:ro" -w /tmp coral-agent:smoke sh -c '
-            set -e
-            mkdir -p "$HOME"
-            dotnet --version
-            bun --version
-            node --version
-            ffmpeg -version | head -1
-            ffprobe -version | head -1
-            git --version
-            actionlint --version
-            echo "CORAL_EMBEDDING_MODEL=$CORAL_EMBEDDING_MODEL"
-            ls -ld /opt/coral /opt/coral/models
-            ls -l "$CORAL_EMBEDDING_MODEL"
-            test -r "$CORAL_EMBEDDING_MODEL"
-            node /smoke/smoke-playwright.mjs
-            playwright-cli --version
-            playwright-cli open about:blank
-            playwright-cli eval "navigator.userAgent" | tee /tmp/ua
-            grep -q HeadlessChrome /tmp/ua
-            playwright-cli close
-          '
-      - name: Image size, next to latest
-        run: |
-          docker pull --platform linux/${{ matrix.arch }} ghcr.io/goats2k/coral-agent:latest
-          for image in ghcr.io/goats2k/coral-agent:latest coral-agent:smoke; do
-            disk=$(docker image inspect -f '{{.Size}}' "$image")
-            packed=$(docker save "$image" | gzip | wc -c)
-            echo "$image (${{ matrix.arch }}): $((disk / 1000000)) MB on disk, $((packed / 1000000)) MB gzipped" | tee -a "$GITHUB_STEP_SUMMARY"
-          done
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/agent-image-build.yml
+    with:
+      write-cache: true
 
   push:
     needs: build
@@ -113,5 +76,5 @@ jobs:
           push: true
           tags: ghcr.io/goats2k/coral-agent:latest
           cache-from: |
-            type=gha,scope=agent-amd64
-            type=gha,scope=agent-arm64
+            type=registry,ref=ghcr.io/goats2k/coral-agent:cache-amd64
+            type=registry,ref=ghcr.io/goats2k/coral-agent:cache-arm64

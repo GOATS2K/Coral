@@ -258,3 +258,9 @@ struct Toast: Equatable, Identifiable {
     /// Kept whole after the title, which alone is shortened to fit two lines (" isn't downloaded").
     var suffix: String? = nil
 }
+
+/// "New playlist", optionally starting with a track (from Add to playlist).
+struct NewPlaylistRequest: Identifiable {
+    let id = UUID()
+    var seed: Track?
+}

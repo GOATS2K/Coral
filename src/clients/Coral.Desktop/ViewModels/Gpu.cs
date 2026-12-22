@@ -126,7 +126,8 @@ public sealed partial class GpuGroupViewModel(ShellViewModel shell, Func<bool> i
     public bool IsFailed => Status?.State == GpuStateDto.Failed;
     public bool IsDownloading => Status?.State == GpuStateDto.Downloading;
     public GpuProgress? Progress => IsDownloading ? GpuProgress.Of(Status) : null;
-    public string? PillLabel => Status is { } s ? GpuText.Pill(s.State) : null;
+    // A Mac's own GPU needs no files: nothing to download or remove.
+    public string? PillLabel => Status is { BuiltIn: false } s ? GpuText.Pill(s.State) : null;
     public bool HasPill => PillLabel is not null;
     public bool HasFooter => Status is { } s && GpuText.HasFooter(s.State);
 

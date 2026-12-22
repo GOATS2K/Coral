@@ -7,8 +7,13 @@ namespace Coral.Desktop.Playback;
 /// <summary>One entry in the play queue.</summary>
 /// <param name="Auto">Played by autoplay from More like this, not queued by the user: the queue lists leave it out.</param>
 /// <param name="Playlist">The user playlist it was played from: plays are logged against it.</param>
-/// <param name="Seed">A More like this click or an autoplay item: the track it was recommended from.</param>
-public sealed record QueueItem(SimpleTrackDto Track, ArtworkDto? Artwork, bool Auto = false, Guid? Playlist = null, Guid? Seed = null)
+/// <param name="Seed">A More like this click, an autoplay item or a radio's track: the track it was recommended from.</param>
+/// <param name="SeedPlaylist">
+/// A playlist suggestion: the playlist it was suggested for. It stays on this computer (the hub's queue item has no
+/// field for it).
+/// </param>
+public sealed record QueueItem(SimpleTrackDto Track, ArtworkDto? Artwork, bool Auto = false, Guid? Playlist = null, Guid? Seed = null,
+    Guid? SeedPlaylist = null)
 {
     /// <summary>The entry's id (the hub's itemId): new for every entry, or the one another device gave it.</summary>
     public Guid Id { get; init; } = Guid.NewGuid();

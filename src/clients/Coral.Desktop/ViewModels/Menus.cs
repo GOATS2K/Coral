@@ -365,7 +365,9 @@ public sealed partial class ShellViewModel
             return;
         }
         Player.Shuffle = false;
-        Play(tracks, 0, new PlaybackContext(PlaybackContextKind.Radio, t.Id, t.Title));
+        // Every track after the first was recommended from it: their plays carry it as their seed.
+        Player.Play(tracks.Select(x => new QueueItem(x, null, Seed: x.Id == t.Id ? null : t.Id)).ToList(), 0,
+            new PlaybackContext(PlaybackContextKind.Radio, t.Id, t.Title));
     }
 
     /// <summary>Track details: key, BPM and mood from the track the list already loaded (no request).</summary>

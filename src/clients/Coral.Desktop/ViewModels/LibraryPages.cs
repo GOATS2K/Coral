@@ -190,11 +190,11 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
 
     /// <summary>
     /// A row: plays that one track as a new queue, as iOS's playlist page does, named after the playlist for other
-    /// devices (hub context Other). + adds it here.
+    /// devices (hub context Other). Its play is logged as a suggestion for this playlist. + adds it here.
     /// </summary>
     private PlaylistRecommendationViewModel Recommendation(SimpleTrackDto t) =>
         new(new TrackRowViewModel(t, 0, t.ArtistLine(), Shell.AlbumArt(t.Album.Id),
-            () => Shell.Play([t], 0, new PlaybackContext(PlaybackContextKind.Other, Guid.Empty, Title))),
+            () => Shell.Player.Play([new QueueItem(t, null, SeedPlaylist: Id)], 0, new PlaybackContext(PlaybackContextKind.Other, Guid.Empty, Title))),
             AddRecommendation);
 
     private void RefreshMoreLikeThis()

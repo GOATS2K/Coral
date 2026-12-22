@@ -1,7 +1,10 @@
 name: libmpv
 
 # Builds Coral's audio-only libmpv (src/tools/libmpv-build) for Windows, Linux and macOS, then plays the test media through
-# each library on its own platform (verify.py: files, HTTP, HLS fMP4 and HTTPS).
+# each library on its own platform (verify.py: files, HTTP, HLS fMP4 and HTTPS). Also builds the ffmpeg and ffprobe
+# programs Desktop's built-in server runs (output/<rid>/programs, in the same artifact).
+# The Release workflow (create-release.yml) calls it for Desktop's packages. Each build is cached by the hash of
+# src/tools/libmpv-build, so a run with no change there only restores it.
 on:
   push:
     branches: [main]
@@ -9,6 +12,7 @@ on:
   pull_request:
     paths: ['src/tools/libmpv-build/**', '.github/workflows/libmpv.yml']
   workflow_dispatch:
+  workflow_call:
 
 # Checkout only. Artifacts and caches use the runner's own token.
 permissions:
@@ -19,11 +23,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: |
+            src/tools/libmpv-build/output/win-x64
+            src/tools/libmpv-build/output/test-media
+          key: libmpv-win-x64-${{ hashFiles('src/tools/libmpv-build/**') }}
       - name: Build the toolchain image
+        if: steps.cache.outputs.cache-hit != 'true'
         run: docker build -f src/tools/libmpv-build/Dockerfile.windows -t coral-libmpv src/tools/libmpv-build
-      - name: Build libmpv-2.dll (win-x64)
+      - name: Build libmpv-2.dll and the ffmpeg programs (win-x64)
+        if: steps.cache.outputs.cache-hit != 'true'
         run: docker run --rm -v "$PWD/src/tools/libmpv-build:/build" coral-libmpv bash /build/build.sh win-x64
       - name: Encode test media
+        if: steps.cache.outputs.cache-hit != 'true'
         run: docker run --rm -v "$PWD/src/tools/libmpv-build:/build" coral-libmpv bash /build/make-test-media.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -62,9 +76,16 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: src/tools/libmpv-build/output/${{ matrix.rid }}
+          key: libmpv-${{ matrix.rid }}-${{ hashFiles('src/tools/libmpv-build/**') }}
       - name: Build the toolchain image
+        if: steps.cache.outputs.cache-hit != 'true'
         run: docker build -f src/tools/libmpv-build/Dockerfile.linux -t coral-libmpv-linux src/tools/libmpv-build
-      - name: Build libmpv.so.2 (${{ matrix.rid }})
+      - name: Build libmpv.so.2 and the ffmpeg programs (${{ matrix.rid }})
+        if: steps.cache.outputs.cache-hit != 'true'
         run: docker run --rm -v "$PWD/src/tools/libmpv-build:/build" coral-libmpv-linux bash /build/build.sh ${{ matrix.rid }}
       - uses: actions/upload-artifact@v4
         with:
@@ -81,9 +102,16 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: src/tools/libmpv-build/output/${{ matrix.rid }}
+          key: libmpv-${{ matrix.rid }}-${{ hashFiles('src/tools/libmpv-build/**') }}
       - name: Install the build tools
+        if: steps.cache.outputs.cache-hit != 'true'
         run: brew install meson ninja pkgconf nasm
-      - name: Build libmpv.2.dylib (${{ matrix.rid }})
+      - name: Build libmpv.2.dylib and the ffmpeg programs (${{ matrix.rid }})
+        if: steps.cache.outputs.cache-hit != 'true'
         run: src/tools/libmpv-build/build.sh ${{ matrix.rid }}
       - uses: actions/upload-artifact@v4
         with:

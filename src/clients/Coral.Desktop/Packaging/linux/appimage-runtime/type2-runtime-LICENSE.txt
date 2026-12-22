@@ -1,22 +1,3 @@
-The AppImage runtime
-
-Coral's Linux package is an AppImage. Its first part is the AppImage type 2 runtime, release 20251108 of
-https://github.com/AppImage/type2-runtime (src/runtime/runtime.c at that tag). It mounts the package with FUSE, or
-extracts it with --appimage-extract-and-run, and starts Coral. It is linked statically with:
-
-- libfuse 3.15.0 (the lib/ part): GNU Lesser General Public License 2.1, https://github.com/libfuse/libfuse.
-  The license text is in ../ffmpeg/ffmpeg-LGPL.txt (the same LGPL 2.1).
-- squashfuse 0.5.2: BSD 2-Clause License, https://github.com/vasi/squashfuse
-- zstd: BSD 3-Clause License, https://github.com/facebook/zstd
-- zlib: zlib License, https://zlib.net
-- mimalloc: MIT License, https://github.com/microsoft/mimalloc
-- musl libc: MIT License, https://musl.libc.org
-
-The sources and build scripts for each are in the type2-runtime repository at tag 20251108
-(scripts/common/install-dependencies.sh and scripts/chroot/build.sh name the exact versions).
-
-The runtime's own license:
-
 MIT License
 
 Copyright (c) 2004-23 probonopd

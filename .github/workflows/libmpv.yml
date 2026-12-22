@@ -3,8 +3,8 @@ name: libmpv
 # Builds Coral's audio-only libmpv (src/tools/libmpv-build) for Windows, Linux and macOS, then plays the test media through
 # each library on its own platform (verify.py: files, HTTP, HLS fMP4 and HTTPS). Also builds the ffmpeg and ffprobe
 # programs Desktop's built-in server runs (output/<rid>/programs, in the same artifact).
-# The Release workflow (create-release.yml) calls it for Desktop's packages. Each build is cached by the hash of
-# src/tools/libmpv-build, so a run with no change there only restores it.
+# The Release workflow (create-release.yml) calls it for Desktop's packages. Each build is cached by a hash of the
+# tracked files in src/tools/libmpv-build, so a run with no change there only restores it.
 on:
   push:
     branches: [main]
@@ -23,13 +23,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The cache key: a hash of the tracked files in src/tools/libmpv-build, taken once before the build. hashFiles
+      # in the key fails in the cache's post step, when the build's root-owned work/ folder is there.
+      - name: Cache key
+        id: key
+        run: echo "hash=$(git ls-files -s src/tools/libmpv-build | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: cache
         with:
           path: |
             src/tools/libmpv-build/output/win-x64
             src/tools/libmpv-build/output/test-media
-          key: libmpv-win-x64-${{ hashFiles('src/tools/libmpv-build/**') }}
+          key: libmpv-win-x64-${{ steps.key.outputs.hash }}
       - name: Build the toolchain image
         if: steps.cache.outputs.cache-hit != 'true'
         run: docker build -f src/tools/libmpv-build/Dockerfile.windows -t coral-libmpv src/tools/libmpv-build
@@ -76,11 +81,16 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      # The cache key: a hash of the tracked files in src/tools/libmpv-build, taken once before the build. hashFiles
+      # in the key fails in the cache's post step, when the build's root-owned work/ folder is there.
+      - name: Cache key
+        id: key
+        run: echo "hash=$(git ls-files -s src/tools/libmpv-build | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: cache
         with:
           path: src/tools/libmpv-build/output/${{ matrix.rid }}
-          key: libmpv-${{ matrix.rid }}-${{ hashFiles('src/tools/libmpv-build/**') }}
+          key: libmpv-${{ matrix.rid }}-${{ steps.key.outputs.hash }}
       - name: Build the toolchain image
         if: steps.cache.outputs.cache-hit != 'true'
         run: docker build -f src/tools/libmpv-build/Dockerfile.linux -t coral-libmpv-linux src/tools/libmpv-build
@@ -102,11 +112,16 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      # The cache key: a hash of the tracked files in src/tools/libmpv-build, taken once before the build. hashFiles
+      # in the key fails in the cache's post step, when the build's root-owned work/ folder is there.
+      - name: Cache key
+        id: key
+        run: echo "hash=$(git ls-files -s src/tools/libmpv-build | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: cache
         with:
           path: src/tools/libmpv-build/output/${{ matrix.rid }}
-          key: libmpv-${{ matrix.rid }}-${{ hashFiles('src/tools/libmpv-build/**') }}
+          key: libmpv-${{ matrix.rid }}-${{ steps.key.outputs.hash }}
       - name: Install the build tools
         if: steps.cache.outputs.cache-hit != 'true'
         run: brew install meson ninja pkgconf nasm

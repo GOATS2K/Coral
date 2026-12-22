@@ -5,6 +5,8 @@
 # The try copy lives in %LOCALAPPDATA%\Coral Try, with its own data, beside the user's own Coral. It never stops or
 # changes the user's Coral.Desktop, its data or their server: it closes only processes started from Coral Try\builds.
 # Keep it 5.1 syntax (no ??, ?., ternary or &&): .kiruna/try-desktop.test.ps1 checks.
+# Every file read or write names -Encoding UTF8: 5.1's defaults differ per cmdlet (ANSI, UTF-16), and install.log
+# gets lines from this script, robocopy and MSBuild (UTF-8), so one encoding keeps its last lines readable.
 
 $ErrorActionPreference = 'Stop'
 
@@ -82,13 +84,13 @@ function Get-CheckProblem($ListSdks, [bool]$HasLibmpv, $Paths) {
 
 function Get-LastLines([string]$File, [int]$Count) {
     if (-not (Test-Path -LiteralPath $File)) { return @() }
-    return @(Get-Content -LiteralPath $File -Tail $Count)
+    return @(Get-Content -LiteralPath $File -Tail $Count -Encoding UTF8)
 }
 
 # The build's errors, else the end of its log.
 function Get-BuildFailure([string]$Log, [int]$Count) {
     if (-not (Test-Path -LiteralPath $Log)) { return @() }
-    $errors = @(Select-String -LiteralPath $Log -Pattern ': error ' | ForEach-Object { $_.Line.Trim() } | Select-Object -Unique)
+    $errors = @(Select-String -LiteralPath $Log -Pattern ': error ' -Encoding UTF8 | ForEach-Object { $_.Line.Trim() } | Select-Object -Unique)
     if ($errors.Count -gt 0) { return @($errors | Select-Object -Last $Count) }
     return Get-LastLines $Log $Count
 }
@@ -105,7 +107,7 @@ $script:LogFile = $null
 
 function Say([string]$Line) {
     [Console]::Out.WriteLine($Line)
-    if ($script:LogFile) { Add-Content -LiteralPath $script:LogFile -Value $Line }
+    if ($script:LogFile) { Add-Content -LiteralPath $script:LogFile -Value $Line -Encoding UTF8 }
 }
 
 function Stop-Install([string]$Line, $Details) {
@@ -147,7 +149,7 @@ function Invoke-Install($Paths, [string]$Checkout) {
     if ([string]::IsNullOrEmpty($Checkout) -or -not (Test-Path -LiteralPath $Checkout)) { Say "No checkout at $Checkout."; exit 1 }
 
     New-Item -ItemType Directory -Force -Path $Paths.Root, $Paths.Builds, $Paths.Data, $Paths.ServerData | Out-Null
-    Set-Content -LiteralPath $Paths.Log -Value "Install of task $task ($commit) from $Checkout, $(Get-Date -Format s)"
+    Set-Content -LiteralPath $Paths.Log -Value "Install of task $task ($commit) from $Checkout, $(Get-Date -Format s)" -Encoding UTF8
     $script:LogFile = $Paths.Log
     $name = Get-BuildName $task $commit
     $out = "$($Paths.Builds)\$name"
@@ -155,7 +157,7 @@ function Invoke-Install($Paths, [string]$Checkout) {
     $started = Get-Date
 
     # Building on the \\wsl.localhost share is slow, so copy it here first. bin and obj stay between installs.
-    & robocopy $Checkout $Paths.Src /MIR /XD .git bin obj node_modules /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-File -Append -LiteralPath $Paths.Log
+    & robocopy $Checkout $Paths.Src /MIR /XD .git bin obj node_modules /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-File -Append -LiteralPath $Paths.Log -Encoding UTF8
     if ($LASTEXITCODE -ge 8) { Stop-Install 'Could not copy the branch.' (Get-LastLines $Paths.Log 10) }
 
     if (Test-Path -LiteralPath $out) {

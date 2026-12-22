@@ -53,8 +53,27 @@ Once a day the server reads the newest release of GOATS2K/Coral from GitHub and 
 outside the Development environment. Turn it off with `"UpdateCheck": { "Enabled": false }` in config.json or
 `CORAL_UpdateCheck__Enabled=false`.
 
+## Desktop updates
+
+Coral Desktop updates itself with [Velopack](https://github.com/velopack/velopack) from the GitHub releases (task 438):
+- Each release has, per RID, the update package `CoralDesktop-<version>-desktop-<rid>-full.nupkg`, the feed
+  `releases.desktop-<rid>.json` and its signature `releases.desktop-<rid>.json.sig`. The app reads only these files,
+  so the server zips in the same release are never read.
+- The feed is signed with an ECDSA P-256 key: the `UPDATE_FEED_KEY` secret of the `release` environment (PKCS#8 PEM,
+  made with `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256`). The app holds the public keys
+  (SubjectPublicKeyInfo PEM, the current one and a spare) in `src/clients/Coral.Desktop/Services/UpdateKey.cs` and
+  refuses a feed none of them signed. A tag fails, with nothing published, when the secret is missing or its public
+  key is not the app's current key.
+- A stable version gets stable releases. A pre-release (`2.0.0-beta.1`) also gets newer pre-releases.
+- Connected to a standalone server, the app offers an update only when the server supports its major.minor
+  (see Compatibility). Otherwise Settings › Updates says which server version it needs.
+- A database a newer Coral migrated stops an older server: "This music library was opened by a newer Coral. Update
+  this server to use it." Before migrations change a database with data, the server copies it to
+  `backups/coral-before-<last migration>.db` (the newest copy only).
+- Debug builds, try copies and copies Velopack didn't install never update themselves.
+
 ## Releasing
 
 Change `VERSION` in a pull request and merge it. Then push the matching tag (`v1.1.0` for 1.1.0).
-A tag with a suffix on the same version (`v1.1.0-beta.1`) is published as a GitHub pre-release. The apps never offer
-a pre-release as an update.
+A tag with a suffix on the same version (`v1.1.0-beta.1`) is published as a GitHub pre-release. The server never
+offers a pre-release. Desktop on a pre-release also gets newer pre-releases, then the stable release.

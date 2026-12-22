@@ -8,9 +8,11 @@ namespace Coral.Configuration;
 public enum DataFolderHolderKind
 {
     /// <summary>The standalone server (Coral.Api), reachable at its addresses.</summary>
+    [JsonStringEnumMemberName("standalone")]
     Standalone,
 
     /// <summary>The server built into Coral Desktop. It has no address.</summary>
+    [JsonStringEnumMemberName("embedded")]
     Embedded,
 }
 

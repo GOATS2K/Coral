@@ -52,6 +52,15 @@ public class DataFolderLockTests : IDisposable
     }
 
     [Fact]
+    public void ServerFile_NamesTheKindInLowercase()
+    {
+        using var held = DataFolderLock.Acquire(_folder);
+        held.WriteServerFile(DataFolderHolderKind.Embedded, []);
+
+        Assert.Contains("\"kind\": \"embedded\"", File.ReadAllText(Path.Combine(_folder, DataFolderLock.ServerFileName)));
+    }
+
+    [Fact]
     public void Acquire_WhileHeldByAServerThatIsStarting_HasNoHolder()
     {
         using var held = DataFolderLock.Acquire(_folder);

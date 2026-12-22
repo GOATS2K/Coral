@@ -38,9 +38,6 @@ public class QuickSearchViewTests
         var playlist = await MakePlaylist(api);
         await shell.LoadSidebar();
         var hybrid = await api.Search("hybrid", SearchType.All, 24);
-        var mix = await api.Search("mix", SearchType.All, 24);
-        var none = await api.Search("zzqx", SearchType.All, 24);
-        var hy = await api.Search("hy", SearchType.All, 24);
 
         // Recent searches as opening from search would leave them (oldest first; each Add goes on top).
         var albums = hybrid.Albums.ToList();
@@ -56,10 +53,8 @@ public class QuickSearchViewTests
             await Settle(shell);
             var q = new QuickSearchViewModel(shell);
             shell.Modal = q;
-            q.ShowRecent();
             await Save(window, $"{t}-{suffix}-open.png");
-            q.Query = "hybrid";
-            q.ShowResult("hybrid", hybrid);
+            await Find(q, "hybrid");
             await Save(window, $"{t}-{suffix}-results.png");
             shell.Modal = null;
         }
@@ -77,11 +72,9 @@ public class QuickSearchViewTests
 
                 var q = new QuickSearchViewModel(shell);
                 shell.Modal = q;
-                q.ShowRecent();
                 await Save(window, $"{t}-open-recent.png");
 
-                q.Query = "hybrid";
-                q.ShowResult("hybrid", hybrid);
+                await Find(q, "hybrid");
                 await Save(window, $"{t}-results.png");
                 // The end of the list: Artists, the user's playlist and Show all results.
                 window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "List").ScrollToEnd();
@@ -92,23 +85,23 @@ public class QuickSearchViewTests
                 await Save(window, $"{t}-album-selected.png");
 
                 // Loading: the rows for "hy" stay, the spinner shows for the newer text.
-                q.Query = "hy";
-                q.ShowResult("hy", hy);
+                await Find(q, "hy");
+                // The search for the newer text never starts here, so the spinner stays for the shot.
+                QuickSearchViewModel.Debounce = TimeSpan.FromMinutes(5);
                 q.Query = "hybrid m";
-                q.Loading = true;
+                await Pump(() => q.Loading, TimeSpan.FromSeconds(5));
                 await Save(window, $"{t}-loading.png");
-                q.Loading = false;
+                QuickSearchViewModel.Debounce = TimeSpan.FromMilliseconds(150);
 
-                q.Query = "zzqx";
-                q.ShowResult("zzqx", none);
+                await Find(q, "zzqx");
                 await Save(window, $"{t}-no-results.png");
 
+                // The error as an unreachable server shows it (the coral server always answers).
                 q.Query = "hybrid";
                 q.ShowFailure(null);
                 await Save(window, $"{t}-error.png");
 
-                q.Query = "mix";
-                q.ShowResult("mix", mix);
+                await Find(q, "mix");
                 await Save(window, $"{t}-long-names.png");
                 q.Select(q.Rows[^1]);
                 await Pump(() => false, TimeSpan.FromMilliseconds(200));
@@ -130,11 +123,15 @@ public class QuickSearchViewTests
                 var t = theme == ThemeVariant.Light ? "light" : "dark";
                 var q = new QuickSearchViewModel(shell);
                 shell.Modal = q;
-                q.Query = "hybrid";
-                q.ShowResult("hybrid", hybrid);
+                await Find(q, "hybrid");
                 await Save(window, $"{t}-offline.png");
+                // Picking a greyed track: the panel closes and the toast says why.
+                q.Pick(q.Rows.First(r => r.Kind == QuickKind.Track && store.Missing(r.Target)));
+                await Save(window, $"{t}-offline-toast.png");
+                shell.Toast = null;
+                q = new QuickSearchViewModel(shell);
+                shell.Modal = q;
                 q.Query = "";
-                q.ShowRecent();
                 await Save(window, $"{t}-offline-recent.png");
                 shell.Modal = null;
             }
@@ -150,8 +147,7 @@ public class QuickSearchViewTests
                 await Shoot(small768, t, "768");
                 var q = new QuickSearchViewModel(shell);
                 shell.Modal = q;
-                q.Query = "mix";
-                q.ShowResult("mix", mix);
+                await Find(q, "mix");
                 await Save(small768, $"{t}-768-long.png");
                 shell.Modal = null;
             }
@@ -193,6 +189,14 @@ public class QuickSearchViewTests
         var tracks = (await api.Search("hybrid minds", SearchType.Tracks, 8)).Tracks.Select(t => t.Id).ToList();
         var p = await api.CreatePlaylist("Hybrid Minds late night", tracks);
         return p.Id;
+    }
+
+    /// <summary>Types the text and waits for the server's answer.</summary>
+    private static async Task Find(QuickSearchViewModel q, string text)
+    {
+        q.Query = text;
+        await Pump(() => q.ShownFor == text && !q.Loading, TimeSpan.FromSeconds(20));
+        Assert.Equal(text, q.ShownFor);
     }
 
     private static async Task Settle(ShellViewModel shell)

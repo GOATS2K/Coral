@@ -100,7 +100,9 @@ New lines on desktop (— → after); every line is web's, from the README's "Qu
 - `src/clients/Coral.Desktop/Views/ModalLayer.axaml(.cs)`: the panel's template and margin, its Enter case.
 - `src/clients/Coral.Desktop/ViewModels/Keys.cs`: Ctrl+K / ⌘K.
 - `src/clients/Coral.Desktop/Views/MainWindow.axaml(.cs)`: the sidebar hint; remember and give back focus.
-- `src/clients/Coral.Desktop/ViewModels/Pages.cs`: share the Search page's recent row and pick code with the panel.
+- `src/clients/Coral.Desktop/ViewModels/Menus.cs`: CloseModal (Esc, the scrim) also drops quick search's search and
+  waiting Enter. `Views/MenuHost.cs`: `IsOpen`. The Search page (`Pages.cs`) is unchanged: the panel picks the same
+  way as its Top result and Recent searches, and refreshes an open Search page's recent list.
 - `tests/clients/Coral.Desktop.Tests/QuickSearchTests.cs` (new, fake API) and `QuickSearchViewTests.cs` (new,
   real server renders).
 
@@ -122,7 +124,9 @@ New lines on desktop (— → after); every line is web's, from the README's "Qu
 `QuickSearchViewTests` (real coral server, `CORAL_VIEW_OUT`): every state above in dark and light, 1440×900 and
 768×640, and the macOS and Windows chrome.
 
-Run: `dotnet test tests/clients/Coral.Desktop.Tests --filter QuickSearch` (and the whole project once).
+Run: `dotnet test tests/clients/Coral.Desktop.Tests --filter QuickSearch` (and the whole project once). The view test
+needs a server as new as the branch: `KIRUNA_SERVICE_CORAL_URL=<.kiruna/scratch-api.sh URL>` when the coral service
+runs an older image.
 
 ## Open questions
 

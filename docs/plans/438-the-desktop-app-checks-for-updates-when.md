@@ -71,8 +71,10 @@ shows the state.
 - **Start (`Program.Main`).** `VelopackApp.Build().SetAutoApplyOnStartup(false).Run()` runs first, before the
   package check and the single-instance lock.
 - **Check.** It runs `UpdateManager.CheckForUpdatesAsync`.
-  - The source is `CoralReleaseSource`: `GithubSource` wrapped so that the feed's signature is checked (see
-    "Trust").
+  - The source is `CoralReleaseSource` (`Services/ReleaseSource.cs`), Coral's own `IUpdateSource`: it reads
+    GitHub's 30 newest releases itself (Velopack's `GithubSource` reads only 10), takes each release's feed and
+    `.sig`, and accepts a feed only when its signature verifies (see "Trust"). Full packages only. What is new is
+    the GitHub release text.
   - The channel is `desktop-<rid>` (`desktop-win-x64`, `desktop-osx-arm64`, `desktop-linux-x64`). The feed files
     are named after it: `releases.desktop-linux-x64.json`. A release that also holds the server zips (task 439)
     only gives Velopack this file, so the zips are never seen.
@@ -125,8 +127,9 @@ State Off with "This copy of Coral doesn’t update itself.", and no button and 
     it." and exits with code 1, as `DataFolderInUseException` does.
   - Desktop's built-in server shows the existing "Coral can’t start" problem. The log has the line.
   - This protects every version from the first public release on. Older builds were never released.
-- **Before it migrates**, the server copies `coral.db` to `backups/coral-<old version>.db`. It keeps only the
-  newest copy, so going back by hand is possible. Open question 2.
+- **Before it migrates**, the server copies `coral.db` (with SQLite's `VACUUM INTO`) to
+  `backups/coral-before-<the last migration it had>.db`. It keeps only the newest copy, so going back by hand is
+  possible. The server doesn't know which Coral version wrote the database, so the name is the migration's.
 - DuckDB (`embeddings.db`) creates its tables only when they are missing, so it has no migrations to guard.
 
 ### 2. Another server
@@ -156,36 +159,42 @@ Versions follow API compatibility (`docs/versioning.md`): an app on X.Y works wi
   - HTTPS to `api.github.com` and to GitHub's asset downloads (HttpClient checks the certificate). No token is
     in the app.
   - Each package's SHA-256 and size come from the feed `releases.desktop-<rid>.json` (Velopack).
-  - **New: the feed is signed.** The release job signs each feed file with an ECDSA P-256 key (a sixth secret,
-    `UPDATE_FEED_KEY`, in the `release` environment) and uploads `releases.desktop-<rid>.json.sig`.
-    - The public key is in the app (`Services/UpdateKey.cs`).
-    - `CoralReleaseSource` reads the feed and its `.sig` and checks them with .NET's `ECDsa`. It rejects a feed
-      that fails the check. The state is then CheckFailed and the log says why.
+  - **New: the feed is signed.** The release job (`sign-feeds`, tags, `release` environment) signs each feed
+    file with an ECDSA P-256 key and uploads `releases.desktop-<rid>.json.sig`.
+    - The keys (the user made them on 2026-12-22): curve P-256, made with `openssl genpkey -algorithm EC -pkeyopt
+      ec_paramgen_curve:P-256`. The secret `UPDATE_FEED_KEY` holds the current private key as plain PKCS#8 PEM
+      ("-----BEGIN PRIVATE KEY-----", no password). `sign-feed.sh key` writes it to a file only the job can read
+      (umask 077, in a 0700 folder) and `cleanup` deletes it, as `sign-macos.sh` does.
+    - The app holds two public keys, SubjectPublicKeyInfo PEM, in `Services/UpdateKey.cs`: the current one and
+      the spare (its private half is kept offline). A feed counts when either verifies it, so the spare can take
+      over without an app that refuses it. `UpdateKeyTests` pins both by the SHA-256 of their DER form
+      (current `b8de01e5…d7d5ed2a`, spare `397ac830…d4123efd`).
+    - `CoralReleaseSource` checks the signature with `ECDsa.ImportFromPem` and `VerifyData(…,
+      DSASignatureFormat.Rfc3279DerSequence)`: openssl writes DER signatures, and .NET expects IEEE P1363 by
+      default. A test signs a feed with openssl itself. A feed that fails is refused: the state is CheckFailed
+      and the log says why.
     - So the hashes, and through them the packages, are only trusted when the release job made them.
     - **No key from outside.** The app reads the public key only from its own assembly. There is no
       environment variable, setting or argument that adds or replaces one. The key is an
       `AssemblyMetadata("CoralUpdateKey", …)` attribute set by the MSBuild property `CoralUpdateKey`. Its
-      default is the release key committed in `Services/UpdateKey.cs`. Only the CI update test passes another
-      value (see Tests). `package.sh` refuses `CoralUpdateKey` unless it is given `--test-key`, and the
-      `--check-package` output prints the key's SHA-256 fingerprint so CI can compare it.
-    - **Who sets the key, and what a tag does without it** (open question 1):
-      - Before this task's PR merges, the agent asks the user for the key pair's public half. The user makes the
-        pair once (`openssl ecparam -genkey -name prime256v1`), puts the private key in the `release`
-        environment as `UPDATE_FEED_KEY`, and gives the public key. The agent commits it to `UpdateKey.cs`. Until
-        then `UpdateKey.cs` holds no key, and a build with no key shows the Off state ("This copy of Coral doesn’t
-        update itself.").
-      - On a `v*` tag, the release job fails, and nothing is published, when any of these is true:
-        `UPDATE_FEED_KEY` is missing, `UpdateKey.cs` holds no key, or the secret's public half does not match
-        `UpdateKey.cs`, or a package's printed fingerprint differs from it. This is how 420 handles a partial
-        set of macOS signing secrets. An unsigned or wrongly signed feed is never published, so installed apps
-        never get stuck on CheckFailed because of a release.
-      - On a pull request the secret is never used.
-  - **macOS:** after the download and before apply, Coral unpacks the new `Coral.app` from the package to a
-    temporary folder. It runs `codesign --verify --deep --strict` and
-    `codesign -R='anchor apple generic and certificate leaf[subject.OU] = "<team>"'`, with the team taken from
-    the running app's own signature.
-    - When the running app is ad hoc signed (a release without keys), only the `--strict` check runs. The feed
-      signature is the protection.
+      default is the release keys committed in `Services/UpdateKey.cs`. Only the CI update test passes another
+      value (the test key's base64 body: an MSBuild property can't hold the PEM's lines), through `package.sh`'s
+      fifth argument. `--check-package` and `--update-from` print the current key's fingerprint so CI can compare.
+    - **What a tag does without the key:** the release job fails, and nothing is published, when
+      `UPDATE_FEED_KEY` is missing, is not a P-256 PKCS#8 key, or its public half is not the current key of
+      `UpdateKey.cs` (`sign-feed.sh check`). `publish` also needs a `.sig` for each feed. This is how 420 handles
+      a partial set of macOS signing secrets. An unsigned or wrongly signed feed is never published, so installed
+      apps never get stuck on CheckFailed because of a release. Only a `v*` tag can read the secret, so that the
+      secret matches the current key is first checked on the first tag. On a pull request the secret is never
+      used.
+    - A build with no key at all (none in `UpdateKey.cs` and no test key) shows Off.
+  - **macOS:** after the download and before apply, when the running app is signed with a Developer ID, Coral
+    unpacks the new `Coral.app` from the package with `ditto` to a temporary folder and runs `codesign --verify
+    --deep --strict -R='anchor apple generic and certificate leaf[subject.OU] = "<team>"'`, with the team taken
+    from the running app's own signature.
+    - When the running app is ad hoc signed (a release without the macOS keys), there is no team to compare and an
+      ad hoc signature proves nothing about who made it: no codesign check runs, and the signed feed is the
+      protection. (The plan had `--strict` here too; see the macOS risk below for why it would fail.)
     - Gatekeeper does not check the update: HttpClient downloads carry no quarantine flag. That is why Coral
       checks.
   - **Windows and Linux** are unsigned. HTTPS, the signed feed and the SHA-256 protect them.
@@ -236,22 +245,27 @@ Per RID (names change; the `coral-desktop-<version>-` prefix stays on what peopl
   - Setup.exe and Update.exe are Velopack's unsigned binaries. SmartScreen warns, as it does for today's zip.
 - **macOS.** `vpk pack` needs a Mac, and it adds `UpdateMac` and `Contents/Resources/sq.version` (with a link in
   `Contents/MacOS`). Any signature made before it is then broken. So:
-  - `desktop.yml` › `package` (osx-arm64, on the Mac): publish, build the bundle as today, then `vpk pack
-    --packDir Coral.app` with no identity. Then `sign-macos.sh sign <app> adhoc` signs every file ad hoc again,
-    `UpdateMac` and the link included. Then `vpk` re-zips and re-hashes the bundle. Exact steps are proven in CI
-    (open risk below).
-  - `macos-sign` (tags, `release` environment, the same five secrets): it runs `sign-macos.sh sign` with the
-    Developer ID and the hardened runtime on every file, `notarise`, staples, and `verify`. Then it rebuilds
-    the `.nupkg` and the feed from the signed bundle, and signs the feed.
-  - Signing every file stays in `sign-macos.sh`. `vpk --signAppIdentity` is not used: its `--deep` doesn't sign
-    the loose `.dll` and `.json` files (420 found that `codesign --verify --strict` then fails).
-  - The hardened runtime and `Coral.entitlements` stay as they are. CI's ad hoc hardened check runs on the
-    Velopack bundle.
-  - **Open risk:** rebuilding the `.nupkg` after signing needs vpk to pack a ready bundle without changing it.
-    If that isn't possible, `macos-sign` runs `vpk pack` itself: it signs the publish output first, then
-    `vpk pack --signAppIdentity <id> --signDisableDeep --signEntitlements Coral.entitlements --keychain <ours>
-    --notaryProfile <made from the notary key>`. With `--signDisableDeep`, vpk signs only `UpdateMac` and the
-    bundle. The first CI run on a Mac settles which path is used. The plan's PR says which one.
+  As built (the plan's fallback path, since vpk can't pack a ready bundle without changing it):
+  - `desktop.yml` › `package` (osx-arm64, on the Mac): build the bundle as today, `vpk pack --packDir Coral.app`
+    with no identity, then take the app out of vpk's portable zip and sign it ad hoc, every file
+    (`sign-macos.sh sign adhoc`), and zip it with ditto: that is `coral-desktop-<v>-macos-arm64.zip`, checked as
+    420 checks it. The update package is vpk's, from the app before that signing. `unsigned-Coral.app.zip` (the
+    app before vpk) goes to `macos-sign`.
+  - `macos-sign` (tags, `release` environment, the same five secrets, `Packaging/pack-macos.sh`): signs every
+    file with the Developer ID and the hardened runtime (`sign-macos.sh sign`), then `vpk pack --signAppIdentity
+    <id> --signDisableDeep --signEntitlements Coral.entitlements --keychain <ours> --notaryProfile coral-notary`
+    (a notarytool profile `sign-macos.sh profile` stores from the notary key). vpk signs only `UpdateMac` and the
+    bundle, notarises and staples. Its portable zip is the release's macOS zip, checked with `sign-macos.sh
+    verify` and the package check.
+  - **Open risk, not solvable in the box (no Mac):** codesign keeps the signatures of non-Mach-O files in
+    `Contents/MacOS` (the `.dll` and `.json` files) in extended attributes. Velopack's own source says its `.nupkg`
+    doesn't keep extended attributes (that is why it puts `sq.version` in Resources with a link). So an app
+    updated from the `.nupkg` may lose those signatures. Ad hoc apps still run (macOS doesn't assess an app that
+    has no quarantine flag, and Mach-O signatures are embedded), and Coral skips the codesign check for them. A
+    Developer ID app would fail Coral's `--strict` team check, show "The files were damaged. Try again." and stay
+    on the old version. The macOS update test is strict on tags, so the first signed tag shows it; it doesn't fail
+    a pull request. The likely fix is to keep only Mach-O files in `Contents/MacOS` and the rest in
+    `Contents/Resources` with links, which needs a Mac to prove.
 - **Linux.**
   - vpk builds the AppImage itself, from an AppDir that `package.sh` makes (`--packDir <dir>.AppDir`, kept as
     it is). The app moves from `usr/lib/coral` to `usr/bin` (Velopack's place), and `AppRun` and
@@ -261,16 +275,22 @@ Per RID (names change; the `coral-desktop-<version>-` prefix stays on what peopl
     `package.sh` puts 420's pinned `runtime-x86_64` 20251108 (same SHA-256) in place of vpk's vendor file
     before it packs, and checks afterwards that the AppImage starts with exactly those bytes. Proven here with
     aarch64. So the static runtime and its license files stay exactly as 420 has them.
-  - `mksquashfs` and `zstd` come from the runner's packages (`squashfs-tools`, `zstd`), with the
-    zstd compression flag `--compression zstd`. The old `appimagetool` download goes.
+  - `mksquashfs` comes from the runner's `squashfs-tools` (the package job runs on `ubuntu-24.04`, as it
+    installs by name). vpk compresses with gzip: it offers only gzip or xz. The linux-x64 AppImage built here is
+    101 MB (420's zstd one was 95 MB). With no deltas, `zstd` is not needed. The old `appimagetool` download goes.
 - **vpk pinned:**
-  - `dotnet tool install vpk --version 1.2.161 --tool-path …`, with the `.nupkg`'s SHA-512 checked first.
+  - `Packaging/vpk.sh`: downloads `vpk.1.2.161.nupkg`, checks its SHA-512, and installs it with `dotnet tool
+    install` from a `nuget.config` that has only that folder.
   - `DOTNET_ROLL_FORWARD=Major` is set only for vpk.
   - The `Velopack` package reference is 1.2.161 too.
 - **Publish:** `publish` uploads the Desktop files above with `gh release create`, as today. The Velopack
   upload command is not used. The three feeds have different channel names, so they sit in one release with
   the server zips of task 439.
-- **Fitting 439:** 439 adds `server.yml` and five `server-*` calls and drops linux-arm. This task changes
+- **Fitting 439 (as built):** 439's branch still had only its plan when this was built, so this task builds on
+  main's versions of `package.sh`, `Program.cs` and the csproj. Whichever merges second moves its changes onto the
+  other's: here the vpk steps sit after the SOURCES.txt part of `package.sh`, `Program.cs` only gains the Velopack
+  start and `--update-from` at the top, and the csproj only gains the `Velopack` package and `CoralUpdateKey`.
+- 439 adds `server.yml` and five `server-*` calls and drops linux-arm. This task changes
   `desktop.yml` (package, check, the update test), `macos-sign` (feed and `.nupkg`), and `publish`'s Desktop
   downloads and the `.sig` step. It does not touch the `server` jobs. Whichever PR merges second takes the
   other's `server` and `publish` `needs:` lists, and I check main and 439's branch again before building.
@@ -370,8 +390,11 @@ sizes, and the notice under Desktop › Window.
   and the exit line.
 - `Packaging/package.sh`: vpk (pinned and checked), the runtime swap, the AppDir layout, the new names, and
   `linux/AppRun` and `coral.desktop` for `usr/bin`.
-- `Packaging/sign-macos.sh`: signs `UpdateMac` and the `sq.version` link. `Packaging/sign-feed.sh` (new): ECDSA
-  signs a feed with `openssl`.
+- `Packaging/sign-macos.sh`: `profile` (a notarytool profile for vpk) and `keychain-path`.
+  `Packaging/pack-macos.sh` (new): macos-sign's Developer ID packing. `Packaging/vpk.sh` (new): vpk, pinned.
+  `Packaging/sign-feed.sh` (new): `key`, `check`, `sign`, `release-key`, `fingerprint`, `cleanup`.
+  `Packaging/serve-cut.py` (new): the cut-off download. `Packaging/velopack/LICENSE` (Velopack's MIT license, in
+  every package's `licenses/velopack`).
 - `Packaging/check-update.sh` (new): the update test below.
 - `.github/workflows/desktop.yml`: squashfs-tools and zstd, the update job. `create-release.yml`: `macos-sign`
   rebuilds the feed and signs it, and `publish` uploads the new files. The macOS update test does not block
@@ -380,6 +403,14 @@ sizes, and the notice under Desktop › Window.
   OS).
 
 ## Tests
+
+Run in the box (aarch64): the whole update test (`check-update.sh`) on linux-arm64 AppImages built the way
+`package.sh` builds them (`/job/work/box-pack-arm64.sh`), extracted (no FUSE): the shipped package refused the
+test key, the older one checked and wrote its library, a damaged and a cut-off download each left it working with
+no partial file, the update installed and the new version found the library ("Music folders already added: 1").
+The package check stops at libmpv there (the box has none). `package.sh linux-x64` was also run, with a stand-in
+libmpv folder: it made the AppImage (with 420's runtime bytes), the `.nupkg` and the feed.
+
 
 - **Unit tests** (`tests/clients/Coral.Desktop.Tests`, fake source):
   - each state and its line
@@ -398,7 +429,8 @@ sizes, and the notice under Desktop › Window.
   with the built-in server.
 - **CI update test** (`desktop.yml` › `update`, per RID, `Packaging/check-update.sh`):
   1. The job makes a throwaway test key pair. It builds an **older** package of the same commit, version
-     `<v>-update.0`, with the test public key baked in (`package.sh --test-key`, which sets `CoralUpdateKey`).
+     `0.0.1-update.0` (as built: `<v>-update.0` is newer than `<v>` when `<v>` is itself a pre-release such as
+     `2.0.0-beta.1`, by SemVer's rules for pre-release fields), with the test public key baked in (`package.sh --test-key`, which sets `CoralUpdateKey`).
      The **newer** package is the real package of this PR, as it ships, with the release key. The job writes a
      feed for it and signs the feed with the test key. So the update installs exactly the package that ships.
      No shipped build reads a key from outside (see Trust).
@@ -406,7 +438,7 @@ sizes, and the notice under Desktop › Window.
      test-signed feed and must stay the same version. What it must show depends on `UpdateKey.cs`:
      - With the release key: it ends in CheckFailed with the log line about the signature, and its
        `--check-package` fingerprint is the release key's.
-     - With no release key yet (until the user gives the public key): its `--check-package` prints
+     - With no release key (as built, the keys are in `UpdateKey.cs`; this case stays for a build without them): its `--check-package` prints
        "update key: none", and `--update-from` ends in Off with the line "This copy of Coral doesn’t update
        itself." and reads no feed. The rest of the test runs the same: the test-key build still updates to this
        package, which then shows Off.
@@ -417,21 +449,18 @@ sizes, and the notice under Desktop › Window.
   5. Run the hidden `--update-from <feed folder>`: check, download and apply, the same code as the button.
   6. Check that the new version (the shipped package) runs the package check again on the **same data folder**, and finds the track
      scanned before.
-  7. A damaged feed (one byte changed in the `.nupkg`) and a download cut off halfway (a small Python HTTP
-     server that closes the connection) each leave the old version working, with no `.partial` left.
+  7. A damaged feed (one byte changed in the `.nupkg`) and a download cut off halfway (`serve-cut.py`, a small
+     Python HTTP server that closes the connection halfway; `--update-from` also takes an `http://` address) each
+     leave the old version working, with no `.partial` left.
   8. The macOS job has `continue-on-error` on pull requests and no other job `needs` it. A missing arm64 Mac
      holds up nothing. On tags it is strict.
 - Run the whole Desktop test project, `Coral.Desktop.EmbeddedTests` and `Coral.Api.EmbeddedTests`.
 
 ## Open questions
 
-1. **Feed signing key.** Recommended: a sixth secret `UPDATE_FEED_KEY` in the `release` environment, with the
-   public key in the app. This needs the user to make a key pair once (`openssl ecparam -genkey -name
-   prime256v1`). Default if no key comes: the agent asks for the public key before the PR merges, and a `v*` tag
-   fails with no release until the secret and `UpdateKey.cs` match (see Trust). Without signing, Windows and
-   Linux updates would be protected only by HTTPS and by who can write the GitHub releases.
-2. **Database backup before a migration** (`backups/coral-<old version>.db`, newest only). Recommended: yes. It
-   costs one copy of `coral.db`.
+1. **Feed signing key.** Settled: the user made the keys (current and spare) and set `UPDATE_FEED_KEY` on
+   2026-12-22. That the secret matches the current key is first checked on the first `v*` tag.
+2. **Database backup before a migration.** Built (`backups/coral-before-<migration>.db`, newest only).
 3. **Several releases ahead with a too old server:** show NeedsNewerServer for the newest one (recommended,
    simple), or offer the newest release the server supports. Velopack would need `AllowVersionDowngrade` and an
    explicit target for that.

@@ -32,7 +32,7 @@ struct RecentlyPlayedView: View {
 
     private func card(_ r: RecentlyPlayed) -> some View {
         Button {
-            app.path.append(r.kind == .playlist ? Route.userPlaylist(r.id) : Route.album(r.id))
+            app.nav.path.append(r.kind == .playlist ? Route.userPlaylist(r.id) : Route.album(r.id))
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Group {

@@ -100,7 +100,7 @@ struct AlbumView: View {
                         Text(album.name).font(.title.weight(.bold)).tracking(-0.52)
                             .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                         if let a = mainArtist(album) {
-                            Button { app.path.append(.artist(a.id, a.name)) } label: {
+                            Button { app.nav.path.append(.artist(a.id, a.name)) } label: {
                                 Text(album.artistLine).font(.callout).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
                             }
                             .buttonStyle(.plain)
@@ -223,7 +223,7 @@ struct AlbumView: View {
             }
         }
         if let album, let a = mainArtist(album) {
-            Button { app.path.append(.artist(a.id, a.name)) } label: { Label("Go to \(a.name)", systemImage: "person") }
+            Button { app.nav.path.append(.artist(a.id, a.name)) } label: { Label("Go to \(a.name)", systemImage: "person") }
         }
     }
 

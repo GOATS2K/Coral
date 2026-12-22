@@ -37,8 +37,8 @@ struct PlaylistsPage: View {
                 Button {
                     // Greyed offline; a tap says why in a banner.
                     if app.reachability.offline {
-                        app.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can make playlists when you’re back online.")
-                    } else { app.newPlaylist = NewPlaylistRequest() }
+                        app.nav.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can make playlists when you’re back online.")
+                    } else { app.nav.newPlaylist = NewPlaylistRequest() }
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "plus").font(.system(size: 20, weight: .regular))
@@ -79,7 +79,7 @@ struct PlaylistsPage: View {
 
     private func libraryRow(_ route: Route, symbol: String, title: String, detail: String?, coral: Bool = false, greyed: Bool = false) -> some View {
         let light = scheme == .light
-        return Button { app.path.append(route) } label: {
+        return Button { app.nav.path.append(route) } label: {
             HStack(spacing: 12) {
                 Group {
                     // Tracks uses the outlined two-note glyph (an asset); the rest are SF Symbols.
@@ -111,7 +111,7 @@ struct PlaylistsPage: View {
     }
 
     private func row(_ p: PlaylistSummary, last: Bool) -> some View {
-        Button { app.path.append(Route.userPlaylist(p.id)) } label: {
+        Button { app.nav.path.append(Route.userPlaylist(p.id)) } label: {
             HStack(spacing: 12) {
                 PlaylistArt(artworks: p.artworks, size: 48, radius: 8)
                 VStack(alignment: .leading, spacing: 1) {

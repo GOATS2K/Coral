@@ -164,9 +164,9 @@ struct HeroStatusBar: ViewModifier {
     let overArt: Bool
     func body(content: Content) -> some View {
         content
-            .onAppear { app.heroStatusBar = overArt }
-            .onChange(of: overArt) { _, v in app.heroStatusBar = v }
-            .onDisappear { app.heroStatusBar = false }
+            .onAppear { app.nav.heroStatusBar = overArt }
+            .onChange(of: overArt) { _, v in app.nav.heroStatusBar = v }
+            .onDisappear { app.nav.heroStatusBar = false }
     }
 }
 

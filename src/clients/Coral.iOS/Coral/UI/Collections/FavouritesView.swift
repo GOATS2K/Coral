@@ -101,7 +101,7 @@ private struct FavouriteArtistRow: View {
     /// The favourite's own artwork, so the picture doesn't wait for the artist list.
     let artwork: Artwork?
     var body: some View {
-        Button { app.path.append(Route.artist(id, name)) } label: {
+        Button { app.nav.path.append(Route.artist(id, name)) } label: {
             HStack(spacing: 12) {
                 Cover(url: app.api?.url((artwork ?? app.artistCover(id))?.small), circle: true).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {

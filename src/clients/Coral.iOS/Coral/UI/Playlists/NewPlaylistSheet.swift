@@ -67,7 +67,7 @@ struct NewPlaylistSheet: View {
             guard let p else { return }
             dismiss()
             // Made from the Playlists tab: open it, ready for music.
-            if seed == nil { app.path.append(.userPlaylist(p.id)) }
+            if seed == nil { app.nav.path.append(.userPlaylist(p.id)) }
         }
     }
 }

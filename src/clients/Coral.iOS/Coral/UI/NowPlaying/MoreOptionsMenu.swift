@@ -35,7 +35,7 @@ struct MoreOptionsMenu: View {
                         row("text.line.last.and.arrowtriangle.forward", "Add to queue") { close(); player.enqueue(t) }
                         Theme.line.frame(height: 1)
                         // The Add to playlist sheet for the playing track.
-                        row("text.badge.plus", "Add to playlist") { close(); app.addToPlaylist = t }
+                        row("text.badge.plus", "Add to playlist") { close(); app.nav.addToPlaylist = t }
                         Theme.line.frame(height: 1)
                         // Downloaded: this track only, as the track menu.
                         if app.downloads.local(t.id) == nil {
@@ -44,7 +44,7 @@ struct MoreOptionsMenu: View {
                                 if app.explainOfflineDownload() { return }
                                 if let q = app.settings.downloadQuality.query {
                                     app.downloads.download(track: t, artwork: app.artwork(t.album.id), quality: q)
-                                } else { app.downloadTrack = t }
+                                } else { app.nav.downloadTrack = t }
                             }
                             .opacity(app.reachability.offline ? 0.4 : 1)
                             .accessibilityValue(app.reachability.offline ? "Unavailable offline" : "")
@@ -52,10 +52,10 @@ struct MoreOptionsMenu: View {
                             row(Image("download-slash"), "Remove download") { close(); app.downloads.removeTrack(t.id) }
                         }
                         groupGap
-                        row("pianokeys", "Track details") { close(); app.trackDetails = t }
+                        row("pianokeys", "Track details") { close(); app.nav.trackDetails = t }
                         groupGap
                         row("smallcircle.filled.circle", "Go to album", detail: t.album.name) {
-                            close(); app.nowPlayingOpen = false; app.path.append(Route.album(t.album.id))
+                            close(); app.nav.nowPlayingOpen = false; app.nav.path.append(Route.album(t.album.id))
                         }
                         groupGap
                         // Names the output and its curve.
@@ -70,7 +70,7 @@ struct MoreOptionsMenu: View {
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 2)
                             ForEach(credited) { a in
                                 row("person", a.name, detail: a.role.rawValue) {
-                                    close(); app.nowPlayingOpen = false; app.path.append(Route.artist(a.id, a.name))
+                                    close(); app.nav.nowPlayingOpen = false; app.nav.path.append(Route.artist(a.id, a.name))
                                 }
                             }
                         }

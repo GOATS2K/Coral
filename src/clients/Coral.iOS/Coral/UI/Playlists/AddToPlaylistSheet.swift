@@ -30,7 +30,7 @@ struct AddToPlaylistSheet: View {
                     Button {
                         dismiss()
                         let t = track
-                        Task { try? await Task.sleep(for: .milliseconds(400)); app.newPlaylist = NewPlaylistRequest(seed: t) }
+                        Task { try? await Task.sleep(for: .milliseconds(400)); app.nav.newPlaylist = NewPlaylistRequest(seed: t) }
                     } label: {
                         HStack(spacing: 14) {
                             Image(systemName: "plus").font(.system(size: 22)).foregroundStyle(scheme == .light ? Color.white : Theme.onCoral)
@@ -50,7 +50,7 @@ struct AddToPlaylistSheet: View {
                             Task {
                                 await store.add([track], to: p.id)
                                 // Undo appears once the add has landed, so it has an entry to take out.
-                                app.queueNotice = notice
+                                app.nav.queueNotice = notice
                             }
                         } label: {
                             HStack(spacing: 14) {

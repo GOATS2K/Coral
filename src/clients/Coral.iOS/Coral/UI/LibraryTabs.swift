@@ -62,7 +62,7 @@ private struct ArtistListRow: View {
     @Environment(AppModel.self) private var app
     let artist: LibraryArtist
     var body: some View {
-        Button { app.path.append(Route.artist(artist.id, artist.name)) } label: {
+        Button { app.nav.path.append(Route.artist(artist.id, artist.name)) } label: {
             HStack(spacing: 12) {
                 Cover(url: app.api?.url(artist.cover?.small), circle: true).frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {
@@ -169,7 +169,7 @@ private struct AlbumListRow: View {
     let album: Album
     var body: some View {
         let subtitle = [album.artistLine, album.releaseYear > 0 ? String(album.releaseYear) : nil].compactMap { $0 }.joined(separator: " · ")
-        Button { app.path.append(Route.album(album.id)) } label: {
+        Button { app.nav.path.append(Route.album(album.id)) } label: {
             HStack(spacing: 12) {
                 Cover(url: app.api?.url(album.artworks?.small), radius: 8).frame(width: 56, height: 56)
                 VStack(alignment: .leading, spacing: 0) {

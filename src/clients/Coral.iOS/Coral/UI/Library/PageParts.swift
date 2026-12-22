@@ -40,7 +40,7 @@ struct PageBar<Trailing: View>: View {
                 .padding(.horizontal, max(leadingWidth, trailingWidth) + 4)
                 .accessibilityAddTraits(.isHeader).accessibilityHidden(title == nil)
             HStack(spacing: 0) {
-                Button { let stack = app.stacks[section]!; if !stack.routes.isEmpty { stack.routes.removeLast() } } label: {
+                Button { let stack = app.nav.stacks[section]!; if !stack.routes.isEmpty { stack.routes.removeLast() } } label: {
                     HStack(spacing: 0) {
                         Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium)).frame(width: 30, height: 44)
                         Text(back).font(.body).lineLimit(1)

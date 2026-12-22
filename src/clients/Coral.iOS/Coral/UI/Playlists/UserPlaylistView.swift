@@ -54,7 +54,7 @@ struct UserPlaylistView: View {
                         .transition(.opacity)
                 } else {
                     HStack(spacing: 8) {
-                        Button { app.path.removeLast() } label: { OverArtIcon(symbol: "chevron.left") }
+                        Button { app.nav.path.removeLast() } label: { OverArtIcon(symbol: "chevron.left") }
                             .buttonStyle(IconButtonStyle()).accessibilityLabel("Back")
                         Spacer()
                         bar(p, overArt: true)
@@ -69,7 +69,7 @@ struct UserPlaylistView: View {
         .toolbar(.hidden, for: .navigationBar)
         .bottomActionSheet(isPresented: $deleting, message: "Deletes \(p?.name ?? "this playlist") on every device. The tracks stay in your library.",
                            action: "Delete playlist") {
-            Task { await app.playlists.delete(id); if app.path.last == .userPlaylist(id) { app.path.removeLast() } }
+            Task { await app.playlists.delete(id); if app.nav.path.last == .userPlaylist(id) { app.nav.path.removeLast() } }
         }
         .sheet(isPresented: $addingMusic) { AddMusicSheet(playlistId: id, name: p?.name ?? "playlist") }
         .onAppear { if let p = app.playlists.local(id) { lighting?.lightPage(app.api?.url(p.artworks.first?.medium), in: section) } }

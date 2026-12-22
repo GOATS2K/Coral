@@ -312,15 +312,18 @@ agent branches.
   `spctl`):
   1. a temporary keychain in `$RUNNER_TEMP` with a random password, the .p12 imported for `codesign` only. A last
      step with `if: always()` deletes the keychain and the decoded .p12 and .p8 files
-  2. every file in `Contents/MacOS` signed with `--options runtime --timestamp`, then `Coral.Desktop` with the
+  2. the old signatures removed from every Mach-O file first (`codesign --remove-signature`): codesign reads a
+     signature it replaces and refuses ONNX Runtime 1.32.0's, whose signing time and secure timestamp are 181 s
+     apart ("timestamps differ by 181 seconds", the first macOS package build)
+  3. every file in `Contents/MacOS` signed with `--options runtime --timestamp`, then `Coral.Desktop` with the
      entitlements, then the bundle. No `--deep`. Every file, also the .dll, .json and license files of the .NET
      publish: codesign counts everything in `Contents/MacOS` as code, and one unsigned file there fails
      `codesign --verify --strict` ("code object is not signed at all"). A file that is not Mach-O keeps its signature
      in extended attributes, which `ditto` keeps in the zip. Moving those files to `Contents/Resources` would need
      .NET to load its assemblies from another folder, which a self-contained app does not support. Avalonia's own
      macOS guide signs every file the same way.
-  3. `ditto` zip, `notarytool submit --wait` with the API key, `stapler staple`, zip again
-  4. `codesign --verify --strict --verbose=2`, the hardened runtime flag, `spctl --assess --type execute`,
+  4. `ditto` zip, `notarytool submit --wait` with the API key, `stapler staple`, zip again
+  5. `codesign --verify --strict --verbose=2`, the hardened runtime flag, `spctl --assess --type execute`,
      `stapler validate`
 - The same `sign-macos.sh sign <app> <mode>` signs all three ways: `adhoc` (`package.sh`, every build: ad hoc, no
   hardened runtime; what a release without keys publishes), `adhoc-hardened` (the pull request test) and a Developer

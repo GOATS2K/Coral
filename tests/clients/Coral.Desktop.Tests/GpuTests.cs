@@ -24,7 +24,13 @@ internal static class Gpus
     public static GpuStatusDto Status(GpuStateDto state, int held = 0, GpuDownloadDto? download = null, GpuFailureDto? reason = null) => new()
     {
         State = state, Gpu = state == GpuStateDto.None ? null : "NVIDIA GeForce RTX 4070", MinDriver = "580", DownloadBytes = 2_000_000_000,
-        Files = Files, Download = download, Reason = reason, HeldScans = held,
+        Files = Files, Download = download, Reason = reason, HeldScans = held, BuiltIn = false,
+    };
+
+    /// <summary>A Mac's own GPU: no files to download or remove.</summary>
+    public static GpuStatusDto BuiltIn(GpuStateDto state) => new()
+    {
+        State = state, Gpu = "Apple M1 Pro", MinDriver = "580", DownloadBytes = 0, Files = [], HeldScans = 0, BuiltIn = true,
     };
 
     public static GpuDownloadDto Download => new() { Item = "cuBLAS", Index = 3, Count = 5, DoneBytes = 352_000_000, TotalBytes = 839_000_000 };

@@ -41,7 +41,7 @@ public record GpuFileDto(string Title, string Does, string Owner, string Source,
 /// <param name="Index">1 to Count.</param>
 public record GpuDownloadDto(string Item, int Index, int Count, long DoneBytes, long TotalBytes);
 
-/// <summary>The NVIDIA GPU files (Settings › Sound analysis › GPU).</summary>
+/// <summary>The GPU and its files (Settings › Sound analysis › GPU).</summary>
 public record GpuStatusDto
 {
     public GpuStateDto State { get; init; }
@@ -65,6 +65,12 @@ public record GpuStatusDto
 
     /// <summary>Folders whose scans wait for the GPU answer or the restart.</summary>
     public int HeldScans { get; init; }
+
+    /// <summary>
+    /// The GPU of an Apple Silicon Mac, used with no files (InUse, or NotUsed when the check put analysis on the
+    /// CPU): nothing to download or remove.
+    /// </summary>
+    public bool BuiltIn { get; init; }
 }
 
 [Route("api/gpu")]
@@ -151,5 +157,6 @@ public class GpuController(GpuRuntimeService gpu, IHostApplicationLifetime lifet
         Download = status.Download is { } d ? new GpuDownloadDto(d.Item, d.Index, d.Count, d.DoneBytes, d.TotalBytes) : null,
         Reason = status.Reason is { } r ? Enum.Parse<GpuFailureDto>(r.ToString()) : null,
         HeldScans = heldScans,
+        BuiltIn = status.BuiltIn,
     };
 }

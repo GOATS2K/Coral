@@ -39,7 +39,7 @@ struct CoralApp: App {
             .environment(lighting.chrome)
             .environment(remote)
             .onAppear {
-                player.app = app; remote.app = app; app.remote = remote; app.player = player
+                player.app = app; remote.app = app; app.reachability.remote = remote; app.player = player
                 #if DEBUG
                 UITestProbe.install()
                 let args = CommandLine.arguments
@@ -51,7 +51,7 @@ struct CoralApp: App {
             // The Live Activity's Downloads (coral://downloads): Settings › Downloads.
             .onOpenURL { url in
                 guard url.scheme == "coral", url.host == "downloads", app.api != nil else { return }
-                app.settingsOpensDownloads = true; app.accountOpen = true
+                app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true
             }
             // Play on: on the playback hub while signed in.
             .task(id: app.api.map(ObjectIdentifier.init)) {
@@ -74,7 +74,7 @@ struct RootView: View {
     @State private var screenH: CGFloat = 1000
 
     var body: some View {
-        @Bindable var app = app
+        @Bindable var nav = app.nav
         ZStack(alignment: .bottom) {
             Theme.ground.ignoresSafeArea()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenH = $0 }
@@ -88,10 +88,10 @@ struct RootView: View {
             } else if app.restored {
                 // Signed in, the tabs wait for the saved library (a few ms after launch), so an empty Home never
                 // shows first. Until then only the ground is drawn, the launch screen's colour.
-                TabView(selection: $app.tab) {
+                TabView(selection: $nav.tab) {
                     ForEach(Section.library, id: \.self) { s in
                         // Outline icons, a touch heavier when selected.
-                        Tab(s.title, image: s.tabImage + (app.tab == s ? "-on" : ""), value: s) { TabStackView(section: s) }
+                        Tab(s.title, image: s.tabImage + (app.nav.tab == s ? "-on" : ""), value: s) { TabStackView(section: s) }
                     }
                     Tab(Section.search.title, image: Section.search.tabImage, value: Section.search, role: Self.searchRole) {
                         NavigationStack {
@@ -107,11 +107,11 @@ struct RootView: View {
                 .tabViewBottomAccessory(isEnabled: player.current != nil) { MiniPlayer() }
                 .modifier(ChromeTint())
                 // Now playing covers the tabs but leaves them in the window: stop their dot grids.
-                .environment(\.dotGridPaused, app.nowPlayingOpen)
+                .environment(\.dotGridPaused, app.nav.nowPlayingOpen)
                 #if DEBUG
                 .onAppear { MainThreadMeter.mark("library") }
                 #endif
-                if app.nowPlayingOpen && player.current != nil {
+                if app.nav.nowPlayingOpen && player.current != nil {
                     // Move by the full screen height: .move(edge:) only moves by the frame inside the safe
                     // area, which left the part under the status bar showing at the bottom.
                     NowPlayingView().transition(.offset(y: screenH + 100))
@@ -121,30 +121,30 @@ struct RootView: View {
         }
         // Above the tab bar and mini player: the notices' bottom edge sits 180pt up the screen.
         .overlay(alignment: .bottom) {
-            QueueNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.queueNotice)
+            QueueNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.queueNotice)
         }
-        .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.toast) }
+        .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.toast) }
         .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
-        .modifier(StatusBarScheme(scheme: app.heroStatusBar && !app.nowPlayingOpen && !app.searchOpen ? .dark : nil))
-        .animation(Theme.ease, value: app.offline)
-        .animation(Theme.ease, value: app.backOnline)
+        .modifier(StatusBarScheme(scheme: app.nav.heroStatusBar && !app.nav.nowPlayingOpen && !app.nav.searchOpen ? .dark : nil))
+        .animation(Theme.ease, value: app.reachability.offline)
+        .animation(Theme.ease, value: app.reachability.backOnline)
         .foregroundStyle(Theme.fg)
-        .preferredColorScheme(app.theme == .system ? nil : app.theme == .light ? .light : .dark)
-        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55), value: app.nowPlayingOpen)
+        .preferredColorScheme(app.settings.theme == .system ? nil : app.settings.theme == .light ? .light : .dark)
+        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55), value: app.nav.nowPlayingOpen)
         .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5), value: player.current == nil)
         .animation(.easeInOut(duration: 0.4), value: app.api == nil)
         // Settings opens as full-page screens.
-        .fullScreenCover(isPresented: $app.accountOpen) {
+        .fullScreenCover(isPresented: $nav.accountOpen) {
             // A sheet keeps the scheme it was presented with; Appearance changes it while open.
-            SettingsSheet().preferredColorScheme(app.theme == .system ? nil : app.theme == .light ? .light : .dark)
+            SettingsSheet().preferredColorScheme(app.settings.theme == .system ? nil : app.settings.theme == .light ? .light : .dark)
         }
-        .sheet(item: $app.newPlaylist) { r in NewPlaylistSheet(seed: r.seed) }
-        .sheet(item: $app.addToPlaylist) { t in AddToPlaylistSheet(track: t) }
+        .sheet(item: $nav.newPlaylist) { r in NewPlaylistSheet(seed: r.seed) }
+        .sheet(item: $nav.addToPlaylist) { t in AddToPlaylistSheet(track: t) }
         // Over Now playing too: it is an overlay in this view, so the sheet covers it.
-        .sheet(item: $app.trackDetails) { t in TrackDetailsSheet(track: t, artwork: app.api?.url(app.artwork(t.album.id)?.medium)) }
-        .sheet(item: $app.downloadTrack) { t in
-            DownloadSheet(title: t.title, tracks: [t]) { q in app.downloads.download(track: t, artwork: app.artwork(t.album.id), quality: q) }
+        .sheet(item: $nav.trackDetails) { t in TrackDetailsSheet(track: t, artwork: app.api?.url(app.catalog.artwork(t.album.id)?.medium)) }
+        .sheet(item: $nav.downloadTrack) { t in
+            DownloadSheet(title: t.title, tracks: [t]) { q in app.downloads.download(track: t, artwork: app.catalog.artwork(t.album.id), quality: q) }
         }
         // The hub and Now playing are lit by what's playing; album and artist pages light themselves.
         .background { LightingDriver() }
@@ -180,7 +180,7 @@ struct TabStackView: View {
     let section: Section
 
     var body: some View {
-        @Bindable var stack = app.stacks[section]!
+        @Bindable var stack = app.nav.stacks[section]!
         NavigationStack(path: $stack.routes) {
             HubView(section: section)
                 .toolbar(.hidden, for: .navigationBar)
@@ -238,7 +238,7 @@ private struct LightingDriver: View {
     }
 
     var body: some View {
-        let source = Source(tab: app.tab, atRoot: app.stacks[app.tab]!.routes.isEmpty, nowPlayingOpen: app.nowPlayingOpen,
+        let source = Source(tab: app.nav.tab, atRoot: app.nav.stacks[app.nav.tab]!.routes.isEmpty, nowPlayingOpen: app.nav.nowPlayingOpen,
                             playing: app.api?.url(player.current?.artwork?.medium))
         Color.clear
             .onChange(of: source, initial: true) { _, s in
@@ -271,7 +271,7 @@ struct AppBackground: View {
     var body: some View {
         ZStack {
             Theme.ground
-            DotGrid(paused: !(section.map { app.tab == $0 && app.stacks[$0]!.routes.isEmpty } ?? active) || app.nowPlayingOpen)
+            DotGrid(paused: !(section.map { app.nav.tab == $0 && app.nav.stacks[$0]!.routes.isEmpty } ?? active) || app.nav.nowPlayingOpen)
             CoverGlow()
         }
         .ignoresSafeArea()

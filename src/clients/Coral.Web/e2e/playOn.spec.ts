@@ -29,7 +29,8 @@ const rs = '\x1e'
 type HubMessage = { type: number; invocationId?: string; target?: string; arguments?: unknown[] }
 
 /** /hubs/playback: every Register answers with `snapshot()`; the test pushes with `send`, and reads what the page sent in `invoked`. */
-async function fakeHub(page: Page, snapshot: (n: number) => S['PlaybackStateDto'], deviceList = devices) {
+/** `refuse`: the error the hub answers each Command with, as the server's HubException does (NoActivePlayer). */
+async function fakeHub(page: Page, snapshot: (n: number) => S['PlaybackStateDto'], deviceList = devices, refuse?: string) {
   const hub = { registrations: 0, registeredAt: 0, socket: null as WebSocketRoute | null, invoked: [] as { target: string; args: unknown[] }[] }
   await page.route((u) => u.pathname === '/api/Devices', (r) => r.fulfill({
     json: [{ id: me, name: 'Browser', type: 'Web', os: 'Linux', lastSeenAt: at, hasActiveSession: true, isCurrent: true }],
@@ -47,6 +48,10 @@ async function fakeHub(page: Page, snapshot: (n: number) => S['PlaybackStateDto'
         hub.invoked.push({ target: m.target ?? '', args: m.arguments ?? [] })
         const result = m.target === 'Register' ? { devices: deviceList, queue, state: snapshot(++hub.registrations) } : null
         if (result) hub.registeredAt = Date.now()
+        if (refuse && m.target === 'Command') {
+          ws.send(JSON.stringify({ type: 3, invocationId: m.invocationId, error: `An unexpected error occurred invoking 'Command' on the server. HubException: ${refuse}` }) + rs)
+          continue
+        }
         ws.send(JSON.stringify({ type: 3, invocationId: m.invocationId, result }) + rs)
       }
     })
@@ -58,6 +63,8 @@ async function fakeHub(page: Page, snapshot: (n: number) => S['PlaybackStateDto'
       return hub.invoked.filter((i) => i.target === 'Command').map((i) => i.args[0] as S['PlaybackCommandDto'])
         .filter((c) => c.kind === 'SetVolume').map((c) => c.volume)
     },
+    /** What the page sent, in order. */
+    get invoked() { return hub.invoked },
     /** When the last Register was answered (the test's clock). */
     get registeredAt() { return hub.registeredAt },
     send: (target: string, arg: unknown) => hub.socket?.send(JSON.stringify({ type: 1, target, arguments: [arg] }) + rs),
@@ -168,6 +175,46 @@ test('taking over here stops the mirror’s clock', async ({ page }) => {
   const values = await seen(page)
   const after = values.slice(values.findIndex((v) => v < 3))
   expect(Math.max(...after), `writes ${values.join(', ')}`).toBeLessThan(3)
+})
+
+// The playing browser closed, and the server hasn't cleared it yet: it answers commands with NoActivePlayer.
+test.describe('the player went away', () => {
+  const player = (page: Page) => page.getByRole('region', { name: 'Player' }).filter({ visible: true })
+  const commands = (hub: { invoked: { target: string; args: unknown[] }[] }) =>
+    hub.invoked.filter((i) => i.target === 'Command').map((i) => (i.args[0] as S['PlaybackCommandDto']).kind)
+  const audioPaused = (page: Page) => page.evaluate(() => (window as unknown as { __coral: { audio: HTMLAudioElement } }).__coral.audio.paused)
+
+  test('one click on Play plays the album here', async ({ page }) => {
+    const hub = await fakeHub(page, (n) => playing(n, 30_000), devices, 'NoActivePlayer')
+    await page.goto('/albums')
+    await expect(player(page)).toContainText(track.title)
+    await page.locator('.cards .card').filter({ hasText: albums[1].name }).click()
+    await page.locator('.hero').getByRole('button', { name: 'Play', exact: true }).click()
+
+    await expect(player(page).getByRole('button', { name: 'Pause' })).toBeVisible()
+    await expect(player(page)).toContainText(albums[1].tracks[0].title)
+    await expect.poll(() => audioPaused(page)).toBe(false)
+    // One click: its commands went once, and none again after it played here.
+    expect(commands(hub)).toEqual(['SetShuffle', 'PlayTracks'])
+    // This browser is the player now: it reports the album's queue and that it plays.
+    await expect.poll(() => hub.invoked.findLast((i) => i.target === 'ReportQueue')?.args[0] as { trackId: string }[] | undefined)
+      .toEqual(albums[1].tracks.map((t) => expect.objectContaining({ trackId: t.id })))
+    await expect.poll(() => (hub.invoked.findLast((i) => i.target === 'ReportState')?.args[0] as S['PlaybackStateReportDto'] | undefined)?.isPlaying).toBe(true)
+  })
+
+  test('a pause does nothing here', async ({ page }) => {
+    const hub = await fakeHub(page, (n) => playing(n, 30_000), devices, 'NoActivePlayer')
+    await page.goto('/albums')
+    await expect(player(page)).toContainText(track.title)
+    await player(page).getByRole('button', { name: 'Pause' }).click()
+    await expect.poll(() => commands(hub)).toEqual(['Pause'])
+    // Still a mirror of Studio: it shows Studio playing, nothing plays here, and nothing is reported.
+    await expect(player(page).getByRole('button', { name: 'Pause' })).toBeVisible()
+    await expect(player(page)).toContainText(track.title)
+    expect(await audioPaused(page)).toBe(true)
+    expect(hub.invoked.filter((i) => i.target === 'ReportState' || i.target === 'ReportQueue')).toEqual([])
+    await expect(page.locator('.toast')).toHaveCount(0)
+  })
 })
 
 test.describe('the volume of the playing device', () => {

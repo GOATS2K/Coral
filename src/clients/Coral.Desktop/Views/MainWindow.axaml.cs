@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         this.AttachDevTools();
 #endif
         ConfigureChrome();
+        SearchHint.Text = Chrome.Mac ? "⌘K" : "Ctrl K";
         FitToScreen();
         SortButton.Click += (_, _) => ShowSortMenu();
         // Right-click on rows, cards, artist cells and the player bar's track, and every ··· button.
@@ -69,7 +70,7 @@ public partial class MainWindow : Window
             var key = e is { Key: Key.None, PhysicalKey: PhysicalKey.BrowserBack } ? Key.BrowserBack
                 : e is { Key: Key.None, PhysicalKey: PhysicalKey.BrowserForward } ? Key.BrowserForward
                 : e.Key;
-            if (!shell.HandleKey(key, e.KeyModifiers, typing)) return;
+            if (!shell.HandleKey(key, e.KeyModifiers, typing, MenuHost.IsOpen)) return;
             e.Handled = true;
             _spaceTaken = e.Key == Key.Space;
         }, RoutingStrategies.Tunnel);
@@ -135,6 +136,7 @@ public partial class MainWindow : Window
             UpdateLayoutMode();
             shell.PropertyChanged += (_, e) =>
             {
+                if (e.PropertyName == nameof(ShellViewModel.Modal)) QuickSearchFocus(shell.Modal);
                 if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) Scroller.Offset = default;
                 if (e.PropertyName == nameof(ShellViewModel.Tablet)) ApplyLayoutMode(shell.Tablet);
                 // The banner's menu goes with the banner.
@@ -430,6 +432,31 @@ public partial class MainWindow : Window
             return;
         }
         BeginMoveDrag(e);
+    }
+
+    private object? _lastModal;
+    private Control? _quickReturn;
+
+    /// <summary>
+    /// Quick search remembers what had focus when it opens, and gives it back when it closes (when that is still
+    /// in the window).
+    /// </summary>
+    private void QuickSearchFocus(object? modal)
+    {
+        var last = _lastModal;
+        _lastModal = modal;
+        if (modal is QuickSearchViewModel && last is not QuickSearchViewModel)
+            _quickReturn = FocusManager?.GetFocusedElement() as Control;
+        else if (last is QuickSearchViewModel && modal is not QuickSearchViewModel)
+        {
+            var back = _quickReturn;
+            _quickReturn = null;
+            if (back is null) return;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (back.IsAttachedToVisualTree() && back.IsEffectivelyVisible && back.Focusable) back.Focus();
+            }, Avalonia.Threading.DispatcherPriority.Loaded);
+        }
     }
 
     /// <summary>The player bar's "Open mini player": hides this window and shows the 320×440 mini player.</summary>

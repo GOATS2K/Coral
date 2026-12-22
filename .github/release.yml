@@ -1,0 +1,5 @@
+# GitHub's settings for generated release notes. See docs/pr-titles.md.
+changelog:
+  exclude:
+    labels:
+      - internal

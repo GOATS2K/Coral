@@ -39,6 +39,7 @@ Everything lives in `%LOCALAPPDATA%\Coral Try\`, apart from the user's `Coral De
 | `src\` | a local copy of the clone (building on the `\\wsl.localhost` share is slow) |
 | `builds\<task>-<sha7>\` | the published app, one per install |
 | `data\` | `CORAL_DESKTOP_DATA`: session, preferences, logs, downloads, and so its own single-instance lock |
+| `data\server\` | `CORAL_Paths__Data`: the built-in server's config and data, once task 419 adds it |
 | `libmpv\win-x64\` | `libmpv-2.dll` and `licenses\`, put there once (see open questions) |
 | `install.log` | the last install's full output |
 
@@ -51,12 +52,18 @@ exists. Otherwise it prints one line saying what is missing and exits 1.
    restore between installs.
 3. `dotnet publish src\src\clients\Coral.Desktop -c Release -r win-x64 --self-contained false -o builds\<task>-<sha7>`
    with `-p:CoralLibmpvDir=<Coral Try>\libmpv\`, `-p:SourceRevisionId=<commit>`, `-p:CoralCommitDate=<date>` (no `.git`
-   in the copy) and `-p:CoralTryTask=<task>`. Its output goes to `install.log`. On failure the script prints the last
+   in the copy) and `-p:CoralTryTask=<task>`. It also passes `-p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
+   -p:SkipSwaggerGen=true`. They do nothing today. Once task 419 makes Coral.Desktop reference Coral.Api, they keep the
+   Essentia C++ build, bun and the swagger tool out of the try build. The swagger step only writes openapi.json into
+   the throwaway `src\` copy, and nothing is committed from it, so skipping it is safe here. Its output goes to `install.log`. On failure the script prints the last
    30 lines.
 4. Closes the last try copy: `Coral.Desktop.exe` processes whose `ExecutablePath` is under `Coral Try\builds\`, matched
    by path prefix with a trailing `\`, case-insensitive. `CloseMainWindow()`, wait 10 s, then `Stop-Process`. The
    user's own Coral has another path, so it is never matched. Nothing touches port 5031.
-5. Starts `Coral.Desktop.exe` from the new build with `CORAL_DESKTOP_DATA=<Coral Try>\data` (`Start-Process`).
+5. Starts `Coral.Desktop.exe` from the new build with `CORAL_DESKTOP_DATA=<Coral Try>\data` and
+   `CORAL_Paths__Data=<Coral Try>\data\server` (`Start-Process`). The second one does nothing today. Once task 419
+   runs `CoralHost.StartEmbedded` in the app, it gives the try copy's built-in server its own config and data, so
+   "Use this computer" can't open the user's library in `%LOCALAPPDATA%\Coral` or share a folder with their 5031 server.
 6. Waits up to 15 s for a main window. If the process ended, prints the last 20 lines of
    `data\logs\coral-desktop.log` and exits 1.
 7. Removes every folder in `builds\` except the new one. A folder that is still in use stays and is named in the log.
@@ -82,9 +89,10 @@ try copies, which builds to remove, last lines of a file.
   `deploy: { desktop: <a Coral checkout on the machine>/.kiruna/try-desktop.sh }` (the same shape as the ios line;
   the agent that adds it on saturn checks kiruna's machine.yml format).
 - One-time setup: the .NET 11 SDK on Windows, and `libmpv-2.dll` with `licenses\` in `%LOCALAPPDATA%\Coral Try\libmpv\win-x64\`.
-- **For task 419 (built-in server)**: a try copy must not open the user's real library or server data folder. Its
-  server data must come from `CORAL_DESKTOP_DATA` (for example `<data>\server`), it must not use port 5031, and it must
-  not start a server on the user's `%LOCALAPPDATA%\Coral` folder.
+- **For task 419 (built-in server)**: a try copy must not open the user's real library or server data folder. The
+  script already starts it with `CORAL_Paths__Data=<Coral Try>\data\server`, and 419 must keep honouring that
+  variable. The built-in server must not use port 5031 or the user's `%LOCALAPPDATA%\Coral` folder. The publish
+  already skips the Essentia, frontend and swagger steps that Coral.Api brings in.
 
 ## Copy
 
@@ -118,7 +126,8 @@ try copies, which builds to remove, last lines of a file.
 
 - `pwsh -NoProfile -File .kiruna/try-desktop.test.ps1` (pwsh 7 is in the box; no Pester needed): dot-sources the
   script and checks the pure functions. Paths from a given `LOCALAPPDATA`. Task and commit checks. The publish
-  arguments. Try-copy matching: a try build matches; the user's `Coral Desktop` path, `Coral Try\buildsX\` and a
+  arguments, with the three Skip properties. The start environment: `CORAL_DESKTOP_DATA` and `CORAL_Paths__Data`
+  under `Coral Try\data`, never the user's `Coral Desktop` or `Coral` folders. Try-copy matching: a try build matches; the user's `Coral Desktop` path, `Coral Try\buildsX\` and a
   different case all behave right. Old builds: all but the new one. Last lines of a short and a long file. The script
   uses only 5.1 syntax; a grep in the test fails on 7-only syntax (`??`, `?.`, ternary, `&&`).
 - `bash .kiruna/try-desktop.test.sh`: a fake `powershell.exe` and `wslpath` on PATH check the shim's arguments,

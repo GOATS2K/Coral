@@ -1302,9 +1302,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["LoadAllPlugins"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Loads the plugins in the plugin folder. */
+        post: operations["LoadAllPlugins"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1318,9 +1319,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["UnloadPlugins"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Unloads every loaded plugin. */
+        post: operations["UnloadPlugins"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5601,6 +5603,24 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     UnloadPlugins: {
@@ -5618,6 +5638,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };

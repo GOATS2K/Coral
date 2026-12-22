@@ -2,6 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Coral.Desktop.ViewModels"
              xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.HomeView"
              x:DataType="vm:HomePageViewModel">
   <UserControl.Resources>
@@ -26,6 +28,14 @@
   </UserControl.Styles>
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Home" Margin="0,0,0,24" />
+    <!-- A music folder on this computer is gone: the offline card's look, until the folder is back. -->
+    <Border Classes="offline" Margin="0,0,0,32" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).HasMissingFolder, FallbackValue=False}">
+      <DockPanel>
+        <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Warning}" Size="22" Foreground="{DynamicResource Error}" Margin="0,0,16,0" />
+        <Button DockPanel.Dock="Right" Classes="plain dlgButton" Content="Music folders" Command="{Binding OpenMusicFoldersCommand}" />
+        <TextBlock Text="{Binding $parent[Window].((vm:ShellViewModel)DataContext).MissingFolderLine, FallbackValue=''}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+      </DockPanel>
+    </Border>
     <!-- No music on the server yet. -->
     <StackPanel Width="420" Margin="0,96,0,0" HorizontalAlignment="Center" IsVisible="{Binding NoMusic}">
       <Canvas Width="130" Height="120" Margin="0,0,0,32" HorizontalAlignment="Center">
@@ -45,7 +55,7 @@
         <Border Canvas.Left="46" Canvas.Top="46" Width="64" Height="64" CornerRadius="12" Background="{DynamicResource IllustrationTile}" BoxShadow="{DynamicResource IllustrationShadow}" BorderBrush="{DynamicResource ArtEdge}" BorderThickness="0.5" />
       </Canvas>
       <TextBlock Text="Add your music" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,8" />
-      <TextBlock Text="Add the folder on the server that has your music. Coral adds new files from it."
+      <TextBlock Text="{Binding AddMusicLine}"
                  FontSize="15" LineHeight="22" Foreground="{DynamicResource Page.Secondary}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,24" />
       <Button Classes="plain dlgButton primary addMusic" Height="50" CornerRadius="25" Padding="32,0" FontSize="17" HorizontalAlignment="Center"
               Content="Add a music folder" Command="{Binding AddMusicFolderCommand}" IsVisible="{Binding IsAdmin}" />

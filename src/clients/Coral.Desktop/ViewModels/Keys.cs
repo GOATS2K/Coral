@@ -65,7 +65,7 @@ public sealed partial class ShellViewModel
     /// </summary>
     public void SideButton(bool back)
     {
-        if (!IsSignedIn || IsSettingUp || Modal is not null) return;
+        if (!IsSignedIn || IsSettingUp || ShowsWelcome || Modal is not null) return;
         if (back) GoBack();
         else GoForward();
     }

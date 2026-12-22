@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -33,7 +34,9 @@ public sealed partial class ShellViewModel
         $"Coral can’t reach {Api?.Base.Authority ?? "the server"}. Only downloaded music plays until Coral reaches the server.";
 
     /// <summary>The desktop names the server it can't reach.</summary>
-    public string OfflineTitle => Api?.Base is { } b ? $"Can’t reach {b.Authority}." : "Can’t reach the server.";
+    public string OfflineTitle => UsesThisComputer
+        ? Local?.Current is RunningConnection r ? $"Can’t reach {r.Address.Authority}." : "Can’t reach Coral."
+        : Api?.Base is { } b ? $"Can’t reach {b.Authority}." : "Can’t reach the server.";
     [ObservableProperty] private bool _retrying;
     private int _offlineWatch;
 
@@ -78,6 +81,8 @@ public sealed partial class ShellViewModel
     private async Task<bool> Reachable()
     {
         if (Api is not { } api) return false;
+        // The library on this computer: connect to a Coral server that has its data folder, or start the built-in one.
+        if (UsesThisComputer && !await ReconnectThisComputer()) return false;
         try
         {
             await api.Me();

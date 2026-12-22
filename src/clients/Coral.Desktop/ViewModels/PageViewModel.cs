@@ -202,6 +202,9 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
             if (_everLoaded) Shell.Failed(e);
             else
             {
+                // The library on this computer: its server stopped (a Coral server on the same data folder). The
+                // shell's watch starts the built-in one, then reloads this page.
+                if (e.Unreachable && Shell.UsesThisComputer) Shell.GoOffline();
                 Error = e.Unreachable ? "Couldn’t reach the server." : e.Message;
                 ShowDownloadsButton = e.Unreachable && Shell.HasDownloads;
             }

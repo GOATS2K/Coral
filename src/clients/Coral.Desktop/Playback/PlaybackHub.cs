@@ -35,9 +35,16 @@ public interface IPlaybackHub : IAsyncDisposable
 }
 
 /// <summary>SignalR over WebSockets, signed in with the API's bearer token; reconnects on its own.</summary>
-public sealed class SignalRPlaybackHub(Uri server, Func<Task<string?>> token) : IPlaybackHub
+/// <param name="local">
+/// The library on this computer: requests go through its handler, and WebSockets connect in-process (or to the Coral
+/// server on the same data folder). Null: a server over the network.
+/// </param>
+public sealed class SignalRPlaybackHub(Uri server, Func<Task<string?>> token, Services.ThisComputer? local = null) : IPlaybackHub
 {
     private HubConnection? _connection;
+
+    /// <summary>For tests: the transports to use (null: SignalR picks, WebSockets first).</summary>
+    internal Microsoft.AspNetCore.Http.Connections.HttpTransportType? Transports { get; init; }
 
     /// <summary>How hub messages are read and written; tests read hub frames with the same setup.</summary>
     internal static void Json(Microsoft.AspNetCore.SignalR.JsonHubProtocolOptions o) =>
@@ -46,7 +53,14 @@ public sealed class SignalRPlaybackHub(Uri server, Func<Task<string?>> token) : 
     public async Task Start(IPlaybackHubEvents events, CancellationToken ct = default)
     {
         var connection = new HubConnectionBuilder()
-            .WithUrl(new Uri(server, "hubs/playback"), o => o.AccessTokenProvider = token)
+            .WithUrl(new Uri(server, "hubs/playback"), o =>
+            {
+                o.AccessTokenProvider = token;
+                if (Transports is { } transports) o.Transports = transports;
+                if (local is null) return;
+                o.HttpMessageHandlerFactory = _ => local.Handler;
+                o.WebSocketFactory = local.ConnectWebSocket;
+            })
             .AddJsonProtocol(Json)
             .WithAutomaticReconnect(new Forever())
             .Build();

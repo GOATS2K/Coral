@@ -22,5 +22,13 @@ public partial class SettingsView : UserControl
 
     private void OnNotation(object? sender, RoutedEventArgs e) => ShowNotationMenu();
 
+    /// <summary>Library's ⌄: This computer and A Coral server, ticked on the one in use.</summary>
+    public void ShowLibraryMenu()
+    {
+        if (DataContext is SettingsPageViewModel vm) MenuHost.Show(LibraryButton, vm.LibraryMenu(), atPointer: false, width: 220);
+    }
+
+    private void OnLibrary(object? sender, RoutedEventArgs e) => ShowLibraryMenu();
+
     private void OnQuality(object? sender, RoutedEventArgs e) => ShowQualityMenu();
 }

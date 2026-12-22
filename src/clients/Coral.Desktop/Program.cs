@@ -36,7 +36,27 @@ internal static class Program
             log.Flush(TimeSpan.FromSeconds(2)); // the process is about to end
         };
         TaskScheduler.UnobservedTaskException += (_, e) => Console.Error.WriteLine($"[Coral] unobserved task: {e.Exception}");
+        // The library on this computer: its server starts now, beside Avalonia's own start, so Home waits less.
+        if (new PreferencesStore().Load().Library == LibraryChoice.ThisComputer)
+        {
+            App.Local = new ThisComputer();
+            _ = App.Local.Start();
+        }
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        // Closing the app stops the built-in server cleanly: workers, databases, then the data folder's lock.
+        if (App.Local is { } local)
+        {
+            try
+            {
+                // On the thread pool: the UI thread's context is gone, and continuations posted to it would never run.
+                if (!Task.Run(() => local.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(30)))
+                    Console.Error.WriteLine("[Coral] the built-in server didn’t stop within 30 s");
+            }
+            catch (AggregateException e)
+            {
+                Console.Error.WriteLine($"[Coral] stopping the built-in server: {e.InnerException}");
+            }
+        }
     }
 
     public static AppBuilder BuildAvaloniaApp() =>

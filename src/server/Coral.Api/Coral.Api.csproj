@@ -81,7 +81,10 @@
 		</ItemGroup>
 	</Target>
 
-	<Target Name="SwaggerDocumentGeneration" AfterTargets="PostBuildEvent" Condition="'$(SkipSwaggerGen)' != 'true'">
+	<!-- Only a build this machine can run writes openapi.json: a build for another RID (Coral.Desktop's publish for
+	     each platform, which builds this project for that RID) can't be loaded by the swagger CLI. -->
+	<Target Name="SwaggerDocumentGeneration" AfterTargets="PostBuildEvent"
+	        Condition="'$(SkipSwaggerGen)' != 'true' And ('$(RuntimeIdentifier)' == '' Or '$(RuntimeIdentifier)' == '$(NETCoreSdkRuntimeIdentifier)')">
 		<Exec Command="dotnet tool restore" WorkingDirectory="$(ProjectDir)" />
 		<!-- The swagger CLI loads the app, which reads its configuration and creates its data folders. It always gets
 		     its own scratch data folder, so a build never uses the real install's config or data (a Mac task's

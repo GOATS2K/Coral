@@ -25,7 +25,19 @@
           </DockPanel>
         </Button>
         <Border Classes="setRule" />
-        <Button Classes="plain setRow" Command="{Binding OpenSessionsCommand}">
+        <!-- Library: this computer or the server's address; ⌄ opens a menu to switch. Switching deletes nothing. -->
+        <Button Name="LibraryButton" Classes="plain setRow" Click="OnLibrary">
+          <DockPanel>
+            <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{Binding LibraryIcon}" />
+            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+            <TextBlock DockPanel.Dock="Right" Classes="setValue num" Text="{Binding Library}" />
+            <TextBlock Text="Library" VerticalAlignment="Center" />
+          </DockPanel>
+        </Button>
+        <!-- The built-in server: only this computer can connect, so there is no Sessions row. -->
+        <Border Classes="setRule" IsVisible="{Binding !$parent[Window].((vm:ShellViewModel)DataContext).OnThisComputer, FallbackValue=True}" />
+        <Button Classes="plain setRow" Command="{Binding OpenSessionsCommand}"
+                IsVisible="{Binding !$parent[Window].((vm:ShellViewModel)DataContext).OnThisComputer, FallbackValue=True}">
           <DockPanel>
             <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Devices}" />
             <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
@@ -103,8 +115,10 @@
             <TextBlock Text="Appearance" VerticalAlignment="Center" />
           </DockPanel>
         </Border>
-        <Border Classes="setRule" />
-        <Button Name="QualityButton" Classes="plain setRow" Click="OnQuality">
+        <!-- The built-in server: tracks play from their files, so there is no Streaming quality. -->
+        <Border Classes="setRule" IsVisible="{Binding !$parent[Window].((vm:ShellViewModel)DataContext).OnThisComputer, FallbackValue=True}" />
+        <Button Name="QualityButton" Classes="plain setRow" Click="OnQuality"
+                IsVisible="{Binding !$parent[Window].((vm:ShellViewModel)DataContext).OnThisComputer, FallbackValue=True}">
           <DockPanel>
             <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Note}" />
             <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
@@ -161,7 +175,9 @@
                  TextWrapping="Wrap" Margin="4,-24,0,32" IsVisible="{Binding HasServerUpdate}" />
     </StackPanel>
 
-    <Button Classes="authButton" Content="Sign out" Margin="0,0,0,32" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SignOutHereCommand}" />
+    <!-- The library on this computer signs in without a password: no Sign out. Library switches to a server. -->
+    <Button Classes="authButton" Content="Sign out" Margin="0,0,0,32" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SignOutHereCommand}"
+            IsVisible="{Binding !$parent[Window].((vm:ShellViewModel)DataContext).UsesThisComputer, FallbackValue=True}" />
 
   </StackPanel>
 </UserControl>

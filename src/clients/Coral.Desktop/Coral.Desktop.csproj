@@ -42,6 +42,17 @@
 		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
 	</ItemGroup>
 
+	<!-- "Use this computer": Coral's built-in server runs in this process (Services/ThisComputer.cs), with no network
+	     port. It shares the standalone server's default data folder. -->
+	<ItemGroup>
+		<ProjectReference Include="..\..\server\Coral.Api\Coral.Api.csproj" />
+	</ItemGroup>
+	<!-- Coral.Api is a single-file (so self-contained) executable once a RID is given; Desktop uses it as a library
+	     in its own process, so the SDK's check that an executable reference matches its self-contained mode is off. -->
+	<PropertyGroup>
+		<ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+	</PropertyGroup>
+
 	<!-- Coral's audio-only libmpv (src/tools/libmpv-build): the library for this RID next to the app, its licenses in
 	     licenses/libmpv. Built locally into output/<rid>/, or point CoralLibmpvDir at a folder of the CI's
 	     libmpv-<rid> artifacts. Without a RID (dotnet run), the SDK's own is used. Nothing found, nothing copied. -->
@@ -61,12 +72,7 @@
 		      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
 	</ItemGroup>
 
-	<!-- Settings › About: the build's version, commit and date (Directory.Build.targets), read by the server's own BuildInfo. -->
-	<ItemGroup>
-		<Compile Include="..\..\lib\Coral.Configuration\BuildInfo.cs" Link="Api\BuildInfo.cs" />
-		<!-- Settings › About's update line compares the server's version with the newest release (docs/versioning.md). -->
-		<Compile Include="..\..\lib\Coral.Configuration\CoralVersion.cs" Link="Api\CoralVersion.cs" />
-	</ItemGroup>
+	<!-- Settings › About's BuildInfo and CoralVersion come from Coral.Configuration, through Coral.Api. -->
 
 	<!-- A try copy of a task's branch (.kiruna/try-desktop.ps1 passes -p:CoralTryTask=<task>): its window title names
 	     the task (Services/TryCopy.cs). Normal builds leave it out. -->
@@ -79,6 +85,7 @@
 
 	<ItemGroup>
 		<InternalsVisibleTo Include="Coral.Desktop.Tests" />
+		<InternalsVisibleTo Include="Coral.Desktop.EmbeddedTests" />
 	</ItemGroup>
 
 </Project>

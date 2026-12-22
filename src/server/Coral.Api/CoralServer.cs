@@ -26,6 +26,9 @@ public record CoralServerOptions
     /// HTTPS redirect and no Swagger UI. See <see cref="CoralHost.StartEmbedded"/>.
     /// </summary>
     public bool Embedded { get; init; }
+
+    /// <summary>Runs last on the service collection, before the app is built. For tests: replace a service.</summary>
+    public Action<IServiceCollection>? ConfigureServices { get; init; }
 }
 
 /// <summary>
@@ -34,10 +37,32 @@ public record CoralServerOptions
 /// </summary>
 public static class CoralServer
 {
+    /// <exception cref="DataFolderInUseException">
+    /// Another Coral process has the data folder open. Nothing in it was written.
+    /// </exception>
     public static WebApplication Build(CoralServerOptions options)
     {
-        // Load Coral configuration
-        var coralConfig = ApplicationConfiguration.GetConfiguration();
+        // One process per data folder. A folder given with CORAL_Paths__Data (StartEmbedded sets it) is locked before
+        // the configuration is read, so a folder in use gets no config.json. The default folder is known only from
+        // the configuration; if another server has it, its config.json exists already and reading writes nothing.
+        var folderLock = ApplicationConfiguration.DataDirectoryOverride is { } givenFolder
+            ? DataFolderLock.Acquire(givenFolder)
+            : null;
+        try
+        {
+            var coralConfig = ApplicationConfiguration.GetConfiguration();
+            folderLock ??= DataFolderLock.Acquire(ApplicationConfiguration.AppData);
+            return Build(options, coralConfig, folderLock);
+        }
+        catch
+        {
+            folderLock?.Dispose();
+            throw;
+        }
+    }
+
+    private static WebApplication Build(CoralServerOptions options, IConfiguration coralConfig, DataFolderLock folderLock)
+    {
         ApplicationConfiguration.EnsureDirectoriesAreCreated();
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -57,6 +82,8 @@ public static class CoralServer
         builder.Services.Configure<ServerConfiguration>(coralConfig);
 
         // Add services to the container.
+        builder.Services.AddSingleton(folderLock);
+        builder.Services.AddSingleton(new ServerInstance(folderLock.InstanceId));
         builder.Services.AddDbContext<CoralDbContext>();
         builder.Services.AddServices();
         builder.Services.AddHttpClient();
@@ -215,7 +242,37 @@ public static class CoralServer
             jsonOptions.JsonSerializerOptions.Converters.Add(new UtcDateTimeConverter());
         });
 
+        options.ConfigureServices?.Invoke(builder.Services);
+
         var app = builder.Build();
+
+        // coral.server.json: who has the folder, and where it answers (Kestrel's real addresses, known once started)
+        app.Lifetime.ApplicationStarted.Register(() =>
+        {
+            try
+            {
+                var addresses = app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>().Features
+                    .Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()?.Addresses ?? [];
+                folderLock.WriteServerFile(
+                    options.Embedded ? DataFolderHolderKind.Embedded : DataFolderHolderKind.Standalone, addresses);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                app.Logger.LogWarning(e, "Couldn't write {File}. Coral Desktop can't find this server.",
+                    DataFolderLock.ServerFileName);
+            }
+        });
+        app.Lifetime.ApplicationStopping.Register(() =>
+        {
+            try
+            {
+                folderLock.DeleteServerFile();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The next holder deletes it
+            }
+        });
 
         // Any exception no controller handled: logged, and answered with an ApiError (500), never a stack trace
         app.UseExceptionHandler(handler => handler.Run(async context =>
@@ -309,6 +366,7 @@ public static class CoralServer
             await db.Database.MigrateAsync();
 
             WarnAboutMissingTools(app.Logger);
+            await WarnAboutOwnerWithoutPassword(db, app.Logger);
         }
         catch (Exception ex)
         {
@@ -335,6 +393,20 @@ public static class CoralServer
         if (missing.Count > 0)
             logger.LogWarning("Not on PATH: {Tools}",
                 string.Join("; ", missing.Select(t => $"{t.Program} ({t.WithoutIt})")));
+    }
+
+    /// <summary>
+    /// While the owner has no password, anyone who signs in as them with local sign-in can set the first one: say so
+    /// on every start until it is set.
+    /// </summary>
+    private static async Task WarnAboutOwnerWithoutPassword(CoralDbContext db, ILogger logger)
+    {
+        var owner = await db.Users
+            .Where(u => u.Role == Coral.Database.Models.UserRole.Admin)
+            .OrderBy(u => u.CreatedAt)
+            .FirstOrDefaultAsync();
+        if (owner is { HasPassword: false })
+            logger.LogWarning("The owner {Username} has no password. Anyone on the local network can set one.", owner.Username);
     }
 
     private record MissingTool(string Program, string WithoutIt);

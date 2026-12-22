@@ -17,6 +17,7 @@ public partial class MiniPlayerWindow : Window
     {
         _main = main;
         AvaloniaXamlLoader.Load(this);
+        Title = Services.TryCopy.Title;
         if (OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
         {
             ExtendClientAreaToDecorationsHint = true;

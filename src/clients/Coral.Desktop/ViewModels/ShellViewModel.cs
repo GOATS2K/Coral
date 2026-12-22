@@ -34,6 +34,12 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Settings › Key and BPM: the Key and BPM columns and the key notation every track row binds to.</summary>
     public TrackColumns TrackInfo { get; }
 
+    /// <summary>
+    /// Home's "Not played yet" order: picked once per app run, so the row stays the same when the user comes back to
+    /// Home and changes on the next start.
+    /// </summary>
+    public int SampleSeed { get; internal set; } = Random.Shared.Next();
+
     public void SavePrefs(Preferences prefs)
     {
         Prefs = prefs;
@@ -78,6 +84,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Downloads = downloads ?? new DownloadStore(() => Api, scratch, scratch);
         DownloadStore.Current = Downloads;
         Player.LocalFile = Downloads.Local;
+        RecentSearches = new RecentSearches(this);
         DownloadMarks.Blocked = ShowNotDownloaded;
         // A filtered screen picks up music as it lands on (or leaves) this computer.
         var local = -1;
@@ -133,15 +140,21 @@ public sealed partial class ShellViewModel : ObservableObject
     public NowPlayingViewModel NowPlaying { get; }
     public SignInViewModel SignIn { get; }
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSignedIn))] private ICoralApi? _api;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSignedIn), nameof(ShowsSignIn))] private ICoralApi? _api;
     public bool IsSignedIn => Api is not null;
+
+    /// <summary>Setting up a new server: its two steps cover the window (step 2 is already signed in).</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowsSignIn), nameof(IsSettingUp))] private SetupViewModel? _setup;
+    public bool IsSettingUp => Setup is not null;
+    /// <summary>The sign-in page: signed out and not setting up a server.</summary>
+    public bool ShowsSignIn => !IsSignedIn && Setup is null;
 
     [ObservableProperty] private string _username = "";
     public string Initial => Username.Length > 0 ? Username[..1].ToUpperInvariant() : "";
 
     partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(Initial));
 
-    private static string Hash(string s) =>
+    internal static string Hash(string s) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(s)))[..16];
 
     // MARK: Session
@@ -177,12 +190,31 @@ public sealed partial class ShellViewModel : ObservableObject
         Open(server, session);
     }
 
+    /// <summary>The server isn't set up: setup's two steps cover the window, step 1 with what was typed on sign-in.</summary>
+    internal void StartSetup(Uri server, string typedServer, string username, string password) =>
+        Setup = new SetupViewModel(this, server, typedServer) { Username = username, Password = password };
+
+    /// <summary>Setup closes and the sign-in page shows again (Change server, or the server is already set up).</summary>
+    internal void LeaveSetup(string username, bool setUpByOthers)
+    {
+        Setup = null;
+        if (setUpByOthers) SignIn.SetUpByOthers(username);
+        else
+        {
+            SignIn.Username = username;
+            SignIn.CheckLocal();
+        }
+    }
+
+    /// <summary>For tests: the HTTP handler of the signed-in API (null: a real connection).</summary>
+    internal HttpMessageHandler? ApiHandler { get; set; }
+
     private void Open(Uri server, StoredSession session)
     {
         Username = session.Username;
         var api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
             onTokens: t => _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
-            onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut),
+            onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut), handler: ApiHandler,
             // Per server and user: what one user's library, favourites and history looked like is never shown to another.
             cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash($"{server}\n{session.Username}")),
             onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(GoOffline));
@@ -192,9 +224,15 @@ public sealed partial class ShellViewModel : ObservableObject
         _history.Clear();
         _at = -1;
         GoHome();
-        _ = LoadSidebar();
+        _ = LoadSidebarThenHeldScans();
         _ = LoadExcludedTracks();
         WarnIfNoAudio();
+    }
+
+    private async Task LoadSidebarThenHeldScans()
+    {
+        await LoadSidebar();
+        await CheckHeldScans();
     }
 
     /// <summary>When the audio engine didn't load, the dialog over Home, once per launch.</summary>
@@ -224,14 +262,18 @@ public sealed partial class ShellViewModel : ObservableObject
     public void SignOut()
     {
         _sessions.Save(null);
+        Setup = null;
         _ = PlayOn.Disconnect();
         SignIn.Password = "";
+        ForgetGpuOffer();
         Modal = null;
         Toast = null;
         Offline = false;
         // Nothing of this user's listening is left for the next one: the player bar and the queue are cleared.
         Player.Reset();
         Api = null;
+        // Only whether Sign in is enabled: nothing signs in until the user presses Sign in.
+        SignIn.CheckLocal();
         CurrentPage = null;
         Playlists.Clear();
         IsAdmin = false;
@@ -288,9 +330,22 @@ public sealed partial class ShellViewModel : ObservableObject
     [RelayCommand]
     private void ClearSearch() => SearchText = "";
 
+    /// <summary>What was opened from search, for this server and user.</summary>
+    public RecentSearches RecentSearches { get; }
+
+    /// <summary>A click or Down in the empty search field: the Search page, which shows Recent searches.</summary>
+    public SearchPageViewModel? OpenSearch()
+    {
+        if (!IsSignedIn) return null;
+        if (CurrentPage is SearchPageViewModel open) return open;
+        var page = new SearchPageViewModel(this) { Query = SearchText };
+        Navigate(page);
+        return page;
+    }
+
     // MARK: Navigation
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Section))] private PageViewModel? _currentPage;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Section))] [NotifyPropertyChangedFor(nameof(RailMenuLit))] [NotifyPropertyChangedFor(nameof(RailSection))] private PageViewModel? _currentPage;
 
     partial void OnCurrentPageChanged(PageViewModel? value) => LightPlaylistRow();
 
@@ -300,6 +355,9 @@ public sealed partial class ShellViewModel : ObservableObject
         foreach (var p in Playlists) p.IsActive = p.Playlist.Id == open;
     }
     public NavSection Section => CurrentPage?.Section ?? NavSection.None;
+
+    /// <summary>The rail's lit item: as the sidebar, but a playlist lights Playlists (the rail has no playlist rows).</summary>
+    public NavSection RailSection => CurrentPage is PlaylistPageViewModel ? NavSection.Playlists : Section;
 
     public bool CanGoBack => _at > 0;
     public bool CanGoForward => _at < _history.Count - 1;
@@ -341,6 +399,8 @@ public sealed partial class ShellViewModel : ObservableObject
 #pragma warning restore MVVMTK0034
             OnPropertyChanged(nameof(SearchText));
         }
+        // Another Search page may have changed Recent searches since this one was built.
+        if (page is SearchPageViewModel search) search.RefreshRecent();
         _ = page.EnsureLoaded();
     }
 
@@ -389,6 +449,32 @@ public sealed partial class ShellViewModel : ObservableObject
     // MARK: Player
 
     partial void OnNowPlayingOpenChanged(bool value) => CurrentPage?.ColumnsChanged();
+
+    /// <summary>
+    /// The tablet layout (a window under 1024 wide, in the app's own units): the icon rail, the page's own search field,
+    /// the narrower player bar and the Up next panel over the content. Set by the main window.
+    /// </summary>
+    [ObservableProperty] private bool _tablet;
+
+    /// <summary>Under this width the window uses the tablet layout.</summary>
+    public const double TabletBelow = 1024;
+
+    [RelayCommand] private void GoSearch() => OpenSearch();
+
+    /// <summary>The rail's initial circle lights for the pages its menu opens.</summary>
+    public bool RailMenuLit => Section is NavSection.Favourites or NavSection.RecentlyPlayed or NavSection.Downloads or NavSection.Settings;
+
+    /// <summary>The rail's initial circle: the pages the rail has no room for, and Settings.</summary>
+    public IReadOnlyList<MenuEntry> RailMenu()
+    {
+        var menu = new List<MenuEntry> { MenuEntry.Header(Username) };
+        menu.Add(new("Favourites", Theme.Icons.Heart, () => GoFavourites()));
+        menu.Add(new("Recently played", Theme.Icons.Clock, () => GoRecentlyPlayed()));
+        if (HasDownloads) menu.Add(new("Downloads", Theme.Icons.Download, () => GoDownloads()));
+        menu.Add(MenuEntry.Separator);
+        menu.Add(new("Settings", Theme.Icons.Settings, () => GoSettings()));
+        return menu;
+    }
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CardColumns))] private bool _nowPlayingOpen;
 

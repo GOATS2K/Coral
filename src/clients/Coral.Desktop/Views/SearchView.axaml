@@ -7,8 +7,28 @@
              x:Class="Coral.Desktop.Views.SearchView"
              x:DataType="vm:SearchPageViewModel">
   <StackPanel Margin="32,0,32,24">
+    <!-- Tablet: the rail has no search field, so the page shows its own (the sidebar field's look), 8 below the top bar. -->
+    <Border Name="PageSearch" Height="36" CornerRadius="8" Background="{DynamicResource SearchField}" Padding="12,0" Margin="0,8,0,24"
+            BorderThickness="1.5" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Tablet, FallbackValue=False}"
+            Classes.searching="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+      <Border.Styles>
+        <Style Selector="Border.searching">
+          <Setter Property="BorderBrush" Value="{DynamicResource BrandNav}" />
+        </Style>
+      </Border.Styles>
+      <DockPanel>
+        <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Search}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,8,0" />
+        <Button DockPanel.Dock="Right" Classes="plain" Width="18" Height="18" CornerRadius="9" Background="{DynamicResource Secondary}"
+                Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ClearSearchCommand, FallbackValue={x:Null}}" ToolTip.Tip="Clear search"
+                IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+          <c:Icon Data="{x:Static t:Icons.Close}" Size="12" StrokeWidth="2.4" Foreground="{DynamicResource Ground}" />
+        </Button>
+        <TextBox Name="PageSearchBox" Classes="bare" Watermark="Search" FontSize="15"
+                 Text="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SearchText, FallbackValue=''}" />
+      </DockPanel>
+    </Border>
     <!-- Pills: All / Tracks / Albums / Artists. -->
-    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,32">
+    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,32" IsVisible="{Binding ShowPills}">
       <Button Classes="plain filter" Classes.selected="{Binding Filter, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:SearchFilter.All}}"
               Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.All}">All</Button>
       <Button Classes="plain filter" Classes.selected="{Binding Filter, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:SearchFilter.Tracks}}"
@@ -24,19 +44,60 @@
       </Button>
     </StackPanel>
 
+    <!-- The empty field: Recent searches, newest first, with Clear on the header's baseline. -->
+    <StackPanel IsVisible="{Binding ShowRecent}" Margin="0,8,0,0">
+      <DockPanel Margin="0,0,0,16">
+        <Button DockPanel.Dock="Right" Classes="plain seeAll" Command="{Binding ClearRecentCommand}"
+                AutomationProperties.Name="Clear recent searches">Clear</Button>
+        <TextBlock Classes="h2" Text="Recent searches" />
+      </DockPanel>
+      <ItemsControl Name="RecentRows" ItemsSource="{Binding Recent}" Margin="-12,0">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:RecentSearchRowViewModel">
+            <!-- A row: click opens the artist or album, or plays the track. × removes it (hover or keyboard focus). -->
+            <Button Classes="plain tr recent" Command="{Binding OpenCommand}" Tag="{Binding Target}" c:Offline.Target="{Binding Target}"
+                    AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="Remove: Delete. Actions: Shift+F10"
+                    HorizontalContentAlignment="Stretch">
+              <Grid ColumnDefinitions="40,*,Auto">
+                <Panel Width="40" Height="40">
+                  <Border CornerRadius="20" Background="{DynamicResource Tile}" IsVisible="{Binding IsArtist}">
+                    <c:Icon Data="{x:Static t:Icons.Person}" Size="22" Foreground="{DynamicResource Secondary}" />
+                  </Border>
+                  <c:Cover Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding !IsArtist}" />
+                </Panel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0">
+                  <TextBlock Classes="t15 title" Text="{Binding Title}" />
+                  <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button Grid.Column="2" Classes="plain remove" Command="{Binding RemoveCommand}" IsTabStop="False"
+                        ToolTip.Tip="Remove" AutomationProperties.Name="{Binding RemoveName}" Margin="16,0,-4,0">
+                  <c:Icon Data="{x:Static t:Icons.Close}" Size="16" StrokeWidth="2" />
+                </Button>
+              </Grid>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <!-- The empty field with nothing opened from search yet. -->
+    <StackPanel Width="440" Margin="0,96,0,0" HorizontalAlignment="Center" IsVisible="{Binding ShowNoRecent}">
+      <TextBlock Text="Your search history is empty" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" />
+    </StackPanel>
+
     <!-- No results. -->
     <StackPanel Width="440" Margin="0,96,0,0" HorizontalAlignment="Center" IsVisible="{Binding NoResults, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
       <TextBlock Text="{Binding NoResults}" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
       <TextBlock Text="Check the spelling, or try an artist, album or track name." FontSize="15" Foreground="{DynamicResource Secondary}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" LineHeight="22" />
     </StackPanel>
 
-    <!-- Top result (no Play) beside Tracks; either can be alone. -->
+    <!-- Top result (no Play button; a track plays on click) beside Tracks; either can be alone. -->
     <Grid ColumnDefinitions="2*,3*" ColumnSpacing="32" Margin="0,0,0,48" IsVisible="{Binding ShowTopRow}">
       <StackPanel Grid.Column="0" IsVisible="{Binding ShowTop}">
         <TextBlock Classes="h2" Text="Top result" Margin="0,0,0,16" />
         <!-- The Pill fill with the glass pill edge; the tile, name and kind at the bottom, gap 16. -->
         <Border CornerRadius="12" Background="{DynamicResource Pill}" BoxShadow="{DynamicResource PillEdge}" Height="216">
-          <Button Classes="plain" CornerRadius="12" Padding="24" Command="{Binding OpenTopCommand}"
+          <Button Classes="plain" CornerRadius="12" Padding="24" Command="{Binding OpenTopCommand}" AutomationProperties.Name="{Binding TopName}"
                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Bottom">
             <StackPanel Spacing="16">
               <Panel Width="96" Height="96" HorizontalAlignment="Left">

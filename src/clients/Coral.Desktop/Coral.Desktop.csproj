@@ -64,6 +64,17 @@
 	<!-- Settings › About: the build's version, commit and date (Directory.Build.targets), read by the server's own BuildInfo. -->
 	<ItemGroup>
 		<Compile Include="..\..\lib\Coral.Configuration\BuildInfo.cs" Link="Api\BuildInfo.cs" />
+		<!-- Settings › About's update line compares the server's version with the newest release (docs/versioning.md). -->
+		<Compile Include="..\..\lib\Coral.Configuration\CoralVersion.cs" Link="Api\CoralVersion.cs" />
+	</ItemGroup>
+
+	<!-- A try copy of a task's branch (.kiruna/try-desktop.ps1 passes -p:CoralTryTask=<task>): its window title names
+	     the task (Services/TryCopy.cs). Normal builds leave it out. -->
+	<ItemGroup Condition="'$(CoralTryTask)' != ''">
+		<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+			<_Parameter1>CoralTryTask</_Parameter1>
+			<_Parameter2>$(CoralTryTask)</_Parameter2>
+		</AssemblyAttribute>
 	</ItemGroup>
 
 	<ItemGroup>

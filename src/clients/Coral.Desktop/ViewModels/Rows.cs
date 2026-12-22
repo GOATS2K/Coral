@@ -22,8 +22,15 @@ public sealed partial class CardViewModel(string title, string subtitle, Uri? co
     /// <summary>The covers the card's play circle takes its colour from.</summary>
     public IReadOnlyList<Uri> ColourSources => Mosaic is { Count: > 0 } m ? m : Cover is { } c ? [c] : [];
 
+    /// <summary>Opening the card, or its hover Play (Search: adds it to Recent searches).</summary>
+    public Action? Opened { get; set; }
+
     [RelayCommand]
-    private void Open() => open();
+    private void Open()
+    {
+        Opened?.Invoke();
+        open();
+    }
 }
 
 /// <summary>A 52px track row. <see cref="IsPlaying"/> follows the player.</summary>
@@ -64,6 +71,8 @@ public sealed partial class TrackRowViewModel : ObservableObject
     public TrackTarget Target => new(Track, QueueId, PlaylistId, PlaylistTrackId);
 
     [ObservableProperty] private bool _isPlaying;
+    /// <summary>A playlist row being dragged: it keeps the hover fill and its handle. On the item, so a recycled row container never carries it.</summary>
+    [ObservableProperty] private bool _dragging;
 
     /// <summary>Offline, a track that isn't downloaded says so instead of playing (same as iOS).</summary>
     [RelayCommand]

@@ -168,7 +168,7 @@ extension Downloads {
         #if DEBUG
         if let onMobileOverride { return onMobileOverride && !mobileAllowed }
         #endif
-        return (app?.onMobile ?? false) && !mobileAllowed
+        return (app?.reachability.onMobile ?? false) && !mobileAllowed
     }
 
     /// `slept`: how long since the last check. Internal for tests (with a moved clock).
@@ -269,7 +269,7 @@ extension Downloads {
         #if DEBUG
         if let mobileOverride { return mobileOverride }
         #endif
-        return app?.downloadOnMobile ?? true
+        return app?.settings.downloadOnMobile ?? true
     }
 
 

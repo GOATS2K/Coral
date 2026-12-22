@@ -9,12 +9,12 @@
   <!-- Playlist: 232px 2×2 mosaic, title 48/700, "Playlist · N tracks · M min", Play / Shuffle; 52px rows with 40px art. -->
   <StackPanel Margin="32,0,32,24">
     <DockPanel Margin="0,8,0,32">
-      <Border DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" BoxShadow="{DynamicResource RaisedShadow}" VerticalAlignment="Top">
+      <Border DockPanel.Dock="Left" Classes="headArt" CornerRadius="8" BoxShadow="{DynamicResource RaisedShadow}" VerticalAlignment="Top">
         <c:Cover Sources="{Binding Mosaic}" Radius="8" Edge="{DynamicResource ArtEdge}" />
       </Border>
       <!-- Title, artist and details at the top (the title's cap height on the cover's top edge), the buttons
            level with its bottom edge; titles wrap to two lines, then end in "…". -->
-      <Grid Margin="32,0,0,0" Height="232" RowDefinitions="Auto,*,Auto">
+      <Grid Classes="headText" RowDefinitions="Auto,*,Auto">
         <StackPanel Grid.Row="0" Margin="0,-8,0,0" Spacing="4">
           <TextBlock Classes="hero" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2" />
           <TextBlock Classes="num t13 pageDim" Text="{Binding Details}" LineHeight="18" />
@@ -51,12 +51,28 @@
         </StackPanel>
       </Grid>
     </DockPanel>
-    <ItemsControl ItemsSource="{Binding Tracks}" Margin="-12,0">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <!-- Rows reorder by dragging the whole row (mouse or pen); the handle at the title column's end shows on hover (the duration stays put), at .4
+         offline. The dragged row keeps the row hover fill; a 2px accent drop line marks the gap. Alt+↑ / Alt+↓
+         move the focused row. -->
+    <Panel Margin="-12,0">
+      <ItemsControl Name="Rows" ItemsSource="{Binding Tracks}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:TrackRowViewModel">
+            <v:TrackCoverRow>
+              <v:TrackCoverRow.Handle>
+                <Border Classes="handle hoverOnly" Width="20" Height="20" Background="Transparent" Cursor="SizeNorthSouth" ToolTip.Tip="Drag to reorder"
+                        Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, FallbackValue=False, Converter={x:Static c:Converters.DimWhen}}">
+                  <c:Icon Data="{x:Static t:Icons.Drag}" Size="18" Foreground="{DynamicResource Page.Secondary}" />
+                </Border>
+              </v:TrackCoverRow.Handle>
+            </v:TrackCoverRow>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Border Name="DropLine" Height="2" CornerRadius="1" Background="{DynamicResource Page.AccentFill}" VerticalAlignment="Top"
+              Margin="12,0" IsVisible="False" IsHitTestVisible="False" />
+    </Panel>
     <!-- More like this: 48 above, header 22/700 with a 36px glass refresh circle, the
          playlist's rows plus a 32px + circle (accent ✓ once added), 10 rows then Show more. -->
     <StackPanel Margin="0,48,0,0" IsVisible="{Binding ShowRecommendations}">

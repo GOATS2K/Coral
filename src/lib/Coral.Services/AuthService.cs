@@ -21,6 +21,12 @@ public interface IAuthService
 
     /// <summary>Signs in as the server's owner (the first admin) without a password. Null when there's no admin yet.</summary>
     Task<AuthResult?> LocalLoginAsync(LocalLoginRequest request);
+
+    /// <summary>
+    /// For Coral Desktop's built-in server only (never an endpoint): signs in as the owner, and first makes the owner,
+    /// with no password and the name `ownerName`, when the server has no users yet.
+    /// </summary>
+    Task<AuthResult> OwnerLoginAsync(LocalLoginRequest request, string ownerName);
     Task<SessionValidationResult> ValidateAndExtendSessionAsync(Guid deviceId, Guid tokenId);
     Task LogoutAsync(Guid deviceId);
     string GenerateToken(User user, Device device);
@@ -71,13 +77,34 @@ public class AuthService : IAuthService
 
     public async Task<AuthResult?> LocalLoginAsync(LocalLoginRequest request)
     {
-        var owner = await _context.Users
-            .Where(u => u.Role == UserRole.Admin)
-            .OrderBy(u => u.CreatedAt)
-            .FirstOrDefaultAsync();
+        var owner = await FindOwnerAsync();
         if (owner == null)
             return null;
 
+        return await SignInAsync(owner, request);
+    }
+
+    public async Task<AuthResult> OwnerLoginAsync(LocalLoginRequest request, string ownerName)
+    {
+        var owner = await FindOwnerAsync();
+        if (owner == null && !await _context.Users.AnyAsync())
+            owner = await _userService.CreateOwnerWithoutPasswordAsync(ownerName);
+        // Null: another call made the owner at the same time
+        owner ??= await FindOwnerAsync()
+                  ?? throw new InvalidOperationException("This server has users but no admin.");
+
+        return await SignInAsync(owner, request);
+    }
+
+    /// <summary>The server's owner: its first admin.</summary>
+    private Task<User?> FindOwnerAsync() =>
+        _context.Users
+            .Where(u => u.Role == UserRole.Admin)
+            .OrderBy(u => u.CreatedAt)
+            .FirstOrDefaultAsync();
+
+    private async Task<AuthResult> SignInAsync(User owner, LocalLoginRequest request)
+    {
         var device = await GetOrCreateDeviceAsync(owner.Id, request.Device, request.DeviceId);
         var token = GenerateToken(owner, device);
 

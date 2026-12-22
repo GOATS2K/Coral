@@ -40,11 +40,12 @@ public sealed partial class ShellViewModel
 
     /// <summary>
     /// The mouse's back and forward buttons (and the browser keys): one step through history, as the top bar's
-    /// buttons. Nothing while signed out (the sign-in page) or while a dialog is up.
+    /// buttons. Nothing while signed out (the sign-in page), while setup shows (step 2 is signed in), or while a
+    /// dialog is up.
     /// </summary>
     public void SideButton(bool back)
     {
-        if (!IsSignedIn || Modal is not null) return;
+        if (!IsSignedIn || IsSettingUp || Modal is not null) return;
         if (back) GoBack();
         else GoForward();
     }

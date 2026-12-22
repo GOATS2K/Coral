@@ -224,6 +224,25 @@ No copy changes. Every string moves with its view, unchanged.
   - A small Swift script in `work/` compares each pair pixel for pixel. Shots with playing bars or spinners
     differ between two runs of the same build (repo note), so I compare those by eye and say which.
 - **No performance change**, so no `sample` numbers.
+- **After a merge of main** (the user's rule, to keep the iOS slot free): the unit tests, plus only the UI tests of
+  the files that conflicted. The whole UI suite runs once per task; CI runs the smoke tests on the PR.
+
+## UI tests that fail on main too
+
+Against the coral service, these fail on main (21b3a167) and on this branch, in the same way:
+- `DownloadsUITests.testAlbumFinishesAfterCoralIsClosed`: "no download card on the Lock Screen". It failed before
+  this task's changes too (tasks 386 and 390's first build).
+- `DownloadsUITests.testAlbumFinishesInTheBackground`: the same message. The server keeps its transcodes, so the album
+  finishes before the screen locks. It passed in this task's first full run.
+- `StoredLibraryUITests.testTheSavedLibraryComesBackAfterARelaunch`: "Late night isn't listed" (the test library
+  has no such playlist).
+- The tests that type a username and password (`PageShotsUITests` except `testCopyScreens`, `ShotsUITests`
+  `testShotsHomeScrolled`, `testShotsNowPlaying`, `testScreenshotBugs`, `testShotsPullToSearch`): the coral
+  service's user has no password.
+- `PlaybackUITests.testAutoplay` fails when the autoplay setting kept on the simulator is off: the test does not turn
+  it on, and with it off nothing is lined up after the last track, so Next stays put (the app's log shows More like
+  this loaded and no track lined up). It passes when it runs alone or after `QueueUITests`, which turns autoplay on.
+  The autoplay code is moved unchanged from main.
 
 ## Open questions
 

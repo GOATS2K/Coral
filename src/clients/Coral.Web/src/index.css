@@ -307,7 +307,7 @@ i.split .yr { flex: none; white-space: pre; }
 .chips { display: flex; gap: 8px; margin: 0 0 32px; }
 .chip[aria-pressed='false'] { box-shadow: var(--pill-edge); }
 .search-top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 32px; margin-bottom: 48px; }
-.top-result { display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; height: 216px; padding: 24px; border-radius: 12px; background: var(--pill); box-shadow: var(--pill-edge); }
+.top-result { display: flex; flex-direction: column; width: 100%; text-align: left; justify-content: flex-end; gap: 16px; height: 216px; padding: 24px; border-radius: 12px; background: var(--pill); box-shadow: var(--pill-edge); }
 .top-result:hover { text-decoration: none; filter: brightness(1.08); }
 .top-result .tile { width: 96px; height: 96px; border-radius: 8px; object-fit: cover; flex: none; }
 .top-result .person { width: 96px; height: 96px; border-radius: 12px; background: var(--tile); flex: none; }

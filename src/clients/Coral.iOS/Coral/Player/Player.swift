@@ -39,28 +39,28 @@ struct PlaybackContext: Equatable {
 /// loaded[i] is the queue index of mpv playlist entry i.
 @MainActor @Observable
 final class Player {
-    private(set) var queue: [QueueItem] = [] { didSet { if !mirroring { changed?(true) } } }
-    private(set) var index: Int? { didSet { if !mirroring, index != oldValue { changed?(false); updateNowPlaying() } } }
-    private(set) var source = ""
+    var queue: [QueueItem] = [] { didSet { if !mirroring { changed?(true) } } }
+    var index: Int? { didSet { if !mirroring, index != oldValue { changed?(false); updateNowPlaying() } } }
+    var source = ""
     /// Set by Play, Shuffle or a track tap on an album or playlist page; anything else that replaces the queue
     /// clears it. Play next and Add to queue leave it alone.
-    private(set) var context: PlaybackContext? { didSet { if !mirroring, context != oldValue { changed?(false) } } }
+    var context: PlaybackContext? { didSet { if !mirroring, context != oldValue { changed?(false) } } }
     /// When someone last started or resumed playback on this iPhone (not mpv events, not a mirror). On joining the
     /// playback hub, local playback only takes over from another device if it started after that device's last report.
     private(set) var playedAt: Date?
-    private(set) var paused = true { didSet { if !mirroring, paused != oldValue { changed?(false); updateNowPlaying() } } }
-    private(set) var buffering = false { didSet { if !mirroring, buffering != oldValue { updateNowPlaying() } } }
+    var paused = true { didSet { if !mirroring, paused != oldValue { changed?(false); updateNowPlaying() } } }
+    var buffering = false { didSet { if !mirroring, buffering != oldValue { updateNowPlaying() } } }
     /// After a load or a seek, until mpv's position actually moves: the audio hasn't started yet. Reported to the
     /// playback hub as not playing, so other devices' clocks don't run ahead by the load time (about 500 ms
     /// drift); the moment it moves, the real position is reported.
-    private(set) var waiting = false { didSet { if !mirroring, waiting != oldValue { changed?(false); updateNowPlaying() } } }
-    private var waitingFrom = 0.0
-    private func wait(from p: Double) { waitingFrom = p; waiting = true }
-    private(set) var position: Double = 0
-    private(set) var duration: Double = 0
-    private(set) var error: String?
+    var waiting = false { didSet { if !mirroring, waiting != oldValue { changed?(false); updateNowPlaying() } } }
+    var waitingFrom = 0.0
+    func wait(from p: Double) { waitingFrom = p; waiting = true }
+    var position: Double = 0
+    var duration: Double = 0
+    var error: String?
     /// The error is about this one track (it can be skipped), not the connection.
-    private(set) var canSkipError = false
+    var canSkipError = false
     /// Shuffle reorders the queue itself, as Apple Music does: the tracks after the playing one get one random
     /// order, so each plays once, Up next shows what's really coming, and the queue still runs out (then stops,
     /// autoplays or wraps under Repeat All). Turning it off puts the original order back.
@@ -73,7 +73,7 @@ final class Player {
         }
     }
     /// The queue's order before shuffling, by item id.
-    @ObservationIgnored private var unshuffled: [UUID] = []
+    @ObservationIgnored var unshuffled: [UUID] = []
     /// Off → All → One. One loops the playing track (mpv's loop-file); Next still moves on.
     enum RepeatMode: String { case off = "Off", all = "All", one = "One" }
     var repeatMode = RepeatMode.off {
@@ -98,18 +98,18 @@ final class Player {
     }
     /// More like this: recommendations seeded from the last track the user queued, without the seed's
     /// album, duplicates or anything played this session.
-    private(set) var recommendations: [Track] = []
-    private(set) var recommendationsLoaded = false
+    var recommendations: [Track] = []
+    var recommendationsLoaded = false
     /// For each recommendation, the queued track it was recommended from (task 324): the seed whose list ranks it
     /// highest, the newest seed on a tie. Like and Dislike rate a recommendation for it.
-    private(set) var recommendationSeeds: [String: String] = [:]
+    var recommendationSeeds: [String: String] = [:]
     /// A More like this row's rating context. Nil before its seed is known.
     func rateContext(forRecommendation t: Track) -> RateContext? {
         recommendationSeeds[t.id].flatMap { $0 == t.id ? nil : .track($0, .moreLikeThis) }
     }
     /// How many of `recommendations` the lists show; Show more adds 10, up to 90.
     /// A new seed set starts again at 10. Autoplay goes through the whole list either way.
-    private(set) var recommendationsShown = 10
+    var recommendationsShown = 10
     static let recommendationsMax = 90
     /// The recommendations the lists show: the first `recommendationsShown`, and never cutting off the one playing.
     var shownRecommendations: ArraySlice<Track> {
@@ -125,35 +125,35 @@ final class Player {
 
     var current: QueueItem? { index.flatMap { queue.indices.contains($0) ? queue[$0] : nil } }
 
-    @ObservationIgnored private let mpv = MPV()
+    @ObservationIgnored let mpv = MPV()
     /// What `setupRemoteCommands` and `observeSession` added, removed in `deinit`.
-    @ObservationIgnored private var commandTargets: [CommandTarget] = []
-    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+    @ObservationIgnored var commandTargets: [CommandTarget] = []
+    @ObservationIgnored var observers: [any NSObjectProtocol] = []
     let equalizer = Equalizer()
-    @ObservationIgnored private var loaded: [Int] = []
-    @ObservationIgnored private let prefetch = Prefetch()
-    @ObservationIgnored private var generation = 0
+    @ObservationIgnored var loaded: [Int] = []
+    @ObservationIgnored let prefetch = Prefetch()
+    @ObservationIgnored var generation = 0
     /// The URL mpv was given for the current track (for PlayLog).
-    @ObservationIgnored private var playing: URL?
-    @ObservationIgnored private var appended: URL?
-    @ObservationIgnored private var idle = true
-    @ObservationIgnored private var artworkImage: UIImage?
+    @ObservationIgnored var playing: URL?
+    @ObservationIgnored var appended: URL?
+    @ObservationIgnored var idle = true
+    @ObservationIgnored var artworkImage: UIImage?
     /// The lock screen's artwork, made once per cover image.
-    @ObservationIgnored private var artwork: (image: UIImage, item: MPMediaItemArtwork)?
+    @ObservationIgnored var artwork: (image: UIImage, item: MPMediaItemArtwork)?
     /// What `updateNowPlaying` last wrote (nil info: cleared), so the same state is written once.
-    @ObservationIgnored private var published: Written?
+    @ObservationIgnored var published: Written?
     /// While a track change sets its state (index, position, buffering, waiting): one write when it is all set.
-    @ObservationIgnored private var holdNowPlaying = false
-    private static let log = Log.player
-    private struct Written: Equatable {
+    @ObservationIgnored var holdNowPlaying = false
+    static let log = Log.player
+    struct Written: Equatable {
         let info: NowPlayingInfo?
         let image: ObjectIdentifier?
     }
     @ObservationIgnored weak var app: AppModel?
     /// The track More like this was seeded from, and every track played this session.
-    @ObservationIgnored private var seed: String?
-    @ObservationIgnored private var played: Set<String> = []
-    @ObservationIgnored private var seeding: Task<Void, Never>?
+    @ObservationIgnored var seed: String?
+    @ObservationIgnored var played: Set<String> = []
+    @ObservationIgnored var seeding: Task<Void, Never>?
 
     // MARK: Play on
 
@@ -162,7 +162,7 @@ final class Player {
     var remote: ((HubCommand) -> Void)?
     var isRemote: Bool { remote != nil }
     /// True while `mirror` or `resume` apply another device's state: no commands, no reports.
-    @ObservationIgnored private(set) var mirroring = false
+    @ObservationIgnored var mirroring = false
     /// This iPhone's playback changed (`queue`: its queue did). RemoteControl reports it while this iPhone plays.
     @ObservationIgnored var changed: ((_ queue: Bool) -> Void)?
     /// A track couldn't play here; the player skips it on its own.
@@ -191,7 +191,7 @@ final class Player {
     }
 
     /// Sends a control to the playing device. False when this iPhone plays (the caller carries on locally).
-    private func send(_ command: HubCommand) -> Bool {
+    func send(_ command: HubCommand) -> Bool {
         guard let remote, !mirroring else { return false }
         remote(command)
         return true
@@ -213,7 +213,7 @@ final class Player {
     }
 
     /// The device another device's state came from, for the lock screen. Only shown while in remote mode.
-    @ObservationIgnored private var mirroredDevice: String?
+    @ObservationIgnored var mirroredDevice: String?
 
     /// Shows another device's playback (queue, position, modes) without playing or sending anything.
     func mirror(_ s: Mirrored) {
@@ -339,21 +339,21 @@ final class Player {
 
     /// The play heard on this iPhone: logged with its own id, and its listened seconds reported (PlayReport). Nil
     /// while another device plays, and for a track picked up part-way from another device (that device logged it).
-    @ObservationIgnored private var play: PlayReport?
+    @ObservationIgnored var play: PlayReport?
     /// Where plays go. Nil (no server): nothing is logged. Tests set a fake.
     @ObservationIgnored var playSink: () -> PlaySink? = { nil }
     /// The play being reported, for tests.
     var playId: UUID? { play?.id }
 
     /// A track starts from its beginning (or loops under repeat one): ends the play before, logs a new one.
-    private func startPlay(_ item: QueueItem) {
+    func startPlay(_ item: QueueItem) {
         endPlay()
         guard let sink = playSink() else { return }
         play = PlayReport(item, sink: sink)
     }
 
     /// The play ends (another track, the end of the queue, another device took over): reports it and forgets it.
-    private func endPlay() {
+    func endPlay() {
         play?.report()
         play = nil
     }
@@ -549,7 +549,7 @@ final class Player {
         reseed()
     }
 
-    private func editQueue(_ edit: (inout [QueueItem]) -> Void) {
+    func editQueue(_ edit: (inout [QueueItem]) -> Void) {
         let playing = current?.id
         edit(&queue)
         index = playing.flatMap { id in queue.firstIndex { $0.id == id } }
@@ -604,15 +604,15 @@ final class Player {
 
     // MARK: Queue → mpv
 
-    private func nextIndex(after i: Int) -> Int? {
+    func nextIndex(after i: Int) -> Int? {
         if i + 1 < queue.count { return i + 1 }
         return repeatAll ? 0 : nil
     }
 
     /// When the playing track last changed.
-    @ObservationIgnored private var loadedAt = Date.distantPast
+    @ObservationIgnored var loadedAt = Date.distantPast
 
-    private func load(_ i: Int, at start: Double = 0, play: Bool = true) {
+    func load(_ i: Int, at start: Double = 0, play: Bool = true) {
         // Another track, or the same one again: the play before ends here.
         endPlay()
         loadedAt = Date()
@@ -686,11 +686,11 @@ final class Player {
         reseed()
     }
 
-    @ObservationIgnored private var reshuffling = true
-    private func withoutReshuffle(_ f: () -> Void) { reshuffling = false; f(); reshuffling = true }
+    @ObservationIgnored var reshuffling = true
+    func withoutReshuffle(_ f: () -> Void) { reshuffling = false; f(); reshuffling = true }
 
     /// Shuffle turned on: the user's tracks after the playing one, in a random order.
-    private func shuffleUpcoming() {
+    func shuffleUpcoming() {
         guard reshuffling else { return }
         unshuffled = queue.filter { !$0.auto }.map(\.id)
         guard let i = index else { return }
@@ -703,7 +703,7 @@ final class Player {
     }
 
     /// Shuffle turned off: back to the order the tracks were queued in, carrying on from the playing one.
-    private func unshuffle() {
+    func unshuffle() {
         guard !unshuffled.isEmpty else { return refreshNext() }
         let rank = Dictionary(uniqueKeysWithValues: unshuffled.enumerated().map { ($1, $0) })
         dropPendingAuto()
@@ -716,7 +716,7 @@ final class Player {
     }
 
     /// Shuffle, repeat or the queue changed: replace whatever mpv was going to play next.
-    private func refreshNext() {
+    func refreshNext() {
         guard let i = index, !loaded.isEmpty else { return }
         generation += 1
         mpv.command(["playlist-clear"]) // keeps the playing entry
@@ -779,7 +779,7 @@ final class Player {
 
     // MARK: mpv events
 
-    private func handle(_ e: MPV.Event) {
+    func handle(_ e: MPV.Event) {
         if isRemote {
             // Another device plays; mpv was halted and its late events mustn't touch the state shown.
             if case .idle(let i) = e { idle = i }
@@ -872,7 +872,7 @@ final class Player {
 
     /// Counts a position from mpv toward the play's listened time. Until audio flows after a load or seek
     /// (`waiting`), positions are only starting points.
-    private func heard(_ t: Double) {
+    func heard(_ t: Double) {
         guard let p = play else { return }
         if waiting { return p.jumped() }
         // Repeat one loops the file in mpv: each time round is a new play.
@@ -896,7 +896,7 @@ final class Player {
     private var autoOn: Bool { autoplay && repeatMode == .off }
 
     /// Re-seeds More like this from the last track the user queued, when that changed.
-    private func reseed() {
+    func reseed() {
         // More like this is about the whole queue: the last 10 tracks the user queued.
         var seen: Set<String> = []
         let seeds = queue.filter { !$0.auto }.map(\.track).reversed().filter { seen.insert($0.id).inserted }.prefix(10)
@@ -938,7 +938,7 @@ final class Player {
 
     /// On the last queued track (or an autoplayed one), put the next recommendation after it so it plays (and
     /// preloads) like any other next track. When the list runs out, seed again from the track that's playing.
-    private func lineUpAuto() {
+    func lineUpAuto() {
         guard !isRemote, autoOn, let i = index, i == queue.count - 1 else { return }
         if let t = recommendations.first(where: { !played.contains($0.id) && $0.id != queue[i].track.id }) {
             var item = QueueItem(track: t, artwork: app?.artwork(t.album.id), auto: true)
@@ -975,12 +975,12 @@ final class Player {
     }
 
     /// Autoplay was switched off, or repeat on: take back what autoplay lined up.
-    private func autoChanged() {
+    func autoChanged() {
         if autoOn { lineUpAuto() } else { dropPendingAuto(); refreshNext() }
     }
 
     /// Removes autoplayed tracks that haven't played yet.
-    private func dropPendingAuto() {
+    func dropPendingAuto() {
         guard let i = index else { return }
         let before = queue.count
         queue = queue.enumerated().filter { $0.offset <= i || !$0.element.auto }.map(\.element)
@@ -1002,7 +1002,7 @@ final class Player {
         }
     }
 
-    private func setupRemoteCommands() {
+    func setupRemoteCommands() {
         let c = MPRemoteCommandCenter.shared()
         func add(_ command: MPRemoteCommand, _ handler: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus) {
             commandTargets.append(CommandTarget(command: command, token: command.addTarget(handler: handler)))
@@ -1030,14 +1030,14 @@ final class Player {
     #if DEBUG
     /// Tests: the info the lock screen was last given (nil: cleared or never written), and how many writes.
     var publishedNowPlaying: NowPlayingInfo? { published?.info }
-    @ObservationIgnored private(set) var nowPlayingWrites = 0
+    @ObservationIgnored var nowPlayingWrites = 0
     /// Tests: the artwork object the lock screen was last given.
     var publishedArtwork: MPMediaItemArtwork? { published?.info == nil ? nil : artwork?.item }
     #endif
 
     /// Runs on every change to the track, pause, buffering, waiting or position (seek); writes only when what the lock
     /// screen shows changed.
-    private func updateNowPlaying() {
+    func updateNowPlaying() {
         guard !holdNowPlaying else { return }
         let center = MPNowPlayingInfoCenter.default()
         guard let now = nowPlaying else {
@@ -1072,7 +1072,7 @@ final class Player {
 
     /// While a cover loads the previous one stays up (no placeholder flash); no cover, or one that won't load,
     /// gets the no-cover tile.
-    private func loadArtwork(_ item: QueueItem) {
+    func loadArtwork(_ item: QueueItem) {
         guard let url = ImageStore.fullSize(item.artwork, api: app?.api, offline: app?.offline ?? false) else { artworkImage = NoCoverArt.image; return updateNowPlaying() }
         let id = item.id
         Task {
@@ -1096,7 +1096,7 @@ final class Player {
         if began { setPaused(true) } else if resume { setPaused(false) }
     }
 
-    private func observeSession() {
+    func observeSession() {
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
@@ -1113,7 +1113,7 @@ final class Player {
     }
 
     /// A lock screen command's target, to remove when this player goes.
-    private struct CommandTarget {
+    struct CommandTarget {
         let command: MPRemoteCommand
         let token: Any
     }

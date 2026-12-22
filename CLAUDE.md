@@ -8,7 +8,7 @@ Coral is a self-hosted music streaming platform with:
 - **Coral.Web**: React + Vite web client (see `src/clients/Coral.Web`)
 - **Coral.iOS**: native SwiftUI iOS app (see `src/clients/Coral.iOS`)
 - **Coral.Api**: C# ASP.NET Core backend API
-- **Coral.Desktop**: Avalonia desktop app (see `src/clients/Coral.Desktop`). It connects to a Coral server over HTTP. `CoralHost.StartEmbedded` (src/server/Coral.Api/CoralHost.cs) can run the server inside the app, but Desktop does not call it yet
+- **Coral.Desktop**: Avalonia desktop app (see `src/clients/Coral.Desktop`). It connects to a Coral server over HTTP, or ("Use this computer") runs the server inside the app with `CoralHost.StartEmbedded` (src/server/Coral.Api/CoralHost.cs), with no network port (`Services/ThisComputer.cs`). When a standalone server already has the data folder, Desktop uses it with local sign-in
 - **Coral.Essentia.Cli**: C++ CLI for audio feature extraction
 - **Coral.Essentia.API**: Python FastAPI inference service, kept as the only GPU inference path
 
@@ -81,6 +81,10 @@ dotnet test --verbosity normal
 dotnet test tests/lib/Coral.Services.Tests
 dotnet test tests/lib/Coral.Encoders.Tests
 dotnet test tests/lib/Coral.Dto.Tests
+
+# Desktop's API client, covers, playback hub and player against a real built-in server, and a standalone server on
+# the same data folder (about 30 s). Its own process and data folder, never 5031.
+dotnet test tests/clients/Coral.Desktop.EmbeddedTests
 
 # The built-in server (CoralHost.StartEmbedded) and the standalone server on one data folder (about 40 s).
 # It runs the real Coral.Api and Coral.Api.EmbeddedTests.Runner as child processes, on free ports of 127.0.0.1.

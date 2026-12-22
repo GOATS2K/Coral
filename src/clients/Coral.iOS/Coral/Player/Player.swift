@@ -137,6 +137,9 @@ final class Player {
     var current: QueueItem? { index.flatMap { queue.indices.contains($0) ? queue[$0] : nil } }
 
     @ObservationIgnored private let mpv = MPV()
+    /// What `setupRemoteCommands` and `observeSession` added, removed in `deinit`.
+    @ObservationIgnored private var commandTargets: [CommandTarget] = []
+    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     let equalizer = Equalizer()
     @ObservationIgnored private var loaded: [Int] = []
     @ObservationIgnored private let prefetch = Prefetch()
@@ -152,7 +155,7 @@ final class Player {
     @ObservationIgnored private var published: Written?
     /// While a track change sets its state (index, position, buffering, waiting): one write when it is all set.
     @ObservationIgnored private var holdNowPlaying = false
-    private static let log = Logger(subsystem: "app.coral.ios", category: "nowplaying")
+    private static let log = Log.player
     private struct Written: Equatable {
         let info: NowPlayingInfo?
         let image: ObjectIdentifier?
@@ -410,7 +413,7 @@ final class Player {
     func startRadio(_ track: Track) async throws {
         guard let api = app?.api else { throw APIError.unreachable }
         let tracks = try await api.run { try await $0.radioForTrack(path: .init(trackId: track.id)).ok.body.json }
-        console("Radio from \(track.title): \(tracks.count) tracks")
+        Log.player.info("Radio from \(track.title, privacy: .public): \(tracks.count, privacy: .public) tracks")
         try playRadio(tracks, for: track)
     }
 
@@ -599,7 +602,7 @@ final class Player {
     }
 
     func next() {
-        trace("next", reset: true)
+        TrackTiming.mark("next", reset: true)
         if send(HubCommand(kind: .Next)) { return }
         guard let i = index, let n = nextIndex(after: i) else { return }
         load(n)
@@ -608,7 +611,7 @@ final class Player {
     /// `restart`: past 3 s in, Previous starts the track again (the button and the lock screen). A swipe on the
     /// cover always goes to the track before.
     func previous(restart: Bool = true) {
-        trace("previous: index \(index.map(String.init) ?? "nil") of \(queue.count), position \(position), auto \(current?.auto ?? false)", reset: true)
+        TrackTiming.mark("previous: index \(index.map(String.init) ?? "nil") of \(queue.count), position \(position), auto \(current?.auto ?? false)", reset: true)
         if send(HubCommand(kind: .Previous)) { return }
         guard let i = index else { return }
         // Only restart a track that has really played 3 s; a late time-pos from the track before
@@ -642,8 +645,8 @@ final class Player {
         // Another track, or the same one again: the play before ends here.
         endPlay()
         loadedAt = Date()
-        trace("load start \(i): \(queue[i].track.title)")
-        defer { trace("load end") }
+        TrackTiming.mark("load start \(i): \(queue[i].track.title)")
+        defer { TrackTiming.mark("load end") }
         generation += 1
         let gen = generation
         holdNowPlaying = true
@@ -667,7 +670,7 @@ final class Player {
             await Task.detached { try? AVAudioSession.sharedInstance().setActive(true) }.value
             guard let url = await streamURL(item.track), gen == generation else { return }
             playing = url
-            trace("mpv loadfile")
+            TrackTiming.mark("mpv loadfile")
             mpv.expect(from: start)
             // TakeOver: carry on where the other device was.
             mpv.command(["loadfile", url.absoluteString, "replace"] + (start > 0 ? ["-1", "start=\(start)"] : []))
@@ -820,7 +823,7 @@ final class Player {
             // MPV's PositionThrottle sends a few values a second, and every value until audio flows after a load or
             // seek. While waiting, small steps (a late value from the track before, a keyframe just before the
             // target) leave the seek bar where it is.
-            if Date().timeIntervalSince(loadedAt) < 3, t - position > 5 { trace("time-pos jumped \(position) → \(t) right after a track change") }
+            if Date().timeIntervalSince(loadedAt) < 3, t - position > 5 { TrackTiming.mark("time-pos jumped \(position) → \(t) right after a track change") }
             if waiting, !paused, t > waitingFrom + 0.05 { position = t; waiting = false }
             heard(t)
             if !waiting || abs(t - position) >= 0.25 || t < position { position = t }
@@ -848,7 +851,7 @@ final class Player {
                 error = "Can’t play this track. The file may be missing or damaged. Skipping to the next one…"
                 canSkipError = true
                 buffering = false
-                console("mpv end-file error: \(err)")
+                Log.player.error("mpv end-file error: \(err, privacy: .public)")
                 endPlay()
                 if let i = index {
                     let t = queue[i].track
@@ -860,9 +863,9 @@ final class Player {
                 // appended for gapless playback; next() loads it afresh.
                 generation += 1
                 let gen = generation
-                Task {
+                Task { [weak self] in
                     try? await Task.sleep(for: .seconds(2.5))
-                    guard gen == generation, canSkipError else { return }
+                    guard let self, gen == generation, canSkipError else { return }
                     next()
                 }
                 loaded = []
@@ -875,7 +878,7 @@ final class Player {
         case .playlistPos(let p):
             // mpv moved on to the entry we appended: the next track started on its own.
             // (Not after a track failed: that stops on the failed track, see .endFile.)
-            trace("mpv playlist-pos \(p), loaded \(loaded), index \(index.map(String.init) ?? "nil")")
+            TrackTiming.mark("mpv playlist-pos \(p), loaded \(loaded), index \(index.map(String.init) ?? "nil")")
             guard !canSkipError, p > 0, p < loaded.count else { return }
             let n = loaded[p]
             playing = appended
@@ -942,7 +945,9 @@ final class Player {
                         return (t.id, Track.moreLikeThis(recs, for: t))
                     }
                 }
-                return await group.reduce(into: [String: [Track]]()) { $0[$1.0] = $1.1 }
+                var bySeed: [String: [Track]] = [:]
+                for await (id, list) in group { bySeed[id] = list }
+                return bySeed
             }
             guard !Task.isCancelled, self.seed == key else { return }
             let lists = seeds.compactMap { bySeed[$0.id] }
@@ -954,7 +959,7 @@ final class Player {
             for t in Track.ranked(lists) where ids.insert(t.id).inserted { ranked.append(t) }
             let merged = Array(ranked.filter { !queued.contains($0.id) && (!self.played.contains($0.id) || $0.id == self.current?.track.id) }
                 .prefix(Self.recommendationsMax))
-            console("More like this from \(seeds.count) tracks: \(lists.map(\.count)) → \(merged.count)")
+            Log.player.info("More like this from \(seeds.count, privacy: .public) tracks: \(lists.map(\.count), privacy: .public) → \(merged.count, privacy: .public)")
             self.recommendations = merged
             self.recommendationsLoaded = true
             self.lineUpAuto()
@@ -1049,12 +1054,15 @@ final class Player {
 
     private func setupRemoteCommands() {
         let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { [weak self] _ in self?.lockScreen(.play); return .success }
-        c.pauseCommand.addTarget { [weak self] _ in self?.lockScreen(.pause); return .success }
-        c.togglePlayPauseCommand.addTarget { [weak self] _ in self?.lockScreen(.toggle); return .success }
-        c.nextTrackCommand.addTarget { [weak self] _ in self?.lockScreen(.next); return .success }
-        c.previousTrackCommand.addTarget { [weak self] _ in self?.lockScreen(.previous); return .success }
-        c.changePlaybackPositionCommand.addTarget { [weak self] e in
+        func add(_ command: MPRemoteCommand, _ handler: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus) {
+            commandTargets.append(CommandTarget(command: command, token: command.addTarget(handler: handler)))
+        }
+        add(c.playCommand) { [weak self] _ in self?.lockScreen(.play); return .success }
+        add(c.pauseCommand) { [weak self] _ in self?.lockScreen(.pause); return .success }
+        add(c.togglePlayPauseCommand) { [weak self] _ in self?.lockScreen(.toggle); return .success }
+        add(c.nextTrackCommand) { [weak self] _ in self?.lockScreen(.next); return .success }
+        add(c.previousTrackCommand) { [weak self] _ in self?.lockScreen(.previous); return .success }
+        add(c.changePlaybackPositionCommand) { [weak self] e in
             guard let e = e as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             self?.lockScreen(.seek(to: e.positionTime))
             return .success
@@ -1095,7 +1103,7 @@ final class Player {
         let write = Written(info: now, image: ObjectIdentifier(img))
         guard write != published else { return }
         published = write
-        if artwork?.image !== img { artwork = (img, MPMediaItemArtwork(boundsSize: img.size) { _ in img }) }
+        if artwork?.image !== img { artwork = (img, Self.artworkItem(img)) }
         var info = now.dictionary
         info[MPMediaItemPropertyArtwork] = artwork?.item
         center.nowPlayingInfo = info
@@ -1104,6 +1112,12 @@ final class Player {
         nowPlayingWrites += 1
         #endif
         Self.log.debug("now playing: elapsed \(now.elapsed, format: .fixed(precision: 2)) rate \(now.rate) \(now.playing ? "playing" : "paused")")
+    }
+
+    /// Nonisolated: MediaPlayer calls the request handler on its own queue, and a closure made on the main actor would
+    /// stop the app there (Swift 6 checks a main-actor closure's thread when it runs).
+    nonisolated private static func artworkItem(_ img: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: img.size) { _ in img }
     }
 
     /// While a cover loads the previous one stays up (no placeholder flash); no cover, or one that won't load,
@@ -1134,15 +1148,29 @@ final class Player {
 
     private func observeSession() {
         let nc = NotificationCenter.default
-        nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+        observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             let resume = (n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map { AVAudioSession.InterruptionOptions(rawValue: $0).contains(.shouldResume) } ?? false
+            // queue: .main, so this runs on the main thread.
             MainActor.assumeIsolated { self?.interruption(began: type == .began, resume: resume) }
-        }
-        nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
+        })
+        observers.append(nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
             guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
                   AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
+            // queue: .main, so this runs on the main thread.
             MainActor.assumeIsolated { if self?.isRemote == false { self?.setPaused(true) } }
-        }
+        })
+    }
+
+    /// A lock screen command's target, to remove when this player goes.
+    private struct CommandTarget {
+        let command: MPRemoteCommand
+        let token: Any
+    }
+
+    /// Only previews and tests let a `Player` go; the app's lives as long as the app. The `MPV` goes with it.
+    isolated deinit {
+        for t in commandTargets { t.command.removeTarget(t.token) }
+        observers.forEach(NotificationCenter.default.removeObserver)
     }
 }

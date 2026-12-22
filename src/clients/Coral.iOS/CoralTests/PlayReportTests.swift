@@ -6,6 +6,7 @@ import XCTest
 @MainActor
 final class PlayReportTests: XCTestCase {
     private var player: Player!
+    private var mpvBefore = 0
     private var sink: FakeSink!
 
     @MainActor
@@ -29,6 +30,7 @@ final class PlayReportTests: XCTestCase {
     }
 
     override func setUp() async throws {
+        mpvBefore = MPVLeaks.alive
         // No AppModel: with no stream link nothing loads in mpv, and the plays go to the fake sink.
         player = Player()
         sink = FakeSink()
@@ -42,6 +44,7 @@ final class PlayReportTests: XCTestCase {
         player.repeatMode = .off
         player.shuffle = false
         player = nil
+        await MPVLeaks.assertBack(to: mpvBefore)
     }
 
     private static func track(_ n: Int, seconds: Int = 200) -> Track {

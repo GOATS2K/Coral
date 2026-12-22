@@ -3,6 +3,7 @@ import XCTest
 /// Task 324 on a real server: play an album, tap a More like this row, then Like, Dislike and clear it from Now
 /// playing, checking what the server saved each time. Needs CORAL_TEST_SERVER, CORAL_TEST_DEBUG_TOKEN and
 /// CORAL_DESIGN_ALBUM (an album whose first track has recommendations). Skips without them.
+@MainActor
 final class RatingUITests: XCTestCase {
     private var server = "", token = ""
 
@@ -12,11 +13,8 @@ final class RatingUITests: XCTestCase {
         var req = URLRequest(url: URL(string: server + "/api/recommendations/ratings")!)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.timeoutInterval = 10
-        // A semaphore, not an XCTest expectation: waitForSaved calls this from inside XCTWaiter's predicate.
-        var out: Data?
-        let done = DispatchSemaphore(value: 0)
-        URLSession.shared.dataTask(with: req) { d, _, _ in out = d; done.signal() }.resume()
-        done.wait()
+        // TestHTTP blocks on a semaphore: waitForSaved calls this from inside XCTWaiter's predicate.
+        let out = TestHTTP.send(req).data
         let list = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(out)) as? [[String: Any]])
         return list.map { r in
             [((r["track"] as? [String: Any])?["title"] as? String) ?? "", r["rating"] as? String ?? "",

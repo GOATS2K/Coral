@@ -11,20 +11,19 @@ Coral to your library and listen to it everywhere.
 
 ## What Coral can do
 
-**Play your music**
-- Native clients powered by [mpv](https://mpv.io/) support the vast majority of audio codecs.
-- Supports gapless playback of lossless audio.
-- Supports transcoding on demand to AAC, so you can stream your collection even on poor connections.
-- Use your clients as a jukebox with **Play on**. Start on your computer and continue on your phone.
+### Play your music
 
-**Find something to play**
+Native clients powered by [mpv](https://mpv.io/) support the vast majority of audio codecs, with gapless playback of
+lossless audio. Coral can also transcode to AAC on demand, so you can stream your collection even on poor connections.
+
+Use your clients as a jukebox with **Play on**. Start on your computer and continue on your phone. The desktop and iOS
+apps can also download your music, so you can listen offline.
+
+### Find something to play
 
 Coral aids with music discovery by recommending music you like based on what the music sounds like, using
 [Essentia's](https://essentia.upf.edu/) machine learning models. Coral can also learn what you like based on how you
 listen to its recommendations.
-
-**Listen offline**
-- The desktop and iOS apps can download tracks, albums, artists and playlists.
 
 ## Get Coral
 
@@ -41,12 +40,14 @@ Do you want to listen on several devices? Run the server, then connect the apps 
 
 ### Desktop app
 
-Download the file for your system:
+Download the file for your system from [Releases](https://github.com/GOATS2K/Coral/releases).
 
-- **Windows** (x64): unzip the file and open `Coral.Desktop.exe`. The app is not signed yet, so Windows shows a warning
-  the first time. Select **More info**, then **Run anyway**.
-- **macOS** (Apple silicon): unzip the file, move Coral to Applications and open it.
-- **Linux** (x64): make the AppImage executable with `chmod +x`, then open it.
+On **Windows** (x64), unzip the file and open `Coral.Desktop.exe`. The app is not signed yet, so Windows shows a warning
+the first time. Select **More info**, then **Run anyway**.
+
+On **macOS** (Apple silicon), unzip the file, move Coral to Applications and open it.
+
+On **Linux** (x64), make the AppImage executable with `chmod +x`, then open it.
 
 On first start, pick **Use this computer** and choose your music folder. To use a server you already have, pick
 **Connect to a server**.
@@ -65,9 +66,7 @@ docker run -d --name coral \
   ghcr.io/goats2k/coral:latest
 ```
 
-1. Open `http://localhost:5000` on the same machine.
-2. Create the admin account.
-3. Add `/music` as your music folder.
+Open `http://localhost:5000` on the same machine, create the admin account and add `/music` as your music folder.
 
 Keep `/config` and `/data` on volumes. They hold your settings, accounts, playlists and history. Without them, you start
 from zero when you update.
@@ -81,8 +80,8 @@ Install [FFmpeg](https://ffmpeg.org/) and make sure `ffmpeg` and `ffprobe` are o
 
 ### Connect from other devices
 
-- **Web app**: open the server's address in a browser, for example `http://192.168.1.20:5000`.
-- **Desktop and iOS apps**: enter the same address when you connect.
+Open the server's address in a browser, for example `http://192.168.1.20:5000`. In the desktop and iOS apps, enter the
+same address when you connect.
 
 This works on your local network and over [Tailscale](https://tailscale.com/). To use the web app from the internet, the
 server needs an HTTPS address. Put a reverse proxy such as [Caddy](https://caddyserver.com/) in front of Coral. The proxy
@@ -94,13 +93,15 @@ Coral.
 
 ## How it works
 
-1. **The server scans your music folders.** It reads the tags and covers and saves them in a SQLite database. It does
-   not change your music files.
-2. **It analyses the sound of each track.** Machine learning models from [Essentia](https://essentia.upf.edu/) turn each
-   track into a list of numbers. Tracks that sound alike get similar numbers. Coral saves them in a DuckDB database and
-   compares them to make recommendations.
-3. **The apps connect to the server.** They get your library and stream your music from it. When you pick a lower
-   quality, the server converts the track with FFmpeg while you listen.
+The server scans your music folders. It reads the tags and covers and saves them in a SQLite database. It does not
+change your music files.
+
+It then analyses the sound of each track. Machine learning models from Essentia turn each track into a list of numbers,
+and tracks that sound alike get similar numbers. Coral saves them in a DuckDB database and compares them to make
+recommendations.
+
+The apps get your library from the server and stream your music from it. When you pick a lower quality, the server
+converts the track with FFmpeg while you listen.
 
 The analysis runs on your own machine. Coral downloads the models (about 22 MB) the first time. A large library can take
 a while, and you can play music while it runs. It can be faster on a recent NVIDIA graphics card (you turn this on in
@@ -111,10 +112,8 @@ Once a day, the server asks GitHub if there is a new version. To turn this off, 
 
 ## Build from source
 
-You need:
-- [.NET 11 SDK](https://dotnet.microsoft.com/download)
-- [Bun](https://bun.sh/)
-- [FFmpeg](https://ffmpeg.org/), with `ffmpeg` and `ffprobe` on your PATH
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download), [Bun](https://bun.sh/) and
+[FFmpeg](https://ffmpeg.org/), with `ffmpeg` and `ffprobe` on your PATH.
 
 **Server and web app**
 

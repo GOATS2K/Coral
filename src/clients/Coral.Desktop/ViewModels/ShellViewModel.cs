@@ -140,8 +140,14 @@ public sealed partial class ShellViewModel : ObservableObject
     public NowPlayingViewModel NowPlaying { get; }
     public SignInViewModel SignIn { get; }
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSignedIn))] private ICoralApi? _api;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSignedIn), nameof(ShowsSignIn))] private ICoralApi? _api;
     public bool IsSignedIn => Api is not null;
+
+    /// <summary>Setting up a new server: its two steps cover the window (step 2 is already signed in).</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowsSignIn), nameof(IsSettingUp))] private SetupViewModel? _setup;
+    public bool IsSettingUp => Setup is not null;
+    /// <summary>The sign-in page: signed out and not setting up a server.</summary>
+    public bool ShowsSignIn => !IsSignedIn && Setup is null;
 
     [ObservableProperty] private string _username = "";
     public string Initial => Username.Length > 0 ? Username[..1].ToUpperInvariant() : "";
@@ -184,12 +190,31 @@ public sealed partial class ShellViewModel : ObservableObject
         Open(server, session);
     }
 
+    /// <summary>The server isn't set up: setup's two steps cover the window, step 1 with what was typed on sign-in.</summary>
+    internal void StartSetup(Uri server, string typedServer, string username, string password) =>
+        Setup = new SetupViewModel(this, server, typedServer) { Username = username, Password = password };
+
+    /// <summary>Setup closes and the sign-in page shows again (Change server, or the server is already set up).</summary>
+    internal void LeaveSetup(string username, bool setUpByOthers)
+    {
+        Setup = null;
+        if (setUpByOthers) SignIn.SetUpByOthers(username);
+        else
+        {
+            SignIn.Username = username;
+            SignIn.CheckLocal();
+        }
+    }
+
+    /// <summary>For tests: the HTTP handler of the signed-in API (null: a real connection).</summary>
+    internal HttpMessageHandler? ApiHandler { get; set; }
+
     private void Open(Uri server, StoredSession session)
     {
         Username = session.Username;
         var api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
             onTokens: t => _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
-            onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut),
+            onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut), handler: ApiHandler,
             // Per server and user: what one user's library, favourites and history looked like is never shown to another.
             cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash($"{server}\n{session.Username}")),
             onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(GoOffline));
@@ -237,6 +262,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public void SignOut()
     {
         _sessions.Save(null);
+        Setup = null;
         _ = PlayOn.Disconnect();
         SignIn.Password = "";
         ForgetGpuOffer();
@@ -319,7 +345,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     // MARK: Navigation
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Section))] private PageViewModel? _currentPage;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Section))] [NotifyPropertyChangedFor(nameof(RailMenuLit))] [NotifyPropertyChangedFor(nameof(RailSection))] private PageViewModel? _currentPage;
 
     partial void OnCurrentPageChanged(PageViewModel? value) => LightPlaylistRow();
 
@@ -329,6 +355,9 @@ public sealed partial class ShellViewModel : ObservableObject
         foreach (var p in Playlists) p.IsActive = p.Playlist.Id == open;
     }
     public NavSection Section => CurrentPage?.Section ?? NavSection.None;
+
+    /// <summary>The rail's lit item: as the sidebar, but a playlist lights Playlists (the rail has no playlist rows).</summary>
+    public NavSection RailSection => CurrentPage is PlaylistPageViewModel ? NavSection.Playlists : Section;
 
     public bool CanGoBack => _at > 0;
     public bool CanGoForward => _at < _history.Count - 1;
@@ -420,6 +449,32 @@ public sealed partial class ShellViewModel : ObservableObject
     // MARK: Player
 
     partial void OnNowPlayingOpenChanged(bool value) => CurrentPage?.ColumnsChanged();
+
+    /// <summary>
+    /// The tablet layout (a window under 1024 wide, in the app's own units): the icon rail, the page's own search field,
+    /// the narrower player bar and the Up next panel over the content. Set by the main window.
+    /// </summary>
+    [ObservableProperty] private bool _tablet;
+
+    /// <summary>Under this width the window uses the tablet layout.</summary>
+    public const double TabletBelow = 1024;
+
+    [RelayCommand] private void GoSearch() => OpenSearch();
+
+    /// <summary>The rail's initial circle lights for the pages its menu opens.</summary>
+    public bool RailMenuLit => Section is NavSection.Favourites or NavSection.RecentlyPlayed or NavSection.Downloads or NavSection.Settings;
+
+    /// <summary>The rail's initial circle: the pages the rail has no room for, and Settings.</summary>
+    public IReadOnlyList<MenuEntry> RailMenu()
+    {
+        var menu = new List<MenuEntry> { MenuEntry.Header(Username) };
+        menu.Add(new("Favourites", Theme.Icons.Heart, () => GoFavourites()));
+        menu.Add(new("Recently played", Theme.Icons.Clock, () => GoRecentlyPlayed()));
+        if (HasDownloads) menu.Add(new("Downloads", Theme.Icons.Download, () => GoDownloads()));
+        menu.Add(MenuEntry.Separator);
+        menu.Add(new("Settings", Theme.Icons.Settings, () => GoSettings()));
+        return menu;
+    }
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CardColumns))] private bool _nowPlayingOpen;
 

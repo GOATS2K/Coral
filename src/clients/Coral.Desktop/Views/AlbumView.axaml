@@ -12,12 +12,12 @@
     <StackPanel Margin="32,0,32,24">
       <!-- Header: 232px art, title 48/700, artist 17/600, details 13, pills. -->
       <DockPanel Margin="0,8,0,32">
-        <Border DockPanel.Dock="Left" Width="232" Height="232" CornerRadius="8" BoxShadow="{DynamicResource RaisedShadow}" VerticalAlignment="Top">
+        <Border DockPanel.Dock="Left" Classes="headArt" CornerRadius="8" BoxShadow="{DynamicResource RaisedShadow}" VerticalAlignment="Top">
           <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" DecodeWidth="464" />
         </Border>
         <!-- Title, artist and details at the top (the title's cap height on the cover's top edge), the buttons
              level with its bottom edge; titles wrap to two lines, then end in "…". -->
-        <Grid Margin="32,0,0,0" Height="232" RowDefinitions="Auto,*,Auto">
+        <Grid Classes="headText" RowDefinitions="Auto,*,Auto">
           <StackPanel Grid.Row="0" Margin="0,-8,0,0" Spacing="4">
             <TextBlock Classes="hero" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2" />
             <TextBlock Name="ArtistLink" Text="{Binding ArtistLine}" FontSize="17" LineHeight="24" FontWeight="SemiBold" Classes.link="{Binding ArtistLinks}" />

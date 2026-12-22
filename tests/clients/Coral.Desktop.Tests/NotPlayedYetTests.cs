@@ -203,7 +203,7 @@ public class NotPlayedYetTests
                 ["/api/history/albums/most-played"] = "[]",
                 ["/api/history/recommendations/albums"] = "[]",
                 ["/api/playlists"] = "[]",
-                ["/api/Auth/me"] = Json(new UserDto { Id = Guid.NewGuid(), Username = "tester", Role = UserRole.User }),
+                ["/api/Auth/me"] = Json(new UserDto { Id = Guid.NewGuid(), Username = "tester", Role = UserRole.User, HasPassword = true }),
                 ["/api/recommendations/excluded-tracks"] = "[]",
                 ["/api/albums/all"] = Json(new[] { recent, unplayed }),
                 ["/api/history/recent"] = "[]",

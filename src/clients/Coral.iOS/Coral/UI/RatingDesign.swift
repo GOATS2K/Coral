@@ -28,21 +28,21 @@ enum RatingDesign {
 
     static func apply(app: AppModel, player: Player) async {
         guard let c = launched, let api = app.api else { return }
-        for _ in 0..<100 where app.albums.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<100 where app.catalog.albums.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
         if c.hasPrefix("playlist"), let id = ProcessInfo.processInfo.environment["CORAL_DESIGN_PLAYLIST"] {
             try? await Task.sleep(for: .seconds(1))
-            app.tab = .playlists
-            app.stacks[.playlists]!.routes = [.userPlaylist(id)]
+            app.nav.tab = .playlists
+            app.nav.stacks[.playlists]!.routes = [.userPlaylist(id)]
             return
         }
-        for _ in 0..<100 where app.albums.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
-        guard let albumId = ProcessInfo.processInfo.environment["CORAL_DESIGN_ALBUM"] ?? app.albums.first?.id,
+        for _ in 0..<100 where app.catalog.albums.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let albumId = ProcessInfo.processInfo.environment["CORAL_DESIGN_ALBUM"] ?? app.catalog.albums.first?.id,
               let d = try? await api.run({ try await $0.album(path: .init(albumId: albumId)).ok.body.json }) else { return }
         let seed = Track.albumOrder(d.tracks)[0]
         let recs = (try? await api.run { try await $0.recommendationsForTrack(path: .init(trackId: seed.id)).ok.body.json }) ?? []
         guard let pick = Track.moreLikeThis(recs, for: seed).first else { return }
-        let first = QueueItem(track: seed, artwork: app.artwork(seed.album.id))
-        let picked = QueueItem(track: pick, artwork: app.artwork(pick.album.id), auto: true, seedTrackId: seed.id, picked: true)
+        let first = QueueItem(track: seed, artwork: app.catalog.artwork(seed.album.id))
+        let picked = QueueItem(track: pick, artwork: app.catalog.artwork(pick.album.id), auto: true, seedTrackId: seed.id, picked: true)
         let items = c == "album" ? [first] : [first, picked]
         let pickContext = RateContext.track(seed.id, .moreLikeThis)
         player.mirror(.init(items: items, index: items.count - 1, playing: true, position: 74, shuffle: false, unshuffled: [],
@@ -52,7 +52,7 @@ enum RatingDesign {
         case "disliked": app.ratings.setForDesign(.down, trackId: pick.id, pickContext)
         default: break
         }
-        app.nowPlayingOpen = true
+        app.nav.nowPlayingOpen = true
         guard ["list", "menu", "failed"].contains(c) else { return }
         for _ in 0..<100 where !player.recommendationsLoaded { try? await Task.sleep(for: .milliseconds(100)) }
         let shown = Array(player.shownRecommendations)
@@ -64,7 +64,7 @@ enum RatingDesign {
         }
         try? await Task.sleep(for: .seconds(1))
         if c == "failed" {
-            app.queueNotice = QueueNotice(artwork: app.artwork(pick.album.id), text: "Can’t save your rating. Try again.", whole: true)
+            app.nav.queueNotice = QueueNotice(artwork: app.catalog.artwork(pick.album.id), text: "Can’t save your rating. Try again.", whole: true)
         }
     }
 }

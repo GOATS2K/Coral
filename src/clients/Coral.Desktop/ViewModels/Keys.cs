@@ -9,8 +9,9 @@ public sealed partial class ShellViewModel
     /// the focused button), so it never re-activates the last focused row (Enter does that). The media keys work
     /// while the window has focus; the OS routes them here too when no system media session takes them.
     /// </summary>
-    public bool HandleKey(Key key, KeyModifiers modifiers, bool textBoxFocused)
+    public bool HandleKey(Key key, KeyModifiers modifiers, bool textBoxFocused, bool menuOpen = false)
     {
+        if (key == Key.K && modifiers == QuickSearchModifier) return ToggleQuickSearch(menuOpen);
         if (modifiers != KeyModifiers.None) return false;
         switch (key)
         {
@@ -36,6 +37,25 @@ public sealed partial class ShellViewModel
             default:
                 return false;
         }
+    }
+
+    /// <summary>Quick search's key with K: ⌘ on macOS, Ctrl elsewhere.</summary>
+    public static KeyModifiers QuickSearchModifier => Views.Chrome.Mac ? KeyModifiers.Meta : KeyModifiers.Control;
+
+    /// <summary>
+    /// Ctrl+K / ⌘K: opens quick search, or closes it when it is open. Nothing while signed out, during first-run
+    /// setup, over another dialog or over an open menu; then the key is left alone.
+    /// </summary>
+    public bool ToggleQuickSearch(bool menuOpen = false)
+    {
+        if (Modal is QuickSearchViewModel open)
+        {
+            open.Close();
+            return true;
+        }
+        if (!IsSignedIn || Setup is not null || Modal is not null || menuOpen) return false;
+        Modal = new QuickSearchViewModel(this);
+        return true;
     }
 
     /// <summary>

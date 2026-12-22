@@ -199,9 +199,15 @@ public sealed partial class ShellViewModel : ObservableObject
         _history.Clear();
         _at = -1;
         GoHome();
-        _ = LoadSidebar();
+        _ = LoadSidebarThenHeldScans();
         _ = LoadExcludedTracks();
         WarnIfNoAudio();
+    }
+
+    private async Task LoadSidebarThenHeldScans()
+    {
+        await LoadSidebar();
+        await CheckHeldScans();
     }
 
     /// <summary>When the audio engine didn't load, the dialog over Home, once per launch.</summary>
@@ -233,6 +239,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _sessions.Save(null);
         _ = PlayOn.Disconnect();
         SignIn.Password = "";
+        ForgetGpuOffer();
         Modal = null;
         Toast = null;
         Offline = false;

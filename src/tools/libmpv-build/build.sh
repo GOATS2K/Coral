@@ -298,11 +298,15 @@ build_mpv() {
     fi
     # Every optional feature off, then only what an audio-only libmpv needs. LGPL (gpl=false), so the library can
     # ship with Coral as long as it stays a separate, replaceable file.
-    meson setup "$build" "$src/mpv" --cross-file "$cross" --prefix "$prefix" --libdir lib \
-        -Ddefault_library=shared -Dauto_features=disabled \
-        -Dgpl=false -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dtests=false \
-        -Dlua=disabled -Dgl=disabled "${mpv_platform[@]}" -Dprefer_static="$prefer_static" \
+    local options=(
+        -Ddefault_library=shared -Dauto_features=disabled
+        -Dgpl=false -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dtests=false
+        -Dlua=disabled -Dgl=disabled "${mpv_platform[@]}" -Dprefer_static="$prefer_static"
         -Dc_link_args="$platform_flags $mpv_link$link_extra"
+    )
+    # BUILDINFO.txt lists them, for the LGPL's pointer to how the library was built.
+    printf '%s\n' "${options[@]}" >"$work/mpv-options-$rid.txt"
+    meson setup "$build" "$src/mpv" --cross-file "$cross" --prefix "$prefix" --libdir lib "${options[@]}"
     meson compile -C "$build"
     echo "::endgroup::"
 }
@@ -408,7 +412,7 @@ package_programs() {
     cp "$src/ffmpeg/CREDITS" "$dir/licenses/ffmpeg-CREDITS.txt"
     {
         echo "Coral's ffmpeg and ffprobe for $rid, built $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-        printf '%-11s %s %s\n' ffmpeg "$(git -C "$src/ffmpeg" describe --tags --always)" "$(git -C "$src/ffmpeg" rev-parse HEAD)"
+        printf '%-11s %s %s %s\n' ffmpeg "$(git -C "$src/ffmpeg" describe --tags --always)" "$(git -C "$src/ffmpeg" rev-parse HEAD)" "$FFMPEG_REPO"
         echo "decoders:  $(tr ',' '\n' <<<"$decoders" | wc -l | tr -d ' ') audio decoders, see audio-decoders.txt"
         echo "encoders:  $program_encoders"
         echo "demuxers:  all but $streaming_demuxers"
@@ -417,6 +421,8 @@ package_programs() {
         echo "bsfs:      all"
         echo "protocols: file, pipe, fd"
         echo "filters:   $program_filters"
+        echo "configure options (FFmpeg's configure, one per line):"
+        tail -n +2 "$build/configure-args.txt" | sed 's/^/  /'
     } >"$dir/licenses/BUILDINFO.txt"
     ls -l "$dir"
 }
@@ -454,13 +460,19 @@ package() {
         echo "Coral audio-only libmpv for $rid, built $(date -u +%Y-%m-%dT%H:%M:%SZ)"
         for dir in mpv ffmpeg libplacebo libass freetype fribidi harfbuzz mbedtls; do
             [ "$dir" = mbedtls ] && [ "$cross_system" != linux ] && continue
-            printf '%-11s %s %s\n' "$dir" "$(git -C "$src/$dir" describe --tags --always)" "$(git -C "$src/$dir" rev-parse HEAD)"
+            local repo_var
+            repo_var=$(tr '[:lower:]' '[:upper:]' <<<"$dir")_REPO
+            printf '%-11s %s %s %s\n' "$dir" "$(git -C "$src/$dir" describe --tags --always)" "$(git -C "$src/$dir" rev-parse HEAD)" "${!repo_var}"
         done
         echo "decoders:  $(tr ',' '\n' <<<"$decoders" | wc -l | tr -d ' ') audio decoders, see audio-decoders.txt"
         echo "demuxers:  all but $streaming_demuxers"
         echo "parsers:   all"
         echo "protocols: $protocols"
         echo "filters:   $filters"
+        echo "FFmpeg configure options (one per line):"
+        tail -n +2 "$prefix/ffmpeg-configure.txt" | sed 's/^/  /'
+        echo "mpv meson options (one per line):"
+        sed 's/^/  /' "$work/mpv-options-$rid.txt"
     } >"$out/BUILDINFO.txt"
     cat "$out/BUILDINFO.txt"
     ls -l "$out/$library"

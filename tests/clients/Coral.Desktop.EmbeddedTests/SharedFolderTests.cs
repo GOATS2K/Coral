@@ -15,7 +15,8 @@ public class SharedFolderTests(FirstStart first)
     [Fact]
     public async Task UsesTheRunningServerThenTakesOverWhenItStops()
     {
-        var app = AppShell.Create();
+        var sent = new System.Collections.Concurrent.ConcurrentQueue<(LocalConnection Connection, string? Token)>();
+        var app = AppShell.Create((connection, token) => sent.Enqueue((connection, token)));
         var shell = app.Shell;
         var server = await StandaloneServer.Start(TestFolders.Data);
         try
@@ -34,7 +35,7 @@ public class SharedFolderTests(FirstStart first)
             Assert.Equal(first.Albums.Count, (await api.AllAlbums()).Count);
 
             // A first start with "Use this computer" signs in to it with local sign-in.
-            var login = await app.Local.SignIn(null);
+            var login = await app.Local.SignIn();
             Assert.Equal(first.Owner.Id, login.User.Id);
 
             // It stops: the can't-reach state, then Desktop starts its built-in server on the free folder.
@@ -47,8 +48,15 @@ public class SharedFolderTests(FirstStart first)
             Assert.False(shell.Offline);
             Assert.True(shell.OnThisComputer);
             Assert.IsType<EmbeddedConnection>(app.Local.Current);
-            // The same tokens work: both servers share the data folder's users and keys.
             Assert.Equal(first.Albums.Count, (await api.AllAlbums()).Count);
+
+            // The built-in server got a sign-in of its own: no token sent to the running server ever reached it.
+            var toRunning = sent.Where(s => s.Connection is RunningConnection).Select(s => s.Token).ToHashSet();
+            var toBuiltIn = sent.Where(s => s.Connection is EmbeddedConnection).Select(s => s.Token).ToHashSet();
+            Assert.NotEmpty(toRunning);
+            Assert.NotEmpty(toBuiltIn);
+            Assert.Empty(toRunning.Intersect(toBuiltIn));
+            Assert.Equal((await app.Local.SignIn()).AccessToken, Assert.Single(toBuiltIn));
         }
         finally
         {

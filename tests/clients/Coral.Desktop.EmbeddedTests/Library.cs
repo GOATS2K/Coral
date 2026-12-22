@@ -17,14 +17,26 @@ public sealed class NoModelDownload : IEmbeddingModelDownloader
 internal static class Library
 {
     /// <summary>The app's ThisComputer, with the built-in server on <see cref="TestFolders.Data"/> and no model download.</summary>
-    public static ThisComputer NewLocal() => new(new ThisComputerOptions
-    {
-        StartEmbedded = ct => CoralHost.StartEmbedded(new EmbeddedCoralOptions { ConfigureServices = NoModelDownload.Use }, ct),
-    });
+    public static ThisComputer NewLocal(Action<LocalConnection, string?>? sent = null, Action<IServiceCollection>? services = null) =>
+        new(new ThisComputerOptions
+        {
+            StartEmbedded = ct => CoralHost.StartEmbedded(new EmbeddedCoralOptions
+            {
+                ConfigureServices = s =>
+                {
+                    NoModelDownload.Use(s);
+                    services?.Invoke(s);
+                },
+            }, ct),
+            Sent = sent,
+        });
 
-    /// <summary>Desktop's own API client on the library on this computer, as the shell makes it.</summary>
-    public static CoralApi Api(ThisComputer local, LoginResponse login) =>
-        new(ThisComputer.Base, new Tokens(login.AccessToken!, login.RefreshToken), _ => { }, () => { }, handler: local.Handler);
+    /// <summary>
+    /// Desktop's own API client on the library on this computer, as the shell makes it: no token of its own, the
+    /// handler sets the connection's.
+    /// </summary>
+    public static CoralApi Api(ThisComputer local) =>
+        new(ThisComputer.Base, new Tokens("set-by-the-handler", null), _ => { }, () => { }, handler: local.Handler);
 
     /// <summary>Waits until the scan of the music folder has indexed its tracks and the album count stays the same.</summary>
     public static async Task<IReadOnlyList<SimpleAlbumDto>> WaitForAlbums(ICoralApi api)

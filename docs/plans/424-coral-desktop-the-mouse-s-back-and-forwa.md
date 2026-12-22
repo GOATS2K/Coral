@@ -42,7 +42,10 @@ control:
    through to the control under it (`OverlayDismissEventPassThrough = true`, `Popup.PassThroughEvent` raises the same
    args again). When the handler sees the remembered press again, it marks it handled and returns. So the press
    closes the menu and does nothing else. No navigation.
-3. **Inside an open menu** (the source is in an overlay popup): mark it handled. Nothing happens; the menu stays.
+3. **Inside an open menu or popover** (the source is inside an `OverlayPopupHost`): mark it handled and close the
+   menu. The host's logical parent is its `Popup` (`Popup.cs` sets it with `SetParent(this)`). Walk up the logical
+   tree to the outermost `ContextMenu` (a submenu's popup sits under the root menu) and `Close()` it; for any other
+   popup (a Flyout such as the banner's Play on menu) set the outermost `Popup.IsOpen = false`. No navigation.
 4. Otherwise mark it handled, so no row, card, button, text field or drag area acts on it, and call
    `Shell.SideButton(back: kind == XButton1Pressed)`.
 
@@ -54,15 +57,20 @@ The `KeyDownEvent` tunnel handler maps an X11 `Key.None` with `PhysicalKey.Brows
 
 ### `ViewModels/Keys.cs`
 
-- `SideButton(bool back)`: does nothing when not signed in (the sign-in page) or while `Modal` is set (a dialog).
+- `SideButton(bool back)`: does nothing when not signed in (the sign-in page), while `Modal` is set (a dialog), or
+  while setup shows (see below).
   Else it runs `GoBack` or `GoForward`, which already do nothing at the end of history.
 - `HandleKey`: `Key.BrowserBack` and `Key.BrowserForward` (no modifiers) call `SideButton` and return true.
 
 ### Not changed
 
 - The mini player is its own window and gets no handler, so it ignores the buttons.
-- Desktop has no setup page. Before sign-in the window shows only the sign-in view; `SideButton` checks `IsSignedIn`.
-  Sign out also clears history.
+- Before sign-in the window shows only the sign-in view; `SideButton` checks `IsSignedIn`. Sign out also clears
+  history.
+- **Setup (task 414).** This branch has no setup page yet. Task 414 adds a `SetupView` whose step 2 runs while the
+  shell is already signed in, with the pages hidden behind it. When this task is built, if 414 is on main, rebase on
+  it and make `SideButton` (and the browser keys) also do nothing while `Shell.Setup` is set (or `IsSettingUp`), with
+  test 11 below. If 414 is not merged yet, the PR says so, and 414's branch adds the check when it merges second.
 
 ### `docs/design/web/README.md`
 
@@ -101,13 +109,24 @@ Headless `[AvaloniaFact]` tests from `ViewShell.Create()` and `Window()`, pressi
 9. **Sign-in page:** after `SignOut()`, XButton1 does nothing and nothing throws.
 10. **Browser keys:** `KeyPress(Key.BrowserBack)` goes back, `Key.BrowserForward` goes forward; the X11 form
     (`Key.None` with `PhysicalKey.BrowserBack`) goes back too. Not with a dialog open.
+11. **Setup** (only once 414 is in): while setup shows after sign-in, XButton1 and XButton2 leave `CurrentPage`
+    unchanged.
+12. **Press inside a menu:** right-click a track row, then XButton1 over a menu item: the menu is closed, the item's
+    action did not run, `CurrentPage` unchanged. The same for the Play on banner menu (a Flyout).
+13. **Player bar:** a track loaded and paused. XButton1 over the Play button goes back; the player is still paused.
+    XButton1 over the seek bar: back, and the position is unchanged.
+14. **Up next panel:** the panel open with a queue. XButton1 over an Up next row goes back; nothing plays and the
+    queue order is unchanged.
+15. **Text field:** a page with a text field (the Settings device name field, or a dialog-free field on the page).
+    XButton1 over it goes back; the field did not take focus.
+16. **Drag area:** XButton1 over the top bar's empty part and over the sidebar's drag area goes back. No drag starts
+    (headless `BeginMoveDrag` is not observable, so the test checks the press reached `SideButton` and was handled
+    before `BeginDrag`, which also checks the left button).
 
 Run: `dotnet test tests/clients/Coral.Desktop.Tests` (all of it, to see nothing else changed).
 
 ## Open questions
 
-- A press inside an open menu leaves the menu open and does nothing (step 3). Assumed fine; closing it there too
-  would need the popup found from the overlay host.
 - Alt+Left / Alt+Right stay unhandled. They could become back and forward, as in browsers, but the task asks only
   to report them.
 - `WM_APPCOMMAND` on Windows is not handled by Avalonia. Mice whose driver sends only that will not work. Fixing it

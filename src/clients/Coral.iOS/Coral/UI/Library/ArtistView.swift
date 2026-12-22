@@ -29,7 +29,7 @@ struct ArtistView: View {
 
     var body: some View {
         // Offline everything stays, greyed where nothing is on the phone.
-        let offline = app.offline
+        let offline = app.reachability.offline
         let releases = detail?.releases ?? app.artistIndex.byId[id]?.albums ?? []
         // Online the server's Featured in / Remixer in / Appears in; offline the same groups built from the
         // downloads, so an artist offline search finds also has a page with their music.
@@ -114,8 +114,8 @@ struct ArtistView: View {
             DownloadSheet(title: name, tracks: nil) { downloadArtist($0) }
         }
         .onAppear { lighting?.lightPage(app.api?.url(Self.cover(releases)?.medium), in: section) }
-        .task(id: "\(reload) \(app.offline)") {
-            guard !app.offline else { return }
+        .task(id: "\(reload) \(app.reachability.offline)") {
+            guard !app.reachability.offline else { return }
             do { detail = try await app.api?.run { try await $0.artist(path: .init(artistId: requestedId)).ok.body.json }; error = nil } catch { self.error = error.localizedDescription }
             if let d = detail { lighting?.lightPage(app.api?.url(Self.cover(d.releases)?.medium), in: section) }
         }
@@ -143,9 +143,9 @@ struct ArtistView: View {
     }
 
     private func play(_ releases: [Album], shuffled: Bool, enqueue: Bool = false) async {
-        guard let api = app.api, !releases.isEmpty || app.offline else { return }
+        guard let api = app.api, !releases.isEmpty || app.reachability.offline else { return }
         let ordered = ReleaseGroup.newest(releases)
-        if app.offline {
+        if app.reachability.offline {
             // The downloaded tracks of each release, newest release first.
             // Then the artist's own downloaded tracks on albums they only appear in.
             let elsewhere = ReleaseGroup.others(offline: id, own: ordered, library: app.offlineLibrary).flatMap(\.albums)

@@ -74,12 +74,12 @@ struct UserPlaylistView: View {
         .sheet(isPresented: $addingMusic) { AddMusicSheet(playlistId: id, name: p?.name ?? "playlist") }
         .onAppear { if let p = app.playlists.local(id) { lighting?.lightPage(app.api?.url(p.artworks.first?.medium), in: section) } }
         // A failed open tries again when the network comes back, or when the app is back online.
-        .onChange(of: app.networkReturned) { if app.playlists.openFailed.contains(id), !app.offline { reload += 1 } }
-        .task(id: "\(reload) \(app.offline)") {
+        .onChange(of: app.reachability.networkReturned) { if app.playlists.openFailed.contains(id), !app.reachability.offline { reload += 1 } }
+        .task(id: "\(reload) \(app.reachability.offline)") {
             let p = await app.playlists.open(id)
             if !editing { name = p?.name ?? "" }
             lighting?.lightPage(app.api?.url(p?.artworks.first?.medium), in: section)
-            if !app.offline, recs == nil { recs = await app.playlists.recommendations(id) }
+            if !app.reachability.offline, recs == nil { recs = await app.playlists.recommendations(id) }
             #if DEBUG
             RatingDesign.ratePlaylistRecs(recs ?? [], playlist: id, app: app)
             #endif
@@ -97,7 +97,7 @@ struct UserPlaylistView: View {
         } else {
             // An empty playlist has only ···: its Add music button is on the page.
             // Adding needs the server, so there's no + offline.
-            if p?.tracks.isEmpty == false, !app.offline {
+            if p?.tracks.isEmpty == false, !app.reachability.offline {
                 Button { addMusic() } label: {
                     if overArt { OverArtIcon(symbol: "plus") } else { Image(systemName: "plus").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44) }
                 }
@@ -150,7 +150,7 @@ struct UserPlaylistView: View {
                 } else {
                     HStack {
                         // Offline with nothing of it on the phone: nothing to play until the server is back.
-                        let nothingHere = app.offline && !p.tracks.contains { app.downloads.local($0.track.id) != nil }
+                        let nothingHere = app.reachability.offline && !p.tracks.contains { app.downloads.local($0.track.id) != nil }
                         PlayShuffle(name: p.name, context: .playlist(p.id), play: { start(p) }, shuffle: { start(p, shuffled: true) })
                             .disabled(nothingHere).opacity(nothingHere ? 0.4 : 1)
                         Spacer(minLength: 8)
@@ -169,10 +169,10 @@ struct UserPlaylistView: View {
                             .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 12)
                             .accessibilityLabel(countAndLength(p, spoken: true))
                         // More like this is the server's: hidden offline.
-                        if !app.offline { recsSection(p).padding(.top, 32) }
+                        if !app.reachability.offline { recsSection(p).padding(.top, 32) }
                     }
                 }
-            } else if app.offline {
+            } else if app.reachability.offline {
                 // Offline, never opened here and not downloaded.
                 NotDownloaded(noun: "playlist") { reload += 1 }.padding(.top, 20)
             } else if app.playlists.openFailed.contains(id), let e = app.playlists.error {
@@ -189,7 +189,7 @@ struct UserPlaylistView: View {
     private func meta(_ p: Playlist, spoken: Bool = false) -> String {
         if p.tracks.isEmpty { return "Playlist · no tracks yet" }
         // Offline: "Playlist · 3 of 15 tracks downloaded", as on an album.
-        if app.offline {
+        if app.reachability.offline {
             let have = Set(p.tracks.map(\.track.id)).filter { app.downloads.local($0) != nil }.count
             return "Playlist · \(have) of \(plural(p.tracks.count, "track")) downloaded"
         }
@@ -197,11 +197,11 @@ struct UserPlaylistView: View {
     }
 
     /// Online, the server didn't answer (in time), and the page shows what's saved.
-    private var loadFailed: Bool { !app.offline && app.playlists.openFailed.contains(id) }
+    private var loadFailed: Bool { !app.reachability.offline && app.playlists.openFailed.contains(id) }
 
     /// Removing and reordering name the server's entries: only on a playlist the server has sent (not one built
     /// from its download, whose entries have no server ids), and not offline.
-    private var entriesEditable: Bool { !app.offline && app.playlists.details[id] != nil }
+    private var entriesEditable: Bool { !app.reachability.offline && app.playlists.details[id] != nil }
 
     /// "3 tracks · 12 min", or just "3 tracks" when there is nothing to time (never "0 sec").
     private func countAndLength(_ p: Playlist, spoken: Bool = false) -> String {

@@ -45,7 +45,7 @@ struct SettingsSheet: View {
                     // and a tap says why it doesn't open.
                     let hiddenCount = app.recommendations.hidden.count
                     SettingsLink(icon: "circle.slash", title: "Hidden from recommendations", value: hiddenCount > 0 ? String(hiddenCount) : nil,
-                                 last: true, offline: app.offline ? { _ = app.recommendations.explainOffline() } : nil) { HiddenTracksPage() }
+                                 last: true, offline: app.reachability.offline ? { _ = app.recommendations.explainOffline() } : nil) { HiddenTracksPage() }
                 }
                 if app.role == .admin {
                     SettingsSection("Server") {

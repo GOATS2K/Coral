@@ -128,7 +128,7 @@ struct DownloadCircle: View {
             .frame(width: 44, height: 44)
         }
         .buttonStyle(PressStyle())
-        .opacity(app.offline && item == nil ? 0.4 : 1)
+        .opacity(app.reachability.offline && item == nil ? 0.4 : 1)
         .accessibilityLabel(label(p))
         .confirmationDialog(p?.complete == true ? "Remove \(name) from this iPhone?" : "Stop downloading \(name)?",
                             isPresented: $confirm, titleVisibility: .visible) {
@@ -157,7 +157,7 @@ struct TrackDownloadMark: View {
 
     var body: some View {
         // Offline, every downloaded row is marked, however it was downloaded.
-        if item != nil || app.offline || always {
+        if item != nil || app.reachability.offline || always {
             if app.downloads.local(trackId) != nil {
                 Image(systemName: "arrow.down.to.line").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent.secondary)
                     .accessibilityLabel("Downloaded")
@@ -337,7 +337,7 @@ struct DownloadsPage: View {
     if active { return i.artistLine.isEmpty ? i.kind : i.artistLine }
     if c.preparing > 0 { return "Preparing · \(c.total - c.preparing) of \(c.total) ready" }
     if i.jobId == nil { return "Preparing" }
-    if app.onMobile && !app.settings.downloadOnMobile { return "Waiting for Wi-Fi" }
+    if app.reachability.onMobile && !app.settings.downloadOnMobile { return "Waiting for Wi-Fi" }
     return "Waiting · \(byteSize(app.downloads.size(i)))"
 }
 

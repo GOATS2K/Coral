@@ -56,15 +56,9 @@ final class AppModel {
 
     /// Whether the server can be reached, and whether the phone is on mobile data.
     let reachability = Reachability()
-    // Until the next commit moves the call sites to `reachability`.
+    // CoralTests read these.
     var offline: Bool { reachability.offline }
-    var backOnline: Bool { reachability.backOnline }
-    var onMobile: Bool { reachability.onMobile }
     var networkReturned: Int { reachability.networkReturned }
-    var hubConnected: Bool { get { reachability.hubConnected } set { reachability.hubConnected = newValue } }
-    var remote: RemoteControl? { get { reachability.remote } set { reachability.remote = newValue } }
-    func checkServer() async { await reachability.checkServer() }
-    func requestFailed() { reachability.requestFailed() }
     func countRequestFailure() { reachability.countRequestFailure() }
     func networkPath(up: Bool, mobile: Bool) async { await reachability.networkPath(up: up, mobile: mobile) }
     func reachable() { reachability.reachable() }
@@ -231,8 +225,8 @@ final class AppModel {
         CoralAPI(base: url, token: token, refreshToken: Keychain.get("refreshToken"),
                  onTokens: { access, refresh in Keychain.set(access, for: "token"); Keychain.set(refresh, for: "refreshToken") },
                  onUnauthorized: { [weak self] in Task { @MainActor in self?.signOut() } },
-                 onReachable: { [weak self] in Task { @MainActor in self?.reachable() } },
-                 onUnreachable: { [weak self] in Task { @MainActor in self?.requestFailed() } })
+                 onReachable: { [weak self] in Task { @MainActor in self?.reachability.reachable() } },
+                 onUnreachable: { [weak self] in Task { @MainActor in self?.reachability.requestFailed() } })
     }
 
     func signIn(server: String, username: String, password: String) async throws {
@@ -287,7 +281,7 @@ final class AppModel {
     /// Offline-first loading: shows `local` at once, then asks the server for at most `firstLoadTimeout`.
     /// A timeout or network failure counts toward offline (CoralAPI's onUnreachable).
     func loadFirst<V: Sendable>(_ loader: LocalFirst<V>, local: V?, _ call: @escaping @Sendable (Client) async throws -> V) async {
-        guard let api, !offline else { return loader.show(local: local) }
+        guard let api, !reachability.offline else { return loader.show(local: local) }
         let t = CoralAPI.firstLoadTimeout
         // The call's own limit fires first and reports the failure; the loader's is a backstop.
         await loader.load(local: local, timeout: t + 1) { try await api.run(timeout: t, call) }
@@ -311,7 +305,7 @@ final class AppModel {
 
     // Offline, everything stays listed; what has no files on the phone is greyed (.4) and doesn't play.
 
-    func greyed(album id: String) -> Bool { offline && !downloads.hasAlbum(id) }
+    func greyed(album id: String) -> Bool { reachability.offline && !downloads.hasAlbum(id) }
 
     /// What "Downloaded only" keeps: something with files on the phone, online or off.
     func hasFiles(track id: String) -> Bool { downloads.local(id) != nil }
@@ -325,7 +319,7 @@ final class AppModel {
 
     /// Offline, downloading needs the server: a tap on Download says so (shared copy with desktop). True when offline.
     func explainOfflineDownload() -> Bool {
-        guard offline else { return false }
+        guard reachability.offline else { return false }
         toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can download music when you’re back online.")
         return true
     }
@@ -336,7 +330,7 @@ final class AppModel {
         toast = Toast(symbol: "icloud.slash", title: t.title, detail: "It’ll play when you’re back online.", suffix: " isn’t downloaded")
         return true
     }
-    func greyed(track id: String) -> Bool { offline && !hasFiles(track: id) }
-    func greyed(artist id: String) -> Bool { offline && !hasFiles(artist: id) }
+    func greyed(track id: String) -> Bool { reachability.offline && !hasFiles(track: id) }
+    func greyed(artist id: String) -> Bool { reachability.offline && !hasFiles(artist: id) }
 }
 

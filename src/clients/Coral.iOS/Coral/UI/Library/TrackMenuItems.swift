@@ -84,7 +84,7 @@ struct TrackMenuItems: View {
     /// Replaces the queue with the track's radio. If it can't start, the queue stays and a notice says why;
     /// offline there is no request.
     private func startRadio() {
-        if app.offline {
+        if app.reachability.offline {
             app.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can start a radio when you’re back online.")
             return
         }

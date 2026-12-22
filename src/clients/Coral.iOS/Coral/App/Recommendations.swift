@@ -31,7 +31,7 @@ final class Recommendations {
 
     /// Offline (#118's rule): says so and changes nothing. True when offline.
     func explainOffline() -> Bool {
-        guard let app, app.offline else { return false }
+        guard let app, app.reachability.offline else { return false }
         app.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can change recommendations when you’re back online.")
         return true
     }

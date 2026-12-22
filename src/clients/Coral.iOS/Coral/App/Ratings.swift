@@ -88,7 +88,7 @@ final class Ratings {
     @ObservationIgnored private var generation = 0
 
     private var server: RatingsServer? { testServer ?? app?.api.map(RatingsServer.api) }
-    private var offline: Bool { testOffline || (app?.offline ?? false) }
+    private var offline: Bool { testOffline || (app?.reachability.offline ?? false) }
 
     func rating(_ trackId: String, _ ctx: RateContext?) -> Rating? {
         ctx.flatMap { ratings[Key(seed: $0.seed, trackId: trackId)] }

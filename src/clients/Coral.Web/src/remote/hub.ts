@@ -151,7 +151,7 @@ export function startHub() {
   conn.on('TransferFailed', (f: TransferFailed) => onTransferFailed(f))
   conn.on('Problem', (p: PlaybackProblem) => onProblem(p))
   conn.onreconnected(() => void register())
-  setCommandSender((c) => void invoke('Command', c))
+  setCommandSender((c, here) => void command(c, here))
   void connect()
 }
 
@@ -226,6 +226,26 @@ async function invoke(method: string, ...args: unknown[]) {
     await conn.invoke(method, ...args)
   } catch (e) {
     log(method, 'refused', e)
+  }
+}
+
+/**
+ * A command for the player. The server refuses it with NoActivePlayer when the player has gone (its browser closed)
+ * before the server gave up on it: a command that starts playback (`here`) then plays in this tab.
+ */
+async function command(c: PlaybackCommand, here?: () => void) {
+  if (conn?.state !== HubConnectionState.Connected) return
+  try {
+    await conn.invoke('Command', c)
+  } catch (e) {
+    log('Command refused', c.kind, e)
+    const noPlayer = e instanceof Error && e.message.includes('NoActivePlayer')
+    if (!noPlayer || !here || engine.isLocalPlayer() || store.get(transferringAtom)) return
+    log('no player online: playing here')
+    store.set(remoteAtom, false)
+    here()
+    // It had nothing to play: keep mirroring.
+    if (!engine.isLocalPlayer()) mirror()
   }
 }
 

@@ -549,6 +549,8 @@ public sealed partial class RecentSearchRowViewModel(RecentSearch item, Uri? cov
 /// <summary>Search: pills All / Tracks / Albums / Artists; Top result (a track plays, others open), Tracks, Albums.</summary>
 public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
+    public override NavSection Section => NavSection.Search;
+
     public override bool HasWash => false;
     public override string? FilterKey => "Search";
 

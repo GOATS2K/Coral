@@ -56,7 +56,12 @@ public static class Converters
 
     /// <summary>A track row's screen reader description: values are the track, Show key, Show BPM and the notation.</summary>
     public static readonly IMultiValueConverter RowDescription = new FuncMultiValueConverter<object?, string>(values =>
-        values.ToList() is [SimpleTrackDto t, bool key, bool bpm, KeyNotation n] ? MusicalKey.RowDescription(t, key, bpm, n) : "Actions: Shift+F10");
+        values.ToList() switch
+        {
+            [SimpleTrackDto t, bool key, bool bpm, KeyNotation n, bool movable] => MusicalKey.RowDescription(t, key, bpm, n, movable),
+            [SimpleTrackDto t, bool key, bool bpm, KeyNotation n, ..] => MusicalKey.RowDescription(t, key, bpm, n),
+            _ => "Actions: Shift+F10",
+        });
 
     /// <summary>A track row's BPM cell: "174 BPM", "≈ 174 BPM", or empty.</summary>
     public static readonly IValueConverter BpmText = new FuncValueConverter<SimpleTrackDto?, string>(t => t is null ? "" : MusicalKey.BpmText(t));

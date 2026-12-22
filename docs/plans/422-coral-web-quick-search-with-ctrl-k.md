@@ -12,6 +12,19 @@ its own task. Coral.Desktop, Coral.iOS and the server don't change.
 Built in code on this branch (`src/ui/QuickSearch.tsx`, the "Quick search" block in `src/index.css`) and shown
 with real music from the coral service. The design stage draws the panel from an atom only: no keys, no fetch.
 
+**Shots on the task** (real music from the coral service, drawn with `/job/work/design/shoot.sh`):
+- Web, each in dark and light, at 1440×900 and 834×1000: just opened, results (top result selected), one row
+  selected (an album, "Open"), no results, loading, error, and long names. That is 7 states × 2 themes × 2 widths
+  = 28 shots.
+- Long names use real long names from the coral library: the search "mix" ("We Are 21 Continuous Mix (Continuous
+  Mix 1)", "Fu-Gee-La (Refugee Camp Global Mix)") and the list scrolled to a real playlist with a long name.
+- Sidebar hint: before (main) and after, dark, 1440.
+- Desktop: Coral.Desktop doesn't change in this task, so its states are drawn with the same web panel and the
+  desktop rules. Results, a selected row, no results, loading, error and long names look the same as on web, so the
+  web shots cover them. Only the empty panel differs. It shows "Recent searches" rows built from real library items
+  (an artist, an album, a track), in dark and light at 1440. This is a throwaway patch that is never committed:
+  `/job/work/design/recent.js` draws it. The desktop task makes the real Avalonia render.
+
 - **Panel:** a native modal `<dialog>`, 640 wide (at most the window less 64), 120 from the window top, centred on
   the window. The menu surface (`--menu-bg`, blur 30 saturate 1.6, the menu hairline), r16, shadow level 4, over
   the dialog scrim. The same panel at 1440 and 834.

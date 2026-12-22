@@ -28,7 +28,7 @@ public sealed partial class CardSection(string title, IReadOnlyList<CardViewMode
 
 // MARK: Home
 
-/// <summary>Home: Recently added, Most played, New to you, Playlists. Empty sections are hidden.</summary>
+/// <summary>Home: Recently added, Most played, New to you, Not played yet, Playlists. Empty sections are hidden.</summary>
 public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override double WashHeight => 520;
@@ -49,22 +49,49 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         var forYou = Api.AlbumRecommendations(12);
         var playlists = Api.Playlists();
         var me = Api.Me();
+        // Not played yet's own calls: optional, so a failure (or no cached answer offline) hides only that row.
+        var all = Api.AllAlbums();
+        var played = Api.RecentlyPlayed(100);
         await Task.WhenAll(recent, most, forYou, playlists, me);
         var recentAlbums = recent.Result;
         IsAdmin = me.Result.Role == UserRole.Admin;
         NoMusic = recentAlbums.Count == 0;
         if (NoMusic) return;
-        Add("Recently added", recentAlbums.Take(6).Select(a => Shell.AlbumCard(a)), "See all", () => Shell.GoAlbumsCommand.Execute(null));
-        Add("Most played", most.Result.Take(6).Select(a => Shell.AlbumCard(a)));
+        var recentShown = recentAlbums.Take(6).ToList();
+        var mostShown = most.Result.Take(6).ToList();
+        Add("Recently added", recentShown.Select(a => Shell.AlbumCard(a)), "See all", () => Shell.GoAlbumsCommand.Execute(null));
+        Add("Most played", mostShown.Select(a => Shell.AlbumCard(a)));
         var newToYou = forYou.Result.Select(r => r.Album).Where(a => recentAlbums.All(x => x.Id != a.Id)).Take(6).ToList();
         Sections.Add(new CardSection("New to you", newToYou.Select(a => Shell.AlbumCard(a)).ToList(),
             emptyLine: "Play a few albums. New music like them appears here."));
+        try
+        {
+            var shown = recentShown.Concat(mostShown).Concat(newToYou).Select(a => a.Id).ToHashSet();
+            Add("Not played yet", NotPlayedYet(await all, await played, shown, Shell.SampleSeed).Select(a => Shell.AlbumCard(a)));
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] not played yet: {e.Message}");
+        }
         Add("Playlists", playlists.Result.Take(6).Select(p =>
             new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(p.Id, p.Name))
             {
                 Target = new PlaylistTarget(p.Id, p.Name),
             }),
             "See all", () => Shell.GoPlaylistsCommand.Execute(null));
+    }
+
+    /// <summary>
+    /// "Not played yet": 6 albums with a cover that aren't in the history's album entries or already on Home, in the
+    /// order of a random key per album from <paramref name="seed"/>. The same seed keeps the order; a key per album
+    /// keeps the others in place when one drops out.
+    /// </summary>
+    internal static IReadOnlyList<SimpleAlbumDto> NotPlayedYet(IReadOnlyList<SimpleAlbumDto> all, IReadOnlyList<RecentlyPlayedDto> history,
+        IReadOnlySet<Guid> shown, int seed)
+    {
+        var played = history.Where(h => h.Kind == RecentlyPlayedKind.Album).Select(h => h.Id).ToHashSet();
+        return all.Where(a => a.Artworks is not null && !played.Contains(a.Id) && !shown.Contains(a.Id))
+            .OrderBy(a => HashCode.Combine(seed, a.Id)).ThenBy(a => a.Id).Take(6).ToList();
     }
 
     /// <summary>"Add a music folder": Settings › Music folders.</summary>

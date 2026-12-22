@@ -62,7 +62,7 @@
 
     <!-- The empty field with nothing opened from search yet. -->
     <StackPanel Width="440" Margin="0,96,0,0" HorizontalAlignment="Center" IsVisible="{Binding ShowNoRecent}">
-      <TextBlock Text="No recent searches" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,8" />
+      <TextBlock Text="Your search history is empty" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,8" />
       <TextBlock Text="What you open from search shows here." FontSize="15" Foreground="{DynamicResource Secondary}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" LineHeight="22" />
     </StackPanel>
 

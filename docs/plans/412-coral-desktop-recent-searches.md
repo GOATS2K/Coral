@@ -42,7 +42,7 @@ Desktop only. The server, Coral.Web and Coral.iOS don't change. The server alrea
   13 secondary: "Artist", "Album · <artist line>", "Track · <artist line>".
 - Hover: the Row hover fill and a 32px round × at the right end (16px glyph, secondary; Pill fill and text colour on
   its own hover). The × also shows on the keyboard-focused row.
-- No recent searches: centred, 96 down, like No results: "No recent searches" 22/700, then
+- No recent searches: centred, 96 down, like No results: "Your search history is empty" 22/700, then
   "What you open from search shows here." 15/22 secondary.
 - **Keyboard:** Down in the empty search field moves to the first row. Up and Down move between rows; Up on the first
   row goes back to the field. Enter opens or plays. Delete removes the focused row and focus moves to the next row
@@ -56,7 +56,7 @@ Desktop only. The server, Coral.Web and Coral.iOS don't change. The server alrea
 - — → "Clear" (button; accessible name "Clear recent searches")
 - — → "Remove" (× tooltip; accessible name "Remove <title>")
 - — → "Artist" / "Album · <artist>" / "Track · <artist>" (second lines)
-- — → "No recent searches" (empty title)
+- — → "Your search history is empty" (empty title)
 - — → "What you open from search shows here." (empty line)
 - — → "Remove: Delete. Actions: Shift+F10" (row accessible description)
 

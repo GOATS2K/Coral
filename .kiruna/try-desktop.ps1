@@ -167,9 +167,13 @@ function Invoke-Install($Paths, [string]$Checkout) {
     Say "Built in $(Format-Duration ((Get-Date) - $started))."
 
     Close-TryCopies $Paths
+    # The app inherits these. A try build also picks these folders by itself when started by hand.
     $vars = Get-TryEnvironment $Paths
-    foreach ($k in $vars.Keys) { [Environment]::SetEnvironmentVariable($k, $vars[$k], 'Process') }
+    $env:CORAL_DESKTOP_DATA = $vars.CORAL_DESKTOP_DATA
+    $env:CORAL_Paths__Data = $vars.CORAL_Paths__Data
     $before = (Get-LastLines $Paths.AppLog 100000).Count
+    # No -Redirect option here. With one, the app inherits this script's own output handles, and kiruna, which reads
+    # them through WSL interop, waits until the app closes. Without, Start-Process returns at once.
     $proc = Start-Process -FilePath "$out\Coral.Desktop.exe" -WorkingDirectory $out -PassThru
     $deadline = (Get-Date).AddSeconds(15)
     while ((Get-Date) -lt $deadline -and -not $proc.HasExited) {

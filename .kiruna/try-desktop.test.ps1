@@ -100,6 +100,13 @@ Check 'no && or ||' (@($code | Where-Object { $_ -match '&&|\|\|' }).Count) 0
 Check 'no ternary' (@($code | Where-Object { $_ -match '\)\s*\?\s' }).Count) 0
 Check 'ASCII only (5.1 reads a file with no BOM as ANSI)' (@([IO.File]::ReadAllBytes($script) | Where-Object { $_ -gt 127 }).Count) 0
 
+# The app is started with no -Redirect option, so it never holds the script's output and the install ends at once.
+$starts = @($code | Where-Object { $_ -match 'Start-Process' })
+Check 'one Start-Process' $starts.Count 1
+Check 'Start-Process without -Redirect' (@($starts | Where-Object { $_ -match '-Redirect' }).Count) 0
+Check 'the app data is set with $env:' (@($code | Where-Object { $_ -match '^\s*\$env:CORAL_DESKTOP_DATA = \$vars\.CORAL_DESKTOP_DATA$' }).Count) 1
+Check 'the server data is set with $env:' (@($code | Where-Object { $_ -match '^\s*\$env:CORAL_Paths__Data = \$vars\.CORAL_Paths__Data$' }).Count) 1
+
 # The script parses, and a dot-source runs nothing.
 $errors = $null
 [void][Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$errors)

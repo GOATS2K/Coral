@@ -8,6 +8,8 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // A try copy of a task's branch keeps its built-in server's data in its own folder, however it was started.
+        TryCopy.KeepServerDataApart();
         // One Coral per user: a second launch brings the first one's window forward and exits (before opening the log,
         // which the first one holds).
         using var instance = SingleInstance.TryAcquire(AppData.InstanceName);
@@ -26,6 +28,8 @@ internal static class Program
         using var log = LogFile.Open();
         Console.SetError(log.Writer);
         Console.Error.WriteLine($"[Coral] Coral Desktop starting ({Environment.OSVersion}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})");
+        if (TryCopy.Task is { } task)
+            Console.Error.WriteLine($"[Coral] try copy of task {task}: data in {AppData.Root}, server data in {Environment.GetEnvironmentVariable(TryCopy.ServerDataVariable)}");
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             Console.Error.WriteLine($"[Coral] unhandled: {e.ExceptionObject}");

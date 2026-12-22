@@ -236,6 +236,7 @@ Read the app's design rules before you change any UI.
 3. **New Audio Encoders**: Implement IEncoder with EncoderFrontendAttribute, factory will auto-discover based on platform
 4. **New Plugins**: Implement IPlugin interface, place in plugin directory, PluginInitializer worker loads on startup
 5. **Audio Feature Extraction**: Coral.Essentia.Cli handles all audio analysis, invoked by InferenceService as a subprocess
+6. **Pull request titles**: every PR title follows `docs/pr-titles.md`, because release notes are built from them. PRs people who use Coral would not notice get the label `internal`.
 
 ## Platform Notes
 

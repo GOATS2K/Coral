@@ -142,6 +142,10 @@ public static class ApplicationConfiguration
         Console.WriteLine($"Created default configuration at: {ConfigurationFile}");
     }
 
+    /// <summary>The oldest version Coral runs with when the migration can't be saved. Older files always had to be
+    /// migrated (v1 has no JWT secret); the migrations after v4 only add settings with their defaults.</summary>
+    private const int OldestVersionThatRunsUnmigrated = 4;
+
     private static void UpdateOutdatedConfiguration()
     {
         try
@@ -153,8 +157,19 @@ public static class ApplicationConfiguration
             {
                 Console.WriteLine($"Configuration needs migration: v{config.ConfigVersion} → v{ServerConfiguration.CurrentVersion}");
                 var migration = new ConfigMigration(config.ConfigVersion, ConfigurationFile);
-                migration.Migrate();
-                Console.WriteLine("Configuration migration completed successfully.");
+                try
+                {
+                    migration.Migrate();
+                    Console.WriteLine("Configuration migration completed successfully.");
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException
+                                          && config.ConfigVersion >= OldestVersionThatRunsUnmigrated)
+                {
+                    // From v4 on, a migration only writes settings with the defaults Coral uses when they're missing,
+                    // so a read-only config folder (a Docker volume mounted :ro) still starts as it did before.
+                    Console.WriteLine($"Couldn't save the configuration at {ConfigurationFile}: {e.Message}");
+                    Console.WriteLine($"Coral uses it as v{config.ConfigVersion}. New settings use their defaults.");
+                }
             }
         }
         catch (JsonException ex)

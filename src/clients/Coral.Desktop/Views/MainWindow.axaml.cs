@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Platform;
 using Avalonia.VisualTree;
 using Coral.Desktop.ViewModels;
@@ -18,6 +19,16 @@ public partial class MainWindow : Window
 {
     private MiniPlayerWindow? _mini;
     private bool _spaceTaken;
+
+    static MainWindow()
+    {
+        // A press inside a menu never reaches the window: its route ends at the Popup, which has no visual parent
+        // (Interactive.InteractiveParent). Take side-button presses at the menu's host instead.
+        PointerPressedEvent.AddClassHandler<OverlayPopupHost>((host, e) =>
+        {
+            if (TopLevel.GetTopLevel(host) is MainWindow window) window.OnSideButton(host, e);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+    }
 
     public MainWindow()
     {
@@ -36,6 +47,7 @@ public partial class MainWindow : Window
         // Button that still holds the pointer, so lifting the finger would also click it (play); letting go of the
         // capture once the menu is up un-presses it (Button.OnPointerCaptureLost).
         AddHandler(PointerPressedEvent, (_, e) => _pressing = e.Pointer, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, OnSideButton, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(Gestures.HoldingEvent, (_, e) =>
         {
             if (e is { HoldingState: HoldingState.Started, Handled: true }) _pressing?.Capture(null);
@@ -53,7 +65,11 @@ public partial class MainWindow : Window
         {
             if (e.Handled || Shell is not { } shell) return;
             var typing = FocusManager?.GetFocusedElement() is TextBox;
-            if (!shell.HandleKey(e.Key, e.KeyModifiers, typing)) return;
+            // X11 has no Key for the browser keys, only their PhysicalKey.
+            var key = e is { Key: Key.None, PhysicalKey: PhysicalKey.BrowserBack } ? Key.BrowserBack
+                : e is { Key: Key.None, PhysicalKey: PhysicalKey.BrowserForward } ? Key.BrowserForward
+                : e.Key;
+            if (!shell.HandleKey(key, e.KeyModifiers, typing)) return;
             e.Handled = true;
             _spaceTaken = e.Key == Key.Space;
         }, RoutingStrategies.Tunnel);
@@ -75,8 +91,9 @@ public partial class MainWindow : Window
         };
         // The empty search field: a click opens the Search page (Recent searches); Down goes on to its first row.
         // Tab only focuses the field.
-        Search.AddHandler(PointerPressedEvent, (_, _) =>
+        Search.AddHandler(PointerPressedEvent, (_, e) =>
         {
+            if (IsSideButton(e)) return;
             if (Shell is { SearchText.Length: 0 } shell) shell.OpenSearch();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Search.AddHandler(KeyDownEvent, (_, e) =>
@@ -92,6 +109,20 @@ public partial class MainWindow : Window
         {
             if (e.Property == BoundsProperty && Shell is { } shell && ContentArea.Bounds.Width > 0) shell.ContentWidth = ContentArea.Bounds.Width;
         };
+        // Under 1024 wide (the app's own units, so any display scaling) the tablet layout: rail, overlaid Up next.
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ClientSizeProperty) UpdateLayoutMode();
+        };
+        RailAccount.Click += (_, _) =>
+        {
+            if (Shell is not { } shell) return;
+            // Above the circle, left edges aligned, 8 clear of it.
+            MenuHost.Show(RailAccount, shell.RailMenu(), atPointer: false, width: 248, above: new Vector(0, 8));
+        };
+        // The rail's Search item: the Search page with its own field focused.
+        RailSearch.Click += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusSearchField(), Avalonia.Threading.DispatcherPriority.Loaded);
+        RailLogo.PointerPressed += BeginDrag;
         DragArea.PointerPressed += BeginDrag;
         TopBar.PointerPressed += BeginDrag;
         Brand.PointerPressed += BeginDrag;
@@ -101,9 +132,11 @@ public partial class MainWindow : Window
         DataContextChanged += (_, _) =>
         {
             if (DataContext is not ShellViewModel shell) return;
+            UpdateLayoutMode();
             shell.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) Scroller.Offset = default;
+                if (e.PropertyName == nameof(ShellViewModel.Tablet)) ApplyLayoutMode(shell.Tablet);
                 // The banner's menu goes with the banner.
                 if (e.PropertyName == nameof(ShellViewModel.Toast) && shell.Toast is not { OpensMenu: true }) _bannerMenu?.Hide();
             };
@@ -120,6 +153,88 @@ public partial class MainWindow : Window
     }
 
     private ShellViewModel? Shell => DataContext as ShellViewModel;
+
+    private void UpdateLayoutMode()
+    {
+        if (Shell is not { } shell || ClientSize.Width <= 0) return;
+        var tablet = ClientSize.Width < ShellViewModel.TabletBelow;
+        if (tablet == shell.Tablet)
+        {
+            ApplyLayoutMode(tablet);
+            return;
+        }
+        // Typing in one search field: the other one takes over, with the caret where it was.
+        var typing = FocusManager?.GetFocusedElement() is TextBox box && (box == Search || box == PageSearchBox()) ? box : null;
+        var caret = typing?.CaretIndex ?? 0;
+        shell.Tablet = tablet;
+        ApplyLayoutMode(tablet);
+        if (typing is not null) Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusSearchField(caret), Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>The Search page's own field (tablet), when the Search page is open.</summary>
+    private TextBox? PageSearchBox() =>
+        this.GetVisualDescendants().OfType<SearchView>().FirstOrDefault()?.FindControl<TextBox>("PageSearchBox");
+
+    /// <summary>The rail's 76 or the sidebar's 240; the Up next panel beside the content, or over it with the panel shadow.</summary>
+    private void ApplyLayoutMode(bool tablet)
+    {
+        Frame.ColumnDefinitions[0].Width = new GridLength(tablet ? 76 : 240);
+        Avalonia.Controls.Grid.SetColumn(UpNextHost, tablet ? 1 : 2);
+        Avalonia.Controls.Grid.SetColumnSpan(UpNextHost, tablet ? 2 : 1);
+        if (tablet) UpNextHost[!Border.BoxShadowProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("PanelShadow");
+        else UpNextHost.ClearValue(Border.BoxShadowProperty);
+    }
+
+    /// <summary>The press that light-dismisses a menu, which a ContextMenu passes on to the control under it.</summary>
+    private PointerPressedEventArgs? _dismissPress;
+
+    private static bool IsSideButton(PointerPressedEventArgs e) =>
+        e.GetCurrentPoint(null).Properties.PointerUpdateKind is PointerUpdateKind.XButton1Pressed or PointerUpdateKind.XButton2Pressed;
+
+    /// <summary>
+    /// The mouse's back and forward buttons, ahead of every control: the press goes one step through history and does
+    /// nothing else. With a menu or popover open, it only closes it.
+    /// </summary>
+    private void OnSideButton(object? sender, PointerPressedEventArgs e)
+    {
+        if (!IsSideButton(e)) return;
+        // The passed-on dismiss press (Popup.PassThroughEvent raises the same args again at the control under it).
+        if (ReferenceEquals(e, _dismissPress))
+        {
+            _dismissPress = null;
+            e.Handled = true;
+            return;
+        }
+        // Outside an open menu: Avalonia's light dismiss closes it.
+        if (e.Source is LightDismissOverlayLayer)
+        {
+            _dismissPress = e;
+            return;
+        }
+        e.Handled = true;
+        if (e.Source is Visual v && v.FindAncestorOfType<OverlayPopupHost>(includeSelf: true) is { } host)
+        {
+            ClosePopup(host);
+            return;
+        }
+        Shell?.SideButton(back: e.GetCurrentPoint(null).Properties.PointerUpdateKind == PointerUpdateKind.XButton1Pressed);
+    }
+
+    /// <summary>A press inside a menu: close the outermost menu or popup that holds it (a submenu sits under its menu).</summary>
+    private static void ClosePopup(OverlayPopupHost host)
+    {
+        // A menu's host sits under its Popup, whose logical parent is the menu's anchor. A submenu's Popup sits under
+        // its item, so under the menu: close that menu.
+        ContextMenu? menu = null;
+        Popup? popup = null;
+        for (ILogical? l = host; l is not null; l = l.LogicalParent)
+        {
+            if (l is ContextMenu m) menu = m;
+            else if (l is Popup p) popup = p;
+        }
+        if (menu is not null) menu.Close();
+        else if (popup is not null) popup.IsOpen = false;
+    }
 
     private Flyout? _bannerMenu;
     private bool _bannerMenuByKeyboard;
@@ -182,8 +297,14 @@ public partial class MainWindow : Window
     /// <summary>The pointer of the last press (see the Holding handler).</summary>
     private IPointer? _pressing;
 
-    /// <summary>Up from the first recent search: back to the sidebar's search field.</summary>
-    public void FocusSearchField() => Search.Focus(NavigationMethod.Directional);
+    /// <summary>Up from the first recent search: back to the search field (the sidebar's, or the Search page's in tablet).</summary>
+    public void FocusSearchField(int? caret = null)
+    {
+        var field = Shell is { Tablet: true } ? PageSearchBox() : Search;
+        if (field is null) return;
+        field.Focus(NavigationMethod.Directional);
+        if (caret is { } at) field.CaretIndex = Math.Min(at, field.Text?.Length ?? 0);
+    }
 
     private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
     {
@@ -239,13 +360,14 @@ public partial class MainWindow : Window
 
     private void ConfigureChrome()
     {
-        if (OperatingSystem.IsMacOS() && !Chrome.ForceWindows)
+        if (Chrome.Mac)
         {
             ExtendClientAreaToDecorationsHint = true;
             ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.PreferSystemChrome;
             ExtendClientAreaTitleBarHeightHint = 52;
             TransparencyLevelHint = [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None];
             SidebarPanel.Margin = new Thickness(12, 52, 12, 16);
+            RailPanel.Margin = new Thickness(8, 52, 8, 16);
         }
         else if (Chrome.Windows)
         {
@@ -254,6 +376,7 @@ public partial class MainWindow : Window
             ExtendClientAreaTitleBarHeightHint = -1;
             TransparencyLevelHint = [WindowTransparencyLevel.Mica, WindowTransparencyLevel.None];
             SidebarPanel.Margin = new Thickness(12, 44, 12, 16);
+            RailPanel.Margin = new Thickness(8, 44, 8, 16);
             CaptionButtons.IsVisible = true;
             // The top bar moves below the 32px caption strip, its back/forward row centred at y=60
             // (with the Up next header). The strip above is part of the bar: page background, draggable.
@@ -264,6 +387,7 @@ public partial class MainWindow : Window
         else
         {
             SidebarPanel.Margin = new Thickness(12, 24, 12, 16);
+            RailPanel.Margin = new Thickness(8, 24, 8, 16);
         }
         Background = Avalonia.Media.Brushes.Transparent;
         ActualThemeVariantChanged += (_, _) => UpdateSidebar();
@@ -282,6 +406,7 @@ public partial class MainWindow : Window
             : level == WindowTransparencyLevel.Mica ? "SidebarWindows"
             : "SidebarSolid";
         Sidebar[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(key);
+        Rail[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(key);
         // No blur: the window itself must be opaque.
         if (key == "SidebarSolid") this[!BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Ground");
     }

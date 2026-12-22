@@ -17,6 +17,14 @@ public partial class SearchView : UserControl
         // Recent searches: Up and Down move between rows (Up on the first goes back to the search field); Delete
         // removes the focused row, and focus moves to the row that takes its place.
         this.FindControl<ItemsControl>("RecentRows")!.AddHandler(KeyDownEvent, OnRecentKey, RoutingStrategies.Tunnel);
+        // Tablet: Down in the page's own empty field goes on to the first recent row, as in the sidebar's.
+        var field = this.FindControl<TextBox>("PageSearchBox")!;
+        field.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Down || e.KeyModifiers != KeyModifiers.None || !string.IsNullOrEmpty(field.Text)) return;
+            FocusFirstRow(this);
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
     }
 
     private List<Button> Rows() =>

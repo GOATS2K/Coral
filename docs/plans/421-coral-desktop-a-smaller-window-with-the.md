@@ -67,10 +67,15 @@ After approval:
 - **Playlist page lights Playlists in the rail** (rail only; the sidebar keeps the playlist row).
 - **Every page from 768 to 1023:** go through Home, Search, Albums, Artists, Album, Artist, Discography, Playlists,
   Playlist, Favourites, Recently played, Tracks, Queue, Downloads, every Settings page, sign-in, dialogs, toasts and
-  menus at 768 and 950. Fix what is cut off: likely spots are fixed widths in Settings rows, the playlist header's
+  menus at 768 and 950 (plus 414's two setup steps once 414 is in main). Fix what is cut off: likely spots are fixed widths in Settings rows, the playlist header's
   buttons, the Discography/Artist headers, `PageStateView`'s 232 skeleton (gets `headArt`), the Search two-column row
   and Top result at 692 content, the toast width, the top bar's page actions next to the caption buttons, and
   `MenuHost` menus anchored near the rail.
+- **Task 414 (setup from the desktop app):** 414 adds a `SetupView` and a Setup state to `MainWindow.axaml` and
+  `ShellViewModel`, the same files this plan changes. If 414 merges first, rebase on it and keep its setup view
+  working with the `Tablet` switch (it sits outside the signed-in grid, as sign-in does, so the rail and sidebar
+  stay hidden there). Its two setup steps join the 768/950 check and the screenshots. If 414 isn't merged when this
+  PR opens, the PR says so, and the setup steps are checked in whichever task lands second.
 - **`FitToScreen`** keeps using MinWidth, now 768.
 - **Rules:** add the approved lines to "Desktop" in `docs/design/web/README.md`.
 
@@ -86,7 +91,7 @@ View tests (headless, `ViewShell.Create()`, fake API) in `tests/clients/Coral.De
 - Up next open at 950: the panel's bounds overlap the content area and the content width is unchanged (card columns
   stay the same); at 1440 it sits beside the content.
 - The rail menu lists Favourites, Recently played, Settings, and Downloads only with downloads.
-- Screenshots of every page listed above at 950 wide (real music, `RealServer.SignIn()`), added to the task.
+- Screenshots of every page listed above at 950 wide, and 414's setup steps when it is merged (real music, `RealServer.SignIn()`), added to the task.
 - Renders at 1440 the same as before: run `HiddenTracksViewTests` and `PlaylistMoreLikeThisViewTests` (the stable ones)
   plus Home/Album renders on main and on the branch, and compare pixel for pixel.
 - Display scaling: Avalonia lays out in DIPs, so `ClientSize` is already in app units; a test sets a render scaling of

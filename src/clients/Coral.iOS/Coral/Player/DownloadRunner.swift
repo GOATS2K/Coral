@@ -269,7 +269,7 @@ extension Downloads {
         #if DEBUG
         if let mobileOverride { return mobileOverride }
         #endif
-        return app?.downloadOnMobile ?? true
+        return app?.settings.downloadOnMobile ?? true
     }
 
 

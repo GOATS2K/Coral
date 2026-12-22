@@ -62,7 +62,7 @@ extension Player {
 
     /// Queue up the following track in mpv so it starts gaplessly.
     private func appendNext(_ gen: Int) {
-        guard app?.gapless != false, let i = index, let n = nextIndex(after: i) else { return }
+        guard app?.settings.gapless != false, let i = index, let n = nextIndex(after: i) else { return }
         let track = queue[n].track
         Task {
             guard let url = await streamURL(track), gen == generation, index == i, loaded == [i] else { return }
@@ -139,7 +139,7 @@ extension Player {
     /// Load ahead: keep the next `loadAhead` songs on disk (Original quality only, see Prefetch).
     private func prefetchAhead() {
         // Shuffle picks the next song at random, so there's nothing to fetch ahead.
-        guard app?.quality.bitrate == nil, let n = app?.loadAhead, n > 0, var i = index else { prefetch.keep([], playing: current?.track.id); return }
+        guard app?.quality.bitrate == nil, let n = app?.settings.loadAhead, n > 0, var i = index else { prefetch.keep([], playing: current?.track.id); return }
         var wanted: [(id: String, url: () async -> URL?)] = []
         while wanted.count < n, let next = nextIndex(after: i), next != index {
             let track = queue[next].track
@@ -202,7 +202,7 @@ extension Player {
             idle = i
             if i, loaded.count <= 1, let cur = index, !buffering {
                 // Gapless off: nothing was appended, so start the next song now.
-                if app?.gapless == false, error == nil, let n = nextIndex(after: cur) { return load(n) }
+                if app?.settings.gapless == false, error == nil, let n = nextIndex(after: cur) { return load(n) }
                 // Played past the end of the queue. Pause mpv too, so its pause state matches ours.
                 endPlay()
                 mpv.setPause(true)

@@ -72,16 +72,6 @@ final class AppModel {
 
     /// The settings kept in UserDefaults.
     let settings = AppSettings()
-    // Until the next commit moves the call sites to `settings`.
-    var theme: ThemeChoice { get { settings.theme } set { settings.theme = newValue } }
-    var wifiQuality: StreamQuality { get { settings.wifiQuality } set { settings.wifiQuality = newValue } }
-    var mobileQuality: StreamQuality { get { settings.mobileQuality } set { settings.mobileQuality = newValue } }
-    var gapless: Bool { get { settings.gapless } set { settings.gapless = newValue } }
-    static var loadAheadRange: ClosedRange<Int> { AppSettings.loadAheadRange }
-    var loadAhead: Int { get { settings.loadAhead } set { settings.loadAhead = newValue } }
-    var playlistSort: String { get { settings.playlistSort } set { settings.playlistSort = newValue } }
-    var downloadQuality: DownloadQuality { get { settings.downloadQuality } set { settings.downloadQuality = newValue } }
-    var downloadOnMobile: Bool { get { settings.downloadOnMobile } set { settings.downloadOnMobile = newValue } }
 
     /// Albums kept on this phone.
     let downloads = Downloads(transport: DownloadSession.claim())
@@ -100,7 +90,7 @@ final class AppModel {
     /// The saved library is on screen. Until then, signed in, the root draws only the background, so an empty
     /// Home never flashes before it.
     private(set) var restored = false
-    var quality: StreamQuality { reachability.onMobile ? mobileQuality : wifiQuality }
+    var quality: StreamQuality { reachability.onMobile ? settings.mobileQuality : settings.wifiQuality }
     /// The signed-in user's role on the server, once known (Settings shows the Server section to admins).
     private(set) var role: Components.Schemas.UserRole?
 

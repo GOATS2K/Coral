@@ -237,7 +237,7 @@ struct AlbumView: View {
     /// Asks for the quality unless New downloads is set to one.
     private func download(_ album: Album) {
         guard let detail else { return }
-        if let q = app.downloadQuality.query {
+        if let q = app.settings.downloadQuality.query {
             app.downloads.download(album: album, tracks: sorted(detail), quality: q)
         } else {
             downloadSheet = true

@@ -130,14 +130,14 @@ struct RootView: View {
         .animation(Theme.ease, value: app.offline)
         .animation(Theme.ease, value: app.backOnline)
         .foregroundStyle(Theme.fg)
-        .preferredColorScheme(app.theme == .system ? nil : app.theme == .light ? .light : .dark)
+        .preferredColorScheme(app.settings.theme == .system ? nil : app.settings.theme == .light ? .light : .dark)
         .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55), value: app.nowPlayingOpen)
         .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5), value: player.current == nil)
         .animation(.easeInOut(duration: 0.4), value: app.api == nil)
         // Settings opens as full-page screens.
         .fullScreenCover(isPresented: $app.accountOpen) {
             // A sheet keeps the scheme it was presented with; Appearance changes it while open.
-            SettingsSheet().preferredColorScheme(app.theme == .system ? nil : app.theme == .light ? .light : .dark)
+            SettingsSheet().preferredColorScheme(app.settings.theme == .system ? nil : app.settings.theme == .light ? .light : .dark)
         }
         .sheet(item: $app.newPlaylist) { r in NewPlaylistSheet(seed: r.seed) }
         .sheet(item: $app.addToPlaylist) { t in AddToPlaylistSheet(track: t) }

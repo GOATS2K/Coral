@@ -35,7 +35,7 @@ struct TrackMenuItems: View {
             Button {
                 if app.explainOfflineDownload() { return }
                 // New downloads = Ask: choose the quality, as for albums and artists.
-                if let q = app.downloadQuality.query {
+                if let q = app.settings.downloadQuality.query {
                     app.downloads.download(track: track, artwork: app.artwork(track.album.id), quality: q)
                 } else { app.nowPlayingOpen = false; app.downloadTrack = track }
             } label: { Label("Download", systemImage: "arrow.down.to.line") }

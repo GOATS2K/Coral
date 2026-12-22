@@ -178,7 +178,7 @@ struct DownloadsPage: View {
     @State private var confirmAll = false
 
     var body: some View {
-        @Bindable var app = app
+        @Bindable var settings = app.settings
         let d = app.downloads
         SettingsPage {
             storage(d)
@@ -201,12 +201,12 @@ struct DownloadsPage: View {
             }
             SettingsCard {
                 Menu {
-                    Picker("New downloads", selection: $app.downloadQuality) {
+                    Picker("New downloads", selection: $settings.downloadQuality) {
                         ForEach(DownloadQuality.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                 } label: {
                     HStack {
-                        let value = Text(app.downloadQuality == .ask ? "Ask" : app.downloadQuality.rawValue).font(.body).foregroundStyle(SettingsColor.value)
+                        let value = Text(app.settings.downloadQuality == .ask ? "Ask" : app.settings.downloadQuality.rawValue).font(.body).foregroundStyle(SettingsColor.value)
                         // Larger Text (HIG): the value goes under the title at accessibility sizes, as in Settings.
                         if typeSize.isAccessibilitySize {
                             VStack(alignment: .leading, spacing: 2) { Text("New downloads").font(.body).foregroundStyle(Theme.fg); value }
@@ -221,7 +221,7 @@ struct DownloadsPage: View {
                     .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
                 }
                 SettingsSeparator(inset: 16)
-                Toggle(isOn: $app.downloadOnMobile) { Text("Download on mobile data").font(.body) }
+                Toggle(isOn: $settings.downloadOnMobile) { Text("Download on mobile data").font(.body) }
                     .tint(accent.coral)
                     .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
             } footer: { "With Ask, you choose the quality each time. Downloads play when you’re offline." }
@@ -337,7 +337,7 @@ struct DownloadsPage: View {
     if active { return i.artistLine.isEmpty ? i.kind : i.artistLine }
     if c.preparing > 0 { return "Preparing · \(c.total - c.preparing) of \(c.total) ready" }
     if i.jobId == nil { return "Preparing" }
-    if app.onMobile && !app.downloadOnMobile { return "Waiting for Wi-Fi" }
+    if app.onMobile && !app.settings.downloadOnMobile { return "Waiting for Wi-Fi" }
     return "Waiting · \(byteSize(app.downloads.size(i)))"
 }
 

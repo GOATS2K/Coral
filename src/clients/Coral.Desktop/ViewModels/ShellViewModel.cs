@@ -140,8 +140,14 @@ public sealed partial class ShellViewModel : ObservableObject
     public NowPlayingViewModel NowPlaying { get; }
     public SignInViewModel SignIn { get; }
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSignedIn))] private ICoralApi? _api;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSignedIn), nameof(ShowsSignIn))] private ICoralApi? _api;
     public bool IsSignedIn => Api is not null;
+
+    /// <summary>Setting up a new server: its two steps cover the window (step 2 is already signed in).</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowsSignIn), nameof(IsSettingUp))] private SetupViewModel? _setup;
+    public bool IsSettingUp => Setup is not null;
+    /// <summary>The sign-in page: signed out and not setting up a server.</summary>
+    public bool ShowsSignIn => !IsSignedIn && Setup is null;
 
     [ObservableProperty] private string _username = "";
     public string Initial => Username.Length > 0 ? Username[..1].ToUpperInvariant() : "";

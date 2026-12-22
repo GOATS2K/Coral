@@ -61,23 +61,17 @@ chmod +x "$stage/ffmpeg$exe" "$stage/ffprobe$exe"
 # libraries come from that commit's src/tools/libmpv-build (CI's cache key is a hash of that folder).
 source_repo=${CORAL_SOURCE_REPO:-GOATS2K/Coral}
 source_commit=${CORAL_SOURCE_COMMIT:-$(git -C "$repo" rev-parse HEAD)}
-sources_of() { grep -E '^[a-z0-9]+ +[^ ]+ +[0-9a-f]{40} ' "$1" | awk '{ printf "  %-11s %s, commit %s\n  %11s %s\n", $1, $2, $3, "", $4 }'; }
+# shellcheck source=../../../tools/libmpv-build/sources.sh
+. "$repo/src/tools/libmpv-build/sources.sh"
 {
-    echo "Sources of the LGPL parts of Coral Desktop $version ($rid)"
-    echo
-    echo "Built from https://github.com/$source_repo/tree/$source_commit"
-    echo "The build scripts and their options are in that commit:"
-    echo "  src/tools/libmpv-build: build.sh (the configure and meson options), versions.sh (the pinned sources),"
-    echo "    audio-decoders.txt, and Dockerfile.windows and Dockerfile.linux (the toolchains)"
-    echo "  src/clients/Coral.Desktop/Packaging: package.sh (this package)"
+    sources_header "Sources of the LGPL parts of Coral Desktop $version ($rid)" "$source_repo" "$source_commit" \
+        "src/clients/Coral.Desktop/Packaging: package.sh"
     echo
     echo "libmpv ($library, LGPL; licenses/libmpv): mpv and the libraries linked into it, from these sources."
     echo "The exact options are in licenses/libmpv/BUILDINFO.txt."
     sources_of "$stage/licenses/libmpv/BUILDINFO.txt"
     echo
-    echo "ffmpeg and ffprobe (LGPL 2.1 or later; licenses/ffmpeg), from this source."
-    echo "The exact configure options are in licenses/ffmpeg/BUILDINFO.txt."
-    sources_of "$stage/licenses/ffmpeg/BUILDINFO.txt"
+    sources_ffmpeg "$stage/licenses"
     if [ "$rid" = linux-x64 ]; then
         echo
         echo "libfuse (LGPL 2.1), linked statically into the AppImage runtime (licenses/appimage-runtime):"

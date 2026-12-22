@@ -133,6 +133,10 @@ public static class CoralServer
                 ? Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded(problem)
                 : Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy())
             .AddCheck<DataMigrationHealthCheck>("data-migrations")
+            // Degraded: everything but sound analysis works (osx-x64 has no ONNX Runtime library)
+            .AddCheck("sound-analysis", () => Coral.Inference.SoundAnalysisSupport.Unavailable is { } problem
+                ? Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded(problem)
+                : Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy())
             // Degraded: everything but recommendations works
             .AddCheck("embeddings", () => Coral.Services.EmbeddingService.Unavailable is { } problem
                 ? Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded(problem)

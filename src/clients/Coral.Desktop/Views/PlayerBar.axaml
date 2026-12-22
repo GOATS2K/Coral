@@ -109,8 +109,9 @@
       <!-- Up next toggle, volume, mini player. -->
       <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
         <!-- Play on: a 36px icon button; while another device plays, a pill with its glyph and name in accent. -->
+        <!-- The built-in server: no other device can connect, so there is no Play on. -->
         <Panel DataContext="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn}" x:DataType="pb:RemoteControl"
-               VerticalAlignment="Center">
+               VerticalAlignment="Center" IsVisible="{Binding !$parent[UserControl].((vm:ShellViewModel)DataContext).OnThisComputer}">
           <Button Name="PlayOnButton" Classes="plain" Classes.ib="{Binding !IsElsewhere}" Classes.dim="{Binding !IsElsewhere}"
                   Classes.playOnPill="{Binding IsElsewhere}" ToolTip.Tip="Play on" AutomationProperties.Name="{Binding Label}">
             <Panel>

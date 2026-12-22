@@ -146,8 +146,24 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Setting up a new server: its two steps cover the window (step 2 is already signed in).</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowsSignIn), nameof(IsSettingUp))] private SetupViewModel? _setup;
     public bool IsSettingUp => Setup is not null;
-    /// <summary>The sign-in page: signed out and not setting up a server.</summary>
-    public bool ShowsSignIn => !IsSignedIn && Setup is null;
+    /// <summary>First start: "Use this computer" or "Connect to a server" covers the window.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowsSignIn), nameof(ShowsWelcome))] private WelcomeViewModel? _welcome;
+    public bool ShowsWelcome => Welcome is not null;
+
+    /// <summary>The sign-in page: signed out, not choosing where the music is, and not setting up a server.</summary>
+    public bool ShowsSignIn => !IsSignedIn && Setup is null && Welcome is null;
+
+    /// <summary>
+    /// The library is on this computer, in Coral's built-in server (in this process, with no network port): no
+    /// Play on, no Sessions, no Sign out.
+    /// </summary>
+    [ObservableProperty] private bool _onThisComputer;
+
+    /// <summary>"Use this computer" picked, wherever its server runs (built in, or a Coral server on the same data folder).</summary>
+    [ObservableProperty] private bool _usesThisComputer;
+
+    /// <summary>Music folders of the library on this computer that can't be found (a drive unplugged, a folder moved).</summary>
+    public ObservableCollection<string> MissingFolders { get; } = [];
 
     [ObservableProperty] private string _username = "";
     public string Initial => Username.Length > 0 ? Username[..1].ToUpperInvariant() : "";

@@ -95,6 +95,21 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             .OrderBy(a => HashCode.Combine(seed, a.Id)).ThenBy(a => a.Id).Take(6).ToList();
     }
 
+    /// <summary>The empty library's line: on this computer the user picks a folder here; a server's admin adds one there.</summary>
+    public string AddMusicLine => Shell.UsesThisComputer
+        ? "Choose the folder that has your music. Coral adds new files from it."
+        : "Add the folder on the server that has your music. Coral adds new files from it.";
+
+    /// <summary>A music folder of the library on this computer is gone: a notice over Home until it is back.</summary>
+    public bool HasMissingFolder => Shell.MissingFolders.Count > 0;
+    public string MissingFolderLine => Shell.MissingFolders switch
+    {
+        [var one] => $"Can’t find the music folder {one}.",
+        { Count: var n } => $"Can’t find {n} music folders.",
+    };
+
+    [RelayCommand] private void OpenMusicFolders() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));
+
     /// <summary>"Add a music folder": Settings › Music folders.</summary>
     [RelayCommand]
     private void AddMusicFolder() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));

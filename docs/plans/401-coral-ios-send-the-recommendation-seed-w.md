@@ -75,7 +75,8 @@ The same rules as Coral.Web (`engine.ts` in #258):
 - `Coral/UI/OfflineViews.swift`: the `RatingDesign.launched` check.
 - `CoralUITests/UITestWaiting.swift`: the comment that names the Rating tests.
 - `docs/design/ios/README.md`: the "Like and Dislike" section and the Like/Dislike line in the track menu order
-  (item 4 keeps Don't recommend / Recommend again).
+  (item 4 keeps Don't recommend / Recommend again). The section's one layout rule that still holds moves to the track
+  menu list: on the playlist page's More like this rows, the ··· sits between the title and the +.
 
 ### Copy (before → after)
 Only removals:

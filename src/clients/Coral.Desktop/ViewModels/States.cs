@@ -20,7 +20,6 @@ public sealed partial class ShellViewModel
         OnPropertyChanged(nameof(ShowOfflineCard));
         OnPropertyChanged(nameof(ShowOfflinePill));
         OnPropertyChanged(nameof(OfflineExplanation));
-        NowPlaying.RatingChanged();
     }
 
     /// <summary>The unreachable card, only where there are no downloads (embedded mode).</summary>

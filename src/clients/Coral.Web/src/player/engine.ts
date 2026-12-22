@@ -47,7 +47,9 @@ let relinks = 0
  * plays audio when it is the player, so a mirror never reports.
  */
 const plays = new Plays({
-  log: (id, trackId, playlistId) => api.POST('/api/history/plays', { body: { id, trackId, playlistId } }).then(playLogged),
+  log: (id, trackId, from) => api.POST('/api/history/plays', {
+    body: { id, trackId, playlistId: from?.playlistId ?? null, seedTrackId: from?.seedTrackId ?? null, seedPlaylistId: from?.seedPlaylistId ?? null },
+  }).then(playLogged),
   // keepalive: the report at a track change or on close outlives the page.
   report: (id, listenedSeconds) => api.PUT('/api/history/plays/{id}', { params: { path: { id } }, body: { listenedSeconds }, keepalive: true }),
 }, uuid)
@@ -62,7 +64,7 @@ function endPlay(again: boolean) {
 }
 function startPlay(item: QueueItem, time?: ListenedTime) {
   startsPlay = null
-  plays.start(item.track.id, item.playlistId, item.track.durationInSeconds, time)
+  plays.start(item.track.id, item, item.track.durationInSeconds, time)
 }
 /** Sign-out: the play reports while the session is still valid. Waits for it at most 1 s. */
 export const finishPlay = () => Promise.race([endPlay(false), new Promise<void>((done) => setTimeout(done, 1000))])
@@ -77,12 +79,13 @@ function seekTo(seconds: number) {
 }
 
 /**
- * A queue entry. Its key is the hub's itemId, so it's a UUID; it remembers the playlist it came from for play logging,
- * and the track it was recommended from (More like this, autoplay), so it can be rated.
+ * A queue entry. Its key is the hub's itemId, so it's a UUID. For play logging it remembers the playlist it came from
+ * and the recommendation: the track it was recommended from (More like this, autoplay, a radio's seed) or the
+ * playlist it was suggested for.
  */
-export const item = (track: Track, auto = false, seedTrackId: string | null = null): QueueItem => {
+export const item = (track: Track, auto = false, seedTrackId: string | null = null, seedPlaylistId: string | null = null): QueueItem => {
   const ctx = store.get(contextAtom)
-  return { key: uuid(), track, auto, playlistId: ctx?.kind === 'playlist' ? ctx.id : null, seedTrackId }
+  return { key: uuid(), track, auto, playlistId: ctx?.kind === 'playlist' ? ctx.id : null, seedTrackId, seedPlaylistId }
 }
 
 /**
@@ -144,8 +147,11 @@ function shuffled<T>(a: T[]) {
 
 // MARK: commands
 
-/** Replaces the queue and starts it. With shuffle on, the start track leads and the rest is shuffled. */
-export function playTracks(tracks: Track[], start = 0, context: PlaybackContext | null = null, shuffle?: boolean) {
+/**
+ * Replaces the queue and starts it. With shuffle on, the start track leads and the rest is shuffled.
+ * `seedPlaylistId`: the tracks are suggestions for that playlist.
+ */
+export function playTracks(tracks: Track[], start = 0, context: PlaybackContext | null = null, shuffle?: boolean, seedPlaylistId: string | null = null) {
   if (!tracks.length) return
   if (isRemote()) {
     if (shuffle !== undefined) sendCommand({ kind: 'SetShuffle', on: shuffle })
@@ -154,7 +160,9 @@ export function playTracks(tracks: Track[], start = 0, context: PlaybackContext 
   claim()
   if (shuffle !== undefined) store.set(shuffleAtom, shuffle)
   store.set(contextAtom, context)
-  let items = tracks.map((t) => item(t))
+  // A radio's tracks were recommended from its seed (the first track is the seed itself)
+  const radioSeed = (t: Track) => (context?.kind === 'radio' && context.id !== t.id ? context.id : null)
+  let items = tracks.map((t) => item(t, false, radioSeed(t), seedPlaylistId))
   unshuffled = null
   let index = Math.max(0, Math.min(start, items.length - 1))
   if (store.get(shuffleAtom)) {

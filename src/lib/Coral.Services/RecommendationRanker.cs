@@ -16,7 +16,8 @@ public sealed record RankCandidate(Guid TrackId, double Distance, Guid AlbumId, 
 /// seed in BPM, mood and key. Then the list is built one pick at a time: the next pick is the candidate with the
 /// lowest distance plus a penalty for each earlier pick by the same artist, from the same album, or in the same key.
 /// The embedding keeps neighbours close in key (a semitone shift moves a track more than its nearest neighbour is
-/// away), so without the key penalty lists stay within one or two steps of the seed's key.
+/// away), so without the key penalty lists stay within one or two steps of the seed's key. The user's listening
+/// signal (<see cref="ListeningSignal.TrackCost"/>) is added to each candidate's cost.
 /// </summary>
 public static class RecommendationRanker
 {
@@ -45,8 +46,12 @@ public static class RecommendationRanker
     public const double MaxMoodGap = 0.15;
     public const int MaxKeySteps = 2;
 
-    /// <summary>The candidates to recommend, in order, at most <paramref name="limit"/>.</summary>
-    public static List<Guid> Rank(TrackFeatures seed, IEnumerable<RankCandidate> candidates, int limit = int.MaxValue)
+    /// <summary>
+    /// The candidates to recommend, in order, at most <paramref name="limit"/>. <paramref name="signal"/>: the user's
+    /// listening signal by track; a skip raises a candidate's cost, closeness to a liked track lowers it.
+    /// </summary>
+    public static List<Guid> Rank(TrackFeatures seed, IEnumerable<RankCandidate> candidates, int limit = int.MaxValue,
+        IReadOnlyDictionary<Guid, TrackSignal>? signal = null)
     {
         var pending = candidates
             .Where(c => c.Distance <= CloseDistance || (c.Distance <= MaxDistance && PassesGate(seed, c.Features)))
@@ -64,6 +69,7 @@ public static class RecommendationRanker
             {
                 var c = pending[i];
                 var cost = c.Distance
+                           + ListeningSignal.TrackCost(signal?.GetValueOrDefault(c.TrackId))
                            + SameArtistPenalty * c.MainArtistIds.Sum(a => artistCounts.GetValueOrDefault(a))
                            + SameAlbumPenalty * albumCounts.GetValueOrDefault(c.AlbumId)
                            + SameKeyPenalty * (c.Features.MusicalKey is { } key ? keyCounts.GetValueOrDefault(key) : 0);

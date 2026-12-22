@@ -33,4 +33,19 @@ public class TrackPlay : BaseTable
     /// Null when the app that logged the play doesn't report it (older apps, plays from before it was stored).
     /// </summary>
     public int? ListenedSeconds { get; set; }
+
+    /// <summary>
+    /// The track this play was recommended from (More like this, autoplay, track radio), if any. Separate from
+    /// <see cref="PlaylistId"/>. At most one of this and <see cref="SeedPlaylistId"/> is set. Set to null if the
+    /// track is deleted.
+    /// </summary>
+    public Guid? SeedTrackId { get; set; }
+    public Track? SeedTrack { get; set; }
+
+    /// <summary>
+    /// The playlist this track was suggested for (playlist recommendations), if any. Set to null if the playlist is
+    /// deleted.
+    /// </summary>
+    public Guid? SeedPlaylistId { get; set; }
+    public Playlist? SeedPlaylist { get; set; }
 }

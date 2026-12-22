@@ -553,12 +553,13 @@ Sign in and Sign out share one button.
 - Search: pills All / Tracks / Albums / Artists, 32 below them.
 - Then a two-column row (2 : 3, gap 32): "Top result" and "Tracks".
   - Top result card: 216 tall, padding 24, r12, the Pill fill with the glass pill edge. The content sits at the bottom, gap 16: a 96px tile (the cover at r8, or for artists a person glyph tile at r12 in the Tile fill), then the name 28/34 700 (−.02em) and its kind ("Artist") 13px secondary. Top result has no Play button.
+  - Top result: a track plays. An artist or album opens its page.
   - Tracks: rows with art. The second line reads "Artist · Album".
 - Then "Albums" as a card row with See all. Desktop also has See all on Tracks and an "Artists" card row after Albums.
 - **No results:** centred, 120px down: "No results for “term”" 22/700 and "Check the spelling, or try an artist, album or track name." The column is 440 wide. The title has 8 below. The body is 15/22 secondary.
 - A merged-away spelling stays searchable: "Dj Marky" finds DJ Marky.
 - **Recent searches** (desktop; the web may follow): the empty field shows what was opened from search, as on iOS.
-  - What adds: opening an artist or album from the results (Top result, cards, a card's hover Play) and playing a track from the Tracks rows. A track Top result opens its album, so the album is added. Opening an item again, from the results or the list, moves it to the top. Menus add nothing. The typed text is never kept.
+  - What adds: opening an artist or album from the results (Top result, cards, a card's hover Play) and playing a track from the Tracks rows. Playing a track Top result adds the track. Opening an item again, from the results or the list, moves it to the top. Menus add nothing. The typed text is never kept.
   - Newest first, ten at most. Kept on this computer per server and user. Another user never sees it.
   - The empty field hides the pills and the Downloaded only toggle.
   - "Recent searches" h2, 8 below the top bar, with "Clear" (See all style, accessible name "Clear recent searches") on its baseline at the right, 16 above the rows. Clear removes all, with no confirm.

@@ -9,6 +9,34 @@ A brand new take on a self-hosted music streaming platform.
 - A recommendation system powered by [Essentia's](https://essentia.upf.edu/) ML models.
 - On-demand, on-the-fly audio transcoding
 
+## Coral Desktop
+
+Coral Desktop plays the music on your computer. You need no separate server.
+Download the file for your system from the [latest release](https://github.com/GOATS2K/Coral/releases/latest).
+
+- **Windows**: unzip the file and open `Coral.Desktop.exe`.
+  Windows shows "Windows protected your PC" the first time. The app is not signed yet. Select **More info**, then
+  **Run anyway**.
+- **macOS** (Apple silicon): open the zip in Finder and move Coral to Applications. Open it.
+  A build that Apple has not notarised does not open the first time. macOS says it could not verify Coral. Select
+  **Done**, then open **System Settings › Privacy & Security** and select **Open Anyway**.
+- **Linux** (x64, glibc 2.35 or newer): the file is an AppImage. Make it executable, then open it:
+  `chmod +x coral-desktop-*-linux-x64.AppImage` and `./coral-desktop-*-linux-x64.AppImage`.
+  It needs these libraries. Most desktops have them. PipeWire desktops usually have the PulseAudio library too.
+
+  | Library | Debian, Ubuntu | Fedora |
+  |---|---|---|
+  | ALSA (`libasound.so.2`) | `libasound2` (`libasound2t64` on Ubuntu 24.04 and newer) | `alsa-lib` |
+  | PulseAudio client (`libpulse.so.0`), also without a PulseAudio server | `libpulse0` | `pulseaudio-libs` |
+  | fontconfig | `libfontconfig1` | `fontconfig` |
+  | ICU | `libicu72`, `libicu74` or your release's `libicu` | `libicu` |
+  | OpenSSL 3 | `libssl3` (`libssl3t64` on Ubuntu 24.04 and newer) | `openssl-libs` |
+  | FUSE, to open the AppImage | `fuse3` | `fuse3` |
+
+  Without FUSE, the AppImage says it cannot mount. Install `fuse3`, or run it with `--appimage-extract-and-run`.
+
+On first start, pick **Use this computer** and then your music folder.
+
 ## Run with Docker
 
 ```bash

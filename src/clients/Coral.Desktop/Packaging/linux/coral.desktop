@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Coral
+Comment=Play the music on this computer
+Exec=Coral.Desktop %U
+Icon=coral
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+StartupWMClass=Coral.Desktop

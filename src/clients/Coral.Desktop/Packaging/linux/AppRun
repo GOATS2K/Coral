@@ -1,0 +1,5 @@
+#!/bin/sh
+# Starts Coral from the AppImage: the app is in usr/lib/coral. APPDIR is the AppImage's mount (or extract) folder,
+# new at each start and read-only: the app writes only to the user's folders.
+here=${APPDIR:-$(dirname "$(readlink -f "$0")")}
+exec "$here/usr/lib/coral/Coral.Desktop" "$@"

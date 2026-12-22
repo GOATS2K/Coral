@@ -1,103 +1,312 @@
-# This workflow will build a .NET project
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-net
+name: Release
 
-name: Create Release
-
+# A v* tag publishes a GitHub release: the standalone server for six RIDs, and Coral Desktop with the built-in server
+# for win-x64, linux-x64 and osx-arm64. The tag is v<VERSION> or v<VERSION>-<suffix> (v2.0.0-beta.1), which is
+# published as a pre-release. A pull request that changes Desktop or its packaging builds the Desktop packages and
+# checks each one on a fresh runner with no .NET (Packaging/check-package.sh). It publishes nothing.
+# macOS signing (macos-sign) runs only for tags, in the "release" environment, which only v* tags can use. Every runner
+# here is GitHub's own, new for each job.
 on:
   push:
     tags:
       - "v*"
+  pull_request:
+    paths:
+      - "src/clients/Coral.Desktop/**"
+      - "src/tools/libmpv-build/**"
+      - "VERSION"
+      - ".github/workflows/create-release.yml"
+      - ".github/workflows/libmpv.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  publish:
-    name: Publish
+  version:
+    name: Version
     runs-on: ubuntu-latest
-    # upload-release-action creates the release and uploads its assets with GITHUB_TOKEN.
-    permissions:
-      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The VERSION file sets the version of the server, Desktop and the web app. A tag must match it, with an optional
+      # pre-release suffix.
+      - name: Read VERSION and check the tag
+        id: version
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          prerelease=false
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="${GITHUB_REF_NAME#v}"
+            if [ "$tag" = "$version" ]; then
+              :
+            elif [[ "$tag" == "$version"-* && "${tag#"$version"-}" =~ ^[0-9A-Za-z.]+$ ]]; then
+              prerelease=true
+            else
+              echo "::error::The tag is $tag and VERSION is $version. Use v$version or v$version-<suffix>, like v$version-beta.1."
+              exit 1
+            fi
+            version="$tag"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "Version $version, pre-release: $prerelease"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "Pull request build. Nothing was published." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Coral's libmpv and the ffmpeg programs for every RID, verified on each platform. Cached by the hash of
+  # src/tools/libmpv-build, so this only restores them when nothing there changed.
+  libmpv:
+    name: libmpv
+    uses: ./.github/workflows/libmpv.yml
+
+  server:
+    name: Server (${{ matrix.platform }})
+    needs: version
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
     strategy:
       matrix:
         include:
           - platform: win-x64
-            folder_name: coral-${{ github.ref_name }}-windows-x64
+            folder_name: windows-x64
           - platform: linux-x64
-            folder_name: coral-${{ github.ref_name }}-linux-amd64
+            folder_name: linux-amd64
           - platform: linux-arm
-            folder_name: coral-${{ github.ref_name }}-linux-arm
+            folder_name: linux-arm
           - platform: linux-arm64
-            folder_name: coral-${{ github.ref_name }}-linux-arm64
+            folder_name: linux-arm64
           - platform: osx-x64
-            folder_name: coral-${{ github.ref_name }}-macos-x64
+            folder_name: macos-x64
           - platform: osx-arm64
-            folder_name: coral-${{ github.ref_name }}-macos-arm64
-
+            folder_name: macos-arm64
+    env:
+      FOLDER: coral-v${{ needs.version.outputs.version }}-${{ matrix.folder_name }}
     steps:
-      - uses: actions/checkout@v3
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
-      - name: Setup Node.js environment
-        uses: actions/setup-node@v3.6.0
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
+      # The publish builds the web client (Coral.Api's PublishRunWebpack: bun install, bun run build).
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          version: 7.27.1
-      - name: Get pnpm store directory
-        id: pnpm-cache
-        shell: bash
-        run: |
-          echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
-      - uses: actions/cache@v3
-        name: Setup pnpm cache
-        with:
-          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-      - name: Restore
-        run: dotnet restore
-      - name: Build
-        run: dotnet build --no-restore
-      - name: Set Versions
-        uses: actions/github-script@v4
-        id: set_version
-        with:
-          script: |
-            const tag = context.ref.substring(10)
-            const no_v = tag.replace('v', '')
-            const dash_index = no_v.lastIndexOf('-')
-            const no_dash = (dash_index > -1) ?  no_v.substring(0, dash_index) : no_v
-            core.setOutput('tag', tag)
-            core.setOutput('no-v', no_v)
-            core.setOutput('no-dash', no_dash)
-      # The VERSION file sets the version of the server and the web app it bundles. The tag must match it.
-      - name: Check the tag against VERSION
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          TAG_VERSION: ${{ steps.set_version.outputs.no-v }}
-        run: |
-          version="$(tr -d '[:space:]' < VERSION)"
-          if [ "$TAG_VERSION" != "$version" ]; then
-            echo "::error::The tag is $TAG_VERSION and VERSION is $version. Change VERSION, merge it, then tag that commit."
-            exit 1
-          fi
+          bun-version: 1.4.5
       - name: Publish
         working-directory: src/server/Coral.Api
         run: |
-          dotnet publish -c Release -r ${{ matrix.platform }} --self-contained -o ${{ matrix.folder_name }} -p:SkipSwaggerGen=true -p:EnableCompressionInSingleFile=true
-      - name: Compress binary
-        uses: vimtor/action-zip@v1
+          dotnet publish -c Release -r ${{ matrix.platform }} --self-contained -o "$FOLDER" \
+            -p:Version=${{ needs.version.outputs.version }} -p:SkipSwaggerGen=true -p:EnableCompressionInSingleFile=true
+          zip -qr9 "$FOLDER.zip" "$FOLDER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          files: src/server/Coral.Api/${{ matrix.folder_name }}
-          dest: src/server/Coral.Api/${{ matrix.folder_name }}.zip
-      - name: Upload binary to release
-        uses: svenstaro/upload-release-action@v2
+          name: server-${{ matrix.platform }}
+          path: src/server/Coral.Api/${{ env.FOLDER }}.zip
+
+  desktop:
+    name: Desktop (${{ matrix.rid }})
+    needs: [version, libmpv]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows cross-builds on Linux (EnableWindowsTargeting). macOS builds on a Mac: the bundle and its ad-hoc
+          # signatures need Apple's tools.
+          - rid: win-x64
+            runner: ubuntu-latest
+          - rid: linux-x64
+            runner: ubuntu-latest
+          - rid: osx-arm64
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: src/server/Coral.Api/${{ matrix.folder_name }}.zip
-          tag: ${{ github.ref }}
+          dotnet-version: 11.0.x
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libmpv-${{ matrix.rid }}
+          path: ${{ runner.temp }}/libmpv/${{ matrix.rid }}
+      - name: Package
+        run: |
+          src/clients/Coral.Desktop/Packaging/package.sh ${{ matrix.rid }} ${{ needs.version.outputs.version }} \
+            "$RUNNER_TEMP/libmpv" "$RUNNER_TEMP/package"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.rid }}
+          path: ${{ runner.temp }}/package/*
+
+  # Each package on a new runner with no .NET: starts the app's built-in server on empty data folders, scans
+  # tests/Content, reads and transcodes a track, runs sound analysis and plays the track with libmpv.
+  desktop-check:
+    name: Check Desktop (${{ matrix.rid }})
+    needs: desktop
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            runner: windows-latest
+          # Ubuntu 22.04 is the oldest glibc libmpv supports. Only the libraries the README names are installed.
+          - rid: linux-x64
+            runner: ubuntu-latest
+            container: ubuntu:22.04
+          - rid: osx-arm64
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The app's own libraries, and git for the checkout. Nothing else.
+      - name: Install the libraries Linux needs
+        if: matrix.rid == 'linux-x64'
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+            libicu70 libssl3 libasound2 libpulse0 libfontconfig1 ca-certificates git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            src/clients/Coral.Desktop/Packaging
+            tests/Content
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-${{ matrix.rid }}
+          path: ${{ runner.temp }}/package
+      - name: Remove .NET
+        run: |
+          case "${{ matrix.rid }}" in
+            win-*) [ ! -d "/c/Program Files/dotnet" ] || mv "/c/Program Files/dotnet" "/c/Program Files/dotnet-removed" ;;
+            osx-*) sudo rm -rf /usr/local/share/dotnet "$HOME/.dotnet" ;;
+          esac
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+      - name: Unpack
+        run: |
+          cd "$RUNNER_TEMP/package"
+          case "${{ matrix.rid }}" in
+            win-*) powershell -NoProfile -Command "Expand-Archive -Path (Get-Item coral-desktop-*.zip) -DestinationPath ." ;;
+            linux-*) tar -xzf coral-desktop-*.tar.gz ;;
+            osx-*) ditto -x -k coral-desktop-*.zip . ;;
+          esac
+          ls
+      - name: Check the package
+        run: |
+          app="$RUNNER_TEMP/package/Coral"
+          [ -d "$RUNNER_TEMP/package/Coral.app" ] && app="$RUNNER_TEMP/package/Coral.app"
+          src/clients/Coral.Desktop/Packaging/check-package.sh "$app" tests/Content
+
+  # Tags only, in the "release" environment (limited to v* tags) on a new GitHub-hosted Mac. With the five secrets it
+  # signs with the hardened runtime, notarises, staples and checks the app; with none it keeps the unsigned app; with
+  # only some it fails. A failure here stops the release: an unsigned app is never published because signing broke.
+  macos-sign:
+    name: Sign macOS
+    needs: [version, desktop, desktop-check]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-latest
+    environment: release
+    env:
+      PACKAGE: coral-desktop-${{ needs.version.outputs.version }}-macos-arm64.zip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            src/clients/Coral.Desktop/Packaging
+            tests/Content
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-osx-arm64
+          path: ${{ runner.temp }}/package
+      # The secrets go only to the steps that use them, through the environment.
+      - name: Which keys
+        id: keys
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          keys=$(src/clients/Coral.Desktop/Packaging/sign-macos.sh keys 2> "$RUNNER_TEMP/keys.txt") || {
+            cat "$RUNNER_TEMP/keys.txt" | tee -a "$GITHUB_STEP_SUMMARY" >&2
+            exit 1
+          }
+          echo "keys=$keys" >> "$GITHUB_OUTPUT"
+          if [ "$keys" = none ]; then
+            echo "The macOS app is unsigned. The release environment has no signing keys." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Make the keychain
+        if: steps.keys.outputs.keys == 'all'
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: src/clients/Coral.Desktop/Packaging/sign-macos.sh keychain
+      - name: Sign, notarise and check
+        if: steps.keys.outputs.keys == 'all'
+        env:
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          sign=src/clients/Coral.Desktop/Packaging/sign-macos.sh
+          cd "$RUNNER_TEMP/package"
+          ditto -x -k "$PACKAGE" .
+          "$GITHUB_WORKSPACE/$sign" sign Coral.app "$CORAL_SIGNING_IDENTITY"
+          "$GITHUB_WORKSPACE/$sign" notarise Coral.app
+          "$GITHUB_WORKSPACE/$sign" verify Coral.app
+          rm "$PACKAGE"
+          ditto -c -k --keepParent Coral.app "$PACKAGE"
+          echo "Signed and notarised." >> "$GITHUB_STEP_SUMMARY"
+      - name: Delete the keychain and key files
+        if: always()
+        run: src/clients/Coral.Desktop/Packaging/sign-macos.sh cleanup
+      # The signed app under the hardened runtime: libmpv, SkiaSharp, DuckDB and ONNX Runtime must still load.
+      - name: Check the signed app with no .NET
+        if: steps.keys.outputs.keys == 'all'
+        run: |
+          sudo rm -rf /usr/local/share/dotnet "$HOME/.dotnet"
+          src/clients/Coral.Desktop/Packaging/check-package.sh "$RUNNER_TEMP/package/Coral.app" tests/Content
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-osx-arm64-release
+          path: ${{ runner.temp }}/package/${{ env.PACKAGE }}
+
+  publish:
+    name: Publish
+    needs: [version, server, desktop-check, macos-sign]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: server-*
+          path: assets
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-win-x64
+          path: assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-linux-x64
+          path: assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-osx-arm64-release
+          path: assets
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          ls -l assets
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Coral $GITHUB_REF_NAME" --generate-notes "${flags[@]}"

@@ -114,6 +114,18 @@ Open `http://localhost:5000`, create your account and add `/music` as your music
 I use Coral every day. Some things may still break. If you find a problem,
 [open an issue](https://github.com/GOATS2K/Coral/issues) and tell me about it.
 
+## AI disclosure
+
+I wrote most of Coral by hand until the autumn of 2025, when I started experimenting with Essentia's machine learning
+models. That's when I realised how powerful LLMs are. I never had the time to build everything I wanted by myself, so I
+started using Claude Code to bring Coral back to life. Today, Claude writes most of the new code.
+
+I'm a software engineer by trade. I decide what gets built, and I use and test Coral every day. Still, I may not catch
+every bug or security issue that Claude introduces, so you run Coral at your own risk. I'm not responsible for damage to
+your server or music collection.
+
+To be on the safe side, run Coral in Docker with read-only access to your music. The Docker command above does this.
+
 ## How it works
 
 The server scans your music folders and saves the tags and covers in a SQLite database.

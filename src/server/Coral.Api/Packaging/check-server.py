@@ -303,6 +303,8 @@ def main():
     parser.add_argument("media", type=Path)
     parser.add_argument("--analysis", choices=["run", "unavailable"], default="run")
     args = parser.parse_args()
+    # Track titles in any language, also on a Windows console.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     folder = args.folder.resolve()
     work = Path(tempfile.mkdtemp(prefix="coral-server-check-"))
     try:

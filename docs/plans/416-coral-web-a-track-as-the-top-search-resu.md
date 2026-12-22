@@ -27,6 +27,10 @@ Artists and albums still open their page.
 `docs/design/web/README.md`, "Search": add one line under the Top result card line:
 - — → "Top result: a track plays. An artist or album opens its page." (web and desktop)
 
+`docs/design/web/README.md`, "Recent searches" (the "What adds" bullet), so the two rules agree:
+- "A track Top result opens its album, so the album is added." → "Playing a track Top result adds the track."
+  Task 417 (desktop) is not to edit the rule, so this task fixes it. Only the doc changes here; desktop code is 417's.
+
 Copy: the only new user-facing text is the accessible label "Top result: <title>, Track" (taken from iOS).
 
 ## Files
@@ -53,6 +57,4 @@ coral service with `bun dev` and `playwright-cli`. Compare the two by eye and wi
 
 - With `CORAL_E2E=coral` the terms differ. I will look up a real artist, album and track term on the coral
   service; if no term gives a track Top result, the track part is skipped in real mode.
-- The README's Recent searches bullet says "A track Top result opens its album, so the album is added".
-  That is the desktop rule, and desktop has its own task, so I leave that line alone.
 - Web has no recent searches, so nothing is remembered on play.

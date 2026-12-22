@@ -51,7 +51,7 @@ exists. Otherwise it prints one line saying what is missing and exits 1.
 2. `robocopy <checkout> src /MIR /XD .git bin obj node_modules`. Excluded folders in `src\` stay, so `obj\` keeps the
    restore between installs.
 3. `dotnet publish src\src\clients\Coral.Desktop -c Release -r win-x64 --self-contained false -o builds\<task>-<sha7>`
-   with `-p:CoralLibmpvDir=<Coral Try>\libmpv\`, `-p:SourceRevisionId=<commit>`, `-p:CoralCommitDate=<date>` (no `.git`
+   with `-p:CoralLibmpvDir=<Coral Try>\libmpv/` (a `/` at the end, so no `\"` reaches the command line), `-p:SourceRevisionId=<commit>`, `-p:CoralCommitDate=<date>` (no `.git`
    in the copy) and `-p:CoralTryTask=<task>`. It also passes `-p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
    -p:SkipSwaggerGen=true`. They do nothing today. Once task 419 makes Coral.Desktop reference Coral.Api, they keep the
    Essentia C++ build, bun and the swagger tool out of the try build. The swagger step only writes openapi.json into
@@ -102,7 +102,7 @@ try copies, which builds to remove, last lines of a file.
 | Mini player title, try copy only | Coral | Coral (try 429) |
 | Script: check fails | — | No .NET 11 SDK on Windows. |
 | | — | No libmpv. Put libmpv-2.dll in `<folder>`. |
-| | — | powershell.exe is missing. |
+| Shim | — | powershell.exe is missing. |
 | Script: install | — | Building task 429 (abc1234). |
 | | — | Build failed. Last lines of the build: |
 | | — | Built in 1 min 12 s. |
@@ -112,6 +112,14 @@ try copies, which builds to remove, last lines of a file.
 | | — | Coral closed after it started. Last lines of its log: |
 | | — | Could not remove `<folder>`. It is in use. |
 | | — | No task number. |
+| | — | No commit. |
+| | — | No checkout at `<folder>`. |
+| | — | Could not copy the branch. |
+| Script: check passes | — | Ready. |
+| Script: wrong call | — | Use: try-desktop.ps1 check \| install `<checkout>` |
+| Shim | — | wslpath is missing. |
+| | — | No .kiruna/try-desktop.ps1 in `<folder>`. |
+| | — | Use: try-desktop.sh check \| install `<checkout>` |
 
 ## Files
 

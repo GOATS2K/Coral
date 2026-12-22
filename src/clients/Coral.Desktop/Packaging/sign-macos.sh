@@ -7,6 +7,8 @@
 #   sign-macos.sh notarise <app>       submits the app, waits, staples the ticket
 #   sign-macos.sh verify <app> <mode>  codesign --verify --strict and the hardened runtime; spctl and stapler for a
 #                                      Developer ID
+#   sign-macos.sh profile              stores the notary key in the keychain as the profile "coral-notary" (for vpk)
+#   sign-macos.sh keychain-path        the temporary keychain's path (for vpk)
 #   sign-macos.sh cleanup              deletes the keychain and the decoded key files (run it after a failure too)
 # The secrets come from the environment and never go to the log. No set -x here.
 set -euo pipefail
@@ -139,14 +141,29 @@ verify() {
     echo "Verified $mode"
 }
 
+# vpk notarises with a notarytool profile: the same API key, kept in the temporary keychain.
+profile() {
+    mkdir -p "$secrets_dir"
+    chmod 700 "$secrets_dir"
+    local key=$secrets_dir/AuthKey_$NOTARY_KEY_ID.p8
+    printf '%s' "$NOTARY_KEY_P8" | base64 --decode >"$key"
+    xcrun notarytool store-credentials coral-notary --key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" \
+        --keychain "$keychain" >/dev/null
+    rm -f "$key"
+    echo coral-notary
+}
+
+keychain_path() { echo "$keychain"; }
+
 cleanup() {
     if [ -f "$keychain" ]; then security delete-keychain "$keychain" || true; fi
     rm -rf "$secrets_dir"
 }
 
-command=${1:?Usage: sign-macos.sh keys | keychain | sign <app> <mode> | notarise <app> | verify <app> <mode> | cleanup}
+command=${1:?Usage: sign-macos.sh keys | keychain | sign <app> <mode> | notarise <app> | verify <app> <mode> | profile | keychain-path | cleanup}
 shift
 case "$command" in
-    keys | keychain | sign | notarise | verify | cleanup) "$command" "$@" ;;
+    keys | keychain | sign | notarise | verify | profile | cleanup) "$command" "$@" ;;
+    keychain-path) keychain_path ;;
     *) echo "Unknown command $command" >&2; exit 1 ;;
 esac

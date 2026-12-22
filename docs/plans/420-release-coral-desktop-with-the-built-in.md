@@ -55,17 +55,18 @@ it gives the try copy the bundled ffmpeg too. One sentence in that README says s
 ### Sizes
 
 Measured here: `dotnet publish src/clients/Coral.Desktop -c Release -r linux-x64 --self-contained` is 245 MB in 466
-files, and 97 MB as tar.gz. The biggest parts: DuckDB 55 MB, ONNX Runtime 34 MB, CoreLib 18 MB, Skia 9 MB. libmpv
+files, and 97 MB compressed. The biggest parts: DuckDB 55 MB, ONNX Runtime 34 MB, CoreLib 18 MB, Skia 9 MB. libmpv
 and the two ffmpeg programs add an estimated 30 to 40 MB unpacked.
 
 Built here with `Packaging/package.sh linux-x64` (with the real ffmpeg programs, and no libmpv, which the box can't
-build): 103 MB as tar.gz, 256 MB unpacked, without the 13 language folders. Estimates per package:
+build): the AppImage is 95 MB (zstd squashfs), 256 MB unpacked, without the 13 language folders. The Windows zip
+built the same way is 98 MB. Estimates per package with libmpv:
 
 | Package | Download | Unpacked |
 |---|---|---|
 | `coral-desktop-<version>-windows-x64.zip` | about 120 MB | about 290 MB (adds the Windows SDK projection) |
 | `coral-desktop-<version>-macos-arm64.zip` (Coral.app) | about 110 MB | about 270 MB |
-| `coral-desktop-<version>-linux-x64.tar.gz` | about 110 MB | about 270 MB |
+| `coral-desktop-<version>-linux-x64.AppImage` | about 105 MB | about 270 MB (mounted, never unpacked) |
 
 The PR gives the real sizes from CI. `SatelliteResourceLanguages=en` drops the 13 resource folders (cs, de, …), as the
 app is English only.
@@ -79,13 +80,55 @@ app is English only.
   (`LibMpv.Candidates()` already looks there), `Contents/Info.plist` (bundle id `app.coral.desktop`, like
   `app.coral.ios`; name Coral; version from `VERSION`; `LSMinimumSystemVersion` 13.0, libmpv's minimum),
   `Contents/Resources/Coral.icns`.
-- **Linux: tar.gz** (keeps the executable bits), with one `Coral` folder, as in the Windows zip. Unpack, run
-  `./Coral/Coral.Desktop`. AppImage or Flatpak is a follow-up.
+- **Linux: one AppImage**, `coral-desktop-<version>-linux-x64.AppImage` (the user's choice, 2026-12-22; no second
+  format). See [The AppImage](#the-appimage).
 
 Icons: `Packaging/icons.py` (Python standard library only) writes `Coral.ico` and `Coral.icns` from the existing
 `Assets/logo.png` (256 px, stored as PNG inside both formats) at package time. Nothing binary is added to the repo. The
 Windows build gets `-p:CoralAppIcon=<Coral.ico>`, which the csproj turns into `ApplicationIcon`. Other builds have
 no icon file and change nothing.
+
+## The AppImage
+
+Built in the `desktop` job on ubuntu-latest, from the same publish output (`Packaging/package.sh linux-x64`):
+- AppDir: `AppRun` (`Packaging/linux/AppRun`, a shell script that starts `usr/lib/coral/Coral.Desktop`), `coral.desktop`
+  (Name=Coral, Categories=AudioVideo;Audio;Player;, StartupWMClass=Coral.Desktop, which is Avalonia's X11 WM_CLASS:
+  the entry assembly's name), `coral.png` and `.DirIcon` from `Assets/logo.png`, and the same in
+  `usr/share/applications` and `usr/share/icons/hicolor/256x256/apps`. The MPRIS DesktopEntry is already `coral`.
+- Tools, pinned and checked by SHA-256 in `package.sh`, like oasdiff in `dotnet.yml`:
+  - appimagetool 1.9.1 (`appimagetool-x86_64.AppImage`, `ed4ce84f…`)
+  - the static type 2 runtime, release 20251108 (`runtime-x86_64`, `2fca8b44…`), given with `--runtime-file`, so
+    appimagetool never downloads one. appimagetool runs with `APPIMAGE_EXTRACT_AND_RUN=1`, so the build needs no FUSE.
+    It needs `file` (on the runner).
+- The runtime (type2-runtime `src/runtime/runtime.c`, `Makefile`) is linked statically with libfuse 3, squashfuse,
+  zstd, zlib, mimalloc and musl, so users need no libfuse2. To mount, it looks on PATH for a setuid `fusermount` or
+  `fusermount3` and needs `/dev/fuse`. Without them it prints "Cannot mount AppImage, please check your FUSE setup."
+  and `--appimage-extract-and-run` (or `APPIMAGE_EXTRACT_AND_RUN=1`) extracts to `$TMPDIR` and runs from there. Its
+  licenses: `licenses/appimage-runtime/appimage-runtime.txt` (MIT for the runtime; LGPL 2.1 for libfuse, whose text is
+  the one in `licenses/ffmpeg`; BSD for squashfuse and zstd; zlib; MIT for mimalloc and musl).
+
+Inside an AppImage the app folder is a read-only mount with a new path at each start. Checked in the code:
+- The bundled ffmpeg: `Program.UseOwnPrograms` puts `AppContext.BaseDirectory` on PATH in this process at each start.
+  The server's ffmpeg and ffprobe are child processes and inherit that PATH. Nothing stores it.
+- libmpv: `LibMpv.Candidates()` looks in `AppContext.BaseDirectory` at each start.
+- Licenses are only files in the package. ONNX models (`Models`), GPU files (`gpu-runtime`), HLS, transcodes,
+  artwork, plugins, data protection keys and the databases are all in the data folder (`PathSettings`). Desktop's
+  logs, preferences, cache and lock are in its app data (`AppData`).
+- The embedded server's content root is `AppContext.BaseDirectory`. It only reads `appsettings.json` there.
+- Nothing restarts the app by its path: the GPU "Restart Coral" asks the user, and the built-in server restarts in the
+  same process.
+- Tried here: the check on the extracted app with its folder made read-only (`chmod -R a-w`): every step passed up to
+  libmpv (the box has none), and no file in the folder changed.
+
+CI runs the real AppImage twice:
+- `desktop-check` in the `ubuntu:22.04` container (no FUSE): `APPIMAGE_EXTRACT_AND_RUN=1`. The check's ffmpeg line must
+  be in `/tmp/appimage_extracted_…`.
+- `desktop-check-fuse` on ubuntu-latest itself, mounted: `/dev/fuse`, `fusermount3` from `fuse3` if the image has no
+  fusermount, .NET removed. The ffmpeg line must be in `/tmp/.mount_…`. If FUSE does not work on the runner, this job
+  fails, and the PR says so.
+
+upload-artifact and a browser download drop the executable bit: `check-package.sh` runs `chmod +x`, and the README
+says to.
 
 ## Version and tags
 
@@ -109,7 +152,8 @@ minutes. No job uses the self-hosted `coral-ios-vm`.
 | `version` | ubuntu | always | reads `VERSION`, checks the tag, outputs version and pre-release |
 | `libmpv` | (calls `libmpv.yml`) | always | builds libmpv and the ffmpeg programs and verifies them; cached by the hash of `src/tools/libmpv-build/**` |
 | `server` | ubuntu, matrix of 6 RIDs | tags and dispatch | today's server zips. The pnpm steps are replaced by `oven-sh/setup-bun` (the web app moved to bun, so today's job can't build it) |
-| `desktop` | ubuntu (win-x64, linux-x64), macos (osx-arm64) | always | `Packaging/package.sh <rid> <version>`: publish, add libmpv and ffmpeg, make the zip/tar.gz/.app, upload as artifact |
+| `desktop` | ubuntu (win-x64, linux-x64), macos (osx-arm64) | always | `Packaging/package.sh <rid> <version>`: publish, add libmpv and ffmpeg, make the zip, AppImage or .app, upload as artifact |
+| `desktop-check-fuse` | fresh ubuntu | always | the AppImage mounted with FUSE, with the package check |
 | `desktop-check` | fresh windows, ubuntu (in an `ubuntu:22.04` container), macos | always | runs the package check below on the artifact, with no .NET. macOS also verifies the ad hoc signature after the zip, signs a copy ad hoc with the hardened runtime and checks it again (below) |
 | `macos-sign` | fresh `macos-latest` | tags only, `environment: release` | signs, notarises, staples, checks, runs the package check on the signed app |
 | `publish` | ubuntu | tags only | `gh release create` (with `--prerelease` for a suffix) and uploads every zip. Replaces `vimtor/action-zip` and `svenstaro/upload-release-action` |
@@ -141,7 +185,8 @@ folders it:
 analyses tracks of 60 s or more, so the script first makes one 80 s track with the package's own ffmpeg
 (`-stream_loop`). CI runs the script on each package:
 - **Linux**: in `ubuntu:22.04` (the oldest glibc libmpv supports) with only `libicu70 libssl3 libasound2 libpulse0
-  libfontconfig1 ca-certificates` (and git, for the checkout). This also proves the README's list for the server part.
+  libfontconfig1 ca-certificates` (and git, for the checkout), running the AppImage with extract-and-run. This also
+  proves the README's list for the server part. A second job runs the AppImage mounted with FUSE (above).
 - **Windows**: moves `C:\Program Files\dotnet` away first. The check fails if the ffmpeg it finds is outside the
   app's folder.
 - **macOS**: removes `/usr/local/share/dotnet` and `~/.dotnet`, runs `Coral.app/Contents/MacOS/Coral.Desktop`.
@@ -221,8 +266,14 @@ README:
 - — → "Windows shows "Windows protected your PC" the first time. The app is not signed yet. Select **More info**, then **Run anyway**."
 - — → "**macOS** (Apple silicon): open the zip in Finder and move Coral to Applications. Open it."
 - — → "A build that Apple has not notarised does not open the first time. macOS says it could not verify Coral. Select **Done**, then open **System Settings › Privacy & Security** and select **Open Anyway**."
-- — → "**Linux** (x64, glibc 2.35 or newer): unpack the file and run `Coral.Desktop` in the `Coral` folder."
+- — → "**Linux** (x64, glibc 2.35 or newer): the file is an AppImage. Make it executable, then open it:"
+- — → "`chmod +x coral-desktop-*-linux-x64.AppImage` and `./coral-desktop-*-linux-x64.AppImage`."
 - — → "It needs ALSA or PulseAudio, fontconfig, ICU and OpenSSL. Most desktops have them."
+- — → "It also needs FUSE. If it says it cannot mount the AppImage, install `fuse3`. Or run it with `--appimage-extract-and-run`."
+
+`coral.desktop` (Linux menu):
+- — → "Name=Coral"
+- — → "Comment=Play the music on this computer"
 - — → "On first start, pick **Use this computer** and then your music folder."
 
 Package check (log lines, `Coral.Desktop --check-package`; the errors after "Check failed" are for CI logs):
@@ -259,6 +310,7 @@ The app's own screens do not change.
   version resource
 - `src/clients/Coral.Desktop/Program.cs`: the app folder first on PATH, `--check-package`
 - `src/clients/Coral.Desktop/Services/PackageCheck.cs` (new)
+- `src/clients/Coral.Desktop/Packaging/linux/` (new): `AppRun`, `coral.desktop`, `appimage-runtime.txt`
 - `src/clients/Coral.Desktop/Packaging/` (new): `package.sh`, `Info.plist`, `Coral.entitlements`,
   `Coral.adhoc.entitlements`, `sign-macos.sh`, `check-package.sh`, `icons.py`, `check-exe.py`
 - `.github/scripts/check-api-version.sh`: skips tags with a suffix; `check-api-version.test.sh` (new), run by
@@ -272,13 +324,13 @@ The app's own screens do not change.
 
 Which check runs on which package, in CI on every pull request and tag:
 
-| Check | Windows zip | Linux tar.gz | macOS ad hoc | macOS ad hoc, hardened | macOS Developer ID (tag with keys) |
+| Check | Windows zip | Linux AppImage | macOS ad hoc | macOS ad hoc, hardened | macOS Developer ID (tag with keys) |
 |---|---|---|---|---|---|
 | icon and version resource (`check-exe.py`) | yes | | | | |
 | `codesign --verify --strict` after the zip | | | yes | yes | yes |
 | hardened runtime flag | | | no runtime (checked) | yes | yes |
 | `spctl`, `stapler validate` | | | | | yes |
-| package check, no .NET on the runner | yes | yes (`ubuntu:22.04`) | yes | yes | yes |
+| package check, no .NET on the runner | yes | yes: extract-and-run in `ubuntu:22.04`, and mounted on ubuntu-latest | yes | yes | yes |
 
 Not checked anywhere by CI: the app's window and menus (the check starts the server part), SmartScreen and
 Gatekeeper prompts as a user sees them after a browser download, audio output and media keys on real hardware, and
@@ -287,7 +339,9 @@ unzipping with tools other than `ditto` and Finder.
 Here in the box: `dotnet test` of `Coral.Desktop.EmbeddedTests`, `Coral.Desktop.Tests` and `UpdateCheckTests`;
 `check-api-version.test.sh`; `actionlint` on the workflows; `package.sh linux-x64` and `win-x64` (with stand-in
 libmpv files), `check-exe.py` on the Windows exe, and `check-package.sh` on the Linux package (every step but libmpv,
-which the box lacks). Nothing on macOS: that runs first in the pull request's CI.
+which the box lacks); the AppImage with `APPIMAGE_EXTRACT_AND_RUN=1` (the same, ffmpeg from
+`/tmp/appimage_extracted_…`). The box has no `/dev/fuse`, so the mounted run is CI only. Nothing on macOS: that runs
+first in the pull request's CI.
 
 ## Steps for the user (in the PR)
 

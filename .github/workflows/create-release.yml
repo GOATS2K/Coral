@@ -1,8 +1,8 @@
 name: Release
 
 # A v* tag publishes a GitHub release: the standalone server for six RIDs, and Coral Desktop with the built-in server
-# for win-x64, linux-x64 and osx-arm64. The tag is v<VERSION> or v<VERSION>-<suffix> (v2.0.0-beta.1), which is
-# published as a pre-release. A pull request that changes Desktop or its packaging builds the Desktop packages and
+# for win-x64 (zip), linux-x64 (AppImage) and osx-arm64 (Coral.app in a zip). The tag is v<VERSION> or
+# v<VERSION>-<suffix> (v2.0.0-beta.1), which is published as a pre-release. A pull request that changes Desktop or its packaging builds the Desktop packages and
 # checks each one on a fresh runner with no .NET (Packaging/check-package.sh). It publishes nothing.
 # macOS signing (macos-sign) runs only for tags, in the "release" environment, which only v* tags can use. Every runner
 # here is GitHub's own, new for each job.
@@ -150,7 +150,8 @@ jobs:
         include:
           - rid: win-x64
             runner: windows-latest
-          # Ubuntu 22.04 is the oldest glibc libmpv supports. Only the libraries the README names are installed.
+          # Ubuntu 22.04 is the oldest glibc libmpv supports. Only the libraries the README names are installed. A
+          # container has no FUSE, so the AppImage runs with its extract-and-run mode (desktop-check-fuse mounts it).
           - rid: linux-x64
             runner: ubuntu-latest
             container: ubuntu:22.04
@@ -191,7 +192,7 @@ jobs:
           cd "$GITHUB_WORKSPACE/package"
           case "${{ matrix.rid }}" in
             win-*) powershell -NoProfile -Command "Expand-Archive -Path (Get-Item coral-desktop-*.zip) -DestinationPath ." ;;
-            linux-*) tar -xzf coral-desktop-*.tar.gz ;;
+            linux-*) ;; # The AppImage runs as it is.
             osx-*) ditto -x -k coral-desktop-*.zip . ;;
           esac
           ls
@@ -203,7 +204,13 @@ jobs:
         run: |
           app="$GITHUB_WORKSPACE/package/Coral"
           [ -d "$GITHUB_WORKSPACE/package/Coral.app" ] && app="$GITHUB_WORKSPACE/package/Coral.app"
-          src/clients/Coral.Desktop/Packaging/check-package.sh "$app" tests/Content
+          if [ "${{ matrix.rid }}" = linux-x64 ]; then
+            app=$(ls "$GITHUB_WORKSPACE"/package/coral-desktop-*.AppImage)
+            export APPIMAGE_EXTRACT_AND_RUN=1
+          fi
+          src/clients/Coral.Desktop/Packaging/check-package.sh "$app" tests/Content | tee "$RUNNER_TEMP/check.txt"
+          # The AppImage really ran from its extract folder, with its own ffmpeg for the server's child processes.
+          if [ "${{ matrix.rid }}" = linux-x64 ]; then grep -q '^ffmpeg: /tmp/appimage_extracted_' "$RUNNER_TEMP/check.txt"; fi
       # The same signing as a tag's, ad hoc (no secrets): every file, the hardened runtime and the entitlements, then
       # a zip and unzip with ditto, codesign --verify --strict and the package check again. Library validation is off
       # for this ad hoc build only (Coral.adhoc.entitlements).
@@ -221,6 +228,43 @@ jobs:
       - name: Check the hardened app
         if: matrix.rid == 'osx-arm64'
         run: src/clients/Coral.Desktop/Packaging/check-package.sh "$RUNNER_TEMP/hardened/Coral.app" tests/Content
+
+  # The AppImage mounted with FUSE, as a desktop runs it: on the runner itself (it has /dev/fuse), with fuse3 for
+  # fusermount3 when the image has neither fusermount. The app folder is then a read-only mount with a new path at
+  # each start. .NET is removed first, as in desktop-check.
+  desktop-check-fuse:
+    name: Check Desktop (linux-x64, FUSE)
+    needs: desktop
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash  # with pipefail, so the check's exit code counts through tee
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            src/clients/Coral.Desktop/Packaging
+            tests/Content
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-linux-x64
+          path: package
+      - name: FUSE
+        run: |
+          ls -l /dev/fuse
+          if ! command -v fusermount3 && ! command -v fusermount; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q fuse3
+          fi
+      - name: Remove .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet "$HOME/.dotnet"
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+      - name: Check the mounted AppImage
+        run: |
+          app=$(ls "$GITHUB_WORKSPACE"/package/coral-desktop-*.AppImage)
+          src/clients/Coral.Desktop/Packaging/check-package.sh "$app" tests/Content | tee "$RUNNER_TEMP/check.txt"
+          grep -q '^ffmpeg: /tmp/\.mount_' "$RUNNER_TEMP/check.txt"
 
   # Tags only, in the "release" environment (limited to v* tags) on a new GitHub-hosted Mac. With the five secrets it
   # signs with the hardened runtime, notarises, staples and checks the app; with none it keeps the ad hoc signed app
@@ -299,7 +343,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [version, server, desktop-check, macos-sign]
+    needs: [version, server, desktop-check, desktop-check-fuse, macos-sign]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

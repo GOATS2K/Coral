@@ -17,9 +17,9 @@ Download the file for your system from the [latest release](https://github.com/G
 - **Windows**: unzip the file and open `Coral.Desktop.exe`.
   Windows shows "Windows protected your PC" the first time. The app is not signed yet. Select **More info**, then
   **Run anyway**.
-- **macOS** (Apple silicon): unzip the file and move Coral to Applications. Open it.
-  A pre-release or test build may be unsigned. macOS then says it can’t check Coral for malware. Open
-  **System Settings › Privacy & Security** and select **Open Anyway**.
+- **macOS** (Apple silicon): open the zip in Finder and move Coral to Applications. Open it.
+  A build that Apple has not notarised does not open the first time. macOS says it could not verify Coral. Select
+  **Done**, then open **System Settings › Privacy & Security** and select **Open Anyway**.
 - **Linux** (x64, glibc 2.35 or newer): unpack the file and run `Coral.Desktop` in the `Coral` folder.
   It needs ALSA or PulseAudio, fontconfig, ICU and OpenSSL. Most desktops have them.
 

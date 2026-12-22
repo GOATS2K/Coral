@@ -2,10 +2,11 @@
 # Signs and notarises Coral.app with Apple's own tools (security, codesign, notarytool, stapler, spctl).
 #   sign-macos.sh keys                 which of the five release secrets are set: "none" or "all"; fails on some
 #   sign-macos.sh keychain             a temporary keychain with the Developer ID certificate; writes its identity
-#   sign-macos.sh sign <app> <id>      every library and program, then the app, with the hardened runtime and a secure
-#                                      timestamp; "-" signs ad-hoc (pull request builds), with neither
+#   sign-macos.sh sign <app> <mode>    every file in Contents/MacOS, then the app. mode: adhoc, adhoc-hardened, or a
+#                                      Developer ID identity (hardened runtime, secure timestamp). See options_for.
 #   sign-macos.sh notarise <app>       submits the app, waits, staples the ticket
-#   sign-macos.sh verify <app>         codesign, spctl and stapler checks
+#   sign-macos.sh verify <app> <mode>  codesign --verify --strict and the hardened runtime; spctl and stapler for a
+#                                      Developer ID
 #   sign-macos.sh cleanup              deletes the keychain and the decoded key files (run it after a failure too)
 # The secrets come from the environment and never go to the log. No set -x here.
 set -euo pipefail
@@ -17,16 +18,17 @@ secrets_dir=$temp/coral-signing
 keys=(MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD NOTARY_KEY_P8 NOTARY_KEY_ID NOTARY_ISSUER_ID)
 
 keys() {
-    local set=() missing=() key
+    # Counts and a string: macOS's bash 3.2 can't expand an empty array under set -u.
+    local found=0 missing="" key
     for key in "${keys[@]}"; do
-        if [ -n "${!key:-}" ]; then set+=("$key"); else missing+=("$key"); fi
+        if [ -n "${!key:-}" ]; then found=$((found + 1)); else missing="$missing${missing:+, }$key"; fi
     done
-    if [ ${#set[@]} -eq 0 ]; then
+    if [ "$found" -eq 0 ]; then
         echo none
-    elif [ ${#missing[@]} -eq 0 ]; then
+    elif [ -z "$missing" ]; then
         echo all
     else
-        echo "Missing secrets: $(IFS=,; echo "${missing[*]}" | sed 's/,/, /g')." >&2
+        echo "Missing secrets: $missing." >&2
         exit 1
     fi
 }
@@ -59,27 +61,38 @@ keychain() {
     if [ -n "${GITHUB_ENV:-}" ]; then echo "CORAL_SIGNING_IDENTITY=$identity" >>"$GITHUB_ENV"; fi
 }
 
+# How an app is signed: "adhoc" (no keys: an ad hoc signature, no hardened runtime; what a release without keys
+# publishes), "adhoc-hardened" (pull request builds: ad hoc with the hardened runtime, to test it before a tag), or a
+# Developer ID identity (the hardened runtime and a secure timestamp).
+options_for() {
+    case "$1" in
+        adhoc) options=(--force --sign - --timestamp=none) entitlements=() ;;
+        # Ad hoc signatures have no team id, so library validation would refuse every library: off for this test only.
+        adhoc-hardened) options=(--force --sign - --timestamp=none --options runtime)
+            entitlements=(--entitlements "$here/Coral.adhoc.entitlements") ;;
+        *) options=(--force --sign "$1" --timestamp --options runtime --keychain "$keychain")
+            entitlements=(--entitlements "$here/Coral.entitlements") ;;
+    esac
+}
+
 sign() {
-    local app=${1:?app} identity=${2:?identity}
-    local options=(--force --sign "$identity")
-    if [ "$identity" = - ]; then
-        options+=(--timestamp=none)
-    else
-        options+=(--options runtime --timestamp --keychain "$keychain")
-    fi
-    local main=$app/Contents/MacOS/Coral.Desktop count=0 file
-    # Inside out: every Mach-O file but the app's own executable, then the executable with the entitlements, then
-    # the bundle. No --deep: it would sign everything with the app's entitlements.
+    local app=${1:?app} mode=${2:?adhoc, adhoc-hardened or an identity}
+    local options entitlements
+    options_for "$mode"
+    local main=$app/Contents/MacOS/Coral.Desktop
+    # codesign counts every file in Contents/MacOS as code, also the .dll, .json and license files of the .NET
+    # publish: a file left unsigned there fails codesign --verify --strict ("code object is not signed at all").
+    # So every file is signed (a file that isn't Mach-O keeps its signature in extended attributes, which ditto keeps).
+    # Inside out: those files, then the executable with the entitlements, then the bundle. No --deep: it would give
+    # every file the app's entitlements.
+    local files=()
     while IFS= read -r -d '' file; do
-        [ "$file" = "$main" ] && continue
-        if file -b "$file" | grep -q 'Mach-O'; then
-            codesign "${options[@]}" "$file"
-            count=$((count + 1))
-        fi
+        [ "$file" = "$main" ] || files+=("$file")
     done < <(find "$app/Contents/MacOS" -type f -print0)
-    codesign "${options[@]}" --entitlements "$here/Coral.entitlements" "$main"
-    codesign "${options[@]}" --entitlements "$here/Coral.entitlements" "$app"
-    echo "Signed $count libraries and programs, the app and its bundle"
+    printf '%s\0' "${files[@]}" | xargs -0 -n 50 codesign "${options[@]}"
+    codesign "${options[@]}" ${entitlements[@]+"${entitlements[@]}"} "$main"
+    codesign "${options[@]}" ${entitlements[@]+"${entitlements[@]}"} "$app"
+    echo "Signed $mode: ${#files[@]} files, the app and its bundle"
 }
 
 notarise() {
@@ -105,11 +118,20 @@ notarise() {
 }
 
 verify() {
-    local app=${1:?app}
+    local app=${1:?app} mode=${2:?adhoc, adhoc-hardened or an identity}
     codesign --verify --deep --strict --verbose=2 "$app"
-    codesign --display --verbose=2 "$app" 2>&1 | grep -q 'flags=.*runtime' || { echo "The app has no hardened runtime." >&2; exit 1; }
-    spctl --assess --type execute --verbose=4 "$app"
-    xcrun stapler validate "$app"
+    local details
+    details=$(codesign --display --verbose=2 "$app" 2>&1)
+    if [ "$mode" = adhoc ]; then
+        grep -q 'flags=.*runtime' <<<"$details" && { echo "The ad hoc app should have no hardened runtime." >&2; exit 1; }
+    else
+        grep -q 'flags=.*runtime' <<<"$details" || { echo "The app has no hardened runtime." >&2; exit 1; }
+    fi
+    if [ "$mode" != adhoc ] && [ "$mode" != adhoc-hardened ]; then
+        spctl --assess --type execute --verbose=4 "$app"
+        xcrun stapler validate "$app"
+    fi
+    echo "Verified $mode"
 }
 
 cleanup() {
@@ -117,7 +139,7 @@ cleanup() {
     rm -rf "$secrets_dir"
 }
 
-command=${1:?Usage: sign-macos.sh keys | keychain | sign <app> <identity> | notarise <app> | verify <app> | cleanup}
+command=${1:?Usage: sign-macos.sh keys | keychain | sign <app> <mode> | notarise <app> | verify <app> <mode> | cleanup}
 shift
 case "$command" in
     keys | keychain | sign | notarise | verify | cleanup) "$command" "$@" ;;

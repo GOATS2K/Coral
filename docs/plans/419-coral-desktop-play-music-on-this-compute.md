@@ -116,7 +116,7 @@ The screenshots are on the task. Copy follows the copy rule.
 - One owner: start, retry and stop go through a `Channel<Command>` read by one loop; the current connection is an
   immutable record swapped in one step. No locks.
 - `Stop()`: `EmbeddedCoral.DisposeAsync()`, called from `Program.Main` after the Avalonia lifetime returns, with a
-  10 s limit (logged), on the thread pool (the ended UI context never runs posted continuations). So closing the app
+  30 s limit (logged; a busy first scan took 13 s to stop in one run), on the thread pool (the ended UI context never runs posted continuations). So closing the app
   stops the server cleanly (workers, databases, `coral.lock`). (Built) SIGTERM on Linux and macOS closes the app the
   same way.
 - (Built) A later start with the library on this computer starts the server in `Program.Main`, beside Avalonia's own
@@ -139,12 +139,22 @@ The screenshots are on the task. Copy follows the copy rule.
 
 ### Shell, sign-in and preferences
 - `Preferences.Library` (`ThisComputer` | `Server` | null). Null and no saved session → `Welcome`. `ThisComputer` →
-  `Open` at once with the handler, then `SignInOwner(device, savedDeviceId)` (embedded) or
-  `CoralApi.LocalLogin(address, savedDeviceId)` (running).
-  (Built) The owner's session is saved in `this-computer.json`, next to the server's `session.json`, with the device
-  id and tokens. A later start opens Home with it at once (requests wait in the handler), and needs no sign-in: both
-  servers on the folder share its users and keys, so the tokens work on either. When they don't (401 after a failed
-  refresh), the owner signs in again without a password.
+  `Open` at once with the handler.
+- **Sign-in (changed by the user after review): no token is stored for the library on this computer.** Tokens live in
+  memory and belong to one connection (`LocalConnection.Token`, an `OwnerToken`). The handler signs in when a
+  connection gets its first request, sends that connection's token with every request to it, and on a 401 signs in
+  again once on the same connection (requests that wait share one sign-in, swapped in by compare-and-swap: no locks)
+  and sends the request again. A new connection (the shared server stops and the built-in server takes over, or the
+  other way round) signs in on its own; a token is never sent to another connection. No refresh token is used.
+  - The API's local sign-in, `POST /api/auth/local`, on both kinds: in-process through `EmbeddedCoral.Handler`, over
+    HTTP on a running server. `SignInOwner` only where the API can't: the first start (409, no owner yet) and the
+    built-in server with local sign-in off (403). On a running server a 403 opens its sign-in page.
+  - The device id (no secret) and the owner's name are kept in `prefs.json` (`ThisComputerDevice`,
+    `ThisComputerOwner`) and the id is sent with every sign-in, so the server reuses the device: `GetOrCreateDevice`
+    gives it a new token id, which ends its old session. One device, one active session, over any number of starts.
+  - `this-computer.json` (an earlier build of this branch) is deleted at start. `session.json` (server mode) is
+    unchanged.
+  - CoralApi on this computer gets a stand-in token; the handler sets the real one.
 - Running server with local sign-in off (403): the sign-in page with its address filled and the existing "Enter your
   username and password" line.
 - Switching (Settings › Library): to a server → the saved server session if there is one, else the sign-in page; to
@@ -198,6 +208,11 @@ module initializer, so it never touches the real default folder.
   `hasPassword: false`, the folder picker (a stub) adds tests/Content, Home shows its albums; the app closes and the
   folder is free.
 - A later start opens Home before the server is up, then plays a track from its file.
+- Tokens: after the first start, a close and two later starts, no file in the app's data folder holds a token (each
+  issued access and refresh token, and any JWT). Those starts keep one device with one active session, and the
+  device count doesn't grow. A stale token (another sign-in of the device) makes six waiting requests sign in once.
+  Local sign-in off (`Auth:LocalNetworkSignIn`) on the built-in server still opens the library. The shared server
+  stops and the built-in one takes over: its token is new, and no token sent to the running server is sent to it.
 - Add `tests/Content` through `AddMusicFolder`, wait for the scan, albums and covers load through the handler.
 - Play a track: the player opens the file path `GetLocalFile` gives (the fake engine records the URI: a `file://` of
   a file in tests/Content); the play is logged (`RecentlyPlayed`).
@@ -234,4 +249,8 @@ Linux box, Xvfb, `CORAL_LIBMPV` from conda-forge, tests/Content (6 albums):
   computer" (migrations).
 - After, later start (Release publish, linux-x64): the window at 1.5 to 1.9 s; the built-in server up in 2.1 to 2.3 s;
   Home loaded at 4.1 to 4.3 s (5.4 to 5.7 s before the server started in Program).
-- Closing stops the built-in server in under 0.1 s.
+- Closing stops the built-in server in under 0.1 s when it is idle.
+- The extra sign-in at start (Release, later start, the log's "signed in … in N ms"): 498, 517 and 502 ms. Most of it is
+  the server's first request in a cold process (warm, a local sign-in takes 22 to 56 ms in the tests), which the first
+  page request would pay otherwise. Home loaded at 4.5 to 7.8 s in those three runs (4.1 to 4.3 s with stored
+  tokens before).

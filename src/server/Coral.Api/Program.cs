@@ -16,6 +16,15 @@ catch (DataFolderInUseException e)
 }
 
 using var folderLock = app.Services.GetRequiredService<DataFolderLock>();
-await CoralServer.InitializeDatabases(app);
+try
+{
+    await CoralServer.InitializeDatabases(app);
+}
+catch (DatabaseTooNewException e)
+{
+    Console.Error.WriteLine(DatabaseTooNewException.Line);
+    Console.Error.WriteLine($"The database has changes this server doesn't know: {string.Join(", ", e.Unknown)}");
+    return 1;
+}
 app.Run();
 return 0;

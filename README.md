@@ -11,19 +11,31 @@ Coral to your library and listen to it everywhere.
 
 ## What Coral can do
 
-### Play your music
+### Rediscover your collection
 
-Native clients powered by [mpv](https://mpv.io/) support the vast majority of audio codecs, with gapless playback of
-lossless audio. Coral can also transcode to AAC on demand, so you can stream your collection even on poor connections.
+Coral listens to every track in your library and recommends music based on how it sounds, using
+[Essentia's](https://essentia.upf.edu/) machine learning models. Start a radio from any track, find music that fits a
+playlist, or let Coral choose what plays when your queue ends. It learns what you like from how you listen to its
+recommendations.
 
-Use your clients as a jukebox with **Play on**. Start on your computer and continue on your phone. The desktop and iOS
-apps can also download your music, so you can listen offline.
+All of this runs on your own hardware, and your listening history stays there.
 
-### Find something to play
+### Know your tracks
 
-Coral aids with music discovery by recommending music you like based on what the music sounds like, using
-[Essentia's](https://essentia.upf.edu/) machine learning models. Coral can also learn what you like based on how you
-listen to its recommendations.
+Coral works out the key, BPM and mood of your music. Use them to plan a DJ set or to build a playlist that flows.
+
+### Listen in native apps
+
+The desktop and iOS apps are native and powered by [mpv](https://mpv.io/). They support the vast majority of audio
+codecs and play lossless albums without gaps. Download music to listen offline, or let Coral convert it to AAC while you
+listen when your connection is poor.
+
+The desktop app has a full Coral server inside, so you can start with one app and one music folder.
+
+### Turn your devices into a jukebox
+
+With **Play on**, every device can control the others. Start an album on your computer, continue on your phone, or use
+your phone as the remote.
 
 ## Get Coral
 

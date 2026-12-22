@@ -27,11 +27,7 @@ Artists and albums still open their page.
 `docs/design/web/README.md`, "Search": add one line under the Top result card line:
 - — → "Top result: a track plays. An artist or album opens its page." (web and desktop)
 
-`docs/design/web/README.md`, "Recent searches" (the "What adds" bullet), so the two rules agree:
-- "A track Top result opens its album, so the album is added." → "Playing a track Top result adds the track."
-  Task 417 (desktop) is not to edit the rule, so this task fixes it. Only the doc changes here; desktop code is 417's.
-
-Copy: the only new user-facing text is the accessible label "Top result: <title>, Track" (taken from iOS).
+The "Recent searches" line stays as it is. Task 417 (desktop) changes it with its code.
 
 ## Files
 

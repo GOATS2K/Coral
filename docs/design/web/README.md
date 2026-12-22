@@ -913,7 +913,8 @@ The user plays the music on this computer with Coral's built-in server, in the a
   - Home's empty library reads "Choose the folder that has your music. Coral adds new files from it." and "Add a music folder" opens the folder picker.
   - Home with no albums while a folder's first scan runs stays in its loading state until the first albums are in (every app).
 - **Music folder gone** (the folder isn't on this disk, checked on open and every 30 s): Home shows a notice in the offline card's look (56 tall, r12, a 22px warning glyph in the error colour, 15/600 text, a "Music folders" dialog button): "Can’t find the music folder <path>." or "Can’t find <n> music folders.". In Music folders the row's count reads "Can’t find this folder" in the error colour. Both go when the folder is back.
-- **Switching** (Settings › Library): to a server opens its saved session, else the sign-in page. To this computer runs "Use this computer". The built-in server stops when Desktop uses a server. Nothing is deleted: both sessions and both libraries stay.
+- **Switching** (Settings › Library): to a server opens its saved session, else the sign-in page. To this computer runs "Use this computer". The built-in server stops when Desktop uses a server. Nothing is deleted: the server's session and both libraries stay.
+- **Signing in** to the library on this computer needs nothing from the user and stores no token: the app signs in as the owner when it connects (the API's local sign-in), again when the connection changes, and again after a 401. Only this device's id and the owner's name are kept with the preferences, so Settings › Sessions shows this computer once.
 - **Closing** the app stops the built-in server: its workers, its databases, then the data folder.
 
 ### Downloads

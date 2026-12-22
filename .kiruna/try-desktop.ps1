@@ -43,6 +43,9 @@ function Get-PublishArgs($Paths, [string]$Task, [string]$Commit, [string]$Date, 
     $a = @(
         'publish', "$($Paths.Src)\src\clients\Coral.Desktop\Coral.Desktop.csproj",
         '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', $Out, '-nologo', '-v:quiet',
+        # No MSBuild nodes, VBCSCompiler or Razor server left behind: they would keep this script's output handles
+        # open, so kiruna's WSL call could wait for ever, and they would stay running on the PC.
+        '--disable-build-servers',
         # Ends in / so no \" reaches the command line. The csproj adds win-x64\libmpv-2.dll.
         "-p:CoralLibmpvDir=$($Paths.Libmpv)/",
         "-p:SourceRevisionId=$Commit",

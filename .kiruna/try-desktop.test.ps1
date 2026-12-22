@@ -39,6 +39,7 @@ $out = "$($p.Builds)\429-a0e5298"
 $a = Get-PublishArgs $p '429' 'a0e5298e12' '2026-12-22T05:04:08+00:00' $out
 Check 'the project' $a[1] 'C:\Users\u\AppData\Local\Coral Try\src\src\clients\Coral.Desktop\Coral.Desktop.csproj'
 Check 'win-x64' ($a -contains 'win-x64') $true
+Check 'no build servers left running' ($a -contains '--disable-build-servers') $true
 Check 'the output' $a[($a.IndexOf('-o') + 1)] $out
 Check 'libmpv dir ends in /' ($a -contains '-p:CoralLibmpvDir=C:\Users\u\AppData\Local\Coral Try\libmpv/') $true
 Check 'no argument ends in \' (@($a | Where-Object { $_.EndsWith('\') }).Count) 0

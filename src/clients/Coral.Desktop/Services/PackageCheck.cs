@@ -66,6 +66,8 @@ public static class PackageCheck
 
             step = "Scan the folder";
             var folders = await api.MusicFolders(ct);
+            // CI's update test runs the check again on the same data after an update: the folder is still there.
+            output.WriteLine($"Music folders already added: {folders.Count}");
             if (!folders.Any(f => SamePath(f.Path, options.MusicFolder)))
                 await api.AddMusicFolder(options.MusicFolder, ct);
             var albums = await WaitForAlbums(api, options.ScanTimeout, ct);

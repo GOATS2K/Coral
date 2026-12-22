@@ -43,9 +43,10 @@ struct UserPlaylistView: View {
                             .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
                             .background(alignment: .top) { PanelGlass().padding(.bottom, -1200) }
                     }
+                    .pinnedAtTop()
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in
-                    pageScroll.y = v
+                    pageScroll.y = max(0, v)
                     let s = v > w - top - 52
                     if s != scrolled { scrolled = s }
                 }

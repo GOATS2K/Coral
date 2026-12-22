@@ -475,6 +475,8 @@ public sealed record GpuStatusDto
     public GpuFailureDto? Reason { get; init; }
     [JsonPropertyName("heldScans")]
     public required int HeldScans { get; init; }
+    [JsonPropertyName("builtIn")]
+    public required bool BuiltIn { get; init; }
 }
 
 public sealed record InferenceConfigRequest

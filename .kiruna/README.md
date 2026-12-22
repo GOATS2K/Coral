@@ -22,10 +22,8 @@ An ios run is on the Mac (a host run). There kiruna starts the same server in Do
 - **Sign in without a password**: from the box, `POST /api/auth/local`. The run network is private, so it counts as
   the local network, and `CORAL_Auth__TrustedHostNames__0=coral` lets the `coral` host name sign in. No password is in
   the repo.
-- **Sign-in cookie over plain http**: the image runs as Production, where the web sign-in cookie is `Secure`. Browsers
-  drop a `Secure` cookie on `http://<host name>` (only localhost counts as secure), so kiruna-render through `bun dev`
-  would stay signed out. `CORAL_Auth__AllowHttpCookies=true` makes it `Secure` only for https requests. Real
-  deployments leave it off.
+- **Sign-in cookie over plain http**: the image runs as Production, where plain http sign-in only works for browsers on
+  the local network. `CORAL_Auth__AllowHttpCookies=true` allows it from any address. Real deployments leave it off.
 
   ```bash
   TOKEN=$(curl -s -X POST "$KIRUNA_SERVICE_CORAL_URL/api/auth/local" -H 'Content-Type: application/json' \
@@ -170,6 +168,7 @@ change there before the PR.
   - One-time setup on the PC: the .NET 11 SDK on Windows, and `libmpv-2.dll` with its `licenses\` folder in
     `%LOCALAPPDATA%\Coral Try\libmpv\win-x64\` (the `libmpv-win-x64` artifact of `libmpv.yml` on main). `check`
     says what is missing. A branch that changes `src/tools/libmpv-build` still gets that library.
+    The artifact also has `programs\` with ffmpeg and ffprobe. Without it, the try copy uses ffmpeg from PATH.
   - The machine.yml line, in the same shape as the ios one:
 
     ```yaml

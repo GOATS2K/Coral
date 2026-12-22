@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that the API change since the last release tag matches the version bump in VERSION (docs/versioning.md):
 # a breaking change (oasdiff ERR or WARN) needs a higher major, any other API change a higher major.minor.
-# Passes when there is no v* tag yet, or the tag has no openapi.json.
+# Passes when there is no v* release tag yet, or the tag has no openapi.json. Test: check-api-version.test.sh.
 # Needs oasdiff on PATH (or OASDIFF=<path>) and the repo's tags (actions/checkout with fetch-depth: 0).
 set -euo pipefail
 
@@ -10,7 +10,8 @@ oasdiff="${OASDIFF:-oasdiff}"
 spec=src/server/Coral.Api/openapi.json
 levels=.github/oasdiff-levels.txt
 
-tag="$(git tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)"
+# Releases only: a tag with a suffix (v2.0.0-beta.1, a GitHub pre-release) is never the release to compare with.
+tag="$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
 if [ -z "$tag" ]; then
   echo "No release tag yet: nothing to compare."
   exit 0

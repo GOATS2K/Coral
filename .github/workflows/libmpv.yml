@@ -1,41 +1,74 @@
 name: libmpv
 
 # Builds Coral's audio-only libmpv (src/tools/libmpv-build) for Windows, Linux and macOS, then plays the test media through
-# each library on its own platform (verify.py: files, HTTP, HLS fMP4 and HTTPS).
+# each library on its own platform (verify.py: files, HTTP, HLS fMP4 and HTTPS). Also builds the ffmpeg and ffprobe
+# programs Desktop's built-in server runs (output/<rid>/programs, in the same artifact).
+# Pull requests run it through the Release workflow (create-release.yml), which has the same paths and calls it once
+# per platform (the platform input), so a missing runner for one platform doesn't stop the others' packages. Main runs
+# it on its own, for main's caches (a tag's run reads them) and the artifacts try copies use.
+# Each build is cached by a hash of the tracked files in src/tools/libmpv-build, so a run with no change there only
+# restores it. macOS builds and verifies both RIDs in one job and saves its cache only after both passed, so a cached
+# macOS library is restored on Linux and needs no Mac.
 on:
   push:
     branches: [main]
     paths: ['src/tools/libmpv-build/**', '.github/workflows/libmpv.yml']
-  pull_request:
-    paths: ['src/tools/libmpv-build/**', '.github/workflows/libmpv.yml']
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      platform:
+        description: windows, linux or macos; empty for all three
+        type: string
+        default: ""
 
 # Checkout only. Artifacts and caches use the runner's own token.
 permissions:
   contents: read
 
 jobs:
-  windows:
+  # The test media every verify plays (make-test-media.sh, in the Windows toolchain image as before: Ubuntu 24.04's
+  # ffmpeg and openssl).
+  test-media:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Build the toolchain image
         run: docker build -f src/tools/libmpv-build/Dockerfile.windows -t coral-libmpv src/tools/libmpv-build
-      - name: Build libmpv-2.dll (win-x64)
-        run: docker run --rm -v "$PWD/src/tools/libmpv-build:/build" coral-libmpv bash /build/build.sh win-x64
       - name: Encode test media
         run: docker run --rm -v "$PWD/src/tools/libmpv-build:/build" coral-libmpv bash /build/make-test-media.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: libmpv-win-x64
-          path: src/tools/libmpv-build/output/win-x64
-      - uses: actions/upload-artifact@v4
-        with:
-          name: test-media
+          name: test-media-${{ inputs.platform || 'all' }}
           path: src/tools/libmpv-build/output/test-media
 
+  windows:
+    if: ${{ !inputs.platform || inputs.platform == 'windows' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The cache key: a hash of the tracked files in src/tools/libmpv-build, taken once before the build. hashFiles
+      # in the key fails in the cache's post step, when the build's root-owned work/ folder is there.
+      - name: Cache key
+        id: key
+        run: echo "hash=$(git ls-files -s src/tools/libmpv-build | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: src/tools/libmpv-build/output/win-x64
+          key: libmpv-win-x64-${{ steps.key.outputs.hash }}
+      - name: Build the toolchain image
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: docker build -f src/tools/libmpv-build/Dockerfile.windows -t coral-libmpv src/tools/libmpv-build
+      - name: Build libmpv-2.dll and the ffmpeg programs (win-x64)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: docker run --rm -v "$PWD/src/tools/libmpv-build:/build" coral-libmpv bash /build/build.sh win-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-win-x64
+          path: src/tools/libmpv-build/output/win-x64
+
   verify-windows:
-    needs: windows
+    needs: [test-media, windows]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,12 +78,13 @@ jobs:
           path: src/tools/libmpv-build/output/win-x64
       - uses: actions/download-artifact@v4
         with:
-          name: test-media
+          name: test-media-${{ inputs.platform || 'all' }}
           path: src/tools/libmpv-build/output/test-media
       - name: Play every format through libmpv-2.dll
         run: python src/tools/libmpv-build/verify.py
 
   linux:
+    if: ${{ !inputs.platform || inputs.platform == 'linux' }}
     strategy:
       fail-fast: false
       matrix:
@@ -62,42 +96,35 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      # The cache key, as in the windows job.
+      - name: Cache key
+        id: key
+        run: echo "hash=$(git ls-files -s src/tools/libmpv-build | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: src/tools/libmpv-build/output/${{ matrix.rid }}
+          key: libmpv-${{ matrix.rid }}-${{ steps.key.outputs.hash }}
       - name: Build the toolchain image
+        if: steps.cache.outputs.cache-hit != 'true'
         run: docker build -f src/tools/libmpv-build/Dockerfile.linux -t coral-libmpv-linux src/tools/libmpv-build
-      - name: Build libmpv.so.2 (${{ matrix.rid }})
+      - name: Build libmpv.so.2 and the ffmpeg programs (${{ matrix.rid }})
+        if: steps.cache.outputs.cache-hit != 'true'
         run: docker run --rm -v "$PWD/src/tools/libmpv-build:/build" coral-libmpv-linux bash /build/build.sh ${{ matrix.rid }}
       - uses: actions/upload-artifact@v4
         with:
           name: libmpv-${{ matrix.rid }}
           path: src/tools/libmpv-build/output/${{ matrix.rid }}
 
-  macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        rid: [osx-arm64, osx-x64]
-    # Apple Silicon: osx-arm64 builds natively, osx-x64 with clang -arch x86_64. Homebrew only provides the tools;
-    # nothing links its libraries.
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install the build tools
-        run: brew install meson ninja pkgconf nasm
-      - name: Build libmpv.2.dylib (${{ matrix.rid }})
-        run: src/tools/libmpv-build/build.sh ${{ matrix.rid }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: libmpv-${{ matrix.rid }}
-          path: src/tools/libmpv-build/output/${{ matrix.rid }}
-
   verify-linux:
-    needs: [windows, linux]  # the test media, and the library
+    needs: [test-media, linux]
     strategy:
       fail-fast: false
       matrix:
         include:
+          # Named releases, never ubuntu-latest: the package names below are Ubuntu 24.04's (libasound2t64).
           - rid: linux-x64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
           - rid: linux-arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
@@ -109,34 +136,80 @@ jobs:
           path: src/tools/libmpv-build/output/${{ matrix.rid }}
       - uses: actions/download-artifact@v4
         with:
-          name: test-media
+          name: test-media-${{ inputs.platform || 'all' }}
           path: src/tools/libmpv-build/output/test-media
       - name: Install ALSA and PulseAudio, the only libraries it needs
         run: sudo apt-get update -q && sudo apt-get install -y -q libasound2t64 libpulse0
       - name: Play every format through libmpv.so.2
         run: python3 src/tools/libmpv-build/verify.py src/tools/libmpv-build/output/${{ matrix.rid }}/libmpv.so.2
 
-  verify-macos:
-    needs: [windows, macos]  # the test media, and the library
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - rid: osx-arm64
-            python: python3
-          # Under Rosetta: /usr/bin/python3 is universal, so arch -x86_64 runs it as x86_64.
-          - rid: osx-x64
-            python: arch -x86_64 /usr/bin/python3
+  # On Linux: restores both macOS libraries when a Mac built and verified them before (the macos job saves the cache
+  # only then), so a run with no change in src/tools/libmpv-build needs no Mac.
+  macos-cache:
+    if: ${{ !inputs.platform || inputs.platform == 'macos' }}
+    runs-on: ubuntu-latest
+    outputs:
+      hit: ${{ steps.cache.outputs.cache-hit }}
+      hash: ${{ steps.key.outputs.hash }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache key
+        id: key
+        run: echo "hash=$(git ls-files -s src/tools/libmpv-build | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: |
+            src/tools/libmpv-build/output/osx-arm64
+            src/tools/libmpv-build/output/osx-x64
+          key: libmpv-macos-${{ steps.key.outputs.hash }}
+          enableCrossOsArchive: true
+      - uses: actions/upload-artifact@v4
+        if: steps.cache.outputs.cache-hit == 'true'
+        with:
+          name: libmpv-osx-arm64
+          path: src/tools/libmpv-build/output/osx-arm64
+      - uses: actions/upload-artifact@v4
+        if: steps.cache.outputs.cache-hit == 'true'
+        with:
+          name: libmpv-osx-x64
+          path: src/tools/libmpv-build/output/osx-x64
+
+  # One Mac for both RIDs: osx-arm64 builds natively, osx-x64 with clang -arch x86_64 (Homebrew only provides the
+  # tools; nothing links its libraries). Then both play the test media: osx-x64 under Rosetta (/usr/bin/python3 is
+  # universal, so arch -x86_64 runs it as x86_64). The cache is saved only after both passed.
+  macos:
+    needs: [test-media, macos-cache]
+    if: needs.macos-cache.outputs.hit != 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install the build tools
+        run: brew install meson ninja pkgconf nasm
+      - name: Build libmpv.2.dylib and the ffmpeg programs (osx-arm64)
+        run: src/tools/libmpv-build/build.sh osx-arm64
+      - name: Build libmpv.2.dylib and the ffmpeg programs (osx-x64)
+        run: src/tools/libmpv-build/build.sh osx-x64
       - uses: actions/download-artifact@v4
         with:
-          name: libmpv-${{ matrix.rid }}
-          path: src/tools/libmpv-build/output/${{ matrix.rid }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-media
+          name: test-media-${{ inputs.platform || 'all' }}
           path: src/tools/libmpv-build/output/test-media
-      - name: Play every format through libmpv.2.dylib
-        run: ${{ matrix.python }} src/tools/libmpv-build/verify.py src/tools/libmpv-build/output/${{ matrix.rid }}/libmpv.2.dylib
+      - name: Play every format through libmpv.2.dylib (osx-arm64)
+        run: python3 src/tools/libmpv-build/verify.py src/tools/libmpv-build/output/osx-arm64/libmpv.2.dylib
+      - name: Play every format through libmpv.2.dylib (osx-x64, Rosetta)
+        run: arch -x86_64 /usr/bin/python3 src/tools/libmpv-build/verify.py src/tools/libmpv-build/output/osx-x64/libmpv.2.dylib
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            src/tools/libmpv-build/output/osx-arm64
+            src/tools/libmpv-build/output/osx-x64
+          key: libmpv-macos-${{ needs.macos-cache.outputs.hash }}
+          enableCrossOsArchive: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-osx-arm64
+          path: src/tools/libmpv-build/output/osx-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-osx-x64
+          path: src/tools/libmpv-build/output/osx-x64

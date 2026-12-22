@@ -63,6 +63,21 @@ for (const [status, line] of lines) {
   })
 }
 
+test('a Mac’s own GPU shows its state with no files to download or remove', async ({ page, server }) => {
+  server.gpu = gpuStatus('InUse', { gpu: 'Apple M1 Pro', builtIn: true, downloadBytes: 0, files: [] })
+  await page.goto('/settings/sound-analysis')
+  await expect(card(page)).toContainText('Apple M1 Pro')
+  await expect(card(page)).toContainText('Analysis runs on this GPU.')
+  await expect(card(page).getByRole('button')).toHaveCount(0)
+  await expect(page.getByText('The files come from NVIDIA and Microsoft.', { exact: false })).toHaveCount(0)
+  if (process.env.CORAL_SHOTS) await page.screenshot({ path: `${process.env.CORAL_SHOTS}/web-built-in-${test.info().project.name}.png`, fullPage: true })
+
+  server.gpu = gpuStatus('NotUsed', { gpu: 'Apple M1 Pro', builtIn: true, downloadBytes: 0, files: [] })
+  await page.reload()
+  await expect(card(page)).toContainText('Coral can’t use this GPU. Analysis runs on the CPU.')
+  await expect(card(page).getByRole('button')).toHaveCount(0)
+})
+
 test('Settings removes the files after asking', async ({ page, server }) => {
   server.gpu = gpuStatus('InUse')
   await page.goto('/settings/sound-analysis')

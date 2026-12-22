@@ -40,6 +40,13 @@ small FFmpeg configure (`--disable-everything` plus what Coral uses):
 
 It goes to `output/<rid>/programs/` (`ffmpeg`, `ffprobe`, `licenses/`), so the csproj's `libmpv*` glob is untouched.
 
+The csproj copies `programs/` (to the app folder, its licenses to `licenses/ffmpeg/`) only when
+`$(CoralLibmpvDir)$(CoralLibmpvRid)\programs` exists, as it does for `BUILDINFO.txt`. A folder with only libmpv,
+such as the try copy's (`.kiruna/try-desktop.ps1`, task 429, `-p:CoralLibmpvDir=%LOCALAPPDATA%\Coral Try\libmpv\`),
+builds as today, and its built-in server uses the PC's ffmpeg from PATH. The try folder's one-time setup in
+`.kiruna/README.md` does not change. The `libmpv-win-x64` artifact now also has `programs/`, so a fresh download of
+it gives the try copy the bundled ffmpeg too. One sentence in that README says so.
+
 ### Sizes
 
 Measured here: `dotnet publish src/clients/Coral.Desktop -c Release -r linux-x64 --self-contained` is 245 MB in 466
@@ -140,8 +147,8 @@ agent branches.
   environment to `v*` tags, so no branch or PR job can read the secrets. Nothing uses repository secrets.
 - It counts the five secrets (`MACOS_CERTIFICATE_P12`, `MACOS_CERTIFICATE_PASSWORD`, `NOTARY_KEY_P8`, `NOTARY_KEY_ID`,
   `NOTARY_ISSUER_ID`):
-  - none: uploads the unsigned app and writes "Unsigned: the release environment has no signing keys." to the job
-    summary
+  - none: uploads the unsigned app and writes "The macOS app is unsigned. The release environment has no signing
+    keys." to the job summary
   - some: fails and names the missing ones
   - all five: signs. Any failure fails the job, and `publish` needs it, so an unsigned app is never published after
     a signing failure
@@ -194,8 +201,11 @@ Package check (log lines, `Coral.Desktop --check-package`):
 - — → "Check passed"
 - — → "Check failed: {step}. {error}"
 
+`.kiruna/README.md` (try copy setup):
+- — → "The artifact also has `programs\\` with ffmpeg and ffprobe. Without it, the try copy uses ffmpeg from PATH."
+
 Job summaries:
-- — → "Unsigned: the release environment has no signing keys."
+- — → "The macOS app is unsigned. The release environment has no signing keys."
 - — → "Missing secrets: {names}."
 - — → "Signed and notarised."
 - — → "Pull request build. Nothing was published."
@@ -216,6 +226,7 @@ The app's own screens do not change.
 - `tests/clients/Coral.Desktop.EmbeddedTests/PackageCheckTests.cs` (new)
 - `tests/lib/Coral.Api.Tests/UpdateCheckTests.cs`: pre-release test
 - `README.md`: the Coral Desktop section
+- `.kiruna/README.md`: one sentence on `programs/` in the try folder's libmpv artifact
 
 ## How it is tested
 

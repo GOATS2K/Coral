@@ -2009,6 +2009,7 @@ export interface components {
             reason?: components["schemas"]["GpuFailureDto"];
             /** Format: int32 */
             heldScans: number;
+            builtIn: boolean;
         };
         InferenceConfigRequest: {
             /** Format: int32 */

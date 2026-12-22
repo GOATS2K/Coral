@@ -1,64 +1,5 @@
 import SwiftUI
 
-/// What "New downloads" (in Downloads settings) is set to: ask each time, or always one quality.
-enum DownloadQuality: String, CaseIterable {
-    case ask = "Ask", original = "Original quality", aac320 = "AAC 320 kbps"
-    var query: String? { switch self { case .ask: nil; case .original: "original"; case .aac320: "aac:320" } }
-}
-
-enum DownloadFormat {
-    static let lossless: Set<String> = ["flac", "alac", "wav", "aiff", "ape", "wavpack", "pcm"]
-
-    /// The quality sheet's format line: "FLAC • 24-bit / 44.1kHz", "AAC • 44.1kHz", "FLAC • Mixed" when the tracks
-    /// differ, "Mixed" across codecs; nil when any track's codec is unknown.
-    static func line(_ tracks: [Track]) -> String? {
-        let formats = tracks.map(\.format)
-        guard !formats.isEmpty, formats.allSatisfy({ $0.codec != nil }) else { return nil }
-        let codecs = Set(formats.compactMap { $0.codec?.lowercased() })
-        guard codecs.count == 1, let codec = codecs.first else { return "Mixed" }
-        let name = codec.uppercased()
-        let rates = Set(formats.map(\.sampleRate))
-        let rate = rates.count == 1 ? khz(Int(rates.first!)) : nil
-        if lossless.contains(codec) {
-            let depths = Set(formats.map(\.bitDepth))
-            guard let rate, depths.count == 1, let depth = depths.first ?? nil else { return "\(name) • Mixed" }
-            return "\(name) • \(depth)-bit / \(rate)"
-        }
-        guard let rate else { return "\(name) • Mixed" }
-        // Lossy files show their bitrate too.
-        let rates2 = Set(formats.map(\.bitrate))
-        if rates2.count == 1, let kbps = rates2.first, kbps > 0 { return "\(name) • \(kbps) kbps / \(rate)" }
-        return "\(name) • \(rate)"
-    }
-
-    private static func khz(_ hz: Int) -> String {
-        let k = Double(hz) / 1000
-        return k.rounded() == k ? "\(Int(k))kHz" : String(format: "%.1fkHz", k)
-    }
-
-    static func hasLossless(_ tracks: [Track]) -> Bool { tracks.contains { lossless.contains($0.format.codec?.lowercased() ?? "") } }
-
-    /// The size estimate from each track's bitrate and length.
-    static func originalBytes(_ tracks: [Track]) -> Int64 {
-        tracks.reduce(Int64(0)) { sum, t in sum + bytes(kbps: Int64(t.format.bitrate), t) }
-    }
-
-    private static func bytes(kbps: Int64, _ t: Track) -> Int64 { kbps * 125 * Int64(t.durationInSeconds) }
-
-    /// AAC 320 for lossless tracks; lossy tracks download as they are (never lossy to lossy).
-    static func aacBytes(_ tracks: [Track]) -> Int64 {
-        tracks.reduce(Int64(0)) { sum, t in
-            let lossless = lossless.contains(t.format.codec?.lowercased() ?? "")
-            return sum + bytes(kbps: lossless ? 320 : Int64(t.format.bitrate), t)
-        }
-    }
-
-    static var freeBytes: Int64? {
-        let home = URL(fileURLWithPath: NSHomeDirectory())
-        return (try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
-    }
-}
-
 /// The album's name, "8 tracks · 38.6 GB free", Original quality (format line, size) and
 /// AAC 320 kbps ("About 92 MB"), then Download.
 struct DownloadSheet: View {
@@ -187,7 +128,7 @@ struct DownloadCircle: View {
             .frame(width: 44, height: 44)
         }
         .buttonStyle(PressStyle())
-        .opacity(app.offline && item == nil ? 0.4 : 1)
+        .opacity(app.reachability.offline && item == nil ? 0.4 : 1)
         .accessibilityLabel(label(p))
         .confirmationDialog(p?.complete == true ? "Remove \(name) from this iPhone?" : "Stop downloading \(name)?",
                             isPresented: $confirm, titleVisibility: .visible) {
@@ -216,7 +157,7 @@ struct TrackDownloadMark: View {
 
     var body: some View {
         // Offline, every downloaded row is marked, however it was downloaded.
-        if item != nil || app.offline || always {
+        if item != nil || app.reachability.offline || always {
             if app.downloads.local(trackId) != nil {
                 Image(systemName: "arrow.down.to.line").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent.secondary)
                     .accessibilityLabel("Downloaded")
@@ -237,7 +178,7 @@ struct DownloadsPage: View {
     @State private var confirmAll = false
 
     var body: some View {
-        @Bindable var app = app
+        @Bindable var settings = app.settings
         let d = app.downloads
         SettingsPage {
             storage(d)
@@ -260,12 +201,12 @@ struct DownloadsPage: View {
             }
             SettingsCard {
                 Menu {
-                    Picker("New downloads", selection: $app.downloadQuality) {
+                    Picker("New downloads", selection: $settings.downloadQuality) {
                         ForEach(DownloadQuality.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                 } label: {
                     HStack {
-                        let value = Text(app.downloadQuality == .ask ? "Ask" : app.downloadQuality.rawValue).font(.body).foregroundStyle(SettingsColor.value)
+                        let value = Text(app.settings.downloadQuality == .ask ? "Ask" : app.settings.downloadQuality.rawValue).font(.body).foregroundStyle(SettingsColor.value)
                         // Larger Text (HIG): the value goes under the title at accessibility sizes, as in Settings.
                         if typeSize.isAccessibilitySize {
                             VStack(alignment: .leading, spacing: 2) { Text("New downloads").font(.body).foregroundStyle(Theme.fg); value }
@@ -280,7 +221,7 @@ struct DownloadsPage: View {
                     .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
                 }
                 SettingsSeparator(inset: 16)
-                Toggle(isOn: $app.downloadOnMobile) { Text("Download on mobile data").font(.body) }
+                Toggle(isOn: $settings.downloadOnMobile) { Text("Download on mobile data").font(.body) }
                     .tint(accent.coral)
                     .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 6).frame(minHeight: 52)
             } footer: { "With Ask, you choose the quality each time. Downloads play when you’re offline." }
@@ -396,7 +337,7 @@ struct DownloadsPage: View {
     if active { return i.artistLine.isEmpty ? i.kind : i.artistLine }
     if c.preparing > 0 { return "Preparing · \(c.total - c.preparing) of \(c.total) ready" }
     if i.jobId == nil { return "Preparing" }
-    if app.onMobile && !app.downloadOnMobile { return "Waiting for Wi-Fi" }
+    if app.reachability.onMobile && !app.settings.downloadOnMobile { return "Waiting for Wi-Fi" }
     return "Waiting · \(byteSize(app.downloads.size(i)))"
 }
 

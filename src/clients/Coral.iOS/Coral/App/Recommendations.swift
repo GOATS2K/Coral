@@ -45,7 +45,7 @@ final class Recommendations {
             do {
                 _ = try await api.run { try await $0.excludeTrack(path: .init(trackId: track.id)).ok }
             } catch {
-                console("hide \(track.id) failed: \(error)")
+                Log.library.error("hide \(track.id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 return
             }
             changed(track.id, hidden: true)
@@ -62,12 +62,12 @@ final class Recommendations {
             guard let api = app?.api else { return }
             do {
                 let out = try await api.run { try await $0.includeTrack(path: .init(trackId: track.id)) }
-                if case .notFound = out { console("recommend again \(track.id): not hidden on the server") } else { _ = try out.ok }
+                if case .notFound = out { Log.library.info("recommend again \(track.id, privacy: .public): not hidden on the server") } else { _ = try out.ok }
             } catch APIError.notFound {
                 // The session middleware turns a 404 into APIError.notFound before the generated client sees it.
-                console("recommend again \(track.id): not hidden on the server")
+                Log.library.info("recommend again \(track.id, privacy: .public): not hidden on the server")
             } catch {
-                console("recommend again \(track.id) failed: \(error)")
+                Log.library.error("recommend again \(track.id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 return
             }
             changed(track.id, hidden: false)

@@ -234,7 +234,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
      (`text.line.last.and.arrowtriangle.forward`), Start radio (`dot.radiowaves.left.and.right`), Add to playlist
      (`text.badge.plus`), Download (`arrow.down.to.line`) or Remove download (the slashed glyph), Add to favourites.
   2. Go to album, then Go to artist. These labels are fixed in every track menu. Several artists open an Artists
-     submenu. No Go to album on the track's own album page. Never offer Various Artists.
+     submenu with every credited artist (main, then guests, then remixers), each with their role under the name. No Go to album on the track's own album page. Never offer Various Artists.
   3. Track details (`pianokeys`), in its own group. It opens the Track details sheet.
   4. On More like this rows (Now playing, Queue, the playlist page): Like and Dislike (`hand.thumbsup`,
      `hand.thumbsdown`; a check and the filled glyph when chosen). Then Don't recommend this track
@@ -242,7 +242,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   5. On a playlist page: Remove from playlist, in its own group.
   - Queue and Up next rows have no Start radio.
   - Stop download (cancel in progress) keeps `xmark.circle`.
-- **Now playing More options**: Find similar tracks, Add to queue, Add to playlist, Download or Remove
+- **Now playing More options**: Add to queue, Start radio, Add to playlist, Download or Remove
   download, then Track details, then Go to album with the album name as the value, then Equalizer with
   "AirPods Pro · Custom" as the value,
   then an Artists group with each artist and their role ("Main"). No Play next. Groups are split by an 8pt gap
@@ -389,20 +389,39 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 ### Now playing
 - A 44pt top bar: Close (chevron down) on the left, the playing source's title (headline) in the middle, More options
   on the right, as plain glyphs. The open menu draws the bar's buttons in the same place over its scrim.
+- The title opens the page the queue was started from: the album, playlist or artist; a radio opens its track's
+  album. Favourites and Tracks open their pages. With no such page (search, Recently played) it does nothing.
+- Once the cover scrolls up under the bar, the bar gets the top scrim over full-bleed art (fading in over 200 ms), and
+  its glyphs, title and the status bar turn light, as on album pages.
 - The cover sits 12pt under the bar, 24pt in from each edge: radius 14, a soft shadow (black .4 on dark, .18 on
-  light, radius 26, y 14). Paused, it shrinks to 94% over 600 ms.
-- Everything under the cover keeps the same 24pt margins, on the Wash: title (title bold, one line) and ♡, the artist
-  in the cover-tinted secondary, the seek bar with elapsed and "-remaining" times, then shuffle, previous, the big
+  light, radius 26, y 14). Paused, it shrinks to 94% over 600 ms. A swipe down anywhere on the cover closes the
+  player: the whole player follows the finger; past 120pt or on a quick flick it goes down into the mini player,
+  fading out on the way (300 ms), else it springs back.
+  Pulling down from the top of the panel does the same. A sideways swipe on the cover changes track: right to left
+  plays the next track, left to right the one before (always the track before, never a restart). The covers sit in a
+  row a screen width apart, and the row follows the finger: the cover of the track it goes to comes in from that
+  side. Past 60pt or on a flick it slides into place (300 ms, the default ease) and plays; else the row springs back.
+  With no track that way the row only gives a little. Reduce Motion: no slide, the usual crossfade.
+- Everything under the cover keeps the same 24pt margins, on the Wash: title (title bold, one line; too long for it, it scrolls, or with Two lines in Settings › Appearance it
+  wraps onto two lines one size smaller (title2 bold), "…" past that. Scrolling: after 2.5 s it
+  moves left at 30pt/s until a copy 40pt behind takes its place, then waits again; the right edge fades over 12pt, the left one only while it moves; Reduce
+  Motion: "…") and ♡, the artist
+  in the cover-tinted secondary (it opens the artist; several credited artists open a list of them with their
+  roles), the seek bar with elapsed and "-remaining" times, then shuffle, previous, the big
   play button, next, repeat. Under them a row of two 44pt icons: Queue (`list.bullet`, 19pt medium, secondary) on the
   left, Play on on the right. Up next starts 36pt below.
 - Repeat cycles Off, All, One. One shows a 14pt accent "1" badge on the glyph.
 - Up next (header with "See all") lists the tracks after the playing one with their queue positions. The played
   tracks and the playing one are on the Queue page. Nothing after the playing track and repeat off: "This is the
-  last track." in the secondary colour. With repeat on, Up next is empty.
+  last track." in the secondary colour. With repeat on, Up next is empty. When nothing of the user's follows the
+  playing track and More like this plays next (a More like this track plays, or ∞ autoplay is on), Up next and that
+  line are left out: More like this comes first.
 - While a radio plays: "Playing from <title> radio ›" under the Up next header in the secondary colour, a 44pt
   target. It opens the playing track's album.
 - More like this with the ∞ Autoplay switch: a 36pt circle whose edge sits on the 16pt margin, lit when on, dimmed
-  while repeat is on. A tapped row plays now and does not join the queue. "Show more" adds 10 more, up to 90.
+  while repeat is on. A tapped row plays now and does not join the queue. Next then plays the next More like this
+  track; Up next waits until the user picks from it, uses Play next, or More like this runs out. "Show more" adds 10
+  more, up to 90.
 - Loading: a 2pt ring spins around the play button and a glow sweeps the seek track. "Can’t reach your Coral server.
   Retrying…" shows 24pt under the controls and 28pt over Up next.
 - Can't play: "Can’t play this track. The file may be missing or damaged. Skipping to the next one…". It skips on its
@@ -480,7 +499,11 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Music folders**: each folder with "Checked 2 h ago" or "Scanning · 840 of 1,350" and a bar. Add folder in the
   accent.
 - **Sound analysis**: progress or "Up to date", then "Tracks at once" with a stepper.
-- **Appearance**: Light and Dark as two previews, and Match iPhone.
+- **Appearance**: Light and Dark as two previews, and Match iPhone. Then Now playing: Scroll (the default) and Two lines
+  as two previews like the theme ones (a small Now playing in the theme in use, the long title scrolling or on two
+  lines), "For track titles too long for one line."
+  Then the seek bar's right-hand time, Remaining (-3:36, the default) or Total (5:08): two small seek-bar previews
+  with the same name and choice mark, "The time at the end of the seek bar."
 - **Playback**: streaming quality on Wi-Fi and on mobile data, Load ahead (0 to 5), Gapless playback.
 - **Downloads**: a storage bar (Other is white .42 / ink .42), New downloads (Ask or a quality), what is downloading,
   what is on the phone, Remove all downloads.

@@ -21,7 +21,7 @@ final class DownloadLink: DownloadTransport, @unchecked Sendable {
         var inApp: Bool
     }
 
-    private static let log = Logger(subsystem: "app.coral.ios", category: "downloads")
+    private static let log = Log.downloads
     private let inApp: DownloadTransport
     private let background: DownloadTransport
     private let lock = NSLock()

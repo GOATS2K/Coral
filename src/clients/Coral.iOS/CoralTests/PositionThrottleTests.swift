@@ -133,20 +133,24 @@ final class PositionThrottleTests: XCTestCase {
     /// The values Player gets end `waiting` on the first one 0.05 s past `waitingFrom`.
     @MainActor
     func testPlayerStopsWaitingOnTheFirstValuePastTheTarget() async throws {
-        let player = Player()
-        try await Task.sleep(for: .milliseconds(200))
-        player.autoplay = false
-        player.play(tracks: [PlayerNowPlayingTests.track(1)], from: "Test")
-        player.handleForTesting(.pause(false))
-        player.seek(to: 30)
-        var t = PositionThrottle()
-        t.reset(from: 30)
-        for v in [29.8, 29.82, 29.9, 30.0, 30.04] {
-            if let s = t.position(v) { player.handleForTesting(.timePos(s)) }
-            XCTAssertTrue(player.waiting, "still waiting at \(v)")
+        let mpvBefore = MPVLeaks.alive
+        do {
+            let player = Player()
+            try await Task.sleep(for: .milliseconds(200))
+            player.autoplay = false
+            player.play(tracks: [PlayerNowPlayingTests.track(1)], from: "Test")
+            player.handleForTesting(.pause(false))
+            player.seek(to: 30)
+            var t = PositionThrottle()
+            t.reset(from: 30)
+            for v in [29.8, 29.82, 29.9, 30.0, 30.04] {
+                if let s = t.position(v) { player.handleForTesting(.timePos(s)) }
+                XCTAssertTrue(player.waiting, "still waiting at \(v)")
+            }
+            if let s = t.position(30.06) { player.handleForTesting(.timePos(s)) }
+            XCTAssertFalse(player.waiting)
+            XCTAssertEqual(player.position, 30.06)
         }
-        if let s = t.position(30.06) { player.handleForTesting(.timePos(s)) }
-        XCTAssertFalse(player.waiting)
-        XCTAssertEqual(player.position, 30.06)
+        await MPVLeaks.assertBack(to: mpvBefore)
     }
 }

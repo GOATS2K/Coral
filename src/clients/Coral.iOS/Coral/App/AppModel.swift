@@ -121,10 +121,10 @@ final class AppModel {
         if let error = await api.probe() {
             let elapsed = String(format: "%.1f", Date().timeIntervalSince(started))
             guard let why = Self.networkFailure(error) else {
-                console("server probe failed after \(elapsed) s: \(error)")
+                Log.network.error("server probe failed after \(elapsed, privacy: .public) s: \(error.localizedDescription, privacy: .public)")
                 return
             }
-            console("server probe failed after \(elapsed) s: \(why)")
+            Log.network.error("server probe failed after \(elapsed, privacy: .public) s: \(String(describing: why), privacy: .public)")
             failed(why)
         } else {
             reachable()
@@ -174,7 +174,7 @@ final class AppModel {
         if onMobile != mobile { onMobile = mobile }
         if up == noNetwork {
             noNetwork = !up
-            console("network path \(up ? "back" : "lost")")
+            Log.network.info("network path \(up ? "back" : "lost", privacy: .public)")
             remote?.networkChanged(available: up)
             if up { networkReturned += 1 }
         }
@@ -205,6 +205,14 @@ final class AppModel {
 
     var theme = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .dark {
         didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
+    }
+    /// How Now playing shows a title too long for one line: Settings › Appearance › Now playing.
+    var nowPlayingTitle = NowPlayingTitle(rawValue: UserDefaults.standard.string(forKey: "nowPlayingTitle") ?? "") ?? .scroll {
+        didSet { UserDefaults.standard.set(nowPlayingTitle.rawValue, forKey: "nowPlayingTitle") }
+    }
+    /// The time at the right end of Now playing's seek bar: Settings › Appearance › Now playing.
+    var nowPlayingTime = NowPlayingTime(rawValue: UserDefaults.standard.string(forKey: "nowPlayingTime") ?? "") ?? .remaining {
+        didSet { UserDefaults.standard.set(nowPlayingTime.rawValue, forKey: "nowPlayingTime") }
     }
     /// One quality on Wi-Fi, one on mobile data (also used in Low Data Mode).
     var wifiQuality = StreamQuality.stored("quality", default: .original) {
@@ -345,7 +353,8 @@ final class AppModel {
         playlists.app = self
         library.app = self
         offlineLibrary.app = self
-        network.pathUpdateHandler = { [weak self] path in
+        // @Sendable: the monitor calls this on its own queue.
+        network.pathUpdateHandler = { @Sendable [weak self] path in
             let mobile = path.isExpensive || path.isConstrained, up = path.status == .satisfied
             Task { @MainActor in await self?.networkPath(up: up, mobile: mobile) }
         }
@@ -565,7 +574,7 @@ final class AppModel {
                 artistList = newList
                 show(lists)
             }
-            console("library loaded, \(answer.albums.count) albums, \(newList?.count ?? 0) listed artists\(refresh.lists == nil ? ", unchanged" : "")")
+            Log.library.info("library loaded, \(answer.albums.count, privacy: .public) albums, \(newList?.count ?? 0, privacy: .public) listed artists\(refresh.lists == nil ? ", unchanged" : "", privacy: .public)")
             if libraryError != nil { libraryError = nil }
             return true
         } catch {
@@ -718,4 +727,16 @@ enum Section: Int, CaseIterable, Hashable {
         case .search: "magnifyingglass"
         }
     }
+}
+
+/// Now playing's long titles: one line that scrolls, or up to two lines in a smaller size.
+enum NowPlayingTitle: String, CaseIterable {
+    case scroll = "Scroll"
+    case wrap = "Two lines"
+}
+
+/// The seek bar's right-hand time: what is left (-1:57) or the track's length (5:08).
+enum NowPlayingTime: String, CaseIterable {
+    case remaining = "Remaining"
+    case total = "Total"
 }

@@ -6,7 +6,8 @@ When the Top result in Search is a track, Desktop plays it, as iOS does (`open(_
 `src/clients/Coral.iOS/Coral/UI/SearchView.swift`). Today `OpenTop` in `SearchPageViewModel`
 (`src/clients/Coral.Desktop/ViewModels/Pages.cs`) opens the track's album and adds the album to recent searches.
 
-Desktop only. Coral.Web, Coral.iOS, the server and the design rule don't change (Web's task writes the rule).
+Desktop only. Coral.Web, Coral.iOS and the server don't change. In the design rules (`docs/design/web/README.md`,
+"Recent searches") one line changes, as the user asked. Task 416 (Web) adds the general line under "Search".
 
 ## Behaviour
 
@@ -29,11 +30,18 @@ Desktop only. Coral.Web, Coral.iOS, the server and the design rule don't change 
 
 ## Copy
 
+- Design rule line: see above.
 - Top result accessibility name: — → "Top result: <title>, Track" (and ", Artist", ", Album").
 
 No visible copy changes.
 
+## Design rule
+
+- "Recent searches", What adds: "A track Top result opens its album, so the album is added." → "Playing a track Top result adds the track."
+
 ## Files
+
+- `docs/design/web/README.md`: the one line above.
 
 - `src/clients/Coral.Desktop/ViewModels/Pages.cs`: `OpenTop` track branch; new `TopName` (raised in `OnTopChanged`);
   update the class summary and the comment on the track branch.

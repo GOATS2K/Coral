@@ -135,8 +135,9 @@ public class FileSystemWatcherWorker : BackgroundService
     {
         try
         {
-            // The watcher's events are spelled as its path: a scan stores files under the normal path
-            libraryPath = LibraryPaths.Normalize(libraryPath);
+            // The watcher's events are spelled as its path: a scan stores files under GetFullPath of the stored path
+            // (Normalize can differ: a long name where a library left by the path migration has an 8.3 short name)
+            libraryPath = Path.GetFullPath(libraryPath);
 
             // Check if path exists
             if (!Directory.Exists(libraryPath))

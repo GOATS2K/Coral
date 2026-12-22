@@ -170,6 +170,7 @@ change there before the PR.
   - One-time setup on the PC: the .NET 11 SDK on Windows, and `libmpv-2.dll` with its `licenses\` folder in
     `%LOCALAPPDATA%\Coral Try\libmpv\win-x64\` (the `libmpv-win-x64` artifact of `libmpv.yml` on main). `check`
     says what is missing. A branch that changes `src/tools/libmpv-build` still gets that library.
+    The artifact also has `programs\` with ffmpeg and ffprobe. Without it, the try copy uses ffmpeg from PATH.
   - The machine.yml line, in the same shape as the ios one:
 
     ```yaml

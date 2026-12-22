@@ -1,6 +1,7 @@
 # libmpv-build
 
 Builds Coral's own audio-only libmpv for Coral.Desktop: `libmpv-2.dll` for Windows and `libmpv.2.dylib` for macOS.
+It also builds the `ffmpeg` and `ffprobe` programs that Desktop's built-in server runs (see [Programs](#programs)).
 FFmpeg is compiled with only the decoders, demuxers and protocols Coral plays, and mpv with every optional feature
 off. Everything is linked statically into the one library that `LibMpv.Candidates()` looks for.
 
@@ -66,9 +67,30 @@ on Apple Silicon; osx-x64 is cross-compiled with `clang -arch x86_64`. Nothing l
 ./build.sh osx-x64
 ```
 
-This gives `output/osx-*/libmpv.2.dylib`, named `@rpath/libmpv.2.dylib` and ad-hoc signed. In the app bundle it goes
-in `Contents/Frameworks/`, where the app's Developer ID signing re-signs it. The oldest macOS it runs on is 13.0;
+This gives `output/osx-*/libmpv.2.dylib`, named `@rpath/libmpv.2.dylib` and ad-hoc signed. In Coral.app it goes
+in `Contents/MacOS/` with the rest of the app, where the app's Developer ID signing re-signs it
+(`src/clients/Coral.Desktop/Packaging/sign-macos.sh`). The oldest macOS it runs on is 13.0;
 set `MACOS_MIN` to change that.
+
+## Programs
+
+Desktop's built-in server runs `ffmpeg` (transcoding, HLS, decoding for sound analysis) and `ffprobe` (codecs) from
+PATH. A Mac app opened from Finder has no Homebrew on PATH, and Windows has no ffmpeg, so the packages bring their
+own. `build.sh` makes them from the same FFmpeg source as the library, in a build of their own
+(`src/ffmpeg/build-programs-<rid>`), and writes them to `output/<rid>/programs/` with `licenses/` (the LGPL and a
+`BUILDINFO.txt`).
+
+| | |
+|---|---|
+| Decoders | the same audio decoders as the library (`audio-decoders.txt`) |
+| Encoders | `aac`, `alac`, `flac`, `pcm_f32le`, `pcm_s16le`, and `aac_at` (AudioToolbox) on macOS |
+| Containers | every demuxer but the network streaming ones, every muxer but RTSP, RTP and SAP, every parser and bitstream filter |
+| Protocols | `file`, `pipe` and `fd`. No network, so no TLS: the programs are LGPLv2.1+ on every platform |
+| Filters | `aformat`, `aresample`, `anull`, and the buffer sources, sinks and defaults the ffmpeg program needs |
+
+Like the library, each program needs only what the OS has (the checks in `package_programs`). Coral.Desktop's csproj
+copies them next to the app when `programs/` is there, and the app puts its folder first on PATH. The Release
+workflow checks them in each package (`src/clients/Coral.Desktop/Packaging/check-package.sh`).
 
 ## Verifying
 
@@ -84,7 +106,7 @@ requests, plus an HLS fMP4 stream, and fails if anything doesn't decode. It also
 work with the test CA from `make-test-media.sh` and fail without it, so certificate checking is on. (On Windows,
 SChannel only trusts the system store, so the working case runs with checking off.) The `libmpv` GitHub workflow
 builds every RID on every change here and runs `verify.py` against each library on its own platform (osx-x64 under
-Rosetta). The Linux and macOS builds also fail on unresolved symbols, the main thing that would stop a library from
+Rosetta). It caches each build by the hash of this folder, and the Release workflow calls it for Desktop's packages. The Linux and macOS builds also fail on unresolved symbols, the main thing that would stop a library from
 loading.
 
 ## Licensing

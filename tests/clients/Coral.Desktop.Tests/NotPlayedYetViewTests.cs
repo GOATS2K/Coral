@@ -11,7 +11,7 @@ namespace Coral.Desktop.Tests;
 
 /// <summary>
 /// Design shots for Home's "Not played yet" row on the kiruna <c>coral</c> server (<see cref="RealServer"/>).
-/// Saves home-before-*.png and home-not-played-&lt;option&gt;-*.png to CORAL_VIEW_OUT. Returns at once without
+/// Saves home-before-*.png and home-not-played-*.png to CORAL_VIEW_OUT. Returns at once without
 /// KIRUNA_SERVICE_CORAL_URL. The row is put in by the test for the design; the view model fills it after approval.
 /// </summary>
 [Collection(nameof(Snapshots))]
@@ -48,21 +48,12 @@ public class NotPlayedYetViewTests
             var cards = pool.OrderBy(_ => Random.Shared.Next()).Take(6).Select(a => shell.AlbumCard(a)).ToList();
             var row = new CardSection("Not played yet", cards);
 
-            var options = new (string Name, int Index)[]
+            // After New to you (approved).
+            home.Sections.Insert(before.FindIndex(s => s.Title == "New to you") + 1, row);
+            foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
             {
-                ("after-new-to-you", before.FindIndex(s => s.Title == "New to you") + 1),
-                ("after-recently-added", 1),
-            };
-            foreach (var (name, index) in options)
-            {
-                home.Sections.Clear();
-                foreach (var s in before) home.Sections.Add(s);
-                home.Sections.Insert(index, row);
-                foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
-                {
-                    app.RequestedThemeVariant = theme;
-                    await Save(window, dir, $"home-not-played-{name}-{Name(theme)}.png");
-                }
+                app.RequestedThemeVariant = theme;
+                await Save(window, dir, $"home-not-played-{Name(theme)}.png");
             }
         }
         finally

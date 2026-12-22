@@ -13,6 +13,12 @@
 		<RootNamespace>Coral.Desktop</RootNamespace>
 		<!-- macOS, Windows and Linux: dotnet publish -r osx-arm64 | osx-x64 | win-x64 | win-arm64 | linux-x64 | linux-arm64 -->
 		<RuntimeIdentifiers>osx-arm64;osx-x64;win-x64;win-arm64;linux-x64;linux-arm64</RuntimeIdentifiers>
+		<!-- The .exe's version resource (Windows: Properties › Details, Task Manager). -->
+		<Product>Coral</Product>
+		<AssemblyTitle>Coral</AssemblyTitle>
+		<Company>Coral</Company>
+		<!-- The app is in English: no resource folders for other languages. -->
+		<SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 	</PropertyGroup>
 
 	<!-- Windows builds (on Windows, or for a win-* RID) target Windows 10 for SystemMediaTransportControls, the media
@@ -71,6 +77,24 @@
 		      Condition="Exists('$(CoralLibmpvDir)$(CoralLibmpvRid)\BUILDINFO.txt')"
 		      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
 	</ItemGroup>
+
+	<!-- The ffmpeg and ffprobe programs the built-in server runs (libmpv-build's programs/), next to the app, which puts
+	     its own folder first on PATH (Program.Main). Only when the folder has them: a folder with only libmpv (a try
+	     copy's) builds as before, and the server uses ffmpeg from PATH. -->
+	<PropertyGroup>
+		<CoralProgramsDir>$(CoralLibmpvDir)$(CoralLibmpvRid)\programs\</CoralProgramsDir>
+	</PropertyGroup>
+	<ItemGroup Condition="Exists('$(CoralProgramsDir)')">
+		<None Include="$(CoralProgramsDir)ffmpeg*;$(CoralProgramsDir)ffprobe*" Link="%(Filename)%(Extension)"
+		      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+		<None Include="$(CoralProgramsDir)licenses\*" Link="licenses\ffmpeg\%(Filename)%(Extension)"
+		      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+	</ItemGroup>
+
+	<!-- The .exe's icon: Packaging/package.sh passes -p:CoralAppIcon=<Coral.ico> (Packaging/icons.py). -->
+	<PropertyGroup Condition="'$(CoralAppIcon)' != ''">
+		<ApplicationIcon>$(CoralAppIcon)</ApplicationIcon>
+	</PropertyGroup>
 
 	<!-- Settings › About's BuildInfo and CoralVersion come from Coral.Configuration, through Coral.Api. -->
 

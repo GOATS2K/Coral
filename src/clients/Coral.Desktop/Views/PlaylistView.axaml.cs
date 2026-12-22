@@ -20,7 +20,7 @@ public partial class PlaylistView : UserControl
     private readonly ItemsControl _rows;
     private readonly Border _line;
     private readonly DispatcherTimer _edgeScroll;
-    private Button? _pressed;
+    private TrackRowViewModel? _pressed;
     private int _from;
     private Point _start;
     private bool _dragging;
@@ -78,7 +78,7 @@ public partial class PlaylistView : UserControl
         if (v.FindAncestorOfType<Button>(includeSelf: true) is not { DataContext: TrackRowViewModel row } button || !button.Classes.Contains("tr")) return;
         var i = Vm?.Tracks.IndexOf(row) ?? -1;
         if (i < 0) return;
-        _pressed = button;
+        _pressed = row;
         _from = i;
         _start = e.GetPosition(this);
     }
@@ -101,7 +101,7 @@ public partial class PlaylistView : UserControl
                 return;
             }
             _dragging = true;
-            _pressed.Classes.Add("dragging");
+            _pressed.Dragging = true;
             e.Pointer.Capture(_rows); // the row's button lets go, so letting go here won't play it
             _edgeScroll.Start();
         }
@@ -137,7 +137,7 @@ public partial class PlaylistView : UserControl
     {
         _dragging = false;
         _blocked = false;
-        _pressed?.Classes.Remove("dragging");
+        if (_pressed is { } dragged) dragged.Dragging = false;
         _pressed = null;
         _slot = null;
         _line.IsVisible = false;

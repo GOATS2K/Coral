@@ -71,12 +71,12 @@ public class PlaylistReorderViewTests
                 window.MouseMove(new Point(2, 2));
                 if (line is not null)
                 {
-                    second.Classes.Add("dragging");
+                    ((TrackRowViewModel)second.DataContext!).Dragging = true;
                     var fifth = Rows()[4];
                     line.Margin = new Thickness(12, fifth.TranslatePoint(default, list)!.Value.Y - 1, 12, 0);
                     line.IsVisible = true;
                     await Crop(window, $"{t}-dragging.png", Area());
-                    second.Classes.Remove("dragging");
+                    ((TrackRowViewModel)second.DataContext!).Dragging = false;
                     line.IsVisible = false;
                 }
 

@@ -1,5 +1,6 @@
 import Observation
 import SwiftUI
+import Synchronization
 import UIKit
 
 /// The "Quiet Y2K" tokens: Soft Club palette, frosted glass lit by the cover,
@@ -84,7 +85,9 @@ struct CoverColors: Equatable {
     #if DEBUG
     /// How many lightness searches have run (the two binary searches and `Accent.playingLight`), for the perf run and
     /// the tests: they belong in `Accent.set(colors:)`, never in a render or a colour resolve.
-    nonisolated(unsafe) static var searchCount = 0   // Debug only, read and written on the main thread.
+    static var searchCount: Int { searches.load(ordering: .relaxed) }
+    /// Atomic: `playingLight` is nonisolated, so a search may run off the main thread.
+    fileprivate static let searches = Atomic<Int>(0)
     #endif
 
     static func relativeLuminance(_ h: Double, _ s: Double, _ l: Double) -> Double {
@@ -95,7 +98,7 @@ struct CoverColors: Equatable {
     }
     static func lightness(_ h: Double, _ s: Double, atMost cap: Double) -> Double {
         #if DEBUG
-        searchCount += 1
+        searches.add(1, ordering: .relaxed)
         #endif
         var lo = 0.0, hi = 0.6
         for _ in 0..<30 { let m = (lo + hi) / 2; if relativeLuminance(h, s, m) <= cap { lo = m } else { hi = m } }
@@ -103,7 +106,7 @@ struct CoverColors: Equatable {
     }
     static func lightness(_ h: Double, _ s: Double, atLeast floor: Double) -> Double {
         #if DEBUG
-        searchCount += 1
+        searches.add(1, ordering: .relaxed)
         #endif
         var lo = 0.5, hi = 1.0
         for _ in 0..<30 { let m = (lo + hi) / 2; if relativeLuminance(h, s, m) >= floor { hi = m } else { lo = m } }
@@ -142,7 +145,7 @@ final class Accent {
     /// passes on every page: (0.58 + 0.05) / 4.5 − 0.05 = 0.09.
     nonisolated static func playingLight(_ hue: Double) -> UIColor {
         #if DEBUG
-        CoverColors.searchCount += 1
+        CoverColors.searches.add(1, ordering: .relaxed)
         #endif
         var l = 0.36
         while l > 0.24, CoverColors.relativeLuminance(hue, 0.35, l) > 0.09 { l -= 0.02 }

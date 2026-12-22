@@ -102,7 +102,7 @@ final class Playlists {
             guard !Task.isCancelled else { return local(id) }
             self.error = error.localizedDescription
             openFailed.insert(id)
-            if local(id) != nil { console("playlist \(id): \(error.localizedDescription), showing what's saved") }
+            if local(id) != nil { Log.library.error("playlist \(id, privacy: .public): \(error.localizedDescription, privacy: .public), showing what's saved") }
             return local(id)
         }
     }
@@ -115,7 +115,7 @@ final class Playlists {
     }
 
     func rename(_ id: String, to name: String) async {
-        await change(id) { try await $0.updatePlaylist(path: .init(playlistId: id), body: .json(.init(name: name))).ok.body.json }
+        _ = await change(id) { try await $0.updatePlaylist(path: .init(playlistId: id), body: .json(.init(name: name))).ok.body.json }
     }
 
     func delete(_ id: String) async {
@@ -141,7 +141,7 @@ final class Playlists {
     func remove(_ entry: PlaylistTrack, from id: String) async {
         // Gone at once; the server's answer replaces it.
         details[id]?.tracks.removeAll { $0.id == entry.id }
-        await change(id) { try await $0.removePlaylistTrack(path: .init(playlistId: id, playlistTrackId: entry.id)).ok.body.json }
+        _ = await change(id) { try await $0.removePlaylistTrack(path: .init(playlistId: id, playlistTrackId: entry.id)).ok.body.json }
     }
 
     /// Moves an entry to a 0-based position, as `List.onMove` reports it.
@@ -152,7 +152,7 @@ final class Playlists {
             // Kept in position order, as the page always showed it until the server's answer.
             details[id] = Self.ordered(p)
         }
-        await change(id) {
+        _ = await change(id) {
             try await $0.setPlaylistTrackPosition(path: .init(playlistId: id, playlistTrackId: entry.id), body: .json(.init(position: Int32(position)))).ok.body.json
         }
     }

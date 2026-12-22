@@ -228,7 +228,7 @@ struct SignInView: View {
             error = SignInError(field: .server, message: "Can’t reach this server")
         } catch APIError.forbidden(let message) where wasLocal {
             // The server refused it after all (it turned local sign-in off, or this address isn't trusted).
-            console("local sign in refused: \(message)")
+            Log.auth.error("local sign in refused: \(message, privacy: .public)")
             local = false
             self.error = SignInError(field: .password, message: "Enter your username and password")
         } catch APIError.unauthorized {
@@ -236,7 +236,7 @@ struct SignInView: View {
         } catch APIError.needsSetup {
             error = SignInError(field: .server, message: "This server isn’t set up yet. Finish setting it up in a browser.")
         } catch {
-            console("sign in failed: \(error)")
+            Log.auth.error("sign in failed: \(error.localizedDescription, privacy: .public)")
             self.error = SignInError(field: nil, message: "Couldn’t sign in. Check the server log.")
         }
     }

@@ -146,7 +146,7 @@ final class LibraryOwner {
     private var db: Database?
     private var opened = false
     private var stats = LibraryStore.Stats()
-    let log = Logger(subsystem: "app.coral.ios", category: "library")
+    let log = Log.library
     /// Sorted keys, so the same value always gives the same bytes (rows are compared by their bytes).
     let encoder: JSONEncoder = {
         let e = JSONEncoder()

@@ -15,6 +15,18 @@ open Coral.xcodeproj       # pick your iPhone and Run
 
 Signing uses `DEVELOPMENT_TEAM` in `project.yml`; Xcode must be signed in to that team (Settings → Accounts).
 
+Every target builds in Swift 6 language mode, so a data race is a build error.
+
+## Lint
+
+```bash
+brew install swiftlint     # or set SWIFTLINT to a swiftlint binary
+scripts/lint.sh
+```
+
+`.swiftlint.yml` has three rules from `docs/ios-code-rules.md`: no `print` or `NSLog` in the app, no sleep in UI
+tests, and a comment on each `@unchecked Sendable`, `nonisolated(unsafe)` and `assumeIsolated`. CI runs it first.
+
 ## Layout
 
 - `Coral/API`: REST client and DTOs. Signs in as a native device and keeps the bearer token in the keychain.
@@ -127,7 +139,7 @@ background behaviour need a real iPhone.
 
 - CORAL_TEST_THEME for the iOS UI tests must be capitalised ("Light" or "Dark", the ThemeChoice raw values); "light" silently falls back to dark. A SwiftUI system Menu ignores .opacity on an item's label: only .disabled dims an item, and a disabled item takes no tap.
 - To shoot a SwiftUI design on the iOS simulator, add a DEBUG launch argument that shows the preview view as the window's root (see `-design-track-details` in CoralApp.swift), then run `kiruna-simctl launch --terminate-running-process <sim> app.coral.ios <arg>`, wait about 3 s (python3 -c "import time; time.sleep(3)"), and run `kiruna-simctl io <sim> screenshot <file>`. A shot taken at once catches the launch fade and looks washed out. `kiruna-simctl io recordVideo` is not allowed, so show motion as still frames.
-- The app's NSLog/console() lines from an iOS UI test run are not in kiruna-xcodebuild's log or the xcresult, and the simulator shuts down after the run. Boot it again with `kiruna-simctl boot $KIRUNA_SIMULATOR`, then read them with `kiruna-simctl spawn $KIRUNA_SIMULATOR log show --last 15m --style compact --predicate 'eventMessage CONTAINS "[Coral"'`.
+- The app's log lines (`Log.*`, subsystem `app.coral.ios`) from an iOS UI test run are not in kiruna-xcodebuild's log or the xcresult, and the simulator shuts down after the run. Boot it again with `kiruna-simctl boot $KIRUNA_SIMULATOR`, then read them with `kiruna-simctl spawn $KIRUNA_SIMULATOR log show --last 15m --style compact --predicate 'subsystem == "app.coral.ios"'`. Add `AND category == "hub"` (or player, downloads, auth, network, library, ui) for one area. `.info` and `.debug` lines are not kept: for those, run `kiruna-simctl spawn $KIRUNA_SIMULATOR log stream --level debug --predicate 'subsystem == "app.coral.ios"'` in the background during the run.
 - iOS mpv with repeat one (loop-file inf) sends no file or playlist event when it loops: time-pos just drops from the end back to near 0. Coral.iOS spots a loop from that drop (PlayReport.loopedBack), and this was checked with real mpv on the simulator.
 - To shoot the iOS simulator's lock screen from a UI test, call XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton")) (twice: the first press can leave the old clock up) and take XCUIScreen.main.screenshot(). The simulator draws no Now Playing transport buttons and no Control Center media module, even for local playback, but the buttons exist for taps as springboard buttons "Pause" (id UIA.MediaControls.NowPlaying.CenterButton). Long-pressing the Dynamic Island at normalized (0.5, 0.035) on the home screen expands Now Playing.
 - The iOS simulator is more lenient than an iPhone about Now Playing: it shows Coral's nowPlayingInfo with no playing audio session (only a mixable .ambient one) and keeps the app running in the background. Lock screen behaviour that depends on the audio session or on suspension must be checked on a device.

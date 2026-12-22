@@ -212,7 +212,7 @@ enum TrackDetailsDesign {
     ]
 
     /// The view for the launch argument, or nil without it.
-    static var launched: AnyView? {
+    @MainActor static var launched: AnyView? {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "-design-track-details"), i + 1 < args.count,
               let n = Int(args[i + 1]), cases.indices.contains(n) else { return nil }
@@ -252,8 +252,6 @@ enum TrackDetailsDesign {
                         .frame(width: 44, height: 44)
                         .background(Circle().fill(Color(red: 10 / 255, green: 12 / 255, blue: 16 / 255).opacity(0.55)))
                     VStack(spacing: 0) {
-                        row("sparkles", "Find similar tracks")
-                        Theme.line.frame(height: 1)
                         row("text.line.last.and.arrowtriangle.forward", "Add to queue")
                         Theme.line.frame(height: 1)
                         row("text.badge.plus", "Add to playlist")

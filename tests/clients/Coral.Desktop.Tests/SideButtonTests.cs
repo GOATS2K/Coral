@@ -1,6 +1,7 @@
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -224,7 +225,12 @@ public class SideButtonTests
             var search = await ToSearch(ui);
             var row = Find(ui.Window, "tr")!;
             await Press(ui.Window, row, MouseButton.Right);
-            Assert.NotNull(OpenMenu(ui.Window));
+            // The menu draws in the window's overlay layer, as in the app (OverlayPopups): the headless window has no
+            // native popups (HeadlessWindowImpl.CreatePopup returns null), so Avalonia uses an OverlayPopupHost.
+            var menu = OpenMenu(ui.Window)!;
+            var host = menu.FindAncestorOfType<OverlayPopupHost>()!;
+            Assert.Same(OverlayLayer.GetOverlayLayer(ui.Window), host.GetVisualParent());
+            Assert.True(LightDismissOverlayLayer.GetLightDismissOverlayLayer(ui.Window)!.IsVisible);
 
             // Over the card, under the dismiss layer: the menu closes and nothing else happens.
             await Press(ui.Window, Find(ui.Window, "card")!, Back);

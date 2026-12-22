@@ -319,7 +319,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     // MARK: Navigation
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Section))] private PageViewModel? _currentPage;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Section))] [NotifyPropertyChangedFor(nameof(RailMenuLit))] private PageViewModel? _currentPage;
 
     partial void OnCurrentPageChanged(PageViewModel? value) => LightPlaylistRow();
 
@@ -420,6 +420,32 @@ public sealed partial class ShellViewModel : ObservableObject
     // MARK: Player
 
     partial void OnNowPlayingOpenChanged(bool value) => CurrentPage?.ColumnsChanged();
+
+    /// <summary>
+    /// The tablet layout (a window under 1024 wide, in the app's own units): the icon rail, the page's own search field,
+    /// the narrower player bar and the Up next panel over the content. Set by the main window.
+    /// </summary>
+    [ObservableProperty] private bool _tablet;
+
+    /// <summary>Under this width the window uses the tablet layout.</summary>
+    public const double TabletBelow = 1024;
+
+    [RelayCommand] private void GoSearch() => OpenSearch();
+
+    /// <summary>The rail's initial circle lights for the pages its menu opens.</summary>
+    public bool RailMenuLit => Section is NavSection.Favourites or NavSection.RecentlyPlayed or NavSection.Downloads or NavSection.Settings;
+
+    /// <summary>The rail's initial circle: the pages the rail has no room for, and Settings.</summary>
+    public IReadOnlyList<MenuEntry> RailMenu()
+    {
+        var menu = new List<MenuEntry> { MenuEntry.Header(Username) };
+        menu.Add(new("Favourites", Theme.Icons.Heart, () => GoFavourites()));
+        menu.Add(new("Recently played", Theme.Icons.Clock, () => GoRecentlyPlayed()));
+        if (HasDownloads) menu.Add(new("Downloads", Theme.Icons.Download, () => GoDownloads()));
+        menu.Add(MenuEntry.Separator);
+        menu.Add(new("Settings", Theme.Icons.Settings, () => GoSettings()));
+        return menu;
+    }
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CardColumns))] private bool _nowPlayingOpen;
 

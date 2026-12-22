@@ -128,11 +128,13 @@ jobs:
   # The AppImage mounted with FUSE, as a desktop runs it: on the runner itself (it has /dev/fuse), with fuse3 for
   # fusermount3 when the image has neither fusermount. The app folder is then a read-only mount with a new path at
   # each start. .NET is removed first, as in check.
+  # ubuntu-24.04, never ubuntu-latest: the package names below are 24.04's (libicu74, libssl3t64), and
+  # ubuntu-latest moves to newer releases (26.04 has no libicu74).
   check-fuse:
     name: Check (FUSE)
     needs: package
     if: inputs.rid == 'linux-x64'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         shell: bash  # with pipefail, so the check's exit code counts through tee
@@ -154,7 +156,7 @@ jobs:
             sudo apt-get install -y -q fuse3
           fi
       # The runner is a server image: it has no PulseAudio, which libmpv needs (the README's list; desktops have it).
-      # Ubuntu 24.04's names for ALSA and PulseAudio, as libmpv.yml's verify-linux installs them.
+      # Ubuntu 24.04's names, as libmpv.yml's verify-linux installs them.
       - name: Install the libraries Linux needs
         run: |
           sudo apt-get update -q

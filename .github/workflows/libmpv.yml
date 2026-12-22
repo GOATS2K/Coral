@@ -122,8 +122,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Named releases, never ubuntu-latest: the package names below are Ubuntu 24.04's (libasound2t64).
           - rid: linux-x64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
           - rid: linux-arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}

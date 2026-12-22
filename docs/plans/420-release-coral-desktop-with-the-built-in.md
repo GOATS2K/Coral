@@ -178,6 +178,28 @@ release files. The strict way to meet sections 4 and 6(d) is to attach the sourc
 3.15.0's tarball, type2-runtime 20251108, and the libmpv and FFmpeg sources at the BUILDINFO commits). That is a
 follow-up for `publish`; this task only names them.
 
+## What the Linux package needs from the system
+
+From `readelf -d` (the `Needs:` lines `build.sh` prints, in CI's libmpv builds of linux-x64 and linux-arm64, and the
+libraries in the AppImage):
+- `libmpv.so.2` needs `libasound.so.2` and `libpulse.so.0` (both, always: they are linked, so libmpv doesn't load
+  without either, also with no sound server), plus glibc 2.35 or newer.
+- `libSkiaSharp.so` needs `libfontconfig.so.1`. .NET and ONNX Runtime need `libstdc++.so.6` and `libgcc_s.so.1`,
+  which every distro has.
+- .NET loads ICU and OpenSSL 3 at run time (not in DT_NEEDED).
+- ffmpeg and ffprobe need only glibc.
+- The AppImage runtime needs FUSE (`fusermount3` or `fusermount`, `/dev/fuse`) to mount.
+
+The README names these, with the Debian/Ubuntu and Fedora packages. The first FUSE check (on a server image with no
+PulseAudio) showed that "ALSA or PulseAudio" was wrong: libmpv didn't load without `libpulse.so.0`.
+
+Runners: a job that installs packages by name runs on the named release they belong to, never `ubuntu-latest`,
+which moved to 26.04 (no `libicu74`): `check-fuse` and `verify-linux` (linux-x64) run on `ubuntu-24.04`. The
+container check names its image (`ubuntu:22.04`), and the toolchains run in their Dockerfiles' named images. Jobs
+on `ubuntu-latest`, `windows-latest` and `macos-latest` install nothing by a release's package name. One left on an
+image's version: `macos-latest`'s Rosetta, which the osx-x64 verify needs (`arch -x86_64`). Apple plans to drop
+Rosetta in a later macOS; when the image moves past it, that verify fails and needs a named runner.
+
 ## Version and tags
 
 - The version comes from `VERSION`, as for the server.
@@ -338,8 +360,9 @@ README:
 - — → "A build that Apple has not notarised does not open the first time. macOS says it could not verify Coral. Select **Done**, then open **System Settings › Privacy & Security** and select **Open Anyway**."
 - — → "**Linux** (x64, glibc 2.35 or newer): the file is an AppImage. Make it executable, then open it:"
 - — → "`chmod +x coral-desktop-*-linux-x64.AppImage` and `./coral-desktop-*-linux-x64.AppImage`."
-- — → "It needs ALSA or PulseAudio, fontconfig, ICU and OpenSSL. Most desktops have them."
-- — → "It also needs FUSE. If it says it cannot mount the AppImage, install `fuse3`. Or run it with `--appimage-extract-and-run`."
+- — → "It needs these libraries. Most desktops have them. PipeWire desktops usually have the PulseAudio library too."
+- — → table "Library | Debian, Ubuntu | Fedora": "ALSA (`libasound.so.2`) | `libasound2` (`libasound2t64` on Ubuntu 24.04 and newer) | `alsa-lib`", "PulseAudio client (`libpulse.so.0`), also without a PulseAudio server | `libpulse0` | `pulseaudio-libs`", "fontconfig | `libfontconfig1` | `fontconfig`", "ICU | `libicu72`, `libicu74` or your release's `libicu` | `libicu`", "OpenSSL 3 | `libssl3` (`libssl3t64` on Ubuntu 24.04 and newer) | `openssl-libs`", "FUSE, to open the AppImage | `fuse3` | `fuse3`"
+- — → "Without FUSE, the AppImage says it cannot mount. Install `fuse3`, or run it with `--appimage-extract-and-run`."
 
 `coral.desktop` (Linux menu):
 - — → "Name=Coral"

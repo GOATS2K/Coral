@@ -589,6 +589,8 @@ public sealed partial class ShellViewModel
     private void CloseModal()
     {
         if (Modal is GpuOfferDialog) return;
+        // Quick search also drops its search in flight and a waiting Enter.
+        if (Modal is QuickSearchViewModel quick) quick.Close();
         Modal = null;
     }
 

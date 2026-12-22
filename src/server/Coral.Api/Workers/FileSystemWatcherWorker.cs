@@ -135,6 +135,9 @@ public class FileSystemWatcherWorker : BackgroundService
     {
         try
         {
+            // The watcher's events are spelled as its path: a scan stores files under the normal path
+            libraryPath = LibraryPaths.Normalize(libraryPath);
+
             // Check if path exists
             if (!Directory.Exists(libraryPath))
             {

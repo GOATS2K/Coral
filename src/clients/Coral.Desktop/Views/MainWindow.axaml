@@ -154,19 +154,19 @@
             </Border>
           </Button>
           <StackPanel Spacing="4" HorizontalAlignment="Center">
-            <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Home}}" Command="{Binding GoHomeCommand}" AutomationProperties.Name="Home">
+            <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Home}}" Command="{Binding GoHomeCommand}" AutomationProperties.Name="Home">
               <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Home}" /><TextBlock Text="Home" /></StackPanel>
             </Button>
-            <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Artists}}" Command="{Binding GoArtistsCommand}" AutomationProperties.Name="Artists">
+            <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Artists}}" Command="{Binding GoArtistsCommand}" AutomationProperties.Name="Artists">
               <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Person}" /><TextBlock Text="Artists" /></StackPanel>
             </Button>
-            <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Albums}}" Command="{Binding GoAlbumsCommand}" AutomationProperties.Name="Albums">
+            <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Albums}}" Command="{Binding GoAlbumsCommand}" AutomationProperties.Name="Albums">
               <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Albums}" /><TextBlock Text="Albums" /></StackPanel>
             </Button>
-            <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Command="{Binding GoPlaylistsCommand}" AutomationProperties.Name="Playlists">
+            <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Command="{Binding GoPlaylistsCommand}" AutomationProperties.Name="Playlists">
               <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Playlists}" /><TextBlock Text="Playlists" /></StackPanel>
             </Button>
-            <Button Classes="plain rail" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Search}}" Command="{Binding GoSearchCommand}" AutomationProperties.Name="Search">
+            <Button Name="RailSearch" Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Search}}" Command="{Binding GoSearchCommand}" AutomationProperties.Name="Search">
               <StackPanel Classes="railItem" Spacing="2"><c:Icon Data="{x:Static t:Icons.Search}" /><TextBlock Text="Search" /></StackPanel>
             </Button>
           </StackPanel>

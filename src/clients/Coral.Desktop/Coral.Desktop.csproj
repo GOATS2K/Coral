@@ -47,6 +47,11 @@
 	<ItemGroup>
 		<ProjectReference Include="..\..\server\Coral.Api\Coral.Api.csproj" />
 	</ItemGroup>
+	<!-- Coral.Api is a single-file (so self-contained) executable once a RID is given; Desktop uses it as a library
+	     in its own process, so the SDK's check that an executable reference matches its self-contained mode is off. -->
+	<PropertyGroup>
+		<ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+	</PropertyGroup>
 
 	<!-- Coral's audio-only libmpv (src/tools/libmpv-build): the library for this RID next to the app, its licenses in
 	     licenses/libmpv. Built locally into output/<rid>/, or point CoralLibmpvDir at a folder of the CI's

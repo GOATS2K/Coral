@@ -6,6 +6,9 @@ namespace Coral.Desktop.Services;
 
 public enum Appearance { System, Light, Dark }
 
+/// <summary>Where the music comes from: the library on this computer, or a Coral server (null: not chosen yet).</summary>
+public enum LibraryChoice { ThisComputer, Server }
+
 /// <summary>How keys show on rows and in Track details: Camelot ("8A") or Traditional ("A minor").</summary>
 public enum KeyNotation { Camelot, Traditional }
 
@@ -29,7 +32,7 @@ public sealed record Preferences(string? Server = null, Appearance Appearance = 
     DownloadQuality NewDownloads = DownloadQuality.Ask, string? DownloadLocation = null,
     IReadOnlyList<string>? DownloadedOnly = null, IReadOnlyDictionary<string, string>? Sorts = null, double? Volume = null,
     bool ShowKey = false, bool ShowBpm = false, KeyNotation KeyNotation = KeyNotation.Camelot,
-    IReadOnlyDictionary<string, IReadOnlyList<RecentSearch>>? RecentSearches = null);
+    IReadOnlyDictionary<string, IReadOnlyList<RecentSearch>>? RecentSearches = null, LibraryChoice? Library = null);
 
 /// <summary>prefs.json next to session.json; unlike the session it survives Sign out.</summary>
 public sealed class PreferencesStore(string? directory = null)

@@ -19,6 +19,9 @@ public partial class App : Application
     /// <summary>Set by Program when this process is the one Coral (<see cref="SingleInstance"/>); null in tests.</summary>
     internal static SingleInstance? Instance { get; set; }
 
+    /// <summary>The library on this computer; Program stops its server once the window has closed.</summary>
+    internal static ThisComputer? Local { get; private set; }
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -36,7 +39,10 @@ public partial class App : Application
             DownloadStore.Current = downloads;
             Services.AppData.MoveOldCache();
             var cache = Services.AppData.Cache;
-            shell = new ShellViewModel(player, new SessionStore(), lighting, preferences, downloads, cache);
+            // The library on this computer: Coral's built-in server in this process (started by the shell when used).
+            Local = new ThisComputer();
+            ImageStore.Shared.UseThisComputer(Local.Handler);
+            shell = new ShellViewModel(player, new SessionStore(), lighting, preferences, downloads, cache, Local);
             shell.ApplyAppearance(shell.Prefs.Appearance);
             var main = new MainWindow { DataContext = shell };
             desktop.MainWindow = main;

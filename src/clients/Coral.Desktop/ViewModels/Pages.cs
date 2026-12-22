@@ -56,6 +56,12 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         await Task.WhenAll(recent, most, forYou, playlists, me);
         var recentAlbums = recent.Result;
         IsAdmin = me.Result.Role == UserRole.Admin;
+        // A first scan is running: Home stays loading until its first albums are in.
+        if (recentAlbums.Count == 0 && IsAdmin && await WaitForFirstAlbums())
+        {
+            await Load();
+            return;
+        }
         NoMusic = recentAlbums.Count == 0;
         if (NoMusic) return;
         var recentShown = recentAlbums.Take(6).ToList();
@@ -95,24 +101,44 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             .OrderBy(a => HashCode.Combine(seed, a.Id)).ThenBy(a => a.Id).Take(6).ToList();
     }
 
+    /// <summary>How often Home looks for the first albums of a scan.</summary>
+    internal static TimeSpan ScanPoll { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>While a folder scans and the library is empty: true once albums are in, false when no scan runs.</summary>
+    private async Task<bool> WaitForFirstAlbums()
+    {
+        try
+        {
+            while (Shell.CurrentPage == this && await Scanning())
+            {
+                await Task.Delay(ScanPoll);
+                if ((await Api.RecentlyAddedAlbums()).Count > 0) return true;
+            }
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] waiting for the scan: {e.Message}");
+        }
+        return false;
+    }
+
+    private async Task<bool> Scanning() =>
+        await Api.MusicFolders() is { } folders && folders.Any(f => f.Scan is { CompletedAt: null });
+
     /// <summary>The empty library's line: on this computer the user picks a folder here; a server's admin adds one there.</summary>
     public string AddMusicLine => Shell.UsesThisComputer
         ? "Choose the folder that has your music. Coral adds new files from it."
         : "Add the folder on the server that has your music. Coral adds new files from it.";
 
-    /// <summary>A music folder of the library on this computer is gone: a notice over Home until it is back.</summary>
-    public bool HasMissingFolder => Shell.MissingFolders.Count > 0;
-    public string MissingFolderLine => Shell.MissingFolders switch
-    {
-        [var one] => $"Can’t find the music folder {one}.",
-        { Count: var n } => $"Can’t find {n} music folders.",
-    };
-
     [RelayCommand] private void OpenMusicFolders() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));
 
-    /// <summary>"Add a music folder": Settings › Music folders.</summary>
+    /// <summary>"Add a music folder": on this computer the system's folder picker, else Settings › Music folders.</summary>
     [RelayCommand]
-    private void AddMusicFolder() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));
+    private async Task AddMusicFolder()
+    {
+        if (Shell.UsesThisComputer && Shell.PickFolder is not null) await Shell.PickAndAddFolder();
+        else Shell.Navigate(new MusicFoldersPageViewModel(Shell));
+    }
 
     private void Add(string title, IEnumerable<CardViewModel> cards, string? seeAll = null, Action? openAll = null)
     {

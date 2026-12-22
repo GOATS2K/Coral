@@ -299,7 +299,7 @@ public sealed class CoralApi : ICoralApi
         }
     }
 
-    private static DeviceInfo ThisDevice() => new() { Name = DeviceName(), Type = DeviceType.Native, Os = CurrentOs() };
+    internal static DeviceInfo ThisDevice() => new() { Name = DeviceName(), Type = DeviceType.Native, Os = CurrentOs() };
 
     /// <summary>
     /// The name people know this computer by: on macOS the Computer Name (System Settings › General › Sharing), not
@@ -332,7 +332,7 @@ public sealed class CoralApi : ICoralApi
         return Environment.MachineName;
     }
 
-    private static DeviceOs CurrentOs() =>
+    internal static DeviceOs CurrentOs() =>
         System.OperatingSystem.IsMacOS() ? DeviceOs.MacOS : System.OperatingSystem.IsWindows() ? DeviceOs.Windows : DeviceOs.Linux;
 
     public Uri? Resolve(string? relative) =>

@@ -294,6 +294,11 @@ public sealed partial class Player : ObservableObject
     /// <summary>A downloaded track's file, played instead of streaming (null: stream it).</summary>
     public Func<Guid, string?>? LocalFile { get; set; }
 
+    /// <summary>
+    /// The library on this computer: the track's own file, which mpv opens (null: ask the server for a stream).
+    /// </summary>
+    public Func<Guid, Task<string?>>? FileOnThisComputer { get; set; }
+
     /// <summary>Offline: the server can't be reached, so only downloaded tracks play.</summary>
     public Func<bool>? IsOffline { get; set; }
 
@@ -736,6 +741,17 @@ public sealed partial class Player : ObservableObject
     private async Task<Uri?> StreamUrl(SimpleTrackDto track)
     {
         if (LocalFile?.Invoke(track.Id) is { } file) return new Uri(file);
+        if (FileOnThisComputer is { } onThisComputer)
+        {
+            try
+            {
+                if (await onThisComputer(track.Id) is { } path && File.Exists(path)) return new Uri(path);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                Console.Error.WriteLine($"[Coral] file of {track.Id}: {e.Message}");
+            }
+        }
         if (_api() is not { } api) return null;
         try
         {

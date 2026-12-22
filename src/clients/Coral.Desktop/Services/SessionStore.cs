@@ -7,12 +7,13 @@ namespace Coral.Desktop.Services;
 public sealed record StoredSession(string Server, string Username, Guid DeviceId, string AccessToken, string? RefreshToken);
 
 /// <summary>Remembers the session between launches, in the user's app-data folder ("Coral Desktop", apart from the server's "Coral").</summary>
-public sealed class SessionStore(string? directory = null)
+/// <param name="file">session.json for a server; this-computer.json for the library on this computer.</param>
+public sealed class SessionStore(string? directory = null, string file = "session.json")
 {
     /// <summary>The folder session.json lives in.</summary>
     public string Folder { get; } = directory ?? AppData.Root;
 
-    private string _path => Path.Combine(Folder, "session.json");
+    private string _path => Path.Combine(Folder, file);
 
     public StoredSession? Load()
     {

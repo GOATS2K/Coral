@@ -29,11 +29,11 @@
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Home" Margin="0,0,0,24" />
     <!-- A music folder on this computer is gone: the offline card's look, until the folder is back. -->
-    <Border Classes="offline" Margin="0,0,0,32" IsVisible="{Binding HasMissingFolder}">
+    <Border Classes="offline" Margin="0,0,0,32" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).HasMissingFolder, FallbackValue=False}">
       <DockPanel>
         <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Warning}" Size="22" Foreground="{DynamicResource Error}" Margin="0,0,16,0" />
         <Button DockPanel.Dock="Right" Classes="plain dlgButton" Content="Music folders" Command="{Binding OpenMusicFoldersCommand}" />
-        <TextBlock Text="{Binding MissingFolderLine}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+        <TextBlock Text="{Binding $parent[Window].((vm:ShellViewModel)DataContext).MissingFolderLine, FallbackValue=''}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
       </DockPanel>
     </Border>
     <!-- No music on the server yet. -->

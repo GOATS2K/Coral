@@ -73,9 +73,11 @@ No server change.
 - `PlaylistReorderTests` (fake API, NSubstitute): move up, move down, to the first place, to the last place, the same
   track twice (the call carries the second entry's id), a failed save (old order back, toast shown), offline (no call,
   offline toast), moves sent in order, the queue untouched while the playlist plays.
-- `PlaylistReorderViewTests` (headless, real view): a mouse drag with `window.MouseDown/MouseMove/MouseUp` moves a row
-  and shows the drop line; a click still plays; a More like this row doesn't drag; Alt+↓ moves the focused row and
-  keeps focus. Its design part (already written) renders the states to `CORAL_VIEW_OUT` against the `coral` server.
+- The same file drives the real view headless: a mouse drag moves a row and shows the drop line, letting go never
+  plays, a click still plays, a More like this row doesn't drag, a drag near the bottom edge scrolls the page, offline
+  a drag shows the toast, and Alt+↑ / Alt+↓ move the focused row and keep focus. The row's description ends with the
+  move keys.
+- `PlaylistReorderViewTests` renders the design states to `CORAL_VIEW_OUT` against the `coral` server.
 - `PlaylistReorderLiveTests` (`RealServer.SignIn()`, returns without the server): make a playlist with one track twice,
   move entries, reload the page, the order is kept; deletes the playlist after.
 - Screenshots in dark and light on the task from `PlaylistReorderViewTests`.

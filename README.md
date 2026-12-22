@@ -4,69 +4,68 @@
 
 <h1 align="center">Coral</h1>
 
-<p align="center">Stream your own music collection to your browser, computer and iPhone.</p>
+<p align="center">Rediscover your music collection.</p>
+
+<!-- Screenshot: the web or desktop app, large -->
 
 Coral is a free, open source music streaming platform. Its goal is to help you rediscover your music collection. Point
 Coral to your library and listen to it everywhere.
 
-## What Coral can do
+**Want to try it?** Download the [desktop app](https://github.com/GOATS2K/Coral/releases), pick your music folder and
+press play.
 
-### Rediscover your collection
+## Why I made Coral
 
-Coral listens to every track in your library and recommends music based on how it sounds, using
-[Essentia's](https://essentia.upf.edu/) machine learning models. Start a radio from any track, find music that fits a
-playlist, or let Coral choose what plays when your queue ends. It learns what you like from how you listen to its
-recommendations.
+I have a big music collection and I want it with me everywhere. That used to mean converting every new album by hand and
+syncing it to my phone. When I forgot, I logged into my computer from my phone, on public transport, over a sketchy
+LTE connection, just to convert an album.
 
-All of this runs on your own hardware, and your listening history stays there.
+I tried the music servers that were out there, and none of them felt right to me. I'm picky! I wanted an app that looks
+good and makes you want to explore your own music. So in 2022, in my final year at university, I started building one.
 
-### Know your tracks
+You can read [the whole story](https://coral.nectarine.sh/story.html) on the website.
 
-Coral works out the key, BPM and mood of your music. Use them to plan a DJ set or to build a playlist that flows.
+## What it's like to use
 
-### Listen in native apps
+### Find music you forgot you had
 
-The desktop and iOS apps are native and powered by [mpv](https://mpv.io/). They support the vast majority of audio
-codecs and play lossless albums without gaps. Download music to listen offline, or let Coral convert it to AAC while you
-listen when your connection is poor.
+Put on a track you love and start a radio. Coral finds the tracks in your library that sound like it, including the ones
+you forgot you had. When your queue ends, it keeps the music going. When you make a playlist, it suggests what else would
+fit.
 
-The desktop app has a full Coral server inside, so you can start with one app and one music folder.
+Coral does this by listening to the music itself, with machine learning models from
+[Essentia](https://essentia.upf.edu/). It also learns what you like from how you listen to its recommendations. All of
+this runs on your own hardware, and your listening history stays there.
+
+### Take it with you
+
+<!-- Screenshot: the iOS app -->
+
+Download albums and playlists to your phone or laptop before you leave. Or stream them on the way: when your connection
+is poor, Coral converts your music to AAC while you listen.
 
 ### Turn your devices into a jukebox
 
 With **Play on**, every device can control the others. Start an album on your computer, continue on your phone, or use
 your phone as the remote.
 
+### Hear every album as it was made
+
+The desktop and iOS apps are native and powered by [mpv](https://mpv.io/). They support the vast majority of audio codecs
+and play lossless albums without gaps.
+
+### Plan your next set
+
+Coral works out the key, BPM and mood of your music. Use them to plan a DJ set or to build a playlist that flows.
+
 ## Get Coral
 
-Coral 2.0 is in beta. Older releases (0.2.1 and below) are from 2023 and are very different from what is described here.
+**On one computer:** get the desktop app for Windows, macOS or Linux from
+[Releases](https://github.com/GOATS2K/Coral/releases). On first start, pick **Use this computer** and choose your music
+folder. The app is not signed on Windows yet, so Windows shows a warning the first time. Select **More info**, then **Run
+anyway**. On Linux, make the AppImage executable with `chmod +x` first.
 
-| | Where to get it |
-|---|---|
-| **Desktop app** for Windows, macOS and Linux | [Releases](https://github.com/GOATS2K/Coral/releases) |
-| **Server** with the web app | [Docker image](https://github.com/GOATS2K/Coral/pkgs/container/coral), or a zip from [Releases](https://github.com/GOATS2K/Coral/releases) |
-| **iOS app** for iPhone, iOS 26.1 or newer | [Build it with Xcode](src/clients/Coral.iOS/README.md) |
-
-Do you only listen on one computer? Get the desktop app. It has its own server built in.
-Do you want to listen on several devices? Run the server, then connect the apps to it.
-
-### Desktop app
-
-Download the file for your system from [Releases](https://github.com/GOATS2K/Coral/releases).
-
-On **Windows** (x64), unzip the file and open `Coral.Desktop.exe`. The app is not signed yet, so Windows shows a warning
-the first time. Select **More info**, then **Run anyway**.
-
-On **macOS** (Apple silicon), unzip the file, move Coral to Applications and open it.
-
-On **Linux** (x64), make the AppImage executable with `chmod +x`, then open it.
-
-On first start, pick **Use this computer** and choose your music folder. To use a server you already have, pick
-**Connect to a server**.
-
-### Server with Docker
-
-The image works on x64 and ARM64 machines, including the Raspberry Pi 4 and 5 with a 64-bit system.
+**On all your devices:** run the server, which includes the web app, and connect the other apps to it.
 
 ```bash
 docker run -d --name coral \
@@ -78,92 +77,26 @@ docker run -d --name coral \
   ghcr.io/goats2k/coral:latest
 ```
 
-Open `http://localhost:5000` on the same machine, create the admin account and add `/music` as your music folder.
+Open `http://localhost:5000`, create your account and add `/music` as your music folder. The
+[hosting guide](docs/hosting.md) covers running without Docker, HTTPS and passwordless sign-in on your network.
 
-Keep `/config` and `/data` on volumes. They hold your settings, accounts, playlists and history. Without them, you start
-from zero when you update.
+**On your iPhone:** for now, you need a Mac to [build the iOS app with Xcode](src/clients/Coral.iOS/README.md).
 
-The `latest` image is built from the newest code on the `main` branch.
+## Coral is in beta
 
-### Server without Docker
-
-Install [FFmpeg](https://ffmpeg.org/) and make sure `ffmpeg` and `ffprobe` are on your PATH. Then unzip the server from
-[Releases](https://github.com/GOATS2K/Coral/releases), start `Coral.Api` and open `http://localhost:5000`.
-
-### Connect from other devices
-
-Open the server's address in a browser, for example `http://192.168.1.20:5000`. In the desktop and iOS apps, enter the
-same address when you connect.
-
-This works on your local network and over [Tailscale](https://tailscale.com/). To use the web app from the internet, the
-server needs an HTTPS address. Put a reverse proxy such as [Caddy](https://caddyserver.com/) in front of Coral. The proxy
-must send the `X-Forwarded-Proto` and `X-Forwarded-For` headers. Caddy does this by default.
-
-Devices on your local network or Tailscale can sign in as the server's owner without a password. If you share your
-network with others, turn this off: set `LocalNetworkSignIn` to `false` under `Auth` in `config.json`, then restart
-Coral.
+I use Coral every day, but you may still find rough edges. If something breaks or feels wrong,
+[open an issue](https://github.com/GOATS2K/Coral/issues) and tell me about it.
 
 ## How it works
 
-The server scans your music folders. It reads the tags and covers and saves them in a SQLite database. It does not
-change your music files.
+The server scans your music folders and saves the tags and covers in a SQLite database. It does not change your music
+files.
 
-It then analyses the sound of each track. Machine learning models from Essentia turn each track into a list of numbers,
-and tracks that sound alike get similar numbers. Coral saves them in a DuckDB database and compares them to make
-recommendations.
+It then turns the sound of each track into a list of numbers. Tracks that sound alike get similar numbers, so Coral can
+compare them to find music that fits together. A large library can take a while to analyse, and you can play music while
+it runs. An NVIDIA graphics card or a Mac with Apple silicon can make it faster.
 
-The apps get your library from the server and stream your music from it. When you pick a lower quality, the server
-converts the track with FFmpeg while you listen.
-
-The analysis runs on your own machine. Coral downloads the models (about 22 MB) the first time. A large library can take
-a while, and you can play music while it runs. It can be faster on a recent NVIDIA graphics card (you turn this on in
-**Settings › Sound analysis**) or on a Mac with Apple silicon.
-
-Once a day, the server asks GitHub if there is a new version. To turn this off, set `Enabled` to `false` under
-`UpdateCheck` in `config.json`.
-
-## Build from source
-
-You need the [.NET 11 SDK](https://dotnet.microsoft.com/download), [Bun](https://bun.sh/) and
-[FFmpeg](https://ffmpeg.org/), with `ffmpeg` and `ffprobe` on your PATH.
-
-**Server and web app**
-
-```bash
-cd src/clients/Coral.Web
-bun install
-cd ../../..
-dotnet run --project src/server/Coral.Api
-```
-
-The server runs on port 5031. It also starts the web app at `http://localhost:5173`.
-
-**Desktop app**
-
-```bash
-dotnet run --project src/clients/Coral.Desktop
-```
-
-The desktop app plays music with libmpv. On macOS, install it with `brew install mpv`. On Linux, install your system's
-libmpv package. On Windows, [build Coral's own version](src/tools/libmpv-build/README.md).
-
-**iOS app**: see [its README](src/clients/Coral.iOS/README.md).
-
-**Tests**
-
-```bash
-dotnet test
-```
-
-### Where things are
-
-| Folder | What it has |
-|---|---|
-| `src/server` | The server and its API |
-| `src/lib` | The library scanner, recommendations, sound analysis, audio conversion and databases |
-| `src/clients` | The web, desktop and iOS apps |
-| `src/tools` | Tools for building libmpv and the sound analysis models |
-| `docs` | Design rules, plans and [how versions work](docs/versioning.md) |
+Do you want to look inside or change something? See [how to build Coral](docs/building.md).
 
 ## Licence
 

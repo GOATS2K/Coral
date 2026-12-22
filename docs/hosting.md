@@ -1,0 +1,48 @@
+# Host a Coral server
+
+Run a server when you want to listen on more than one device. If you only listen on one computer, the desktop app has a
+server built in.
+
+## With Docker
+
+The image works on x64 and ARM64 machines, including the Raspberry Pi 4 and 5 with a 64-bit system.
+
+```bash
+docker run -d --name coral \
+  -p 5000:5000 \
+  -v coral-config:/config \
+  -v coral-data:/data \
+  -v /path/to/your/music:/music:ro \
+  --restart unless-stopped \
+  ghcr.io/goats2k/coral:latest
+```
+
+Open `http://localhost:5000` on the same machine, create the admin account and add `/music` as your music folder.
+
+Keep `/config` and `/data` on volumes. They hold your settings, accounts, playlists and history. Without them, you start
+from zero when you update.
+
+The `latest` image is built from the newest code on the `main` branch.
+
+## Without Docker
+
+Install [FFmpeg](https://ffmpeg.org/) and make sure `ffmpeg` and `ffprobe` are on your PATH. Then unzip the server from
+[Releases](https://github.com/GOATS2K/Coral/releases), start `Coral.Api` and open `http://localhost:5000`.
+
+## Connect from other devices
+
+Open the server's address in a browser, for example `http://192.168.1.20:5000`. In the desktop and iOS apps, enter the
+same address when you connect.
+
+This works on your local network and over [Tailscale](https://tailscale.com/). To use the web app from the internet, the
+server needs an HTTPS address. Put a reverse proxy such as [Caddy](https://caddyserver.com/) in front of Coral. The proxy
+must send the `X-Forwarded-Proto` and `X-Forwarded-For` headers. Caddy does this by default.
+
+Devices on your local network or Tailscale can sign in as the server's owner without a password. If you share your
+network with others, turn this off: set `LocalNetworkSignIn` to `false` under `Auth` in `config.json`, then restart
+Coral.
+
+## Update check
+
+Once a day, the server asks GitHub if there is a new version. To turn this off, set `Enabled` to `false` under
+`UpdateCheck` in `config.json`.

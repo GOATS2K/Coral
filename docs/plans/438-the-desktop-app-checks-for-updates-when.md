@@ -75,6 +75,10 @@ shows the state.
     GitHub's 30 newest releases itself (Velopack's `GithubSource` reads only 10), takes each release's feed and
     `.sig`, and accepts a feed only when its signature verifies (see "Trust"). Full packages only. What is new is
     the GitHub release text.
+  - **Hand-written notes (the user, 2026-12-22):** when `docs/releases/<tag>.md` exists, `publish` gives it to
+    `gh release create --notes-file`; else `--generate-notes`. The app shows only the bullets under its
+    `## What's new` heading, as plain text (links, bold, italics and code taken out); generated notes give all
+    their bullets. `docs/releases/README.md` says how to write one. No notes file is written in this task.
   - The channel is `desktop-<rid>` (`desktop-win-x64`, `desktop-osx-arm64`, `desktop-linux-x64`). The feed files
     are named after it: `releases.desktop-linux-x64.json`. A release that also holds the server zips (task 439)
     only gives Velopack this file, so the zips are never seen.

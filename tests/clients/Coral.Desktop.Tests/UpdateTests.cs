@@ -308,6 +308,26 @@ public class UpdateTests : IDisposable
     }
 
     [Fact]
+    public void HandWrittenNotesGiveTheirWhatsNewItems()
+    {
+        const string handWritten = """
+            # Coral 2.1.0-beta.1
+
+            The first beta of Coral Desktop.
+
+            ## What’s new
+            - **Coral Desktop** checks for updates and installs them. See [the README](https://example.com).
+            - Settings shows *what is new*.
+
+            ## Fixed
+            - Fixed `scans` that stopped.
+            """;
+        Assert.Equal(["Coral Desktop checks for updates and installs them. See the README.", "Settings shows what is new."],
+            UpdateText.Notes(handWritten));
+        Assert.Equal(["One"], UpdateText.Notes("## What's new\n* One\n\n## Other\n* Two"));
+    }
+
+    [Fact]
     public void LastCheckedSaysTodayOrTheDay()
     {
         var now = new DateTimeOffset(2026, 12, 22, 18, 0, 0, TimeSpan.FromHours(1));

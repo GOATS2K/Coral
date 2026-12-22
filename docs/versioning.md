@@ -75,5 +75,6 @@ Coral Desktop updates itself with [Velopack](https://github.com/velopack/velopac
 ## Releasing
 
 Change `VERSION` in a pull request and merge it. Then push the matching tag (`v1.1.0` for 1.1.0).
+Add `docs/releases/<tag>.md` first to give the release hand-written notes (see `docs/releases/README.md`).
 A tag with a suffix on the same version (`v1.1.0-beta.1`) is published as a GitHub pre-release. The server never
 offers a pre-release. Desktop on a pre-release also gets newer pre-releases, then the stable release.

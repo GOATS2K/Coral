@@ -62,6 +62,7 @@ internal static class Gpus
 }
 
 /// <summary>Settings › Sound analysis › GPU and the GPU offer, on the fake API.</summary>
+[Collection(nameof(Snapshots))]
 public class GpuTests
 {
     // MARK: Text

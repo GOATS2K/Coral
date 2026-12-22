@@ -30,7 +30,7 @@ public sealed class OnnxEmbeddingBackend : IEmbeddingBackend
     {
         _sessions = sessions;
         _provider = sessions.Provider;
-        _session = sessions.Open(modelPath);
+        _session = sessions.Open(modelPath, _provider.BatchSize);
         _inputNames = [_session.InputNames[0]];
         _outputNames = [_session.OutputNames[0]];
     }
@@ -44,7 +44,7 @@ public sealed class OnnxEmbeddingBackend : IEmbeddingBackend
         // A GPU provider prepares each new batch size once, slowly (about 200 ms with CUDA), and a track's last batch
         // can have any size: on a GPU the batch is padded up to a few fixed sizes. The extra rows are whatever the
         // buffers hold; each patch's embedding depends on that patch only, and the extra ones are not read.
-        var rows = _provider.IsGpu ? GpuBatch.Rows(count, BatchSize, patches.Length / PatchSize, embeddings.Length / Dimensions) : count;
+        var rows = _provider.IsGpu ? GpuBatch.Rows(count, BatchSize, patches.Length / PatchSize, embeddings.Length / Dimensions, _provider.FixedShapes) : count;
         using var input = OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance,
             patches.AsMemory(0, rows * PatchSize), [rows, PatchFrames, Bands]);
         using var output = OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance,

@@ -139,7 +139,8 @@ CI runs the real AppImage twice:
 - `desktop.yml` › `check` in the `ubuntu:22.04` container (no FUSE): `APPIMAGE_EXTRACT_AND_RUN=1`. The check's ffmpeg line must
   be in `/tmp/appimage_extracted_…`.
 - `desktop.yml` › `check-fuse` on ubuntu-latest itself, mounted: `/dev/fuse`, `fusermount3` from `fuse3` if the image has no
-  fusermount, .NET removed. The ffmpeg line must be in `/tmp/.mount_…`. If FUSE does not work on the runner, this job
+  fusermount, the README's libraries (the runner is a server image with no PulseAudio, which libmpv needs; the
+  first run failed on it), .NET removed. The ffmpeg line must be in `/tmp/.mount_…`. If FUSE does not work on the runner, this job
   fails, and the PR says so.
 
 upload-artifact and a browser download drop the executable bit: `check-package.sh` runs `chmod +x`, and the README

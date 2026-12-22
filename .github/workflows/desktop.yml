@@ -153,6 +153,12 @@ jobs:
             sudo apt-get update -q
             sudo apt-get install -y -q fuse3
           fi
+      # The runner is a server image: it has no PulseAudio, which libmpv needs (the README's list; desktops have it).
+      # Ubuntu 24.04's names for ALSA and PulseAudio, as libmpv.yml's verify-linux installs them.
+      - name: Install the libraries Linux needs
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libasound2t64 libpulse0 libicu74 libssl3t64 libfontconfig1
       - name: Remove .NET
         run: |
           sudo rm -rf /usr/share/dotnet "$HOME/.dotnet"

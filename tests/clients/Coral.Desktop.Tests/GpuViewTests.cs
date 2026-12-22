@@ -45,6 +45,8 @@ public class GpuViewTests
         new("failed-space", Gpus.Status(GpuStateDto.Failed, reason: GpuFailureDto.Space), "The server is out of space."),
         new("driver-too-old", Gpus.Status(GpuStateDto.DriverTooOld), "Update the NVIDIA driver to version 580 or newer."),
         new("remove-restart", Gpus.Status(GpuStateDto.RemoveRestart), "Restart Coral to remove the files."),
+        new("built-in-in-use", Gpus.BuiltIn(GpuStateDto.InUse), "Analysis runs on this GPU."),
+        new("built-in-not-used", Gpus.BuiltIn(GpuStateDto.NotUsed), "Coral can’t use this GPU. Analysis runs on the CPU."),
     ];
 
     [AvaloniaFact]
@@ -68,11 +70,11 @@ public class GpuViewTests
                     await Gpus.Pump(() => !page.IsLoading && page.Gpu.Status == s && Visible(window).Contains(line));
                     var texts = Visible(window);
                     Assert.Contains("GPU", texts);
-                    Assert.Contains("NVIDIA GeForce RTX 4070", texts);
+                    Assert.Contains(s.Gpu!, texts);
                     Assert.Equal(GpuText.HasFooter(s.State), texts.Contains(GpuText.Footer));
                     var pills = window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.Classes.Contains("smallPill"))
                         .Select(b => b.Content as string).ToList();
-                    Assert.Equal(GpuText.Pill(s.State) is { } p ? [p] : [], pills);
+                    Assert.Equal(!s.BuiltIn && GpuText.Pill(s.State) is { } p ? [p] : [], pills);
                     if (s.State == GpuStateDto.Downloading) Assert.Contains("Downloading: cuBLAS", texts);
                     await Crop(window, $"gpu-{name}-{t}.png", new Rect(240, 0, 1000, 900));
                 }

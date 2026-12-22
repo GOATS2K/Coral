@@ -23,6 +23,9 @@ public static class MenuHost
     /// <summary>The control whose menu is open (cards get a 2px ring while it is, rows stay lit).</summary>
     private static Control? _owner;
 
+    /// <summary>A menu is open (quick search's keys leave it alone).</summary>
+    public static bool IsOpen => _owner is not null;
+
     /// <summary>Room around a menu panel for its shadow; Styles.axaml's menu templates use the same margin.</summary>
     public static readonly Thickness ShadowRoom = new(24, 8, 24, 40);
 

@@ -62,7 +62,7 @@ public class BuiltInServerTests(LibraryFixture fixture)
         {
         }
 
-        Assert.Contains($"The owner {fixture.Library.OwnerName} has no password. Set one in Settings.", log.Warnings);
+        Assert.Contains($"The owner {fixture.Library.OwnerName} has no password. Anyone on the local network can set one.", log.Warnings);
     }
 
     [Fact]

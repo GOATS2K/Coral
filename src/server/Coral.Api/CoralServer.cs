@@ -406,7 +406,7 @@ public static class CoralServer
             .OrderBy(u => u.CreatedAt)
             .FirstOrDefaultAsync();
         if (owner is { HasPassword: false })
-            logger.LogWarning("The owner {Username} has no password. Set one in Settings.", owner.Username);
+            logger.LogWarning("The owner {Username} has no password. Anyone on the local network can set one.", owner.Username);
     }
 
     private record MissingTool(string Program, string WithoutIt);

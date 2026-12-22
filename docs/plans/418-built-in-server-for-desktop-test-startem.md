@@ -157,12 +157,24 @@ the configuration was already loaded (a small `ApplicationConfiguration.IsLoaded
   the built-in server's owner, so in practice: the owner, or anyone who signed in as the owner through local sign-in
   (this computer, the local network, Tailscale, or a proxy whose address is in those ranges). The risk is the one
   under "What changes for sign-in". It ends when the owner sets a password.
-- **Logs.** On start, while the owner has no password: warning "The owner {name} has no password. Set one in
-  Settings." When it is set: information "The first password for {name} was set from {address}."
+- **Logs.** On start, while the owner has no password: warning "The owner {name} has no password. Anyone on the
+  local network can set one." It names no screen: no app can set a first password yet. When it is set: information
+  "The first password for {name} was set from {address}."
 - An empty `newPassword` is refused (400), so no one can turn a password back into "no password".
 - `EmbeddedCoral.SetOwnerPassword(password)` stays: the app can set it without HTTP, under the same rule
   (only when the owner has none).
 - `UserDto.HasPassword` (bool, required). `GET /api/auth/me`, login and local sign-in answers carry it.
+- **Missing: the apps' UI.** No app can set a first password yet (Desktop, Web and iOS have no screen for it). That
+  is a follow-up task. Until then the owner sets it through the API, from any address that may use local sign-in:
+  ```bash
+  # Sign in as the owner without a password (this computer, the local network or Tailscale)
+  token=$(curl -s -X POST http://<server>/api/auth/local -H 'Content-Type: application/json' \
+    -d '{"device":{"name":"curl","type":"Native","os":"Linux"}}' | jq -r .accessToken)
+  # Set the first password: no currentPassword while the owner has none
+  curl -s -X POST http://<server>/api/auth/changePassword -H "Authorization: Bearer $token" \
+    -H 'Content-Type: application/json' -d '{"newPassword":"<new password>"}'
+  ```
+  The PR says both: how to set it today, and that the UI is missing.
 
 openapi.json: `hasPassword` on `UserDto`, `instanceId` on `AuthStatusResponse`, `currentPassword` no longer required,
 and a description on `changePassword`. All additions. `VERSION` stays 2.0.0 (see "What exists"). I regenerate
@@ -194,7 +206,7 @@ Lines a user can read (console, log, API errors):
 - — → "Another Coral server is using the data folder {folder}." (exception message)
 - — → "Coral Desktop is using the data folder {folder}. Close Coral Desktop and start again." (standalone console)
 - — → "Another Coral server is using the data folder {folder}. Stop it and start again." (standalone console)
-- — → "The owner {name} has no password. Set one in Settings." (server log, warning)
+- — → "The owner {name} has no password. Anyone on the local network can set one." (server log, warning)
 - — → "The first password for {name} was set from {address}." (server log)
 - — → "Enter a new password." (changePassword, empty new password, 400)
 - "Current password is incorrect" stays as it is.
@@ -291,7 +303,7 @@ First password (standalone child, folder from "Built-in → standalone"):
 Unit tests:
 - `OwnerName.From`: "jp" → "jp", "John Smith" → "admin", "jp.glattetre" → "admin", "" → "admin", "José" → "admin",
   "DOMAIN\\jp" → "admin".
-- The warning "The owner {name} has no password. Set one in Settings." on a start of the built-in server.
+- The warning "The owner {name} has no password. Anyone on the local network can set one." on a start of the built-in server.
 - Waiting for a scan: a scan stays active until its tracks are analysed, which never happens in these tests. The tests
   wait until every expected track is indexed and the album count stops changing.
 - An empty hash fails `ValidatePassword` and `LoginAsync`.
@@ -308,18 +320,18 @@ by a test. The PR says so.
 
 ## Open questions
 
-- `hasPassword` and `instanceId` are required in the generated Desktop models. A Desktop built from this branch can't
-  read `GET /api/auth/me` or `/api/auth/status` from a server without them (main's server today; the box's coral
-  service shows it in `RealServerSignsInWithoutAPassword` and `HomeLoadTime`). That is the versioning rule (an app
-  on X.Y needs a server on X.Y or newer), but 2.0.0 is not released and main's server says 2.0.0 too.
+Settled by the user (2026-12-22):
+- `hasPassword` and `instanceId` stay required, as planned. The Desktop tests' fakes send them (Fakes.cs,
+  NotPlayedYetTests.cs, SignInLocalTests.cs, SignInViewTests.cs), and so does Coral.Web's e2e mock API.
+  `ServerVersionDto` is unchanged (`instanceId` is on `AuthStatusResponse`), so the version tests need nothing. A
+  Desktop built from this branch can't read `GET /api/auth/me` or `/api/auth/status` from main's server: the box's
+  coral service shows it in the Desktop real-server tests, which pass against `.kiruna/scratch-api.sh`.
+- The first password can be set from any address, also through a reverse proxy, and only while the user has no
+  password. No setup code and no extra setting.
+- Local sign-in with `Auth:LocalNetworkSignIn` off stays closed, also from loopback. An owner without a password on
+  such a server sets the password first, through the built-in server or with the setting on.
 
-- A standalone server with `Auth:LocalNetworkSignIn` off on a folder whose owner has no password: nobody can sign
-  in there until the owner sets a password, and that needs a signed-in session. I leave it: the owner sets a
-  password in Desktop first (`SetOwnerPassword`, through a later UI). Fine, or should local sign-in from loopback stay
-  open for a user without a password even with the setting off?
-- Should a first password from another address also need a one-time setup code that the server prints in its log
-  (as some services do for headless setup)? It would close the local network risk, at the cost of a step for the
-  owner. I leave it out, as you asked for setup through a proxy to work.
+Still open:
 - https with a certificate this computer does not trust: `FindRunningServer` does not accept it, even on loopback.
 - Coral.Cli opens the same databases and does not take the lock. I leave it as is; it is a developer tool.
 - An older Coral version without the lock on the same folder is not detected. Only versions with this change see

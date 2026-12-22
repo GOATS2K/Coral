@@ -67,7 +67,7 @@ public sealed class VelopackUpdater : IUpdater
     public string Current { get; }
     public string? OffReason { get; }
 
-    /// <param name="feedFolder">CI's update test: a folder with a feed (--update-from); null for GitHub.</param>
+    /// <param name="feedFolder">CI's update test: a folder (or its http:// address) with a feed (--update-from); null for GitHub.</param>
     public VelopackUpdater(string? feedFolder = null)
     {
         var build = BuildInfo.Of(typeof(VelopackUpdater).Assembly);
@@ -77,7 +77,10 @@ public sealed class VelopackUpdater : IUpdater
         try
         {
             var http = Http(build.Version);
-            IFeedReader reader = feedFolder is null ? new GitHubFeedReader(http, Prerelease(Current)) : new FolderFeedReader(feedFolder);
+            IFeedReader reader = feedFolder is null ? new GitHubFeedReader(http, Prerelease(Current))
+                : Uri.TryCreate(feedFolder, UriKind.Absolute, out var web) && web.Scheme is "http" or "https"
+                    ? new WebFolderFeedReader(http, new Uri(web.ToString().TrimEnd('/') + "/"))
+                    : new FolderFeedReader(feedFolder);
             _manager = new UpdateManager(new CoralReleaseSource(reader, UpdateKey.Current, http),
                 new UpdateOptions { MaximumDeltasBeforeFallback = 0 });
             if (!_manager.IsInstalled) OffReason = "it was not installed by Coral's installer";
@@ -145,18 +148,20 @@ public sealed class VelopackUpdater : IUpdater
         }
     }
 
-    private static bool CanWriteFile(string file)
+    /// <summary>
+    /// Whether this user may replace <paramref name="file"/> (an AppImage owned by root may not). Asks the system
+    /// (access W_OK): opening the file would fail while it runs (ETXTBSY), which access reports the same way, and a
+    /// running AppImage can still be replaced (Velopack renames the new one over it).
+    /// </summary>
+    internal static bool CanWriteFile(string file)
     {
-        try
-        {
-            using (new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) { }
-            return true;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
+        if (OperatingSystem.IsWindows()) return true;
+        if (access(file, 2) == 0) return true;
+        return Marshal.GetLastPInvokeError() == 26; // ETXTBSY: writable, and running
     }
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int access([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int mode);
 
     public long? FreeBytes()
     {
@@ -213,11 +218,14 @@ public sealed class VelopackUpdater : IUpdater
     }
 
     /// <summary>
-    /// macOS: the new Coral.app must pass codesign --verify --deep --strict, and, when this app is signed with a
-    /// Developer ID, be signed by the same team. Gatekeeper doesn't check it: the download has no quarantine flag.
+    /// macOS, when this app is signed with a Developer ID: the new Coral.app must pass codesign --verify --deep --strict
+    /// and be signed by the same team. Gatekeeper doesn't check it: the download has no quarantine flag. An ad hoc
+    /// signed app (a release without keys) has no team to compare, and an ad hoc signature proves nothing about who
+    /// made it: there the signed feed is the check.
     /// </summary>
     private async Task CheckMacSignature(CancellationToken cancellationToken)
     {
+        if (TeamOf(VelopackLocator.Current.RootAppDir) is not { } team) return;
         var package = Path.Combine(VelopackLocator.Current.PackagesDir!, _found!.TargetFullRelease.FileName);
         var temp = Directory.CreateTempSubdirectory("coral-update-");
         try
@@ -227,14 +235,9 @@ public sealed class VelopackUpdater : IUpdater
             if (!unpacked) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update didn't unpack: {why}");
             var app = Directory.EnumerateDirectories(temp.FullName, "*.app", SearchOption.AllDirectories).FirstOrDefault()
                       ?? throw new UpdateDownloadException(DownloadFailure.Damaged, "The update has no app bundle.");
-            var (ok, output) = await Run("codesign", ["--verify", "--deep", "--strict", app], cancellationToken);
-            if (!ok) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update's signature is not valid: {output}");
-            if (TeamOf(VelopackLocator.Current.RootAppDir) is { } team)
-            {
-                var (same, other) = await Run("codesign", ["--verify", "--deep", "--strict",
-                    $"-R=anchor apple generic and certificate leaf[subject.OU] = \"{team}\"", app], cancellationToken);
-                if (!same) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update is not signed by team {team}: {other}");
-            }
+            var (same, output) = await Run("codesign", ["--verify", "--deep", "--strict",
+                $"-R=anchor apple generic and certificate leaf[subject.OU] = \"{team}\"", app], cancellationToken);
+            if (!same) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update is not signed by team {team}: {output}");
         }
         finally
         {

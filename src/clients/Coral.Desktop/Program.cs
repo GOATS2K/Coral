@@ -8,6 +8,15 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // The built-in server runs ffmpeg and ffprobe from PATH: the app's own copies come first. A Mac app opened from
+        // Finder has no Homebrew on PATH, and Windows has no ffmpeg.
+        UseOwnPrograms();
+        // CI's check of a packaged app: no window, no lock, no log file (Services/PackageCheck.cs).
+        if (args.Contains(PackageCheck.Argument))
+        {
+            Environment.ExitCode = PackageCheck.FromArguments(args, Console.Out);
+            return;
+        }
         // A try copy of a task's branch keeps its built-in server's data in its own folder, however it was started.
         TryCopy.KeepServerDataApart();
         // One Coral per user: a second launch brings the first one's window forward and exits (before opening the log,
@@ -57,6 +66,15 @@ internal static class Program
                 Console.Error.WriteLine($"[Coral] stopping the built-in server: {e.InnerException}");
             }
         }
+    }
+
+    /// <summary>Puts the app's folder first on PATH when it has ffmpeg (a package; a build without it changes nothing).</summary>
+    private static void UseOwnPrograms()
+    {
+        var here = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+        if (!File.Exists(Path.Combine(here, OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg"))) return;
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        Environment.SetEnvironmentVariable("PATH", path.Length == 0 ? here : here + Path.PathSeparator + path);
     }
 
     public static AppBuilder BuildAvaloniaApp() =>

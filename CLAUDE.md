@@ -237,6 +237,7 @@ Read the app's design rules before you change any UI.
 4. **New Plugins**: Implement IPlugin interface, place in plugin directory, PluginInitializer worker loads on startup
 5. **Audio Feature Extraction**: Coral.Essentia.Cli handles all audio analysis, invoked by InferenceService as a subprocess
 6. **Pull request titles**: every PR title follows `docs/pr-titles.md`, because release notes are built from them. PRs people who use Coral would not notice get the label `internal`.
+7. **Commit messages**: every commit must follow Conventional Commits, `type(scope): description`, for example `fix(indexer): skip empty files`. PR titles do not use the prefix. The details are in `docs/pr-titles.md`.
 
 ## Platform Notes
 
@@ -279,3 +280,4 @@ Read the app's design rules before you change any UI.
 - For exact times in Coral.Web e2e tests (seconds heard, a pause at 3.1 s), wait inside one page.evaluate until audio.currentTime reaches the time, then call the engine in the same evaluate (engineAt in e2e/plays.spec.ts). Polling from the test and then sending a command is often 0.5 s or more late.
 - On a freshly booted task simulator, the first run of DownloadsUITests/testLiveActivityShots can fail with "no compact Island" (the Live Activity never appears). Run it again and it passes. A Live Activity requested with a staleDate already in the past never shows, so a stale demo needs a staleDate a few seconds ahead.
 - For iOS background download UI tests against the coral service, pick a lossless album with CORAL_TEST_QUALITY=aac that the server has not transcoded yet: the server keeps its transcodes, so a second run finishes in seconds, before the screen locks. Lossy albums download in about 2 s on the Mac. The simulator also keeps Coral running 45 s and more after Home, so tests can't wait for suspension; DownloadsUITests.testAlbumFinishesAfterCoralIsClosed covers Coral not running.
+- config.json: a setting added to or removed from `ServerConfiguration` needs a new config version: raise `CurrentVersion`, add a `ConfigMigrator` that only adds the missing keys with the model's defaults, and add the names to `SettingsPerVersion` in `tests/lib/Coral.Services.Tests/ConfigMigrationTests.cs` (the test fails until you do).

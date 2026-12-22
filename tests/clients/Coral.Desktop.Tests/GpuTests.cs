@@ -321,6 +321,60 @@ public class GpuTests
         Assert.True(offer.IsClosed);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(null)]
+    public async Task TheProbeAnswersNullForAnyAnswerButOk(HttpStatusCode? status)
+    {
+        var api = new CoralApi(new Uri("http://203.0.113.5:5036/"), new Tokens("a", "r"), _ => { }, () => { }, new ProbeHandler(status));
+        Assert.Null(await api.ProbeGpu());
+    }
+
+    [Fact]
+    public async Task TheProbeReadsAnOkAnswer()
+    {
+        var api = new CoralApi(new Uri("http://203.0.113.5:5036/"), new Tokens("a", "r"), _ => { }, () => { }, new ProbeHandler(HttpStatusCode.OK));
+        Assert.Equal(GpuStateDto.InUse, (await api.ProbeGpu())!.State);
+    }
+
+    /// <summary>Answers api/gpu with <c>status</c>; null refuses the connection.</summary>
+    private sealed class ProbeHandler(HttpStatusCode? status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (status is not { } s) throw new HttpRequestException("Connection refused");
+            return Task.FromResult(s == HttpStatusCode.OK
+                ? new HttpResponseMessage(s)
+                {
+                    Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(Gpus.Status(GpuStateDto.InUse), CoralApi.Json),
+                        System.Text.Encoding.UTF8, "application/json"),
+                }
+                : new HttpResponseMessage(s) { Content = new StringContent("<html>proxy</html>") });
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task AProbeThatThrowsStillEndsInGoneAndClearsTheHold()
+    {
+        var api = Gpus.Api(Gpus.Status(GpuStateDto.RestartNeeded, held: 1));
+        var ui = await ViewShell.Create(api, name: "gpu");
+        var shell = ui.Shell;
+        shell.GpuOfferTimings = Gpus.Fast;
+        await shell.CheckHeldScans();
+        var offer = Assert.IsType<GpuOfferDialog>(shell.Modal);
+        await Gpus.Pump(() => offer.View == GpuOfferView.Restart);
+        api.ProbeGpu(Arg.Any<CancellationToken>()).ThrowsAsync(new CoralApiException(new ApiError { Error = "Not found." }, HttpStatusCode.NotFound));
+        await offer.RestartCommand.ExecuteAsync(null);
+        Assert.True(shell.ServerRestarting);
+        await Gpus.Pump(() => offer.View == GpuOfferView.Gone);
+        Assert.False(shell.ServerRestarting);
+        shell.GoOffline();
+        Assert.True(shell.Offline);
+    }
+
     [AvaloniaFact]
     public async Task AFailedStartDeclinesAndSaysSo()
     {

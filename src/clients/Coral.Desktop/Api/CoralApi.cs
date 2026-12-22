@@ -95,7 +95,7 @@ public interface ICoralApi
 
     // The NVIDIA GPU files (admins; others get 403).
     Task<GpuStatusDto> Gpu(CancellationToken ct = default);
-    /// <summary>GET api/gpu, or null while the server can't be reached (it is restarting). Never cached.</summary>
+    /// <summary>GET api/gpu, or null for any answer but OK (the server is restarting). Never throws for a failed answer; never cached.</summary>
     Task<GpuStatusDto?> ProbeGpu(CancellationToken ct = default);
     Task StartGpuDownload(CancellationToken ct = default);
     Task CancelGpuDownload(CancellationToken ct = default);
@@ -477,9 +477,11 @@ public sealed class CoralApi : ICoralApi
         {
             return await Call<GpuStatusDto>(HttpMethod.Get, "api/gpu", null, wait.Token);
         }
-        // A proxy in front of a stopped server answers 502 or 503.
-        catch (CoralApiException e) when (e.Unreachable || (int?)e.Status >= 500)
+        // Any answer but OK, as on web: unreachable, a proxy's 502 or 404 in front of a stopped server, a 401 while
+        // it comes up.
+        catch (CoralApiException e)
         {
+            Console.Error.WriteLine($"[Coral] gpu probe: {e.Message}");
             return null;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

@@ -390,7 +390,7 @@ public sealed partial class GpuOfferDialog : ObservableObject
         {
             await Task.Delay(_timings.RestartPoll);
             if (_closed || watch != _watch) return;
-            var status = await _api.ProbeGpu();
+            var status = await Probe();
             if (_closed || watch != _watch) return;
             if (status is null) sawDown = true;
             else if (sawDown || status.State != GpuStateDto.RestartNeeded)
@@ -425,7 +425,7 @@ public sealed partial class GpuOfferDialog : ObservableObject
         catch (CoralApiException e)
         {
             Console.Error.WriteLine($"[Coral] gpu offer: {e.Message}");
-            var now = await _api.ProbeGpu();
+            var now = await Probe();
             if (now?.State is GpuStateDto.Downloading or GpuStateDto.RestartNeeded)
             {
                 Status = now;
@@ -445,6 +445,20 @@ public sealed partial class GpuOfferDialog : ObservableObject
         finally
         {
             Busy = false;
+        }
+    }
+
+    /// <summary>The status, or null for no answer. Nothing it meets ends the restart wait early.</summary>
+    private async Task<GpuStatusDto?> Probe()
+    {
+        try
+        {
+            return await _api.ProbeGpu();
+        }
+        catch (Exception e) when (e is CoralApiException or HttpRequestException or OperationCanceledException)
+        {
+            Console.Error.WriteLine($"[Coral] gpu offer: probe: {e.Message}");
+            return null;
         }
     }
 

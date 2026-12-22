@@ -67,10 +67,34 @@ Coral Desktop updates itself with [Velopack](https://github.com/velopack/velopac
 - A stable version gets stable releases. A pre-release (`2.0.0-beta.1`) also gets newer pre-releases.
 - Connected to a standalone server, the app offers an update only when the server supports its major.minor
   (see Compatibility). Otherwise Settings › Updates says which server version it needs.
+- A feed counts only for Coral Desktop on its platform: its packages must be `CoralDesktop` for the app's channel
+  (`desktop-<rid>`). A correctly signed feed of another platform is refused.
 - A database a newer Coral migrated stops an older server: "This music library was opened by a newer Coral. Update
-  this server to use it." Before migrations change a database with data, the server copies it to
-  `backups/coral-before-<last migration>.db` (the newest copy only).
+  this server to use it." Before migrations change a database with data, the server copies it with SQLite
+  (`VACUUM INTO`, which includes the WAL) to `backups/coral-before-<last migration>.db` (the newest copy only). When
+  there is no space for the copy, the server stops before anything changes: "There is not enough space to back up
+  the database. Free some space and start Coral again." This applies to the standalone server too: say it in the
+  release notes of the first release that has it.
 - Debug builds, try copies and copies Velopack didn't install never update themselves.
+
+### The update keys
+
+The app trusts every key in `UpdateKey.Release`: the current one (first) and a spare. The release job signs with the
+current one only, and checks that `UPDATE_FEED_KEY` is it. The spare's private half stays offline, never on GitHub.
+`UpdateKeyTests` pins each key's SHA-256, so change it there too.
+
+To replace a key (lost, leaked, or old), ship one release that installed apps still trust and that knows the new key:
+1. Make a new pair (Git Bash or WSL on Windows, or any shell with OpenSSL 3):
+   ```bash
+   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out coral-feed-new.pem
+   openssl pkey -in coral-feed-new.pem -pubout -out coral-feed-new.pub.pem
+   openssl pkey -pubin -in coral-feed-new.pub.pem -outform DER | sha256sum   # for UpdateKeyTests
+   ```
+2. In `UpdateKey.cs`, make the spare the current key (first) and the new public key the spare. Drop a leaked key.
+3. Put the private key of the key that is now current into the secret, from a file, never pasted anywhere:
+   `gh secret set UPDATE_FEED_KEY --env release < coral-feed-current.pem`. Keep the new spare's private half offline.
+4. Release. Installed apps trust the feed (it is signed with a key they know) and update to a version that trusts the
+   new pair. With both private keys lost, installed apps can't update any more: they need a new install by hand.
 
 ## Releasing
 

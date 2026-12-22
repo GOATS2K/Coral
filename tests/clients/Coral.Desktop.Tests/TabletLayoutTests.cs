@@ -146,6 +146,33 @@ public class TabletLayoutTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(950, 180, 24)]
+    [InlineData(1440, 232, 32)]
+    public async Task TheLoadingHeaderHasTheLoadedHeadersSize(int width, double art, double gap)
+    {
+        var api = Make.Api();
+        var never = new TaskCompletionSource<AlbumDto>();
+        var id = Guid.NewGuid();
+        api.Album(id, Arg.Any<CancellationToken>()).Returns(never.Task);
+        var ui = await Open(width, api: api);
+        try
+        {
+            ui.Shell.Navigate(new AlbumPageViewModel(ui.Shell, id));
+            Border? Bone() => ui.Window.GetVisualDescendants().OfType<PageStateView>().SelectMany(v => v.GetVisualDescendants())
+                .OfType<Border>().FirstOrDefault(b => b.Classes.Contains("headArt") && b.IsEffectivelyVisible);
+            await Pump(() => Bone() is { Bounds.Width: > 0 });
+            var bone = Assert.IsType<Border>(Bone());
+            Assert.Equal(art, bone.Bounds.Width, 1);
+            Assert.Equal(art, bone.Bounds.Height, 1);
+            Assert.Equal(gap, bone.Margin.Right, 1);
+        }
+        finally
+        {
+            ui.Window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public async Task ResizingKeepsThePageAndItsScrollPosition()
     {

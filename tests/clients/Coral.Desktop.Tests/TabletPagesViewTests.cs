@@ -5,6 +5,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Coral.Desktop.Api;
 using Coral.Desktop.Theme;
 using Coral.Desktop.ViewModels;
 using Coral.Desktop.Views;
@@ -41,15 +42,19 @@ public class TabletPagesViewTests
         var shell = ui.Shell;
         shell.Username = (await api.Me()).Username;
         var window = ui.Window(950, 1530);
+        // What the test changes on the shared server, undone in finally.
+        AlbumDto? album = null;
+        Guid? playlistId = null;
         try
         {
             // An album with an artist, a playlist from its tracks, a favourite album and a queue.
             var albums = await api.Albums(20, 0);
-            var album = await api.Album(albums.Data.First(a => a.Artists.Count > 0).Id);
+            album = await api.Album(albums.Data.First(a => a.Artists.Count > 0).Id);
             var artist = album.Artists.First();
             await api.SetFavoriteAlbum(album.Id, true);
             await api.SetFavoriteTrack(album.Tracks[0].Id, true);
             var playlist = await api.CreatePlaylist("Late night drive", album.Tracks.Take(6).Select(t => t.Id).ToList());
+            playlistId = playlist.Id;
             await shell.LoadSidebar();
             shell.Play(album.Tracks, 0, null);
             await Pump(() => shell.Player.Current is not null, TimeSpan.FromSeconds(10));
@@ -144,7 +149,6 @@ public class TabletPagesViewTests
                 await Pump(() => false, TimeSpan.FromMilliseconds(300));
             }
             // Sign-in, at both sizes.
-            await api.DeletePlaylist(playlist.Id);
             shell.SignOut();
             shell.SignIn.Server = RealServer.Url!.ToString();
             foreach (var size in sizes)
@@ -158,6 +162,13 @@ public class TabletPagesViewTests
         finally
         {
             window.Close();
+            // Leave the server's Favourites and Playlists as they were.
+            if (playlistId is { } id) await api.DeletePlaylist(id);
+            if (album is not null)
+            {
+                await api.SetFavoriteAlbum(album.Id, album.Favorited);
+                await api.SetFavoriteTrack(album.Tracks[0].Id, album.Tracks[0].Favorited);
+            }
             Chrome.ForceWindows = false;
             Motion.Override = null;
             app.RequestedThemeVariant = ThemeVariant.Dark;

@@ -301,6 +301,12 @@
   <Style Selector=":is(Control).tablet StackPanel.headName">
     <Setter Property="Margin" Value="24,0,0,0" />
   </Style>
+  <Style Selector="Border.headGap">
+    <Setter Property="Margin" Value="0,0,32,0" />
+  </Style>
+  <Style Selector=":is(Control).tablet Border.headGap">
+    <Setter Property="Margin" Value="0,0,24,0" />
+  </Style>
   <Style Selector=":is(Control).tablet Border.headArt">
     <Setter Property="Width" Value="180" />
     <Setter Property="Height" Value="180" />

@@ -22,9 +22,18 @@ Download the file for your system from the [latest release](https://github.com/G
   **Done**, then open **System Settings › Privacy & Security** and select **Open Anyway**.
 - **Linux** (x64, glibc 2.35 or newer): the file is an AppImage. Make it executable, then open it:
   `chmod +x coral-desktop-*-linux-x64.AppImage` and `./coral-desktop-*-linux-x64.AppImage`.
-  It needs ALSA or PulseAudio, fontconfig, ICU and OpenSSL. Most desktops have them.
-  It also needs FUSE. If it says it cannot mount the AppImage, install `fuse3`. Or run it with
-  `--appimage-extract-and-run`.
+  It needs these libraries. Most desktops have them. PipeWire desktops usually have the PulseAudio library too.
+
+  | Library | Debian, Ubuntu | Fedora |
+  |---|---|---|
+  | ALSA (`libasound.so.2`) | `libasound2` (`libasound2t64` on Ubuntu 24.04 and newer) | `alsa-lib` |
+  | PulseAudio client (`libpulse.so.0`), also without a PulseAudio server | `libpulse0` | `pulseaudio-libs` |
+  | fontconfig | `libfontconfig1` | `fontconfig` |
+  | ICU | `libicu72`, `libicu74` or your release's `libicu` | `libicu` |
+  | OpenSSL 3 | `libssl3` (`libssl3t64` on Ubuntu 24.04 and newer) | `openssl-libs` |
+  | FUSE, to open the AppImage | `fuse3` | `fuse3` |
+
+  Without FUSE, the AppImage says it cannot mount. Install `fuse3`, or run it with `--appimage-extract-and-run`.
 
 On first start, pick **Use this computer** and then your music folder.
 

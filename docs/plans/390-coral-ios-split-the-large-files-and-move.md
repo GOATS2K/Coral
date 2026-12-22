@@ -239,6 +239,8 @@ Against the coral service, these fail on main (21b3a167) and on this branch, in 
 - The tests that type a username and password (`PageShotsUITests` except `testCopyScreens`, `ShotsUITests`
   `testShotsHomeScrolled`, `testShotsNowPlaying`, `testScreenshotBugs`, `testShotsPullToSearch`): the coral
   service's user has no password.
+- `RatingUITests.testLikeDislikeAndClearFromNowPlaying`: the test reads `GET /api/recommendations/ratings`, which
+  is no longer in main's `openapi.json` and answers 404 on the coral service.
 - `PlaybackUITests.testAutoplay` fails when the autoplay setting kept on the simulator is off: the test does not turn
   it on, and with it off nothing is lined up after the last track, so Next stays put (the app's log shows More like
   this loaded and no track lined up). It passes when it runs alone or after `QueueUITests`, which turns autoplay on.

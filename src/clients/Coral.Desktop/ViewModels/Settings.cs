@@ -37,6 +37,11 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     /// <summary>About: the server's version; empty while it loads, else Offline, Older version or Unknown when it can't be read.</summary>
     [ObservableProperty] private string _serverVersion = "";
 
+    /// <summary>About: the line under the card when the newest release is newer than the server; empty otherwise.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasServerUpdate))] private string _serverUpdate = "";
+
+    public bool HasServerUpdate => ServerUpdate.Length > 0;
+
     public string Quality => Shell.Prefs.Bitrate is { } br ? $"{br} kbps" : "Original";
 
     public Appearance Appearance
@@ -71,6 +76,7 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
         {
             var v = await Api.ServerVersion();
             ServerVersion = BuildInfo.Text(v.Version, v.Commit, v.Date);
+            ServerUpdate = UpdateVersion(v) is { } latest ? $"Server update available: {latest}" : "";
         }
         catch (CoralApiException e)
         {
@@ -78,6 +84,11 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
             ServerVersion = ServerVersionError(e);
         }
     }
+
+    /// <summary>The newest release when it is newer than the server; null when either can't be read or it isn't newer.</summary>
+    internal static string? UpdateVersion(ServerVersionDto v) =>
+        CoralVersion.TryParse(v.Latest, out var latest) && CoralVersion.TryParse(v.Version, out var server)
+        && latest.IsNewerThan(server) ? v.Latest!.Trim() : null;
 
     internal static string ServerVersionError(CoralApiException e) => e switch
     {

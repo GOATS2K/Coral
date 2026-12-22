@@ -28,7 +28,8 @@ Desktop only. The server, Coral.Web and Coral.iOS don't change.
      on success. On an error they stay empty.
 3. `Views/SettingsView.axaml`: under the About `setCard`, a `TextBlock` with classes `t13`, text
    `Server update available: {latest}`, foreground `BrandNav` (#FF8A7F dark, #7C403C light: the same values as web's
-   `--brand-text`), margin 4,8,0,0 (8 under the card, the 4 inset the Account and Sound analysis footers use),
+   `--brand-text`), margin 4,-24,0,32 (8 under the card, whose own 32 bottom margin stays, as web's `margin-top: -24px`; the 4 inset the
+   Account and Sound analysis footers use),
    `IsVisible="{Binding HasServerUpdate}"`, and the `num` class if the other version text uses it.
 4. `docs/design/web/README.md`, Settings › About: drop "Web only for now." from the "Server update available" line.
 

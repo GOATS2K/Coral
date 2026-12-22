@@ -244,7 +244,7 @@ export function gpuStatus(state: S['GpuStateDto'], more: Partial<S['GpuStatusDto
 }
 
 /** A request a test holds back (until `release`) or fails once, and how many came. */
-type Hold = { re: RegExp; count: number; release: () => void; held: Promise<void> | null; fail: number; times: number }
+type Hold = { re: RegExp; query?: string; count: number; release: () => void; held: Promise<void> | null; fail: number; times: number }
 
 /**
  * The test's handle on the mocked server: `hold(path)` keeps the next answers for a path back until released and
@@ -273,8 +273,10 @@ export class MockServer {
     this.holds.push(h)
     return h
   }
-  hold(re: RegExp) {
+  /** `query`: only the requests whose ?query= is this (one search text). */
+  hold(re: RegExp, query?: string) {
     const h = this.add(re)
+    h.query = query
     h.held = new Promise<void>((done) => { h.release = done })
     return { requests: () => h.count, release: () => h.release() }
   }
@@ -289,9 +291,9 @@ export class MockServer {
     h.times = times
   }
   /** Waits while a held path is held; the status to fail with, or 0. */
-  async gate(method: string, path: string) {
+  async gate(method: string, path: string, query: string | null = null) {
     if (method !== 'GET') return 0
-    for (const h of this.holds.filter((x) => x.re.test(path))) {
+    for (const h of this.holds.filter((x) => x.re.test(path) && (x.query === undefined || x.query === query))) {
       h.count++
       if (h.fail) {
         if (--h.times <= 0) this.holds.splice(this.holds.indexOf(h), 1)
@@ -307,7 +309,7 @@ async function answer(route: Route, unmocked: string[], own: Routes, server: Moc
   const req = route.request()
   const url = new URL(req.url())
   const path = url.pathname
-  const failed = await server.gate(req.method(), path)
+  const failed = await server.gate(req.method(), path, url.searchParams.get('query'))
   if (failed) return route.fulfill({ status: failed, json: { error: 'Something went wrong.' } })
   for (const [method, re, fn] of [...own, ...routes]) {
     const m = req.method() === method ? path.match(re) : null

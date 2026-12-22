@@ -46,14 +46,15 @@ export function QuickSearch() {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [open, menu, setOpen])
-  if (!open) return null
-  const close = () => {
-    setOpen(false)
+  // Closed: focus goes back to where it was. The panel is gone by now, so the page is no longer inert.
+  useEffect(() => {
     const el = back.current
+    if (open || !el) return
     back.current = null
-    if (el?.isConnected) el.focus({ preventScroll: true })
-  }
-  return <QuickSearchLive onClose={close} />
+    if (el.isConnected) el.focus({ preventScroll: true })
+  }, [open])
+  if (!open) return null
+  return <QuickSearchLive onClose={() => setOpen(false)} />
 }
 
 type Answer = { q: string; items: QuickItem[] }
@@ -185,7 +186,6 @@ function QuickSearchPanel({ view, onText, onKeyDown, onClose, onHover, onPick, o
     if (!d) return
     if (!d.open) d.showModal()
     d.querySelector('input')?.focus({ preventScroll: true })
-    return () => { if (d.open) d.close() }
   }, [])
   const optionId = (i: number) => `qs-opt-${i}`
   useEffect(() => {

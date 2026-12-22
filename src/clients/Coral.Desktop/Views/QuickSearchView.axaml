@@ -1,0 +1,125 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             xmlns:v="using:Coral.Desktop.Views"
+             x:Class="Coral.Desktop.Views.QuickSearchView"
+             x:DataType="vm:QuickSearchViewModel">
+  <UserControl.Styles>
+    <!-- Rows: 52 tall, padding 0 12, gap 16, r8; the selected row has the menu highlight. -->
+    <Style Selector="Button.quickRow">
+      <Setter Property="Height" Value="52" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="IsTabStop" Value="False" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style Selector="Button.quickRow:pressed">
+      <Setter Property="RenderTransform" Value="none" />
+    </Style>
+    <Style Selector="Button.quickRow.selected">
+      <Setter Property="Background" Value="{DynamicResource Pill}" />
+    </Style>
+    <Style Selector="Button.quickRow TextBlock.action">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Button.quickRow.selected TextBlock.action">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="TextBlock.quickHeader">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="LineHeight" Value="18" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+      <Setter Property="Margin" Value="12,12,12,4" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel AutomationProperties.Name="Quick search">
+    <!-- Field row: 56 tall, padding 0 16, gap 12: the 22px magnifier, the field 22/28, the spinner while loading. -->
+    <DockPanel DockPanel.Dock="Top" Height="56" Margin="16,0">
+      <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Search}" Size="22" Foreground="{DynamicResource Secondary}" Margin="0,0,12,0" />
+      <Panel DockPanel.Dock="Right" Width="22" Height="22" Margin="12,0,0,0" IsVisible="{Binding Loading}" AutomationProperties.Name="Searching">
+        <Ellipse Stroke="{DynamicResource Hairline}" StrokeThickness="2.4" />
+        <Path Classes="spinner" Width="22" Height="22" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11" Stroke="{DynamicResource Secondary}" StrokeThickness="2.4" StrokeLineCap="Round" />
+      </Panel>
+      <TextBox Name="Field" Classes="bare" Watermark="Search" Text="{Binding Query}" FontSize="22" LineHeight="28"
+               AutomationProperties.Name="Search" VerticalAlignment="Center" />
+    </DockPanel>
+
+    <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Hairline}" IsVisible="{Binding ShowList}" />
+
+    <Panel IsVisible="{Binding ShowList}">
+      <!-- The list: padding 0 8 8, at most 560 tall (less in a short window), then it scrolls. -->
+      <ScrollViewer Name="List" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasGroups}"
+                    MaxHeight="{Binding $parent[v:QuickSearchView].ListHeight}" AutomationProperties.Name="Results">
+        <StackPanel Margin="8,0,8,8">
+          <ItemsControl ItemsSource="{Binding Groups}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:QuickGroup">
+                <StackPanel>
+                  <TextBlock Classes="quickHeader" Text="{Binding Header}" />
+                  <ItemsControl ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:QuickRow">
+                        <Button Classes="plain quickRow" Classes.selected="{Binding IsSelected}" c:Offline.Target="{Binding Target}"
+                                AutomationProperties.Name="{Binding Name}">
+                          <Grid ColumnDefinitions="40,*,Auto">
+                            <Panel Width="40" Height="40">
+                              <Border CornerRadius="20" Background="{DynamicResource Tile}" IsVisible="{Binding IsArtist}">
+                                <c:Icon Data="{x:Static t:Icons.Person}" Size="22" Foreground="{DynamicResource Secondary}" />
+                              </Border>
+                              <c:Cover Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding IsCover}" />
+                              <c:Cover Radius="4" Sources="{Binding Mosaic}" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding IsPlaylist}" />
+                            </Panel>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0">
+                              <TextBlock Classes="t15" Text="{Binding Title}" />
+                              <TextBlock Classes="t13 dim" Text="{Binding Subtitle}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Classes="t13 dim action" Text="{Binding Action}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                          </Grid>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Show all results: after a hairline (margin 8 12), a 40px tile with a 20px magnifier. -->
+          <StackPanel IsVisible="{Binding ShowShowAll}">
+            <Border Height="1" Background="{DynamicResource Hairline}" Margin="12,8" />
+            <Button Name="ShowAllRow" Classes="plain quickRow" Classes.selected="{Binding ShowAll.IsSelected}"
+                    AutomationProperties.Name="Show all results">
+              <Grid ColumnDefinitions="40,*,Auto">
+                <Border Width="40" Height="40" CornerRadius="4" Background="{DynamicResource Tile}">
+                  <c:Icon Data="{x:Static t:Icons.Search}" Size="20" Foreground="{DynamicResource Secondary}" />
+                </Border>
+                <TextBlock Grid.Column="1" Classes="t15" Text="Show all results" VerticalAlignment="Center" Margin="16,0,0,0" />
+                <TextBlock Grid.Column="2" Classes="t13 dim action" Text="Open" VerticalAlignment="Center" Margin="16,0,0,0" />
+              </Grid>
+            </Button>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- No results: centred, padding 32 24, gap 8. -->
+      <StackPanel Margin="24,32" Spacing="8" HorizontalAlignment="Center" IsVisible="{Binding ShowNoResults}">
+        <TextBlock Text="{Binding NoResultsTitle}" FontSize="17" LineHeight="22" FontWeight="SemiBold" HorizontalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{x:Static vm:QuickSearchViewModel.Hint}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}"
+                   TextWrapping="Wrap" TextAlignment="Center" />
+      </StackPanel>
+
+      <!-- Error: the server's message and a small glass Try again pill. -->
+      <StackPanel Margin="24,32" Spacing="8" HorizontalAlignment="Center" IsVisible="{Binding ShowError}">
+        <TextBlock Text="{Binding Error}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" TextAlignment="Center" />
+        <Button Classes="plain smallPill" Content="Try again" HorizontalAlignment="Center" Margin="0,8,0,0" Command="{Binding TryAgainCommand}" />
+      </StackPanel>
+    </Panel>
+  </DockPanel>
+</UserControl>

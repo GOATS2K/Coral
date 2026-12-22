@@ -81,6 +81,15 @@
     <Border Name="Scrim" Background="{DynamicResource Scrim}" />
     <ContentControl Name="Dialog" Content="{Binding Modal}" HorizontalAlignment="Center" VerticalAlignment="Top">
       <ContentControl.DataTemplates>
+        <!-- Quick search: 640 (at most the window less 64), 120 from the top, the menu surface, r16, the dialog shadow. -->
+        <DataTemplate DataType="vm:QuickSearchViewModel">
+          <Border Classes="dialog" Background="{DynamicResource MenuBg}" Margin="0,120,0,0"
+                  Width="{Binding $parent[v:ModalLayer].QuickWidth}" ClipToBounds="False">
+            <Border CornerRadius="16" ClipToBounds="True">
+              <v:QuickSearchView ListHeight="{Binding $parent[v:ModalLayer].QuickListHeight}" />
+            </Border>
+          </Border>
+        </DataTemplate>
         <!-- 400px, r16, "Artists" 22/700 with a 32px close circle; 60px rows (40px person tile, name 17, chevron). -->
         <DataTemplate DataType="vm:ArtistChooserViewModel">
           <Border Classes="dialog" Width="400" Margin="0,250,0,0" Padding="12,16,12,12">

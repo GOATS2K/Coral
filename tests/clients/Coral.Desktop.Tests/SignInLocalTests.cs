@@ -16,7 +16,7 @@ public class SignInLocalTests
     private const string Server = "127.0.0.1:1";
 
     private const string LoginBody = """
-        {"accessToken":"a","refreshToken":"r","deviceId":"5b1d7f0e-8d0a-4f43-9d55-0c6c3a1b2a10","user":{"id":"0f8fad5b-d9cb-469f-a165-70867728950e","username":"owner","role":"Admin"}}
+        {"accessToken":"a","refreshToken":"r","deviceId":"5b1d7f0e-8d0a-4f43-9d55-0c6c3a1b2a10","user":{"id":"0f8fad5b-d9cb-469f-a165-70867728950e","username":"owner","role":"Admin","hasPassword":true}}
         """;
 
     /// <summary>The fake server: what status says, how local answers, and every path asked.</summary>
@@ -40,7 +40,7 @@ public class SignInLocalTests
                 case "/api/Auth/status":
                     var allows = Allows;
                     if (Held.TryGetValue(request.RequestUri.Authority, out var held)) allows = await held.Task.WaitAsync(ct);
-                    return Json(HttpStatusCode.OK, $$"""{"requiresSetup":{{(RequiresSetup ? "true" : "false")}},"isAuthenticated":false,"localSignInAvailable":{{(allows ? "true" : "false")}}}""");
+                    return Json(HttpStatusCode.OK, $$"""{"requiresSetup":{{(RequiresSetup ? "true" : "false")}},"isAuthenticated":false,"localSignInAvailable":{{(allows ? "true" : "false")}},"instanceId":"test"}""");
                 case "/api/Auth/local":
                     return Local switch
                     {

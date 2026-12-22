@@ -162,7 +162,24 @@ Versions follow API compatibility (`docs/versioning.md`): an app on X.Y works wi
     - `CoralReleaseSource` reads the feed and its `.sig` and checks them with .NET's `ECDsa`. It rejects a feed
       that fails the check. The state is then CheckFailed and the log says why.
     - So the hashes, and through them the packages, are only trusted when the release job made them.
-    - Open question 1.
+    - **No key from outside.** The app reads the public key only from its own assembly. There is no
+      environment variable, setting or argument that adds or replaces one. The key is an
+      `AssemblyMetadata("CoralUpdateKey", …)` attribute set by the MSBuild property `CoralUpdateKey`. Its
+      default is the release key committed in `Services/UpdateKey.cs`. Only the CI update test passes another
+      value (see Tests). `package.sh` refuses `CoralUpdateKey` unless it is given `--test-key`, and the
+      `--check-package` output prints the key's SHA-256 fingerprint so CI can compare it.
+    - **Who sets the key, and what a tag does without it** (open question 1):
+      - Before this task's PR merges, the agent asks the user for the key pair's public half. The user makes the
+        pair once (`openssl ecparam -genkey -name prime256v1`), puts the private key in the `release`
+        environment as `UPDATE_FEED_KEY`, and gives the public key. The agent commits it to `UpdateKey.cs`. Until
+        then `UpdateKey.cs` holds no key, and a build with no key shows the Off state ("This copy of Coral doesn’t
+        update itself.").
+      - On a `v*` tag, the release job fails, and nothing is published, when any of these is true:
+        `UPDATE_FEED_KEY` is missing, `UpdateKey.cs` holds no key, or the secret's public half does not match
+        `UpdateKey.cs`, or a package's printed fingerprint differs from it. This is how 420 handles a partial
+        set of macOS signing secrets. An unsigned or wrongly signed feed is never published, so installed apps
+        never get stuck on CheckFailed because of a release.
+      - On a pull request the secret is never used.
   - **macOS:** after the download and before apply, Coral unpacks the new `Coral.app` from the package to a
     temporary folder. It runs `codesign --verify --deep --strict` and
     `codesign -R='anchor apple generic and certificate leaf[subject.OU] = "<team>"'`, with the team taken from
@@ -370,18 +387,23 @@ sizes, and the notice under Desktop › Window.
 - **`UpdatesViewTests`**: the card's states and the notice (already on this branch), and the server line hidden
   with the built-in server.
 - **CI update test** (`desktop.yml` › `update`, per RID, `Packaging/check-update.sh`):
-  1. Build a second package of the same commit, version `<v>+1` (for example `2.1.1-update.1`), with its own
-     feed, signed with a test key made in the job. The test key's public half is passed through
-     `CORAL_UPDATE_TEST_KEY`, which a release build ignores.
-  2. Install the older package the way a user does: Setup.exe with `--silent` on Windows, the AppImage copied to
+  1. The job makes a throwaway test key pair. It builds an **older** package of the same commit, version
+     `<v>-update.0`, with the test public key baked in (`package.sh --test-key`, which sets `CoralUpdateKey`).
+     The **newer** package is the real package of this PR, as it ships, with the release key. The job writes a
+     feed for it and signs the feed with the test key. So the update installs exactly the package that ships.
+     No shipped build reads a key from outside (see Trust).
+  2. **The shipped package rejects the test key:** the real package, installed, runs `--update-from` against the
+     test-signed feed. It must end in CheckFailed, with the log line about the signature, and stay the same
+     version. Its `--check-package` fingerprint must be the release key's.
+  3. Install the older package the way a user does: Setup.exe with `--silent` on Windows, the AppImage copied to
      `~/Applications` on Linux (in both the FUSE and the container job), and the unzipped Coral.app on macOS.
-  3. Run `--check-package`, which writes data to an empty data folder.
-  4. Run the hidden `--update-from <feed folder>`: check, download and apply, the same code as the button.
-  5. Check that the new version runs the package check again on the **same data folder**, and finds the track
+  4. Run `--check-package`, which writes data to an empty data folder.
+  5. Run the hidden `--update-from <feed folder>`: check, download and apply, the same code as the button.
+  6. Check that the new version (the shipped package) runs the package check again on the **same data folder**, and finds the track
      scanned before.
-  6. A damaged feed (one byte changed in the `.nupkg`) and a download cut off halfway (a small Python HTTP
+  7. A damaged feed (one byte changed in the `.nupkg`) and a download cut off halfway (a small Python HTTP
      server that closes the connection) each leave the old version working, with no `.partial` left.
-  7. The macOS job has `continue-on-error` on pull requests and no other job `needs` it. A missing arm64 Mac
+  8. The macOS job has `continue-on-error` on pull requests and no other job `needs` it. A missing arm64 Mac
      holds up nothing. On tags it is strict.
 - Run the whole Desktop test project, `Coral.Desktop.EmbeddedTests` and `Coral.Api.EmbeddedTests`.
 
@@ -389,8 +411,9 @@ sizes, and the notice under Desktop › Window.
 
 1. **Feed signing key.** Recommended: a sixth secret `UPDATE_FEED_KEY` in the `release` environment, with the
    public key in the app. This needs the user to make a key pair once (`openssl ecparam -genkey -name
-   prime256v1`). Without it, Windows and Linux updates are protected only by HTTPS and by who can write the
-   GitHub releases.
+   prime256v1`). Default if no key comes: the agent asks for the public key before the PR merges, and a `v*` tag
+   fails with no release until the secret and `UpdateKey.cs` match (see Trust). Without signing, Windows and
+   Linux updates would be protected only by HTTPS and by who can write the GitHub releases.
 2. **Database backup before a migration** (`backups/coral-<old version>.db`, newest only). Recommended: yes. It
    costs one copy of `coral.db`.
 3. **Several releases ahead with a too old server:** show NeedsNewerServer for the newest one (recommended,

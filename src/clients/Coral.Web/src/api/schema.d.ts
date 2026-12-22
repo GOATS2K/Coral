@@ -486,7 +486,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description A user who has a password gives it as currentPassword; every other session then ends. A user who has no password (hasPassword false: an owner made by Coral Desktop's built-in server) sets the first one with no currentPassword, from any address, once; other sessions stay signed in. */
+        /** @description A user with a password gives currentPassword. Other sessions then end. A user with no password sets the first one without currentPassword. This works once, from any address. Other sessions stay signed in. */
         post: operations["ChangePassword"];
         delete?: never;
         options?: never;

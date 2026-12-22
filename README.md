@@ -81,7 +81,8 @@ Coral works out the key, BPM and mood of your music. Use them to plan a DJ set o
 
 **On one computer:** get the desktop app for Windows, macOS or Linux from
 [Releases](https://github.com/GOATS2K/Coral/releases). On first start, pick **Use this computer** and choose your music
-folder. Windows shows a warning the first time you open the app. Select **More info**, then **Run anyway**. On Linux, make the AppImage executable with `chmod +x` first.
+folder. Windows shows a warning the first time you open the app. Select **More info**, then **Run anyway**. On Linux, make
+the AppImage executable with `chmod +x` first.
 
 **On all your devices:** run the server, which includes the web app, and connect the other apps to it.
 

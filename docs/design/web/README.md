@@ -603,6 +603,13 @@ Sign in and Sign out share one button.
   - Details line: "Playlist · 0 tracks".
   - Buttons: an accent "+ Add music" pill replaces Play and Shuffle. It focuses the sidebar Search field. Every result's menu has Add to playlist. The ··· circle stays, with Rename, then a separator, then Delete playlist. Add to queue is hidden while the playlist is empty.
   - Body: "Or use Add to playlist in any track’s ··· menu." (15px secondary), 16px under the pills.
+- **Reorder** (web and desktop): rows of the user's playlist move by dragging the whole row with a mouse or pen. Touch never starts a drag.
+  - Hover: the drag glyph (18px, secondary, "Drag to reorder") at the right end of the title column, 16 left of the duration. Titles keep 36 free for it. The duration never moves.
+  - While dragged: the row keeps the Row hover fill and the glyph. A 2px accent drop line (r1, 12 in from each side) marks the gap nearest the pointer. Near the top or bottom 40px of the page, it scrolls. Letting go above or below the list cancels.
+  - Keyboard: Alt+↑ and Alt+↓ move the focused row one place. Focus stays on it. The row's description ends with "Move: Alt+Up or Alt+Down."
+  - The new order shows at once, then saves. The move names the entry, so a track that is there twice moves the right copy. A failed save puts back the server's order, with the toast "Couldn’t move <title>".
+  - Offline (desktop): the glyph shows at .4. A drag or Alt+↑/↓ moves nothing and shows "You’re offline" / "You can change playlists when you’re back online."
+  - The queue keeps its order. More like this rows never reorder.
 - **More like this**: under the track list, 48 above. Hidden for an empty playlist and offline. It shows when its list arrives. The playlist never waits for it.
   - Header: "More like this" 22/700, with a 36px glass refresh circle on the right ("New recommendations"). The refresh glyph is 18px. The header row centres its items.
   - Rows: the playlist's 52px rows (40px art, title, artist, duration), then a 32px glass + circle ("Add <title> to this playlist"). Once added it is an accent circle with ✓ ("<title> added") until refresh. A click plays the track. Right-click opens the track menu.

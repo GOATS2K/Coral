@@ -120,6 +120,26 @@ public class SideButtonTests
         finally { ui.Window.Close(); }
     }
 
+    /// <summary>Under 1024 wide (#421): over the rail's logo (a drag area) and a rail item, back and forward still work.</summary>
+    [AvaloniaFact]
+    public async Task OverTheRail()
+    {
+        var ui = await Open("rail");
+        try
+        {
+            ui.Window.Width = 950;
+            await Settle();
+            Assert.True(ui.Shell.Tablet);
+            var search = await ToSearch(ui);
+            var logo = ui.Window.FindControl<Control>("RailLogo")!;
+            await Press(ui.Window, logo, Back);
+            Assert.IsType<PlaylistsPageViewModel>(ui.Shell.CurrentPage);
+            await Press(ui.Window, ui.Window.FindControl<Control>("RailSearch")!, Forward);
+            Assert.Same(search, ui.Shell.CurrentPage);
+        }
+        finally { ui.Window.Close(); }
+    }
+
     [AvaloniaFact]
     public async Task NothingToGoTo()
     {

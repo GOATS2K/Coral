@@ -107,6 +107,11 @@ Check 'Start-Process without -Redirect' (@($starts | Where-Object { $_ -match '-
 Check 'the app data is set with $env:' (@($code | Where-Object { $_ -match '^\s*\$env:CORAL_DESKTOP_DATA = \$vars\.CORAL_DESKTOP_DATA$' }).Count) 1
 Check 'the server data is set with $env:' (@($code | Where-Object { $_ -match '^\s*\$env:CORAL_Paths__Data = \$vars\.CORAL_Paths__Data$' }).Count) 1
 
+# One encoding in install.log: every read and write names UTF-8 (5.1 defaults to ANSI or UTF-16 per cmdlet).
+$io = @($code | Where-Object { $_ -match '\b(Set-Content|Add-Content|Out-File|Get-Content|Select-String)\b' })
+Check 'file reads and writes found' ($io.Count -ge 5) $true
+Check 'every read and write is UTF-8' (@($io | Where-Object { $_ -notmatch '-Encoding UTF8\b' }).Count) 0
+
 # The script parses, and a dot-source runs nothing.
 $errors = $null
 [void][Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$errors)

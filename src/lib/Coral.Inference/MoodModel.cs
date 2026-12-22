@@ -17,7 +17,7 @@ public sealed record MoodResult(Mood Mood, ValenceEnergy? ValenceEnergy);
 /// </summary>
 public static class MoodModel
 {
-    public const string BackboneFileName = "msd-musicnn-1.onnx";
+    public const string BackboneFileName = "msd-musicnn-coral-1.onnx";
     public const string AggressiveFileName = "mood_aggressive-msd-musicnn-1.onnx";
     public const string RelaxedFileName = "mood_relaxed-msd-musicnn-1.onnx";
     public const string HappyFileName = "mood_happy-msd-musicnn-1.onnx";

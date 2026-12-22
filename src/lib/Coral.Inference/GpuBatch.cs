@@ -9,9 +9,10 @@ internal static class GpuBatch
     /// The smallest power of two from 16 that holds <paramref name="count"/> rows, at most <paramref name="largest"/>;
     /// <paramref name="count"/> itself when the buffers can't hold the padded batch.
     /// </summary>
-    public static int Rows(int count, int largest, int inputRows, int outputRows)
+    /// <param name="fixedSize">Always <paramref name="largest"/> (a provider with <see cref="ExecutionProvider.FixedShapes"/>).</param>
+    public static int Rows(int count, int largest, int inputRows, int outputRows, bool fixedSize = false)
     {
-        var rows = Smallest;
+        var rows = fixedSize ? largest : Smallest;
         while (rows < count) rows *= 2;
         rows = Math.Min(rows, largest);
         return rows >= count && rows <= inputRows && rows <= outputRows ? rows : count;

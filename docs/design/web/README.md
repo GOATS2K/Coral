@@ -769,7 +769,7 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
   - Rows: 44px, padding 0 12, r8, gap 12. A 22px kind glyph (browser, computer, phone, tablet) in the secondary colour, and the name 15/20 in the text colour.
   - Order: this device first, then the active device, then the other online devices by `lastActiveAt`, newest first. Web and desktop have no platform output picker, so nothing follows.
   - Active device: the glyph, name and an 18px ✓ at the right end take the accent text colour.
-  - Volume row: only where the player bar has no volume slider (web below 1024), so there is always one slider. Desktop never shows it (its window is at least 1024 wide). If the active device supports volume, the row sits under it: 32 tall, padding 0 12 4 12 (the speaker glyph lines up with the device glyphs), gap 12, a 16px speaker glyph in the secondary colour, then a 4px slider (r2, the Slider track, the filled part in the text colour). It's the active device's volume (SetVolume). The iPhone has none.
+  - Volume row: only where the player bar has no volume slider (web below 1024), so there is always one slider. Desktop never shows it. Under 1024 its player bar has the volume button and panel (see "Tablet window"). If the active device supports volume, the row sits under it: 32 tall, padding 0 12 4 12 (the speaker glyph lines up with the device glyphs), gap 12, a 16px speaker glyph in the secondary colour, then a 4px slider (r2, the Slider track, the filled part in the text colour). It's the active device's volume (SetVolume). The iPhone has none.
   - Offline devices and remote-only devices (`canPlay` false) are not listed. There are no greyed or "Offline" rows. A device that goes offline drops out of the open menu.
   - No other devices online: after "This browser" / "This computer" (checked, with its volume row below 1024 on web) comes the menu separator, then "Open Coral on another device to play there." It is 13/18 secondary text, not interactive, padding 8 12 12, so it uses the whole menu width.
   - Connecting: clicking a row transfers playback (`Transfer(id, play: isPlaying)`). A ring replaces the ✓ position on the target row for up to 10 s.
@@ -814,7 +814,7 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 
 ### Window
 
-- The window opens at 1440×900, centred, and never below 1024×640. On a smaller screen it shrinks to the work area. The system draws the corners, edge and shadow. The sidebar keeps its right hairline.
+- The window opens at 1440×900, centred, and never below 768×640. Under 1024 wide it uses the tablet layout (see "Tablet window"). On a smaller screen it shrinks to the work area. The system draws the corners, edge and shadow. The sidebar keeps its right hairline.
 - macOS and Windows set `ExtendClientAreaToDecorationsHint=true`, so the content runs under the title bar.
 - **macOS:** `TransparencyLevelHint=AcrylicBlur` (native blur) shows behind the sidebar only. The content area paints the solid ground. Sidebar tint `rgba(22,26,32,.66)` dark, `rgba(236,240,244,.60)` light. The traffic lights take the sidebar's top 52px.
   - Traffic lights: three 12px circles, gap 8, at left 20 and top 20, over the sidebar. Colours `#FF5F57`, `#FEBC2E`, `#28C840`, each with an inset .5px `rgba(0,0,0,.2)` edge.
@@ -834,6 +834,17 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 - **Touch screens (Windows):** press-and-hold, Windows' own right-click gesture, opens the same anchored menu at the finger, like right-click.
 - **Mouse side buttons:** back and forward go back and forward, like the top bar's buttons. They do nothing while a dialog is open. With a menu open, a press closes the menu.
 - **System artwork** (Windows SMTC thumbnail, macOS Now Playing): a release with no cover uses the flat iOS image, a #2A3039 → #1A1F26 vertical gradient with the note at 36% of the width in #9AA3AE.
+
+### Tablet window
+
+From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it looks as above. The limit is in the app's own units, so it is the same at any display scaling. The layout switches while the window is resized or snapped, both ways. The page, its scroll position, the search text and an open Up next panel stay. A focused search field hands focus and the caret to the other field.
+- **Rail top:** the rail keeps the sidebar's top inset: 52 on macOS (the traffic lights end at x 72, inside the 76 rail), 44 on Windows, 24 on Linux. Then the 36px logo, 4 above and 16 below. The logo is a drag area. Windows' caption buttons stay at the top right, over the content.
+- **Initial circle:** a button with the tooltip "More". It opens the app menu above it, left edges aligned, 8 clear. The menu has the username as a header, then Favourites, Recently played, Downloads (only with a server on another machine), a separator and Settings. Its 60×56 item takes the active look while one of those pages is open.
+- **Playlists:** the rail's Playlists page lists them all. A playlist page lights Playlists in the rail.
+- **Search:** the rail's Search item opens the Search page with its own field focused. The field has the sidebar field's look, 8 below the top bar and 24 above the pills. Down in the empty field goes to the first recent search.
+- **Volume:** the right group keeps Play on, Up next, Volume and the mini player (4 × 36 in 240). The volume button opens a menu panel 8 above the bar, right edges aligned, as Play on's menu. It holds a mute button and a 160px slider.
+- **Page headers** (album, playlist, artist, Queue): 180px art, 24 to the text, title 34/41.
+- **Up next** lies over the content at the right with the panel shadow. The cards keep their columns.
 
 ### Mini player
 

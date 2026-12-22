@@ -731,7 +731,15 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Desktop shows the server it is connected to. Its host is already in the Account row.
   - The app and the server can be at different commits. Both show, with no warning.
   - A build without git shows the version alone ("0.2.0").
-  - When the newest Coral release is newer than the server, a line shows under the About card: "Server update available: 1.1.0". It is the card footer style (13/18, 8 under the card) in the brand text colour. Loading and error states show no line.
+  - When the newest Coral release is newer than the server, a line shows under the About card: "Server update available: 1.1.0". It is the card footer style (13/18, 8 under the card) in the brand text colour. Loading and error states show no line. Desktop with the built-in server shows no line: the Updates group covers it.
+- **Updates (desktop):** after About, before Sign out. Header "Updates". One card in the GPU card's layout (padding 16): the title 17/600 with a 32px small pill at the right (an 18px spinner while checking), the 8px bar in the brand colour while downloading (12 under the title), one 15px line 8 below (secondary, or the error colour when something failed), and what is new: "What’s new" 13/600 secondary 16 below, then the release notes' items 15/22 with bullets, at most 8.
+  - Not checked yet: "Coral 2.1.0", "Last checked today at 09:12." ("Last checked 21 Dec.", no line when never), "Check now". Checking: "Checking for updates…" and the spinner. Up to date: a check in the brand text colour before the title, "Coral is up to date.", "Check now".
+  - Available: "Coral 2.2.0 is available", "112 MB to download.", what is new, "Download". Downloading: "Downloading Coral 2.2.0", the bar, "41% · 46 MB of 112 MB" tabular, "Cancel". Ready: "Coral 2.2.0 is ready", "Restart Coral to finish the update.", "Restart" (the only accent small pill: the playing cover's accent, coral when nothing plays).
+  - Failed, in the error colour, with "Try again": "Couldn’t check for updates." / "The download stopped. Try again." / "The files were damaged. Try again." / "This computer is out of space." / "The update didn’t install. Try again."
+  - Can't update here: "Coral can’t update itself in this folder." (a read-only folder, an AppImage owned by root) or "Move Coral to Applications, then open it again." (a Mac app run from Downloads), with "Open release", which opens the release page.
+  - The server is too old for the new app: "Update your server to 2.2 first.", what is new, no pill.
+  - Debug builds, checkouts and try copies: "This copy of Coral doesn’t update itself." No pill.
+  - Coral looks once a day by itself (unless `UpdateCheck.Enabled` is false; the button still works) and never downloads, installs or restarts without a click. After the restart the queue and position are back, paused.
   - The Server row while it loads: empty, and the row keeps its height. It can't be reached: "Offline". An older server with no version answer: "Older version". Any other error: "Unknown".
 - **Sign out:** the card button.
 - **Narrow Appearance:** the segments keep their size. Below 768 the row reads "Appearance › Match system" and opens an Appearance page as on iOS: two light/dark previews, then a "Match system" toggle with the footer "Follows your device’s light and dark setting." No settings text below 13px.
@@ -866,6 +874,7 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 - **Scrollbars:** the system's overlay scrollbar, which shows while scrolling and on hover, on every scrolling area, the sidebar list too.
 - **Dialog buttons:** primary first on Windows (see "Dialogs").
 - **Touch screens (Windows):** press-and-hold, Windows' own right-click gesture, opens the same anchored menu at the finger, like right-click.
+- **Update notice:** when Coral finds an update, an 8px dot in the brand text colour with a 2px ring in the ground colour sits at the top right of the sidebar's Settings gear (on tablet, of the rail's initial circle). The gear's accessible name reads "Settings, update available". Nothing pops up.
 - **Mouse side buttons:** back and forward go back and forward, like the top bar's buttons. They do nothing while a dialog is open. With a menu open, a press closes the menu.
 - **System artwork** (Windows SMTC thumbnail, macOS Now Playing): a release with no cover uses the flat iOS image, a #2A3039 → #1A1F26 vertical gradient with the note at 36% of the width in #9AA3AE.
 

@@ -546,7 +546,7 @@ public sealed partial class RecentSearchRowViewModel(RecentSearch item, Uri? cov
     [RelayCommand] private void Remove() => remove();
 }
 
-/// <summary>Search: pills All / Tracks / Albums / Artists; Top result (no Play), Tracks, Albums.</summary>
+/// <summary>Search: pills All / Tracks / Albums / Artists; Top result (a track plays, others open), Tracks, Albums.</summary>
 public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override bool HasWash => false;
@@ -591,6 +591,8 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     public string TopTitle => Top?.Artist?.Name ?? Top?.Album?.Name ?? Top?.Track?.Title ?? "";
     public string TopKind => Top?.Kind switch { SearchResultKind.Artist => "Artist", SearchResultKind.Album => "Album", _ => "Track" };
     public bool TopIsArtist => Top?.Kind == SearchResultKind.Artist;
+    /// <summary>"Top result: title, kind", as iOS reads it.</summary>
+    public string TopName => $"Top result: {TopTitle}, {TopKind}";
     public Uri? TopCover => Top?.Album is { } a ? Shell.Art(a.Artworks) : Top?.Track is { } t ? Shell.AlbumArt(t.Album.Id, "Medium") : null;
 
     partial void OnQueryChanged(string value)
@@ -609,6 +611,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
         OnPropertyChanged(nameof(TopTitle));
         OnPropertyChanged(nameof(TopKind));
         OnPropertyChanged(nameof(TopIsArtist));
+        OnPropertyChanged(nameof(TopName));
         OnPropertyChanged(nameof(TopCover));
     }
 
@@ -691,11 +694,18 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
             Remember(RecentSearches.Album(al));
             Shell.OpenAlbum(al.Id);
         }
-        else if (Top?.Track is { } t)
+        else if (Top?.Track is { } full)
         {
-            // A track's Top result opens its album: the album is what was opened.
-            Remember(RecentSearches.Album(t.Album));
-            Shell.OpenAlbum(t.Album.Id);
+            // A track's Top result plays it alone, as iOS does, and the page stays on Search.
+            var t = full.Simple();
+            var target = new TrackTarget(t);
+            if (Shell.Downloads.Missing(target))
+            {
+                DownloadMarks.Blocked?.Invoke(target);
+                return;
+            }
+            Remember(RecentSearches.Track(t));
+            Shell.Play([t], 0, new PlaybackContext(PlaybackContextKind.Search, Guid.Empty, Query));
         }
     }
 

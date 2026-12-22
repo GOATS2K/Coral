@@ -564,7 +564,7 @@ Sign in and Sign out share one button.
 - **No results:** centred, 120px down: "No results for “term”" 22/700 and "Check the spelling, or try an artist, album or track name." The column is 440 wide. The title has 8 below. The body is 15/22 secondary.
 - A merged-away spelling stays searchable: "Dj Marky" finds DJ Marky.
 - **Recent searches** (desktop; the web may follow): the empty field shows what was opened from search, as on iOS.
-  - What adds: opening an artist or album from the results (Top result, cards, a card's hover Play) and playing a track from the Tracks rows. A track Top result opens its album, so the album is added. Opening an item again, from the results or the list, moves it to the top. Menus add nothing. The typed text is never kept.
+  - What adds: opening an artist or album from the results (Top result, cards, a card's hover Play) and playing a track from the Tracks rows. Playing a track Top result adds the track. Opening an item again, from the results or the list, moves it to the top. Menus add nothing. The typed text is never kept.
   - Newest first, ten at most. Kept on this computer per server and user. Another user never sees it.
   - The empty field hides the pills and the Downloaded only toggle.
   - "Recent searches" h2, 8 below the top bar, with "Clear" (See all style, accessible name "Clear recent searches") on its baseline at the right, 16 above the rows. Clear removes all, with no confirm.

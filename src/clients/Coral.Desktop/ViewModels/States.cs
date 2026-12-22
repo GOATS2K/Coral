@@ -46,7 +46,7 @@ public sealed partial class ShellViewModel
 
     public void GoOffline()
     {
-        if (Offline) return;
+        if (Offline || ServerRestarting) return;
         OnPropertyChanged(nameof(OfflineTitle));
         Offline = true;
         _ = WatchOffline(++_offlineWatch);

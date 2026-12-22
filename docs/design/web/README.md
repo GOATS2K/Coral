@@ -519,6 +519,8 @@ Sign in and Sign out share one button.
   - Folder rows: 56 tall, the path 17px, the count 13px tabular secondary, a hairline under each. The add row has a text "Add" button (17/600, 40 tall, padding 0 12, .4 while disabled).
 - **Desktop sign-in:** inside the window chrome. Fields are Server, Username and Password. The column sits at top 90 in a 1040×720 window, and the coral wash is 503 tall. On sign out the Server field stays filled.
   - An unreachable server gives a ring on Server and "Can’t reach this server".
+  - When the server allows local sign-in, Sign in works with only the server address.
+  - A refused local sign-in rings Password and shows "Enter your username and password".
   - **Server not set up:** "This server isn’t set up yet. Finish setting it up in a browser at <host:port>." The address is a link that opens the default browser, in Coral's text colour and underlined. It is exactly what the user typed, with http:// added if they left it out. Sign in stays disabled.
 - **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music", and "/path/to/music" if the OS is unknown. It is a placeholder only. Nothing is pre-filled.
 - **Can't reach Coral (web, before sign-in):**

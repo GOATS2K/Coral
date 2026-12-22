@@ -113,7 +113,7 @@ func serverHost(_ server: String) -> String? {
 
 // MARK: Pages
 
-private struct AccountPage: View {
+struct AccountPage: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         SettingsPage(largeTitle: false) {
@@ -139,7 +139,7 @@ private struct AccountPage: View {
     }
 }
 
-private struct ChangePasswordPage: View {
+struct ChangePasswordPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @Environment(\.dismiss) private var dismiss
@@ -206,7 +206,7 @@ private struct ChangePasswordPage: View {
 }
 
 /// Light or Dark as two previews, and Match iPhone (off by default).
-private struct AppearancePage: View {
+struct AppearancePage: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
@@ -284,7 +284,7 @@ private struct AppearancePage: View {
     }
 }
 
-private struct PlaybackPage: View {
+struct PlaybackPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     var body: some View {
@@ -316,7 +316,7 @@ private struct PlaybackPage: View {
     }
 }
 
-private struct QualityPage: View {
+struct QualityPage: View {
     @Environment(AppModel.self) private var app
     let title: String
     let mobile: Bool
@@ -463,7 +463,7 @@ struct SettingsLink<Destination: View>: View {
     }
 }
 
-private struct SettingsValueRow: View {
+struct SettingsValueRow: View {
     let title: String
     let value: String
     var last = false
@@ -512,7 +512,7 @@ struct AboutSection: View {
 }
 
 /// A checklist like iOS Settings: the chosen row gets an accent checkmark.
-private struct Checklist<T: RawRepresentable & Hashable>: View where T.RawValue == String {
+struct Checklist<T: RawRepresentable & Hashable>: View where T.RawValue == String {
     @Environment(Accent.self) private var accent
     let options: [T]
     @Binding var selection: T
@@ -535,7 +535,7 @@ private struct Checklist<T: RawRepresentable & Hashable>: View where T.RawValue 
     }
 }
 
-private struct Avatar: View {
+struct Avatar: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     let size: CGFloat
@@ -547,7 +547,7 @@ private struct Avatar: View {
     }
 }
 
-private struct SignOutCard: View {
+struct SignOutCard: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     var body: some View {
@@ -565,7 +565,7 @@ private struct SignOutCard: View {
 
 /// The tracks hidden from recommendations, newest first, each with Recommend again. Empty says how to hide one;
 /// a failed load offers Try again. Offline the list stays as last loaded and the pills are greyed, still tappable.
-private struct HiddenTracksPage: View {
+struct HiddenTracksPage: View {
     @Environment(AppModel.self) private var app
     @State private var items: [ExcludedTrack]?
     @State private var failed = false
@@ -647,7 +647,7 @@ private struct HiddenTrackRow: View {
 typealias Device = Components.Schemas.DeviceDto
 
 /// This device on its own, then the others; swipe one to sign it out, or sign them all out.
-private struct SessionsPage: View {
+struct SessionsPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @State private var devices: [Device]?
@@ -776,7 +776,7 @@ private struct DeviceRow: View {
 
 /// The name this iPhone has in Sessions and in other devices' Play on. An empty name goes back to
 /// the one it signs in with.
-private struct RenameDevicePage: View {
+struct RenameDevicePage: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @Environment(\.dismiss) private var dismiss
@@ -870,7 +870,7 @@ typealias SoundAnalysis = Components.Schemas.SoundAnalysisStatusDto
 
 /// Polls an endpoint while a page is open: every 2 s while something is running, every 10 s otherwise.
 @MainActor
-private func poll(every busy: @escaping @MainActor () -> Bool, _ load: @escaping @MainActor () async -> Void) async {
+func poll(every busy: @escaping @MainActor () -> Bool, _ load: @escaping @MainActor () async -> Void) async {
     while !Task.isCancelled {
         await load()
         try? await Task.sleep(for: .seconds(busy() ? 2 : 10))
@@ -879,7 +879,7 @@ private func poll(every busy: @escaping @MainActor () -> Bool, _ load: @escaping
 
 /// The server's folders (not links), "Checked 2 h ago" or "Scanning · 840 of 1,350" with a bar,
 /// then Scan all folders now. Adding a folder needs a folder picker that isn't designed yet.
-private struct MusicFoldersPage: View {
+struct MusicFoldersPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
@@ -992,7 +992,7 @@ private struct MusicFoldersPage: View {
 }
 
 /// Progress of the analysis, or "Up to date", then "Tracks at once".
-private struct SoundAnalysisPage: View {
+struct SoundAnalysisPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
     @State private var status: SoundAnalysis?
@@ -1110,7 +1110,7 @@ struct ScanBar: View {
 }
 
 /// "− | +" in a 32pt capsule, white .12 with a top highlight.
-private struct PlusMinus: View {
+struct PlusMinus: View {
     let label: String
     @Binding var value: Int
     let range: ClosedRange<Int>
@@ -1140,7 +1140,7 @@ private struct PlusMinus: View {
 }
 
 /// Cancel, Add folder, Add; the path field and what it's for.
-private struct AddFolderSheet: View {
+struct AddFolderSheet: View {
     @Environment(Accent.self) private var accent
     @Environment(\.dismiss) private var dismiss
     @Binding var path: String

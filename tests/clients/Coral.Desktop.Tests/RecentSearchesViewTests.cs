@@ -13,8 +13,8 @@ using Coral.Desktop.ViewModels;
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// Design renders of Recent searches on the real <c>coral</c> server: the list, a hovered row, cleared, and offline,
-/// dark and light. Saves PNGs to CORAL_VIEW_OUT; returns at once without KIRUNA_SERVICE_CORAL_URL.
+/// Recent searches on the real <c>coral</c> server: an album opened from real results heads the list; then the
+/// list, a hovered row, a focused row, cleared, and offline, dark and light. Saves PNGs to CORAL_VIEW_OUT; returns at once without KIRUNA_SERVICE_CORAL_URL.
 /// </summary>
 [Collection(nameof(Snapshots))]
 public class RecentSearchesViewTests
@@ -42,34 +42,37 @@ public class RecentSearchesViewTests
             var t2 = a2.Tracks[0];
             var artist0 = albums[0].Artists[0];
             var artist1 = albums[3].Artists[0];
+            shell.Username = "real-server";
+            // Oldest first: each Add goes on top, as opening from search does.
             var items = new List<RecentSearch>
             {
-                new(RecentSearchKind.Album, albums[0].Id, albums[0].Name, $"Album · {albums[0].ArtistLine()}", albums[0].Id),
-                new(RecentSearchKind.Artist, artist0.Id, artist0.Name, "Artist"),
-                new(RecentSearchKind.Track, t0.Id, t0.Title, $"Track · {t0.ArtistLine()}", t0.Album.Id, t0),
-                new(RecentSearchKind.Album, albums[1].Id, albums[1].Name, $"Album · {albums[1].ArtistLine()}", albums[1].Id),
-                new(RecentSearchKind.Track, t2.Id, t2.Title, $"Track · {t2.ArtistLine()}", t2.Album.Id, t2),
-                new(RecentSearchKind.Artist, artist1.Id, artist1.Name, "Artist"),
+                RecentSearches.Artist(artist1.Id, artist1.Name),
+                RecentSearches.Track(t2),
+                RecentSearches.Album(albums[1]),
+                RecentSearches.Track(t0),
+                RecentSearches.Artist(artist0.Id, artist0.Name),
+                RecentSearches.Album(albums[0]),
             };
 
             var page = new SearchPageViewModel(shell);
             shell.Navigate(page);
+
+            // The real flow first: search the server, open an album from the results, and it heads the list.
+            page.Query = albums[2].Name;
+            await Pump(() => page.Albums.Any(c => c.Title == albums[2].Name), TimeSpan.FromSeconds(20));
+            page.Albums.First(c => c.Title == albums[2].Name).OpenCommand.Execute(null);
+            Assert.Equal(albums[2].Id, shell.RecentSearches.Items[0].Id);
+            Assert.IsType<AlbumPageViewModel>(shell.CurrentPage);
+            shell.GoBackCommand.Execute(null);
+            page.Query = "";
+            await Pump(() => page.ShowRecent, TimeSpan.FromSeconds(5));
+            Assert.Equal(albums[2].Name, page.Recent[0].Title);
+
             void Fill()
             {
-                page.Recent.Clear();
-                foreach (var i in items)
-                {
-                    MenuTarget? target = i.Kind switch
-                    {
-                        RecentSearchKind.Artist => new ArtistTarget(i.Id, i.Title),
-                        RecentSearchKind.Album => ShellViewModel.AlbumTarget(albums.First(a => a.Id == i.Id)),
-                        _ => new TrackTarget(i.Track!),
-                    };
-                    var cover = i.Kind == RecentSearchKind.Artist ? null : shell.AlbumArt(i.AlbumId!.Value);
-                    page.Recent.Add(new RecentSearchRowViewModel(i, cover, target, () => { }, () => { }));
-                }
-                page.Query = "x";
-                page.Query = "";
+                shell.RecentSearches.Clear();
+                foreach (var i in items) shell.RecentSearches.Add(i);
+                page.RefreshRecent();
             }
 
             foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })

@@ -18,7 +18,7 @@ Desktop only. The server, Coral.Web and Coral.iOS don't change. The server alrea
   - Menus (Go to album, Add to queue...) add nothing.
 - **Limit.** Ten items. The 11th drops the oldest.
 - **Using.** Clicking a recent artist or album opens its page. Clicking a recent track plays it alone, with the
-  Search context. Each row has the item's own right-click menu (track, album or artist menu), as rows do elsewhere.
+  Search context. Opening a recent item also moves it to the top ("opening it again"). Each row has the item's own right-click menu (track, album or artist menu), as rows do elsewhere.
 - **Removing.** × on a row removes it. "Clear" removes all, with no confirm (as iOS).
 - **Kept.** In `prefs.json` (`PreferencesStore`), keyed per server and user by the same hash the API cache uses
   (`Hash($"{server}\n{username}")`). It shows after a restart. Another user, or the same user on another server,
@@ -66,8 +66,11 @@ Desktop only. The server, Coral.Web and Coral.iOS don't change. The server alrea
 - `src/clients/Coral.Desktop/ViewModels/RecentSearches.cs` (new): the list logic (add/move to top, limit 10, remove,
   clear), loaded and saved through the shell's preferences under the server+user key. One owner on the UI thread, no
   locks.
-- `src/clients/Coral.Desktop/Services/PreferencesStore.cs`: `Preferences.RecentSearches`
+- `src/clients/Coral.Desktop/Services/PreferencesStore.cs`: `RecentSearchKind`, the `RecentSearch` record (moved here
+  from Pages.cs, since prefs.json stores it) and `Preferences.RecentSearches`
   (`IReadOnlyDictionary<string, IReadOnlyList<RecentSearch>>?`).
+- `src/clients/Coral.Desktop/ViewModels/Rows.cs`, `Views/CardTile.axaml.cs`: `CardViewModel.Opened`, run when a card
+  opens or its hover Play plays, so album cards in search add to the list.
 - `src/clients/Coral.Desktop/ViewModels/ShellViewModel.cs`: the server+user key on sign-in, cleared on sign out;
   open the Search page on a click or Down in the empty field.
 - `src/clients/Coral.Desktop/Views/SearchView.axaml` (+ `.axaml.cs` for Delete/Up/Down), `Views/Styles.axaml`

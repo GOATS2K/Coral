@@ -14,7 +14,9 @@ public static class GpuText
     /// <summary>"1.8 GB", "620 MB": one decimal below 10.</summary>
     public static string Bytes(long n)
     {
-        var (v, unit) = n >= 1_000_000_000 ? (n / 1e9, "GB") : (n / 1e6, "MB");
+        var gb = n >= 1_000_000_000;
+        var v = gb ? n / 1e9 : n / 1e6;
+        var unit = gb ? "GB" : "MB";
         return $"{v.ToString(v < 10 ? "#,0.#" : "#,0", CultureInfo.InvariantCulture)} {unit}";
     }
 
@@ -526,6 +528,9 @@ public sealed partial class GpuOfferDialog : ObservableObject
     }
 }
 
+/// <summary>An offer that waits for another dialog to close.</summary>
+public sealed record PendingGpuOffer(long Bytes, GpuOfferStart Start, Action? Closed);
+
 public sealed partial class ShellViewModel : IServerRestartHost
 {
     /// <summary>
@@ -535,7 +540,7 @@ public sealed partial class ShellViewModel : IServerRestartHost
     public bool ServerRestarting { get; private set; }
 
     private bool _heldOfferClosed;
-    private (long Bytes, GpuOfferStart Start, Action? Closed)? _pendingOffer;
+    private PendingGpuOffer? _pendingOffer;
 
     void IServerRestartHost.RestartStarted()
     {
@@ -564,7 +569,7 @@ public sealed partial class ShellViewModel : IServerRestartHost
         if (Api is not { } api || Modal is GpuOfferDialog) return;
         if (Modal is not null)
         {
-            _pendingOffer = (downloadBytes, start, closed);
+            _pendingOffer = new PendingGpuOffer(downloadBytes, start, closed);
             return;
         }
         GpuOfferDialog? dialog = null;

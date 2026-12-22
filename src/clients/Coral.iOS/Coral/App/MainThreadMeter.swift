@@ -114,20 +114,20 @@ enum PerfNavigation {
         FileManager.default.createFile(atPath: path, contents: nil)
         guard let marks = FileHandle(forWritingAtPath: path) else { return }
         func mark(_ what: String) { marks.write(Data("\(Date().timeIntervalSince1970) \(what)\n".utf8)) }
-        while app.artists.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        while app.catalog.artists.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
         // Every tab once, as after a while of use: each tab's hub is built.
         for tab in [Section.home, .albums, .playlists, .artists] {
-            app.tab = tab
+            app.nav.tab = tab
             try? await Task.sleep(for: .seconds(1.5))
         }
         // An artist with a cover, so the page lights the screen.
-        guard let artist = app.artists.first(where: { $0.albums.contains { $0.artworks != nil } }) else { return }
+        guard let artist = app.catalog.artists.first(where: { $0.albums.contains { $0.artworks != nil } }) else { return }
         for _ in 0..<(Int(env["CORAL_DEBUG_PERF_ROUNDS"] ?? "") ?? 20) {
             mark("push")
-            app.path.append(.artist(artist.id, artist.name))
+            app.nav.path.append(.artist(artist.id, artist.name))
             try? await Task.sleep(for: .seconds(1.5))
             mark("pop")
-            app.path.removeLast()
+            app.nav.path.removeLast()
             try? await Task.sleep(for: .seconds(1.5))
         }
         mark("end")

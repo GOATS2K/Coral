@@ -88,7 +88,7 @@ final class Ratings {
     @ObservationIgnored private var generation = 0
 
     private var server: RatingsServer? { testServer ?? app?.api.map(RatingsServer.api) }
-    private var offline: Bool { testOffline || (app?.offline ?? false) }
+    private var offline: Bool { testOffline || (app?.reachability.offline ?? false) }
 
     func rating(_ trackId: String, _ ctx: RateContext?) -> Rating? {
         ctx.flatMap { ratings[Key(seed: $0.seed, trackId: trackId)] }
@@ -170,7 +170,7 @@ final class Ratings {
             // Only if nothing changed it since.
             if ratings[c.key] == c.rating { ratings[c.key] = c.before }
             failed.append(c.track.id)
-            app?.queueNotice = QueueNotice(artwork: app?.artwork(c.track.album.id), text: "Can’t save your rating. Try again.", whole: true)
+            app?.nav.queueNotice = QueueNotice(artwork: app?.catalog.artwork(c.track.album.id), text: "Can’t save your rating. Try again.", whole: true)
             return false
         }
     }

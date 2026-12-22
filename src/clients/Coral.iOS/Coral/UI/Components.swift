@@ -10,7 +10,7 @@ struct AlbumCard: View {
     @Environment(Accent.self) private var accent
 
     var body: some View {
-        Button { app.path.append(Route.album(album.id)) } label: {
+        Button { app.nav.path.append(Route.album(album.id)) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Cover(url: app.api?.url(album.artworks?.medium), radius: 12, cardShadow: true)
                     .padding(.bottom, 8)
@@ -96,9 +96,9 @@ struct ArtistRow: View {
     let detail: String?
 
     var body: some View {
-        Button { app.path.append(Route.artist(id, plainName)) } label: {
+        Button { app.nav.path.append(Route.artist(id, plainName)) } label: {
             HStack(spacing: 14) {
-                Cover(url: app.api?.url(app.artistCover(id)?.small), circle: true).frame(width: 52, height: 52)
+                Cover(url: app.api?.url(app.catalog.artistCover(id)?.small), circle: true).frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 1) {
                     name.font(.headline).lineLimit(1)
                     if let detail { Text(detail).font(.footnote).foregroundStyle(Theme.dim) }
@@ -127,7 +127,7 @@ struct CoverTrackRow: View {
         let on = player.current?.track.id == track.id
         Button(action: action) {
             HStack(spacing: 14) {
-                Cover(url: app.api?.url(app.artwork(track.album.id)?.small), radius: 10).frame(width: 46, height: 46)
+                Cover(url: app.api?.url(app.catalog.artwork(track.album.id)?.small), radius: 10).frame(width: 46, height: 46)
                     .overlay { if on { ArtPlayingBars(radius: 10) } }
                 VStack(alignment: .leading, spacing: 1) {
                     (title ?? Text(track.title)).font(.callout.weight(.semibold)).lineLimit(1)
@@ -366,7 +366,7 @@ struct FloatingBack: View {
     @Environment(AppModel.self) private var app
     var overArt = true
     var body: some View {
-        Button { if !app.path.isEmpty { app.path.removeLast() } } label: {
+        Button { if !app.nav.path.isEmpty { app.nav.path.removeLast() } } label: {
             Image(systemName: "chevron.left").font(.system(size: 19, weight: .medium))
                 .foregroundStyle(overArt ? Theme.onArt : Theme.fg)
                 .frame(width: 44, height: 44)

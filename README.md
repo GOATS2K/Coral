@@ -53,7 +53,6 @@ Unzip it and start `Coral.Api` (`Coral.Api.exe` on Windows).
 - The zip has its own ffmpeg and ffprobe. Coral uses them to transcode and to analyse sound.
 - To use your own ffmpeg, delete `ffmpeg` and `ffprobe` from the folder. Coral then uses the ones on PATH.
 - On Linux, the bundled ffmpeg needs glibc 2.35 or newer. On older systems, delete `ffmpeg` and `ffprobe` from the folder and install your own.
-- On macOS, run `xattr -dr com.apple.quarantine <folder>` once after you unzip it. The server is not signed.
 - On Intel Macs, sound analysis does not run.
 
 ## Run with Docker

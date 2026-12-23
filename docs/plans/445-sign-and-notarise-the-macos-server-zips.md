@@ -36,8 +36,8 @@ No. `Coral.Api.csproj` sets `PublishSingleFile` with no `IncludeNativeLibrariesF
 there), and the bundle holds only managed assemblies, which .NET reads from memory (compressed too). Nothing is
 written to `$TMPDIR/.net` at start. So every library that loads is a file in the zip, signed by us.
 
-To keep this true, the Mac checks run the server with `DOTNET_BUNDLE_EXTRACT_BASE_DIR` set to an empty folder and
-fail when anything was written there.
+To keep this true, check-server.py runs the server with `DOTNET_BUNDLE_EXTRACT_BASE_DIR` set to an empty folder and
+fails when anything was written there (for every RID: it costs nothing).
 
 ### Library validation and entitlements
 
@@ -154,8 +154,7 @@ osx-x64 check stays on GitHub's Mac. Both now:
 2. after Unpack: `sign-macos.sh sign-folder <folder> adhoc-hardened` and `verify-folder <folder> adhoc-hardened`
    (neither needs sudo),
 3. run check-server.py on that signed folder, as today (transcoding; sound analysis on osx-arm64; osx-x64 under
-   Rosetta reads the "not available" line), with `DOTNET_BUNDLE_EXTRACT_BASE_DIR` set to an empty folder that must
-   stay empty.
+   Rosetta reads the "not available" line). check-server.py itself checks that nothing was unpacked.
 
 No new macOS job. The zip upload stays on Linux.
 
@@ -230,6 +229,7 @@ Log lines and the step summary:
 - `src/clients/Coral.Desktop/Packaging/Coral.entitlements`, `Coral.adhoc.entitlements` (comments)
 - `.github/scripts/release-scope.sh`, `release-scope.test.sh` (from #305)
 - `.github/workflows/server.yml`
+- `src/server/Coral.Api/Packaging/check-server.py` (the unpack check)
 - `.github/workflows/create-release.yml`
 - `README.md`
 

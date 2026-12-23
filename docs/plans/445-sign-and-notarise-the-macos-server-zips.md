@@ -221,6 +221,19 @@ Log lines and the step summary:
 - — → "The macOS server zips are signed and notarised."
 - — → "The macOS server zips are not signed. The release environment has no signing keys."
 - — → "Coral.Api wrote files to DOTNET_BUNDLE_EXTRACT_BASE_DIR."
+- — → "Unpacked nothing" (check-server.py)
+- — → "<zip> should hold one folder."
+- — → "<folder> has no Coral.Api."
+- — → "Signed <zip>"
+- — → "Verified <mode>: <n> files in <folder>"
+- "Verified <mode>" (stays, for an app)
+- — → "Notarised: <name>"
+- — → "Quarantined <folder>"
+- "The ad hoc app should have no hardened runtime." → "<path> should have no hardened runtime."
+- "The app has no hardened runtime." → "<path> has no hardened runtime." (the same line as for a file above)
+- "Signed, notarised and packed Coral <version> for macOS" (stays)
+- The temporary Gatekeeper step's lines ("ffmpeg ran", "ffmpeg did not run: exit <n>", "Coral.Api is running",
+  "Coral.Api stopped: exit <n>") go with the step.
 
 ## Files
 
@@ -247,8 +260,12 @@ Log lines and the step summary:
   Ad hoc code with the quarantine flag should be blocked. If it is blocked, the tag check's quarantine run is a real
   test of a browser download, and it stays. If it is not blocked, the runner doesn't enforce Gatekeeper for scripts,
   so the tag check relies on `check-notarised` alone. The quarantine run then stays only as a run of the server with
-  the flag set, and the plan and the pull request say so. The step is removed again before the pull request is
-  ready, and its result goes in the pull request.
+  the flag set, and the plan and the pull request say so.
+  The step can only run in CI, and this branch has no run yet: kiruna pushes it after the code review. So the step
+  stays in the first push. After that run, a follow-up commit on the pull request removes the step, and writes its
+  result here (blocked or not, and so whether the tag's quarantine run tests a real browser download or depends on
+  `check-notarised` alone) and in the pull request. Until then the result is open, and the tag check counts only on
+  `check-notarised`.
 - The user approves and merges the pull request. No auto-merge.
 
 ### Test before the beta (the coordinator, with the user)

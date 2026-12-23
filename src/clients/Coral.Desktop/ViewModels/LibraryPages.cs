@@ -694,7 +694,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         PlayerChanged();
     }
 
-    /// <summary>From this row on: the next 500 of the list, in its sort and Find.</summary>
+    /// <summary>This row and the next 500 of the list, in its sort and Find, and up to 100 rows before it for Previous.</summary>
     private void PlayFrom(int index)
     {
         if (_offline is { } offline)
@@ -704,19 +704,24 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         }
         var sort = _sort;
         var query = _query;
-        _ = PlayFromServer(async () => (await Api.TrackPage(sort, query, index, QueueMax)).Tracks, shuffleOff: false);
+        var from = Math.Max(0, index - QueueBefore);
+        _ = PlayFromServer(async () => (await Api.TrackPage(sort, query, from, index - from + QueueMax)).Tracks,
+            index - from, shuffleOff: false);
     }
 
-    /// <summary>The queue holds at most this many tracks from Tracks, loaded in one request.</summary>
+    /// <summary>The queue holds at most this many tracks from Tracks on, loaded in one request.</summary>
     public const int QueueMax = 500;
+
+    /// <summary>And up to this many before the clicked row.</summary>
+    public const int QueueBefore = 100;
 
     private int _plays;
 
     /// <summary>
-    /// Plays what the server answers. Another play started while it loads wins: a later click here counts up, and any
+    /// Plays what the server answers from start. Another play started while it loads wins: a later click here counts up, and any
     /// other play replaces the queue's first entry. Then this answer is dropped.
     /// </summary>
-    private async Task PlayFromServer(Func<Task<IReadOnlyList<SimpleTrackDto>>> load, bool shuffleOff)
+    private async Task PlayFromServer(Func<Task<IReadOnlyList<SimpleTrackDto>>> load, int start, bool shuffleOff)
     {
         var n = ++_plays;
         var before = Shell.Player.Queue.FirstOrDefault()?.Id;
@@ -725,7 +730,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
             var tracks = await load();
             if (tracks.Count == 0 || n != _plays || Shell.Player.Queue.FirstOrDefault()?.Id != before) return;
             if (shuffleOff) Shell.Player.Shuffle = false;
-            Shell.Play(tracks, 0, Ctx);
+            Shell.Play(tracks, start, Ctx);
         }
         catch (CoralApiException e)
         {
@@ -758,7 +763,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         }
         // Random tracks for the Find text the shown list is for (typing waits 250 ms).
         var query = _query;
-        await PlayFromServer(() => Api.Shuffle(query, QueueMax), shuffleOff: true);
+        await PlayFromServer(() => Api.Shuffle(query, QueueMax), 0, shuffleOff: true);
     }
 
     /// <summary>The hidden tracks as last read (offline, from the cache); none when there is no copy.</summary>

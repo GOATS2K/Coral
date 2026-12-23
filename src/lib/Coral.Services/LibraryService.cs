@@ -200,8 +200,9 @@ namespace Coral.Services
         private async Task<IReadOnlyList<TrackListKey>> ListKeys()
         {
             if (_trackList?.Keys is { } kept) return kept;
+            var version = _trackList?.Version ?? 0;
             var keys = await LoadListKeys();
-            _trackList?.Keep(keys);
+            _trackList?.Keep(keys, version);
             return keys;
         }
 
@@ -209,7 +210,7 @@ namespace Coral.Services
         private async Task<List<TrackListKey>> LoadListKeys()
         {
             var tracks = await _context.Tracks.AsNoTracking()
-                .Select(t => new TrackRow(t.Id, t.Title, t.Album.Name, t.DurationInSeconds))
+                .Select(t => new TrackRow(t.Id, t.Title, t.Album.Name))
                 .ToListAsync();
             var credits = (await _context.Set<TrackArtist>().AsNoTracking()
                     .Select(l => new CreditRow(l.TracksId, l.AppearanceOrder, l.ArtistWithRole.Role, l.ArtistWithRole.Artist.Name))
@@ -222,7 +223,7 @@ namespace Coral.Services
                 // trackArtists in Coral.Web: the main artists, else all of them.
                 var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
                 var line = string.Join(", ", (main.Count > 0 ? main : artists).Select(a => a.Name));
-                return new TrackListKey(t.Id, t.Title, t.Album, t.DurationInSeconds, line, artists.Select(a => a.Name).ToList());
+                return new TrackListKey(t.Id, t.Title, t.Album, line, artists.Select(a => a.Name).ToList());
             }).ToList();
         }
 
@@ -232,7 +233,7 @@ namespace Coral.Services
             return ids.Where(loaded.ContainsKey).Select(id => loaded[id]).ToList();
         }
 
-        private record TrackRow(Guid Id, string Title, string Album, int DurationInSeconds);
+        private record TrackRow(Guid Id, string Title, string Album);
         private record CreditRow(Guid TrackId, int Order, ArtistRole Role, string Name);
 
         public async Task<ArtistDto?> GetArtist(Guid artistId)

@@ -13,9 +13,10 @@ Shuffle, where nobody looks. Agreed with the user:
 - Shuffle on the Tracks page, with an empty "Find in tracks": up to 500 random tracks from the library, in another
   order each time, without tracks over 20 minutes and hidden tracks. It starts at once, also with 30,000 tracks.
 - With text in "Find in tracks", Shuffle plays exactly the tracks shown (up to 500), long and hidden ones included.
-- A click on a row, and Play: the next 500 of the list from that row, in its sort and Find. The shuffle button
-  shuffles those.
-- The queue holds at most 500 tracks, from one request, and is never refilled. After the last one it ends like any
+- A click on a row: that row and the next 500 of the list, in its sort and Find, and up to 100 rows before it for
+  Previous. The queue starts at the clicked row. With the shuffle button on, that row plays first. Play starts at the
+  first row.
+- The queue holds at most 600 tracks (500 from the row on), from one request, and is never refilled. After the last one it ends like any
   queue (Autoplay goes on as now). Play on takes them along.
 - The Tracks page opens quickly and scrolls smoothly with 30,000 tracks.
 
@@ -65,14 +66,15 @@ At 30,000 tracks the page waits for 34 MB before it shows a row, and Shuffle sen
 `GET /api/tracks/shuffle?find=<text>&limit=500` (new) answers up to `limit` (1 to 500) tracks in random order. No
 `find`: SQLite picks them (`ORDER BY random()`), without `DurationInSeconds > 1200` and the user's `ExcludedTracks`.
 With `find`: exactly the track page's matches, shuffled in memory. No seed, no cursor. `/api/tracks/page` takes a
-`limit` up to 500.
+`limit` up to 600 (100 before a row and 500 from it).
 
 Both endpoints live in `LibraryService`, with a minor version bump (2.3.0), `openapi.json`, `bun generate-client` and
 `generate-models.py`.
 
 **Measured without a cache** (30,000 tracks, Release build): a page took 0.5 to 0.75 s, almost all of it loading the
-sort keys. So `TrackListCache` keeps the keys in memory for 30 s, and a finished scan empties it (`ScanReporter`, the
-same moment the apps hear the library changed). With it a page takes 0.11 to 0.18 s. No triggers, no migration.
+sort keys. So `TrackListCache` keeps the keys in memory for 30 s. A scan empties it when its tracks are saved
+(`IndexingFinished`, before the apps hear it) and when it ends (`ScanReporter`). Keys from a load that began before
+a clear are never used (a version counter). With it a page takes 0.11 to 0.18 s. No triggers, no migration.
 
 ### 4. The Tracks page in the clients
 
@@ -80,6 +82,7 @@ same moment the apps hear the library changed). With it a page takes 0.11 to 0.1
   when its rows show, so the scroll bar is the whole library's and #469's tests still scroll 30,000 tracks).
 - Shuffle and a row click each make one request and play its answer. An answer that arrives after the user started
   something else (another Tracks click, or any play that replaced the queue) is dropped.
+- A request that fails shows a toast, as other failed actions do.
 - Desktop offline: Shuffle uses the downloaded tracks with the same rules. The page lists downloaded tracks only.
 
 ### 5. Play on
@@ -97,6 +100,8 @@ list.
 ### Copy
 
 - — → "Tracks" (sidebar row label, web and desktop)
+- — → "Can’t shuffle. Try again." (web toast, Shuffle on Tracks fails)
+- — → "Can’t play. Try again." (web toast, a row or Play on Tracks fails)
 
 No other new lines. The Tracks page keeps its copy.
 

@@ -140,7 +140,24 @@ Test mixes: `make-mixes.py` (ffmpeg only) writes MP3 mixes of 45 to 60 min from 
 tunes, tempos ±6 % (live ±10 %), half key-locked, half with the pitch, blends of 8 to 32 s with the bass of the
 incoming tune cut, some tunes cut short, 3 marked not owned.
 
-RESULTS
+Results in the box (8 cores, Xeon E-2274G), coral-lib's 288 analysable tracks:
+
+| Mixes | Library | Owned tunes named | Wrong names | Start / end off (median) |
+| --- | --- | --- | --- | --- |
+| 10 with ffmpeg atempo key lock (seed 1) | 285 tracks | 126 of 160 | 0 | 21 s / 11 s |
+| the same | 28,000 (with made-up tracks) | 123 of 160 | 0 | 22 s / 12 s |
+| 10 with Rubber Band key lock (seed 2) | 285 tracks | 114 of 157 | 0 | 23 s / 13 s |
+
+Speed against 28,000 tracks: 39 to 59 s for mixes of 47 to 54 min (reading the mix 5 to 12 s, rough pass 25 to
+34 s, exact pass 8 to 22 s), so about 70 s for an hour. Wall times in the box vary by up to 50 % between identical
+runs.
+
+Sound analysis (40 tracks, 4 at a time, 3 runs each against main): CPU 0.26 s more a track with the model (about
+110 s against 120 s of CPU for the 40, +9 %), 0.2 s more without it. Wall times are within the box's noise (main
+0.82 to 1.42 s a track, the branch 0.90 to 1.47 s). The chroma alone takes 0.1 s of one core for a 4.5 min track and
+runs on its own thread.
+
+The real server on a copy of coral-lib: FingerprintWorker made 288 fingerprints of 288 tracks analysed before.
 
 ## Open questions
 
@@ -148,6 +165,9 @@ RESULTS
    without scaling them to length 1 again, its scores are a little lower than these.
 2. **Recall.** Parts of a tune with little harmony (drums, a long break) look alike in every tune, so their lead is
    small and they stay unknown. That is most of what is not named. The rules are kept as given.
-3. **Where results go.** Nothing is stored and nothing runs on its own: the design task decides when a mix is
+3. **Tuning on one side only.** The fingerprint is tuning corrected, as asked, and the mix is not. A key-locked tune
+   that is more than a sixth of a semitone off A440 (9 % of coral-lib) then reads a third of a semitone off. With no
+   tuning step on either side, 129 of 160 were named in place of 126, still with no wrong name.
+4. **Where results go.** Nothing is stored and nothing runs on its own: the design task decides when a mix is
    searched and where the result is shown. Until then it runs from Coral.Cli.
-4. **Memory.** About 340 MB while a search of 28,000 tracks runs.
+5. **Memory.** About 340 MB while a search of 28,000 tracks runs.

@@ -86,6 +86,70 @@ public class ThisComputerTests(FirstStart first)
         }
     }
 
+    /// <summary>
+    /// Task 473: signed in to a server that is gone, Settings opens, its Library switches to the built-in server with
+    /// nothing sent to the old one, and back again keeps the server's session.
+    /// </summary>
+    [Fact]
+    public async Task FromAServerThatIsGoneToThisComputerAndBack()
+    {
+        var prefsFile = Path.Combine(AppShell.AppData, "prefs.json");
+        var before = File.ReadAllText(prefsFile);
+        var prefs = new PreferencesStore(AppShell.AppData);
+        var sessions = new SessionStore(AppShell.AppData);
+        // A port with nothing on it.
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        var gone = new StoredSession($"127.0.0.1:{port}", "jp", Guid.NewGuid(), "access", "refresh");
+        prefs.Save(prefs.Load() with { Library = LibraryChoice.Server, Server = gone.Server });
+        sessions.Save(gone);
+        var app = AppShell.Create();
+        var shell = app.Shell;
+        try
+        {
+            await shell.Start();
+            Assert.False(shell.UsesThisComputer);
+            Assert.Equal(new Uri($"http://{gone.Server}/"), shell.Api!.Base);
+
+            // Settings opens and works; its server rows wait for the server.
+            var settings = new SettingsPageViewModel(shell);
+            shell.Navigate(settings);
+            await settings.EnsureLoaded();
+            Assert.True(settings.ShowContent);
+            await settings.Extras;
+            Assert.Equal(ServerRowsState.Unavailable, settings.ServerRows);
+            Assert.False(settings.ServerRowsEnabled);
+            Assert.True(shell.Offline);
+
+            // Library › This computer.
+            settings.LibraryMenu().Single(m => m.Label == "This computer").Pick!();
+            Assert.Equal(LibraryChoice.ThisComputer, prefs.Load().Library);
+            await AppShell.Until(() => shell is { UsesThisComputer: true, OnThisComputer: true, ShowsWelcome: false }, "the built-in server");
+            Assert.Equal(ThisComputer.Base, shell.Api!.Base);
+            Assert.Equal(first.Owner.Id, (await shell.Api.Me()).Id);
+            Assert.False(shell.Offline);
+            Assert.Equal(gone, sessions.Load());
+
+            // Settings › Library › A Coral server: the saved session again, still gone.
+            var again = new SettingsPageViewModel(shell);
+            shell.Navigate(again);
+            await again.EnsureLoaded();
+            Assert.Equal("This computer", again.Library);
+            again.LibraryMenu().Single(m => m.Label == "A Coral server").Pick!();
+            await AppShell.Until(() => shell is { UsesThisComputer: false, IsSignedIn: true }, "the server's session");
+            Assert.Equal(new Uri($"http://{gone.Server}/"), shell.Api!.Base);
+            Assert.Equal(LibraryChoice.Server, prefs.Load().Library);
+        }
+        finally
+        {
+            await app.Close();
+            sessions.Save(null);
+            File.WriteAllText(prefsFile, before);
+        }
+    }
+
     [Fact]
     public async Task CoversComeThroughTheHandler()
     {

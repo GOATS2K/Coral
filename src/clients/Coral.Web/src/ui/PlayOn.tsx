@@ -125,7 +125,7 @@ function PlayOnMenu({ anchor, onClose }: { anchor: DOMRect; onClose: (refocus: b
           {r.active && r.volume && !barHasVolume && (
             <div className="vol-row">
               <I.Speaker size={16} />
-              <Slider value={volume} max={1} onChange={engine.setVolume} label={`Volume on ${r.name}`} valueText={`${Math.round(volume * 100)}%`} />
+              <Slider live value={volume} max={1} onChange={engine.setVolume} label={`Volume on ${r.name}`} valueText={`${Math.round(volume * 100)}%`} />
             </div>
           )}
           {/* Alone, as on iOS: the menu separator, then the hint. */}

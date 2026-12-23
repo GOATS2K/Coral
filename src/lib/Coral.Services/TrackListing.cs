@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using Coral.Dto.Models;
 
@@ -96,5 +97,41 @@ public static class ShuffleOrder
     private readonly record struct Place(ulong Key, Guid Id) : IComparable<Place>
     {
         public int CompareTo(Place other) => Key != other.Key ? Key.CompareTo(other.Key) : Id.CompareTo(other.Id);
+    }
+}
+
+/// <summary>
+/// The Tracks list's keys and sorted orders, kept in memory (one for the whole server) while
+/// <see cref="Coral.Database.TrackListVersion"/> stays the same. Loading and sorting 30,000 tracks takes most of a
+/// second, and every page of the list and every shuffle needs them. A new version replaces the whole snapshot in one step.
+/// </summary>
+public sealed class TrackListCache
+{
+    /// <summary>Find texts kept sorted per snapshot, at most: each typed letter is one.</summary>
+    private const int FindsKept = 32;
+
+    private Snapshot? _snapshot;
+
+    private sealed record Snapshot(long Version, IReadOnlyList<TrackListKey> Keys, ConcurrentDictionary<SortedList, List<TrackListKey>> Sorted);
+
+    private sealed record SortedList(TrackSort Sort, string Find);
+
+    /// <summary>The keys for <paramref name="version"/>; null when it isn't the one kept.</summary>
+    public IReadOnlyList<TrackListKey>? Keys(long version) =>
+        Volatile.Read(ref _snapshot) is { } s && s.Version == version ? s.Keys : null;
+
+    public void Keep(long version, IReadOnlyList<TrackListKey> keys) =>
+        Volatile.Write(ref _snapshot, new Snapshot(version, keys, new ConcurrentDictionary<SortedList, List<TrackListKey>>()));
+
+    /// <summary>The list for this sort and Find, sorted once per version.</summary>
+    public List<TrackListKey> Sorted(long version, IReadOnlyList<TrackListKey> keys, TrackSort sort, string? find)
+    {
+        var key = new SortedList(sort, find?.Trim() ?? "");
+        if (Volatile.Read(ref _snapshot) is not { } s || s.Version != version || !ReferenceEquals(s.Keys, keys))
+            return TrackListOrder.Sort(keys.Where(TrackListOrder.Matches(find)), sort);
+        if (s.Sorted.TryGetValue(key, out var kept)) return kept;
+        var sorted = TrackListOrder.Sort(keys.Where(TrackListOrder.Matches(find)), sort);
+        if (s.Sorted.Count < FindsKept) s.Sorted.TryAdd(key, sorted);
+        return sorted;
     }
 }

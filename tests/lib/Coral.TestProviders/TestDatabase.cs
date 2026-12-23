@@ -78,6 +78,7 @@ public class TestDatabase
 
         // Create FTS5 virtual tables for search
         CreateFts5Tables();
+        foreach (var sql in TrackListVersion.Create()) Context.Database.ExecuteSqlRaw(sql);
 
         var currentTime = DateTime.UtcNow;
 

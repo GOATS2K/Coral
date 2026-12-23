@@ -33,6 +33,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IArtworkMappingHelper, ArtworkMappingHelper>();
         services.AddScoped<IFavoritedMappingHelper, FavoritedMappingHelper>();
         services.AddScoped<ILibraryService, LibraryService>();
+        services.AddSingleton<TrackListCache>();
         services.AddScoped<IIndexerService, IndexerService>();
         services.AddScoped<ISearchService, SearchService>();
         services.AddScoped<IArtworkService, ArtworkService>();

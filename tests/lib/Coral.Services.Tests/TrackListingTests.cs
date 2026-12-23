@@ -16,9 +16,12 @@ namespace Coral.Services.Tests;
 /// </summary>
 public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fixture)
 {
+    private readonly TrackListCache _cache = new();
+
+    /// <summary>Each call a new service (as each request), sharing the server's one cache.</summary>
     private LibraryService Library() => new(TestDatabase.Context, new ScanChannel(),
         Substitute.For<ILogger<LibraryService>>(), Substitute.For<IEmbeddingService>(),
-        new ArtworkMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
+        new ArtworkMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context), _cache);
 
     private async Task OnlyTheseTracks()
     {
@@ -231,5 +234,29 @@ public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fi
 
         Assert.Equal(new[] { a.Id, b.Id, c.Id }.Order(), played.Order());
         Assert.Equal(shown.Order(), played.Order());
+    }
+
+    [Fact]
+    public async Task Page_KeptInMemory_ChangesWithTheLibrary()
+    {
+        await OnlyTheseTracks();
+        var a = Add("Alpha", artist: "Zed");
+        var b = Add("Beta", artist: "Moby");
+        await Save();
+        Assert.Equal(["Alpha", "Beta"], (await Library().GetTrackPage(TrackSort.Title, null, 0, 200)).Tracks.Select(t => t.Title));
+        Assert.Equal(["Beta", "Alpha"], (await Library().GetTrackPage(TrackSort.Artist, null, 0, 200)).Tracks.Select(t => t.Title));
+
+        // A rename by ExecuteUpdate (no SaveChanges), an artist renamed, a track added and one deleted.
+        await TestDatabase.Context.Tracks.Where(t => t.Id == a.Id).ExecuteUpdateAsync(u => u.SetProperty(t => t.Title, "Omega"));
+        await TestDatabase.Context.Artists.Where(x => x.Name == "Zed").ExecuteUpdateAsync(u => u.SetProperty(x => x.Name, "Abba"));
+        Assert.Equal(["Beta", "Omega"], (await Library().GetTrackPage(TrackSort.Title, null, 0, 200)).Tracks.Select(t => t.Title));
+        Assert.Equal(["Omega", "Beta"], (await Library().GetTrackPage(TrackSort.Artist, null, 0, 200)).Tracks.Select(t => t.Title));
+
+        Add("Gamma");
+        await Save();
+        await TestDatabase.Context.Tracks.Where(t => t.Id == b.Id).ExecuteDeleteAsync();
+        var page = await Library().GetTrackPage(TrackSort.Title, null, 0, 200);
+        Assert.Equal(["Gamma", "Omega"], page.Tracks.Select(t => t.Title));
+        Assert.Equal(2, page.Total);
     }
 }

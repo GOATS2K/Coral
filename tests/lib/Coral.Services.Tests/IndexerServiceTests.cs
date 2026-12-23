@@ -2501,6 +2501,28 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         Assert.False(File.Exists(CoverRepair.PendingFile));
     }
 
+    [SkippableFact]
+    public async Task RepairCutCovers_ListCantBeRead_TheScanStillEnds()
+    {
+        Skip.If(System.OperatingSystem.IsWindows() || Environment.UserName == "root", "needs a file the test can't read");
+        var (library, _, _) = await RedAlbum("Locked List");
+        await File.WriteAllTextAsync(CoverRepair.PendingFile, Guid.NewGuid() + "\n");
+        File.SetUnixFileMode(CoverRepair.PendingFile, UnixFileMode.None);
+        try
+        {
+            var lastScan = DateTime.UtcNow;
+            await ScanLibrary(CreateServices(), library);
+
+            var stored = await TestDatabase.Context.MusicLibraries.AsNoTracking().SingleAsync(l => l.Id == library.Id);
+            Assert.True(stored.LastScan >= lastScan, $"LastScan {stored.LastScan:O}");
+        }
+        finally
+        {
+            File.SetUnixFileMode(CoverRepair.PendingFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.Delete(CoverRepair.PendingFile);
+        }
+    }
+
     private sealed class LinesLogger<T> : ILogger<T>
     {
         public List<string> Lines { get; } = [];

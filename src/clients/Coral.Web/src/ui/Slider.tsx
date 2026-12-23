@@ -1,8 +1,11 @@
 import { useRef, useState } from 'react'
 
-/** A 4px bar with a knob on hover. Drag or click to set; arrow keys step. */
-export function Slider({ value, max, onChange, label, valueText, className = '', step }: {
-  value: number; max: number; onChange: (v: number) => void; label: string; valueText?: string; className?: string; step?: number
+/**
+ * A 4px bar with a knob on hover. Drag or click to set; arrow keys step. A seek slider sets the value once, when the
+ * drag ends. A `live` one (volume) sets it at every move.
+ */
+export function Slider({ value, max, onChange, label, valueText, className = '', step, live = false }: {
+  value: number; max: number; onChange: (v: number) => void; label: string; valueText?: string; className?: string; step?: number; live?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<number | null>(null)
@@ -14,14 +17,18 @@ export function Slider({ value, max, onChange, label, valueText, className = '',
     const r = el.getBoundingClientRect()
     return Math.min(1, Math.max(0, (x - r.left) / r.width)) * max
   }
+  const follow = (v: number) => {
+    setDrag(v)
+    if (live) onChange(v)
+  }
   return (
     <div
       ref={ref}
       className={`slider ${className}${drag !== null ? ' active' : ''}`}
       role="slider" tabIndex={0} aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.round(value)} aria-valuetext={valueText}
-      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag(at(e.clientX)) }}
-      onPointerMove={(e) => drag !== null && setDrag(at(e.clientX))}
-      onPointerUp={(e) => { if (drag !== null) onChange(at(e.clientX)); setDrag(null) }}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); follow(at(e.clientX)) }}
+      onPointerMove={(e) => drag !== null && follow(at(e.clientX))}
+      onPointerUp={(e) => { if (drag !== null && (!live || at(e.clientX) !== drag)) onChange(at(e.clientX)); setDrag(null) }}
       onPointerCancel={() => setDrag(null)}
       onKeyDown={(e) => {
         const s = step ?? max / 20

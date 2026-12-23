@@ -1,5 +1,6 @@
 import { atom, getDefaultStore } from 'jotai'
 import type { Artwork } from '../api/client'
+import { plural } from '../lib/format'
 import type { TagFile } from '../ui/tagPattern'
 
 /** DESIGN ONLY (task 463): what the tag editor shows. */
@@ -26,7 +27,7 @@ export type TagEditorRequest = {
   /** The tracks are one album, alone in their folder: the cover can be saved as an image there. */
   folderCover?: boolean
   /** After saving: the files that failed and why. */
-  failed?: { name: string; reason: string; busy?: boolean; later?: boolean }[]
+  failed?: { name: string; reason: string; busy?: boolean }[]
 }
 
 export const tagEditorAtom = atom<TagEditorRequest | null>(null)
@@ -36,3 +37,8 @@ export function openTagEditor(r: TagEditorRequest | null) { getDefaultStore().se
 /** DESIGN ONLY (task 463): the track rows picked with Ctrl/⌘-click and Shift-click, by track id. */
 export const selectedTracksAtom = atom<string[]>([])
 export function selectTracks(ids: string[]) { getDefaultStore().set(selectedTracksAtom, ids) }
+
+/** The toast after a save whose only unsaved files are in use: "Saved 11 files. 2 save when free." */
+export function savedToast(saved: number, waiting: number) {
+  return waiting === 0 ? `Saved ${plural(saved, 'file')}.` : `Saved ${plural(saved, 'file')}. ${waiting} save${waiting === 1 ? 's' : ''} when free.`
+}

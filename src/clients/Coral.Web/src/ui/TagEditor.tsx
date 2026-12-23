@@ -301,25 +301,26 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
 }
 
 /**
- * After saving, when some files failed: each with its reason and what can be done. A file that is in use can be saved
- * later, when Coral can write it; one Coral can't write keeps the change in Coral.
+ * After saving, when some files can't be saved (read-only, a format Coral can't write, a drive that is gone): each
+ * with its reason and "Save in Coral". A file that is playing or in use asks nothing: Coral saves it by itself when it
+ * is free, and its row only says so. When only such files are left, a toast replaces this dialog (savedToast).
  */
 function Failed({ r, close }: { r: TagEditorRequest; close: () => void }) {
   const failed = r.failed ?? []
+  const stuck = failed.filter((f) => !f.busy)
+  const waiting = failed.length - stuck.length
   const saved = r.files.length - failed.length
   return (
-    <Dialog title={`${plural(failed.length, 'file')} not saved`} onCancel={close} onConfirm={close} confirm="Done" single="confirm" className="files">
-      <p className="dlg-body">{plural(saved, 'file')} saved.</p>
+    <Dialog title={`${plural(stuck.length, 'file')} not saved`} onCancel={close} onConfirm={close} confirm="Done" single="confirm" className="files">
+      <p className="dlg-body">{plural(saved, 'file')} saved.{waiting > 0 && ` ${waiting === 1 ? '1 file saves' : `${waiting} files save`} when free.`}</p>
       <ul className="dlg-files tag-failed">
         {failed.map((f) => (
           <li key={f.name}>
             <span className="tag-failed-t">
               <span className="head"><span className="ell">{f.name}</span></span>
-              <span className="does">{f.later ? 'Saves when this file is free.' : f.reason}</span>
+              <span className="does">{f.busy ? 'Saves when this file is free.' : f.reason}</span>
             </span>
-            {!f.later && (f.busy
-              ? <button type="button" className="pill small">Save later</button>
-              : <button type="button" className="pill small">Save in Coral</button>)}
+            {!f.busy && <button type="button" className="pill small">Save in Coral</button>}
           </li>
         ))}
       </ul>
@@ -332,6 +333,8 @@ export function TagEditor() {
   const [r, setR] = useAtom(tagEditorAtom)
   if (!r) return null
   const close = () => setR(null)
-  if (r.failed) return <Failed r={r} close={close} />
+  // Only files that really can't be saved open the dialog.
+  if (r.failed?.some((f) => !f.busy)) return <Failed r={r} close={close} />
+  if (r.failed) return null
   return <TagDialog r={r} close={close} />
 }

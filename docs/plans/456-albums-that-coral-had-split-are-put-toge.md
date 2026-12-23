@@ -85,6 +85,9 @@ Today the backup is only made when an EF migration is pending. A database alread
   uses). The name stays `coral-before-<last EF migration>.db` when an EF migration is pending, else
   `coral-before-<first pending data migration Id>.db`. One copy per start, made before anything changes, and the
   old-copy rule stays (only the newest is kept).
+- Next to each copy, `<copy>.pending` lists the data migrations still to run when it was made. When a data migration
+  failed or was stopped, the next start keeps that copy and makes none: a new one would hold the half-migrated
+  database and delete the only copy from before the update (found in review).
 - It still runs in `InitializeDatabases`, before the hosted services start. When the copy fails, the server stops
   with `DatabaseBackupException`'s existing lines, as today. No new copy.
 

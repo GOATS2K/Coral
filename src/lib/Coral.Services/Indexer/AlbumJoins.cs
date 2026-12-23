@@ -269,13 +269,15 @@ public static class AlbumJoins
             .ToDictionary(a => a.Id);
         var tracksPerAlbum = tracks.GroupBy(t => t.AlbumId).ToDictionary(g => g.Key, g => g.Count());
         // Old ids of albums a join or split emptied: an album made again with the same key gets its old id back
+        // Not one that is an album again, in any library: a scan stopped before DeleteGivenBack leaves its redirect
         var redirects = await context.AlbumRedirects.AsNoTracking()
+            .Where(r => !context.Albums.Any(a => a.Id == r.FromAlbumId))
             .OrderBy(r => r.CreatedAt).ThenBy(r => r.FromAlbumId)
             .ToListAsync(cancellationToken);
         var reused = new HashSet<Guid>();
         Guid OldIdOr(Func<AlbumRedirect, bool> sameKey)
         {
-            var old = redirects.FirstOrDefault(r => !reused.Contains(r.FromAlbumId) && !albums.ContainsKey(r.FromAlbumId) && sameKey(r));
+            var old = redirects.FirstOrDefault(r => !reused.Contains(r.FromAlbumId) && sameKey(r));
             if (old == null)
                 return Guid.NewGuid();
             reused.Add(old.FromAlbumId);

@@ -335,4 +335,41 @@ public partial class IndexerServiceTests
         Assert.False(await TestDatabase.Context.AlbumRedirects.AnyAsync(r => r.FromAlbumId == gone));
         await AssertNoOrphans();
     }
+
+    [Fact]
+    public async Task ScanLibrary_SplitBack_SkipsAnOldIdThatIsAnAlbumAgain()
+    {
+        var folder = NewLibraryFolder();
+        var library = LibraryAt(folder);
+        var ana = await ItunesPiece(folder, "Ana", 1);
+        var bo = await ItunesPiece(folder, "Bo", 2);
+        await ScanLibrary(CreateServices(), library);
+        Assert.Equal(await AlbumIdOf(ana), await AlbumIdOf(bo));
+
+        // An album of another library got its old id back, and the scan stopped before its redirect went
+        var other = NewLibraryFolder();
+        var ivy = CopyTestFile(Path.Combine(other, "Ivy", "Quiet Rooms"), 3, "01.flac");
+        await TagRelease(ivy, "Quiet Rooms", "Ivy", "Ivy", 1, 2015);
+        await ScanLibrary(CreateServices(), LibraryAt(other));
+        var given = await AlbumIdOf(ivy);
+        var own = await TestDatabase.Context.Tracks.AsNoTracking().SingleAsync(t => t.AudioFile.FilePath == ana);
+        TestDatabase.Context.AlbumRedirects.Add(new AlbumRedirect
+        {
+            FromAlbumId = given, ToAlbumId = await AlbumIdOf(ana), Name = own.OwnAlbumName!, ReleaseYear = own.OwnReleaseYear,
+            DiscTotal = own.OwnDiscTotal, TrackTotal = own.OwnTrackTotal, GroupKey = own.OwnGroupKey,
+            CreatedAt = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        });
+        await TestDatabase.Context.SaveChangesAsync();
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        // Cy has Bo's number: Ana's piece is made again, with a new id
+        await ItunesPiece(folder, "Cy", 2);
+        await ScanLibrary(CreateServices(), library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Equal(3, (await AlbumsOf(folder)).Count);
+        Assert.NotEqual(given, await AlbumIdOf(ana));
+        Assert.Equal(given, await AlbumIdOf(ivy));
+        await AssertNoOrphans();
+    }
 }

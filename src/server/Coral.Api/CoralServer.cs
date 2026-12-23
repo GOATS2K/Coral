@@ -389,13 +389,20 @@ public static class CoralServer
     {
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
         if (applied.Count == 0) return;
-        var before = (await db.Database.GetPendingMigrationsAsync()).Any()
-            ? applied[^1]
-            : await FirstPendingDataMigration(db, dataMigrations ?? DataMigrationRunner.Discover().Select(m => m.Id));
+        var schemaPending = (await db.Database.GetPendingMigrationsAsync()).Any();
+        var dataPending = await PendingDataMigrations(db, dataMigrations ?? DataMigrationRunner.Discover().Select(m => m.Id), schemaPending);
+        var before = schemaPending ? applied[^1] : dataPending.FirstOrDefault();
         if (before == null) return;
         var file = db.Database.GetDbConnection().DataSource;
         if (string.IsNullOrEmpty(file) || file == ":memory:" || !File.Exists(file)) return;
         var folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, "backups");
+        // A data migration that failed or was stopped runs again on the next start. The copy made before it is kept:
+        // a new one would hold the half-migrated database and replace the only copy from before the update.
+        if (!schemaPending && CopyBefore(folder, dataPending) is { } kept)
+        {
+            logger.LogInformation("Kept {Backup}, made before the data migrations that are still to run", kept);
+            return;
+        }
         var backup = Path.Combine(folder, $"coral-before-{before}.db");
         try
         {
@@ -408,13 +415,18 @@ public static class CoralServer
                     $"{free} bytes free in {folder}, {needed} needed");
             if (File.Exists(backup)) File.Delete(backup);
             await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", backup);
+            // The data migrations still to run when it was made, one Id a line (see CopyBefore)
+            await File.WriteAllLinesAsync(backup + PendingSuffix, dataPending);
             foreach (var old in Directory.EnumerateFiles(folder, "coral-before-*.db").Where(f => !string.Equals(f, backup, StringComparison.Ordinal)))
+            {
                 File.Delete(old);
+                File.Delete(old + PendingSuffix);
+            }
             logger.LogInformation("Copied the database to {Backup} before migrating it", backup);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
         {
-            try { if (File.Exists(backup)) File.Delete(backup); } catch (IOException) { }
+            try { if (File.Exists(backup)) File.Delete(backup); File.Delete(backup + PendingSuffix); } catch (IOException) { }
             var noSpace = e is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 13 } // SQLITE_FULL
                           || (e is IOException io && ((io.HResult & 0xFFFF) is 0x27 or 0x70 || io.HResult == 28));
             logger.LogError(e, "Couldn't copy the database to {Backup} before migrating it: the migration doesn't run", backup);
@@ -422,16 +434,37 @@ public static class CoralServer
         }
     }
 
+    private const string PendingSuffix = ".pending";
+
     /// <summary>
-    /// The first data migration this database hasn't had, in the order they run. Null when none, or when the database
-    /// has no tracks and nothing recorded (the runner records them all without running).
+    /// The data migrations this database hasn't had, in the order they run. Before schema migrations, a database that
+    /// has no DataMigrations table yet has had none. With no schema migration pending: none when the database has no
+    /// tracks and nothing recorded (the runner records them all without running).
     /// </summary>
-    private static async Task<string?> FirstPendingDataMigration(CoralDbContext db, IEnumerable<string> ids)
+    private static async Task<List<string>> PendingDataMigrations(CoralDbContext db, IEnumerable<string> ids, bool schemaPending)
     {
-        var applied = (await db.DataMigrations.Select(m => m.Id).ToListAsync()).ToHashSet(StringComparer.Ordinal);
-        var first = ids.Where(id => !applied.Contains(id)).Order(StringComparer.Ordinal).FirstOrDefault();
-        if (first == null || (applied.Count == 0 && !await db.Tracks.AnyAsync())) return null;
-        return first;
+        HashSet<string> applied;
+        try
+        {
+            applied = (await db.DataMigrations.Select(m => m.Id).ToListAsync()).ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException) when (schemaPending)
+        {
+            applied = [];
+        }
+        var pending = ids.Where(id => !applied.Contains(id)).Order(StringComparer.Ordinal).ToList();
+        if (!schemaPending && applied.Count == 0 && !await db.Tracks.AnyAsync()) return [];
+        return pending;
+    }
+
+    /// <summary>A copy in this folder made when all of these data migrations were still to run, or null.</summary>
+    private static string? CopyBefore(string folder, List<string> dataPending)
+    {
+        if (!Directory.Exists(folder)) return null;
+        return Directory.EnumerateFiles(folder, "coral-before-*.db")
+            .Order(StringComparer.Ordinal)
+            .FirstOrDefault(copy => File.Exists(copy + PendingSuffix)
+                                    && dataPending.All(File.ReadAllLines(copy + PendingSuffix).ToHashSet(StringComparer.Ordinal).Contains));
     }
 
     /// <summary>Applies database migrations and initializes the embeddings database. Call before starting.</summary>

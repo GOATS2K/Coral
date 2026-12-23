@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Coral.Database.Migrations;
 
 /// <summary>The Tracks list's version (<see cref="Coral.Database.TrackListVersion"/>).</summary>
-public partial class _20261223202121_TrackListVersion : Migration
+public partial class _20261223211941_TrackListVersion : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

@@ -345,6 +345,8 @@ namespace Coral.Services
 
         public async Task<AlbumDto?> GetAlbum(Guid albumId)
         {
+            // An old id of an album that a join emptied opens the album its tracks went to
+            albumId = await AlbumRedirects.ResolveOrSame(_context, albumId);
             var album = await _context.Albums
                 .ProjectToAlbumDto()
                 .FirstOrDefaultAsync(a => a.Id == albumId);
@@ -623,6 +625,7 @@ namespace Coral.Services
 
         public async Task<List<AlbumRecommendationDto>> GetRecommendationsForAlbum(Guid albumId)
         {
+            albumId = await AlbumRedirects.ResolveOrSame(_context, albumId);
             // Get all tracks for the source album with their titles
             var albumTracksData = await _context.Tracks
                 .Where(t => t.AlbumId == albumId)

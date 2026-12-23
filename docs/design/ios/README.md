@@ -479,8 +479,9 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   playlist suggestions.", then 64pt rows (40pt cover, title, artists only, Recommend again pill), newest first.
   Empty: "To hide a track, open its menu and choose “Don’t recommend this track”." Failed: "Couldn’t load your hidden
   tracks." and Try again.
-- **Music folders**: each folder with "Checked 2 h ago" or "Scanning · 840 of 1,350" and a bar. Add folder in the
-  accent.
+- **Music folders**: each folder with "Checked 2 h ago" or its scan and a bar: "Waiting to scan" (queued or held for
+  the GPU), "Scanning" then "Scanning · 12,400 files found" (listing), and "Scanning · 840 of 1,350" (reading). The bar
+  is empty until there is a total. Add folder in the accent.
 - **Sound analysis**: progress or "Up to date", then "Tracks at once" with a stepper.
 - **Appearance**: Light and Dark as two previews, and Match iPhone. Then Now playing: Scroll (the default) and Two lines
   as two previews like the theme ones (a small Now playing in the theme in use, the long title scrolling or on two

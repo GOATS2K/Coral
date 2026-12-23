@@ -420,13 +420,13 @@ namespace Coral.Services
 
             pool.TryGetValue(trackId, out var seed);
 
-            var seen = new HashSet<string>();
-            if (seed != null) seen.Add(SongKey(seed.Title, seed.MainArtists.Select(a => a.Name)));
+            var songs = new SongList();
+            if (seed != null) songs.TryAdd(seed.Title, seed.MainArtists.Select(a => a.Name));
             var candidates = similar
                 .Where(t => t.TrackId != trackId && pool.ContainsKey(t.TrackId))
                 .Select(t => new { Track = pool[t.TrackId], t.Distance })
                 .Where(c => seed == null || c.Track.AlbumId != seed.AlbumId)
-                .Where(c => seen.Add(SongKey(c.Track.Title, c.Track.MainArtists.Select(a => a.Name))))
+                .Where(c => songs.TryAdd(c.Track.Title, c.Track.MainArtists.Select(a => a.Name)))
                 .Select(c => new RankCandidate(
                     c.Track.Id,
                     c.Distance,
@@ -494,16 +494,6 @@ namespace Coral.Services
 
             await _favoritedMappingHelper.MapFavoritedToTracks(seed);
             return radio;
-        }
-
-        /// <summary>The same song on different releases: same title and main artists, ignoring case.</summary>
-        internal static string SongKey(SimpleTrackDto track) =>
-            SongKey(track.Title, track.Artists.Where(a => a.Role == ArtistRole.Main).Select(a => a.Name));
-
-        private static string SongKey(string title, IEnumerable<string> mainArtistNames)
-        {
-            var mainArtists = mainArtistNames.Select(name => name.ToLowerInvariant()).Order();
-            return $"{title.Trim().ToLowerInvariant()}\n{string.Join('\n', mainArtists)}";
         }
 
         /// <summary>The same album released more than once: same name and artists, ignoring case.</summary>

@@ -6,41 +6,31 @@ namespace Coral.Inference;
 /// </summary>
 internal sealed class RunGate
 {
-    /// <summary>In <see cref="_state"/>, beside the number of calls: no new call may start.</summary>
-    private const int Closed = 1 << 30;
+    /// <summary>The calls inside, and one more that keeps the count above zero until <see cref="Close"/>.</summary>
+    private readonly CountdownEvent _inside = new(1);
 
-    private int _state;
-    private readonly TaskCompletionSource _empty = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>The count alone would still let calls in while others are inside, and a second Close would count one too many.</summary>
+    private bool _closed;
 
     /// <summary>Runs <paramref name="call"/>, which <see cref="Close"/> then waits for.</summary>
     /// <exception cref="ObjectDisposedException">The gate is closed.</exception>
     public void Run(Action call)
     {
-        Enter();
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) || !_inside.TryAddCount(), this);
         try
         {
             call();
         }
         finally
         {
-            if (Interlocked.Decrement(ref _state) == Closed) _empty.TrySetResult();
-        }
-    }
-
-    private void Enter()
-    {
-        while (true)
-        {
-            var state = Volatile.Read(ref _state);
-            ObjectDisposedException.ThrowIf((state & Closed) != 0, this);
-            if (Interlocked.CompareExchange(ref _state, state + 1, state) == state) return;
+            _inside.Signal();
         }
     }
 
     /// <summary>Lets no new call in and waits for the ones inside. Can be called again.</summary>
     public void Close()
     {
-        if ((Interlocked.Or(ref _state, Closed) & ~Closed) == 0) _empty.TrySetResult();
-        _empty.Task.GetAwaiter().GetResult();
+        if (!Interlocked.Exchange(ref _closed, true)) _inside.Signal();
+        _inside.Wait();
     }
 }

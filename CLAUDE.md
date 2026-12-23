@@ -233,9 +233,9 @@ Read the app's design rules before you change any UI.
   - Before writing any of it, look for a normal API in .NET, Avalonia or a package Coral already has.
   - Constants and structs have the names from the system's own header, and a comment names the header.
   - `unsafe` that has to be there goes on the one method that needs it, never on the class. No pointers to pointers.
-  - It lives in one small class. The rest of the app calls normal C# methods and sees no handles.
+  - Don't mix it with normal code. Write a wrapper first: one small class that holds the imports, structs, constants and handles, and offers normal C# (methods, records, `IDisposable` or a `SafeHandle`). The rest of the app only calls the wrapper. `LibMpv` is that for `MpvEngine`, and `ThumbnailToolbar` for `WindowsTaskbar`.
   - If a line needs a comment to say what it calls, rewrite the line.
-  - `MacMediaSession`, `MpvEngine` and `LibMpv` are older than these rules. Don't copy their style.
+  - `MacMediaSession` is older than these rules. Don't copy its style.
 
 ## Before a pull request goes to the user
 

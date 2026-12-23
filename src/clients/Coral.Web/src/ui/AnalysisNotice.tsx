@@ -10,8 +10,8 @@ import * as I from './icons'
 
 /**
  * Home's card while the first sound analysis runs (admins): the music is ready to play, and how far the analysis is.
- * When it shows is in lib/analysisNotice.ts. It reads the status on load, and every 10 s while tracks are analysed or
- * the card appeared.
+ * When it shows is in lib/analysisNotice.ts. It reads the status on load and every 10 s while Home is open, so an
+ * analysis that starts after Home opened (a folder was just added) brings the card.
  */
 export function AnalysisNotice() {
   const admin = useAtomValue(userAtom)?.role === 'Admin'
@@ -21,7 +21,7 @@ export function AnalysisNotice() {
   const [now, setNow] = useState(() => Date.now())
   const status = useServer(keys.soundAnalysis, () => get(api.GET('/api/sound-analysis')), {
     enabled: admin && !closed,
-    refetchInterval: shown || idleSince === null ? 10_000 : false,
+    refetchInterval: 10_000,
   })
   const s = status.data
 

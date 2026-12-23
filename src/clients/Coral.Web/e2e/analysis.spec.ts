@@ -14,6 +14,18 @@ test('Home shows the first analysis with the time left', async ({ page, server }
   await expect(card(page)).toContainText('Coral is finding music that sounds alike · About 2 h 45 min left')
 })
 
+test('an analysis that starts after Home opened brings the card', async ({ page, server }) => {
+  await page.clock.install()
+  // A folder was just added: Home opens before any track waits for analysis.
+  server.analysis = analysisStatus(9, 0)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Recently added' })).toBeVisible()
+  await expect(card(page)).toHaveCount(0)
+  server.analysis = analysisStatus(110, 490)
+  await page.clock.fastForward(11_000)
+  await expect(card(page)).toContainText('110 of 600')
+})
+
 test('Home shows the count until the time is known', async ({ page, server }) => {
   server.analysis = analysisStatus(120, 26_880)
   await page.goto('/')

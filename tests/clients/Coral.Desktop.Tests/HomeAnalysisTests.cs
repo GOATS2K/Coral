@@ -107,6 +107,30 @@ public class HomeAnalysisTests
     }
 
     [AvaloniaFact]
+    public async Task AnAnalysisThatStartsAfterHomeOpenedBringsTheCard()
+    {
+        HomePageViewModel.AnalysisPoll = TimeSpan.FromMilliseconds(20);
+        try
+        {
+            // A folder was just added: Home opens before any track waits for analysis.
+            var status = Status(9, 0);
+            var ui = await ViewShell.Create(Api(() => status), name: "home-analysis", preferences: Prefs());
+            var home = await Home(ui);
+            Assert.False(home.ShowAnalysisCard);
+
+            status = Status(110, 490);
+            await Until(() => home.ShowAnalysisCard);
+            Assert.True(home.ShowAnalysisCard);
+            Assert.Equal("Coral is finding music that sounds alike · 110 of 600", home.AnalysisCardLine);
+            ui.Shell.GoAlbumsCommand.Execute(null);
+        }
+        finally
+        {
+            HomePageViewModel.AnalysisPoll = TimeSpan.FromSeconds(10);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task UntilTheTimeIsKnownTheCardCounts()
     {
         var ui = await ViewShell.Create(Api(() => Status(120, 26_880)), name: "home-analysis", preferences: Prefs());

@@ -104,7 +104,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         : "";
     public double AnalysisFraction => Analysis is { TotalTracks: > 0 } a ? (double)a.AnalysedTracks / a.TotalTracks : 0;
 
-    /// <summary>How often Home reads the analysis status while tracks are analysed or the card appeared.</summary>
+    /// <summary>How often Home reads the analysis status while it is the page.</summary>
     internal static TimeSpan AnalysisPoll { get; set; } = TimeSpan.FromSeconds(10);
     /// <summary>The clock for the analysis' pauses (tests move it).</summary>
     internal static TimeProvider Clock { get; set; } = TimeProvider.System;
@@ -138,23 +138,22 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         AnalysisNoticeShows = result.Show;
     }
 
-    /// <summary>Reads the status again every 10 s while Home is the page, tracks are analysed or the card appeared.</summary>
+    /// <summary>
+    /// Reads the status again every 10 s while Home is the page, so an analysis that starts after Home opened (a folder
+    /// was just added) brings the card.
+    /// </summary>
     private async Task WatchAnalysis()
     {
         if (_watchingAnalysis) return;
         _watchingAnalysis = true;
         try
         {
-            while (Shell.CurrentPage == this && !NoticeState.Closed && (Analysis is { Analysing: true } || NoticeState.Shown))
+            while (Shell.CurrentPage == this && !NoticeState.Closed)
             {
                 await Task.Delay(AnalysisPoll);
                 if (Shell.CurrentPage != this) return;
-                Analysed(await Api.SoundAnalysis());
+                await ReadAnalysis();
             }
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Console.Error.WriteLine($"[Coral] sound analysis status: {e.Message}");
         }
         finally
         {
@@ -165,12 +164,17 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     private async Task LoadAnalysis()
     {
         if (!IsAdmin || NoticeState.Closed) return;
+        await ReadAnalysis();
+        _ = WatchAnalysis();
+    }
+
+    /// <summary>One read of the status. The card is extra: Home goes on without it whatever went wrong.</summary>
+    private async Task ReadAnalysis()
+    {
         try
         {
             Analysed(await Api.SoundAnalysis());
-            _ = WatchAnalysis();
         }
-        // The card is extra: Home loads without it whatever went wrong.
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Console.Error.WriteLine($"[Coral] sound analysis status: {e.Message}");

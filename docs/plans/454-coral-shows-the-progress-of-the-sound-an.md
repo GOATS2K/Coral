@@ -68,8 +68,10 @@ The time left is written with the apps' total length format ("24 sec", "39 min",
 - **Settings › Sound analysis** (web `pages/Settings.tsx`, desktop `SoundAnalysisView.axaml` and
   `SoundAnalysisPageViewModel`): one 15px secondary line under the bar, 8 below it, only while `secondsLeft` is set.
 - **Home** (web `pages/Home.tsx` with a new `ui/AnalysisNotice.tsx`; desktop `HomeView.axaml` and
-  `HomePageViewModel`): the approved card (below). It reads `GET /api/sound-analysis` on load, beside the rows (it never holds them up), and every 10 s while it
-  shows; desktop stops while Home isn't the page, as Settings does now. Hide closes it for good.
+  `HomePageViewModel`): the approved card (below). It reads `GET /api/sound-analysis` on load, beside the rows (it never holds them up), and every 10 s while Home
+  is open (admins, not closed), also when the first answer says nothing is analysed: a folder added just before Home
+  opened starts its analysis later, and the next read brings the card. Desktop stops while Home isn't the page, as
+  Settings does now, and a failed read doesn't stop the next one. Hide closes it for good and stops the reads.
 - **Design rules** (`docs/design/web/README.md`): Home gets an "Analysis notice" line after "Scan card"; Settings ›
   Sound analysis gets the time-left line.
 
@@ -127,11 +129,11 @@ Home:
 - **`SoundAnalysisProgressTests`**: `secondsLeft` is null while idle and at the start of a run.
 - **Notice rules** (web e2e and desktop): no notice while `analysing` is false with every track waiting (analysis
   unavailable); a shown notice stays through a short `analysing: false` and goes after 1 minute of it.
-- **Web e2e** (`mock-api.ts` gets `/api/sound-analysis` states): Home shows the notice for a first analysis, not for 40
+- **Web e2e** (`mock-api.ts` gets `/api/sound-analysis` states): Home shows the notice for a first analysis, also one that starts after Home opened, not for 40
   new tracks, not for non-admins; Hide keeps it closed after a reload;
   once shown, it still shows after a reload past the halfway point, and the flag clears when the run ends; Settings shows "About 2 h 45 min left" only with
   `secondsLeft`. Phone and desktop sizes.
-- **Desktop** with `Make.Api()`: the same rules, never together with the scan card, shown and closed both survive a new
+- **Desktop** with `Make.Api()`: the same rules (also: Home opens first and the analysis starts later), never together with the scan card, shown and closed both survive a new
   shell; the view test draws Home and Settings.
 - **Real check**: `.kiruna/scratch-api.sh`, re-analyse all albums with 1 track at once, and watch
   `GET /api/sound-analysis` give `secondsLeft` after about 2 minutes, then fall. Screenshots of both apps against it.

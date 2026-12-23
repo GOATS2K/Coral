@@ -44,6 +44,7 @@ public class DownloadTests : IDisposable
         _player = new Player(new FakeEngine(), () => _api) { Autoplay = false };
         _shell = new ShellViewModel(_player, new SessionStore(Path.Combine(_root, "session")), null,
             new PreferencesStore(Path.Combine(_root, "prefs")), _store) { Api = _api };
+        DownloadStore.Current = _store;
     }
 
     public void Dispose()

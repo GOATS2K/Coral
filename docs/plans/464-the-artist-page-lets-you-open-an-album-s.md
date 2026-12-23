@@ -46,11 +46,12 @@ other artists start with their artists ("Charli Brix · 2023 · 11 tracks · 50 
 - Phones: in All, one row of large covers (150px) per type that scrolls sideways, as today, ten at most, then See all.
   See all opens that type's covers as a two-column grid on the same page (it picks the pill, and the bar stays in
   reach). A tap on a cover slides the release up from below as a sheet: grabber, 220px cover, title, line, Play and
-  Shuffle as two equal pills, "Go to album", then the tracks. A swipe down, the back button or a tap on the scrim
+  Shuffle as two equal pills, then the tracks. The sheet has no "Go to album": a tap anywhere on its top (cover, title
+  and line, one link) opens the album page (decided by the user). A swipe down, the back button or a tap on the scrim
   closes it. The page behind does not move. The sheet covers the tab bar and mini player, and its Play takes the
   release's cover accent.
 
-Option A (the tracklist under the card's row) is dropped.
+Option A (the tracklist under the card's row) is dropped. The user approved the web design as drawn.
 
 Screenshots (kiruna task): the artist with 4 releases is Hybrid Minds from the test library. No test artist has more
 than 4 releases, so the 300 releases are the library's 34 real albums repeated under Grimm (a route in the browser, a
@@ -89,8 +90,9 @@ the web shots and are built on desktop after approval.
 - Tab reaches the bar, then each release's title link and Play, then its rows. Up and Down move between rows.
 - Grid: a cover is a tab stop. Enter opens its tracks and moves focus to Play. Esc closes and puts focus back on the
   cover. Ctrl+Enter or Ctrl/⌘-click opens the album page (web: the cover stays a link, so middle-click works too).
-- The sheet is a modal dialog named after the release, with focus kept inside while it is open.
-- Touch: tap opens, swipe down on the sheet closes. No hover buttons on touch.
+- The sheet is a modal dialog named after the release, with focus kept inside while it is open. Its top is one link
+  named "<release>, <line>".
+- Touch: tap opens, swipe down on the sheet closes, a tap on the sheet's top opens the album. No hover buttons on touch.
 
 ## What changes
 
@@ -145,7 +147,7 @@ fake data.
 - Card subtitle under own types "Album · 2017" → "2017"
 - — → release line "2017 · 15 tracks · 1 h 5 min" (other artists: "Charli Brix · 2023 · 11 tracks · 50 min")
 - — → "Play <release>" (the glass circle's name), "Pause <release>"
-- — → "Go to album" (column and sheet)
+- — → "Go to album" (the column only; the sheet's top is the link)
 - — → "Close" (the column's ×, its name and tooltip)
 - Page title "Discography" → — (the page goes)
 - Artist menu item "Discography" → — (removed)
@@ -161,7 +163,7 @@ Web (Playwright, `e2e/artist.spec.ts`, phone and desktop):
   context. The title opens the album.
 - The bar and the current head stay in view while scrolling.
 - 300 releases: the page opens fast, only near blocks load, and scrolling to the end works.
-- Grid: a click opens the column (desktop) or the sheet (phone). The sheet closes with the scrim, Esc, back and a swipe
+- Grid: a click opens the column (desktop) or the sheet (phone). A tap on the sheet's top opens the album page. The sheet closes with the scrim, Esc, back and a swipe
   down, and the page's scroll position stays.
 - Back from the album shows the same view, pill, open release, sheet position and page position.
 - See all picks the type. The view choice is remembered after a reload.

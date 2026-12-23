@@ -115,11 +115,13 @@ export function ReleaseTracks({ release, variant, by, onClose }: {
         <div className="sheet-scrim" aria-hidden="true" onClick={onClose} />
         <section className="release-sheet" role="dialog" aria-modal="true" aria-label={release.name}>
           <div className="grabber" aria-hidden="true" />
-          <Cover artwork={release.artworks} alt={`Cover of ${release.name}`} className="rs-art" />
-          <h3>{release.name}</h3>
-          <span className="details num">{details}</span>
+          {/* The whole top opens the album page. */}
+          <Link className="rs-top" to={`/albums/${release.id}`} aria-label={`${release.name}, ${details}`}>
+            <Cover artwork={release.artworks} alt="" className="rs-art" />
+            <h3>{release.name}</h3>
+            <span className="details num">{details}</span>
+          </Link>
           {buttons}
-          <Link className="rs-go" to={`/albums/${release.id}`}>Go to album</Link>
           {list}
         </section>
       </>,

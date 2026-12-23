@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Coral.Configuration;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
@@ -164,7 +165,7 @@ internal sealed class MacMenu
     {
         // A separator is a NativeMenuItem too.
         var items = app.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator).ToList();
-        Wire(items[0], () => true, MacApp.ShowAbout, null);
+        Wire(items[0], () => true, () => MacApp.ShowAbout(BuildInfo.Of(typeof(MacMenu).Assembly).Version), null);
         Wire(items[1], () => InLibrary && _shell.Updates.State != UpdateState.Off, InWindow(CheckForUpdates), null);
         Wire(items[2], () => InLibrary, InWindow(() => _shell.GoSettingsCommand.Execute(null)), items[2].Gesture);
         // Avalonia's own items: "Quit" without the app's name, and Hide Others on ⌥⌘Q.

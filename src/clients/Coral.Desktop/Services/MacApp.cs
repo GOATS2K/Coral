@@ -10,8 +10,17 @@ namespace Coral.Desktop.Services;
 /// </summary>
 internal static partial class MacApp
 {
-    /// <summary>The standard About window: the icon, name and version from Info.plist.</summary>
-    public static void ShowAbout() => OnApp(app => Send(app, Sel("orderFrontStandardAboutPanel:"), IntPtr.Zero));
+    /// <summary>
+    /// The standard About window: the icon and name from Info.plist, and the full version. Info.plist's numbers can't
+    /// have the "-beta.2" of a beta. The empty Version leaves out the build number in brackets.
+    /// </summary>
+    public static void ShowAbout(string version) => OnApp(app =>
+    {
+        var options = Send(objc_getClass("NSMutableDictionary"), Sel("dictionary"));
+        SendPair(options, Sel("setObject:forKey:"), Text(version), Text("ApplicationVersion"));
+        SendPair(options, Sel("setObject:forKey:"), Text(""), Text("Version"));
+        Send(app, Sel("orderFrontStandardAboutPanelWithOptions:"), options);
+    });
 
     public static void BringAllToFront() => OnApp(app => Send(app, Sel("arrangeInFront:"), IntPtr.Zero));
 
@@ -84,6 +93,9 @@ internal static partial class MacApp
 
     [LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
     private static partial IntPtr Send(IntPtr receiver, IntPtr selector, IntPtr argument);
+
+    [LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static partial void SendPair(IntPtr receiver, IntPtr selector, IntPtr first, IntPtr second);
 
     [LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
     private static partial IntPtr SendIndex(IntPtr receiver, IntPtr selector, nint index);

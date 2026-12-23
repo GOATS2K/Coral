@@ -1591,6 +1591,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One page of the Tracks list, sorted and found on the server, with the total for this Find. */
+        get: operations["TrackPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/shuffle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The next tracks of a shuffle of the library, or of the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out. No seed starts a new order. */
+        get: operations["Shuffle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks/{trackId}/recommendations": {
         parameters: {
             query?: never;
@@ -2511,6 +2545,11 @@ export interface components {
         SetUserRoleRequest: {
             role: components["schemas"]["UserRole"];
         };
+        ShuffleDto: {
+            /** Format: uuid */
+            seed: string;
+            tracks: components["schemas"]["SimpleTrackDto"][];
+        };
         SimpleAlbumDto: {
             /** Format: uuid */
             id: string;
@@ -2680,6 +2719,13 @@ export interface components {
             /** Format: float */
             happy: number;
         };
+        TrackPageDto: {
+            /** Format: int32 */
+            total: number;
+            tracks: components["schemas"]["SimpleTrackDto"][];
+        };
+        /** @enum {string} */
+        TrackSort: "Title" | "Artist" | "Album";
         TranscodeJobDto: {
             /** Format: uuid */
             id: string;
@@ -6218,6 +6264,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrackDto"][];
+                };
+            };
+        };
+    };
+    TrackPage: {
+        parameters: {
+            query?: {
+                sort?: components["schemas"]["TrackSort"];
+                find?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackPageDto"];
+                };
+            };
+        };
+    };
+    Shuffle: {
+        parameters: {
+            query?: {
+                seed?: string;
+                after?: string;
+                find?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShuffleDto"];
                 };
             };
         };

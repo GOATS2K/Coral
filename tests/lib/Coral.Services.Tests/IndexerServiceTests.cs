@@ -1460,6 +1460,76 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         await AssertNoOrphans();
     }
 
+    /// <summary>
+    /// The server stops in the middle of a scan of retagged albums. Each changed track is saved with its new album at once,
+    /// so the next scan, which cleans up, sees no move: a favourite must have followed its tracks by then.
+    /// </summary>
+    [Fact]
+    public async Task AScanThatIsCutOff_KeepsTheFavouritesOfRetaggedAlbums_AndTheNextOneFinishes()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var files = await SixtyAlbums(testFolder);
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+        var lastScan = await TestDatabase.Context.MusicLibraries.Where(l => l.Id == library.Id).Select(l => l.LastScan).SingleAsync();
+        var me = TestDatabase.SignIn();
+        foreach (var file in files)
+            TestDatabase.Context.FavoriteAlbums.Add(new FavoriteAlbum { AlbumId = await AlbumIdOf(file), UserId = me, CreatedAt = DateTime.UtcNow });
+        await TestDatabase.Context.SaveChangesAsync();
+        for (var i = 0; i < files.Count; i++)
+            await Tag(files[i], $"Retagged {i:00}", $"Crew {i % 3}", $"Crew {i % 3}", $"Song {i}");
+
+        var cutOff = CreateServices();
+        using var stop = new CancellationTokenSource();
+        var changed = 0;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var _ in cutOff.IndexerService.IndexDirectoryGroups(cutOff.DirectoryScanner.ScanLibrary(library, false, stop.Token), library, stop.Token))
+                if (++changed == 10) stop.Cancel();
+            await cutOff.IndexerService.FinalizeIndexing(library, stop.Token);
+        });
+
+        Assert.Equal(10, changed);
+        Assert.Equal(files.Count, await TestDatabase.Context.Tracks.CountAsync(t => t.AudioFile.LibraryId == library.Id));
+        Assert.Equal(lastScan, await TestDatabase.Context.MusicLibraries.Where(l => l.Id == library.Id).Select(l => l.LastScan).SingleAsync());
+
+        TestDatabase.Context.ChangeTracker.Clear();
+        await ScanLibrary(CreateServices(), library);
+
+        var favourites = await TestDatabase.Context.FavoriteAlbums.Where(f => f.UserId == me).Select(f => f.AlbumId).ToListAsync();
+        foreach (var file in files) Assert.Contains(await AlbumIdOf(file), favourites);
+        Assert.Equal(3, await TestDatabase.Context.Artists.CountAsync(a => a.Name.StartsWith("Crew ")));
+        await AssertNoOrphans();
+    }
+
+    /// <summary>A stop while the folder is listed: what was read so far must not count as the whole folder.</summary>
+    [Fact]
+    public async Task AListingThatIsCutOff_DeletesNothing()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var files = await SixtyAlbums(testFolder);
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+
+        using var stop = new CancellationTokenSource();
+        var listed = 0;
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+        {
+            foreach (var _ in DirectoryScanner.ListFiles(new DirectoryInfo(testFolder), "*", stop.Token))
+                if (++listed == 5) stop.Cancel();
+        });
+        Assert.Equal(5, listed);
+
+        var cutOff = CreateServices();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var _ in cutOff.IndexerService.IndexDirectoryGroups(cutOff.DirectoryScanner.ScanLibrary(library, false, stop.Token), library, stop.Token)) { }
+        });
+        Assert.Equal(files.Count, await TestDatabase.Context.Tracks.CountAsync(t => t.AudioFile.LibraryId == library.Id));
+    }
+
     [Fact]
     public async Task ScanLibrary_SameAlbumName_DifferentAlbumArtists_AreTwoAlbums()
     {

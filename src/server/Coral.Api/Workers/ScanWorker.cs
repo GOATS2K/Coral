@@ -54,6 +54,11 @@ public class ScanWorker : BackgroundService
 
                 await ProcessScan(job, stoppingToken);
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                _logger.LogInformation("Stopped the scan of {Library}. The next scan does the rest.", job.Library.LibraryPath);
+                return;
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to process scan job for library {Library}", job.Library.LibraryPath);
@@ -109,14 +114,14 @@ public class ScanWorker : BackgroundService
         }
 
         await reporter.ScanStarted(job.RequestId, library, job.Trigger);
-        var expectedTracks = await scanner.CountFiles(library, job.Incremental);
+        var expectedTracks = await scanner.CountFiles(library, job.Incremental, cancellationToken);
         _logger.LogInformation("Expecting {ExpectedTracks} tracks to process", expectedTracks);
 
         await reporter.FilesCounted(job.RequestId, expectedTracks);
 
         // Always run the indexing process even if expectedTracks == 0
         // because DeleteMissingTracks needs to run to clean up orphaned tracks
-        var directoryGroups = scanner.ScanLibrary(library, job.Incremental);
+        var directoryGroups = scanner.ScanLibrary(library, job.Incremental, cancellationToken);
 
         await IndexAndQueueAnalysis(indexer, directoryGroups, library, reporter, embeddingChannel, job.RequestId,
             _logger, cancellationToken);

@@ -35,3 +35,7 @@ export type TagEditorRequest = {
 export const tagEditorAtom = atom<TagEditorRequest | null>(null)
 export function openTagEditor(r: TagEditorRequest | null) { getDefaultStore().set(tagEditorAtom, r) }
 
+
+/** DESIGN ONLY (task 463): the track rows picked with Ctrl/⌘-click and Shift-click, by track id. */
+export const selectedTracksAtom = atom<string[]>([])
+export function selectTracks(ids: string[]) { getDefaultStore().set(selectedTracksAtom, ids) }

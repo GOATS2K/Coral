@@ -6,6 +6,7 @@ import { trackArtwork } from '../lib/albums'
 import { duration } from '../lib/format'
 import { bpmLabel, bpmText, keyLabel, keyText } from '../lib/musicalKey'
 import { albumsAtom, keyNotationAtom, pausedAtom, showBpmAtom, showKeyAtom } from '../state/atoms'
+import { selectedTracksAtom } from '../state/tagEditor'
 import { Cover } from './Cover'
 import { isMenuKey, openMenuAt, rowMenuProps, type MenuSpec } from '../state/menu'
 import { Bars, More, Play } from './icons'
@@ -40,6 +41,8 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
   const notation = useAtomValue(keyNotationAtom)
   const showKey = useAtomValue(showKeyAtom)
   const showBpm = useAtomValue(showBpmAtom)
+  // Task 463 design: rows picked with Ctrl/⌘-click and Shift-click (not wired yet).
+  const selected = useAtomValue(selectedTracksAtom).includes(track.id)
   const key = keyText(track, notation)
   const label = keyLabel(track, notation)
   // Screen readers hear the key and BPM in the row's description: the row's own label is the title.
@@ -47,7 +50,8 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
   return (
     <div
       role="listitem"
-      className={`tr${playing ? ' playing' : ''} ${className}`}
+      className={`tr${playing ? ' playing' : ''}${selected ? ' selected' : ''} ${className}`}
+      aria-selected={selected || undefined}
       onDoubleClick={clickToPlay ? undefined : onPlay}
       onClick={clickToPlay ? (e) => { if (!(e.target as HTMLElement).closest('button, a')) onPlay() } : undefined}
       onKeyDown={(e) => {

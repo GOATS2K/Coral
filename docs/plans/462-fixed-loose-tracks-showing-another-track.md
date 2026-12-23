@@ -1,0 +1,140 @@
+# 462: loose tracks no longer show another track's cover
+
+## Goal
+
+Files without an album tag in one folder (mixes, dubs, downloads) become one album named after the folder
+(`GetAlbumBulk`: name = folder name, key `dir:<folder>`, split by year and totals). Its cover is
+`AlbumArtworkSource.FirstWithPicture` over all of them, so one mix's picture becomes the cover of every loose file
+there.
+
+After this task:
+
+- A **loose file** is a file whose album tag is empty after `AdoptUntaggedFiles` (an untagged bonus file in a real
+  release is adopted by it and is not loose).
+- A loose file **with its own embedded picture** becomes an album of its own: named by its title (else its file name
+  without the extension), with its own picture.
+- The other loose files stay together under the folder's name, as now. They get **no cover**, unless every loose file
+  in the folder has the same picture (then nothing changes: one album with that picture).
+- A file whose album tag no other file in the folder has is already an album of its own with its own picture today
+  (`IndexSingleFilesBulk`, `ScanLibrary_MixedFolder_EachAlbumKeepsItsOwnEmbeddedArt_NotTheStrayFolderImage`).
+  That stays.
+- Libraries that are already scanned are corrected once, on the first scan after the update. Only the loose files
+  are read again.
+
+Never: a real album (tagged tracks) loses its cover, or a moved track loses plays, favourites or playlists.
+
+## Example (invented)
+
+Folder `Radio Mixes/`, all four files without an album tag, all from 2021:
+
+| File | Title | Embedded picture |
+|---|---|---|
+| `night-drive.mp3` | Night Drive Mix | blue |
+| `harbour.mp3` | Harbour Session | green |
+| `rooftop.mp3` | Rooftop Set | none |
+| `dub-01.mp3` | Untitled Dub | none |
+
+Before: one album "Radio Mixes", 4 tracks, blue cover (the first file with a picture).
+
+After:
+
+| Album | Tracks | Cover |
+|---|---|---|
+| Night Drive Mix | Night Drive Mix | blue |
+| Harbour Session | Harbour Session | green |
+| Radio Mixes | Rooftop Set, Untitled Dub | none |
+
+If all four had the same blue picture: one album "Radio Mixes" with the blue cover, as today.
+
+## How it works
+
+The decision needs every loose file of the folder: their pictures and whether they all match. A rescan reads only
+changed files, so when one loose file in a folder is read, the folder's other loose files are read too. Then the
+decision is made at index time with all of them in hand, and the result is the same as a first scan of that folder.
+No picture data is stored in the database.
+
+### New: `src/lib/Coral.Services/Indexer/LooseFiles.cs`
+
+A static class, pure, no database (like `AlbumJoins.Plan`):
+
+- `static bool IsLoose(ATL.Track track)`: the album tag is empty.
+- `static LoosePlan Plan(IReadOnlyList<ATL.Track> folderTracks, bool folderHasImage)`: for the loose files of one
+  folder, `record LoosePlan(IReadOnlySet<string> OwnAlbum, bool FolderAlbumKeepsPicture)` by path.
+  - The picture of a file is `AlbumArtworkSource.Picture(track)`, compared by a SHA-256 of its bytes.
+  - All loose files have a picture and it is the same one: `OwnAlbum` empty, the folder album keeps that picture.
+  - One loose file alone: the same (a folder of one file is that file's album, as today).
+  - The folder has an image (cover.jpg, folder.jpg and the like, `AlbumFolderImage`) and only loose files: nothing
+    changes. The user put that image there for the folder (`ScanLibrary_FolderOfUntaggedFiles_..._WithTheFolderImage`).
+  - Else: each loose file with a picture is in `OwnAlbum`; the folder album gets no cover.
+- `static string AlbumName(ATL.Track track)`: the title, else the file name without its extension.
+- `static string GroupKey(string path)`: `file:<normalized path>`, so two loose "Intro" files by one album artist in
+  two folders never share an album.
+
+### `IndexerService.cs`
+
+- `IndexDirectory`: after `AdoptUntaggedFiles`, when a read file is loose, read the folder's stored loose siblings that
+  were not read now (paths from the database, `OwnAlbumTagged == false`, or the old `AlbumJoins.Tagged` rule for
+  tracks scanned before it was kept), run `AdoptUntaggedFiles` again on the whole set, then `LooseFiles.Plan`.
+- `GetAlbumBulk`: a file in `OwnAlbum` gets the name `LooseFiles.AlbumName` and the key `LooseFiles.GroupKey`. Its
+  album artist tag, year and totals stay as tagged. `SetOwnRelease` stores these, so `AlbumJoins` keeps it as it is
+  (`OwnAlbumTagged` is false: no rule joins it).
+- `IndexSingleFilesBulk` / `IndexAlbumBulk`: a loose file's own album picks its art from that file (as
+  `PickArtwork(folderIsAlbum: false)` does). The folder album of loose files picks art only when
+  `FolderAlbumKeepsPicture`; else, when it has artwork and every track on it is loose and it is not a joined album, its
+  artwork is removed (a new `_albumsWithoutArtwork` set, handled next to `ProcessPendingArtworksAsync`). A real album
+  never matches this: it has tagged tracks.
+- Moving a track between albums uses the existing regroup path (`IndexTrackBulk` on a changed album, `_albumMoves`), so
+  plays, playlists and track favourites stay (same track id), and an album favourite on an emptied album follows its
+  track. Empty albums and their artwork are deleted by the existing cleanup.
+- `StoredSiblings`: a stored track with `OwnAlbumTagged == false` counts as untagged (its album may now be named after
+  its title, so the "named after the folder" test alone is wrong for it).
+- `DeleteMissingTracks`: when a loose file goes, the folder's other loose files are marked to be read again
+  (`UpdatedAt = DateTime.MinValue`, as `AlbumJoins.Apply` does), since "all the same picture" may now hold.
+
+### The one-time correction
+
+- `MusicLibrary.LooseFilesPending` (bool). A migration adds it with `defaultValue: true`, so every library that
+  exists is marked. New libraries get `false` (nothing to correct).
+- At the start of `IndexDirectoryGroups`, after `DeleteMissingTracks`: when the flag is set, the loose tracks of the
+  library (as above) are grouped by folder and each folder goes through `IndexDirectory` with those files only. This
+  works in both scan modes and in Coral.Cli, and reads no other file.
+- `FinalizeIndexing` clears the flag with `AlbumJoinsPending`, so a scan stopped halfway does it again next time.
+- One new log line: `— → Read {Count} loose files again` (info, once per library).
+
+## Files
+
+- `src/lib/Coral.Services/Indexer/LooseFiles.cs` (new)
+- `src/lib/Coral.Services/Indexer/IndexerService.cs`
+- `src/lib/Coral.Services/Indexer/AlbumJoins.cs` (make `Tagged` internal to share it)
+- `src/lib/Coral.Database.Models/MusicLibrary.cs`, a new migration in `src/lib/Coral.Database/Migrations`
+- Tests in `tests/lib/Coral.Services.Tests`
+
+No API, DTO, endpoint or client change, so `openapi.json` and the clients stay as they are.
+
+## Tests
+
+`tests/lib/Coral.Services.Tests`, with the existing `Tag`, `CopyTestFile`, `SolidPng` and `ArtworkColourOf` helpers:
+
+- `LooseFilesTests` (pure): the example folder; all the same picture; one file alone; folder image with only loose
+  files; title missing (file name); an adopted bonus file is not loose.
+- Scans in `IndexerServiceTests.LooseFiles.cs`:
+  - The example folder: three albums, covers blue, green and none.
+  - All the same picture: one album with it.
+  - A real release with an untagged bonus file keeps its cover.jpg (the existing test stays green).
+  - Rescan after one more mix with a new picture is added to a folder where all had the same picture: the others split
+    out too, track ids stay, a play, a playlist entry and a track favourite stay.
+  - Rescan after a mix's picture is removed: it goes back to the folder album, its own album is deleted.
+  - The one-time correction: a library scanned with the old result (one folder album with the wrong cover, flag set)
+    is corrected by one scan that reads only the loose files (checked by the files' read times), and the flag is cleared.
+- A migration test like `TrackOwnReleaseMigrationTests`: existing libraries get `LooseFilesPending = true`.
+- The whole `Coral.Services.Tests` suite, and a scan of `/music` with `.kiruna/scratch-api.sh` to check the albums
+  and covers of a real library before and after.
+
+## Open questions
+
+- A loose file with a picture becomes a one-track album, so `AlbumTypes` will likely call it a single. I keep that.
+- The folder album of loose files still splits by year, as today. I keep that; the task does not ask to change it.
+- A folder with only loose files and a cover.jpg stays one album with that image, even when the files have their own
+  different pictures. I assume the user put that image there for the folder.
+- A loose file whose picture other loose files share (two of four with the same picture) still becomes its own album,
+  like any loose file with a picture.

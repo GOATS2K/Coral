@@ -239,7 +239,6 @@ function userRoutes(server: MockServer): Routes {
   ]
 }
 
-/** The GPU files' status in a state, with the pinned Linux files. */
 /** A sound analysis status: `analysed` of the tracks done, `remaining` waiting (analysing while any wait). */
 export function analysisStatus(analysed: number, remaining: number, more: Partial<S['SoundAnalysisStatusDto']> = {}): S['SoundAnalysisStatusDto'] {
   return {
@@ -248,6 +247,7 @@ export function analysisStatus(analysed: number, remaining: number, more: Partia
   }
 }
 
+/** The GPU files' status in a state, with the pinned Linux files. */
 export function gpuStatus(state: S['GpuStateDto'], more: Partial<S['GpuStatusDto']> = {}): S['GpuStatusDto'] {
   const nvidia = 'developer.download.nvidia.com'
   const files: S['GpuFileDto'][] = [

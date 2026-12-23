@@ -81,14 +81,18 @@ black, or black below the top.
 - For each album, its tracks in album order (disc, then track number), only files that exist. With no file there
   (a drive that is offline) the album is skipped and keeps its cover.
 - The first track whose picture (read with `AtlFile`) decodes completely is the reference. With none, keep the cover.
-- New `ArtworkImage.Matches(string savedPath, byte[] picture)`: both decoded and scaled to 32×32. They match when the
-  size is the same and the mean difference per channel is small. A JPEG saved again at quality 75 matches; a picture
-  with black rows doesn't. The threshold comes from the tests.
-- The cover matches the reference: keep it.
-- The cover differs: if the album's folder image exists and matches the cover, it came from the folder. Keep it.
-- Otherwise the new cover is made the same way a scan makes it: `ExtractEmbeddedArtwork`, `ProcessArtworksParallel`,
+- New `ArtworkImage.LooksCut(string savedPath, byte[] picture)`. Both are decoded and scaled to 32×32. The saved
+  cover looks cut when there is a row k (0 to 31) where:
+  - every row from k down is near black in the saved cover, and not near black in the reference, and
+  - every row above k matches the reference (small mean difference per channel). With k = 0 the whole cover is black.
+  A JPEG saved again at quality 75 is not cut. A cover from another picture is not cut either, because its top
+  doesn't match. The thresholds come from the tests.
+- The cover looks cut: replace it. Every other result keeps the cover. This keeps a folder cover that Coral copied
+  into `ExtractedArtwork`, also when the folder image has been moved or deleted since, and a cover from another
+  track of the album.
+- The new cover is made the same way a scan makes it: `ExtractEmbeddedArtwork`, `ProcessArtworksParallel`,
   then `DeleteArtwork` for the old one. The old cover is deleted only once the new one is saved.
-- Idempotent: a second run finds every cover matching. It only reads music files.
+- Idempotent: a second run finds no cover that looks cut. It only reads music files.
 
 ### 5. Copy (log lines and the migration's name)
 
@@ -107,7 +111,7 @@ black, or black below the top.
 - new `src/lib/Coral.Services/Indexer/AtlFile.cs` (helper and `WholeReadFile`)
 - `src/lib/Coral.Services/Indexer/IndexerService.cs` (two reads, `PickArtwork`)
 - `src/lib/Coral.Services/Indexer/AlbumArtworkSource.cs` (`Picture` releases the file, tracks with a picture in order)
-- `src/lib/Coral.Services/ArtworkImage.cs` (`Decode`, `Matches`)
+- `src/lib/Coral.Services/ArtworkImage.cs` (`Decode`, `LooksCut`)
 - `src/lib/Coral.Services/DataMigrations/ReadKeyAndBpmTags.cs` (uses the helper)
 - new `src/lib/Coral.Services/DataMigrations/RepairCutCovers.cs` and its registration
 - new tests in `tests/lib/Coral.Services.Tests` (below)
@@ -129,11 +133,14 @@ an embedded noise JPEG of about 300 KB. Test copies only; nothing in tests/Conte
     per format), plus a FLAC with a `.mp3` name (the sniffing fallback) and a missing file (empty track, no throw).
   - After `Read` and after `Picture`, the file can be opened with `FileShare.None` (no handle left open).
 - `ArtworkImageTests`: a JPEG cut at half its length is refused by `SaveAsJpeg` and `ProminentColors`. The whole one
-  passes. `Matches` is true for a JPEG saved again at quality 75 and false for the cut one.
+  passes. `LooksCut` is true for a cover with black rows below a matching top and for an all-black cover. It is
+  false for the same JPEG saved again at quality 75, for a different picture, and for a reference that is itself
+  black at the bottom.
 - `IndexerServiceTests`: an album whose first track has a cut picture gets the second track's picture. An album
   where every picture is cut and there is no folder image has no cover.
 - `RepairCutCoversTests`: a black-bottomed cover is replaced with the whole one. A good cover stays (same Artwork id).
-  A cover from a folder image stays. An album whose files are missing keeps its cover. A second run changes nothing.
+  A cover from a folder image stays, also when the folder image has been deleted (a copy in `ExtractedArtwork`
+  that differs from the tracks' picture). An album whose files are missing keeps its cover. A second run changes nothing.
 
 Checks outside the tests:
 - Speed: time `new ATL.Track(path)` and `AtlFile.Read(path)` over every file in /music (two runs each, the order

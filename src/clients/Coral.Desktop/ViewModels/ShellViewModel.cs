@@ -267,11 +267,12 @@ public sealed partial class ShellViewModel : ObservableObject
         UsesThisComputer = false;
         OnThisComputer = false;
         Player.ThisComputer = null;
+        LibraryKey = Hash($"{server}\n{session.Username}");
         var api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
             onTokens: t => _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
             onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut), handler: ApiHandler,
             // Per server and user: what one user's library, favourites and history looked like is never shown to another.
-            cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash($"{server}\n{session.Username}")),
+            cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, LibraryKey),
             onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(GoOffline));
         Opened(api, new SignalRPlaybackHub(server, api.HubToken), new SignalRLibraryHub(server, api.HubToken), session.DeviceId);
     }
@@ -286,7 +287,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _history.Clear();
         _at = -1;
         GoHome();
-        ResumeAfterUpdate();
+        RestoreMusic();
         _ = LoadSidebarThenHeldScans();
         _ = LoadExcludedTracks();
         WarnIfNoAudio();
@@ -298,16 +299,54 @@ public sealed partial class ShellViewModel : ObservableObject
         await CheckHeldScans();
     }
 
-    /// <summary>The music here before Coral restarted for an update (resume.json); used once, at the first sign-in.</summary>
-    public PlayerState? ResumeState { get; set; }
+    /// <summary>Which server and user the open library is, to never show one user's music to another. Null: signed out.</summary>
+    internal string? LibraryKey { get; private set; }
 
-    /// <summary>After a restart for an update: the queue, the track and the position as they were, paused.</summary>
-    private void ResumeAfterUpdate()
+    /// <summary>The music of Coral's last run (resume.json); used once, when its library opens.</summary>
+    public ResumeState? ResumeState { get; set; }
+
+    /// <summary>The queue, the track and the position as they were, paused.</summary>
+    private void RestoreMusic()
     {
-        if (ResumeState is not { } state) return;
+        if (ResumeState is not { Player: { Index: not null } state } saved) return;
+        if (saved.Library is { } library && library != LibraryKey) return;
         ResumeState = null;
-        Console.Error.WriteLine($"[Coral] updates: carrying on with the queue of {state.Queue.Count} at {state.Position:0} s, paused");
-        Player.Resume(state with { Playing = false });
+        Console.Error.WriteLine($"[Coral] carrying on with the queue of {state.Queue.Count} at {state.Position:0} s, paused");
+        Player.Restore(state);
+        _ = LeaveOutMissing();
+    }
+
+    /// <summary>
+    /// The library may have changed since. One small question about the current track; only when it is gone, the whole
+    /// list, to leave out every missing one. A later track that is gone is left out when its turn comes.
+    /// </summary>
+    private async Task LeaveOutMissing()
+    {
+        if (Api is not { } api || Player.Current is not { } current || Downloads.Local(current.Track.Id) is not null) return;
+        try
+        {
+            await api.Stream(current.Track.Id, "original", "original");
+            return;
+        }
+        catch (CoralApiException e) when (e.Status == System.Net.HttpStatusCode.NotFound)
+        {
+            Console.Error.WriteLine($"[Coral] {current.Track.Id} isn't in the library any more");
+        }
+        catch (CoralApiException)
+        {
+            return; // offline: Play asks again
+        }
+        try
+        {
+            var all = (await api.AllTracks()).Select(t => t.Id).ToHashSet();
+            // Played or changed meanwhile: then the player leaves out what is missing.
+            if (Api != api || !Player.Paused || Player.Remote is not null || Player.Current?.Id != current.Id) return;
+            Player.KeepOnly(id => all.Contains(id) || Downloads.Local(id) is not null);
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] couldn't check the queue: {e.Message}");
+        }
     }
 
     /// <summary>
@@ -380,6 +419,7 @@ public sealed partial class ShellViewModel : ObservableObject
         // Nothing of this user's listening is left for the next one: the player bar and the queue are cleared.
         Player.Reset();
         Api = null;
+        LibraryKey = null;
         UsesThisComputer = false;
         OnThisComputer = false;
         Player.ThisComputer = null;

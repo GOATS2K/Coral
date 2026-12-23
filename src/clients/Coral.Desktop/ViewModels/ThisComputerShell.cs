@@ -108,6 +108,8 @@ public sealed partial class ShellViewModel
     {
         if (Local is not { } local) return;
         Username = username;
+        // One owner: the same library whatever the owner is called.
+        LibraryKey = ThisComputer.Base.Host;
         UsesThisComputer = true;
         Player.ThisComputer = local;
         var api = new CoralApi(ThisComputer.Base, new Tokens(HandlerSetsTheToken, null), onTokens: _ => { },

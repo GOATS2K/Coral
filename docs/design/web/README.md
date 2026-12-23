@@ -746,7 +746,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Can't update here: "Coral can’t update itself in this folder." (a read-only folder, an AppImage owned by root) or "Move Coral to Applications, then open it again." (a Mac app run from Downloads), with "Open release", which opens the release page.
   - The server is too old for the new app: "Update your server to 2.2 first.", what is new, no pill.
   - Debug builds, checkouts and try copies: "This copy of Coral doesn’t update itself." No pill.
-  - Coral looks once a day by itself (unless `UpdateCheck.Enabled` is false; the button still works) and never downloads, installs or restarts without a click. After the restart the queue and position are back, paused.
+  - Coral looks once a day by itself (unless `UpdateCheck.Enabled` is false; the button still works) and never downloads, installs or restarts without a click. After the restart the queue and position are back, paused, as after any quit.
   - The Server row while it loads: empty, and the row keeps its height. It can't be reached: "Offline". An older server with no version answer: "Older version". Any other error: "Unknown".
 - **Sign out:** the card button.
 - **Narrow Appearance:** the segments keep their size. Below 768 the row reads "Appearance › Match system" and opens an Appearance page as on iOS: two light/dark previews, then a "Match system" toggle with the footer "Follows your device’s light and dark setting." No settings text below 13px.
@@ -883,6 +883,7 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 - **Dialog buttons:** primary first on Windows (see "Dialogs").
 - **Touch screens (Windows):** press-and-hold, Windows' own right-click gesture, opens the same anchored menu at the finger, like right-click.
 - **Update notice:** when Coral finds an update, an 8px dot in the brand text colour with a 2px ring in the ground colour sits at the top right of the sidebar's Settings gear (on tablet, of the rail's initial circle). The gear's accessible name reads "Settings, update available". Nothing pops up.
+- **The last music comes back:** after quitting, Coral opens with the same track, second and queue, shuffle, repeat and where it was played from, always paused. Nothing loads or counts as a play until Play is pressed. The full player bar, the mini player and the system's media controls show the track from the start, also offline. Tracks that left the library leave the queue. Signing out forgets it, and another user's music never shows. While another device plays, that device's music shows as usual.
 - **Mouse side buttons:** back and forward go back and forward, like the top bar's buttons. They do nothing while a dialog is open. With a menu open, a press closes the menu.
 - **System artwork** (Windows SMTC thumbnail, macOS Now Playing): a release with no cover uses the flat iOS image, a #2A3039 → #1A1F26 vertical gradient with the note at 36% of the width in #9AA3AE.
 

@@ -14,25 +14,21 @@ is dropped. A pull request builds and checks the server zips, as 420 does for De
 The only mention outside `bun.lock` (third-party packages) is the `server` matrix in `create-release.yml` (and its
 header, "six RIDs"). Both go. No project file, script, README or doc names it.
 
-### 2. One shared place that finds the bundled programs
+### 2. How the server finds the bundled programs
 
-- New `Coral.Encoders/BundledPrograms.cs`: `UseOwn()` looks for `ffmpeg` and `ffprobe` (`.exe` on Windows) in
-  `AppContext.BaseDirectory`. When both are there, it runs `ffmpeg -version` and `ffprobe -version` at the same
-  time, once, and waits up to 20 s. PATH stays as it is only when one fails to start or exits with an error (for
-  example glibc older than 2.35). A program that is only slow (a first start that waits for the Windows virus scan,
-  a Raspberry Pi's SD card) is still used: on a timeout the folder goes first on PATH and the log says so. The folder
-  goes first once (nothing when it is already first). It returns a record (`Folder`, `Found`, `Used`, `Problem`,
-  `Slow`) and writes no log itself: the server logs it (below). It is today's `Program.UseOwnPrograms`, moved, plus the
-  start check. It runs once, before the host is built, with no lock: a plain process start and wait.
-- `CoralServer.Build` calls it first. That covers the standalone server and Desktop's built-in server
-  (`CoralHost.StartEmbedded` goes through `CoralServer.Build`). For a single-file `Coral.Api`, `AppContext.BaseDirectory`
-  is the folder of the executable.
-- Desktop's `Program.UseOwnPrograms` is removed. Its `--check-package` runs after the server started, so its
-  "ffmpeg comes from the app's folder" check still holds.
-- All callers keep running `ffmpeg` and `ffprobe` by name (Coral.Encoders, `Helpers/Ffprobe`, Coral.Inference's
-  `AudioDecoder`), so nothing else changes.
-- `WarnAboutMissingTools` logs one line from that record: which programs are used, or that the bundled ones do not
-  start and PATH is used. Then it warns about missing programs as today.
+- .NET itself finds them: every caller runs `ffmpeg` and `ffprobe` by name (Coral.Encoders, `Helpers/Ffprobe`,
+  Coral.Inference's `AudioDecoder`), and .NET starts the file next to the app before PATH. On Windows that is
+  CreateProcess's search order. On Linux and macOS, `Process` looks in the folder of `Environment.ProcessPath`, then
+  the current folder, then PATH (`ResolvePath` in dotnet/runtime's `ProcessUtils.Unix.cs`, read for this task).
+  Tested by the user with a single-file app on Windows 11 and Ubuntu, with Process.Start and CliWrap. macOS is
+  untested: the Mac check in CI shows it, since its PATH has no ffmpeg.
+- So nothing touches PATH. Desktop's `Program.UseOwnPrograms` is removed: it did nothing a package needs.
+- `CommonEncoderMethods.CheckEncoderExists` looked only on PATH, so a release would have said that ffmpeg is missing
+  and might pick no encoder. It now uses `FindProgram`: the app's folder (that of `Environment.ProcessPath`), then
+  PATH. Desktop's `PackageCheck` uses the same method in place of its own PATH search.
+- (First built as `BundledPrograms.UseOwn`, which put the folder first on PATH after a `-version` start check, with a
+  fallback to PATH for an old glibc. Removed by the user: PATH does not change what .NET starts, so the fallback
+  never ran.)
 
 ### 3. Which ffmpeg wins, and how an admin uses their own
 
@@ -155,10 +151,8 @@ Measured from Ubuntu 24.04 (noble) amd64 package lists, with the image's other p
 ## Linux glibc
 
 The programs are built on Ubuntu 22.04, so they need glibc 2.35 or newer, as Desktop does. On an older system (Debian
-11, Raspberry Pi OS bullseye) the bundled ffmpeg does not start. `UseOwn` finds that at start, keeps PATH and logs one
-line, so an admin who has their own ffmpeg keeps transcoding and analysis after the upgrade. With no ffmpeg on PATH,
-the warning about missing programs follows, as today. The README says that Linux needs glibc 2.35 for the bundled
-programs.
+11, Raspberry Pi OS bullseye) the bundled ffmpeg does not start, and .NET still picks it. There is no automatic
+fallback: the README says to delete `ffmpeg` and `ffprobe` from the folder and install your own there.
 
 ## osx-x64: no sound analysis
 
@@ -187,8 +181,8 @@ every runner has Python 3). In `server.yml`'s `check` job, on a new runner with 
    server adds it), remux to HLS for the codecs HLS carries, the stdin segmenter, and the sound analysis decode.
 3. Make one 80 s FLAC track with the zip's ffmpeg (sound analysis skips tracks under 60 s), as 420's check does.
 4. Start `Coral.Api` on a free port of 127.0.0.1 with an empty data folder, an empty config folder and a PATH with
-   no ffmpeg (system folders only; the script fails if ffmpeg is still found on it). The log must say the bundled
-   programs are used.
+   no ffmpeg (system folders only; the script fails if ffmpeg is still found on it). So every step below proves the
+   zip's own programs are used.
 5. Register the first user (`POST /api/auth/register`), add the music folder (`POST /api/music-folders`, as Desktop's
    check does), wait for the albums, read a track and the web page at `/`.
 6. Transcode to AAC: `GET /api/stream/tracks/{id}` as HLS fMP4 AAC 256, then read the playlist and a segment. Also an
@@ -202,9 +196,8 @@ Runners: win-x64 on `windows-latest`, linux-x64 in an `ubuntu:22.04` container (
 linux-arm64 on `ubuntu-24.04-arm`, osx-arm64 on `macos-latest`, osx-x64 on `macos-latest` under Rosetta. The two
 macOS checks wait for a Mac; the other three do not wait for them.
 
-Local: `dotnet test` for the moved PATH code (a unit test of `BundledPrograms.UseOwn` with a temp folder: first on
-PATH, once, nothing without ffmpeg, PATH kept when a program fails, still used when it is slow, both checked at the
-same time), Desktop's `PackageCheck` tests, and a local run of the server's `package.sh`
+Local: `dotnet test` for `FindProgram` (`FindProgramTests`: the app's folder before PATH, PATH when the app's folder
+has none, nothing found), Desktop's `PackageCheck` tests, and a local run of the server's `package.sh`
 for linux-x64 with a CI libmpv artifact if one can be read here (the box has no C compiler, so the programs cannot
 be built here). CI runs the full check.
 
@@ -218,14 +211,11 @@ again and fit the section into what is there then. The lines, as a new "Coral se
 - — → "Unzip it and start `Coral.Api` (`Coral.Api.exe` on Windows)."
 - — → "The zip has its own ffmpeg and ffprobe. Coral uses them to transcode and to analyse sound."
 - — → "To use your own ffmpeg, delete `ffmpeg` and `ffprobe` from the folder. Coral then uses the ones on PATH."
-- — → "On Linux, the bundled ffmpeg needs glibc 2.35 or newer. On older systems, Coral uses the ffmpeg on PATH."
+- — → "On Linux, the bundled ffmpeg needs glibc 2.35 or newer. On older systems, delete `ffmpeg` and `ffprobe` from the folder and install your own."
 - — → "On macOS, run `xattr -dr com.apple.quarantine <folder>` once after you unzip it. The server is not signed."
 - — → "On Intel Macs, sound analysis does not run."
 
-Server log (at start, one of):
-- — → "Using ffmpeg and ffprobe in {Folder}" (Information)
-- — → "The bundled ffmpeg does not start ({Problem}). Coral uses ffmpeg from PATH." (Warning)
-- — → "{Programs} took more than 20 s to start. Coral uses the bundled programs." (Warning)
+Server log: no new line about ffmpeg. "Not on PATH: …" stays as it is and no longer shows in a release.
 - — → "Tracks won't be analysed: Sound analysis is not available on this computer. ({Reason})" (Warning, osx-x64,
   with the worker's existing prefix)
 - — → "Sound analysis is not available on this computer." (the `/api/health` text)
@@ -240,25 +230,25 @@ summary line "Pull request build. Nothing was published." stays.
 - `.github/workflows/server.yml`: new (package and check).
 - `src/server/Coral.Api/Packaging/package.sh`, `check-server.py`: new.
 - `src/server/Coral.Api/Coral.Api.csproj`: import `Programs.targets` when `CoralBundlePrograms=true`.
-- `src/server/Coral.Api/CoralServer.cs`: call `BundledPrograms.UseOwn()`, the log lines, the `sound-analysis`
-  health entry if needed.
+- `src/server/Coral.Api/CoralServer.cs`: the `sound-analysis` health entry.
 - `src/lib/Coral.Inference/SoundAnalysisSupport.cs`: new. `src/server/Coral.Api/Workers/EmbeddingWorker.cs`: skip
   analysis when ONNX Runtime cannot load.
-- `src/lib/Coral.Encoders/BundledPrograms.cs`: new.
-- `src/clients/Coral.Desktop/Program.cs`: remove `UseOwnPrograms`.
+- `src/lib/Coral.Encoders/CommonEncoderMethods.cs`: `FindProgram`, the app's folder before PATH.
+- `src/clients/Coral.Desktop/Program.cs`: remove `UseOwnPrograms`. `Services/PackageCheck.cs`: use `FindProgram`.
 - `src/clients/Coral.Desktop/Coral.Desktop.csproj`: import `Programs.targets`.
 - `src/clients/Coral.Desktop/Packaging/package.sh`: source `sources.sh`.
 - `src/tools/libmpv-build/Programs.targets`, `sources.sh` (`sources_of`, `sources_header`, `sources_ffmpeg`): new.
   `README.md`: the lines above, and how the server finds the programs.
-- `tests/lib/Coral.Encoders.Tests/BundledProgramsTests.cs`: the `UseOwn` tests.
+- `tests/lib/Coral.Encoders.Tests/FindProgramTests.cs`: new.
 - `README.md`: the server section.
 
 ## Decided (2026-12-22)
 
 - Deleting the two files is how an admin uses their own ffmpeg. No new setting or variable.
-- The bundled programs are used unless one fails to start or exits with an error (`-version`, once at start, both at
-  the same time). A timeout (20 s) keeps them and logs it. (First 5 s and PATH on a timeout; changed by the user:
-  a slow first start is no failed start.)
+- No PATH handling, no start check, no new log lines (2026-12-23). .NET starts the programs next to the app before
+  PATH. `CheckEncoderExists` looks there first too. An old glibc means deleting the two files.
+- Dropped as unneeded: the server's step summary table in `package.sh` (it prints the sizes), and the log line
+  check in `check-server.py`.
 - osx-x64: the check runs the analysis decode and checks that the server says analysis is not available.
 - macOS signing for the server and the smaller Docker image are follow-ups. The PR gives their numbers
   (Check 2 and Check 3) and builds neither.

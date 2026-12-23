@@ -61,7 +61,3 @@ rm -f "$package"
 
 size() { du -sh "$1" | cut -f1; }
 echo "$(basename "$package"): $(size "$package"), $(size "$stage") unpacked"
-if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-    printf '| Server zip | Download | Unpacked |\n|---|---|---|\n| %s | %s | %s |\n' \
-        "$(basename "$package")" "$(size "$package")" "$(size "$stage")" >>"$GITHUB_STEP_SUMMARY"
-fi

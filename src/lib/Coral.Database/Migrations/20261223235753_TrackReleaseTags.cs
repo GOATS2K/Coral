@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Coral.Database.Migrations;
 
 /// <inheritdoc />
-public partial class _20261223231912_TrackReleaseTags : Migration
+public partial class _20261223235753_TrackReleaseTags : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -41,18 +41,6 @@ public partial class _20261223231912_TrackReleaseTags : Migration
             type: "TEXT",
             nullable: true);
 
-        migrationBuilder.CreateIndex(
-            name: "IX_Tracks_OwnLabelId",
-            table: "Tracks",
-            column: "OwnLabelId");
-
-        migrationBuilder.AddForeignKey(
-            name: "FK_Tracks_RecordLabels_OwnLabelId",
-            table: "Tracks",
-            column: "OwnLabelId",
-            principalTable: "RecordLabels",
-            principalColumn: "Id");
-
         // Until their tags are read again (the data migration ReadReleaseTags), tracks hold their album's values, so
         // a track whose file can't be read leaves its album as it is
         migrationBuilder.Sql("UPDATE Albums SET ReleaseDate = printf('%04d', ReleaseYear) WHERE ReleaseYear > 0;");
@@ -68,14 +56,6 @@ public partial class _20261223231912_TrackReleaseTags : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.DropForeignKey(
-            name: "FK_Tracks_RecordLabels_OwnLabelId",
-            table: "Tracks");
-
-        migrationBuilder.DropIndex(
-            name: "IX_Tracks_OwnLabelId",
-            table: "Tracks");
-
         migrationBuilder.DropColumn(
             name: "OwnCatalogNumber",
             table: "Tracks");

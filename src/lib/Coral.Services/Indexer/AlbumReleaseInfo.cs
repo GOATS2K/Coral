@@ -32,7 +32,8 @@ public static class AlbumReleaseInfo
             .ToListAsync(cancellationToken);
         var tracks = (await context.Tracks.AsNoTracking()
                 .Where(t => albumIds == null || albumIds.Contains(t.AlbumId))
-                .Select(t => new TrackValues(t.AlbumId, t.OwnLabelId, t.OwnLabel != null ? t.OwnLabel.Name : null,
+                .Select(t => new TrackValues(t.AlbumId, t.OwnLabelId,
+                    context.RecordLabels.Where(l => l.Id == t.OwnLabelId).Select(l => l.Name).FirstOrDefault(),
                     t.OwnCatalogNumber, t.OwnUpc, t.OwnReleaseDate))
                 .ToListAsync(cancellationToken))
             .ToLookup(t => t.AlbumId);

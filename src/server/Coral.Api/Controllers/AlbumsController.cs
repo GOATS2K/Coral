@@ -20,17 +20,20 @@ public class AlbumsController : ControllerBase
     private readonly IPaginationService _paginationService;
     private readonly IArtworkMappingHelper _artworkMappingHelper;
     private readonly IMemoryCache _memoryCache;
+    private readonly IAnalysisRequests _analysisRequests;
 
     public AlbumsController(
         ILibraryService libraryService,
         IPaginationService paginationService,
         IArtworkMappingHelper artworkMappingHelper,
-        IMemoryCache memoryCache)
+        IMemoryCache memoryCache,
+        IAnalysisRequests analysisRequests)
     {
         _libraryService = libraryService;
         _paginationService = paginationService;
         _artworkMappingHelper = artworkMappingHelper;
         _memoryCache = memoryCache;
+        _analysisRequests = analysisRequests;
     }
 
     [HttpGet]
@@ -130,9 +133,9 @@ public class AlbumsController : ControllerBase
     [ProducesResponseType<AnalysisQueuedDto>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<AnalysisQueuedDto>> AnalyseAlbum(Guid albumId, [FromServices] IAnalysisRequests analysisRequests)
+    public async Task<ActionResult<AnalysisQueuedDto>> AnalyseAlbum(Guid albumId)
     {
-        var queued = await analysisRequests.AnalyseAlbum(albumId, HttpContext.RequestAborted);
+        var queued = await _analysisRequests.AnalyseAlbum(albumId, HttpContext.RequestAborted);
         return queued == null
             ? NotFound(new ApiError("This album isn’t in the library."))
             : Accepted(new AnalysisQueuedDto { Tracks = queued.Value });

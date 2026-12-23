@@ -23,7 +23,7 @@ public class AnalyseAgainControllerTests(DatabaseFixture fixture) : TransactionT
         ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
     };
 
-    private AlbumsController Albums() => new(Substitute.For<ILibraryService>(), null!, null!, null!)
+    private AlbumsController Albums() => new(Substitute.For<ILibraryService>(), null!, null!, null!, Requests())
     {
         ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
     };
@@ -56,14 +56,14 @@ public class AnalyseAgainControllerTests(DatabaseFixture fixture) : TransactionT
     public async Task Album_Is202WithItsCount()
     {
         var result = Assert.IsType<AcceptedResult>(
-            (await Albums().AnalyseAlbum(TestDatabase.ALittleWhileLonger.Id, Requests())).Result);
+            (await Albums().AnalyseAlbum(TestDatabase.ALittleWhileLonger.Id)).Result);
         Assert.True(Assert.IsType<AnalysisQueuedDto>(result.Value).Tracks > 0);
     }
 
     [Fact]
     public async Task Album_Unknown_Is404()
     {
-        var result = Assert.IsType<NotFoundObjectResult>((await Albums().AnalyseAlbum(Guid.NewGuid(), Requests())).Result);
+        var result = Assert.IsType<NotFoundObjectResult>((await Albums().AnalyseAlbum(Guid.NewGuid())).Result);
         Assert.Equal("This album isn’t in the library.", Assert.IsType<ApiError>(result.Value).Error);
     }
 

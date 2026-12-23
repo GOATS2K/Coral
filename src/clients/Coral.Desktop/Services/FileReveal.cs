@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using System.Text;
 using Tmds.DBus.Protocol;
 
@@ -15,19 +16,41 @@ public static class FileReveal
     public static string MenuLabel =>
         OperatingSystem.IsWindows() ? "Show in Explorer" : OperatingSystem.IsMacOS() ? "Show in Finder" : "Show in folder";
 
-    /// <summary>For tests: replaces the reveal (the path in, whether a window opened out).</summary>
-    internal static Func<string, Task<bool>>? Override { get; set; }
+    /// <summary>
+    /// For tests: replaces the platform's reveal (the path in, whether a window opened out). It runs where the Windows
+    /// shell call runs, on its own thread, so a test can make it slow.
+    /// </summary>
+    internal static Func<string, bool>? Override { get; set; }
+
+    /// <summary>1 while a reveal is under way: a second click then starts no other one.</summary>
+    private static int _busy;
 
     /// <summary>Shows the file and doesn't wait (Show log).</summary>
     public static void Show(string path) => _ = ShowAsync(path);
 
-    /// <summary>Shows the file selected, or its folder. False when nothing could be opened.</summary>
+    /// <summary>
+    /// Shows the file selected, or its folder. False when nothing could be opened. While one is under way, another
+    /// call does nothing and gives true.
+    /// </summary>
     public static async Task<bool> ShowAsync(string path)
     {
-        if (Override is { } fake) return await fake(path);
+        if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0) return true;
         try
         {
-            if (OperatingSystem.IsWindows() && File.Exists(path) && WindowsShell.ShowSelected(path)) return true;
+            return await Reveal(path);
+        }
+        finally
+        {
+            Volatile.Write(ref _busy, 0);
+        }
+    }
+
+    private static async Task<bool> Reveal(string path)
+    {
+        try
+        {
+            if (Override is { } fake) return await OnShellThread(() => fake(path));
+            if (OperatingSystem.IsWindows() && File.Exists(path) && await ShowSelected(path)) return true;
             if (OperatingSystem.IsLinux() && File.Exists(path) && await ShowItems(path)) return true;
             using var process = Process.Start(Command(path));
             return process is not null;
@@ -37,6 +60,37 @@ public static class FileReveal
             Console.Error.WriteLine($"[Coral] couldn't show {path}: {e.Message}");
             return false;
         }
+    }
+
+    /// <summary>The shell call takes seconds to return, so it runs on its own thread, never on the UI thread.</summary>
+    [SupportedOSPlatform("windows")]
+    private static Task<bool> ShowSelected(string path) => OnShellThread(() => WindowsShell.ShowSelected(path));
+
+    /// <summary>
+    /// Runs the work on a new background thread and gives its result. On Windows the thread is in COM's
+    /// single-threaded apartment, which the shell needs; a thread pool thread is in the multithreaded one.
+    /// </summary>
+    internal static Task<T> OnShellThread<T>(Func<T> work)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                done.SetResult(work());
+            }
+            catch (Exception e)
+            {
+                done.SetException(e);
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "Coral shell",
+        };
+        if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return done.Task;
     }
 
     /// <summary>The program that shows the file: macOS selects it; Windows and Linux open its folder.</summary>

@@ -54,6 +54,9 @@ It stays the one wrapper the app calls. "Show log" gets the same fixes. `Show` r
 - **Windows**: `SHParseDisplayName` + `SHOpenFolderAndSelectItems` (shell32) in a small wrapper class, per the code
   rules (`[LibraryImport]`, header names, `ILFree` in a `SafeHandle`). The path goes in as one string, so commas,
   spaces and Japanese letters need no quoting. If it fails, it opens the folder with `explorer.exe "<folder>"`.
+  The call takes seconds to return, so it runs on its own background thread in COM's single-threaded apartment (the
+  shell needs it), and the click awaits it. The UI stays free.
+- **One at a time**: while a reveal is under way, another click does nothing.
 - **macOS**: `open -R <path>` with `ArgumentList`, as today.
 - **Linux**: D-Bus `org.freedesktop.FileManager1.ShowItems` with a `file://` URI that percent-encodes each byte of
   the path (`#`, `%`, `?`, spaces and Japanese letters survive). With no file manager on the bus: `xdg-open <folder>`.
@@ -87,6 +90,8 @@ It stays the one wrapper the app calls. "Show log" gets the same fixes. `Show` r
 - **Click**: the built-in server uses `FileOf` and calls no endpoint. A missing file, a 403 and a 404 show
   "Can’t find this file." and never call the reveal (a seam on `FileReveal`). An album reveals its first sorted track.
   A failing reveal shows "Can’t open the folder."
+- **Slow reveal**: a reveal that blocks runs on its own thread (STA on Windows), the click returns to the caller,
+  and a second click starts no other one.
 - **Names**: real files in a temp folder with spaces, commas, quotes, `#`, `%`, Japanese letters and a path over 260
   characters. The Linux `file://` URI decodes back to the exact path.
 - **The app, before and after**: the headless view test against a scratch API on 127.0.0.1
@@ -95,4 +100,6 @@ It stays the one wrapper the app calls. "Show log" gets the same fixes. `Show` r
 
 ## Open
 
-- Explorer itself on a real Windows computer (odd names, long paths): the coordinating agent checks it by hand before the merge.
+- Explorer itself on a real Windows computer: the coordinating agent checks it by hand before the merge. Checked once
+  on Windows 11 with nine odd names: all selected. A path of 342 characters returns true and selects nothing. That is
+  accepted. To check again: the call from its own thread.

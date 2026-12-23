@@ -36,7 +36,7 @@ public class ShowInExplorerTests : IDisposable
         FileReveal.Override = path =>
         {
             _shown.Add(path);
-            return Task.FromResult(_opens);
+            return _opens;
         };
     }
 
@@ -153,6 +153,54 @@ public class ShowInExplorerTests : IDisposable
         _opens = false;
         await _shell.ShowTrackFile(t.Id, null);
         Assert.Equal("Can’t open the folder.", _shell.Toast?.Text);
+    }
+
+    [Fact]
+    public async Task ASlowRevealRunsOnItsOwnThreadAndASecondClickWaitsForIt()
+    {
+        var t = Make.Track("A");
+        _api.TrackFile(t.Id, Arg.Any<CancellationToken>()).Returns(new TrackFileDto { Path = RealFile("01 A.flac") });
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        Thread? revealThread = null;
+        var calls = 0;
+        FileReveal.Override = _ =>
+        {
+            revealThread = Thread.CurrentThread;
+            Interlocked.Increment(ref calls);
+            started.Set();
+            // Explorer takes seconds to return.
+            release.Wait(TimeSpan.FromSeconds(30));
+            return true;
+        };
+
+        var caller = Thread.CurrentThread;
+        var first = _shell.ShowTrackFile(t.Id, null);
+        Assert.True(await Task.Run(() => started.Wait(TimeSpan.FromSeconds(10))));
+        Assert.False(first.IsCompleted);
+        Assert.NotSame(caller, revealThread);
+        Assert.False(revealThread!.IsThreadPoolThread);
+        if (OperatingSystem.IsWindows()) Assert.Equal(ApartmentState.STA, revealThread.GetApartmentState());
+
+        // A second click while the first is under way: it returns and starts no other reveal.
+        await _shell.ShowTrackFile(t.Id, null).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(1, calls);
+        Assert.False(first.IsCompleted);
+
+        release.Set();
+        await first.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(_shell.Toast);
+
+        // Once it's done, the next click reveals again.
+        await _shell.ShowTrackFile(t.Id, null);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task TheShellThreadGivesTheResultAndTheError()
+    {
+        Assert.Equal(42, await FileReveal.OnShellThread(() => 42));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => FileReveal.OnShellThread<int>(() => throw new InvalidOperationException()));
     }
 
     [Fact]

@@ -1,12 +1,23 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
 
 public partial class SettingsView : UserControl
 {
-    public SettingsView() => InitializeComponent();
+    public SettingsView()
+    {
+        InitializeComponent();
+        // Opened from the "Can’t reach …" card: the focus ring on Library, the row that switches the library.
+        AttachedToVisualTree += (_, _) =>
+        {
+            if (DataContext is SettingsPageViewModel { FocusLibrary: true })
+                Dispatcher.UIThread.Post(() => LibraryButton.Focus(NavigationMethod.Tab));
+        };
+    }
 
     /// <summary>Streaming quality's ⌄: the app menu with a checkmark column, right edges aligned.</summary>
     public void ShowQualityMenu()

@@ -129,6 +129,21 @@
       </StackPanel>
     </Border>
 
+    <!-- Now playing: the iPhone app's words. -->
+    <TextBlock Classes="setHeader" Text="Now playing" />
+    <Border Classes="setCard" Margin="0,0,0,8">
+      <StackPanel>
+        <Button AutomationProperties.Name="Time" AutomationProperties.HelpText="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NowPlaying.SeekBarTime, FallbackValue=''}" Name="SeekBarTimeButton" Classes="plain setRow" Click="OnSeekBarTime">
+          <DockPanel>
+            <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+            <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NowPlaying.SeekBarTime, FallbackValue=''}" />
+            <TextBlock Text="Time" VerticalAlignment="Center" />
+          </DockPanel>
+        </Button>
+      </StackPanel>
+    </Border>
+    <TextBlock Classes="t13 dim" Text="The time at the end of the seek bar." LineHeight="18" TextWrapping="Wrap" Margin="16,0,16,32" />
+
     <!-- Key and BPM: no icons. Show key (switch), Key notation (value and ⌄, a menu with a checkmark column), Show BPM
          (switch). Both switches are off by default. The notation also orders the key in Track details. -->
     <TextBlock Classes="setHeader" Text="Key and BPM" />

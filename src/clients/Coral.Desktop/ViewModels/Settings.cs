@@ -157,6 +157,15 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
             OnPropertyChanged(nameof(Quality));
         }) { Checked = br == Shell.Prefs.Bitrate }).ToList();
 
+    /// <summary>Now playing, Time: the menu with a checkmark column; each item has its example on the right.</summary>
+    public IReadOnlyList<MenuEntry> SeekBarTimeMenu() =>
+    [
+        new("Remaining", null, () => Shell.NowPlaying.SeekBarTime = SeekBarTime.Remaining)
+            { Checked = Shell.NowPlaying.SeekBarTime == SeekBarTime.Remaining, Detail = "-3:36" },
+        new("Total", null, () => Shell.NowPlaying.SeekBarTime = SeekBarTime.Total)
+            { Checked = Shell.NowPlaying.SeekBarTime == SeekBarTime.Total, Detail = "5:08" },
+    ];
+
     /// <summary>Key notation: the menu with a checkmark column; each item has its example on the right.</summary>
     public IReadOnlyList<MenuEntry> NotationMenu() =>
         MusicalKey.Notations.Select(n => new MenuEntry(MusicalKey.NotationName(n.Notation), null,

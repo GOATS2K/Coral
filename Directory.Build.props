@@ -4,4 +4,9 @@
 		<CoralVersionFile>$(MSBuildThisFileDirectory)VERSION</CoralVersionFile>
 		<Version Condition="Exists('$(CoralVersionFile)')">$([System.IO.File]::ReadAllText('$(CoralVersionFile)').Trim())</Version>
 	</PropertyGroup>
+	<!-- Each assembly carries its own PDB, so stack traces have line numbers and the server zips and Desktop packages
+	     have no .pdb files. -->
+	<PropertyGroup>
+		<DebugType>embedded</DebugType>
+	</PropertyGroup>
 </Project>

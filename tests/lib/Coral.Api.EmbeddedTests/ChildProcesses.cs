@@ -10,7 +10,8 @@ public class ChildProcess : IAsyncDisposable
 {
     private readonly ConcurrentQueue<string> _output = new();
 
-    protected ChildProcess(string dll, IEnumerable<string> args, Dictionary<string, string> environment)
+    /// <param name="environment">Variables for the child. A null value removes one the child would inherit.</param>
+    protected ChildProcess(string dll, IEnumerable<string> args, Dictionary<string, string?> environment)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
@@ -23,7 +24,12 @@ public class ChildProcess : IAsyncDisposable
         foreach (var arg in args)
             start.ArgumentList.Add(arg);
         foreach (var (name, value) in environment)
-            start.Environment[name] = value;
+        {
+            if (value == null)
+                start.Environment.Remove(name);
+            else
+                start.Environment[name] = value;
+        }
 
         Process = new Process { StartInfo = start };
         Process.OutputDataReceived += (_, e) => { if (e.Data != null) _output.Enqueue(e.Data); };
@@ -77,16 +83,25 @@ public class ChildProcess : IAsyncDisposable
 /// </summary>
 public sealed class StandaloneServer : ChildProcess
 {
-    private StandaloneServer(string folder) : base("Coral.Api.dll", [], new Dictionary<string, string>
-    {
-        ["CORAL_Paths__Data"] = folder,
-        ["ASPNETCORE_URLS"] = "http://127.0.0.1:0",
-        ["ASPNETCORE_ENVIRONMENT"] = "Production",
-        ["HTTP_PROXY"] = "http://127.0.0.1:9",
-        ["HTTPS_PROXY"] = "http://127.0.0.1:9",
-    })
+    private StandaloneServer(string folder, Dictionary<string, string?>? environment = null)
+        : base("Coral.Api.dll", [], Variables(folder, environment))
     {
         Folder = folder;
+    }
+
+    private static Dictionary<string, string?> Variables(string folder, Dictionary<string, string?>? extra)
+    {
+        var environment = new Dictionary<string, string?>
+        {
+            ["CORAL_Paths__Data"] = folder,
+            ["ASPNETCORE_URLS"] = "http://127.0.0.1:0",
+            ["ASPNETCORE_ENVIRONMENT"] = "Production",
+            ["HTTP_PROXY"] = "http://127.0.0.1:9",
+            ["HTTPS_PROXY"] = "http://127.0.0.1:9",
+        };
+        foreach (var (name, value) in extra ?? [])
+            environment[name] = value;
+        return environment;
     }
 
     public string Folder { get; }
@@ -97,12 +112,14 @@ public sealed class StandaloneServer : ChildProcess
     public Uri Address => new(Holder.Addresses[0]);
 
     /// <summary>Starts it without waiting: for a server that is expected to stop at once.</summary>
-    public static StandaloneServer Launch(string folder) => new(folder);
+    public static StandaloneServer Launch(string folder, Dictionary<string, string?>? environment = null) =>
+        new(folder, environment);
 
     /// <summary>Starts it and waits until it serves: its coral.server.json names this process.</summary>
-    public static async Task<StandaloneServer> Start(string folder)
+    /// <param name="environment">Variables that replace the defaults above. A null value removes one.</param>
+    public static async Task<StandaloneServer> Start(string folder, Dictionary<string, string?>? environment = null)
     {
-        var server = new StandaloneServer(folder);
+        var server = new StandaloneServer(folder, environment);
         var deadline = DateTime.UtcNow.AddMinutes(1);
         while (DataFolderLock.ReadHolder(folder) is not { } holder || holder.Pid != server.Process.Id)
         {
@@ -140,7 +157,7 @@ public sealed class Runner : ChildProcess
     /// <summary>The runner's result line starts with this (its Program.cs).</summary>
     private const string ResultPrefix = "result: ";
 
-    private Runner(string folder, params string[] more) : base("Coral.Api.EmbeddedTests.Runner.dll", [folder, .. more], new Dictionary<string, string>
+    private Runner(string folder, params string[] more) : base("Coral.Api.EmbeddedTests.Runner.dll", [folder, .. more], new Dictionary<string, string?>
     {
         ["CORAL_Paths__Data"] = folder,
         ["CORAL_Inference__Device"] = "Cpu",

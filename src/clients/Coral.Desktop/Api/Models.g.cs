@@ -611,6 +611,10 @@ public sealed record MusicFolderDto
     public required DateTimeOffset LastScan { get; init; }
     [JsonPropertyName("scan")]
     public ScanJobProgress? Scan { get; init; }
+    [JsonPropertyName("pendingScan")]
+    public ScanJobProgress? PendingScan { get; init; }
+    [JsonPropertyName("scanHeld")]
+    public bool? ScanHeld { get; init; }
     [JsonPropertyName("gpuOffer")]
     public GpuOfferDto? GpuOffer { get; init; }
 }
@@ -843,6 +847,12 @@ public sealed record ScanJobProgress
     public required int TracksSkipped { get; init; }
     [JsonPropertyName("embeddingsCompleted")]
     public required int EmbeddingsCompleted { get; init; }
+    [JsonPropertyName("filesFound")]
+    public int? FilesFound { get; init; }
+    [JsonPropertyName("trigger")]
+    public ScanTrigger? Trigger { get; init; }
+    [JsonPropertyName("phase")]
+    public ScanPhase? Phase { get; init; }
     [JsonPropertyName("startedAt")]
     public required DateTimeOffset StartedAt { get; init; }
     [JsonPropertyName("completedAt")]
@@ -853,6 +863,15 @@ public sealed record ScanJobProgress
     public string? ErrorMessage { get; init; }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<ScanPhase>))]
+public enum ScanPhase
+{
+    Waiting,
+    Listing,
+    Reading,
+    Analysing,
+}
+
 public sealed record ScanRequestInfo
 {
     [JsonPropertyName("requestId")]
@@ -861,6 +880,15 @@ public sealed record ScanRequestInfo
     public required Guid LibraryId { get; init; }
     [JsonPropertyName("libraryName")]
     public required string LibraryName { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ScanTrigger>))]
+public enum ScanTrigger
+{
+    Manual,
+    FileSystemEvent,
+    LibraryAdded,
+    Scheduled,
 }
 
 public sealed record ScheduledTaskSettings

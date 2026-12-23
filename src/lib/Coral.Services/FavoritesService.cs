@@ -1,3 +1,4 @@
+using Coral.Services.Indexer;
 using Coral.Dto.Mapping;
 using Coral.Database;
 using Coral.Database.Models;
@@ -47,9 +48,9 @@ public class FavoritesService : IFavoritesService
     /// <summary>The signed-in user, whose favourites these are (every endpoint here requires one).</summary>
     private Guid UserId => _context.CurrentUserId ?? throw new InvalidOperationException("Favourites need a signed-in user.");
 
-    public async Task<FavoriteResult> AddAlbum(Guid albumId)
+    public async Task<FavoriteResult> AddAlbum(Guid id)
     {
-        if (!await _context.Albums.AnyAsync(a => a.Id == albumId))
+        if (await AlbumRedirects.Resolve(_context, id) is not { } albumId)
             return FavoriteResult.NotFound;
         if (await _context.FavoriteAlbums.AnyAsync(a => a.AlbumId == albumId))
             return FavoriteResult.Added;
@@ -79,6 +80,7 @@ public class FavoritesService : IFavoritesService
 
     public async Task RemoveAlbum(Guid albumId)
     {
+        albumId = await AlbumRedirects.ResolveOrSame(_context, albumId);
         await _context.FavoriteAlbums.Where(t => t.AlbumId == albumId).ExecuteDeleteAsync();
         await _context.SaveChangesAsync();
     }

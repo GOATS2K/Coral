@@ -1,3 +1,4 @@
+using Coral.Services.Indexer;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Services.ChannelWrappers;
@@ -33,9 +34,9 @@ public class AnalysisRequests(CoralDbContext context, IEmbeddingService embeddin
 
     public async Task<int?> AnalyseAlbum(Guid albumId, CancellationToken cancellationToken = default)
     {
-        if (!await context.Albums.AnyAsync(a => a.Id == albumId, cancellationToken))
+        if (await AlbumRedirects.Resolve(context, albumId, cancellationToken) is not { } id)
             return null;
-        return await Queue(context.Tracks.Where(t => t.AlbumId == albumId), cancellationToken);
+        return await Queue(context.Tracks.Where(t => t.AlbumId == id), cancellationToken);
     }
 
     /// <summary>

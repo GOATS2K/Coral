@@ -15,7 +15,8 @@ any of these get their own album:
   tag they already share a key, but a track with no year or totals (where others have them) splits off. With no
   album artist tag the key is the `F` folder, so each folder is an album.
 
-After this task they become one album. It is by "Various Artists" when the track artists differ:
+After this task they become one album. It is by the artist who is a main artist on most of its tracks ("A",
+"A feat. B", "A & B" make an album by A). It is by "Various Artists" only when no artist is:
 
 1. **One folder**: all tracks in one album folder (disc folders like `CD2` count as their parent) have the same
    album name. When their album artists differ, the folder's name must also hold the album name
@@ -64,9 +65,13 @@ A static class like `AlbumCredits` and `AlbumTypes`.
      Artists"). A group with a tag joins when the number checks pass, under its most common spelling. The group
      without one joins only when no track of that name under that parent has a tag. Key
      `join:ipod:<parent>|<normalised album artist or empty>`, so one release never gets two albums with one key.
-  - Album artist and compilation of a joined album: one album artist tag on all tracks keeps it. Otherwise the tag is
-    null, and `IsCompilation` is true when the track artist tags differ, so `AlbumCredits` gives "Various Artists". If
-    all tracks have one artist, that artist is the album's.
+  - Album artist and compilation of a joined album (`AlbumArtistOf`), from QA at 64dea16: each track's credit is its
+    album artist tag ("Various Artists" for a compilation flag), else its artist tag. `ArtistCredits.Parse`, with the
+    admin's name rules, gives its main artists. The artists who are main on more than half of the tracks are the
+    album's. `AlbumArtistTag` is the most common track credit that names exactly them, else the first of them, and
+    `AlbumCredits` credits it. A featured guest or one track tagged Various Artists doesn't change it. With no such
+    artist the tag is null and `IsCompilation` is true: "Various Artists". Before this, one guest or one Various
+    Artists track made 12 of 107 joined albums in two real libraries Various Artists.
   - The name: the most common spelling (trimmed), ordinal tie break. Names compare exactly after trimming.
 - `static Task<AlbumJoinResult> Apply(CoralDbContext context, MusicLibrary library, ILogger logger, ct)`: loads all of
   the library's tracks (rule 1 needs whole folders, and rule 2 a whole root), runs `Plan`, and for each join:
@@ -179,6 +184,11 @@ No API, DTO, `openapi.json` or client changes. The migration is the only schema 
   same for an iPod join that gets a second year (also compared with one scan in a fresh library).
 - A scan of 50 folders stopped right after its batch is saved: the pieces are apart. The next scan reads no file and
   still joins them, and clears `AlbumJoinsPending`. Without the flag this test fails.
+- The artist of a joined album (QA at 64dea16), each in a pure `Plan` test and a real scan: iPod F00, F07, F21,
+  F33, F49 of "Road Songs" by Eve, one "Eve Featuring Gus", no album artist tag → by Eve; one folder with album artists
+  "Ana" and "Ana feat. Bo" → by Ana; one of four tracks tagged Various Artists → by Ana. Also "Ana & Bo" on most
+  tracks → by "Ana & Bo", and two artists on two tracks each → Various Artists. The three scan tests fail on the
+  code before.
 - iPod album artist spelled "Ana" and "ana": one join under "Ana", one album with that key, credited to Ana (a pure
   `Plan` test and a real scan).
 - A Downloads folder of untagged files scans to the one album the scan makes, never a `join:` album.

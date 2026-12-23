@@ -63,7 +63,7 @@ public static class AlbumJoins
     private static bool Missing(int? value) => value is null or 0;
 
     /// <summary>The joins for these tracks of a library (all of them), in a stable order whatever the input order.</summary>
-    public static List<AlbumJoin> Plan(IReadOnlyList<JoinTrack> tracks, string libraryRoot)
+    public static List<AlbumJoin> Plan(IReadOnlyList<JoinTrack> tracks, string libraryRoot, ArtistNameRules? rules = null)
     {
         var sorted = tracks.OrderBy(t => t.Path, StringComparer.Ordinal).ThenBy(t => t.TrackId).ToList();
         var joins = new List<AlbumJoin>();
@@ -130,16 +130,8 @@ public static class AlbumJoins
 
         void Add(string key, List<JoinTrack> members)
         {
-            // One album artist (however it is spelled): its most common spelling
-            var albumArtist = members.Select(t => AlbumArtistKey(t.AlbumArtistTag)).Distinct().Count() == 1
-                ? members.Select(t => string.IsNullOrWhiteSpace(t.AlbumArtistTag) ? null : t.AlbumArtistTag)
-                    .GroupBy(a => a)
-                    .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
-                    .First().Key
-                : null;
-            var artists = members.Select(t => t.ArtistTag?.Trim().ToLowerInvariant()).Where(a => !string.IsNullOrEmpty(a))
-                .Distinct().Count();
-            var compilation = members.Any(t => t.IsCompilation) || (albumArtist == null && artists > 1);
+            var albumArtist = AlbumArtistOf(members, rules);
+            var compilation = albumArtist == null || AlbumIdentity.IsVariousArtists(albumArtist);
             joins.Add(new AlbumJoin(members[0].AlbumName, key,
                 MostCommon(members.Select(t => t.Year)),
                 MostCommon(members.Select(t => t.DiscTotal)),
@@ -147,6 +139,40 @@ public static class AlbumJoins
                 albumArtist, compilation, members.Select(t => t.TrackId).ToList()));
             joined.UnionWith(members.Select(t => t.TrackId));
         }
+    }
+
+    /// <summary>
+    /// Who a joined album is by: the artists who are main artists of more than half of its tracks, by each track's album
+    /// artist (its tag, "Various Artists" for a compilation flag), else its artist tag. "A", "A feat. B" and "A &amp; B"
+    /// make A the album's artist, and one track tagged Various Artists among others by A doesn't change it. Written
+    /// as the most common of the tracks' own credits that name exactly those artists, else their first name. Null when
+    /// no artist has most tracks: the album is by Various Artists.
+    /// </summary>
+    private static string? AlbumArtistOf(List<JoinTrack> members, ArtistNameRules? rules)
+    {
+        var credits = members
+            .Select(t => !string.IsNullOrWhiteSpace(t.AlbumArtistTag)
+                ? (AlbumIdentity.IsVariousArtists(t.AlbumArtistTag) ? AlbumIdentity.VariousArtists : t.AlbumArtistTag.Trim())
+                : t.IsCompilation ? AlbumIdentity.VariousArtists : t.ArtistTag?.Trim())
+            .Where(c => !string.IsNullOrEmpty(c))
+            .Select(c => new
+            {
+                Credit = c!,
+                Main = ArtistCredits.Parse(c, null, rules).Where(a => a.Role == ArtistRole.Main)
+                    .Select(a => a.Name.ToLowerInvariant()).ToHashSet(),
+            })
+            .ToList();
+        var most = credits.SelectMany(c => c.Main).Distinct()
+            .Where(name => credits.Count(c => c.Main.Contains(name)) * 2 > members.Count)
+            .ToHashSet();
+        if (most.Count == 0)
+            return null;
+        return credits.Where(c => c.Main.SetEquals(most))
+                   .GroupBy(c => c.Credit)
+                   .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
+                   .Select(g => g.Key).FirstOrDefault()
+               ?? credits.SelectMany(c => ArtistCredits.Parse(c.Credit, null, rules))
+                   .First(a => a.Role == ArtistRole.Main && most.Contains(a.Name.ToLowerInvariant())).Name;
     }
 
     /// <summary>Whether the folder's name holds the album name, by letters and digits ("VA - Hits: Vol 2 (2004)").</summary>
@@ -232,7 +258,7 @@ public static class AlbumJoins
                     r.TrackTotal, r.GroupKey, r.AlbumArtistTag, r.IsCompilation, r.ArtistTag, r.DiscNumber, r.TrackNumber,
                     Tagged(r.FilePath, r.AlbumName, r.AlbumArtistTag, r.TrackNumber)))
             .ToList();
-        var joins = Plan(tracks, library.LibraryPath);
+        var joins = Plan(tracks, library.LibraryPath, await ArtistNameRules.Load(context, cancellationToken));
 
         var albums = (await context.Albums.AsNoTracking()
                 .Where(a => a.Tracks.Any(t => t.AudioFile.LibraryId == library.Id)

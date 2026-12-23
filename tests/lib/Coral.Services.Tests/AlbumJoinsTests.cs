@@ -223,6 +223,24 @@ public class AlbumJoinsTests
         Assert.Equal("Ana", join.AlbumArtistTag);
     }
 
+    [Theory]
+    [InlineData(new[] { "Eve", "Eve", "Eve Featuring Gus", "Eve" }, null, "Eve")]
+    [InlineData(new[] { "Ana", "Ana feat. Bo", "Ana", "Ana" }, null, "Ana")]
+    [InlineData(new[] { "Ana & Bo", "Ana & Bo", "Ana & Bo", "Ana" }, null, "Ana & Bo")]
+    [InlineData(new[] { "Ana", "Ana", "Ana", "Bo" }, new[] { "Ana", "Ana", "Ana", "Various Artists" }, "Ana")]
+    [InlineData(new[] { "Ana", "Ana", "Bo", "Bo" }, null, null)]
+    public void Join_IsByTheArtistOfMostTracks(string[] artists, string[]? albumArtists, string? expected)
+    {
+        var folder = At("Ana - Night Drive");
+        var tracks = artists.Select((artist, i) => T(Path.Combine(folder, $"{i + 1:00}.flac"), "Night Drive", artist, i + 1,
+            albumArtist: albumArtists?[i] ?? artist, year: i == 0 ? 2001 : 2002)).ToArray();
+
+        var join = Assert.Single(Plan(tracks));
+
+        Assert.Equal(expected, join.AlbumArtistTag);
+        Assert.Equal(expected == null, join.IsCompilation);
+    }
+
     [Fact]
     public void Ipod_NoAlbumArtistTagOnAny_IsOneAlbum()
     {
@@ -231,8 +249,8 @@ public class AlbumJoinsTests
         var join = Assert.Single(Plan(tracks));
 
         Assert.Equal(tracks.Select(t => t.TrackId).Order(), join.TrackIds.Order());
-        Assert.Null(join.AlbumArtistTag);
-        Assert.False(join.IsCompilation);   // one artist: the album is by Ana
+        Assert.Equal("Ana", join.AlbumArtistTag);   // one artist: the album is by Ana
+        Assert.False(join.IsCompilation);
         Assert.Equal(2010, join.Year);
     }
 

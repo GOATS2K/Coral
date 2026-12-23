@@ -235,6 +235,8 @@ public static class ArtworkImage
         var info = opened.Info;
         if (info.AlphaType == SKAlphaType.Unpremul)
             info.AlphaType = SKAlphaType.Premul;
+        // As SKBitmap.Decode does (2.88): no colour profile, so the original and its thumbnails look the same
+        info.ColorSpace = null;
         var bitmap = new SKBitmap(info);
         var result = opened.GetPixels(info, bitmap.GetPixels());
         if (result == SKCodecResult.Success)

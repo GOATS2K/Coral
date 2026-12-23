@@ -22,6 +22,9 @@ public partial class App : Application
     /// <summary>Set by Program when this process is the one Coral (<see cref="SingleInstance"/>); null in tests.</summary>
     internal static SingleInstance? Instance { get; set; }
 
+    /// <summary>What Program still has open at the end: the log and the one-Coral-per-user lock.</summary>
+    internal static Action? CloseFiles { get; set; }
+
     /// <summary>The library on this computer; Program stops its server once the window has closed.</summary>
     internal static ThisComputer? Local { get; set; }
 
@@ -71,8 +74,9 @@ public partial class App : Application
                 // The play heard here, if the server answers fast. A play past its threshold was reported already.
                 player.EndPlayNow(TimeSpan.FromMilliseconds(500));
                 media?.Dispose();
-                _engine?.Dispose();
             };
+            // Every way out comes by here. A restart for an update and SIGTERM don't raise ShutdownRequested.
+            desktop.Exit += (_, _) => _engine?.Dispose();
             // Linux and macOS: SIGTERM (logout, `kill`) closes the app as its window does, so the built-in server
             // stops cleanly (Program disposes it once the lifetime ends).
             if (!OperatingSystem.IsWindows())
@@ -104,14 +108,31 @@ public partial class App : Application
                 }),
             });
             desktop.ShutdownRequested += (_, _) => _ = _updates.DisposeAsync().AsTask();
-            // Quit from the Dock, a logout or a restart of the Mac: macOS ends the process right after this, and Program's
-            // own stop never runs.
-            if (OperatingSystem.IsMacOS()) desktop.Exit += (_, _) => StopLocal();
+            if (OperatingSystem.IsMacOS()) desktop.Exit += (_, e) => EndOnMac(e.ApplicationExitCode);
             _ = player.Run();
             _ = shell.Start();
         }
         base.OnFrameworkInitializationCompleted();
     }
+
+    /// <summary>
+    /// The end of Coral on macOS, however it was asked to quit. It runs last: the windows have closed and saved their
+    /// place. Two things make the usual way out (Program returns, the C library's exit() runs) unsafe there:
+    /// - Quit in the Dock, a logout and a restart call exit() from inside this event, so Program never goes on.
+    /// - exit() runs Avalonia's native destructors after .NET has let go of the thread, one of them calls .NET, and .NET 11
+    ///   aborts (https://github.com/AvaloniaUI/Avalonia/issues/22062). Avalonia fixed it in 12; 11.3.24 still has it.
+    /// So everything is stopped and written here, and the process ends without those destructors. With Avalonia 12, only
+    /// the first reason is left: then StopLocal and CloseFiles are enough.
+    /// </summary>
+    private static void EndOnMac(int exitCode)
+    {
+        StopLocal();
+        CloseFiles?.Invoke();
+        MacApp.EndProcess(exitCode);
+    }
+
+    /// <summary>How long quitting may take. The databases survive a harder end: both keep a log of unfinished writes.</summary>
+    private static readonly TimeSpan StopLimit = TimeSpan.FromSeconds(10);
 
     /// <summary>Stops the built-in server and waits for it, once.</summary>
     internal static void StopLocal()
@@ -121,8 +142,8 @@ public partial class App : Application
         try
         {
             // On the thread pool: continuations posted to the UI thread would never run, as it waits here.
-            if (!Task.Run(() => local.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(30)))
-                Console.Error.WriteLine("[Coral] the built-in server didn’t stop within 30 s");
+            if (!Task.Run(() => local.DisposeAsync().AsTask()).Wait(StopLimit))
+                Console.Error.WriteLine($"[Coral] the built-in server didn’t stop within {StopLimit.TotalSeconds} s");
         }
         catch (AggregateException e)
         {

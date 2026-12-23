@@ -140,22 +140,28 @@ public sealed class Runner : ChildProcess
     /// <summary>The runner's result line starts with this (its Program.cs).</summary>
     private const string ResultPrefix = "result: ";
 
-    private Runner(string folder) : base("Coral.Api.EmbeddedTests.Runner.dll", [folder], new Dictionary<string, string>
+    private Runner(string folder, params string[] more) : base("Coral.Api.EmbeddedTests.Runner.dll", [folder, .. more], new Dictionary<string, string>
     {
         ["CORAL_Paths__Data"] = folder,
+        ["CORAL_Inference__Device"] = "Cpu",
     })
     {
     }
 
     /// <summary>Opens the folder, signs in as the owner and gives the library it sees.</summary>
-    public static async Task<LibrarySnapshot> Snapshot(string folder)
+    public static Task<LibrarySnapshot> Snapshot(string folder) => Result<LibrarySnapshot>(new Runner(folder));
+
+    /// <summary>Stops a server on the folder while the analysis model runs, and gives what that did.</summary>
+    public static Task<StoppedAnalysis> StopWhileAnalysing(string folder) => Result<StoppedAnalysis>(new Runner(folder, "analyse"));
+
+    private static async Task<T> Result<T>(Runner started)
     {
-        await using var runner = new Runner(folder);
+        await using var runner = started;
         var exitCode = await runner.Exited(TimeSpan.FromMinutes(1));
         if (exitCode != 0)
             throw new InvalidOperationException($"The runner exited with {exitCode}:\n{runner.Output}");
         var result = runner.Lines.LastOrDefault(l => l.StartsWith(ResultPrefix))
                      ?? throw new InvalidOperationException($"The runner gave no result:\n{runner.Output}");
-        return JsonSerializer.Deserialize<LibrarySnapshot>(result[ResultPrefix.Length..], CoralApi.Json)!;
+        return JsonSerializer.Deserialize<T>(result[ResultPrefix.Length..], CoralApi.Json)!;
     }
 }

@@ -19,14 +19,17 @@ import { Slider } from './Slider'
 import { TrackSubtitle } from './TrackRow'
 import { PlayOnButton } from './PlayOn'
 import { playingOnAtom } from '../state/remote'
+import { tuneNowAtom, tuneText } from '../state/tracklist'
+import { useTuneMarks } from './Tracklist'
 
 function Seek() {
   const position = useAtomValue(positionAtom)
   const length = useAtomValue(durationAtom)
+  const { marks, nameAt } = useTuneMarks()
   return (
     <div className="seekrow">
       <span className="num" style={{ textAlign: 'right', width: timeWidth(length) }}>{duration(position)}</span>
-      <Slider value={position} max={length} onChange={engine.seek} label="Seek" step={5}
+      <Slider value={position} max={length} onChange={engine.seek} label="Seek" step={5} marks={marks} nameAt={nameAt}
         valueText={`${duration(position)} of ${duration(length)}`} />
       <EndTime position={position} length={length} width={timeWidth(length)} />
     </div>
@@ -49,6 +52,7 @@ export function PlayerBar() {
   const context = useAtomValue(contextAtom)
   const playlists = usePlaylists()
   const track = current?.track
+  const tune = useAtomValue(tuneNowAtom)
   // Nothing queued yet: no bar at all (the shell drops its inset too).
   if (!track) return null
 
@@ -57,12 +61,13 @@ export function PlayerBar() {
       <div className="now" onContextMenu={(e) => openMenuAtPointer(playerMenu(track), e)}>
         {/* Artwork → album, title → where playback started, each artist → their page, ··· → the menu. */}
         <Link to={`/albums/${track.album.id}`} className="art">
-          <Cover artwork={trackArtwork(track, albums)} alt={`Cover of ${track.album.name}`} size="small" className="" />
+          <Cover artwork={tune ? (tune.track ? trackArtwork(tune.track, albums) : null) : trackArtwork(track, albums)} alt={`Cover of ${track.album.name}`} size="small" className="" />
         </Link>
         <div style={{ minWidth: 0, position: 'relative' }}>
-          <PlayingFromTitle track={track} from={playingFrom(track, context, albums, playlists)} />
+          {tune ? <Link to="/mix" className="tl-now ell">{tuneText(tune)?.title ?? 'ID - ID'}</Link>
+            : <PlayingFromTitle track={track} from={playingFrom(track, context, albums, playlists)} />}
           <div className="ell" style={{ fontSize: 13, lineHeight: '18px', color: 'var(--secondary)' }}>{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
-            : <TrackSubtitle track={track} />}</div>
+            : tune ? <>{[tuneText(tune)?.artist, track.title].filter(Boolean).join(' · ')}</> : <TrackSubtitle track={track} />}</div>
         </div>
         <button className="ib dim" aria-label={`More options for ${track.title}`} aria-haspopup="menu"
           onClick={(e) => openMenuAt(playerMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={18} /></button>

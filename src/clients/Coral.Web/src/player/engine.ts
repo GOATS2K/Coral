@@ -17,6 +17,7 @@ import { Plays } from './plays'
 import * as prefetch from './prefetch'
 import { gaplessMime, mse, streamKey, streamLink, wantsGapless, type Stream } from './stream'
 import { upNext } from './upNext'
+import { skipTo } from '../state/tracklist'
 
 /**
  * The one audio element and everything that drives it. Components read the player atoms and call these functions.
@@ -228,6 +229,9 @@ export function toggle() {
 }
 
 export function next(auto = false) {
+  // In a mix, skip goes from tune to tune.
+  const tune = auto ? null : skipTo(store.get(positionAtom), 1)
+  if (tune !== null) return seek(tune)
   if (isRemote()) return sendCommand({ kind: 'Next' })
   const queue = store.get(queueAtom)
   const index = store.get(indexAtom)
@@ -259,6 +263,8 @@ let lastTime: number | null = null
 function resetPlayed() { played = 0; lastTime = null }
 
 export function previous() {
+  const tune = skipTo(store.get(positionAtom), -1)
+  if (tune !== null) return seek(tune)
   if (isRemote()) return sendCommand({ kind: 'Previous' })
   if (played >= 3 || store.get(indexAtom) <= 0) {
     seekTo(0)

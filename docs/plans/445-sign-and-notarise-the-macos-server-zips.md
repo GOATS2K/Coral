@@ -265,7 +265,8 @@ Log lines and the step summary:
   stays in the first push. After that run, a follow-up commit on the pull request removes the step, and writes its
   result here (blocked or not, and so whether the tag's quarantine run tests a real browser download or depends on
   `check-notarised` alone) and in the pull request. Until then the result is open, and the tag check counts only on
-  `check-notarised`.
+  `check-notarised`. The first run (PR #307, run 51224255685) gave no result: its osx-x64 check was cancelled after
+  15 minutes with no log, so it most likely never got a GitHub Mac. The step stays for the next run.
 - The user approves and merges the pull request. No auto-merge.
 
 ### Test before the beta (the coordinator, with the user)

@@ -64,7 +64,11 @@ public record ListenAddress(ListenKind Kind, int Port, IPAddress? Address = null
             case ListenKind.Network:
                 var filter = new LocalNetworkOnly(Port, kestrel.ApplicationServices.GetRequiredService<ILoggerFactory>()
                     .CreateLogger<LocalNetworkOnly>());
-                kestrel.ListenAnyIP(Port, listen => listen.Use(filter.Middleware));
+                // Every IPv4 address, and localhost on IPv6. A device that finds this computer by a global IPv6 address
+                // (a phone and name.local) gets no connection there and tries IPv4, so it is never let in and refused.
+                kestrel.Listen(IPAddress.Any, Port, listen => listen.Use(filter.Middleware));
+                if (HasIPv6Loopback())
+                    kestrel.Listen(IPAddress.IPv6Loopback, Port);
                 break;
             case ListenKind.ThisComputer:
                 kestrel.ListenLocalhost(Port);
@@ -102,7 +106,9 @@ public record ListenAddress(ListenKind Kind, int Port, IPAddress? Address = null
         switch (Kind)
         {
             case ListenKind.Network:
-                yield return new IPEndPoint(IPAddress.IPv6Any, Port);
+                yield return new IPEndPoint(IPAddress.Any, Port);
+                if (HasIPv6Loopback())
+                    yield return new IPEndPoint(IPAddress.IPv6Loopback, Port);
                 break;
             case ListenKind.ThisComputer:
                 yield return new IPEndPoint(IPAddress.Loopback, Port);
@@ -137,6 +143,9 @@ public record ListenAddress(ListenKind Kind, int Port, IPAddress? Address = null
                 break;
         }
     }
+
+    /// <summary>Whether this computer has ::1. A system with IPv6 turned off has none.</summary>
+    private static bool HasIPv6Loopback() => Socket.OSSupportsIPv6 && TryBind(new IPEndPoint(IPAddress.IPv6Loopback, 0)) == null;
 
     /// <summary>The error binding gives, or null. Like Kestrel, [::] falls back to 0.0.0.0 where IPv6 is off.</summary>
     private static SocketException? TryBind(IPEndPoint endpoint)

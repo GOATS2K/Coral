@@ -116,6 +116,8 @@ moment between the check and the start gets the same lines.
 - — → `Coral can't use the address 10.9.9.9. This computer doesn't have it.` and `Change Address under Listen in config.json.` (`AddressNotAvailable`)
 - — → `Port 5000 is in use by another program.` and `Close that program or change Port under Listen in config.json.` (`AddressAlreadyInUse`)
 - — → `Coral can't use the port 80. Pick a port from 1024 up.` and `Change Port under Listen in config.json.` (`AccessDenied`, Linux and macOS)
+- On Windows, `AccessDenied` (WSAEACCES) comes from a reserved port range (Hyper-V, WSL, Docker Desktop) or a port another
+  program holds for itself. It gets the two lines of a port in use.
 - — → `Coral can't use this address. This computer doesn't have it.` and `The port is in use by another program.` and `Coral can't use this port. Pick a port from 1024 up.` (with `--urls` when Coral can't tell which address failed)
 - — → `Address under Listen in config.json must be "Network", "ThisComputer" or an IP address of this computer.` (a typo)
 

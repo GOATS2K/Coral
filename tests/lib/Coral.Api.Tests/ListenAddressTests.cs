@@ -106,7 +106,18 @@ public class ListenAddressTests
 
         Assert.Equal(
             ["Coral can't use the port 80. Pick a port from 1024 up.", "Change Port under Listen in config.json."],
-            listen.BindErrorLines(new SocketException((int)SocketError.AccessDenied))!);
+            listen.BindErrorLines(new SocketException((int)SocketError.AccessDenied), windows: false)!);
+    }
+
+    [Fact]
+    public void BindErrorLines_AccessDeniedOnWindows_IsAPortInUse()
+    {
+        // WSAEACCES: a reserved port range (Hyper-V, WSL) or a port another program holds for itself
+        var listen = new ListenAddress(ListenKind.Network, 5000);
+
+        Assert.Equal(
+            ["Port 5000 is in use by another program.", "Close that program or change Port under Listen in config.json."],
+            listen.BindErrorLines(new SocketException((int)SocketError.AccessDenied), windows: true)!);
     }
 
     [Fact]
@@ -126,7 +137,7 @@ public class ListenAddressTests
 
         foreach (var error in new[] { SocketError.AddressAlreadyInUse, SocketError.AddressNotAvailable, SocketError.AccessDenied })
         {
-            var lines = listen.BindErrorLines(new SocketException((int)error))!;
+            var lines = listen.BindErrorLines(new SocketException((int)error), windows: false)!;
             Assert.Equal("Check --urls or ASPNETCORE_URLS.", lines[1]);
             Assert.DoesNotContain(lines, l => l.Contains("config.json"));
         }

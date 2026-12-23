@@ -343,10 +343,12 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - separator
   - Go to album (album name as detail)
   - Add to favourites / Remove from favourites
+  - Track details
+  - "Don’t recommend this track", or "Recommend this track again" on a hidden track. The track plays on.
   - separator
   - an "Artists" header, then each artist with their role as detail: Main, then Featured (the API's Guest), then Remixer.
   - Detail text sits at the row's right end: 13px secondary, 12 from the label, one line with "…". The label never shrinks. The "Artists" header is 13/18 secondary with padding 8 12 2.
-  - The menu has no Play next (the track is already playing), no Equalizer, no Start radio, no "Don’t recommend this track" and no Find similar tracks (More like this is in the Up next panel).
+  - The menu has no Play next (the track is already playing), no Equalizer, no Start radio and no Find similar tracks (More like this is in the Up next panel).
 
 ### Up next panel
 

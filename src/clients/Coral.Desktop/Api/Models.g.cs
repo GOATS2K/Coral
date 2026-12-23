@@ -1239,6 +1239,12 @@ public sealed record TrackDto
     public double? Energy { get; init; }
 }
 
+public sealed record TrackFileDto
+{
+    [JsonPropertyName("path")]
+    public required string Path { get; init; }
+}
+
 public sealed record TrackKeyDto
 {
     [JsonPropertyName("camelot")]

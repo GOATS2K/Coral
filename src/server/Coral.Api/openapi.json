@@ -4370,6 +4370,58 @@
         }
       }
     },
+    "/api/tracks/{trackId}/file": {
+      "get": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "The path of the track's audio file on the server's disk, for Show in Explorer on the same computer.",
+        "operationId": "TrackFile",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackFileDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracks/{trackId}/analyse": {
       "post": {
         "tags": [
@@ -7887,6 +7939,17 @@
             "type": "number",
             "format": "float",
             "nullable": true
+          }
+        }
+      },
+      "TrackFileDto": {
+        "required": [
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
           }
         }
       },

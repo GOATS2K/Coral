@@ -222,6 +222,32 @@ public partial class IndexerServiceTests
     }
 
     [Fact]
+    public async Task ScanLibrary_ALooseFileGetsAnAlbumTag_TheOthersWithOneSamePictureAreOneAlbumAgain()
+    {
+        var services = CreateServices();
+        var root = NewLibraryFolder();
+        var folder = Path.Combine(root, "Radio Mixes");
+        var night = await Mix(folder, 0, "night-drive.flac", "Night Drive Mix", SolidPng(SkiaSharp.SKColors.Blue));
+        var harbour = await Mix(folder, 1, "harbour.flac", "Harbour Session", SolidPng(SkiaSharp.SKColors.Blue));
+        var rooftop = await Mix(folder, 0, "rooftop.flac", "Rooftop Set", null);
+        var library = LibraryAt(root);
+        await ScanLibrary(services, library);
+        Assert.NotEqual(await AlbumIdOf(night), await AlbumIdOf(harbour));
+
+        // Only this file is read again, and it is no longer loose
+        await Tag(rooftop, "Rooftop Sessions", "Invented DJ", "", "Rooftop Set", null);
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var album = await AlbumIdOf(night);
+        Assert.Equal(album, await AlbumIdOf(harbour));
+        Assert.Equal("Radio Mixes", await AlbumNameOf(night));
+        Assert.True(IsBlue(await ArtworkColourOf(album)));
+        Assert.Equal("Rooftop Sessions", await AlbumNameOf(rooftop));
+        await AssertNoOrphans();
+    }
+
+    [Fact]
     public async Task ScanLibrary_ALooseFileDeleted_AndTheScanStopped_TheNextScanStillRegroupsTheOthers()
     {
         var services = CreateServices();

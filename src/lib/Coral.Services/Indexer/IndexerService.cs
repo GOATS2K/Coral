@@ -159,13 +159,15 @@ public class IndexerService : IIndexerService
         var storedSiblings = await Prepare(analyzedTracks, cancellationToken);
 
         // Loose files: which of them is an album of its own depends on all of them, so the folder's other loose files
-        // are read too (a rescan reads only the changed ones)
+        // are read too (a rescan reads only the changed ones). Also when a file read now was loose and isn't any more
+        // (it got an album tag): the others may now all have the same picture.
         _ownAlbumFiles = new HashSet<string>(StringComparer.Ordinal);
         _loosePlan = null;
-        if (analyzedTracks.Any(LooseFiles.IsLoose))
+        var storedLoose = await StoredLooseFiles(Path.GetDirectoryName(analyzedTracks[0].Path)!);
+        if (analyzedTracks.Any(LooseFiles.IsLoose) || analyzedTracks.Any(t => storedLoose.Contains(t.Path)))
         {
             var readNow = analyzedTracks.Select(t => t.Path).Concat(skipped).ToHashSet(StringComparer.Ordinal);
-            var others = (await StoredLooseFiles(Path.GetDirectoryName(analyzedTracks[0].Path)!))
+            var others = storedLoose
                 .Where(path => !readNow.Contains(path) && File.Exists(path))
                 .Select(path => new FileInfo(path))
                 .ToList();

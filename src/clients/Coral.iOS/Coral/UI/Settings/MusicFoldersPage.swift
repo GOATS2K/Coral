@@ -1,10 +1,9 @@
 import SwiftUI
 
-typealias MusicFolder = Components.Schemas.MusicFolderDto
 typealias SoundAnalysis = Components.Schemas.SoundAnalysisStatusDto
 
-/// The server's folders (not links), "Checked 2 h ago" or "Scanning · 840 of 1,350" with a bar,
-/// then Scan all folders now. Adding a folder needs a folder picker that isn't designed yet.
+/// The server's folders (not links), each with "Checked 2 h ago" or its scan (FolderScanState) and a bar, then
+/// Scan all folders now. Adding a folder needs a folder picker that isn't designed yet.
 struct MusicFoldersPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
@@ -18,13 +17,16 @@ struct MusicFoldersPage: View {
     /// #FF8A80 on dark; the darker light accent on light, for contrast on the light card.
     private var addColor: Color { scheme == .light ? accent.coral : Color(UIColor(hex: 0xFF8A80)) }
 
-    private var scanning: Bool { folders?.contains { $0.scan.map { $0.completedAt == nil && !$0.isFailed } ?? false } ?? false }
+    /// A scan is queued or running: Scan all folders now is dimmed.
+    private var scanning: Bool { folders?.contains(where: FolderScanState.scanning) ?? false }
+    /// A scan is queued, held or running: the page polls every 2 s.
+    private var busy: Bool { folders?.contains { FolderScanState($0).busy } ?? false }
 
     var body: some View {
         SettingsPage {
             if let folders {
                 SettingsCard {
-                    ForEach(folders, id: \.id) { f in folderRow(f, last: false) }
+                    ForEach(folders, id: \.id) { f in FolderRow(folder: f) }
                     // Add folder, in the accent. The server's path is typed in (no picker yet).
                     Button { newPath = ""; adding = true } label: {
                         HStack(spacing: 8) {
@@ -57,38 +59,10 @@ struct MusicFoldersPage: View {
             AddFolderSheet(path: $newPath, error: addError) { await add($0) }
         }
         .task {
-            await poll(every: { scanning || starting }) {
+            await poll(every: { busy || starting }) {
                 if let f = try? await app.api?.run({ try await $0.getMusicFolders().ok.body.json }) { folders = f }
             }
         }
-    }
-
-    private func folderRow(_ f: MusicFolder, last: Bool) -> some View {
-        let scan = f.scan.flatMap { $0.completedAt == nil && !$0.isFailed ? $0 : nil }
-        return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "folder").font(.system(size: 15, weight: .medium)).frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SettingsColor.tile))
-                .padding(.top, 17)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(f.path).font(.body).lineLimit(1).truncationMode(.middle)
-                if let scan {
-                    let done = Int(scan.tracksAdded + scan.tracksUpdated)
-                    let total = max(Int(scan.expectedTracks), done)
-                    Text("Scanning · \(done.formatted()) of \(total.formatted())").font(.footnote).foregroundStyle(Theme.accessoryDim)
-                    ScanBar(fraction: total > 0 ? Double(done) / Double(total) : 0, height: 4).padding(.top, 6)
-                } else {
-                    // A folder never scanned since the server started recording it reports year 1.
-                    Text(f.lastScan.timeIntervalSince1970 > 0 ? "Checked \(ago(f.lastScan))" : "Never checked")
-                        .font(.footnote).foregroundStyle(Theme.accessoryDim)
-                }
-            }
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .bottom) { if !last { SettingsColor.line.frame(height: 0.5) } }
-        }
-        .padding(.leading, 16).padding(.trailing, 14)
-        .frame(minHeight: 64)
-        .accessibilityElement(children: .combine)
     }
 
     /// Adds the folder; true when the server took it (the sheet closes).
@@ -114,6 +88,38 @@ struct MusicFoldersPage: View {
             folders = (try? await app.api?.run { try await $0.getMusicFolders().ok.body.json }) ?? folders
             starting = false
         }
+    }
+}
+
+/// A folder: its path, then "Checked 2 h ago" or its scan's line with a bar. The bar is empty until there is a total.
+struct FolderRow: View {
+    let folder: MusicFolder
+    var last = false
+
+    var body: some View {
+        let state = FolderScanState(folder)
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "folder").font(.system(size: 15, weight: .medium)).frame(width: 30, height: 30)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SettingsColor.tile))
+                .padding(.top, 17)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(folder.path).font(.body).lineLimit(1).truncationMode(.middle)
+                if let text = state.text(), let fraction = state.fraction {
+                    Text(text).font(.footnote).foregroundStyle(Theme.accessoryDim)
+                    ScanBar(fraction: fraction, height: 4).padding(.top, 6)
+                } else {
+                    // A folder never scanned since the server started recording it reports year 1.
+                    Text(folder.lastScan.timeIntervalSince1970 > 0 ? "Checked \(ago(folder.lastScan))" : "Never checked")
+                        .font(.footnote).foregroundStyle(Theme.accessoryDim)
+                }
+            }
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) { if !last { SettingsColor.line.frame(height: 0.5) } }
+        }
+        .padding(.leading, 16).padding(.trailing, 14)
+        .frame(minHeight: 64)
+        .accessibilityElement(children: .combine)
     }
 }
 

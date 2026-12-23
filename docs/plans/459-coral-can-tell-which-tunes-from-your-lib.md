@@ -24,171 +24,130 @@ Coral.Services and a Coral.Cli command, so it can be tested and compared with th
 
 ## What changes
 
+Changed while building, against the first plan (each one found by a measurement, below):
+- The chroma is computed from 11,025 Hz: the highest bin is near 4.2 kHz, so the frames are the ones 22,050 Hz with
+  a hop of 2048 gives (checked against librosa).
+- Tuning comes from the peaks of the constant-Q bins, so no track's audio is kept in memory.
+- A mix gets no tuning step. Its chroma is made at 13 pitch shifts (thirds of a semitone, ±2 semitones), and the
+  pitch that goes with a tempo reads the nearest one. The first version tuned the whole mix: that shifted every
+  key-locked tune and its tempo came out wrong.
+- Bytes go from 0 to 127 (not 255), so AVX2's byte multiply-add can't overflow.
+- The rough pass also tries the 5 ways the 5-frame averages can line up with the mix.
+- Fingerprint writes go through one channel: concurrent upserts crashed DuckDB.
+- The chroma runs on its own thread during analysis, so the decode never waits for it.
+- `mix-bench` is `mix-test --tracks 28000`. A `fingerprints` command makes the missing fingerprints of a data folder.
+
 ### 1. Fingerprint (Coral.Inference)
 
-`ChromaFingerprinter` (new, `ChromaFingerprinter.cs`), a sink on the decoded audio, written from the published
-method: M. Müller, F. Kurth, M. Clausen, "Audio matching via chroma-based statistical features", ISMIR 2005, and
-M. Müller, S. Ewert, "Chroma Toolbox", ISMIR 2011. The constant-Q transform follows J. Brown, "Calculation of a
-constant Q spectral transform", JASA 1991, done octave by octave with halving sample rates. No GPL code is read
-or copied.
+Written from the published method: M. Müller, F. Kurth, M. Clausen, "Audio matching via chroma-based statistical
+features", ISMIR 2005; J. Brown, "Calculation of a constant Q spectral transform", JASA 1991, octave by octave as in
+C. Schörkhuber and A. Klapuri, SMC 2010; tuning as in C. Harte and M. Sandler, AES 2005. No GPL code was read.
 
-1. Mono at the track's own rate, resampled to 22,050 Hz (a windowed-sinc resampler of our own, streaming).
-2. Tuning: the deviation from A440 in cents, from a histogram of the spectral peaks' offsets from the nearest
-   semitone over the whole track. The CQT bins are shifted by it. This needs the whole track first, so the
-   fingerprinter keeps the 22,050 Hz audio of one track (5 min ≈ 26 MB as float) and runs the CQT in `Complete()`.
-   If memory is a concern, a second option is to estimate tuning from the first 60 s; see open questions.
-3. CQT, 7 octaves from C1, 36 bins per octave, hop 2048 (10.77 frames/s). Fold to 12 pitch classes.
-4. CENS: each frame scaled to sum 1, quantised by the thresholds 0.4, 0.2, 0.1, 0.05 (weights 4, 3, 2, 1),
-   smoothed with a 21-frame Hann window, every 4th frame kept (2.69 frames/s), each frame scaled to length 1.
-5. Stored as one byte per value (value × 255): 12 bytes a frame, a 5 min track ≈ 9.7 KB.
+1. `ChromaResampler`: mono at the track's own rate to 11,025 Hz, windowed sinc (Hamming), no delay. Whole-number
+   ratios (44.1 kHz) run 256 outputs at a time; others use exact filter phases.
+2. `ConstantQ`: 7 octaves from C1, 36 bins per octave, hop 1024 at 11,025 Hz (10.77 frames/s), each octave at half
+   the rate of the one above. Hann windows of Q · rate / f samples, each bin scaled by √(window length), as
+   librosa's CQT. The 7 octaves are added into 36 bins.
+3. `ChromaExtractor`: tuning from a histogram of the 36-bin peaks (to half a semitone); the bins are read that far up
+   or down, and each semitone's 3 bins are added. CENS: each frame scaled to sum 1, quantised at 0.4, 0.2, 0.1,
+   0.05 (a quarter each), smoothed with a 21-frame Hann window, scaled to length 1.
+4. `Chroma.Fingerprint`: every 4 frames averaged and scaled to length 1 (2.69 frames/s), 12 bytes a frame from 0 to
+   127. A 5 min track is about 9.7 KB. `Chroma.Version` = 1.
 
-`EmbeddingPipeline` gets the fingerprinter as one more sink. `SourceConverter` gets a native-rate tap
-(`INativeSink.Start(sampleRate)` and `Push(mono)`), so the audio is decoded once. `TrackAnalysis` gets a
-`Fingerprint` field (`ChromaFingerprint(byte[] Frames, int Version)`).
-
-`EmbeddingPipeline.FingerprintAsync(path)`: decode and fingerprint only, with no model, for tracks analysed before.
-
-The same code makes the mix's chroma (`MixChroma`), but keeps the 10.77 frames/s smoothed frames before step 4's
-downsampling, so tempo variants can be read from it (below).
+`SourceConverter` passes the mono audio at its own rate to the chroma before it resamples to 16 kHz, so a track is
+decoded once. `TrackAnalysis.Fingerprint` carries it. `Chroma.FingerprintAsync(path)` decodes and fingerprints with
+no model, for tracks analysed before. `Chroma.ReadMixAsync(path)` gives a mix's full-rate chroma (`MixChroma`) at
+the 13 pitch shifts.
 
 ### 2. Storage (Coral.Services)
 
-- New DuckDB table in embeddings.db: `track_fingerprints (track_id VARCHAR PRIMARY KEY, version INTEGER,
-  frames BLOB)`. `version` is the method's version: a change to the method raises it and the old rows are made
-  again.
-- `EmbeddingService`: `InsertFingerprintAsync`, `HasFingerprintAsync`, `GetTrackIdsWithoutFingerprintAsync`,
-  `LoadFingerprintsAsync` (all rows, streamed). `DeleteEmbeddingsAsync` deletes the track's fingerprint too, so
-  deleted tracks (IndexerService) and `clean-orphaned-embeddings` cover it.
-- `EmbeddingWorker.RunJobAsync` stores the fingerprint with the embedding.
+- DuckDB table in embeddings.db: `track_fingerprints (track_id UUID PRIMARY KEY, version INTEGER, frames BLOB)`.
+- `EmbeddingService`: `InsertFingerprintAsync`, `GetTrackIdsWithoutFingerprintAsync(version)` (tracks with an
+  embedding and no fingerprint of that version), `GetFingerprintsAsync(version)`. `DeleteEmbeddingsAsync` deletes the
+  fingerprints too. Changes to the table are made one at a time by a loop that reads a channel (no lock).
+- `EmbeddingWorker` stores the fingerprint with the embedding. A fingerprint that can't be stored is logged, and the
+  track is not counted as failed.
 
 ### 3. Tracks analysed before
 
-`FingerprintWorker` (new hosted service, src/server/Coral.Api/Workers): on start and after each scan, it reads the
-tracks that have an embedding and no fingerprint of the current version, and fingerprints them one at a time
-(`FingerprintAsync`). It waits while `EmbeddingWorker.InFlight > 0`, so new tracks' analysis comes first and is not
-slowed down. One decode with no model is about 1 to 2 s a track. A failure is logged and skipped. It is tried
-again at the next start.
+`FingerprintWorker` (hosted service): 1 min after the start and then every hour, it fingerprints the tracks that have
+an embedding and no fingerprint of the current version, one at a time, and waits while `EmbeddingWorker.InFlight > 0`.
+A file that is missing or can't be read is skipped until the next start.
 
-### 4. Match (Coral.Services, `MixMatcher`)
+### 4. Match (Coral.Services/Mixes, `MixMatcher`)
 
-Input: the mix file and options (`Live`: tempos ±10 % in place of ±6 %). Output: `MixResult` with a list of
-`MixSegment(Start, End, Candidates)`. `Candidates` is empty for unknown, else one or more tracks (a group, below),
-each with the score and the position in the track.
+- A 20 s window of the mix every 15 s (240 steps for one hour).
+- Tempo s: fingerprint frame j of a window is the mean of the mix's full-rate frames at (4j + m) / s, m = 0..3.
+- Pitch: with the pitch that goes with the tempo, the window is read from the mix's chroma shifted by
+  12 · log2(s) semitones (the nearest third). Without it (key lock), from the unshifted chroma. Both are tried.
+- Score: the mean of the frames' dot products (1 is identical).
+- Rough pass, every track: 5 frames averaged, 4 tempos (±0.75 and ±0.25 of ±6 %, or of ±10 % live), with and
+  without pitch, 5 ways the averages can line up, every position. The best 300 of each step go on.
+- Exact pass, those 300: every frame, tempos every 1 % (13, or 21 live), with and without pitch, every position.
+- Byte dot products with AVX2 (`ByteDot`), `Vector128` where AVX2 is missing (Apple silicon).
+- `BackgroundWork.For`: threads at below-normal priority (default: processor count minus one), cancellable. Each
+  thread writes only its own tracks' or steps' results.
 
-- Steps: a 20 s window of the mix every 15 s (240 steps for one hour).
-- Tempo s: the mix plays the tune s times as fast. The query for s reads the mix's 10.77 frames/s chroma at every
-  4·s frames (linear interpolation), so it lines up with the stored 2.69 frames/s frames.
-- Pitch: with the pitch that goes with the tempo (vinyl, no key lock), the query's 12 bins are turned by
-  12·log2(s) semitones (linear between bins). Without it (key lock), they are not turned. Both are tried.
-- Score at a position: the mean over the window's frames of the dot product of the query frame and the track frame
-  (1 is identical).
-- Rough pass, against every track: 5 frames averaged on both sides, 4 tempos (−4.5, −1.5, +1.5, +4.5 %; for live
-  −7.5, −2.5, +2.5, +7.5 %), with and without pitch, every position. Keeps the best 300 tracks of the step.
-- Exact pass, against those 300: every frame, tempos in 1 % steps over the range (13, or 21 for live), with and
-  without pitch, every position. Gives each track's best score, tempo, pitch and position.
-- Loops over tracks on the outside and over all steps' queries on the inside, so a track's frames stay in the cache
-  while every query is scored against it. Byte dot products with AVX2 (`MultiplyAddAdjacent`), a plain loop when
-  AVX2 is missing.
-- Runs in the background: `Parallel.For` over blocks of tracks with `MaxDegreeOfParallelism` from the caller
-  (default: the processor count minus one), on threads at below-normal priority, cancellable. No locks: each block
-  writes its own top-300 list, merged at the end.
+### 5. Name (`MixNamer`)
 
-Cost estimate for one hour against 28,000 tracks of 5 min: rough pass 240 × 28,000 × 162 positions × 8 variants ×
-132 values ≈ 1.1·10¹² byte multiplies; exact pass 240 × 300 × 810 × 26 × 648 ≈ 1.0·10¹². With AVX2 on 8 cores
-(about 50·10⁹ a second) that is about 40 s. If it is slower, the exact pass tries only the tempos within 2 % of the
-rough pass's best (cuts it about 3 times).
+Per step: the group is every track within 0.005 of the first; its lead is the first score minus the best score
+outside it. A group is named when it is first for 3 steps in a row at ≥ 0.985 with a lead ≥ 0.015, or ≥ 0.97 with
+≥ 0.03; or for 4 steps in a row at ≥ 0.99 while its position moves on with the mix (15 s × tempo a step, within 4 s).
+It stays first while the next step's group shares a track. Named steps in a row are one segment, from the first
+step's start to the last step's end. The same track after a gap of at most 2 unnamed steps, with its position moved
+on, is the same segment. Everything else is unknown, with its start and end. No genre or tag is read.
 
-Memory: all fingerprints as bytes, 28,000 × 10 KB ≈ 280 MB, plus the rough frames ≈ 55 MB, freed after the run.
-
-### 5. Name (Coral.Services, `MixNamer`, pure code)
-
-Per step, the exact scores, best first.
-- Group: every track within 0.005 of the first. The group's lead is the first score minus the best score outside
-  the group.
-- A group is named when it is first for 3 steps in a row with a score ≥ 0.985 and a lead ≥ 0.015, or ≥ 0.97 and a
-  lead ≥ 0.03; or first for 4 steps in a row with a score ≥ 0.99 while its position in the track moves on with the
-  mix (each step about 15 s × s further, within 4 s).
-- "First for n steps" means the same group's top track; a group whose members change keeps going when they share a
-  track.
-- A named run becomes one segment, from the start of its first step to the end of its last. Everything between
-  named segments is one unknown segment with its start and end. Where two named runs overlap (a blend), each keeps
-  its own times.
-- No genre or tag is read anywhere.
+`MixIdentifier` (DI singleton) reads the mix, loads the fingerprints, searches and names: `MixResult` has the
+segments, every step's scores and the time of each part.
 
 ### 6. Coral.Cli
 
-- `identify-mix <file> [--live] [--json out.json]`: opens the data folder, loads the fingerprints, prints the
-  segments (time, title, artist, score, tempo).
-- `mix-test <truth.json>`: runs `identify-mix` on a test mix, leaves out of the search the tracks the truth file
-  marks as not owned, and compares: wrong names (must be 0), tunes named, start and end error.
-- `mix-bench --tracks 28000 <mix>`: fills the search with copies of the real fingerprints up to that count (each
-  reversed in time and turned by 1 to 11 semitones, so it is a different "tune" with real statistics), runs the
-  match and prints the time of each pass. A named copy counts as a wrong name.
+- `fingerprints [--concurrency 4]`: makes the missing fingerprints of the data folder (`CORAL_Paths__Data`).
+- `identify-mix <mix> [--live] [--json out.json]`: the segments with title, score, tempo and position; the JSON also
+  has every step's best 3, to compare with the prototype.
+- `mix-test <truth.json>... [--tracks 28000] [--json]`: searches test mixes, leaves out the tunes marked not owned,
+  and counts wrong names, tunes named and how far the times are off. `--tracks` adds made-up tracks (real
+  fingerprints backwards in any key, or forwards 3 to 9 semitones away) up to that many; naming one is a wrong name.
+- `src/tools/mix-test/make-mixes.py`: the test mixes (below).
 
 ## Files
 
-New:
-- `src/lib/Coral.Inference/ChromaFingerprinter.cs`, `ConstantQ.cs`, `Resampler22050.cs`, `ChromaFingerprint.cs`
-- `src/lib/Coral.Services/Mixes/MixMatcher.cs`, `MixNamer.cs`, `MixResult.cs`, `FingerprintIndex.cs`
-- `src/server/Coral.Api/Workers/FingerprintWorker.cs`
-- `src/tools/Coral.Cli/Commands/IdentifyMixCommand.cs`, `MixTestCommand.cs`, `MixBenchCommand.cs`
-- `src/tools/mix-test/make-mixes.py` (the script that makes the test mixes; ffmpeg only)
-- Tests: `tests/lib/Coral.Inference.Tests/ChromaFingerprinterTests.cs`,
-  `tests/lib/Coral.Services.Tests/MixNamerTests.cs`, `MixMatcherTests.cs`, `FingerprintStoreTests.cs`
+New: `src/lib/Coral.Inference/Chroma.cs`, `ChromaExtractor.cs`, `ChromaResampler.cs`, `ConstantQ.cs`;
+`src/lib/Coral.Services/Mixes/ByteDot.cs`, `FingerprintIndex.cs`, `MixMatcher.cs`, `MixNamer.cs`, `MixIdentifier.cs`;
+`src/server/Coral.Api/Workers/FingerprintWorker.cs`; `src/tools/Coral.Cli/Commands/FingerprintsCommand.cs`,
+`IdentifyMixCommand.cs`, `MixTestCommand.cs`; `src/tools/mix-test/make-mixes.py`; tests `ChromaTests.cs`,
+`MixMatcherTests.cs`, `MixNamerTests.cs`, `FingerprintWorkerTests.cs`.
 
-Changed:
-- `src/lib/Coral.Inference/EmbeddingPipeline.cs`, `SourceConverter.cs` (native-rate tap)
-- `src/lib/Coral.Services/EmbeddingService.cs` (table and methods), `InferenceService.cs` (`RunFingerprint`)
-- `src/server/Coral.Api/Workers/EmbeddingWorker.cs` (store the fingerprint), `CoralServer.cs` (register the worker
-  and `MixMatcher`)
-- `src/tools/Coral.Cli/Program.cs` (the commands)
+Changed: `EmbeddingPipeline.cs`, `SourceConverter.cs`, `EmbeddingService.cs`, `InferenceService.cs`
+(`IChromaReader`), `EmbeddingWorker.cs`, `CoralServer.cs`, `ServiceCollectionExtensions.cs` (server and CLI),
+Coral.Cli's `Program.cs`, `EmbeddingServiceTests.cs`, `EmbeddingWorkerStopTests.cs`.
 
 No change to openapi.json, the web, desktop or iOS apps, or config.json.
 
 ## How it is tested
 
-Unit tests (CI):
-- Fingerprinter: a 440 Hz tone gives A; a tone 30 cents sharp gives A after the tuning step; a C major chord gives
-  C, E, G; frame rate 2.69/s; 5 min of audio gives about 9.7 KB; the same file pushed in different chunk sizes gives
-  the same bytes; a track from tests/Content gives the same fingerprint from `AnalyseAsync` and `FingerprintAsync`.
-- Matcher: fake fingerprints made from a stored one at a known tempo, pitch and offset are found at that tempo,
-  pitch and position; byte quantisation changes a score by less than 0.002 (checked against float).
-- Namer: a table of score sequences for each rule (3 steps at 0.985/0.015, 3 at 0.97/0.03, 4 at 0.99 with the
-  position moving on, 4 at 0.99 with the position standing still is unknown, a group within 0.005, a short or
-  weak run is unknown, unknown segments' start and end).
-- Store: insert, load, delete with the embedding, old version is made again.
+Unit tests (CI): chroma of tones and chords at 22.05, 44.1 and 48 kHz, tuning of a tone 40 cents sharp, frame rate
+and size, chunk sizes, silence, the pipeline and `FingerprintAsync` giving the same bytes, the mix's pitch shifts;
+the resampler's timing and stop band; the matcher finding a made-up track at its tempo, pitch and position, live
+tempos, short tracks, byte scores within 0.002 of float, cancelling; every naming rule; storage; the fingerprint
+worker; the analysis storing the fingerprint.
 
-Test mixes (in the box, from /music, results in the PR):
-- `make-mixes.py` picks tunes from a library folder and writes a FLAC mix and a truth file (JSON: each tune's path,
-  start and end in the mix, offset in the tune, tempo, key lock or not, owned or not). Per mix: 12 to 20 tunes,
-  tempos from −6 % to +6 % (live mixes ±10 %), half with key lock (ffmpeg `atempo`), half with the pitch
-  (`asetrate` and `aresample`), blends of 8 to 32 s with a low-cut on the incoming tune, some tunes cut short, and
-  3 tunes marked not owned. Random seed per mix, so a failure can be made again.
-- 10 mixes of 45 to 60 min, 2 of them live. `mix-test` on each, against a scratch copy of coral-lib's data with
-  fingerprints made by the branch. Pass: no wrong name in any mix. Report: tunes named of the owned ones, start and
-  end error.
+Against librosa 1.0.1 (in /job/work, not the repo, only to compare): `chroma_cens(hop_length=2048,
+win_len_smooth=21)` on coral-lib tracks. Frame by frame the dot product is 0.9999 with the same tuning, 0.997 to
+0.9995 with each side's own tuning.
 
-Speed:
-- `mix-bench --tracks 28000` on a one-hour mix in the box (8 cores, Xeon E-2274G 4 GHz). Pass: under 2 min.
-- Sound analysis: time `AnalyseAsync` on 50 coral-lib tracks with and without the fingerprinter, 3 runs each,
-  same concurrency as the worker. Report the per-track time. Target: under 5 % slower.
+Test mixes: `make-mixes.py` (ffmpeg only) writes MP3 mixes of 45 to 60 min from /music with a truth file: 12 to 20
+tunes, tempos ±6 % (live ±10 %), half key-locked, half with the pitch, blends of 8 to 32 s with the bass of the
+incoming tune cut, some tunes cut short, 3 marked not owned.
 
-Before the merge, the user compares the result with the prototype on real mixes (`identify-mix --json`).
+RESULTS
 
 ## Open questions
 
-1. **The prototype's exact chroma.** The settings read like librosa's `chroma_cens` (CQT chroma with
-   `tuning=None`, `hop_length=2048`, `win_len_smooth=21`), then every 4th frame. I assume that. The thresholds
-   were set on the prototype's numbers, so the C# chroma should be close to it. If the user can share the
-   prototype's call (or the script), I copy its settings, and check a few tracks frame by frame against librosa
-   run outside the repo (in /job/work). librosa is ISC, so only used to compare.
-2. **"2.7 frames/s"**: I read it as every 4th frame of 10.77 frames/s after the smoothing (2.69/s), as CENS does.
-3. **Tuning per track or per window.** I correct the tuning once per track, and once per 20 s window for the mix
-   (DJs move the pitch). Assumed.
-4. **Rough pass tempos.** "4 tempos" is read as 4 evenly spread over the range. With 5 frames averaged, a step of
-   3 % covers the gaps.
-5. **Where results go.** Nothing is stored and nothing runs on its own: the next design task decides when a mix is
-   searched (a long track in the library, an upload) and where the result is shown. Until then it runs only from
-   Coral.Cli.
-6. **Memory on small servers.** About 340 MB while a match runs for 28,000 tracks. If that is too much, the exact
-   pass can read only the 300 tracks it needs from DuckDB.
+1. **The prototype's chroma.** I matched librosa's `chroma_cens` (above). If the prototype averaged the 4 frames
+   without scaling them to length 1 again, its scores are a little lower than these.
+2. **Recall.** Parts of a tune with little harmony (drums, a long break) look alike in every tune, so their lead is
+   small and they stay unknown. That is most of what is not named. The rules are kept as given.
+3. **Where results go.** Nothing is stored and nothing runs on its own: the design task decides when a mix is
+   searched and where the result is shown. Until then it runs from Coral.Cli.
+4. **Memory.** About 340 MB while a search of 28,000 tracks runs.

@@ -26,7 +26,7 @@ public sealed class ListingCount
 {
     private int _count;
     public int Value => Volatile.Read(ref _count);
-    internal void Add() => Interlocked.Increment(ref _count);
+    public void Add() => Interlocked.Increment(ref _count);
 }
 
 public record DirectoryGroup(

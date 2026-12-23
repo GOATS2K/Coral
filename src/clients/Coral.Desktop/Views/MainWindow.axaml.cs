@@ -345,10 +345,10 @@ public partial class MainWindow : Window
     private static bool IsMenuSource(Control c) =>
         c.Classes.Contains("menuSource") || c is Button && (c.Classes.Contains("tr") || c.Classes.Contains("card") || c.Classes.Contains("cell") || c.Classes.Contains("lr"));
 
-    /// <summary>Every ··· button (class "more") opens its menu under itself, right edges aligned.</summary>
     /// <summary>The Offline popover's Settings: the popover closes as Settings opens.</summary>
     private void OnOfflineSettings(object? sender, RoutedEventArgs e) => OfflinePill.Flyout?.Hide();
 
+    /// <summary>Every ··· button (class "more") opens its menu under itself, right edges aligned.</summary>
     private void OnMoreClicked(object? sender, RoutedEventArgs e)
     {
         if (e.Source is not Button { Classes: var classes } button || !classes.Contains("more") || Shell is not { } shell) return;

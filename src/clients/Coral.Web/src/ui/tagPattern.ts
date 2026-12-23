@@ -2,11 +2,11 @@ import { applyCase, hasCase, noCleanup, swapText, type Cleanup } from './tagClea
 
 /*
  * DESIGN ONLY (task 463): a stand-in for the server's pattern engine, so the tag editor's design shows real results.
- * Patterns use curly braces: {albumartist} - {album} ({year}) [{catalognumber}]/{track} - {title}. Any tag by its
+ * Patterns use curly braces: {albumartist} - {album} ({year}) [{label}]/{track} - {title}. Any tag by its
  * name, / starts a folder, and everything else is text. The server owns the real one.
  */
 
-/** One file: its place in the music folder ("2018 - Travel Light/01 - ….m4a") and its tags, keyed as the file stores them. */
+/** One file: its place in the music folder ("2020 - Album/01 - Title.flac") and its tags, keyed as the file stores them. */
 export type TagFile = { path: string; tags: Record<string, string> }
 
 /** One piece of a result: plain text, a value whose characters a name can't have were replaced, or an empty tag. */
@@ -56,7 +56,7 @@ export function formatPattern(pattern: string, f: TagFile): Formatted {
       const prev = out.at(-1)
       if (prev) prev.text = prev.text.replace(/ $/, '')
     } else {
-      // Spaces left by an empty tag go: "[{source} {format}]" without a source is "[FLAC]".
+      // Spaces left by an empty tag go: "[{label} {format}]" without a label is "[FLAC]".
       const kept = inner.filter((p, i) => p.kind !== 'empty' && !(!p.text.trim() && (inner[i - 1]?.kind === 'empty' || inner[i + 1]?.kind === 'empty' || i === 0 || i === inner.length - 1)))
       out.push({ text: g[0][0] }, ...kept, { text: g[0].at(-1)! })
     }
@@ -170,7 +170,7 @@ export function titleCredits(title: string): Credit[] {
     ...splitNames(remixers).map((name) => ({ name, role: 'Remixer' as const }))]
 }
 
-/** "Main: Blackstar · Guest: Top Cat": each role once, its names joined. */
+/** "Main: Artist A · Guest: Artist B": each role once, its names joined. */
 export function creditLine(credits: Credit[]) {
   const roles = (['Main', 'Guest', 'Remixer'] as const).filter((role) => credits.some((c) => c.role === role))
   return roles.map((role) => `${role}: ${credits.filter((c) => c.role === role).map((c) => c.name).join(', ')}`).join(' · ')

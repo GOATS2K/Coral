@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221220958_RecommendationSeedOnPlays";
+    public override string LastMigrationId => "20261223180000_TrackOwnReleaseFields";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -774,6 +774,27 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.Property<int?>("MusicalKeySource")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("OwnAlbumArtistTag")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("OwnAlbumName")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("OwnDiscTotal")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("OwnGroupKey")
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("OwnIsCompilation")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("OwnReleaseYear")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("OwnTrackTotal")
                     .HasColumnType("INTEGER");
 
                 b.Property<string>("SearchText")

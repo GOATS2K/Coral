@@ -191,8 +191,23 @@ public class AlbumJoinsTests
     {
         Assert.Empty(Plan(Ipod(["Ana", "Bo", "Ana"], [2010, null, 2010], [12, 12, 12])));
         Assert.Empty(Plan(Ipod(["Ana", "Ana", "Ana"], [2010, null, 2010], [12, 14, 12])));
-        // No album artist tag: rule 3 asks for one
-        Assert.Empty(Plan(Ipod([null, null, null], [2010, null, 2010], [12, 12, 12])));
+        // No album artist tag on some of them: they may be different albums
+        Assert.Empty(Plan(Ipod([null, "Ana", null], [2010, null, 2010], [12, 12, 12])));
+        // None of them has one, but two years
+        Assert.Empty(Plan(Ipod([null, null, null], [2010, 2011, 2010], [12, 12, 12])));
+    }
+
+    [Fact]
+    public void Ipod_NoAlbumArtistTagOnAny_IsOneAlbum()
+    {
+        var tracks = Ipod([null, null, null], [2010, null, 2010], [12, 12, 12]);
+
+        var join = Assert.Single(Plan(tracks));
+
+        Assert.Equal(tracks.Select(t => t.TrackId).Order(), join.TrackIds.Order());
+        Assert.Null(join.AlbumArtistTag);
+        Assert.False(join.IsCompilation);   // one artist: the album is by Ana
+        Assert.Equal(2010, join.Year);
     }
 
     [Fact]

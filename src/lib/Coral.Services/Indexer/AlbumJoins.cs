@@ -42,7 +42,8 @@ public record AlbumJoinResult(IReadOnlyCollection<Guid> ChangedAlbums, int Joine
 /// their years and totals. With different album artists only when the folder's name holds the album name. Never when
 /// two of its albums have a track with the same number (two albums of the same name in one folder).</item>
 /// <item>iTunes: album folders <c>root/artist/album</c> under one root, with one album name and no album artist tag.</item>
-/// <item>iPod: folders F00 to F49 under one parent, with one album name and one album artist tag.</item>
+/// <item>iPod: folders F00 to F49 under one parent, with one album name and one album artist tag, or none on any of
+/// them.</item>
 /// </list>
 /// 2 and 3 only when every track has a number, none comes twice, and no two tracks have different years, disc totals
 /// or track totals (a missing one is no contradiction). Every track not in a join is on the album its own tags make,
@@ -68,15 +69,24 @@ public static class AlbumJoins
         var joined = new HashSet<Guid>();
 
         // 3. iPod
-        var ipodGroups = sorted
-            .Where(t => !string.IsNullOrWhiteSpace(t.AlbumArtistTag) && AlbumIdentity.IsIpodFolder(Folder(t)))
-            .GroupBy(t => new { Parent = Path.GetDirectoryName(Folder(t)) ?? "", t.AlbumName, t.AlbumArtistTag });
-        foreach (var group in ipodGroups)
+        var ipodReleases = sorted
+            .Where(t => AlbumIdentity.IsIpodFolder(Folder(t)))
+            .GroupBy(t => new { Parent = Path.GetDirectoryName(Folder(t)) ?? "", t.AlbumName });
+        foreach (var release in ipodReleases)
         {
-            var members = group.ToList();
-            if (members.Select(PieceOf).Distinct().Count() < 2 || !Consistent(members))
-                continue;
-            Add($"join:ipod:{AlbumIdentity.Normalize(group.Key.Parent)}|{AlbumIdentity.Normalize(group.Key.AlbumArtistTag)}", members);
+            var byAlbumArtist = release
+                .GroupBy(t => string.IsNullOrWhiteSpace(t.AlbumArtistTag) ? null : t.AlbumArtistTag)
+                .ToList();
+            foreach (var group in byAlbumArtist)
+            {
+                // Without an album artist tag only when none of them has one: else they may be different albums
+                if (group.Key == null && byAlbumArtist.Count > 1)
+                    continue;
+                var members = group.ToList();
+                if (members.Select(PieceOf).Distinct().Count() < 2 || !Consistent(members))
+                    continue;
+                Add($"join:ipod:{AlbumIdentity.Normalize(release.Key.Parent)}|{AlbumIdentity.Normalize(group.Key)}", members);
+            }
         }
 
         var folders = sorted

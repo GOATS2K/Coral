@@ -203,11 +203,17 @@ public sealed partial class ShellViewModel
         if (CurrentPage is HomePageViewModel home) _ = home.Reload();
     }
 
-    /// <summary>Settings › Library: the library on this computer. The server's session stays saved.</summary>
+    /// <summary>
+    /// Settings › Library: the library on this computer. The choice is saved first, so the next start opens this
+    /// computer also when Coral closes before the built-in server is up. Nothing goes to the server (it may be gone):
+    /// its session stays saved, for switching back.
+    /// </summary>
     internal async Task SwitchToThisComputer()
     {
         if (Local is null || UsesThisComputer) return;
-        await Task.WhenAny(Player.EndPlay(), Task.Delay(TimeSpan.FromSeconds(2)));
+        SavePrefs(Prefs with { Library = LibraryChoice.ThisComputer });
+        // The play heard here is reported while the server answers; an unreachable one isn't waited for.
+        if (!Offline) await Task.WhenAny(Player.EndPlay(), Task.Delay(TimeSpan.FromSeconds(2)));
         Close();
         Welcome = new WelcomeViewModel(this);
         await UseThisComputer();

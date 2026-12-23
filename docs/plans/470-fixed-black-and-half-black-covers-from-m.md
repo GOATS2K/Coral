@@ -15,6 +15,8 @@ black, or black below the top.
 
 - `BufferedBinaryReader.Read` (ATL/Utils/BufferedBinaryReader.cs:200-206) stops at the first short read:
   `if (read < toRead || ...) break;`. A `FileStream` on such a drive may return less than asked before the end.
+  ATL also calls `Stream.Read` directly in many readers. In 7.22, ID3v2 (MP3) pictures come back cut; FLAC and MP4
+  pictures are copied with a loop of ATL's own and come back whole (seen in the tests).
 - `ArtworkImage.Decode` calls `SKBitmap.Decode(codec)`. It returns a bitmap for `SKCodecResult.IncompleteInput`
   too, with the missing rows black. `SaveAsJpeg` saves it, and the saved original is a whole JPEG from then on.
 
@@ -48,13 +50,18 @@ black, or black below the top.
     `Length` pass through. Write calls throw `NotSupportedException`.
   - `Release()` closes the inner file. The next ATL read opens it again. The helper calls it after the constructor,
     so no file stays open between reads.
-- After the read, the helper sets `Track.Path` to the real path through the property's private setter (reflection,
-  one line, with a comment why). A test fails if an ATL update breaks it.
-- When the reader picked by extension finds nothing (the track's format is unknown), the helper reads once more with
-  an empty MIME type, so ATL sniffs the content, as the path constructor does.
+- After the read, the helper sets `Track.Path` to the real path through the property's private setter (a delegate
+  made by reflection, with a comment why). A stream-read track gets no title from its file name, so the helper fills
+  it as ATL does (`Settings.UseFileNameWhenNoTitle`). Tests fail if an ATL update breaks either.
+- When no reader for the extension read the file, the helper reads once more with an empty MIME type, so ATL sniffs
+  the content, as the path constructor does. "No reader" is the unknown format, or, for an extension with two
+  formats (.dsf: DSF, then PSF), the second one.
+- A file ATL can't read at all (missing, not audio) is read with `new ATL.Track(path)` as today: a stream-read track
+  of an unknown format has no MIME type, and its lazy picture read throws.
 - Pictures: `AlbumArtworkSource.Picture` reads `EmbeddedPictures` and then calls `AtlFile.Release(track)`, so the
-  lazy picture read doesn't leave the file open. The helper finds the track's stream in a
-  `ConditionalWeakTable<Track, WholeReadFile>` (thread-safe, no lock, gone with the track).
+  lazy picture read doesn't leave the file open. `Release` takes the stream from ATL's private `stream` field
+  (reflection, as for the path).
+- `ReadByte` is forwarded to the file (Stream's own makes a new array per byte).
 - Speed: the same buffer and options as ATL, and one extra loop that only runs on a short read. A full read of every
   file is never added, and pictures stay lazy.
 
@@ -72,26 +79,35 @@ black, or black below the top.
 - The folder image keeps its place in the order of today. In a folder that is one album it comes first. Elsewhere
   (Downloads) it is never used. When nothing works, the album has no cover.
 
-### 4. Fix covers that are already broken: data migration `2026_12_23_01_RepairCutCovers`
+### 4. Fix covers that are already broken: `CoverRepair` and data migration `2026_12_23_02_RepairCutCovers`
 
-(src/lib/Coral.Services/DataMigrations/RepairCutCovers.cs, registered next to the other migrations)
+(src/lib/Coral.Services/Indexer/CoverRepair.cs; src/lib/Coral.Services/DataMigrations/RepairCutCovers.cs, found by
+`DataMigrationRunner.Discover` like the others. `2026_12_23_01` is taken by DateFirstScanAlbums.)
 
 - Albums: those with artwork whose original is in `ExtractedArtwork` (copies Coral made; folder images used in place
   are skipped).
-- For each album, its tracks in album order (disc, then track number), only files that exist. With no file there
-  (a drive that is offline) the album is skipped and keeps its cover.
+- For each album, its tracks in album order (disc, then track number), only files that exist.
+- No file there (a drive that is off): the album keeps its cover and goes on a list, `cover-checks.txt` in the data
+  folder (one album id per line). At the end of every scan, `IndexerService.FinalizeIndexing` calls
+  `CoverRepair.CheckPending`: it checks the albums on the list again, and keeps only those whose files are still
+  missing. The file is deleted when the list is empty. Scans wait for the data migrations and run one at a time, so
+  the list has one owner (no lock).
 - The first track whose picture (read with `AtlFile`) decodes completely is the reference. With none, keep the cover.
-- New `ArtworkImage.LooksCut(string savedPath, byte[] picture)`. Both are decoded and scaled to 32×32. The saved
-  cover looks cut when there is a row k (0 to 31) where:
-  - every row from k down is near black in the saved cover, and not near black in the reference, and
-  - every row above k matches the reference (small mean difference per channel). With k = 0 the whole cover is black.
-  A JPEG saved again at quality 75 is not cut. A cover from another picture is not cut either, because its top
-  doesn't match. The thresholds come from the tests.
+- New `ArtworkImage.LooksCut(string savedPath, byte[] picture)`. Both must have the same size. Both are decoded and
+  scaled to 32×32 rows. The saved cover looks cut when:
+  - its first k rows match the reference (mean difference per channel at most 16 of 255),
+  - the two rows after them are free (scaling blurs where the picture stops),
+  - every row below those is black in the saved cover (its brightest channel's mean at most 10), and
+  - the reference shows something in at least one of those rows (a mean of 24 or more). So a cover with a black
+    border or a dark lower part is fixed when it was cut, and kept when it is whole.
+  With k = 0 the whole cover is black. A JPEG saved again at quality 75 is not cut: all its rows match. A cover from
+  another picture is not cut, because its top doesn't match.
 - The cover looks cut: replace it. Every other result keeps the cover. This keeps a folder cover that Coral copied
   into `ExtractedArtwork`, also when the folder image has been moved or deleted since, and a cover from another
   track of the album.
-- The new cover is made the same way a scan makes it: `ExtractEmbeddedArtwork`, `ProcessArtworksParallel`,
-  then `DeleteArtwork` for the old one. The old cover is deleted only once the new one is saved.
+- The new cover is made the same way a scan makes it: `ExtractEmbeddedArtwork`, `ProcessArtworksParallel`. The old
+  row is removed and the new one added in one save, and only then are the old files deleted (`ArtworkService.DeleteFiles`,
+  split out of `DeleteArtwork`).
 - Idempotent: a second run finds no cover that looks cut. It only reads music files.
 
 ### 5. Copy (log lines and the migration's name)
@@ -100,8 +116,9 @@ black, or black below the top.
 | --- | --- | --- |
 | `ArtworkImage.Decode`, incomplete picture | — | `Part of {what} is missing` |
 | Migration description | — | `Fix covers that are black or cut off` |
-| Migration, one album skipped | — | `Couldn't check the cover of {Album}: {Reason}` |
-| Migration, the end | — | `Checked {Count} covers: {Fixed} fixed, {Skipped} skipped` |
+| Repair, one album skipped | — | `Couldn't check the cover of {Album}: {Reason}` |
+| Repair, one cover fixed | — | `Fixed the cover of {Album} from {File}` |
+| Repair, the end | — | `Checked {Count} covers: {Fixed} fixed, {Skipped} skipped, {Missing} wait for their files` |
 
 `{what}` is "the embedded picture" or the image's path, as in the messages of today. The existing warning
 "Couldn't read the picture embedded in {Track}: {Reason}" stays and shows the new reason.
@@ -113,7 +130,9 @@ black, or black below the top.
 - `src/lib/Coral.Services/Indexer/AlbumArtworkSource.cs` (`Picture` releases the file, tracks with a picture in order)
 - `src/lib/Coral.Services/ArtworkImage.cs` (`Decode`, `LooksCut`)
 - `src/lib/Coral.Services/DataMigrations/ReadKeyAndBpmTags.cs` (uses the helper)
-- new `src/lib/Coral.Services/DataMigrations/RepairCutCovers.cs` and its registration
+- new `src/lib/Coral.Services/Indexer/CoverRepair.cs` (the check, the list of albums that wait)
+- new `src/lib/Coral.Services/DataMigrations/RepairCutCovers.cs`
+- `src/lib/Coral.Services/ArtworkService.cs` (`DeleteFiles`)
 - new tests in `tests/lib/Coral.Services.Tests` (below)
 
 No API, DTO, database schema or config change, so no openapi.json, client or config version change.
@@ -124,23 +143,27 @@ Fixtures are made in the test's temp folder: a tone as MP3, FLAC and M4A (ffmpeg
 an embedded noise JPEG of about 300 KB. Test copies only; nothing in tests/Content or /music is written.
 
 - `PortionStream` (test helper): a read-only file stream whose `Read` returns at most N bytes.
-- `AtlFileTests`, for each format and for portions of 4 KB and 64 KB:
-  - Without the wrapper the picture comes back short (this proves the test reproduces the bug).
+- `AtlFileTests`, for MP3, FLAC and M4A and for portions of 4 KB and 64 KB:
+  - Without the wrapper the MP3 picture comes back short (this proves the test reproduces the bug; ATL 7.22 reads
+    FLAC and M4A pictures whole on its own).
   - With `WholeReadFile` over `PortionStream`, the picture bytes equal the ones ffmpeg embedded.
   - `AtlFile.Read(path)` gives the same title, artist, album, track and disc numbers, duration, bitrate, sample
     rate, format, codec (`AtlCodec`) and key/BPM tags as `new ATL.Track(path)`, and `Path` is the real path. This runs
     over every file in tests/Content and over each extension in `DirectoryScanner`'s list that ATL can read (a fixture
-    per format), plus a FLAC with a `.mp3` name (the sniffing fallback) and a missing file (empty track, no throw).
+    per format, DSF and DFF), FLACs named `.mp3`, `.alac` and `.dsf` (the sniffing fallback), random bytes named
+    `.mp3`, `.flac` and `.dsf`, and a missing file (an empty track, as ATL's).
   - After `Read` and after `Picture`, the file can be opened with `FileShare.None` (no handle left open).
 - `ArtworkImageTests`: a JPEG cut at half its length is refused by `SaveAsJpeg` and `ProminentColors`. The whole one
-  passes. `LooksCut` is true for a cover with black rows below a matching top and for an all-black cover. It is
-  false for the same JPEG saved again at quality 75, for a different picture, and for a reference that is itself
-  black at the bottom.
+  passes. `LooksCut` is true for covers saved from the first 15, 50 and 85 % of a picture's bytes (the way old Coral
+  saved them), for an all-black cover, and for a cut cover with a black border on all sides. It is false for the same
+  JPEG saved again at quality 75, for a whole cover with a black border, for a whole cover that is really black below
+  the middle, for a different picture, and for another size.
 - `IndexerServiceTests`: an album whose first track has a cut picture gets the second track's picture. An album
   where every picture is cut and there is no folder image has no cover.
-- `RepairCutCoversTests`: a black-bottomed cover is replaced with the whole one. A good cover stays (same Artwork id).
-  A cover from a folder image stays, also when the folder image has been deleted (a copy in `ExtractedArtwork`
-  that differs from the tracks' picture). An album whose files are missing keeps its cover. A second run changes nothing.
+- `IndexerServiceTests.RepairCutCovers_*`: a black-bottomed cover is replaced with the whole one, and a second run
+  keeps it. A good cover stays (same Artwork id). A cover from a folder image stays, also when the folder image has
+  been deleted. An album whose files are missing keeps its cover and goes on the list; once the files are back, the
+  next scan fixes it and the list is gone.
 
 Checks outside the tests:
 - Speed: time `new ATL.Track(path)` and `AtlFile.Read(path)` over every file in /music (two runs each, the order
@@ -150,9 +173,7 @@ Checks outside the tests:
 
 ## Open questions
 
-- Albums on a drive that is offline when the migration runs keep their broken cover. A migration runs once, so they
-  are fixed only by a later change of their files. I'll leave it like this unless you want a retry on a later start.
 - A broken folder image in a one-album folder still wins over the tracks, as today, and the album then has no
   cover. Trying the tracks after it would need the folder image decoded at pick time. Out of scope unless you want it.
-- Setting `Track.Path` needs reflection on a private setter. The other way is our own type in place of `ATL.Track`
+- Setting `Track.Path` and releasing the file need reflection on ATL's private members. The other way is our own type in place of `ATL.Track`
   in all of the indexer, a much bigger change. I'll use reflection, with a test that guards it.

@@ -211,6 +211,10 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
 - After the rebase on #456, in `IndexerServiceTests.LooseFiles.cs`: every file of a folder album with a favourite
   splits out. The folder album's id resolves (`AlbumRedirects.Resolve`) to the album the favourite moved to. A file
   that loses its picture later makes the folder album again with its old id.
+  Checked in a trial merge of this branch with #456 and #470 (not committed): this test and the whole
+  `Coral.Services.Tests` suite pass (906) with no change to this task's code beyond the merge conflicts
+  (`GetAlbumBulk`'s key lines, `FinalizeIndexing`, the model snapshot, `PickArtwork`'s summary). The migration is
+  made again on top of `AddAlbumRedirects` in the rebase.
 - `LooseFilesMigrationTests`: existing libraries get `LooseFilesPending = true`, new ones `false`.
 - The whole `Coral.Services.Tests` suite, and a scan of `/music` with `.kiruna/scratch-api.sh` to check the albums
   and covers of a real library before and after.

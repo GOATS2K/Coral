@@ -68,11 +68,15 @@ With a `cover.jpg` (yellow) in `Radio Mixes/`: the same three albums, and "Radio
 
 ### Builds on #456 and #470
 
-User decision: this task is rebased on main once #456 and #470 are both merged, and goes to review only then. Neither
-was merged when the first version was built (on main, commit ce6a4573). After the rebase:
+User decision: this task builds on main once #456 and #470 are both merged, and goes to review only then. Both are
+merged now, and main is merged into this branch (a merge commit: the branch was already pushed). With them:
 
-- the parts below that say "fits #470" use #470's code directly (`AtlFile.Read`, the releasing `Picture`, its
-  `Decode`), and `ArtworkImage.DecodesCompletely` becomes a call to #470's check, or goes if #470 offers one;
+- the loose siblings are read with #470's `AtlFile.Read` (through `ReadTracksInDirectory`) and their pictures come
+  from its releasing `Picture`. `ArtworkImage.DecodesCompletely` now calls #470's `Decode` and is false when it
+  refuses the picture. #470 has no public check of its own, so the method stays;
+- `GetAlbumBulk` uses the loose-file key with #456's old ids (`AlbumRedirects.OldIds`). `FinalizeIndexing` runs
+  #456's `JoinAlbums`, then clears `LooseFilesPending` after `AlbumRedirects.DeleteGivenBack`;
+- the `LooseFilesPending` migration is made again on top of `AddAlbumRedirects`;
 - the folder album's redirect comes from #456 (see "When the folder album goes" below).
 
 ### #470
@@ -80,8 +84,7 @@ was merged when the first version was built (on main, commit ce6a4573). After th
 #470 (black and half-black covers) is being built at the same time. It adds `AtlFile.Read` in place of every
 `new ATL.Track(path)`, makes `AlbumArtworkSource.Picture` release the file after it reads the pictures, makes
 `ArtworkImage.Decode` refuse a picture that doesn't decode completely, and makes `PickArtwork` try the tracks with a
-picture in album order until one extracts. #470 was not merged when this was built, so this task is built on main
-and fits #470 without depending on it:
+picture in album order until one extracts. This task was first built before #470 was merged, to fit it:
 
 - the folder's stored loose siblings are read with `ReadTracksInDirectory`, the one read #470 moves to
   `AtlFile.Read`. No new `new ATL.Track(path)` is added;
@@ -185,9 +188,9 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
 
 - `src/lib/Coral.Services/Indexer/LooseFiles.cs` (new)
 - `src/lib/Coral.Services/Indexer/IndexerService.cs`
-- `src/lib/Coral.Services/ArtworkImage.cs` (`DecodesCompletely`, until #470's check replaces it)
-- After the rebase: `IndexerServiceTests.LooseFiles.cs` gains the redirect test; `MoveFavorites` and
-  `AlbumRedirects` from #456 are used as they are
+- `src/lib/Coral.Services/ArtworkImage.cs` (`DecodesCompletely`, on #470's `Decode`)
+- `IndexerServiceTests.LooseFiles.cs` has the redirect test. `MoveFavorites` and `AlbumRedirects` from #456 are used
+  as they are
 - Uses, without changing, `AlbumArtworkSource.Picture` and `ReadTracksInDirectory` (both changed by #470)
 - `src/lib/Coral.Database.Models/MusicLibrary.cs`, a new migration in `src/lib/Coral.Database/Migrations`
 - Tests in `tests/lib/Coral.Services.Tests`
@@ -222,13 +225,10 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
   - The one-time correction beside a tagged album named like its folder, stored with `OwnAlbumTagged = null` and
     `DiscTotal = 0` (its files say 1 disc): the album keeps its id, added date, `DiscTotal` and cover, and its files'
     read times stay.
-- After the rebase on #456, in `IndexerServiceTests.LooseFiles.cs`: every file of a folder album with a favourite
-  splits out. The folder album's id resolves (`AlbumRedirects.Resolve`) to the album the favourite moved to. A file
-  that loses its picture later makes the folder album again with its old id.
-  Checked in a trial merge of this branch with #456 and #470 (not committed): this test and the whole
-  `Coral.Services.Tests` suite pass (906) with no change to this task's code beyond the merge conflicts
-  (`GetAlbumBulk`'s key lines, `FinalizeIndexing`, the model snapshot, `PickArtwork`'s summary). The migration is
-  made again on top of `AddAlbumRedirects` in the rebase.
+- With #456, in `IndexerServiceTests.LooseFiles.cs`
+  (`ScanLibrary_EveryLooseFileSplitsOut_TheFolderAlbumRedirectsToWhereItsFavouriteWent`): every file of a folder
+  album with a favourite splits out. The folder album's id resolves (`AlbumRedirects.Resolve`) to the album the
+  favourite moved to. A file that loses its picture later makes the folder album again with its old id.
 - `LooseFilesMigrationTests`: existing libraries get `LooseFilesPending = true`, new ones `false`.
 - The whole `Coral.Services.Tests` suite, and a scan of `/music` with `.kiruna/scratch-api.sh` to check the albums
   and covers of a real library before and after.

@@ -85,12 +85,16 @@ public static class ArtworkImage
     {
         if (Unavailable != null)
             return true;
-        using var data = SKData.CreateCopy(picture);
-        using var codec = SKCodec.Create(data);
-        if (codec == null || codec.Info.Width <= 0 || codec.Info.Height <= 0)
+        try
+        {
+            using var data = SKData.CreateCopy(picture);
+            using var bitmap = Decode(SKCodec.Create(data), "the embedded picture");
+            return true;
+        }
+        catch (InvalidDataException)
+        {
             return false;
-        using var bitmap = new SKBitmap(codec.Info);
-        return codec.GetPixels(codec.Info, bitmap.GetPixels()) == SKCodecResult.Success;
+        }
     }
 
     /// <summary>
@@ -121,6 +125,74 @@ public static class ArtworkImage
     }
 
     public readonly record struct Rgb(byte R, byte G, byte B);
+
+    // LooksCut compares the two images at this size
+    private const int CompareSize = 32;
+
+    // The largest mean difference per channel of a row that matches: a JPEG saved again at quality 75 stays far below
+    private const double RowMatches = 16;
+
+    // The brightest a row may be, as the mean of its brightest channel, to count as black
+    private const double RowIsBlack = 10;
+
+    // The least a row must be, the same way, to show something (more than the noise of a dark area)
+    private const double RowIsVisible = 24;
+
+    /// <summary>
+    /// Whether the saved cover is <paramref name="picture"/> with its lower part missing, as Coral saved a picture
+    /// that ATL read only in part: the same size, its top rows match the picture, every row below them is black, and
+    /// the picture shows something in those rows. A cover that is all black counts too. A cover from another picture
+    /// doesn't, as its top doesn't match, and neither does a cover that is dark at the bottom, as all its rows match.
+    /// </summary>
+    public static bool LooksCut(string savedPath, byte[] picture)
+    {
+        using var data = SKData.CreateCopy(picture);
+        using var whole = Decode(SKCodec.Create(data), "the embedded picture");
+        using var saved = Load(savedPath);
+        if (saved.Width != whole.Width || saved.Height != whole.Height)
+            return false;
+
+        var savedRows = Rows(saved, savedPath);
+        var wholeRows = Rows(whole, "the embedded picture");
+        var matching = 0;
+        while (matching < CompareSize && Difference(savedRows[matching], wholeRows[matching]) <= RowMatches)
+            matching++;
+        // Scaling blurs where the picture stops: the two rows there may be part picture, part black. The rows below
+        // them must all be black
+        var first = matching + 2;
+        var below = Enumerable.Range(first, Math.Max(0, CompareSize - first)).ToList();
+        return below.Count > 0
+               && below.All(row => Brightest(savedRows[row]) <= RowIsBlack)
+               && below.Any(row => Brightest(wholeRows[row]) >= RowIsVisible);
+    }
+
+    /// <summary>
+    /// Whether the saved cover's last row is black. A cover cut by a short read always is (see <see cref="LooksCut"/>),
+    /// so a cover that isn't needs no other check. Reads only the saved cover.
+    /// </summary>
+    public static bool BlackAtBottom(string savedPath)
+    {
+        using var saved = Load(savedPath);
+        return Brightest(Rows(saved, savedPath)[^1]) <= RowIsBlack;
+    }
+
+    private static Rgb[][] Rows(SKBitmap bitmap, string what)
+    {
+        using var small = bitmap.Resize(new SKImageInfo(CompareSize, CompareSize), SKFilterQuality.Medium)
+                          ?? throw new InvalidDataException($"Couldn't scale {what}");
+        return Enumerable.Range(0, CompareSize)
+            .Select(y => Enumerable.Range(0, CompareSize)
+                .Select(x => small.GetPixel(x, y))
+                .Select(c => new Rgb(c.Red, c.Green, c.Blue))
+                .ToArray())
+            .ToArray();
+    }
+
+    private static double Difference(Rgb[] a, Rgb[] b) =>
+        a.Zip(b).Average(p => (Math.Abs(p.First.R - p.Second.R) + Math.Abs(p.First.G - p.Second.G) + Math.Abs(p.First.B - p.Second.B)) / 3.0);
+
+    private static double Brightest(Rgb[] row) =>
+        Math.Max(row.Average(p => p.R), Math.Max(row.Average(p => p.G), row.Average(p => p.B)));
 
     /// <summary>
     /// A palette of up to <paramref name="colours"/>: the box with the widest channel range is split at the middle of
@@ -185,11 +257,24 @@ public static class ArtworkImage
     private static SKCodec OpenCodec(SKCodec? codec, string what) =>
         codec ?? throw new InvalidDataException($"Not an image Coral can read: {what}");
 
+    // SKBitmap.Decode(codec), with one change: it also returns an image Skia could read only part of
+    // (SKCodecResult.IncompleteInput), with black where the rest should be. That image is refused here.
     private static SKBitmap Decode(SKCodec? codec, string what)
     {
         using var opened = OpenCodec(codec, what);
-        var bitmap = SKBitmap.Decode(opened) ?? throw new InvalidDataException($"Couldn't decode {what}");
-        return Flatten(bitmap);
+        var info = opened.Info;
+        if (info.AlphaType == SKAlphaType.Unpremul)
+            info.AlphaType = SKAlphaType.Premul;
+        // As SKBitmap.Decode does (2.88): no colour profile, so the original and its thumbnails look the same
+        info.ColorSpace = null;
+        var bitmap = new SKBitmap(info);
+        var result = opened.GetPixels(info, bitmap.GetPixels());
+        if (result == SKCodecResult.Success)
+            return Flatten(bitmap);
+        bitmap.Dispose();
+        throw new InvalidDataException(result == SKCodecResult.IncompleteInput
+            ? $"Part of {what} is missing"
+            : $"Couldn't decode {what}");
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using Coral.Database;
+using Coral.Services.DataMigrations;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -56,17 +57,71 @@ public class DatabaseVersionTests : IDisposable
         await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance);
         var backup = Path.Combine(_dir, "backups", $"coral-before-{migrations[^2]}.db");
         Assert.True(File.Exists(backup));
-        Assert.Equal([Path.GetFileName(backup)], Directory.GetFiles(Path.Combine(_dir, "backups")).Select(Path.GetFileName));
+        Assert.Equal([Path.GetFileName(backup)], Directory.GetFiles(Path.Combine(_dir, "backups"), "*.db").Select(Path.GetFileName));
 
         // The copy is the database before: it has the older migrations only.
         await using (var copy = new CoralDbContext(new DbContextOptionsBuilder<CoralDbContext>().UseSqlite($"Data Source={backup}").Options))
             Assert.Equal(migrations[^2], (await copy.Database.GetAppliedMigrationsAsync()).Last());
 
+        // The data migrations still to run then are listed next to it
+        Assert.Equal(DataMigrationRunner.Discover().Select(m => m.Id).Order(StringComparer.Ordinal), File.ReadAllLines(backup + ".pending"));
+
         // Up to date: nothing more is copied.
         await db.Database.MigrateAsync();
         File.Delete(backup);
         await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance);
-        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "backups")));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "backups"), "*.db"));
+    }
+
+    [Fact]
+    public async Task ADataMigrationNotRunYetIsCopiedBeforeToo()
+    {
+        await using var db = Open();
+        await db.Database.MigrateAsync();
+        string[] build = ["2026_01_01_01_Older", "2026_02_01_01_Newer"];
+        // A new database (no tracks, nothing recorded): nothing to keep
+        await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, dataMigrations: build);
+        Assert.False(Directory.Exists(Path.Combine(_dir, "backups")));
+
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO DataMigrations (Id, AppliedAt, DurationMs, AppVersion) VALUES ('2026_01_01_01_Older', '2026-01-01', 0, '1')");
+        await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, dataMigrations: build);
+        var backup = Path.Combine(_dir, "backups", "coral-before-2026_02_01_01_Newer.db");
+        Assert.Equal([Path.GetFileName(backup)], Directory.GetFiles(Path.Combine(_dir, "backups"), "*.db").Select(Path.GetFileName));
+
+        // All of them had: no copy
+        File.Delete(backup);
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO DataMigrations (Id, AppliedAt, DurationMs, AppVersion) VALUES ('2026_02_01_01_Newer', '2026-01-01', 0, '1')");
+        await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, dataMigrations: build);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "backups"), "*.db"));
+
+        // A data migration that failed or was stopped: the next start keeps the copy from before it, also after one of
+        // several ran
+        string[] three = ["2026_01_01_01_Older", "2026_02_01_01_Newer", "2026_03_01_01_Third"];
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM DataMigrations WHERE Id = '2026_02_01_01_Newer'");
+        await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, dataMigrations: three);
+        Assert.True(File.Exists(backup));
+        var made = File.GetLastWriteTimeUtc(backup);
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO DataMigrations (Id, AppliedAt, DurationMs, AppVersion) VALUES ('2026_02_01_01_Newer', '2026-01-01', 0, '1')");
+        File.SetLastWriteTimeUtc(backup, made.AddHours(-1));
+        await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, dataMigrations: three);
+        Assert.Equal([Path.GetFileName(backup)], Directory.GetFiles(Path.Combine(_dir, "backups"), "*.db").Select(Path.GetFileName));
+        Assert.Equal(made.AddHours(-1), File.GetLastWriteTimeUtc(backup));
+        // A data migration that wasn't pending then gets a new copy, and the old one goes
+        string[] four = [.. three, "2026_04_01_01_Fourth"];
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO DataMigrations (Id, AppliedAt, DurationMs, AppVersion) VALUES ('2026_03_01_01_Third', '2026-01-01', 0, '1')");
+        await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, dataMigrations: four);
+        Assert.Equal(["coral-before-2026_04_01_01_Fourth.db"], Directory.GetFiles(Path.Combine(_dir, "backups"), "*.db").Select(Path.GetFileName));
+        Assert.False(File.Exists(backup + ".pending"));
+        foreach (var copy in Directory.GetFiles(Path.Combine(_dir, "backups"))) File.Delete(copy);
+
+        // No space: it stops, as before a schema migration
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM DataMigrations WHERE Id = '2026_02_01_01_Newer'");
+        await Assert.ThrowsAsync<DatabaseBackupException>(() =>
+            CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, _ => 1000, build));
     }
 
     [Fact]

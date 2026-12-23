@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Coral.Database.Migrations;
 
 /// <inheritdoc />
-public partial class _20261223195916_LooseFilesPending : Migration
+public partial class _20261223211018_LooseFilesPending : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

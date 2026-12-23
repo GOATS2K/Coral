@@ -398,4 +398,42 @@ public partial class IndexerServiceTests
         Assert.False((await TestDatabase.Context.MusicLibraries.SingleAsync(l => l.Id == library.Id)).LooseFilesPending);
         await AssertNoOrphans();
     }
+
+    [Fact]
+    public async Task ScanLibrary_EveryLooseFileSplitsOut_TheFolderAlbumRedirectsToWhereItsFavouriteWent()
+    {
+        var services = CreateServices();
+        var root = NewLibraryFolder();
+        var folder = Path.Combine(root, "Radio Mixes");
+        var night = await Mix(folder, 0, "night-drive.flac", "Night Drive Mix", SolidPng(SkiaSharp.SKColors.Blue));
+        var harbour = await Mix(folder, 1, "harbour.flac", "Harbour Session", SolidPng(SkiaSharp.SKColors.Blue));
+        var library = LibraryAt(root);
+        await ScanLibrary(services, library);
+        var folderAlbum = await AlbumIdOf(night);
+        Assert.Equal(folderAlbum, await AlbumIdOf(harbour));
+        var me = TestDatabase.SignIn();
+        TestDatabase.Context.FavoriteAlbums.Add(new FavoriteAlbum { AlbumId = folderAlbum, UserId = me, CreatedAt = DateTime.UtcNow });
+        await TestDatabase.Context.SaveChangesAsync();
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        // Harbour Session gets a green picture: each mix is an album of its own, and the folder album is left empty
+        await Tag(harbour, "", "Invented DJ", "", "Harbour Session", SolidPng(SkiaSharp.SKColors.Lime));
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.False(await TestDatabase.Context.Albums.AnyAsync(a => a.Id == folderAlbum));
+        var favourite = await TestDatabase.Context.FavoriteAlbums.Select(f => f.AlbumId).SingleAsync();
+        Assert.Contains(favourite, new[] { await AlbumIdOf(night), await AlbumIdOf(harbour) });
+        Assert.Equal(favourite, await AlbumRedirects.Resolve(TestDatabase.Context, folderAlbum));
+
+        // Night Drive Mix loses its picture: it makes the folder album again, with its old id
+        await Tag(night, "", "Invented DJ", "", "Night Drive Mix", null);
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Equal(folderAlbum, await AlbumIdOf(night));
+        Assert.Equal("Radio Mixes", await AlbumNameOf(night));
+        Assert.Equal(folderAlbum, await AlbumRedirects.Resolve(TestDatabase.Context, folderAlbum));
+        await AssertNoOrphans();
+    }
 }

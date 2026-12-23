@@ -21,6 +21,14 @@ public interface IIndexerService
         CancellationToken cancellationToken = default);
 
     Task FinalizeIndexing(MusicLibrary library, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Joins the split albums of this library and splits joins that no longer hold (<see cref="AlbumJoins"/>), from
+    /// the database alone. Then deletes emptied albums, sets order, credits and types, and writes the search text of
+    /// every joined album, and clears <see cref="MusicLibrary.AlbumJoinsPending"/>. Run again after a stop, it
+    /// finishes what the first run left.
+    /// </summary>
+    Task<AlbumJoinResult> JoinAlbums(MusicLibrary library, CancellationToken cancellationToken = default);
 }
 
 public enum IndexerOperation
@@ -128,6 +136,9 @@ public class IndexerService : IIndexerService
         await _context.MusicLibraries.Where(l => l.Id == library.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, true));
     }
+    // Ids of emptied albums by their key, for a new album of that key (AlbumRedirects). Loaded once per scan.
+    private Dictionary<AlbumRedirects.Key, Guid>? _oldAlbumIds;
+
     // A folder's first scan (it has never finished one): its new albums get the oldest date of their files
     private bool _firstScan;
 
@@ -381,8 +392,9 @@ public class IndexerService : IIndexerService
     /// <summary>
     /// Queues the album's artwork (see AlbumArtworkSource). A folder that is one album: its image (the user's choice),
     /// kept once the album has artwork; with no image there, its tracks' art. Anywhere else (Downloads, loose files):
-    /// the first of these tracks with embedded art, never the folder's image. On a rescan a track's own art replaces
-    /// what the album had, and an album that gained tracks from another (regrouped, tags fixed) is picked again.
+    /// the first of these tracks with embedded art that reads completely, never the folder's image. On a rescan a
+    /// track's own art replaces what the album had, and an album that gained tracks from another (regrouped, tags
+    /// fixed) is picked again.
     /// Loose files (see LooseFiles): one with an album of its own takes its own picture. The album of the others takes
     /// no track's picture unless they all have the same one: it shows the folder's image when the folder holds only
     /// loose files, else none, and loses the picture an earlier scan gave it.
@@ -428,9 +440,7 @@ public class IndexerService : IIndexerService
             if (folderImage != null)
                 artworkPath = await SlowDisk.Read(() => _artworkService.CopyFolderArtwork(folderImage), cancellationToken);
             else
-                artworkPath = await SlowDisk.Read(() => AlbumArtworkSource.FirstWithPicture(tracksInAlbumOrder) is { } withPicture
-                    ? _artworkService.ExtractEmbeddedArtwork(withPicture)
-                    : Task.FromResult<string?>(null), cancellationToken);
+                artworkPath = await SlowDisk.Read(() => FirstEmbeddedArtwork(tracksInAlbumOrder), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -443,6 +453,20 @@ public class IndexerService : IIndexerService
             return;
         _albumsPickedThisScan.Add(album.Id);
         _albumsForArtworkProcessing[album.Id] = artworkPath;
+    }
+
+    /// <summary>
+    /// A copy of the first picture, in album order, that reads completely. A picture that doesn't (cut short, broken)
+    /// is skipped and the next track's is tried; with none, null.
+    /// </summary>
+    private async Task<string?> FirstEmbeddedArtwork(List<ATL.Track> tracksInAlbumOrder)
+    {
+        foreach (var track in AlbumArtworkSource.WithPicture(tracksInAlbumOrder))
+        {
+            if (await _artworkService.ExtractEmbeddedArtwork(track) is { } copy)
+                return copy;
+        }
+        return null;
     }
 
     /// <summary>
@@ -580,7 +604,7 @@ public class IndexerService : IIndexerService
             {
                 try
                 {
-                    var t = new ATL.Track(file);
+                    var t = AtlFile.Read(file);
                     siblings.Add(new FolderSibling(t.Album, t.AlbumArtist, t.Artist, t.Year, t.DiscTotal, t.TrackTotal));
                 }
                 catch (Exception)
@@ -1141,6 +1165,9 @@ public class IndexerService : IIndexerService
 
         // The same album: name, year and totals as tagged, plus its album artist or folder (AlbumIdentity)
         var groupKey = ownAlbum ? LooseFiles.GroupKey(atlTrack.Path) : AlbumIdentity.GroupKey(atlTrack);
+        // An album of this key that a join or regroup emptied before gets its old id back: apps keep album ids
+        _oldAlbumIds ??= await AlbumRedirects.OldIds(_context);
+        var key = new AlbumRedirects.Key(sanitizedAlbumName, atlTrack.Year, atlTrack.DiscTotal, atlTrack.TrackTotal, groupKey);
         var album = await _context.Albums.GetOrAddBulk(
             keySelector: a => new
             {
@@ -1152,7 +1179,7 @@ public class IndexerService : IIndexerService
             },
             createFunc: () => NewAlbum(new Album
             {
-                Id = Guid.NewGuid(),
+                Id = _oldAlbumIds.Remove(key, out var oldId) ? oldId : Guid.NewGuid(),
                 Name = sanitizedAlbumName,
                 ReleaseYear = atlTrack.Year,
                 DiscTotal = atlTrack.DiscTotal,
@@ -1476,13 +1503,20 @@ public class IndexerService : IIndexerService
     /// A favourite on an album that regrouping left empty moves to the album most of its tracks went to, unless that
     /// one is a favourite already. Before the empty albums are deleted.
     /// </summary>
-    private async Task MoveFavorites()
+    /// <param name="redirect">
+    /// Also leave a redirect from each emptied album (<see cref="AlbumRedirects"/>). Only at the end of a scan, once
+    /// its changes are saved: it saves the context.
+    /// </param>
+    private async Task MoveFavorites(bool redirect = false)
     {
         foreach (var (oldAlbumId, targets) in _albumMoves)
         {
             if (await _context.Tracks.AnyAsync(t => t.AlbumId == oldAlbumId))
                 continue;
             var target = targets.MaxBy(t => t.Value).Key;
+            // Apps keep album ids (downloads): the old id opens the album most of its tracks went to
+            if (redirect)
+                await AlbumRedirects.Add(_context, oldAlbumId, target);
             // Every user's (the scan has no signed-in user), except users who have the target already
             var moved = await _context.FavoriteAlbums.IgnoreQueryFilters()
                 .Where(f => f.AlbumId == oldAlbumId
@@ -1539,7 +1573,7 @@ public class IndexerService : IIndexerService
             {
                 try
                 {
-                    var track = new ATL.Track(file.FullName);
+                    var track = AtlFile.Read(file.FullName);
                     if (await HasAudio(track, cancellationToken))
                     {
                         analyzedTracks.Add(track);
@@ -1742,6 +1776,24 @@ public class IndexerService : IIndexerService
         }
     }
 
+    public async Task<AlbumJoinResult> JoinAlbums(MusicLibrary library, CancellationToken cancellationToken = default)
+    {
+        var joins = await AlbumJoins.Apply(_context, library, _logger, cancellationToken);
+        await DeleteEmptyArtistsAndAlbums();
+
+        // Album credits and types depend on all of an album's tracks, which can come from several folders
+        if (await RefreshAlbums(null, cancellationToken))
+            await DeleteEmptyArtistsAndAlbums();
+        // Joined and split albums: found by all of their artists now. Every joined album of the library, so a run
+        // stopped after Apply's transaction gets its search text on the next run.
+        var joined = await AlbumJoins.JoinedAlbumsOf(_context, library, CancellationToken.None);
+        await AlbumSearchText.Refresh(_context, joins.ChangedAlbums.Concat(joined).ToHashSet(), CancellationToken.None);
+        _tracksChanged = false;
+        await _context.MusicLibraries.Where(l => l.Id == library.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, false), CancellationToken.None);
+        return joins;
+    }
+
     /// <summary>
     /// Removes the picture of the albums of loose files that show none. Never from a joined album, or one with a track
     /// that is tagged or wasn't read since OwnAlbumTagged was kept: those may be real albums.
@@ -1803,33 +1855,34 @@ public class IndexerService : IIndexerService
 
         // Favourites follow regrouped tracks, then the pieces of one release join (and a join that no longer holds
         // splits). Then orphaned albums and artists go (album/genre changes during rescans).
-        await MoveFavorites();
+        await MoveFavorites(redirect: true);
         cancellationToken.ThrowIfCancellationRequested();
         var joinsPending = _tracksChanged
                            || await _context.MusicLibraries.AnyAsync(l => l.Id == library.Id && l.AlbumJoinsPending, cancellationToken);
-        var joins = joinsPending
-            ? await AlbumJoins.Apply(_context, library, _logger, cancellationToken)
-            : new AlbumJoinResult([], 0, 0);
-        await DeleteEmptyArtistsAndAlbums();
-
-        // Album credits and types depend on all of an album's tracks, which can come from several folders
         _albumsInBatch.Clear();
-        if (await RefreshAlbums(null, cancellationToken))
+        if (joinsPending)
+        {
+            await JoinAlbums(library, cancellationToken);
+        }
+        else
+        {
             await DeleteEmptyArtistsAndAlbums();
-        // Joined and split albums: found by all of their artists now
-        await AlbumSearchText.Refresh(_context, joins.ChangedAlbums, CancellationToken.None);
+            // Album credits and types depend on all of an album's tracks, which can come from several folders
+            if (await RefreshAlbums(null, cancellationToken))
+                await DeleteEmptyArtistsAndAlbums();
+        }
+
+        await AlbumRedirects.DeleteGivenBack(_context);
+        _oldAlbumIds = null;
         if (_looseFilesCorrected)
         {
             _looseFilesCorrected = false;
             await _context.MusicLibraries.Where(l => l.Id == library.Id)
                 .ExecuteUpdateAsync(set => set.SetProperty(l => l.LooseFilesPending, false), CancellationToken.None);
         }
-        if (joinsPending)
-        {
-            _tracksChanged = false;
-            await _context.MusicLibraries.Where(l => l.Id == library.Id)
-                .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, false), CancellationToken.None);
-        }
+
+        // Covers the update couldn't check while their files were missing (see CoverRepair)
+        await new CoverRepair(_context, _artworkService, _logger).CheckPending(cancellationToken);
 
         _logger.LogInformation("Finalized indexing for {Directory}", library.LibraryPath);
 

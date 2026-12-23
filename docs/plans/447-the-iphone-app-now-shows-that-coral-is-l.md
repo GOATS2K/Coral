@@ -42,8 +42,9 @@ keeps its own idle line).
    - Fix: `generate-client.sh` drops these four names from `required` in its temporary copy of the spec, from a short
      list in the script with a comment ("fields newer than servers the app still supports"). They decode as
      optionals. `openapi.json` is not touched.
-   - I will check the rest of the regenerated diff. If other schemas change, I keep only what the spec has today
-     (that is the rule: the generated files follow the spec), and say so in the PR.
+   - The regenerated files also take in older spec changes the client had not picked up: `AuthStatusResponse.instanceId`
+     and `UserDto.hasPassword` (required), and `ChangePasswordRequest.currentPassword` (now optional). The coral
+     service already sends both fields. They stay, since the generated files follow the spec.
 2. **A plain type for the row's state**, `FolderScanState` in a new `Coral/App/FolderScan.swift` (models do not live in
    `Coral/UI` files):
    - `init(_ folder: MusicFolder)`: `scan ?? pendingScan`, kept only while `completedAt == nil` and not failed (as

@@ -6,8 +6,8 @@ using Coral.Desktop.Playback;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>
-/// One type of release on the artist page ("Albums", "EPs"…): its heading (no heading when a type is picked), See all
-/// when All shows only its first two rows, then its rows: card rows, and the open release's tracklist under its row.
+/// One type of release on the artist page ("Albums", "EPs"…): its heading (none when a type is picked), See all when
+/// the grid shows only its first two rows, then its rows: release blocks (list) or card rows (grid).
 /// </summary>
 public sealed record ArtistReleaseSection(string Title, bool ShowTitle, bool HasSeeAll, IReadOnlyList<object> Rows, Action seeAll)
 {
@@ -15,42 +15,52 @@ public sealed record ArtistReleaseSection(string Title, bool ShowTitle, bool Has
 }
 
 /// <summary>
-/// A release's tracklist on the artist page: title, details, Play, Shuffle, Go to album and its tracks.
-/// Design review: <see cref="Side"/> false is option A (a panel under the card's row, with a notch under the card);
-/// true is option B (a column beside the cards).
+/// A release and its tracks on the artist page. <see cref="Side"/> false: a block in the list view, every release open,
+/// its head with the cover, title, line and a Play circle. True: the grid view's column beside the covers, with Play,
+/// Shuffle, Go to album and ×.
 /// </summary>
 public sealed partial class ReleaseTracksViewModel : ObservableObject
 {
     private readonly ShellViewModel _shell;
     private readonly SimpleAlbumDto _release;
     private readonly Action _close;
+    private readonly string? _by;
     private List<SimpleTrackDto> _tracks = [];
+    private Task? _load;
 
-    public ReleaseTracksViewModel(ShellViewModel shell, SimpleAlbumDto release, bool side, Action close)
+    /// <param name="by">The line's first part for other artists' releases; own releases start with the year.</param>
+    public ReleaseTracksViewModel(ShellViewModel shell, SimpleAlbumDto release, bool side, Action close, string? by = null)
     {
         _shell = shell;
         _release = release;
         _close = close;
+        _by = side ? by ?? release.ArtistLine() : by;
         Side = side;
         Cover = shell.Art(release.Artworks);
+        Details = Line(null);
     }
 
     public Guid Id => _release.Id;
     public string Title => _release.Name;
     public Uri? Cover { get; }
     public bool Side { get; }
-    public bool Below => !Side;
-    [ObservableProperty] private string _details = "";
-    /// <summary>Option A: one cell per grid column, true under the open card, for the notch.</summary>
-    public IReadOnlyList<NotchCell> Notch { get; init; } = [];
-    public int Columns { get; init; } = 6;
-    /// <summary>Option A: two columns of tracks, the first half on the left. Option B: all in <see cref="Left"/>.</summary>
-    [ObservableProperty] private IReadOnlyList<TrackRowViewModel> _left = [];
-    [ObservableProperty] private IReadOnlyList<TrackRowViewModel> _right = [];
+    public bool Block => !Side;
+    [ObservableProperty] private string _details;
+    [ObservableProperty] private IReadOnlyList<TrackRowViewModel> _rows = [];
 
     private PlaybackContext Ctx => new(PlaybackContextKind.Album, _release.Id, _release.Name);
 
-    public async Task Load()
+    private string Line(int? length) => string.Join(" · ", new[]
+    {
+        _by ?? "", _release.ReleaseYear > 0 ? $"{_release.ReleaseYear}" : "",
+        length is null ? "" : _tracks.Count == 1 ? "1 track" : $"{_tracks.Count} tracks",
+        length is { } l ? ModelExtensions.Length(l) : "",
+    }.Where(x => x.Length > 0));
+
+    /// <summary>Loads the tracks once (the list loads a block when it comes near the window).</summary>
+    public Task Load() => _load ??= LoadNow();
+
+    private async Task LoadNow()
     {
         var album = await _shell.Api!.Album(_release.Id);
         _tracks = album.Tracks.AlbumOrder().ToList();
@@ -68,17 +78,14 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
                 DiscHeader = newDisc ? $"Disc {Disc(_tracks[i])}" : null,
             });
         }
-        var half = Side ? rows.Count : (rows.Count + 1) / 2;
-        Left = rows.Take(half).ToList();
-        Right = rows.Skip(half).ToList();
-        var length = _tracks.Sum(t => t.DurationInSeconds);
-        Details = string.Join(" · ", new[] { Side ? _release.ArtistAndYear() : _release.TypeAndYear(), _tracks.Count == 1 ? "1 track" : $"{_tracks.Count} tracks", ModelExtensions.Length(length) }
-            .Where(s => s.Length > 0));
+        Rows = rows;
+        Details = Line(_tracks.Sum(t => t.DurationInSeconds));
     }
 
     [RelayCommand]
-    private void Play()
+    private async Task Play()
     {
+        await Load();
         _shell.Player.Shuffle = false;
         _shell.Play(_tracks, 0, Ctx);
     }
@@ -92,6 +99,3 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
     [RelayCommand]
     private void Close() => _close();
 }
-
-/// <summary>Option A: one grid column above the tracklist; the open card's column draws the notch.</summary>
-public sealed record NotchCell(bool Show);

@@ -87,6 +87,8 @@ export type View = 'grid' | 'list'
 export const albumsViewAtom = atomWithStorage<View>('coral.albums.view', 'grid')
 export const albumsSortAtom = atomWithStorage('coral.albums.sort', 'added')
 export const discographyViewAtom = atomWithStorage<View>('coral.discography.view', 'grid')
+/** The artist page's discography: list (every release with its tracks, the default) or grid (covers, the compact view). */
+export const artistViewAtom = atomWithStorage<View>('coral.artist.view', 'list')
 export const discographySortAtom = atomWithStorage('coral.discography.sort', 'newest')
 export const artistsSortAtom = atomWithStorage('coral.artists.sort', 'name')
 export const tracksSortAtom = atomWithStorage('coral.tracks.sort', 'title')

@@ -56,8 +56,8 @@
       </Grid>
     </StackPanel>
 
-    <!-- Discography: every type of release on the page. The pills pick one type (no pills under 2 types). A card
-         opens its tracklist on the page: option A under its row, option B in the column beside the cards. -->
+    <!-- Discography: every type of release on the page. The pills pick one type (no pills under 2 types). The list view
+         (the default) shows every release with its tracks; in the grid a cover opens its tracks in the column beside. -->
     <StackPanel IsVisible="{Binding HasReleases}">
       <TextBlock Classes="h2" Text="Discography" Margin="0,0,0,16" />
       <Grid ColumnDefinitions="*,Auto">
@@ -83,7 +83,7 @@
                   </DockPanel>
                   <ItemsControl ItemsSource="{Binding Rows}">
                     <ItemsControl.DataTemplates>
-                      <!-- A card row; option B has fewer columns while the side column is open. -->
+                      <!-- A card row; two columns fewer while the column beside the covers is open. -->
                       <DataTemplate DataType="vm:CardGridRow">
                         <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,24" ClipToBounds="False">
                           <ItemsControl.ItemsPanel>

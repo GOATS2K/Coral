@@ -117,15 +117,28 @@ public class TracksPageTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task ARowPlaysTheNext500OfTheListPastTheLoadedRows()
+    public async Task ARowPlaysTheNext500OfTheListPastTheLoadedRowsWith100BeforeItForPrevious()
     {
         var page = await Open();
 
-        page.Tracks[2].PlayCommand.Execute(null);
+        page.Tracks[150].PlayCommand.Execute(null);
+        await Until(() => _player.Queue.Count == 600);
+
+        Assert.Equal(Listed().Skip(50).Take(600).Select(t => t.Id), QueueIds());
+        Assert.Equal(100, _player.Index);
+        Assert.Equal(PlaybackContextKind.Tracks, _player.Context?.Kind);
+    }
+
+    [AvaloniaFact]
+    public async Task PlayStartsAtTheFirstRow()
+    {
+        var page = await Open();
+
+        page.PlayCommand.Execute(null);
         await Until(() => _player.Queue.Count == 500);
 
-        Assert.Equal(Listed().Skip(2).Take(500).Select(t => t.Id), QueueIds());
-        Assert.Equal(PlaybackContextKind.Tracks, _player.Context?.Kind);
+        Assert.Equal(Listed().Take(500).Select(t => t.Id), QueueIds());
+        Assert.Equal(0, _player.Index);
     }
 
     [AvaloniaFact]
@@ -135,10 +148,10 @@ public class TracksPageTests : IDisposable
         _player.Shuffle = true;
 
         page.Tracks[2].PlayCommand.Execute(null);
-        await Until(() => _player.Queue.Count == 500);
+        await Until(() => _player.Queue.Count == 502);
 
-        var from = Listed().Skip(2).Take(500).Select(t => t.Id).ToList();
-        Assert.Equal(from[0], QueueIds()[0]);
+        var from = Listed().Take(502).Select(t => t.Id).ToList();
+        Assert.Equal(from[2], QueueIds()[0]);
         Assert.Equal(from.Order(), QueueIds().Order());
         Assert.NotEqual(from, QueueIds());
     }

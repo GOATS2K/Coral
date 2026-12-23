@@ -718,7 +718,8 @@ Sign in and Sign out share one button.
 - The field is 36 tall, padding 0 12, r8, the Field fill, an 18px glyph and a 15px placeholder.
 - Reached from the sidebar's Tracks row (Playlists' Tracks tile at tablet and narrow widths).
 - **Shuffle** with an empty field plays up to 500 random tracks from the library, in another order each time. Tracks over 20 minutes and hidden tracks are left out. It starts at once, also with 30,000 tracks. With text in the field, Shuffle plays exactly the tracks shown (up to 500), long and hidden ones included.
-- A click on a row, and Play, play the next 500 tracks of the list from that row, in the same sort and Find. With the shuffle button on, they play in random order.
+- A click on a row plays from that row and the next 500 tracks of the list, in the same sort and Find. Previous goes back up to 100 rows. With the shuffle button on, the row plays first and the rest in random order. Play starts at the first row.
+- When Play or Shuffle fails, a toast says "Can’t play. Try again." or "Can’t shuffle. Try again."
 - With 30,000 tracks the page opens without waiting for the whole list and scrolls smoothly.
 
 ### Queue

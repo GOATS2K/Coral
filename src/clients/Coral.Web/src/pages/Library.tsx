@@ -16,6 +16,7 @@ import {
 } from '../state/atoms'
 import { addTracksToPlaylist, playlistMenu, trackMenu } from '../lib/menus'
 import { openMenuAt, type MenuSpec } from '../state/menu'
+import { showToast } from '../state/toast'
 import { go } from '../lib/nav'
 import { AlbumCard, PlaylistCard } from '../ui/Cards'
 import { Mosaic } from '../ui/Cover'
@@ -287,21 +288,29 @@ const trackSorts = [{ value: 'title', label: 'Title' }, { value: 'artist', label
 
 const serverSort = { title: 'Title', artist: 'Artist', album: 'Album' } as const satisfies Record<string, Schemas['TrackSort']>
 const tracksContext = { kind: 'tracks', id: 'tracks' } as const
-/** The queue holds at most this many tracks from Tracks, loaded in one request. */
+/** The queue holds at most this many tracks from Tracks on, loaded in one request. */
 const queueMax = 500
+/** And up to this many before the clicked row, for Previous. */
+const queueBefore = 100
 
 let tracksPlays = 0
 /**
- * Plays what the server answers (`shuffle` as playTracks). Another play started while it loads wins: a later Tracks
- * click counts up, and any other play replaces the queue's first entry. Then this answer is dropped.
+ * Plays what the server answers from `start` (`shuffle` as playTracks). Another play started while it loads wins: a
+ * later Tracks click counts up, and any other play replaces the queue's first entry. Then this answer is dropped.
  */
-async function playFromServer(load: () => Promise<Track[]>, shuffle?: boolean) {
+async function playFromServer(load: () => Promise<Track[]>, start: number, shuffle: boolean | undefined, failed: string) {
   const n = ++tracksPlays
   const store = getDefaultStore()
   const first = () => store.get(queueAtom)[0]?.key
   const before = first()
-  const tracks = await load()
-  if (n === tracksPlays && first() === before) engine.playTracks(tracks, 0, tracksContext, shuffle)
+  const latest = () => n === tracksPlays && first() === before
+  try {
+    const tracks = await load()
+    if (latest()) engine.playTracks(tracks, start, tracksContext, shuffle)
+  } catch (e) {
+    console.warn('[tracks] play', e)
+    if (latest()) showToast({ text: failed })
+  }
 }
 
 /** The server sorts and finds, 200 rows at a time: a big library opens as fast as a small one. */
@@ -333,17 +342,19 @@ export function Tracks() {
   const more = useCallback(() => void fetchNextPage(), [fetchNextPage])
   const sentinel = useMore(hasNextPage && !isFetchingNextPage, more, `${by}|${query}|${tracks.length}`)
   const error = pages.error ? (pages.error instanceof Error ? pages.error.message : 'Something went wrong.') : undefined
-  // From a row on: the next 500 of the list in its sort and Find. While a new sort or Find loads, the rows shown are
-  // the old list's, so a click waits for the new one.
+  // The clicked row and the next 500 of the list in its sort and Find, and up to 100 rows before it for Previous.
+  // While a new sort or Find loads, the rows shown are the old list's, so a click waits for the new one.
   const play = (i: number, shuffle?: boolean) => {
     if (pages.isPlaceholderData) return
+    const from = Math.max(0, i - queueBefore)
     void playFromServer(async () => (await get(api.GET('/api/tracks/page', {
-      params: { query: { sort: by, find: query || undefined, offset: i, limit: queueMax } },
-    }))).tracks, shuffle)
+      params: { query: { sort: by, find: query || undefined, offset: from, limit: i - from + queueMax } },
+    }))).tracks, i - from, shuffle, 'Can’t play. Try again.')
   }
   // Random tracks: the library without long and hidden tracks, or exactly what Find shows.
   const shuffle = () => void playFromServer(
-    () => get(api.GET('/api/tracks/shuffle', { params: { query: { find: query || undefined, limit: queueMax } } })), false)
+    () => get(api.GET('/api/tracks/shuffle', { params: { query: { find: query || undefined, limit: queueMax } } })), 0, false,
+    'Can’t shuffle. Try again.')
   return (
     <Page title="Tracks" actions={<SortMenu options={trackSorts} value={sort} onChange={setSort} />}>
       <h1 className="page-title" style={{ marginBottom: 4 }}>Tracks</h1>

@@ -36,7 +36,7 @@ public class TracksController : ControllerBase
     public async Task<ActionResult<TrackPageDto>> TrackPage(TrackSort sort = TrackSort.Title, string? find = null,
         int offset = 0, int limit = 200)
     {
-        return Ok(await _libraryService.GetTrackPage(sort, find, Math.Max(offset, 0), Math.Clamp(limit, 1, 500)));
+        return Ok(await _libraryService.GetTrackPage(sort, find, Math.Max(offset, 0), Math.Clamp(limit, 1, 600)));
     }
 
     [HttpGet]

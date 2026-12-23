@@ -4,7 +4,7 @@ using Coral.Dto.Models;
 namespace Coral.Services;
 
 /// <summary>What the Tracks page sorts and finds on, for one track.</summary>
-public record TrackListKey(Guid Id, string Title, string Album, int DurationInSeconds, string ArtistLine, IReadOnlyList<string> ArtistNames);
+public record TrackListKey(Guid Id, string Title, string Album, string ArtistLine, IReadOnlyList<string> ArtistNames);
 
 /// <summary>
 /// The Tracks page's order and Find, as Coral.Web has them: localeCompare with sensitivity 'base' and numeric
@@ -61,8 +61,8 @@ public static class TrackListOrder
 
 /// <summary>
 /// The Tracks list's keys, kept in memory for a short time: loading them for 30,000 tracks takes about half a second,
-/// and every page of the list needs them. A finished scan empties it (as it tells the apps to load again), and
-/// anything else that changes names shows within <see cref="KeepFor"/>.
+/// and every page of the list needs them. A scan empties it when its tracks are saved and when it ends (as it tells
+/// the apps to load again), and anything else that changes names shows within <see cref="KeepFor"/>.
 /// </summary>
 public sealed class TrackListCache(TimeProvider? clock = null)
 {
@@ -70,14 +70,25 @@ public sealed class TrackListCache(TimeProvider? clock = null)
 
     public static readonly TimeSpan KeepFor = TimeSpan.FromSeconds(30);
 
-    private sealed record Kept(IReadOnlyList<TrackListKey> Keys, DateTimeOffset At);
+    private sealed record Kept(IReadOnlyList<TrackListKey> Keys, DateTimeOffset At, long Version);
 
     private Kept? _kept;
+    private long _version;
 
+    /// <summary>Take it before loading the keys and pass it to <see cref="Keep"/>.</summary>
+    public long Version => Interlocked.Read(ref _version);
+
+    /// <summary>The kept keys, or null when they are too old or a <see cref="Clear"/> came after their load began.</summary>
     public IReadOnlyList<TrackListKey>? Keys =>
-        Volatile.Read(ref _kept) is { } k && _time.GetUtcNow() - k.At < KeepFor ? k.Keys : null;
+        Volatile.Read(ref _kept) is { } k && k.Version == Version && _time.GetUtcNow() - k.At < KeepFor ? k.Keys : null;
 
-    public void Keep(IReadOnlyList<TrackListKey> keys) => Volatile.Write(ref _kept, new Kept(keys, _time.GetUtcNow()));
+    /// <param name="version">The <see cref="Version"/> from before the load.</param>
+    public void Keep(IReadOnlyList<TrackListKey> keys, long version) =>
+        Volatile.Write(ref _kept, new Kept(keys, _time.GetUtcNow(), version));
 
-    public void Clear() => Volatile.Write(ref _kept, null);
+    public void Clear()
+    {
+        Interlocked.Increment(ref _version);
+        Volatile.Write(ref _kept, null);
+    }
 }

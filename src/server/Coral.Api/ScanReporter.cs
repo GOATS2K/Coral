@@ -152,6 +152,8 @@ public class ScanReporter : IScanReporter
         if (requestId == null) return;
 
         if (Update(requestId.Value, p => p with { IndexingDone = true }) is not { } progress) return;
+        // The tracks are saved, and the apps load their lists again when they hear it.
+        _trackList?.Clear();
         // Tracks are still to be analysed: clients can show the saved ones now, not when the scan completes.
         if (progress.EmbeddingsCompleted < progress.EmbeddingsQueued) await EmitProgress(progress);
         await CompleteWhenDone(requestId.Value);

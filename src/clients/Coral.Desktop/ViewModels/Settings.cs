@@ -26,14 +26,19 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         IsAdmin = shell.IsAdmin;
         HasArtistNames = shell.IsAdmin;
         AccountLine = Host;
+        _openedOn = shell.Api;
         shell.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName != nameof(ShellViewModel.Offline)) return;
+            // A page of a library that was closed (switched or signed out) loads nothing more.
+            if (e.PropertyName != nameof(ShellViewModel.Offline) || Shell.Api != _openedOn) return;
             OnPropertyChanged(nameof(ServerRowsEnabled));
             // The server answers again: the rows that need it load again and light up.
             if (!Shell.Offline && ServerRows != ServerRowsState.Loaded && Shell.Api is not null) Extras = LoadFromServer();
         };
     }
+
+    /// <summary>The library this page was opened on.</summary>
+    private readonly ICoralApi? _openedOn;
 
     public override string Heading => "Settings";
     public override NavSection Section => NavSection.Settings;
@@ -133,7 +138,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             Console.Error.WriteLine($"[Coral] settings: {e.Message}");
             if (load != _serverLoad) return;
             ServerRows = ServerRowsState.Unavailable;
-            if (e.Unreachable) Shell.GoOffline();
+            // Only the library in use goes offline: a closed one failing late says nothing about the new one.
+            if (e.Unreachable && Shell.Api == _openedOn) Shell.GoOffline();
         }
         finally
         {

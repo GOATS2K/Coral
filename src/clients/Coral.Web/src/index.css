@@ -1034,7 +1034,7 @@ dialog.dlg.tag-editor { width: 640px; margin-top: 120px; }
 .tag-table-wrap { border-radius: 12px; background: var(--pill); padding: 0 16px; }
 .tag-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 15px; line-height: 20px; }
 .tag-table th { height: 36px; text-align: left; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
-.tag-table th:first-child { width: 56px; }
+.tag-table th.short { width: 72px; }
 .tag-table td { height: 44px; box-shadow: inset 0 1px 0 var(--hairline); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 12px; }
 .tag-cover { display: flex; flex-direction: column; align-items: center; gap: 16px; margin: 0 0 24px; }
 .tag-cover-art { width: 224px; height: 224px; max-width: 100%; border-radius: 8px; object-fit: cover; flex: none; outline: .5px solid var(--edge); outline-offset: -.5px; }
@@ -1117,3 +1117,168 @@ dialog.dlg.tag-editor { width: 640px; margin-top: 120px; }
 .tr.selected, .tr.selected:hover { background: var(--pill); }
 /* Long text (lyrics, a long comment): up to 5 lines, then it scrolls. */
 .tag-row textarea.field.long { height: auto; min-height: 30px; max-height: 116px; padding: 5px 8px; resize: none; font: inherit; font-size: 15px; line-height: 21px; field-sizing: content; }
+/* MARK: Tag editor, the finished look */
+dialog.dlg.tag-editor { width: 920px; max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow: hidden; }
+.dlg.tag-editor form { position: relative; display: flex; flex-direction: column; min-height: min(640px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); padding: 28px 32px 24px; box-sizing: border-box; }
+.tag-editor .dlg-step, .tag-editor h2, .te-sub { margin-left: 100px; }
+.tag-editor .dlg-step { margin-bottom: 0; }
+.tag-editor h2 { margin-bottom: 0; font-size: 26px; line-height: 34px; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.te-sub { margin-top: 2px; margin-bottom: 0; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.te-cover { position: absolute; left: 32px; top: 28px; border-radius: 8px; }
+.te-cover-art { display: block; width: 80px; height: 80px; border-radius: 8px; object-fit: cover; outline: .5px solid var(--edge); outline-offset: -.5px; }
+div.te-cover-art { display: grid; place-items: center; }
+.tag-editor .tag-tabs { margin: 28px 0 12px; }
+.te-pane { grid-area: 1 / 1; min-width: 0; }
+.te-pane[data-hidden] { visibility: hidden; }
+.tag-editor .tag-body { display: grid; align-items: start; flex: 1 1 auto; min-height: 0; max-height: none; margin: 0 -32px; padding: 8px 32px 16px; overflow-y: auto; }
+.tag-editor .dlg-buttons { margin: 0 -32px; padding: 16px 32px 0; box-shadow: inset 0 1px 0 var(--hairline); }
+.te-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
+.te-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; grid-column: span 6; }
+.te-grid > :is(.te-title, .te-artist) { grid-column: 1 / -1; }
+.te-grid > :is(.te-track, .te-tracktotal, .te-disc, .te-disctotal, .te-initialkey, .te-bpm, .te-date) { grid-column: span 2; }
+.te-grid .te-genre { grid-column: span 4; }
+.te-grid > .te-label { grid-column: span 4; }
+.te-tr .te-field { grid-column: auto; }
+.te-name, .te-th, .te-others h3 { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--secondary); }
+.te-in, .te-name-in { width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--field-bg); color: var(--text); font: inherit; font-size: 14px; outline: none; box-sizing: border-box; transition: box-shadow .12s, background .12s; }
+.te-in::placeholder { color: var(--secondary); font-style: italic; opacity: .8; }
+.te-in:hover { box-shadow: inset 0 0 0 1px var(--hairline); }
+.te-in:focus, .te-name-in:focus { box-shadow: 0 0 0 2px var(--accent-text); }
+/* Changed, not saved yet: a light edge and a light name. Never red, which reads as an error. */
+.te-in.changed { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 38%, transparent); }
+.te-field:has(.changed) > .te-name { color: var(--text); }
+.te-in.changed:focus { box-shadow: 0 0 0 2px var(--accent-text); }
+textarea.te-in { height: auto; max-height: 120px; padding: 7px 10px; line-height: 20px; resize: none; field-sizing: content; }
+.te-tracks { margin-top: 24px; }
+.te-tr { display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1fr); gap: 4px; align-items: start; padding: 2px 0; }
+.te-th { padding: 0 0 4px; }
+.te-th span { padding: 0 10px; }
+/* The track list reads as a list: a field shows itself under the mouse or the cursor. */
+.te-tr .te-in { background: transparent; }
+.te-tr:not(.te-th):hover .te-in:not(:focus) { background: var(--row-hover); }
+.te-tr .te-in:focus { background: var(--field-bg); }
+.te-tr .te-track .te-in { text-align: right; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.te-th span:first-child { text-align: right; }
+.te-in.plain:not(:focus) { color: var(--secondary); }
+/* The field takes the frame, so the pills sit inside it, at its end. */
+.te-with { display: flex; align-items: center; gap: 6px; min-width: 0; height: 34px; padding-right: 6px; border-radius: 8px; background: var(--field-bg); transition: box-shadow .12s, background .12s; box-sizing: border-box; }
+.te-with .te-in, .te-tr:not(.te-th) .te-with .te-in:is(:focus, :not(:focus)) { flex: 1 1 60px; min-width: 60px; width: auto; background: none; box-shadow: none; text-overflow: ellipsis; }
+.te-with:hover { box-shadow: inset 0 0 0 1px var(--hairline); }
+.te-with:has(.changed) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 38%, transparent); }
+.te-with:focus-within { box-shadow: 0 0 0 2px var(--accent-text); background: var(--field-bg); }
+.te-tr .te-with:not(:focus-within) { background: none; }
+.te-tr:hover .te-with:not(:focus-within) { background: var(--row-hover); }
+.te-roles { display: flex; gap: 4px; flex: 0 4 auto; min-width: 0; overflow: hidden; }
+.te-role { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px; border-radius: 4px; background: var(--pill); font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; }
+.te-role i { font-style: normal; font-weight: 400; color: var(--secondary); }
+.te-others { margin-top: 28px; }
+.te-others h3 { margin: 0 0 12px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text); }
+.te-grid.more { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.te-others .te-grid > .te-field { grid-column: auto; }
+.te-others .te-grid > .te-new { grid-column: span 2; flex-direction: row; align-items: flex-end; }
+.te-name-in { flex: 0 0 120px; }
+.te-add { display: inline-flex; align-items: center; gap: 6px; height: 32px; margin: 12px 0 0 -8px; padding: 0 12px 0 8px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--accent-text); }
+.te-add:hover { background: var(--row-hover); }
+/* Rename and Filename to tag: the list is the preview, on the dialog's own ground. */
+.tag-editor .dlg-files, .tag-editor .tag-table-wrap { background: none; padding: 0; max-height: none; border-radius: 0; }
+.tag-editor .dlg-files { margin-top: 4px; }
+.tag-editor .dlg-files li { padding: 8px 0; }
+.tag-editor .dlg-files .head { font-size: 14px; }
+.tag-editor .tag-folder { color: var(--accent-text); }
+.tag-editor .tag-notes li.warn svg { color: var(--secondary); }
+.tag-editor .tag-table { font-size: 14px; }
+.tag-editor .tag-table td { height: 38px; }
+.tag-editor .tag-table th { font-size: 12px; font-weight: 500; }
+.tag-editor .tag-pattern-field { font-family: Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 14px; font-weight: 400; border-radius: 8px; }
+.tag-editor .dlg-files li.same { flex-direction: row; align-items: center; gap: 12px; }
+.tag-editor .dlg-files li.same .head { flex: 1; min-width: 0; color: var(--secondary); }
+.tag-editor .dlg-files li.same .from { flex: none; }
+.tag-editor .tag-cover-art { width: 340px; height: 340px; box-shadow: var(--shadow-4); }
+@media (max-width: 767px) {
+  dialog.dlg.tag-editor { width: 100vw; max-width: 100vw; margin: 24px 0 0; border-radius: 16px 16px 0 0; }
+  .dlg.tag-editor form { height: calc(100dvh - 24px); max-height: none; padding: 20px 16px 16px; }
+  .tag-editor .dlg-step, .tag-editor h2, .te-sub { margin-left: 76px; }
+  .tag-editor h2 { font-size: 20px; line-height: 26px; }
+  .te-cover { left: 16px; top: 20px; }
+  .te-cover-art { width: 60px; height: 60px; }
+  .tag-editor .tag-tabs { margin: 20px 0 8px; }
+  .tag-editor .tag-body { margin: 0 -16px; padding: 8px 16px 16px; }
+  .tag-editor .dlg-buttons { margin: 0 -16px; padding: 12px 16px 0; }
+  .te-grid > .te-field, .te-grid.single > :is(.te-genre, .te-label), .te-grid > :is(.te-genre, .te-label) { grid-column: 1 / -1; }
+  .te-grid > :is(.te-track, .te-disc, .te-date) { grid-column: span 4; }
+  .te-tr { grid-template-columns: 40px minmax(0, 1fr); } .te-tr > .te-artist, .te-th span:last-child { grid-column: 2; } .te-th span:last-child { display: none; } .te-tr > .te-artist .te-in { height: 26px; font-size: 13px; color: var(--secondary); }
+  .te-in { font-size: 16px; }
+  .te-role i { display: none; }
+  .tag-editor .tag-cover-art { width: 260px; height: 260px; }
+}
+
+.te-template { display: flex; align-items: center; justify-content: space-between; height: 24px; margin-bottom: 4px; }
+.te-template button { display: inline-flex; align-items: center; gap: 4px; height: 24px; margin-right: -6px; padding: 0 6px 0 8px; border-radius: 6px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--secondary); }
+.te-template button:hover, .te-template button[aria-expanded='true'] { background: var(--row-hover); color: var(--text); }
+.tag-editor .tag-pattern-field.te-in { min-height: 38px; padding: 9px 12px; line-height: 20px; }
+.tag-editor .tag-pattern-wrap { margin-bottom: 20px; }
+.tag-editor .ctx-menu.tag-patterns { top: 30px; right: 0; left: auto; width: min(560px, 100%); }
+
+/* MARK: The cover, shown and replaced */
+.cv { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.cv-art { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
+div.cv-art { display: grid; place-items: center; }
+.cv-frame, .cv > .cv-art { position: relative; width: 400px; max-width: 100%; aspect-ratio: 1; height: auto; border-radius: 8px; box-shadow: var(--shadow-4); }
+.cv-hint { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: 8px; background: rgba(10, 13, 17, .62); color: #fff; font-size: 15px; font-weight: 600; opacity: 0; transition: opacity .15s; }
+.cv-frame:hover .cv-hint, .cv-frame:focus-visible .cv-hint, .cv-frame.over .cv-hint { opacity: 1; }
+.cv-frame.over { outline: 3px solid var(--accent); outline-offset: 4px; }
+.cv-under { display: flex; align-items: center; gap: 12px; min-height: 32px; }
+.cv-new { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.te-drop { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: color-mix(in srgb, var(--dialog-bg) 88%, transparent); box-shadow: inset 0 0 0 3px var(--accent); border-radius: 16px; font-size: 17px; font-weight: 600; pointer-events: none; }
+dialog.dlg.cover-view { width: min(760px, calc(100dvh - 180px)); margin: auto; padding: 24px; }
+.cover-view .cv-frame, .cover-view .cv > .cv-art { width: 100%; box-shadow: none; }
+.hero > .art.hero-cover { padding: 0; overflow: hidden; }
+.hero-cover .hero-art { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.hero-cover div.hero-art { display: grid; place-items: center; }
+.hero > .art.hero-cover.over { outline: 3px solid var(--accent); outline-offset: 4px; }
+/* Here the cover is to be looked at: only a picture held over it darkens it. Replace is right below. */
+.cover-view .cv-frame:not(.over) .cv-hint { opacity: 0; }
+/* Long text and other apps' data: the whole width. Data stays on one line and out of the way. */
+.te-others .te-grid > .te-field.wide { grid-column: 1 / -1; }
+.te-field.data { flex-direction: row; align-items: center; gap: 12px; }
+.te-field.data .te-name { flex: 0 0 150px; overflow: hidden; text-overflow: ellipsis; }
+.te-field.data .te-in { flex: 1; min-width: 0; height: 30px; font-family: Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12px; color: var(--secondary); text-overflow: ellipsis; }
+.te-others .te-grid > .te-field.x2 { grid-column: span 2; }
+.te-others .te-grid > .te-field.x3 { grid-column: span 3; }
+@media (max-width: 767px) { .te-others .te-grid > .te-field:is(.x2, .x3) { grid-column: 1 / -1; } }
+.tag-editor .ctx-menu.tag-patterns > button { height: auto; min-height: 36px; padding-block: 6px; }
+.tag-editor .ctx-menu.tag-patterns .label { white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 20px; }
+.tag-editor .dlg-note + .dlg-note { margin-top: 2px; }
+/* When the window is full, only the middle gives way. */
+.dlg.tag-editor form > :not(.tag-body) { flex-shrink: 0; }
+
+/* The fixed places. Year 2, Genre 4, Label 3, Catalogue number 3; then the numbers; then ISRC (one track), UPC, Compilation; then Comment. */
+.te-grid > .te-genre { grid-column: span 4; }
+.te-grid > .te-label, .te-grid > .te-catalognumber, .te-grid > .te-isrc, .te-grid > .te-upc { grid-column: span 3; }
+.te-grid > .te-comment { grid-column: 1 / -1; }
+.te-grid > .te-check { grid-column: span 3; flex-direction: row; align-items: center; align-self: end; gap: 8px; height: 34px; font-size: 14px; }
+.te-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+@media (min-width: 768px) {
+  dialog.dlg.tag-editor.many { width: min(1160px, calc(100vw - 32px)); }
+  .te-tr { grid-template-columns: 44px minmax(0, 6fr) minmax(0, 6fr) 56px 60px 138px; }
+}
+.te-tr :is(.te-initialkey, .te-bpm, .te-isrc) .te-in { color: var(--secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 767px) {
+  .te-grid > :is(.te-genre, .te-label, .te-catalognumber, .te-isrc, .te-upc) { grid-column: 1 / -1; }
+  .te-grid > :is(.te-track, .te-tracktotal, .te-disc, .te-disctotal, .te-initialkey, .te-bpm) { grid-column: span 6; }
+  .te-grid > .te-check, .te-grid > .te-date { grid-column: 1 / -1; }
+  .te-tr { grid-template-columns: 40px 56px 60px minmax(0, 1fr); } .te-tr > .te-title, .te-tr > .te-artist { grid-column: 2 / -1; } .te-tr > .te-initialkey { grid-column: 2; } .te-tr:not(.te-th) :is(.te-initialkey, .te-bpm, .te-isrc) .te-in { height: 26px; } .te-th span:nth-child(n + 3) { display: none; }
+}
+.tag-editor .error:has(> svg) { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.tag-editor .error > svg { flex: none; }
+.tag-preview .from.needs { color: var(--accent-text, var(--accent)); }
+
+/* Find, Replace with, Case: under the template of Filename to tag. */
+.te-clean { display: flex; align-items: flex-start; gap: 24px; margin: 14px 0 18px; }
+.te-swaps { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px; gap: 6px 8px; align-items: center; }
+.te-swaps .icon-btn { width: 34px; height: 34px; border-radius: 8px; color: var(--secondary); display: grid; place-items: center; }
+.te-swaps .icon-btn:hover:not(:disabled) { background: var(--row-hover); color: var(--text); }
+.te-swaps .icon-btn:disabled { opacity: .4; }
+.te-case { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.te-case .segmented button { white-space: nowrap; }
+@media (max-width: 767px) { .te-clean { flex-direction: column; align-items: stretch; gap: 14px; } .te-case .segmented { max-width: 100%; overflow-x: auto; } }

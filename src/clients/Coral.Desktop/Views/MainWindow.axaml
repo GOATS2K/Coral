@@ -193,7 +193,7 @@
           <c:Wash Height="{Binding CurrentPage.WashHeight, FallbackValue=640}" Brush="{DynamicResource Page.Wash}" />
         </Panel>
         <c:DotGrid DotA="{DynamicResource DotA}" DotB="{DynamicResource DotB}" Opacity="{DynamicResource DotOpacity}" />
-        <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Name="Scroller" Classes="page edge" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Name="PageColumn" Margin="0,64,0,0">
             <!-- The server stopped answering mid-session. Goes away by itself on reconnect. -->
             <!-- With downloads the Offline pill in the top bar takes its place. -->

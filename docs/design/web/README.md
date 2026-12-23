@@ -555,7 +555,7 @@ Sign in and Sign out share one button.
   - Step 2: the folder rows, the add row and "Done". Done opens Home. When the server runs on this computer, a 32px folder button ("Choose folder") opens the system's folder picker, and the picked folder is added at once. Rows read "Scanning · n of m" while they scan. The GPU offer opens over this step, as in Settings › Music folders.
   - Set up by someone else meanwhile: back to the sign-in page with its note.
   - The server not answering, in either step: web's "Can’t reach Coral" state in the form's place, with Try again every 10 s. The username and the typed folder path stay. The password is cleared.
-- **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music", and "/path/to/music" if the OS is unknown. It is a placeholder only. Nothing is pre-filled.
+- **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music", and "/path/to/music" if the OS is unknown. In the desktop app on the user's own Linux computer it is "~/Music", and a typed "~" means their home folder. It is a placeholder only. Nothing is pre-filled.
 - **Can't reach Coral (web, before sign-in):**
   - Trigger: on the sign-in, setup and first-user pages, `/api` answers 502, 503 or 504, or the request fails with a network error. That includes the page's first status check and a submit. Under `bun run dev` the usual cause is the dev proxy pointing at an API that isn't running.
   - The state replaces the form. The logo and "Coral" stay, then "Can’t reach Coral" (22/28, 700), then "The server isn’t answering. It may be starting up or offline." (15/20 secondary, 8 under the title), then a full-width accent "Try again" button, 24 under the line, which reads "Trying…" while it runs. It uses `role="alert"`. It has no glyph, because the logo sits above it.
@@ -864,7 +864,7 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 - **Windows 11:** `Mica` behind the sidebar, tint `rgba(15,19,24,.80)` / `rgba(227,233,239,.80)`. The sidebar's top padding is 44px.
   - Caption buttons: three 46×32 buttons flush at the top right, no gap and no fill at rest. Glyphs are 16px, stroke 1.25, in the text colour: minimize is a line, maximize an 11px square with r1.5, close an ×. Hover fills the button with `rgba(255,255,255,.10)` dark or `rgba(17,24,33,.08)` light, and the glyph turns the text colour. Close on hover is `#C42B1C` with a white glyph. Pressed looks the same as hover.
   - A double-click on the top strip maximizes the window, as on Windows.
-- **Linux:** the system's own title bar and buttons, since each desktop draws its own. The sidebar's top padding is 24.
+- **Linux:** the system's own title bar and buttons, since each desktop draws its own. Coral asks for a title bar in its own theme (Settings › Appearance). GNOME 44 and newer don't offer that: there it follows the system's theme. The AppImage adds Coral and its icon to the user's app list. The sidebar's top padding is 24.
 - **Linux, or no blur available:** a solid sidebar (`rgba(255,255,255,.025)` over the ground, or `#EAEFF4` light).
 - The system blurs behind the sidebar. The app sets only the tint.
 - **Top bar and the Up next panel header:** the panel's header row lines up with the page's back/forward row. Same top inset, with the row's centre on the same line.

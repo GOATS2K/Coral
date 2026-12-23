@@ -47,6 +47,7 @@ public partial class App : Application
             shell = new ShellViewModel(player, new SessionStore(), lighting, preferences, downloads, cache, Local);
             shell.ApplyAppearance(shell.Prefs.Appearance);
             var main = new MainWindow { DataContext = shell };
+            LinuxTitleBar.Attach(main);
             desktop.MainWindow = main;
             // Another launch asked for the window: bring this one forward instead of a second Coral.
             Instance?.Listen(() => Dispatcher.UIThread.Post(() =>

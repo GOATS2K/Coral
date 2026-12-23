@@ -290,6 +290,54 @@ public partial class IndexerServiceTests
     }
 
     [Fact]
+    public async Task ScanLibrary_IpodAlbumArtistSpelledTwoWays_IsOneAlbumUnderTheCommonSpelling()
+    {
+        var services = CreateServices();
+        var library = NewLibraryFolder();
+        var music = Path.Combine(library, "iPod_Control", "Music");
+        var files = new List<string>();
+        foreach (var (folder, i, albumArtist) in new[] { ("F04", 1, "Ana"), ("F19", 2, "ana"), ("F36", 3, "Ana") })
+        {
+            var file = CopyTestFile(Path.Combine(music, folder), i, $"TYUI{i}.flac");
+            await TagRelease(file, "Road Songs", "Ana", albumArtist, i, year: i == 2 ? null : 2010);
+            files.Add(file);
+        }
+
+        await ScanLibrary(services, LibraryAt(library));
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Single(await AlbumsOf(library));
+        var album = await TestDatabase.Context.Albums.SingleAsync(a => a.Id == AlbumIdOfSync(files[0]));
+        Assert.Equal("Ana", album.AlbumArtistTag);
+        Assert.Equal(1, await TestDatabase.Context.Albums.CountAsync(a => a.GroupKey == album.GroupKey));
+        Assert.Equal([new AlbumCredit("Ana", ArtistRole.Main)], await AlbumCreditsOf(files[0]));
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task ScanLibrary_DownloadsWithoutAlbumTags_StaysAsItIs()
+    {
+        var services = CreateServices();
+        var library = NewLibraryFolder();
+        var downloads = Path.Combine(library, "Downloads");
+        var a = CopyTestFile(downloads, 0, "a.flac");
+        var b = CopyTestFile(downloads, 1, "b.flac");
+        await TagRelease(a, "", "Ana", "", null, year: 2001);
+        await TagRelease(b, "", "Bo", "", null, year: 2002);
+
+        await ScanLibrary(services, LibraryAt(library));
+
+        // As the scan makes it (a folder of untagged files is one album named after it), never a joined album
+        Assert.Equal(await AlbumIdOf(a), await AlbumIdOf(b));
+        var album = await TestDatabase.Context.Albums.SingleAsync(x => x.Id == AlbumIdOfSync(a));
+        Assert.Equal("Downloads", album.Name);
+        Assert.False(album.GroupKey!.StartsWith("join:"));
+        Assert.Equal([false, false], await TestDatabase.Context.Tracks.Where(t => t.AlbumId == album.Id)
+            .Select(t => t.OwnAlbumTagged ?? true).ToListAsync());
+        await AssertNoOrphans();
+    }
+
+    [Fact]
     public async Task ScanLibrary_StoppedAfterItsLastBatch_TheNextScanJoins()
     {
         // 50 folders, so the scan saves them all in one batch, then stops before FinalizeIndexing (a crash, a restart)

@@ -14,6 +14,14 @@ on:
         description: the package's version (Release's version job)
         type: string
         required: true
+      full:
+        description: also the update test and the mounted AppImage; false builds the package and checks it once
+        type: boolean
+        default: true
+      mac:
+        description: the runner for osx-arm64 (Release's version job)
+        type: string
+        default: macos-latest
 
 permissions:
   contents: read
@@ -24,7 +32,7 @@ jobs:
     # Windows cross-builds on Linux (EnableWindowsTargeting). macOS builds on a Mac: the bundle and its ad hoc
     # signatures need Apple's tools.
     # linux-x64 installs squashfs-tools by name (vpk's mksquashfs): a named release, never ubuntu-latest.
-    runs-on: ${{ inputs.rid == 'osx-arm64' && 'macos-latest' || inputs.rid == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.rid == 'osx-arm64' && inputs.mac || inputs.rid == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -57,7 +65,8 @@ jobs:
   # Services/UpdateKey.cs (or none).
   package-old:
     name: Package (older, test key)
-    runs-on: ${{ inputs.rid == 'osx-arm64' && 'macos-latest' || inputs.rid == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    if: inputs.full
+    runs-on: ${{ inputs.rid == 'osx-arm64' && inputs.mac || inputs.rid == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -96,17 +105,16 @@ jobs:
   # as a user does, checks that the package above refuses the test key and that a damaged or cut-off download leaves
   # the old version working, updates it to the package above from a local feed signed with the test key, and runs
   # the package check on the same data. Linux twice: mounted with FUSE, and extracted in an Ubuntu 22.04 container.
-  # macOS: GitHub often has no free arm64 Mac, so on a pull request a failure here doesn't fail the run.
   update:
     name: Update (${{ matrix.mode }})
     needs: [package, package-old]
+    if: inputs.full
     strategy:
       fail-fast: false
       matrix:
         mode: ${{ fromJSON(inputs.rid == 'linux-x64' && '["fuse", "extract"]' || '["installed"]') }}
-    runs-on: ${{ inputs.rid == 'win-x64' && 'windows-latest' || inputs.rid == 'osx-arm64' && 'macos-latest' || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.rid == 'win-x64' && 'windows-latest' || inputs.rid == 'osx-arm64' && inputs.mac || 'ubuntu-24.04' }}
     container: ${{ matrix.mode == 'extract' && 'ubuntu:22.04' || '' }}
-    continue-on-error: ${{ inputs.rid == 'osx-arm64' && github.event_name == 'pull_request' }}
     defaults:
       run:
         shell: bash
@@ -141,7 +149,11 @@ jobs:
         run: |
           case "${{ inputs.rid }}" in
             win-*) [ ! -d "/c/Program Files/dotnet" ] || mv "/c/Program Files/dotnet" "/c/Program Files/dotnet-removed" ;;
-            osx-*) sudo rm -rf /usr/local/share/dotnet "$HOME/.dotnet" ;;
+            osx-*)
+              # coral-ios-vm has no sudo, and .NET only in the home folder.
+              rm -rf "$HOME/.dotnet"
+              [ ! -d /usr/local/share/dotnet ] || sudo rm -rf /usr/local/share/dotnet
+              ;;
             linux-*) [ "${{ matrix.mode }}" = extract ] || sudo rm -rf /usr/share/dotnet "$HOME/.dotnet" ;;
           esac
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
@@ -158,7 +170,7 @@ jobs:
     needs: package
     # Linux: Ubuntu 22.04 is the oldest glibc libmpv supports. Only the libraries the README names are installed. A
     # container has no FUSE, so the AppImage runs with its extract-and-run mode (check-fuse mounts it).
-    runs-on: ${{ inputs.rid == 'win-x64' && 'windows-latest' || inputs.rid == 'osx-arm64' && 'macos-latest' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.rid == 'win-x64' && 'windows-latest' || inputs.rid == 'osx-arm64' && inputs.mac || 'ubuntu-latest' }}
     container: ${{ inputs.rid == 'linux-x64' && 'ubuntu:22.04' || '' }}
     defaults:
       run:
@@ -185,7 +197,11 @@ jobs:
         run: |
           case "${{ inputs.rid }}" in
             win-*) [ ! -d "/c/Program Files/dotnet" ] || mv "/c/Program Files/dotnet" "/c/Program Files/dotnet-removed" ;;
-            osx-*) sudo rm -rf /usr/local/share/dotnet "$HOME/.dotnet" ;;
+            osx-*)
+              # coral-ios-vm has no sudo, and .NET only in the home folder.
+              rm -rf "$HOME/.dotnet"
+              [ ! -d /usr/local/share/dotnet ] || sudo rm -rf /usr/local/share/dotnet
+              ;;
           esac
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
       - name: Unpack
@@ -222,7 +238,7 @@ jobs:
   check-fuse:
     name: Check (FUSE)
     needs: package
-    if: inputs.rid == 'linux-x64'
+    if: inputs.full && inputs.rid == 'linux-x64'
     runs-on: ubuntu-24.04
     defaults:
       run:

@@ -69,6 +69,10 @@ so a close right after it, or two files that disagree, never bring the dead serv
 - It skips `Player.EndPlay()` (the 2 s wait to report the play) while `Shell.Offline`. No request goes to the old
   server: no logout, and session.json stays as it is, for switching back.
 - If the built-in server can't start, its "Coral can’t start" page shows with "Connect to a server", as today.
+- A request of the closed library that fails late (a page still loading, Settings' server rows) no longer puts the
+  new library offline: `PageViewModel.EnsureLoaded` and Settings ignore a failure when the shell's API changed
+  meanwhile, and `Close()` clears Offline only after the API is gone. Found by the embedded switch test: the old
+  Settings page reloaded on the dead server and showed the card over This computer for up to 5 s.
 - Sign out while offline: no 2 s wait and no logout request. The session file is deleted and the sign-in page opens.
   The server's session ends when its token expires.
 

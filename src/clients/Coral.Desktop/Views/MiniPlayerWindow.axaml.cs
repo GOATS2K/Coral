@@ -4,7 +4,7 @@ using Avalonia.Platform;
 
 namespace Coral.Desktop.Views;
 
-/// <summary>The 320×440 mini player. Its expand circle brings back the full window; closing it does the same.</summary>
+/// <summary>The 320×456 mini player. Its expand circle brings back the full window; closing it does the same.</summary>
 public partial class MiniPlayerWindow : Window
 {
     private readonly MainWindow _main;

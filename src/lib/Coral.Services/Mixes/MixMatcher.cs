@@ -38,8 +38,8 @@ public sealed record MixSearch(IReadOnlyList<StepScores> Steps, MixSearchTimes T
 /// <list type="bullet">
 /// <item>A window of 20 s every 15 s.</item>
 /// <item>Tempo: the mix plays a track s times as fast, so its window is read at s frames per track frame.</item>
-/// <item>Pitch: without key lock the pitch rises with the tempo by 12 · log2(s) semitones; the window's bins are
-/// read that much higher. Both are tried.</item>
+/// <item>Pitch: without key lock the pitch rises with the tempo by 12 · log2(s) semitones; the window is read from
+/// the mix's chroma shifted by the nearest third of a semitone. Both are tried.</item>
 /// <item>A rough pass against every track (5 frames averaged, 4 tempos, 5 phases of the averaging), then an exact
 /// pass against the best <see cref="MixSearchOptions.Shortlist"/> of the step at every 1 % of tempo.</item>
 /// </list>
@@ -213,37 +213,34 @@ public static class MixMatcher
     /// <summary>
     /// Step <paramref name="k"/>'s window as a track at normal speed would hold it: fingerprint frame j is the mean of
     /// the mix's full-rate frames at 4j to 4j + 3 track frames, which the mix plays at (4j + m) / s. With
-    /// <paramref name="pitch"/>, each frame's bins are read 12 · log2(s) semitones higher.
+    /// <paramref name="pitch"/>, the frames are read from the chroma shifted 12 · log2(s) semitones higher.
     /// </summary>
     internal static void Window(MixChroma mix, int k, double tempo, bool pitch, Span<float> frames)
     {
         var start = k * MixSearchOptions.StepSeconds * Chroma.FrameRate;
-        var shift = pitch ? 12 * Math.Log2(tempo) : 0;
-        var whole = (int)Math.Floor(shift);
-        var fraction = (float)(shift - whole);
-        var mean = new float[Bins];
+        var thirds = pitch ? (int)Math.Round(3 * 12 * Math.Log2(tempo)) : 0;
+        var source = mix.Frames(Math.Clamp(thirds, -Chroma.MaxShift, Chroma.MaxShift));
         for (var j = 0; j < WindowFrames; j++)
         {
-            Array.Clear(mean);
-            for (var m = 0; m < Chroma.FramesPerFingerprintFrame; m++)
-                AddInterpolated(mix, start + (Chroma.FramesPerFingerprintFrame * j + m) / tempo, mean);
             var frame = frames.Slice(j * Bins, Bins);
-            for (var c = 0; c < Bins; c++)
-                frame[c] = (1 - fraction) * mean[(c + whole + 2 * Bins) % Bins] + fraction * mean[(c + whole + 1 + 2 * Bins) % Bins];
+            frame.Clear();
+            for (var m = 0; m < Chroma.FramesPerFingerprintFrame; m++)
+                AddInterpolated(source, start + (Chroma.FramesPerFingerprintFrame * j + m) / tempo, frame);
             Chroma.Normalise(frame);
         }
     }
 
-    private static void AddInterpolated(MixChroma mix, double position, Span<float> target)
+    private static void AddInterpolated(float[] frames, double position, Span<float> target)
     {
+        var count = frames.Length / Bins;
         var low = (int)Math.Floor(position);
         var fraction = (float)(position - low);
         for (var side = 0; side < 2; side++)
         {
             var frame = low + side;
-            if (frame < 0 || frame >= mix.FrameCount) continue;
+            if (frame < 0 || frame >= count) continue;
             var weight = side == 0 ? 1 - fraction : fraction;
-            var row = mix.Frames.AsSpan(frame * Bins, Bins);
+            var row = frames.AsSpan(frame * Bins, Bins);
             for (var c = 0; c < Bins; c++) target[c] += weight * row[c];
         }
     }

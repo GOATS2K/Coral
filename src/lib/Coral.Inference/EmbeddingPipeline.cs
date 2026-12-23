@@ -72,7 +72,7 @@ public sealed class EmbeddingPipeline : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             var key = worker.Key.Complete();
             cancellationToken.ThrowIfCancellationRequested();
-            var fingerprint = Chroma.Fingerprint(worker.Chroma.Complete());
+            var fingerprint = Chroma.FromConstantQ(worker.Chroma.Complete());
             return new TrackAnalysis(embedding, key, mood?.Mood, worker.Bpm.Complete(), mood?.ValenceEnergy, fingerprint);
         }
         finally

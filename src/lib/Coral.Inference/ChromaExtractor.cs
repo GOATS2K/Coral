@@ -14,7 +14,7 @@ internal interface INativeSink
 /// <item>The audio at 11,025 Hz (<see cref="ChromaResampler"/>): the highest bin is near 4.2 kHz, so this gives the
 /// same frames as 22,050 Hz with a hop of 2048, 10.77 frames a second.</item>
 /// <item>A constant-Q transform (<see cref="ConstantQ"/>), its 7 octaves added into 36 bins, 3 per semitone.</item>
-/// <item>Tuning: the peaks of every frame's 36 bins, placed between bins by a parabola, give a histogram of how far
+/// <item>Tuning (tracks): the peaks of every frame's 36 bins, placed between bins by a parabola, give a histogram of how far
 /// the music lies from A440 (C. Harte and M. Sandler, "Automatic chord identification using a quantised
 /// chromagram", AES 2005). The bins are read that far up or down, and each semitone's 3 bins are added.</item>
 /// <item>CENS: each frame scaled to sum 1, quantised by the thresholds 0.4, 0.2, 0.1 and 0.05 (a quarter each),
@@ -74,7 +74,7 @@ internal sealed class ChromaExtractor : INativeSink
         else ToCqt(samples);
     }
 
-    /// <summary>The CENS frames at 10.77 a second, 12 values each, every frame of length 1 (or 0 in silence).</summary>
+    /// <summary>The constant-Q frames at 10.77 a second, each its 7 octaves added into 36 bins.</summary>
     /// <exception cref="EmbeddingException">No audio was started.</exception>
     public float[] Complete()
     {
@@ -84,7 +84,7 @@ internal sealed class ChromaExtractor : INativeSink
         EnsureFrames(frames);
         _cqt.Finish(frames);
         _started = false;
-        return Cens(_folded.AsSpan(0, (int)(frames * Folded)), (int)frames);
+        return _folded.AsSpan(0, (int)(frames * Folded)).ToArray();
     }
 
     private void ToCqt(ReadOnlySpan<float> samples)
@@ -110,10 +110,14 @@ internal sealed class ChromaExtractor : INativeSink
         Array.Resize(ref _folded, size);
     }
 
-    /// <summary>From the 36-bin frames to CENS. Internal for tests.</summary>
-    internal static float[] Cens(ReadOnlySpan<float> folded, int frames)
+    /// <summary>
+    /// From the 36-bin frames to CENS frames, 12 values each, every frame of length 1 (or 0 in silence). The 36 bins
+    /// are read <paramref name="shift"/> bins higher (a third of a semitone each): the tuning, or a pitch change.
+    /// </summary>
+    public static float[] Cens(ReadOnlySpan<float> folded, double shift)
     {
-        var tuning = Tuning(folded, frames);
+        var frames = folded.Length / Folded;
+        var tuning = shift;
         var quantised = new float[frames * Bins];
         var shifted = new float[Folded];
         for (var k = 0; k < frames; k++)
@@ -164,8 +168,9 @@ internal sealed class ChromaExtractor : INativeSink
     /// <summary>
     /// How far the music lies from A440, in bins (a third of a semitone): from −1.5 to 1.5, so up to half a semitone.
     /// </summary>
-    internal static double Tuning(ReadOnlySpan<float> folded, int frames)
+    public static double Tuning(ReadOnlySpan<float> folded)
     {
+        var frames = folded.Length / Folded;
         var histogram = new double[(int)Math.Round(3 / HistogramStep)];
         for (var k = 0; k < frames; k++)
         {

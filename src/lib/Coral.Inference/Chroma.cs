@@ -10,10 +10,17 @@ public sealed record ChromaFingerprint(byte[] Frames, int Version)
     public int FrameCount => Frames.Length / Chroma.Bins;
 }
 
-/// <summary>A mix's CENS chroma at the full rate (<see cref="Chroma.FrameRate"/>), 12 floats a frame, each of length 1 or 0.</summary>
-public sealed record MixChroma(float[] Frames)
+/// <summary>
+/// A mix's CENS chroma at the full rate (<see cref="Chroma.FrameRate"/>), 12 floats a frame, each of length 1 or 0,
+/// as it is and with its pitch read up to <see cref="Chroma.MaxShift"/> thirds of a semitone higher or lower. Its
+/// tunes play at many tunings, so it has no tuning step: the search reads the shift each tempo's pitch brings.
+/// </summary>
+public sealed record MixChroma(float[][] Shifted)
 {
-    public int FrameCount => Frames.Length / Chroma.Bins;
+    /// <summary>The frames with the pitch read <paramref name="thirds"/> thirds of a semitone higher.</summary>
+    public float[] Frames(int thirds) => Shifted[thirds + Chroma.MaxShift];
+
+    public int FrameCount => Shifted[Chroma.MaxShift].Length / Chroma.Bins;
     public double DurationSeconds => FrameCount / Chroma.FrameRate;
 }
 
@@ -34,6 +41,9 @@ public static class Chroma
     /// <summary>Fingerprint frames a second (about 2.69).</summary>
     public const double FingerprintRate = FrameRate / FramesPerFingerprintFrame;
 
+    /// <summary>The largest pitch shift of a mix's chroma, in thirds of a semitone: 2 semitones, beyond ±10 % of tempo.</summary>
+    public const int MaxShift = 6;
+
     /// <summary>A fingerprint value of 1 is stored as this byte. 127 keeps byte products summable in 16 bits.</summary>
     public const int Levels = 127;
 
@@ -41,13 +51,21 @@ public static class Chroma
     /// <exception cref="EmbeddingException">The file could not be decoded.</exception>
     public static async Task<ChromaFingerprint> FingerprintAsync(string path, string ffmpegPath = "ffmpeg",
         CancellationToken cancellationToken = default) =>
-        Fingerprint(await ReadAsync(path, ffmpegPath, cancellationToken));
+        FromConstantQ(await ReadAsync(path, ffmpegPath, cancellationToken));
 
-    /// <summary>Decodes the mix and returns its full-rate chroma.</summary>
+    /// <summary>Decodes the mix and returns its full-rate chroma, at the tuning it has (no tuning step).</summary>
     /// <exception cref="EmbeddingException">The file could not be decoded.</exception>
     public static async Task<MixChroma> ReadMixAsync(string path, string ffmpegPath = "ffmpeg",
-        CancellationToken cancellationToken = default) =>
-        new(await ReadAsync(path, ffmpegPath, cancellationToken));
+        CancellationToken cancellationToken = default)
+    {
+        var folded = await ReadAsync(path, ffmpegPath, cancellationToken);
+        return new MixChroma(Enumerable.Range(-MaxShift, 2 * MaxShift + 1)
+            .Select(shift => ChromaExtractor.Cens(folded, shift)).ToArray());
+    }
+
+    /// <summary>A track's fingerprint from its constant-Q frames: tuned, CENS, every 4 frames averaged.</summary>
+    internal static ChromaFingerprint FromConstantQ(float[] folded) =>
+        Fingerprint(ChromaExtractor.Cens(folded, ChromaExtractor.Tuning(folded)));
 
     private static async Task<float[]> ReadAsync(string path, string ffmpegPath, CancellationToken cancellationToken)
     {

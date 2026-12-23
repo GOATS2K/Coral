@@ -6,11 +6,13 @@ using Coral.Services.Indexer;
 
 namespace Coral.Api;
 
-public interface IScanReporter
+public interface IScanReporter : IScanQueueListener
 {
     void RegisterScan(Guid? requestId, int expectedTracks, MusicLibrary library);
-    /// <summary>A scan starts, and still counts its files (on a large folder that takes a while).</summary>
+    /// <summary>A scan starts, and still lists its files (on a large folder that takes a while).</summary>
     Task ScanStarted(Guid? requestId, MusicLibrary library, ScanTrigger trigger);
+    /// <summary>Music files found so far while listing. ScanWorker calls it at most twice a second.</summary>
+    Task FilesFound(Guid? requestId, int count);
     Task FilesCounted(Guid? requestId, int count);
     void AddExpectedEmbeddings(Guid? requestId, int count);
     /// <summary>One embedding job queued for a track the scan created.</summary>
@@ -26,7 +28,7 @@ public interface IScanReporter
 }
 
 /// <summary>
-/// Tracks running scans. The scan worker and the embedding workers report at the same time, so each scan's state is an
+/// Tracks scans from the moment they are queued (<see cref="Queued"/>) until they end. The scan worker and the embedding workers report at the same time, so each scan's state is an
 /// immutable <see cref="ScanJobProgress"/> swapped in one step (<see cref="Update"/>). Each change gets back the state it
 /// made; side effects (hub events, completing) run after the swap, from that state.
 /// </summary>
@@ -44,21 +46,37 @@ public class ScanReporter : IScanReporter
     {
         if (requestId == null) return;
 
-        var progress = new ScanJobProgress
+        _ = _scanJobs.TryAdd(requestId.Value, NewProgress(requestId.Value, library) with
         {
-            RequestId = requestId.Value,
-            LibraryId = library.Id,
-            LibraryName = library.LibraryPath,
             ExpectedTracks = expectedTracks,
-            TracksAdded = 0,
-            TracksUpdated = 0,
-            TracksDeleted = 0,
-            EmbeddingsCompleted = 0,
-            StartedAt = DateTime.UtcNow,
+            Started = true,
             Counted = true,
-        };
+        });
+    }
 
-        _ = _scanJobs.TryAdd(requestId.Value, progress);
+    private static ScanJobProgress NewProgress(Guid requestId, MusicLibrary library) => new()
+    {
+        RequestId = requestId,
+        LibraryId = library.Id,
+        LibraryName = library.LibraryPath,
+        StartedAt = DateTime.UtcNow,
+    };
+
+    /// <summary>
+    /// An index scan is queued: clients show "Waiting to scan" from now on. Scheduled and file watcher scans stay quiet
+    /// until their files are counted, as before.
+    /// </summary>
+    public async Task Queued(ScanJob job)
+    {
+        if (job.Type != ScanType.Index || job.RequestId is not { } requestId) return;
+
+        var progress = NewProgress(requestId, job.Library) with
+        {
+            Counted = false,
+            Trigger = job.Trigger,
+            FromFileWatcher = job.Trigger == ScanTrigger.FileSystemEvent,
+        };
+        if (_scanJobs.TryAdd(requestId, progress) && !progress.Quiet) await EmitProgress(progress);
     }
 
     public async Task ScanStarted(Guid? requestId, MusicLibrary library, ScanTrigger trigger)
@@ -66,16 +84,31 @@ public class ScanReporter : IScanReporter
         if (requestId == null) return;
 
         RegisterScan(requestId, 0, library);
-        var progress = Update(requestId.Value, p => p with { Counted = false, FromFileWatcher = trigger == ScanTrigger.FileSystemEvent });
+        var progress = Update(requestId.Value, p => p with
+        {
+            StartedAt = DateTime.UtcNow,
+            Started = true,
+            Counted = false,
+            Trigger = trigger,
+            FromFileWatcher = trigger == ScanTrigger.FileSystemEvent,
+        });
         // A scheduled scan mostly finds nothing new: clients hear of it once the files are counted
         if (progress != null && trigger != ScanTrigger.Scheduled) await EmitProgress(progress);
+    }
+
+    public async Task FilesFound(Guid? requestId, int count)
+    {
+        if (requestId == null) return;
+
+        var progress = Update(requestId.Value, p => p.Counted ? p : p with { FilesFound = count });
+        if (progress is { Counted: false, Quiet: false }) await EmitProgress(progress);
     }
 
     public async Task FilesCounted(Guid? requestId, int count)
     {
         if (requestId == null) return;
 
-        var progress = Update(requestId.Value, p => p with { Counted = true, ExpectedTracks = count });
+        var progress = Update(requestId.Value, p => p with { Started = true, Counted = true, ExpectedTracks = count, FilesFound = count });
         if (progress != null) await EmitProgress(progress);
     }
 

@@ -5,8 +5,17 @@ namespace Coral.Services.ChannelWrappers;
 
 public interface IScanChannel
 {
-    ChannelWriter<ScanJob> GetWriter();
+    /// <summary>
+    /// Queues a scan. The listener hears of it first, so the scan shows as waiting before the worker can start it.
+    /// </summary>
+    ValueTask Queue(ScanJob job, CancellationToken cancellationToken = default);
     ChannelReader<ScanJob> GetReader();
+}
+
+/// <summary>Hears of each scan as it is queued (the server's ScanReporter, so clients can show it waits).</summary>
+public interface IScanQueueListener
+{
+    Task Queued(ScanJob job);
 }
 
 public record ScanJob(
@@ -16,7 +25,10 @@ public record ScanJob(
     bool Incremental = false,            // For Index type
     Guid? RequestId = null,              // For SignalR progress correlation
     ScanTrigger Trigger = ScanTrigger.Manual,
-    List<FileRename>? Renames = null    // For Rename type
+    List<FileRename>? Renames = null,   // For Rename type
+    // Queued by GpuRuntimeService.ReleaseHeldScans before it clears MusicLibrary.ScanHeld: it runs even if the flag is
+    // still set when the worker takes it.
+    bool ReleasedFromHold = false
 );
 
 public enum ScanType
@@ -40,14 +52,20 @@ public record FileRename(
 
 public class ScanChannel : IScanChannel
 {
-    private readonly Channel<ScanJob> _channel;
+    private readonly Channel<ScanJob> _channel = Channel.CreateUnbounded<ScanJob>();
+    private readonly IScanQueueListener? _listener;
 
-    public ScanChannel()
+    /// <param name="listener">None in the CLI and in tests that only read the channel.</param>
+    public ScanChannel(IScanQueueListener? listener = null)
     {
-        // Consider bounded channel with appropriate capacity
-        _channel = Channel.CreateUnbounded<ScanJob>();
+        _listener = listener;
     }
 
-    public ChannelWriter<ScanJob> GetWriter() => _channel.Writer;
+    public async ValueTask Queue(ScanJob job, CancellationToken cancellationToken = default)
+    {
+        if (_listener != null) await _listener.Queued(job);
+        await _channel.Writer.WriteAsync(job, cancellationToken);
+    }
+
     public ChannelReader<ScanJob> GetReader() => _channel.Reader;
 }

@@ -6092,6 +6092,7 @@
           "id",
           "lastScan",
           "path",
+          "scanHeld",
           "trackCount"
         ],
         "type": "object",
@@ -6113,6 +6114,12 @@
           },
           "scan": {
             "$ref": "#/components/schemas/ScanJobProgress"
+          },
+          "pendingScan": {
+            "$ref": "#/components/schemas/ScanJobProgress"
+          },
+          "scanHeld": {
+            "type": "boolean"
           },
           "gpuOffer": {
             "$ref": "#/components/schemas/GpuOfferDto"
@@ -7032,15 +7039,18 @@
         "required": [
           "embeddingsCompleted",
           "expectedTracks",
+          "filesFound",
           "isFailed",
           "libraryId",
           "libraryName",
+          "phase",
           "requestId",
           "startedAt",
           "tracksAdded",
           "tracksDeleted",
           "tracksSkipped",
-          "tracksUpdated"
+          "tracksUpdated",
+          "trigger"
         ],
         "type": "object",
         "properties": {
@@ -7079,6 +7089,16 @@
             "type": "integer",
             "format": "int32"
           },
+          "filesFound": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/ScanTrigger"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/ScanPhase"
+          },
           "startedAt": {
             "type": "string",
             "format": "date-time"
@@ -7096,6 +7116,15 @@
             "nullable": true
           }
         }
+      },
+      "ScanPhase": {
+        "enum": [
+          "Waiting",
+          "Listing",
+          "Reading",
+          "Analysing"
+        ],
+        "type": "string"
       },
       "ScanRequestInfo": {
         "required": [
@@ -7117,6 +7146,15 @@
             "type": "string"
           }
         }
+      },
+      "ScanTrigger": {
+        "enum": [
+          "Manual",
+          "FileSystemEvent",
+          "LibraryAdded",
+          "Scheduled"
+        ],
+        "type": "string"
       },
       "ScheduledTaskSettings": {
         "required": [

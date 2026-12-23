@@ -18,6 +18,29 @@ mkdir -p "$build"
 
 cp "$spec" "$tmp/openapi.json"
 
+# Fields the spec marks required that older servers don't send (they came with the folder scan states, PR #340).
+# The generated decoder fails on a missing required field, so here they are optional, and the app still reads an
+# older server's answer. Schema.field, one per line.
+optional='
+MusicFolderDto.scanHeld
+ScanJobProgress.filesFound
+ScanJobProgress.phase
+ScanJobProgress.trigger
+'
+python3 -I - "$tmp/openapi.json" "$optional" <<'EOF'
+import json, sys
+path, names = sys.argv[1], sys.argv[2].split()
+spec = json.load(open(path))
+schemas = spec["components"]["schemas"]
+for name in names:
+    schema, field = name.split(".")
+    required = schemas[schema].get("required", [])
+    if field not in required:
+        sys.exit(f"{name} is not required in the spec. Remove it from generate-client.sh.")
+    required.remove(field)
+json.dump(spec, open(path, "w"), indent=2)
+EOF
+
 swift run --package-path openapi --scratch-path "$build" \
     swift-openapi-generator generate "$tmp/openapi.json" \
     --config openapi/openapi-generator-config.yaml --output-directory "$tmp/out"

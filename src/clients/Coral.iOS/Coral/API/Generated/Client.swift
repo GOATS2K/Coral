@@ -902,6 +902,8 @@ internal struct Client: APIProtocol {
             }
         )
     }
+    /// A user with a password gives currentPassword. Other sessions then end. A user with no password sets the first one without currentPassword. This works once, from any address. Other sessions stay signed in.
+    ///
     /// - Remark: HTTP `POST /api/Auth/changePassword`.
     /// - Remark: Generated from `#/paths//api/Auth/changePassword/post(ChangePassword)`.
     internal func changePassword(_ input: Operations.ChangePassword.Input) async throws -> Operations.ChangePassword.Output {

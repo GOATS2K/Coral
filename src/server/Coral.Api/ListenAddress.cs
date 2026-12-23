@@ -34,7 +34,8 @@ public record ListenAddress(ListenKind Kind, int Port, IPAddress? Address = null
             return new ListenAddress(ListenKind.Network, settings.Port);
         if (address.Equals(ListenSettings.ThisComputer, StringComparison.OrdinalIgnoreCase))
             return new ListenAddress(ListenKind.ThisComputer, settings.Port);
-        if (IPAddress.TryParse(address, out var ip))
+        // IPAddress also reads "5000" as an address (0.0.19.136): an address here has its dots or colons
+        if ((address.Contains('.') || address.Contains(':')) && IPAddress.TryParse(address, out var ip))
             return new ListenAddress(ListenKind.OneAddress, settings.Port, ip);
         throw new ListenException(
             "Address under Listen in config.json must be \"Network\", \"ThisComputer\" or an IP address of this computer.");

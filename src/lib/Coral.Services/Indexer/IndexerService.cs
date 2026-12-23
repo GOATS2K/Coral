@@ -251,8 +251,9 @@ public class IndexerService : IIndexerService
     /// <summary>
     /// Queues the album's artwork (see AlbumArtworkSource). A folder that is one album: its image (the user's choice),
     /// kept once the album has artwork; with no image there, its tracks' art. Anywhere else (Downloads, loose files):
-    /// the first of these tracks with embedded art that reads completely, never the folder's image. On a rescan a track's own art replaces
-    /// what the album had, and an album that gained tracks from another (regrouped, tags fixed) is picked again.
+    /// the first of these tracks with embedded art that reads completely, never the folder's image. On a rescan a
+    /// track's own art replaces what the album had, and an album that gained tracks from another (regrouped, tags
+    /// fixed) is picked again.
     /// </summary>
     private async Task PickArtwork(Album album, List<ATL.Track> tracksInAlbumOrder, bool folderIsAlbum, CancellationToken cancellationToken)
     {
@@ -1573,6 +1574,9 @@ public class IndexerService : IIndexerService
         _albumsInBatch.Clear();
         if (await RefreshAlbums(null, cancellationToken))
             await DeleteEmptyArtistsAndAlbums();
+
+        // Covers the update couldn't check while their files were missing (see CoverRepair)
+        await new CoverRepair(_context, _artworkService, _logger).CheckPending(cancellationToken);
 
         _logger.LogInformation("Finalized indexing for {Directory}", library.LibraryPath);
 

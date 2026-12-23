@@ -132,6 +132,64 @@ public class SettingsOfflineViewTests
         Assert.Equal(ServerRowsState.Unavailable, settings.ServerRows);
     }
 
+    /// <summary>A server that refuses every connection, or one that takes it and never answers.</summary>
+    private sealed class DeadServer(bool hangs) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (hangs) await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new HttpRequestException("Connection refused");
+        }
+    }
+
+    /// <summary>
+    /// The real API client on a saved server that refuses or hangs: the gear opens Settings, and its rows are drawn
+    /// within a second, whatever the server does.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SettingsShowsItsRowsWithinASecond(bool hangs)
+    {
+        var folder = TestTemp.Dir($"settings-dead-{hangs}").FullName;
+        new Services.PreferencesStore(folder).Save(new Services.Preferences(Server: "127.0.0.1:5000", Library: Services.LibraryChoice.Server));
+        new Services.SessionStore(folder).Save(new Services.StoredSession("127.0.0.1:5000", "jp", Guid.NewGuid(), "access", "refresh"));
+        ShellViewModel? shell = null;
+        var player = new Coral.Desktop.Playback.Player(new FakeEngine(), () => shell?.Api) { Autoplay = false };
+        shell = new ShellViewModel(player, new Services.SessionStore(folder), new Theme.Lighting(Application.Current!), new Services.PreferencesStore(folder))
+        {
+            ApiHandler = new DeadServer(hangs),
+        };
+        Services.DownloadStore.Current = shell.Downloads;
+        await shell.Start();
+        var window = new MainWindow { DataContext = shell, Width = 1440, Height = 900 };
+        window.Show();
+        try
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            shell.GoSettingsCommand.Execute(null);
+            await Pump(() => View(window) is { } v && Row(v, "Library") is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Bounds.Height: > 0 }
+                && Row(v, "Sessions").IsEffectivelyVisible, TimeSpan.FromSeconds(5));
+            var shown = clock.Elapsed;
+            Assert.True(shown < TimeSpan.FromSeconds(1), $"Settings drew its rows after {shown.TotalMilliseconds:0} ms");
+            var settings = Assert.IsType<SettingsPageViewModel>(shell.CurrentPage);
+            Assert.True(settings.ShowContent);
+            Assert.Equal(["This computer", "A Coral server"], settings.LibraryMenu().Select(m => m.Label));
+            // Refused: the rows that need the server grey out at once. Hanging: they wait, still in place.
+            if (!hangs)
+            {
+                await Pump(() => settings.ServerRows == ServerRowsState.Unavailable, TimeSpan.FromSeconds(1));
+                Assert.False(Row(View(window)!, "Sessions").IsEffectivelyEnabled);
+            }
+            else Assert.Equal(ServerRowsState.Loading, settings.ServerRows);
+            await Save(window, $"settings-dead-{(hangs ? "hangs" : "refuses")}.png");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public async Task TheCardsSettingsButtonOpensSettingsAtLibrary()
     {

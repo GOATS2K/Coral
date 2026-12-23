@@ -21,6 +21,8 @@ public interface IArtworkService
     Task<string> CopyFolderArtwork(string imagePath);
     Task<string?> GetArtworkPath(Guid artworkId, ArtworkSize size);
     Task DeleteArtwork(Artwork artwork);
+    /// <summary>Removes the artwork's files in the data directory; the database row is left to the caller.</summary>
+    void DeleteFiles(Artwork artwork);
     Task<string[]> GetProminentColors(Guid artworkId);
     Task<string?> GetAlbumArtwork(Guid albumId, ArtworkSize size);
 }
@@ -375,6 +377,13 @@ public class ArtworkService : IArtworkService
 
     public async Task DeleteArtwork(Artwork artwork)
     {
+        DeleteFiles(artwork);
+        _context.Remove(artwork);
+        await _context.SaveChangesAsync();
+    }
+
+    public void DeleteFiles(Artwork artwork)
+    {
         // Delete all size variants from the Paths list
         var paths = artwork.Paths
             .Select(p => p.Path)
@@ -399,8 +408,5 @@ public class ArtworkService : IArtworkService
                 Directory.Delete(parent);
             }
         }
-
-        _context.Remove(artwork);
-        await _context.SaveChangesAsync();
     }
 }

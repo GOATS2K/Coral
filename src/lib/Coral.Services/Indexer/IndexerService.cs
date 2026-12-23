@@ -251,7 +251,7 @@ public class IndexerService : IIndexerService
     /// <summary>
     /// Queues the album's artwork (see AlbumArtworkSource). A folder that is one album: its image (the user's choice),
     /// kept once the album has artwork; with no image there, its tracks' art. Anywhere else (Downloads, loose files):
-    /// the first of these tracks with embedded art, never the folder's image. On a rescan a track's own art replaces
+    /// the first of these tracks with embedded art that reads completely, never the folder's image. On a rescan a track's own art replaces
     /// what the album had, and an album that gained tracks from another (regrouped, tags fixed) is picked again.
     /// </summary>
     private async Task PickArtwork(Album album, List<ATL.Track> tracksInAlbumOrder, bool folderIsAlbum, CancellationToken cancellationToken)
@@ -278,9 +278,7 @@ public class IndexerService : IIndexerService
             if (folderImage != null)
                 artworkPath = await SlowDisk.Read(() => _artworkService.CopyFolderArtwork(folderImage), cancellationToken);
             else
-                artworkPath = await SlowDisk.Read(() => AlbumArtworkSource.FirstWithPicture(tracksInAlbumOrder) is { } withPicture
-                    ? _artworkService.ExtractEmbeddedArtwork(withPicture)
-                    : Task.FromResult<string?>(null), cancellationToken);
+                artworkPath = await SlowDisk.Read(() => FirstEmbeddedArtwork(tracksInAlbumOrder), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -293,6 +291,20 @@ public class IndexerService : IIndexerService
             return;
         _albumsPickedThisScan.Add(album.Id);
         _albumsForArtworkProcessing[album.Id] = artworkPath;
+    }
+
+    /// <summary>
+    /// A copy of the first picture, in album order, that reads completely. A picture that doesn't (cut short, broken)
+    /// is skipped and the next track's is tried; with none, null.
+    /// </summary>
+    private async Task<string?> FirstEmbeddedArtwork(List<ATL.Track> tracksInAlbumOrder)
+    {
+        foreach (var track in AlbumArtworkSource.WithPicture(tracksInAlbumOrder))
+        {
+            if (await _artworkService.ExtractEmbeddedArtwork(track) is { } copy)
+                return copy;
+        }
+        return null;
     }
 
     /// <summary>
@@ -430,7 +442,7 @@ public class IndexerService : IIndexerService
             {
                 try
                 {
-                    var t = new ATL.Track(file);
+                    var t = AtlFile.Read(file);
                     siblings.Add(new FolderSibling(t.Album, t.AlbumArtist, t.Artist, t.Year, t.DiscTotal, t.TrackTotal));
                 }
                 catch (Exception)
@@ -1344,7 +1356,7 @@ public class IndexerService : IIndexerService
             {
                 try
                 {
-                    var track = new ATL.Track(file.FullName);
+                    var track = AtlFile.Read(file.FullName);
                     if (await HasAudio(track, cancellationToken))
                     {
                         analyzedTracks.Add(track);

@@ -32,6 +32,8 @@ other artists start with their artists ("Charli Brix · 2023 · 11 tracks · 50 
   Then a hairline and the numbered 52px track rows with disc headers, as on the album page. Phones keep each row's ···.
 - The head sticks under the bar while its tracks scroll, so it is always clear which release this is. The next head
   pushes it away.
+- Once the bar is stuck, the top bar above it takes the ground colour too, so no track shows through between them.
+- A release with no cover shows the no-cover tile in the head, with its note centred.
 - One Play stands out: the header's accent Play. Each release's Play is a glass circle.
 - A click on a track plays it, with the album as the context. Right-click, Shift+F10 and the Menu key open its menu.
 

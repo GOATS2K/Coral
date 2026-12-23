@@ -43,6 +43,7 @@ public class EmbeddingWorker : BackgroundService
     private readonly IEmbeddingService _embeddingService;
     private readonly IEmbeddingModelDownloader _modelDownloader;
     private readonly TimeProvider _timeProvider;
+    private readonly IHostApplicationLifetime _lifetime;
     private readonly ConcurrentDictionary<Guid, byte> _activeTrackIds = new();
     private SemaphoreSlim _semaphore;
 
@@ -54,6 +55,7 @@ public class EmbeddingWorker : BackgroundService
         IEmbeddingService embeddingService,
         IEmbeddingModelDownloader modelDownloader,
         TimeProvider timeProvider,
+        IHostApplicationLifetime lifetime,
         IOptions<ServerConfiguration> config)
     {
         _channel = channel;
@@ -63,6 +65,7 @@ public class EmbeddingWorker : BackgroundService
         _embeddingService = embeddingService;
         _modelDownloader = modelDownloader;
         _timeProvider = timeProvider;
+        _lifetime = lifetime;
         MaxConcurrentInstances = config.Value.Inference.MaxConcurrentInstances;
         _semaphore = new SemaphoreSlim(MaxConcurrentInstances);
     }
@@ -345,9 +348,10 @@ public class EmbeddingWorker : BackgroundService
             _logger.LogInformation("Stored embeddings for track {FilePath} in {Time:F2}s",
                 track.AudioFile.FilePath, sw.Elapsed.TotalSeconds);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (_lifetime.ApplicationStopping.IsCancellationRequested)
         {
-            // Cut short by a stop: not a failure, so the next start analyses the track.
+            // Cut short by a stop: not a failure, so the next start analyses the track. ApplicationStopping, as it ends the
+            // running analysis a moment before this worker is told to stop. Any other cancellation is a failure, logged below.
         }
         catch (Exception ex)
         {

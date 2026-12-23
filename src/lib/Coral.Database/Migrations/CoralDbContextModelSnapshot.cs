@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223211018_LooseFilesPending";
+    public override string LastMigrationId => "20261223231912_TrackReleaseTags";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -56,6 +56,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Name")
                     .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ReleaseDate")
                     .HasColumnType("TEXT");
 
                 b.Property<int?>("ReleaseYear")
@@ -826,6 +829,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool?>("OwnAlbumTagged")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("OwnCatalogNumber")
+                    .HasColumnType("TEXT");
+
                 b.Property<int?>("OwnDiscTotal")
                     .HasColumnType("INTEGER");
 
@@ -835,11 +841,20 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("OwnIsCompilation")
                     .HasColumnType("INTEGER");
 
+                b.Property<Guid?>("OwnLabelId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("OwnReleaseDate")
+                    .HasColumnType("TEXT");
+
                 b.Property<int?>("OwnReleaseYear")
                     .HasColumnType("INTEGER");
 
                 b.Property<int?>("OwnTrackTotal")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("OwnUpc")
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("SearchText")
                     .IsRequired()
@@ -868,6 +883,8 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("AudioFileId");
 
                 b.HasIndex("GenreId");
+
+                b.HasIndex("OwnLabelId");
 
                 b.HasIndex("AlbumId", "DiscNumber", "TrackNumber");
 
@@ -1266,11 +1283,17 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .WithMany("Tracks")
                     .HasForeignKey("GenreId");
 
+                b.HasOne("Coral.Database.Models.RecordLabel", "OwnLabel")
+                    .WithMany()
+                    .HasForeignKey("OwnLabelId");
+
                 b.Navigation("Album");
 
                 b.Navigation("AudioFile");
 
                 b.Navigation("Genre");
+
+                b.Navigation("OwnLabel");
             });
 
         modelBuilder.Entity("Coral.Database.Models.TrackArtist", b =>

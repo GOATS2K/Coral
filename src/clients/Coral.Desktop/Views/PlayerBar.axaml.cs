@@ -48,15 +48,14 @@ public partial class PlayerBar : UserControl
             MenuHost.Show(bar, menu, atPointer: false, width: 300, owner: more, above: new Vector(Math.Max(8, right - 300), 8));
         };
         this.FindControl<Button>("MuteButton")!.Click += (_, _) => ToggleMute();
-        this.FindControl<Button>("PanelMuteButton")!.Click += (_, _) => ToggleMute();
-        // Tablet: left 240, centre 360, right 240, so Play stays in the window's centre; volume moves to its button.
+        SizeChanged += (_, _) => Fit();
         DataContextChanged += (_, _) =>
         {
             if (Shell() is not { } s) return;
-            ApplyTablet(s.Tablet);
+            Fit();
             s.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(ShellViewModel.Tablet)) ApplyTablet(s.Tablet);
+                if (e.PropertyName == nameof(ShellViewModel.Tablet)) Fit();
             };
         };
 
@@ -75,11 +74,19 @@ public partial class PlayerBar : UserControl
         }
     }
 
-    private void ApplyTablet(bool tablet)
+    /// <summary>
+    /// Room for everything down to the smallest window (768): the volume slider always shows. Under 848 the buttons
+    /// move closer together.
+    /// </summary>
+    private void Fit()
     {
+        var tablet = Shell()?.Tablet ?? false;
+        var tight = tablet && Bounds.Width < 848;
         var groups = this.FindControl<Controls.CentredRow>("Groups")!;
-        groups.Side = tablet ? 240 : 300;
+        groups.Side = tight ? 252 : tablet ? 268 : 300;
         groups.Middle = tablet ? 360 : 520;
+        this.FindControl<StackPanel>("Tools")!.Spacing = tight ? 0 : 4;
+        this.FindControl<StackPanel>("Buttons")!.Spacing = tight ? 12 : 24;
     }
 
     private ShellViewModel? Shell() => DataContext as ShellViewModel;

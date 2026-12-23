@@ -66,7 +66,7 @@
 
       <!-- Controls and seek bar. -->
       <StackPanel Name="Transport" Spacing="8" VerticalAlignment="Center" IsEnabled="{Binding HasTrack}">
-        <StackPanel Orientation="Horizontal" Spacing="24" HorizontalAlignment="Center">
+        <StackPanel Name="Buttons" Orientation="Horizontal" Spacing="24" HorizontalAlignment="Center">
           <Button Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
             <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
           </Button>
@@ -100,7 +100,7 @@
       </StackPanel>
 
       <!-- Up next toggle, volume, mini player. -->
-      <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+      <StackPanel Name="Tools" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
         <!-- Play on: a 36px icon button; while another device plays, a pill with its glyph and name in accent. -->
         <!-- The built-in server: no other device can connect, so there is no Play on. -->
         <Panel DataContext="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn}" x:DataType="pb:RemoteControl"
@@ -111,7 +111,9 @@
               <c:Icon Data="{x:Static t:Icons.PlayOn}" Size="20" IsVisible="{Binding !IsElsewhere}" />
               <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsElsewhere}">
                 <c:Icon Data="{Binding PlayingGlyph}" Size="16" StrokeWidth="2" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding PlayingOn.Name, FallbackValue=''}" VerticalAlignment="Center" />
+                <!-- Tablet: no room for the name beside the volume slider. The button's name and its menu have it. -->
+                <TextBlock Text="{Binding PlayingOn.Name, FallbackValue=''}" VerticalAlignment="Center"
+                           IsVisible="{Binding !$parent[UserControl].((vm:ShellViewModel)DataContext).Tablet}" />
               </StackPanel>
             </Panel>
             <Button.Flyout>
@@ -127,39 +129,9 @@
                 Classes.toggled="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).NowPlayingOpen}">
           <c:Icon Data="{x:Static t:Icons.UpNext}" Size="20" />
         </Button>
-        <Button Classes="plain ib dim" ToolTip.Tip="Volume" Name="MuteButton">
-          <Button.IsVisible>
-            <MultiBinding Converter="{x:Static BoolConverters.And}">
-            <Binding Path="$parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.ShowsVolume" />
-            <Binding Path="!$parent[UserControl].((vm:ShellViewModel)DataContext).Tablet" />
-          </MultiBinding>
-          </Button.IsVisible>
+        <Button Classes="plain ib dim" ToolTip.Tip="Volume" Name="MuteButton"
+                IsVisible="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.ShowsVolume}">
           <c:Icon Data="{x:Static t:Icons.Volume}" Size="20" />
-        </Button>
-        <!-- Tablet: the bar has no room for the slider. The volume button opens it in a menu panel above the bar,
-             right edges aligned, as Play on's menu. -->
-        <Button Classes="plain ib dim" ToolTip.Tip="Volume" Name="VolumeButton" AutomationProperties.Name="Volume">
-          <Button.IsVisible>
-            <MultiBinding Converter="{x:Static BoolConverters.And}">
-              <Binding Path="$parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.ShowsVolume" />
-              <Binding Path="$parent[UserControl].((vm:ShellViewModel)DataContext).Tablet" />
-            </MultiBinding>
-          </Button.IsVisible>
-          <c:Icon Data="{x:Static t:Icons.Volume}" Size="20" />
-          <Button.Flyout>
-            <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterClasses="coral">
-              <Border Classes="menuPanel" Background="{DynamicResource MenuBg}" Padding="8,8,16,8" Margin="24,48,0,34">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Name="PanelMuteButton" Classes="plain ib dim" ToolTip.Tip="Mute" AutomationProperties.Name="Mute">
-                    <c:Icon Data="{x:Static t:Icons.Volume}" Size="20" />
-                  </Button>
-                  <c:Bar Width="160" Height="12" Value="{Binding Volume, Converter={x:Static c:Converters.Percent}}"
-                         Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Text}" VerticalAlignment="Center"
-                         AutomationProperties.Name="Volume" />
-                </StackPanel>
-              </Border>
-            </Flyout>
-          </Button.Flyout>
         </Button>
         <c:Bar Name="VolumeSlider" Width="96" Height="12" Margin="0,0,8,0" Value="{Binding Volume, Converter={x:Static c:Converters.Percent}}"
                IsVisible="{Binding #MuteButton.IsVisible}"

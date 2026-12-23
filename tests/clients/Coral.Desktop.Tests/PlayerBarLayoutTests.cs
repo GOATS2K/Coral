@@ -22,7 +22,7 @@ public class PlayerBarLayoutTests
             var bar = window.GetVisualDescendants().OfType<PlayerBar>().Single();
             var off = new List<string>();
             foreach (var error in new[] { null, "Can’t reach your Coral server. Retrying…" })
-            foreach (var width in Enumerable.Range(0, 60).Select(i => 1040.0 + i * 27).Concat([1440, 1863, 1440, 1200, 1863, 1040, 2560, 1863, 900, 1863]))
+            foreach (var width in Enumerable.Range(0, 60).Select(i => 768.0 + i * 31).Concat([1440, 1863, 1440, 1200, 1863, 1040, 2560, 1863, 900, 1863]))
             {
                 ui.Shell.Player.Error = error;
                 window.Width = width;
@@ -30,6 +30,21 @@ public class PlayerBarLayoutTests
                 var transport = Named(bar, "Transport");
                 var middle = transport.TranslatePoint(new Point(transport.Bounds.Width / 2, 0), window)!.Value.X;
                 if (Math.Abs(middle - window.Bounds.Width / 2) > 1) off.Add($"{window.Bounds.Width:0} wide, error {error is not null}: middle at {middle:0}, not {window.Bounds.Width / 2:0} (transport {transport.Bounds.Width:0})");
+                // Nothing runs into its neighbour or past the bar's edge.
+                var tools = Named(bar, "Tools");
+                var needs = tools.GetVisualChildren().OfType<Control>().Where(c => c.IsVisible).ToList();
+                var left = needs.Min(c => c.TranslatePoint(default, window)!.Value.X);
+                var right = needs.Max(c => c.TranslatePoint(new Point(c.Bounds.Width, 0), window)!.Value.X);
+                var end = transport.TranslatePoint(new Point(transport.Bounds.Width, 0), window)!.Value.X;
+                if (left < end - 1 || right > window.Bounds.Width - 15) off.Add($"{window.Bounds.Width:0} wide: the right group is at {left:0} to {right:0}, the controls end at {end:0}");
+                var buttons = Named(bar, "Buttons").GetVisualChildren().OfType<Control>().ToList();
+                if (buttons[^1].TranslatePoint(new Point(buttons[^1].Bounds.Width, 0), window)!.Value.X > end + 1) off.Add($"{window.Bounds.Width:0} wide: the buttons don't fit");
+                if (!Named(bar, "VolumeSlider").IsEffectivelyVisible) off.Add($"{window.Bounds.Width:0} wide: no volume slider");
+                if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is { Length: > 0 } shots && width is (768 or 900 or 1863))
+                {
+                    Directory.CreateDirectory(shots);
+                    window.CaptureRenderedFrame()?.Save(Path.Combine(shots, $"bar-{width:0}.png"));
+                }
             }
             if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is { Length: > 0 } dir)
             {

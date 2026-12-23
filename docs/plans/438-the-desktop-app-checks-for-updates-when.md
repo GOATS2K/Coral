@@ -495,4 +495,5 @@ libmpv folder: it made the AppImage (with 420's runtime bytes), the `.nupkg` and
    439 is being simplified (the user, 2026-12-22): `BundledPrograms.cs`, its tests and its calls go, because .NET
    starts a program next to the app before it looks on PATH. Nothing of this task uses `BundledPrograms`. Before the
    push, 439's finished branch is merged again, and its version wins where it removes that code (no copy of the old
-   code is kept in a conflict).
+   code is kept in a conflict). Done: 439's `ffcd5a59` is merged; `BundledPrograms` and its tests are gone, and
+   `Program.cs` keeps only the Velopack start and `--update-from` next to 439's version.

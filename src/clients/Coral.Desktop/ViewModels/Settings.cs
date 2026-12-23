@@ -348,6 +348,15 @@ internal static class FolderScans
     public static bool Busy(MusicFolderDto f) => Shown(f) is not null || f.ScanHeld == true;
 
     /// <summary>
+    /// A server older than the waiting scans (no scanHeld in the add's answer) lists a scan only once its files are
+    /// counted: after an add, its folders are read again for this long, so the row leaves "0 tracks".
+    /// </summary>
+    public static TimeSpan OlderServerWait { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Until when the folders are read again after <paramref name="added"/>: now, or later for an older server.</summary>
+    public static DateTime ReadUntil(MusicFolderDto added) => DateTime.UtcNow + (added.ScanHeld is null ? OlderServerWait : TimeSpan.Zero);
+
+    /// <summary>
     /// "1,234 tracks", "Waiting to scan", "Scanning", "Scanning · 12,400 files found" or "Scanning · 3,240 of 8,300".
     /// A server without phases gives "Scanning" until the files are counted.
     /// </summary>
@@ -378,6 +387,10 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(AddCommand))] private string _newPath = "";
     [ObservableProperty] private string? _message;
     private bool _watching;
+    private DateTime _readUntil;
+
+    /// <summary>How often the rows are read while a scan runs; tests make it shorter.</summary>
+    internal static TimeSpan WatchEvery { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>The new-folder field's placeholder follows the server's OS (the neutral one until it answers).</summary>
     [ObservableProperty] private string _folderPlaceholder = PlaceholderFor(null);
@@ -430,7 +443,7 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         var folders = await Api.MusicFolders();
         Folders.Clear();
         foreach (var f in folders) Folders.Add(Row(f));
-        if (folders.Any(FolderScans.Busy) && !_watching) _ = Watch();
+        if ((folders.Any(FolderScans.Busy) || DateTime.UtcNow < _readUntil) && !_watching) _ = Watch();
     }
 
     /// <summary>
@@ -464,10 +477,10 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         {
             while (Shell.CurrentPage == this)
             {
-                await Task.Delay(TimeSpan.FromSeconds(2));
+                await Task.Delay(WatchEvery);
                 var folders = await Api.MusicFolders();
                 for (var i = 0; i < folders.Count && i < Folders.Count; i++) Folders[i] = Row(folders[i]);
-                if (!folders.Any(FolderScans.Busy)) break;
+                if (!folders.Any(FolderScans.Busy) && DateTime.UtcNow >= _readUntil) break;
             }
         }
         catch (CoralApiException e)
@@ -490,6 +503,7 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         {
             var folder = await Api.AddMusicFolder(TypedPath(NewPath, CanPickFolder));
             NewPath = "";
+            _readUntil = FolderScans.ReadUntil(folder);
             await Reload();
             // The scan waits for the GPU answer; it starts once the offer closes.
             if (folder is { GpuOffer: { } offer })

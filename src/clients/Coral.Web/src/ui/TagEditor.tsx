@@ -315,25 +315,23 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
 
 /**
  * After saving, when some files can't be saved (read-only, a format Coral can't write, a drive that is gone): each
- * with its reason and "Save in Coral". A file that is playing or in use asks nothing: Coral saves it by itself when it
- * is free, and its row only says so. When only such files are left, a toast replaces this dialog (savedToast).
+ * with its reason and "Save in Coral". A file that is playing or in use isn't mentioned anywhere: it counts as saved,
+ * and Coral writes it by itself as soon as it is free.
  */
 function Failed({ r, close }: { r: TagEditorRequest; close: () => void }) {
-  const failed = r.failed ?? []
-  const stuck = failed.filter((f) => !f.busy)
-  const waiting = failed.length - stuck.length
-  const saved = r.files.length - failed.length
+  const stuck = (r.failed ?? []).filter((f) => !f.busy)
+  const saved = r.files.length - stuck.length
   return (
     <Dialog title={`${plural(stuck.length, 'file')} not saved`} onCancel={close} onConfirm={close} confirm="Done" single="confirm" className="files">
-      <p className="dlg-body">{plural(saved, 'file')} saved.{waiting > 0 && ` ${waiting === 1 ? '1 file saves' : `${waiting} files save`} when free.`}</p>
+      <p className="dlg-body">{plural(saved, 'file')} saved.</p>
       <ul className="dlg-files tag-failed">
-        {failed.map((f) => (
+        {stuck.map((f) => (
           <li key={f.name}>
             <span className="tag-failed-t">
               <span className="head"><span className="ell">{f.name}</span></span>
-              <span className="does">{f.busy ? 'Saves when this file is free.' : f.reason}</span>
+              <span className="does">{f.reason}</span>
             </span>
-            {!f.busy && <button type="button" className="pill small">Save in Coral</button>}
+            <button type="button" className="pill small">Save in Coral</button>
           </li>
         ))}
       </ul>

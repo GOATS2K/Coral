@@ -38,7 +38,7 @@ export function openTagEditor(r: TagEditorRequest | null) { getDefaultStore().se
 export const selectedTracksAtom = atom<string[]>([])
 export function selectTracks(ids: string[]) { getDefaultStore().set(selectedTracksAtom, ids) }
 
-/** The toast after a save whose only unsaved files are in use: "Saved 11 files. 2 save when free." */
-export function savedToast(saved: number, waiting: number) {
-  return waiting === 0 ? `Saved ${plural(saved, 'file')}.` : `Saved ${plural(saved, 'file')}. ${waiting} save${waiting === 1 ? 's' : ''} when free.`
+/** The toast after a save: files in use count as saved (Coral writes them when they are free). "Saved 13 files." */
+export function savedToast(saved: number) {
+  return `Saved ${plural(saved, 'file')}.`
 }

@@ -137,23 +137,19 @@ artist page a track counts as a main release on.
   and a split-back keeps it. If #455 changes shape before this is built, this section follows its final columns.
 - Renaming always changes files. A cover can be "Only Coral" too.
 
-## Files in use: saved when free
+## Files in use: saved when free, without a word
 
-A file that is playing (or that another app holds open, on Windows) isn't written over, and Coral asks nothing about
-it: **it saves the file's tags by itself as soon as the file is free.**
-- The change shows in Coral at once (as a Coral-only value marked as waiting: the row's line under the value reads
-  "Saves to the file when it is free."). TagWriteWorker writes the file when it
-  is free: when PlaybackSessions says no device plays it any more, on a check every 5 minutes, and at startup.
+A file that is playing (or that another app holds open, on Windows) isn't written over. **Coral says nothing about
+it and keeps trying until it can save it.** The user asked that nothing mention it.
+- It counts as saved: the toast reads "Saved 13 files." with Undo, the same as when every file was written.
+- The change shows in Coral at once, with no mark on the row. TagWriteWorker writes the file when it is free: when
+  PlaybackSessions says no device plays it any more, on a check every 5 minutes, and at startup.
 - Waiting writes are kept in the data folder (`tag-pending/`), so they survive a restart of Coral. Once written, the
-  Coral-only value goes. If the file changed meanwhile, the write is skipped and the value stays only in Coral: the row's line
-  reads "The file changed before Coral could save it. The change stays in Coral." and the usual "Only in Coral" line
-  follows it from then on.
-- **When the only unsaved files are waiting ones, no dialog opens**: the toast says so, "Saved 12 files. 1 saves when
-  free." with Undo.
+  waiting value goes. If the file changed meanwhile, the write is skipped and the value stays only in Coral, shown
+  like any Coral-only value ("Only in Coral. The file has …"); the log says why.
 - **The "not saved" dialog opens only for files that really can't be saved** (read-only, a format left out, a drive
-  that is gone). Its title counts those ("1 file not saved"), the body says "11 files saved. 1 file saves when free.",
-  each of those rows has "Save in Coral", and a waiting file's row only says "Saves when this file is free." "Done"
-  closes it.
+  that is gone). Its title counts those ("1 file not saved"), the body counts the rest as saved ("12 files saved."),
+  each row has "Save in Coral", and "Done" closes it. Files in use aren't listed.
 
 ## Formats
 
@@ -337,13 +333,10 @@ in the UI for what this plan calls a pattern.
 | From names | — → row "No match"; note "Template cannot be applied to 1 file, it does not match" / "Template cannot be applied to 5 files, they do not match" (the user's wording) |
 | Cover | — → "Replace", "Remove", "Add cover", choices "Each file", "Album folder", "Only Coral" |
 | Cover, folder image | — → "This folder has a cover image. Coral shows that one." |
-| Not saved dialog | — → title "1 file not saved", body "11 files saved. 1 file saves when free.", row button "Save in Coral", waiting row "Saves when this file is free.", button "Done" |
-| Toast, files in use | — → "Saved 12 files. 1 saves when free." with "Undo" |
+| Not saved dialog | — → title "1 file not saved", body "12 files saved.", row button "Save in Coral", button "Done" |
 | Reasons | — → "This file is playing.", "This file is read-only.", "Coral cannot reach this file's drive.", "Coral cannot write this type of file.", "This file changed since you opened it.", "Another file has this name.", "The check failed. The file is not changed.", "This file changed since." (Undo) |
 | Toasts | — → "Saved 13 files." / "Renamed 13 files." / "Saved the cover." with "Undo" |
 | Editor undo | — → "Undo last change" |
-| Value waiting for a file in use | — → "Saves to the file when it is free." |
-| Waiting write skipped | — → "The file changed before Coral could save it. The change stays in Coral." |
 | Menu of a Shift range on a paged list | — → header "829 tracks" |
 
 ## What changes (files)
@@ -406,7 +399,7 @@ Clients:
   [{source} {format}]/{track} - {artist} - {title}` and `{artist} - {title} [{edition}]`), every modifier, `/`,
   `{{ }}`, empty tags inside and outside groups, bad characters, unknown modifiers, unclosed braces. From names:
   matches, misses, custom tags.
-- **Saved when free**: a file that is playing opens no dialog (a toast only), is written when playback stops, after
+- **Saved when free**: a file that is playing is never mentioned (the toast counts it as saved, no dialog, no row mark), is written when playback stops, after
   a restart too, and is skipped when it
   changed meanwhile; Coral shows the change at once.
 - **Renaming**: never overwrites, never leaves the music folder (`..`, absolute parts, links), keeps track ids,

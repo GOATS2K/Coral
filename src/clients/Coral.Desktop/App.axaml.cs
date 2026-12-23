@@ -49,6 +49,8 @@ public partial class App : Application
             var main = new MainWindow { DataContext = shell };
             LinuxTitleBar.Attach(main);
             desktop.MainWindow = main;
+            // Windows: Previous, Play/Pause and Next under the window's preview in the taskbar.
+            TaskbarButtons.Attach(main, player);
             // Another launch asked for the window: bring this one forward instead of a second Coral.
             Instance?.Listen(() => Dispatcher.UIThread.Post(() =>
             {

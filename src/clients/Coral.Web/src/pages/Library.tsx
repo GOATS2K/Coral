@@ -8,6 +8,8 @@ import { offlineAtom } from '../state/net'
 import { useCoverStyle, useServer } from '../lib/hooks'
 import { keys, loadArtist, loadExcluded } from '../api/queries'
 import { useWindowed } from '../lib/windowed'
+import { newestFirst } from '../lib/tracks'
+import { byRelease } from '../lib/releaseOrder'
 import * as engine from '../player/engine'
 import {
   albumsAtom, albumsSortAtom, albumsViewAtom, artistsSortAtom, contextAtom, currentAtom, discographySortAtom, discographyViewAtom,
@@ -26,7 +28,6 @@ import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
-const newest = (x: SimpleAlbum, y: SimpleAlbum) => (y.releaseYear || 0) - (x.releaseYear || 0) || y.createdAt.localeCompare(x.createdAt)
 
 /** Rows with 40px art, title, artist and duration (Playlist, Favourites, Tracks). */
 function TrackList({ tracks, context, all, menuFor }: {
@@ -341,7 +342,7 @@ function sortAlbums(list: SimpleAlbum[], sort: string) {
   return [...list].sort((a, b) =>
     sort === 'title' ? byName(a.name, b.name)
       : sort === 'artist' ? byName(a.artists[0]?.name ?? '', b.artists[0]?.name ?? '') || byName(a.name, b.name)
-        : sort === 'year' ? (b.releaseYear || 0) - (a.releaseYear || 0) || byName(a.name, b.name)
+        : sort === 'year' ? byRelease()(a, b)
           : b.createdAt.localeCompare(a.createdAt))
 }
 
@@ -373,9 +374,9 @@ export function Discography() {
   const [sort, setSort] = useAtom(discographySortAtom)
   const [view, setView] = useAtom(discographyViewAtom)
   const a = artist.data?.id === id ? artist.data : undefined
-  const latest = [...(a?.releases ?? [])].sort(newest).find((r) => r.artworks)
+  const latest = newestFirst(a?.releases ?? []).find((r) => r.artworks)
   const style = useCoverStyle(art(latest?.artworks, 'small'))
-  const order = (list: SimpleAlbum[]) => sort === 'title' ? [...list].sort((x, y) => byName(x.name, y.name)) : sort === 'oldest' ? [...list].sort(newest).reverse() : [...list].sort(newest)
+  const order = (list: SimpleAlbum[]) => sort === 'title' ? [...list].sort((x, y) => byName(x.name, y.name)) : sort === 'oldest' ? [...list].sort(byRelease(false)) : newestFirst(list)
   const releases = a?.releases ?? []
   // Own releases by type, then other artists' releases, each listed once.
   const seen = new Set(releases.map((r) => r.id))

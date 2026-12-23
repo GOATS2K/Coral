@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         SearchHint.Text = Chrome.Mac ? "⌘K" : "Ctrl K";
         FitToScreen();
         SortButton.Click += (_, _) => ShowSortMenu();
+        Activated += (_, _) => Shell?.WindowFocused();
         // Right-click on rows, cards, artist cells and the player bar's track, and every ··· button.
         AddHandler(ContextRequestedEvent, OnContextRequested);
         AddHandler(Button.ClickEvent, OnMoreClicked);

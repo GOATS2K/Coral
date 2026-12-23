@@ -17,6 +17,12 @@ plays, favourites, playlists and analysis.
 
 ## The design: one dialog with four tabs (approved: A)
 
+**Status: the design is being finished elsewhere.** The user is finishing the editor's design with the coordinating
+agent, live in a local copy of this branch. This branch's design code and screenshots stay as they are: no design
+changes and no new pictures here. The build waits for a message with the finished code (a branch to take over). Then
+the plan is brought in line with that code (copy table, panes, states), and the build starts from it. Where the
+finished code and this plan differ on the UI, the finished code wins.
+
 Screenshots are on the task (real files and tags of the test library: Travel Light, Pivot / Sinkhole, Sublimation,
 Untrue, Drum & Bass Sessions 2). The user picked A; option B (an Edit tags page) is dropped and its design code is gone.
 

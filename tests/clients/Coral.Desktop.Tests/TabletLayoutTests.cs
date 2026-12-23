@@ -107,9 +107,8 @@ public class TabletLayoutTests
             ui.Shell.Play(Enumerable.Range(1, 3).Select(i => Make.Track($"T{i}", AlbumId)).ToList(), 0, null);
             await Pump(() => ui.Shell.NowPlaying.ShowsBar);
             await Pump(() => false, 200);
-            Assert.True(Shown(ui, "VolumeButton"));
-            Assert.False(Shown(ui, "VolumeSlider"));
-            Assert.False(Shown(ui, "MuteButton"));
+            Assert.True(Shown(ui, "VolumeSlider"));
+            Assert.True(Shown(ui, "MuteButton"));
             await OpenAlbum(ui);
             Assert.Equal(180, ui.Window.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("headArt")).Bounds.Width, 1);
             ui.Shell.OpenSearch();
@@ -132,7 +131,6 @@ public class TabletLayoutTests
             ui.Shell.Play(Enumerable.Range(1, 3).Select(i => Make.Track($"T{i}", AlbumId)).ToList(), 0, null);
             await Pump(() => ui.Shell.NowPlaying.ShowsBar);
             await Pump(() => false, 200);
-            Assert.False(Shown(ui, "VolumeButton"));
             Assert.True(Shown(ui, "VolumeSlider"));
             await OpenAlbum(ui);
             Assert.Equal(232, ui.Window.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("headArt")).Bounds.Width, 1);

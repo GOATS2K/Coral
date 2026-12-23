@@ -352,14 +352,29 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
     /// <summary>The library is on this computer: the add row offers the system's folder picker, as setup does.</summary>
     public bool CanPickFolder => Shell.UsesThisComputer;
 
-    /// <summary>A path in the server OS's own form; the neutral one when the OS isn't known.</summary>
-    internal static string PlaceholderFor(DeviceOs? os) => os switch
+    /// <summary>
+    /// A path in the server OS's own form; the neutral one when the OS isn't known. On the user's own Linux computer
+    /// (<paramref name="here"/>) it is their music folder, not a server's.
+    /// </summary>
+    internal static string PlaceholderFor(DeviceOs? os, bool here = false) => os switch
     {
+        DeviceOs.Linux when here => "~/Music",
         DeviceOs.Windows => @"C:\Music",
         DeviceOs.MacOS => "/Users/you/Music",
         DeviceOs.Linux => "/srv/music",
         _ => "/path/to/music",
     };
+
+    /// <summary>
+    /// The typed path as the server needs it. "~" is the user's home folder, which only means something for a server
+    /// on this computer (<paramref name="here"/>); the server itself doesn't know it.
+    /// </summary>
+    internal static string TypedPath(string typed, bool here)
+    {
+        var path = typed.Trim();
+        if (!here || path != "~" && !path.StartsWith("~/", StringComparison.Ordinal)) return path;
+        return Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path[1..]);
+    }
 
     /// <summary>The server's OS from api/Onboarding/system-info; null when it can't be read.</summary>
     internal static async Task<DeviceOs?> ServerOs(ICoralApi api)
@@ -378,7 +393,7 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
 
     protected override async Task Load()
     {
-        FolderPlaceholder = PlaceholderFor(await ServerOs(Api));
+        FolderPlaceholder = PlaceholderFor(await ServerOs(Api), CanPickFolder);
         var folders = await Api.MusicFolders();
         Folders.Clear();
         foreach (var f in folders) Folders.Add(Row(f));
@@ -433,7 +448,7 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         Message = null;
         try
         {
-            var folder = await Api.AddMusicFolder(NewPath.Trim());
+            var folder = await Api.AddMusicFolder(TypedPath(NewPath, CanPickFolder));
             NewPath = "";
             await Reload();
             // The scan waits for the GPU answer; it starts once the offer closes.

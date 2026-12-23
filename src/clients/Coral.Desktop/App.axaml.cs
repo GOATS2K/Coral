@@ -56,6 +56,7 @@ public partial class App : Application
             shell = new ShellViewModel(player, new SessionStore(), lighting, preferences, downloads, cache, Local);
             shell.ApplyAppearance(shell.Prefs.Appearance);
             var main = new MainWindow { DataContext = shell };
+            LinuxTitleBar.Attach(main);
             desktop.MainWindow = main;
             if (OperatingSystem.IsMacOS()) UseMacMenus(main, shell);
             // Windows: Previous, Play/Pause and Next under the window's preview in the taskbar.

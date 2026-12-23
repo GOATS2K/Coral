@@ -1,4 +1,5 @@
 using CliWrap;
+using Coral.Database.Models;
 using Coral.Dto.EncodingModels;
 using Coral.Encoders.EncodingModels;
 
@@ -29,13 +30,12 @@ public class FfmpegAac : FfmpegEncoder
 
 /// <summary>
 /// AAC through qaac (Apple's encoder on Windows). qaac can't write HLS, so for HLS it writes ADTS
-/// to stdout and FFmpeg segments it. FFmpeg's encoder takes over for the sources qaac can't read on its own.
+/// to stdout and FFmpeg segments it. FFmpeg also reads the source: on its own, qaac needs a separate DLL for FLAC and
+/// can't read many other formats.
 /// </summary>
 [EncoderFrontend(nameof(Qaac), OutputFormat.AAC, Platform.Windows)]
 public class Qaac : IEncoder
 {
-    private static readonly HashSet<string> UnreadableCodecs = ["wavpack", "ape", "dsd", "wmalossless"];
-
     public string ExecutableName => "qaac";
 
     public string FileExtension(TranscodingJobRequest request) => "m4a";
@@ -45,7 +45,8 @@ public class Qaac : IEncoder
     public void ConfigureCommands(TranscodingJob job)
     {
         var request = job.Request;
-        if (UnreadableCodecs.Contains(request.SourceCodec))
+        // FFmpeg's encoder lowers DSD's very high sample rate itself.
+        if (request.SourceCodec == "dsd")
         {
             new FfmpegAac().ConfigureCommands(job);
             return;
@@ -53,7 +54,7 @@ public class Qaac : IEncoder
 
         var args = new List<string>
         {
-            request.SourceTrack.AudioFile.FilePath,
+            "-", "--ignorelength", // the length isn't known yet while FFmpeg still decodes
             "-c", $"{CommonEncoderMethods.RequireBitrate(request)}",
         };
 
@@ -64,11 +65,43 @@ public class Qaac : IEncoder
         }
         else
         {
-            args.AddRange(["-o", job.OutputFile]);
+            args.AddRange([.. Tags(request.SourceTrack), "-o", job.OutputFile]);
         }
 
-        job.TranscodingCommand = Cli.Wrap(ExecutableName)
+        job.TranscodingCommand = DecodedByFfmpeg(request) | Cli.Wrap(ExecutableName)
             .WithWorkingDirectory(job.OutputDirectory)
             .WithArguments(args);
     }
+
+    /// <summary>The file's tags: qaac doesn't get the source's own through a pipe.</summary>
+    private static IEnumerable<string> Tags(Track track)
+    {
+        yield return "--title";
+        yield return track.Title;
+        if (track.ArtistTag is { Length: > 0 } artist)
+        {
+            yield return "--artist";
+            yield return artist;
+        }
+        // Loaded for downloads; a file that is only played doesn't need it.
+        if (track.Album is { Name.Length: > 0 } album)
+        {
+            yield return "--album";
+            yield return album.Name;
+        }
+        if (track.TrackNumber is > 0 and var number)
+        {
+            yield return "--track";
+            yield return $"{number}";
+        }
+    }
+
+    /// <summary>The source as WAV on stdout. 32-bit float keeps every bit of 16 and 24-bit music.</summary>
+    private static Command DecodedByFfmpeg(TranscodingJobRequest request) => Cli.Wrap("ffmpeg").WithArguments(
+    [
+        "-hide_banner", "-loglevel", "error",
+        "-i", request.SourceTrack.AudioFile.FilePath,
+        "-map", "0:a:0", // audio only: drop embedded artwork
+        "-f", "wav", "-c:a", "pcm_f32le", "-",
+    ]);
 }

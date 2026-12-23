@@ -30,6 +30,9 @@ public enum UpdateState
     Off,
 }
 
+/// <summary>A part of the release notes: "Features" or "Bug fixes", and its lines.</summary>
+public sealed record NoteSection(string Title, IReadOnlyList<string> Items);
+
 /// <summary>The card's copy, by state (the copy rule: short sentences, common words).</summary>
 public static class UpdateText
 {
@@ -94,28 +97,39 @@ public static class UpdateText
         $"{percent}% · {GpuText.Bytes(size * percent / 100)} of {GpuText.Bytes(size)}";
 
     /// <summary>
-    /// What is new: the release notes' list items as plain text (links, bold, code and GitHub's "by @x in …" taken
-    /// out), at most 8. Hand-written notes (docs/releases/&lt;tag&gt;.md) give only the items under their "What's new"
-    /// heading; generated notes give all their items.
+    /// What is new, as plain text. Hand-written notes (docs/releases/&lt;tag&gt;.md) give the list items under their
+    /// headings "Features" and "Bug fixes" (or "What's new"), generated notes all their items. At most 8 each.
     /// </summary>
-    public static IReadOnlyList<string> Notes(string markdown)
+    public static IReadOnlyList<NoteSection> Notes(string markdown)
     {
-        var lines = markdown.Replace("\r", "").Split('\n');
-        var start = Array.FindIndex(lines, l => ReleaseNotes.WhatsNew().IsMatch(l.Trim()));
-        var items = new List<string>();
-        for (var i = start >= 0 ? start + 1 : 0; i < lines.Length; i++)
+        var sections = new List<NoteSection>();
+        List<string>? items = null;
+        foreach (var line in markdown.Replace("\r", "").Split('\n').Select(l => l.Trim()))
         {
-            var line = lines[i].Trim();
-            if (start >= 0 && line.StartsWith('#')) break; // the next section
-            if (!(line.StartsWith("* ", StringComparison.Ordinal) || line.StartsWith("- ", StringComparison.Ordinal))) continue;
-            var text = ReleaseNotes.Link().Replace(line[2..], "$1").Replace("**", "").Replace("__", "").Replace("`", "");
-            text = ReleaseNotes.Emphasis().Replace(text, "$1");
-            text = ReleaseNotes.ByIn().Replace(text, "");
-            text = ReleaseNotes.In().Replace(text, "").Trim();
-            if (text.Length > 0) items.Add(text);
-            if (items.Count == 8) break;
+            if (line.StartsWith('#'))
+            {
+                items = ReleaseNotes.Section().IsMatch(line) ? [] : null;
+                if (items is not null) sections.Add(new NoteSection(line.TrimStart('#').Trim().Replace('\'', '’'), items));
+            }
+            else if (items is not null) AddItem(items, line);
         }
-        return items;
+        sections.RemoveAll(s => s.Items.Count == 0);
+        if (sections.Count > 0) return sections;
+
+        var all = new List<string>();
+        foreach (var line in markdown.Replace("\r", "").Split('\n')) AddItem(all, line.Trim());
+        return all.Count > 0 ? [new NoteSection("What’s new", all)] : [];
+    }
+
+    /// <summary>A list item without links, bold, code and GitHub's "by @x in …". Other lines are left out.</summary>
+    private static void AddItem(List<string> items, string line)
+    {
+        if (items.Count == 8 || !(line.StartsWith("* ", StringComparison.Ordinal) || line.StartsWith("- ", StringComparison.Ordinal))) return;
+        var text = ReleaseNotes.Link().Replace(line[2..], "$1").Replace("**", "").Replace("__", "").Replace("`", "");
+        text = ReleaseNotes.Emphasis().Replace(text, "$1");
+        text = ReleaseNotes.ByIn().Replace(text, "");
+        text = ReleaseNotes.In().Replace(text, "").Trim();
+        if (text.Length > 0) items.Add(text);
     }
 
     public static bool IsError(UpdateState state) => state is UpdateState.CheckFailed or UpdateState.DownloadStopped
@@ -142,8 +156,8 @@ public sealed partial class UpdatesViewModel : ObservableObject
     /// <summary>The line under the title; empty for none.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasLine))] private string _line = "";
 
-    /// <summary>What is new in the release, one line per item (the release notes' list).</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNotes))] private IReadOnlyList<string> _notes = [];
+    /// <summary>What is new in the release, by section (<see cref="UpdateText.Notes"/>).</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNotes))] private IReadOnlyList<NoteSection> _notes = [];
 
     /// <summary>0 to 1 while downloading.</summary>
     [ObservableProperty] private double _fraction;

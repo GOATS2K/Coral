@@ -55,9 +55,9 @@ internal class RebuildSearchTextCommand : AsyncCommand<RebuildSearchTextCommand.
             .Include(t => t.Artists)
                 .ThenInclude(a => a.Artist)
             .Include(t => t.Album)
-            .Include(t => t.OwnLabel)
             .Include(t => t.Genre)
             .ToListAsync();
+        var labels = await _dbContext.RecordLabels.ToDictionaryAsync(l => l.Id, l => l.Name);
 
         _console.MarkupLine($"[yellow]Rebuilding SearchText for {tracks.Count} tracks...[/]");
 
@@ -68,7 +68,7 @@ internal class RebuildSearchTextCommand : AsyncCommand<RebuildSearchTextCommand.
 
                 foreach (var track in tracks)
                 {
-                    track.SearchText = BuildTrackSearchText(track);
+                    track.SearchText = BuildTrackSearchText(track, labels);
                     task.Increment(1);
                 }
 
@@ -151,13 +151,13 @@ internal class RebuildSearchTextCommand : AsyncCommand<RebuildSearchTextCommand.
     }
 
     // The same rules as a scan (TrackSearchText, AlbumSearchText)
-    private static string BuildTrackSearchText(Track track) =>
+    private static string BuildTrackSearchText(Track track, Dictionary<Guid, string> labels) =>
         TrackSearchText.Build(track.Title,
             (track.Artists ?? []).Select(a => a.Artist.Name),
             track.Album?.Name ?? "",
             track.Album?.ReleaseYear,
             track.Genre?.Name,
-            track.OwnLabel?.Name,
+            track.OwnLabelId is { } id ? labels.GetValueOrDefault(id) : null,
             track.OwnCatalogNumber,
             track.OwnUpc,
             track.Isrc);

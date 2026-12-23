@@ -50,7 +50,7 @@ public static class TrackSearchText
             .Select(t => new
             {
                 t.Id, t.Title, t.Isrc, t.SearchText, t.OwnCatalogNumber, t.OwnUpc,
-                Label = t.OwnLabel != null ? t.OwnLabel.Name : null,
+                Label = context.RecordLabels.Where(l => l.Id == t.OwnLabelId).Select(l => l.Name).FirstOrDefault(),
                 Album = t.Album.Name, t.Album.ReleaseYear,
                 Artists = t.ArtistLinks.OrderBy(l => l.AppearanceOrder).Select(l => l.ArtistWithRole.Artist.Name).ToList(),
                 Genres = t.GenreLinks.OrderBy(l => l.AppearanceOrder).Select(l => l.Genre.Name).ToList(),

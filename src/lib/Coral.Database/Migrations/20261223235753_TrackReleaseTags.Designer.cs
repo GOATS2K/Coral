@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Coral.Database.Migrations;
 
 [DbContext(typeof(CoralDbContext))]
-[Migration("20261223231912_TrackReleaseTags")]
-partial class _20261223231912_TrackReleaseTags
+[Migration("20261223235753_TrackReleaseTags")]
+partial class _20261223235753_TrackReleaseTags
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -882,8 +882,6 @@ partial class _20261223231912_TrackReleaseTags
 
                 b.HasIndex("GenreId");
 
-                b.HasIndex("OwnLabelId");
-
                 b.HasIndex("AlbumId", "DiscNumber", "TrackNumber");
 
                 b.ToTable("Tracks");
@@ -1281,17 +1279,11 @@ partial class _20261223231912_TrackReleaseTags
                     .WithMany("Tracks")
                     .HasForeignKey("GenreId");
 
-                b.HasOne("Coral.Database.Models.RecordLabel", "OwnLabel")
-                    .WithMany()
-                    .HasForeignKey("OwnLabelId");
-
                 b.Navigation("Album");
 
                 b.Navigation("AudioFile");
 
                 b.Navigation("Genre");
-
-                b.Navigation("OwnLabel");
             });
 
         modelBuilder.Entity("Coral.Database.Models.TrackArtist", b =>

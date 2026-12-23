@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223231912_TrackReleaseTags";
+    public override string LastMigrationId => "20261223235753_TrackReleaseTags";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -884,8 +884,6 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("GenreId");
 
-                b.HasIndex("OwnLabelId");
-
                 b.HasIndex("AlbumId", "DiscNumber", "TrackNumber");
 
                 b.ToTable("Tracks");
@@ -1283,17 +1281,11 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .WithMany("Tracks")
                     .HasForeignKey("GenreId");
 
-                b.HasOne("Coral.Database.Models.RecordLabel", "OwnLabel")
-                    .WithMany()
-                    .HasForeignKey("OwnLabelId");
-
                 b.Navigation("Album");
 
                 b.Navigation("AudioFile");
 
                 b.Navigation("Genre");
-
-                b.Navigation("OwnLabel");
             });
 
         modelBuilder.Entity("Coral.Database.Models.TrackArtist", b =>

@@ -63,15 +63,20 @@ without a server:
   `http_ports`/`https_ports` (`ASPNETCORE_HTTP_PORTS`) or a `Kestrel:Endpoints` section: Coral leaves them alone.
   Docker sets `ASPNETCORE_URLS=http://+:5000`, `.kiruna/scratch-api.sh`, `check-server.py` and the embedded tests set
   it too, so they all keep working as now.
-- Else `CoralServer.Build` calls `builder.WebHost.ConfigureKestrel`: `ListenAnyIP(port)` for `Network`,
-  `ListenLocalhost(port)` for `ThisComputer`, `Listen(ip, port)` for an address.
+- Else `CoralServer.Build` calls `builder.WebHost.ConfigureKestrel`: for `Network`, `Listen(IPAddress.Any, port)` and
+  `Listen(IPAddress.IPv6Loopback, port)` when the computer has `::1`; `ListenLocalhost(port)` for `ThisComputer`;
+  `Listen(ip, port)` for an address.
+- `Network` listens on every IPv4 address and on localhost (both families), and on no other IPv6 address. A phone that
+  resolves `name.local` to a global IPv6 address gets no connection there and falls back to IPv4. It is never let in
+  and then refused.
 - An `Address` that is not one of the three forms stops the start with one line (see 4).
 
 Only local networks may connect when Coral itself picked `Network`. A computer with a public address (a VPS, a laptop
 on some hotel networks) would otherwise be open to the internet. A connection middleware closes connections whose
 remote address is not `LocalNetwork.IsLocal` (loopback, private, link-local, Tailscale, IPv6 unique local). That is the
 same set that may sign in without a password, so it widens nothing. It logs the first refused address once. With
-`--urls`, `ASPNETCORE_URLS` or one given address, this check is off, as now. See open question 2.
+`--urls`, `ASPNETCORE_URLS` or one given address, this check is off, as now. It works on the connection's own
+address, before any forwarded header.
 
 Copy, before → after (a warning in the server log, once per start):
 
@@ -129,30 +134,31 @@ What Windows does (to confirm on Windows by the coordinating agent):
 - On a network set to "Public", a rule for private networks does not apply.
 - Listening on `localhost` only shows no alert.
 
-What Coral does, after the start, when it listens on the network:
+What Coral does, after the start, when it listens on the network. It stays small, and all of it is in
+`WindowsFirewall.cs` with one call in `Program.cs`, so it can be removed without touching the rest:
 
-- It reads the firewall with the `HNetCfg.FwPolicy2` COM object (`INetFwPolicy2`, `INetFwRule`), which works without
-  admin rights. It reads, never writes. One small wrapper class `WindowsFirewall` holds the `[ComImport]` interfaces
-  and returns a record (CLAUDE.md, "C# that calls the operating system").
-- It checks: the current profile (private, public, domain), whether the firewall is on for it, and the enabled inbound
-  rules for `Coral.Api.exe`'s path or for TCP port `Port`.
+- It reads two things with the `HNetCfg.FwPolicy2` COM object, which works without admin rights: an enabled inbound
+  **Block** rule for this program's path on the current profile, and whether the current network is Public.
+- The `[ComImport]` interfaces list only the slots up to the last property Coral reads. The COM part is about 60 lines.
+  Had it gone past about 100, the plan was one line that names the firewall part of the guide.
 - Coral never changes the firewall and never asks for admin rights.
+- The coordinating agent checks what Windows really does before the merge.
 
 Copy, before → after (one case at a time):
 
-- — → `Windows Firewall blocks Coral. Other devices can't open it.` then `To allow Coral, run this in PowerShell as administrator:` then the command:
-  `Get-NetFirewallApplicationFilter -Program "<path>\Coral.Api.exe" | Get-NetFirewallRule | Where-Object Action -eq Block | Remove-NetFirewallRule; New-NetFirewallRule -DisplayName "Coral" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5000 -Program "<path>\Coral.Api.exe" -Profile Private`
-- — → `Windows may ask if Coral can use the network. Pick "Private networks" and select Allow access.` (no rule yet: the alert comes)
+- — → `Windows Firewall blocks Coral. Other devices can't open it.` then `To allow Coral, run this in PowerShell as administrator:` then the command, with the real path and port:
+  `Get-NetFirewallApplicationFilter -Program '<path>\Coral.Api.exe' | Get-NetFirewallRule | Where-Object Action -eq Block | Remove-NetFirewallRule; New-NetFirewallRule -DisplayName "Coral" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5000 -Program '<path>\Coral.Api.exe' -Profile Private`
 - — → `This network is set to Public. Other devices can't open Coral.` and `Set the network to Private in Windows Settings › Network & internet.`
 
-If the COM call fails, Coral prints nothing about the firewall. The docs still have the steps.
+If the COM call fails, Coral prints nothing about the firewall. The guide still has the steps.
 
 ### 6. `docs/hosting.md`
 
 - "With the server download": open `http://localhost:5000`, and the start lines show the address for other devices.
 - New "Listen address" part: `Listen.Address` and `Listen.Port`, the three forms, and that `--urls` and
   `ASPNETCORE_URLS` win.
-- "Connect from other devices": the firewall on Windows (the alert, Cancel, the PowerShell command, Public networks),
+- "Connect from other devices": the firewall on Windows (the alert, Cancel, the PowerShell command and that it also
+  removes block rules someone made on purpose, Public networks),
   macOS (System Settings › Network › Firewall, allow Coral.Api) and Linux (`sudo ufw allow 5000/tcp`,
   `sudo firewall-cmd --permanent --add-port=5000/tcp` then `sudo firewall-cmd --reload`).
 - A VPN on the phone or the computer can block the local network. Mullvad has a setting "Local network sharing".
@@ -187,22 +193,16 @@ After the first account exists (this is how it is now for anyone who used `--url
 This task does not widen who may sign in without a password. It makes the download reachable, so these rules now
 apply to it by default.
 
-## Open questions
+## Answers from the user
 
-The plan was approved without an answer to question 1, so it is not built. Question 2 is built as planned.
-
-1. **Protect the first-account moment?** (not built) Proposal, not built without an answer: while there are no accounts, only this
-   computer (a loopback connection) may create the first account. The owner on the same computer has no extra step.
-   For a server without a screen (a Raspberry Pi over SSH), the start lines print a setup link with a one-time code:
-   `To set up Coral from another device, open http://192.168.1.20:5000/?setup=K7QM-2XPA`. The code changes at each
-   start and stops working after the first account. Other devices without the code see `Set up Coral on the computer
-   it runs on, or use the link from the server's log.` It applies to the download only. Docker stays as now, because
-   requests there never come from loopback. This needs a small change in Coral.Web's setup screen (read `setup` from
-   the address and send it with the register request), and `GET /api/auth/status` says whether a code is needed (a
-   minor API version). Build it in this task, in a later task, or not at all?
-2. **Close connections from public addresses** when Coral picked `Network` (section 2)? Built. Its cost: a
-   device that reaches the server by a global IPv6 address is refused, with a log line. The printed addresses are
-   IPv4, so the normal case works.
+1. **The first account:** not in this task. It changes how people set up and sign in, so the user decides it later. The
+   pull request says so. Until then the guide says that anyone on the network can create the first account.
+2. **Public addresses:** refused when Coral itself picked `Network`, as connection middleware, before any forwarded
+   header. `Network` listens on IPv4 and localhost only (section 2).
+3. **Windows firewall:** small. Only a block rule for this program and a Public network (section 5).
+4. **Addresses from `--urls`:** their lines never tell people to change config.json. They say
+   `Check --urls or ASPNETCORE_URLS.`
+5. **The command** also removes block rules someone made on purpose. The guide says so.
 
 ## Files
 
@@ -211,7 +211,7 @@ The plan was approved without an answer to question 1, so it is not built. Quest
 - `src/server/Coral.Api/ListenAddress.cs`: new, picks the endpoints and writes the start lines and errors
 - `src/server/Coral.Api/CoralServer.cs`: `ConfigureKestrel` when no `urls`, the local-network connection check
 - `src/server/Coral.Api/Program.cs`: start lines, bind errors, the firewall check
-- `src/server/Coral.Api/WindowsFirewall.cs`: new, the COM wrapper (reads only) and `FirewallCheck`, the lines
+- `src/server/Coral.Api/WindowsFirewall.cs`: new, the COM wrapper (reads only) and its lines, called once from `Program.cs`
 - `src/server/Coral.Api/openapi.json`, `src/clients/Coral.Web/src/api/schema.d.ts`,
   `src/clients/Coral.Desktop/Api/Models.g.cs`: GET /api/configuration returns the whole `ServerConfiguration`, so
   `ListenSettings` is new in the API (an addition; `VERSION` is 2.2.0, above the last tag v2.1.0-beta.2)
@@ -229,7 +229,9 @@ The plan was approved without an answer to question 1, so it is not built. Quest
   `SettingsPerVersion` test.
 - `Coral.Api.EmbeddedTests`: start the real `Coral.Api` as a child process without `ASPNETCORE_URLS`, with
   `CORAL_Listen__Port` set to a free port: with `Network` it answers on the box's own network address, with
-  `ThisComputer` it doesn't. A taken port and an address the box doesn't have exit with code 1 and the one line,
+  `ThisComputer` it doesn't. With `Network`, a connection to another IPv6 address of the computer is refused by the
+  system (no listener there), and `[::1]` answers. On a machine without IPv6 (the agent box) there is nothing to
+  connect to, so this part checks nothing there. A taken port and an address the box doesn't have exit with code 1 and the one line,
   and no stack trace in the output.
 - The real download on Linux: build the zip with `src/server/Coral.Api/Packaging/package.sh` and run it as a user
   would, with no options. Open `http://<box address>:5000` from Playwright, and with `curl` from the box's address.

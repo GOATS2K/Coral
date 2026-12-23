@@ -42,7 +42,7 @@ The server download answers on port 5000 on all of its networks. Only devices on
 connect. To change this, edit `Listen` in `config.json`, then restart Coral. The file is in `%APPDATA%\Coral` on
 Windows and in `~/.config/Coral` on Linux and macOS.
 
-- `"Network"` answers on every network of this computer.
+- `"Network"` answers on every IPv4 address of this computer, and on localhost.
 - `"ThisComputer"` answers only on this computer.
 - An IP address of this computer, for example `"192.168.1.20"`, answers only on that address.
 
@@ -70,7 +70,8 @@ If another device can't open Coral, check the firewall on the server's computer:
 
 - **Windows** asks the first time Coral starts. Pick "Private networks" and select "Allow access". This needs an
   administrator. If you select "Cancel", Windows blocks Coral. The server then prints a PowerShell command that allows
-  it. Run that command in PowerShell as administrator. On a network set to Public, other devices can't connect. Set the
+  it. Run that command in PowerShell as administrator. It also removes every other rule that blocks this copy of Coral,
+  also one you made yourself. On a network set to Public, other devices can't connect. Set the
   network to Private in Settings › Network & internet.
 - **macOS** has its firewall off by default. If it is on, allow `Coral.Api` when macOS asks, or add it in System
   Settings › Network › Firewall › Options.

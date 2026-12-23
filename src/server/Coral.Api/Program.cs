@@ -72,17 +72,9 @@ foreach (var line in StartLines.For(addresses, StartLines.OwnAddresses(), inCora
              fromConfig: listen.Kind != ListenKind.FromHost))
     Console.WriteLine(line);
 
-if (OperatingSystem.IsWindows() && StartLines.NetworkPort(addresses) is { } networkPort
-    && Environment.ProcessPath is { } program)
-{
-    // The firewall's COM object can take a moment; the server already answers meanwhile
-    _ = Task.Run(() =>
-    {
-        if (OperatingSystem.IsWindows() && WindowsFirewall.Read() is { } firewall)
-            foreach (var line in FirewallCheck.Lines(firewall, program, networkPort))
-                Console.WriteLine(line);
-    });
-}
+// Windows: say when the firewall blocks other devices. The COM object can take a moment; the server answers meanwhile
+if (OperatingSystem.IsWindows() && StartLines.NetworkPort(addresses) is { } networkPort && Environment.ProcessPath is { } program)
+    _ = Task.Run(() => { if (OperatingSystem.IsWindows()) WindowsFirewall.PrintAdvice(program, networkPort); });
 
 await app.WaitForShutdownAsync();
 return 0;

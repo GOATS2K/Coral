@@ -62,51 +62,34 @@ The time left is written with the apps' total length format ("24 sec", "39 min",
 - **Settings › Sound analysis** (web `pages/Settings.tsx`, desktop `SoundAnalysisView.axaml` and
   `SoundAnalysisPageViewModel`): one 15px secondary line under the bar, 8 below it, only while `secondsLeft` is set.
 - **Home** (web `pages/Home.tsx` with a new `ui/AnalysisNotice.tsx`; desktop `HomeView.axaml` and
-  `HomePageViewModel`): the approved option (below). It reads `GET /api/sound-analysis` on load and every 10 s while it
+  `HomePageViewModel`): the approved card (below). It reads `GET /api/sound-analysis` on load and every 10 s while it
   shows; desktop stops while Home isn't the page, as Settings does now. Hide closes it for good.
 - **Design rules** (`docs/design/web/README.md`): Home gets an "Analysis notice" line after "Scan card"; Settings ›
   Sound analysis gets the time-left line.
 
-## Design options (Home)
+## Design (Home): A. Card, approved
 
-All three show only in the conditions above, at the scan card's place (under the h1, 32 above the rows).
-
-- **A. Card**: the scan card's look (56 min, r12, card fill and hairline). The 22px progress ring, then "Your music is
-  ready to play." 15/600 and a 15px secondary line, then a 36px ✕ (Hide).
-- **B. Panel**: the Settings progress card (padding 16): a 17/600 title with ✕, the Settings lede, the 8px bar, then
-  the count and time left. The biggest. It explains the most.
-- **C. Line**: no card. An 18px ring and one 15/22 secondary line under the h1, with a 13/600 "Hide" in the brand text
-  colour. The quietest.
+It shows only in the conditions above, at the scan card's place (under the h1, 32 above the rows): the scan card's look
+(56 min, r12, card fill and hairline). The 22px progress ring, then "Your music is ready to play." 15/600 and a 15px
+secondary line, then a 36px ✕ (Hide). On desktop it shows once the scan card is gone.
 
 The design screenshots on the task were taken on the `coral` service while it analysed again (288 tracks, all albums
 sent to `POST /api/albums/{id}/analyse`, 1 track at once). That was the wrong server: CLAUDE.md says a fresh analysis
 run uses the copy from `.kiruna/scratch-api.sh`. Every later screenshot and check (after approval, and any new design
 shot) re-analyses on the script's copy, with `bun dev` pointed at it through `CORAL_API` and the desktop view test
 through `KIRUNA_SERVICE_CORAL_URL` set to the script's URL. The `coral` service is only read. The server doesn't send the time yet, so the screenshots add `secondsLeft: 9900` to
-the real answer. The option switch (`coral.design.analysis` in web `localStorage`, `CORAL_DESIGN_ANALYSIS` on desktop)
-and the `DesignSecondsLeft` hooks are design-only and go when the approved option is built.
+the real answer. The `DesignSecondsLeft` hooks and the screenshots' added `secondsLeft` are design-only and go in the build.
 
 ## Copy (before → after)
 
 Settings › Sound analysis:
 - — → "About 2 h 45 min left" (also "About 39 min left", "About 2 h left", "About 24 sec left")
 
-Home, option A:
+Home:
 - — → "Your music is ready to play."
 - — → "Coral is finding music that sounds alike · About 2 h 45 min left"
 - — → "Coral is finding music that sounds alike · 6,200 of 27,000" (until the time is known)
 - — → "Hide" (the ✕ button's name and tooltip)
-
-Home, option B:
-- — → "Your music is ready to play"
-- "Coral listens to each track once to find music that sounds alike." (the Settings lede, reused)
-- — → "6,200 of 27,000 · About 2 h 45 min left" ("6,200 of 27,000" until the time is known)
-- — → "Hide" (the ✕ button's name and tooltip)
-
-Home, option C:
-- — → "Your music is ready to play. Coral is finding music that sounds alike. About 2 h 45 min left."
-  (the last sentence only once the time is known)
-- — → "Hide"
 
 ## Files
 
@@ -140,6 +123,5 @@ Home, option C:
 
 ## Open questions
 
-- Which Home option: A, B or C? I recommend A: it has the scan card's look and place, so Home shows one kind of card from the first scan to the end of the analysis.
 - Admins only (as the endpoint is now), or should everyone see it? Everyone would need a new non-admin endpoint.
 - Is "closed on this device" enough, or should closing it count for the user on every device (a server setting)?

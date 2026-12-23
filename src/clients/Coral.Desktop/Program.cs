@@ -54,8 +54,10 @@ internal static class Program
         Console.SetError(log.Writer);
         App.CloseFiles = () =>
         {
-            log.Dispose();
             instance.Dispose();
+            // Until it has closed its pipes: on macOS and Linux those are files that other launches look for.
+            Task.WaitAny([instance.Served], TimeSpan.FromSeconds(1));
+            log.Dispose();
         };
         Console.Error.WriteLine($"[Coral] Coral Desktop starting ({Environment.OSVersion}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})");
         if (TryCopy.Task is { } task)

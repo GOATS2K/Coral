@@ -59,6 +59,9 @@ public class ArtistDiscographyViewTests
             OpenCard(shell, 0, 0);
             await Settle(shell);
             await Save(window, dir, "grid-small-open.png");
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+            await Save(window, dir, "grid-small-open-light.png");
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
             shell.OpenArtist(big.Id, big.Name);
             await Settle(shell);
             shell.CurrentPage!.ListView = false;

@@ -73,6 +73,12 @@ public partial class MainWindow : Window
                 : e is { Key: Key.None, PhysicalKey: PhysicalKey.BrowserForward } ? Key.BrowserForward
                 : e.Key;
             if (e.Key == Key.Space) _spaceTaken = false;
+            // Ctrl + and Ctrl − zoom, also while typing: no text field uses them.
+            if (shell.HandleZoomKey(e.Key, e.KeySymbol, e.KeyModifiers))
+            {
+                e.Handled = true;
+                return;
+            }
             if (!shell.HandleKey(key, e.KeyModifiers, typing, MenuHost.IsOpen)) return;
             e.Handled = true;
             _spaceTaken = e.Key == Key.Space;
@@ -113,7 +119,8 @@ public partial class MainWindow : Window
         {
             if (e.Property == BoundsProperty && Shell is { } shell && ContentArea.Bounds.Width > 0) shell.ContentWidth = ContentArea.Bounds.Width;
         };
-        // Under 1024 wide (the app's own units, so any display scaling) the tablet layout: rail, overlaid Up next.
+        // Under 1024 wide (the app's own units, so any display scaling, divided by the zoom) the tablet layout: rail,
+        // overlaid Up next.
         PropertyChanged += (_, e) =>
         {
             if (e.Property == ClientSizeProperty) UpdateLayoutMode();
@@ -124,7 +131,14 @@ public partial class MainWindow : Window
                 Avalonia.Threading.Dispatcher.UIThread.Post(HideWindow);
             }
         };
-        PositionChanged += (_, _) => PlaceChanged();
+        PositionChanged += (_, _) =>
+        {
+            PlaceChanged();
+            UpdateMaxZoom();
+        };
+        ScalingChanged += (_, _) => UpdateMaxZoom();
+        Opened += (_, _) => UpdateMaxZoom();
+        Zoom.Shared.PropertyChanged += OnZoom;
         Opened += (_, _) => PlaceChanged();
         _placeSettled.Tick += (_, _) => NotePlace();
         Activated += (_, _) => Services.MacApp.RememberMenuBar();
@@ -147,6 +161,8 @@ public partial class MainWindow : Window
         DataContextChanged += (_, _) =>
         {
             if (DataContext is not ShellViewModel shell) return;
+            UpdateMaxZoom();
+            ApplyZoom();
             OpenWhereItWas(shell.Prefs.Window);
             UpdateLayoutMode();
             // The library on this computer: its folders come from the system's folder picker.
@@ -176,7 +192,7 @@ public partial class MainWindow : Window
     private void UpdateLayoutMode()
     {
         if (Shell is not { } shell || ClientSize.Width <= 0) return;
-        var tablet = ClientSize.Width < ShellViewModel.TabletBelow;
+        var tablet = ClientSize.Width / Zoom.Shared.Value < ShellViewModel.TabletBelow;
         if (tablet == shell.Tablet)
         {
             ApplyLayoutMode(tablet);
@@ -593,6 +609,53 @@ public partial class MainWindow : Window
     /// <summary>After Avalonia has taken the window's menus out of the bar, which it does as the window lets go.</summary>
     private static void KeepMenuBar() => Avalonia.Threading.Dispatcher.UIThread.Post(Services.MacApp.KeepMenuBar);
 
+    // MARK: Zoom
+
+    private void OnZoom(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(Zoom.Value)) ApplyZoom();
+    }
+
+    /// <summary>
+    /// The layout never goes under 768×640: the window's minimum is that times the zoom, and a smaller window grows,
+    /// staying on its screen. macOS keeps 52 real pixels of room for the traffic lights.
+    /// </summary>
+    private void ApplyZoom()
+    {
+        var z = Zoom.Shared.Value;
+        MinWidth = ShellViewModel.SmallestLayout.Width * z;
+        MinHeight = ShellViewModel.SmallestLayout.Height * z;
+        if (Chrome.Mac)
+        {
+            SidebarPanel.Margin = new Thickness(12, 52 / z, 12, 16);
+            RailPanel.Margin = new Thickness(8, 52 / z, 8, 16);
+        }
+        UpdateLayoutMode();
+        if (!IsVisible || WindowState != WindowState.Normal) return;
+        var width = Math.Max(ClientSize.Width, MinWidth);
+        var height = Math.Max(ClientSize.Height, MinHeight);
+        if (width == ClientSize.Width && height == ClientSize.Height) return;
+        Width = width;
+        Height = height;
+        if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen) return;
+        var area = screen.WorkingArea;
+        var frame = PixelSize.FromSize(FrameSize ?? new Size(width, height), screen.Scaling);
+        Position = new PixelPoint(Math.Max(area.X, Math.Min(Position.X, area.Right - frame.Width)),
+            Math.Max(area.Y, Math.Min(Position.Y, area.Bottom - frame.Height)));
+    }
+
+    /// <summary>
+    /// The largest zoom whose 768×640 layout fits the work area (without the taskbar, Dock or menu bar) of the screen
+    /// the window is on, less the window's own frame.
+    /// </summary>
+    private void UpdateMaxZoom()
+    {
+        if (Shell is not { } shell || (Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen) return;
+        var area = screen.WorkingArea.ToRect(screen.Scaling).Size;
+        var frame = FrameSize is { } f && IsVisible ? f - ClientSize : default;
+        shell.MaxZoom = ShellViewModel.LargestZoom(new Size(Math.Max(0, area.Width - frame.Width), Math.Max(0, area.Height - frame.Height)));
+    }
+
     // MARK: Size and position
 
     /// <summary>Reads the place once a move, a resize or a zoom has settled: during one, the size and the state don't match.</summary>
@@ -646,6 +709,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        Zoom.Shared.PropertyChanged -= OnZoom;
         _placeSettled.Stop();
         _mini?.Close();
         base.OnClosed(e);

@@ -23,7 +23,10 @@ public sealed class Cover : Control
     public static readonly StyledProperty<IReadOnlyList<Uri>?> SourcesProperty = AvaloniaProperty.Register<Cover, IReadOnlyList<Uri>?>(nameof(Sources));
     public static readonly StyledProperty<double> RadiusProperty = AvaloniaProperty.Register<Cover, double>(nameof(Radius), 8);
     public static readonly StyledProperty<IBrush?> EdgeProperty = AvaloniaProperty.Register<Cover, IBrush?>(nameof(Edge));
-    /// <summary>Decode width in pixels; 0 picks twice the laid-out width (sharp on 2× displays).</summary>
+    /// <summary>
+    /// Decode width in pixels at 100 % zoom; 0 picks the laid-out width times the display's scale and the zoom, at
+    /// least twice the laid-out width (sharp on 2× displays).
+    /// </summary>
     public static readonly StyledProperty<int> DecodeWidthProperty = AvaloniaProperty.Register<Cover, int>(nameof(DecodeWidth));
 
     /// <summary>
@@ -78,7 +81,54 @@ public sealed class Cover : Control
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        Zoom.Shared.PropertyChanged += OnZoom;
         Reload();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        Zoom.Shared.PropertyChanged -= OnZoom;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    /// <summary>A larger zoom needs more pixels: load them, with the shown cover kept until they arrive.</summary>
+    private void OnZoom(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(Zoom.Value) && PixelWidth() != _width) Reload(keepShown: true);
+    }
+
+    /// <summary>The width loaded last, in pixels.</summary>
+    private int _width;
+
+    /// <summary>The pixels one cover (a mosaic quarter) needs across.</summary>
+    private int PixelWidth()
+    {
+        var zoom = Zoom.Shared.Value;
+        if (DecodeWidth > 0) return (int)Math.Ceiling(DecodeWidth * Math.Max(1, zoom));
+        var cell = Urls.Count > 1 ? Bounds.Width / 2 : Bounds.Width;
+        return (int)Math.Ceiling(cell * Math.Max(2, Zoom.PixelsPerUnit(this)));
+    }
+
+    /// <summary>
+    /// The server's artwork comes in 100 px (Small), 300 px (Medium) and the original. A cover drawn wider than its
+    /// size asks for the next one (<c>size=</c> in both artwork URLs).
+    /// </summary>
+    internal static Uri Sized(Uri url, int width)
+    {
+        var text = url.ToString();
+        var at = text.IndexOf("size=", StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return url;
+        var start = at + "size=".Length;
+        var end = text.IndexOf('&', start);
+        var size = end < 0 ? text[start..] : text[start..end];
+        var bigger = size.ToLowerInvariant() switch
+        {
+            "small" when width > 300 => "Original",
+            "small" when width > 100 => "Medium",
+            "medium" when width > 300 => "Original",
+            _ => null,
+        };
+        return bigger is null ? url : new Uri(text[..start] + bigger + (end < 0 ? "" : text[end..]), url.IsAbsoluteUri ? UriKind.Absolute : UriKind.Relative);
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
@@ -88,10 +138,24 @@ public sealed class Cover : Control
         if (e.PreviousSize.Width == 0 && DecodeWidth == 0) Reload();
     }
 
-    private async void Reload()
+    private async void Reload(bool keepShown = false)
     {
         var load = ++_load;
         var urls = Urls;
+        if (keepShown)
+        {
+            var wider = PixelWidth();
+            _width = wider;
+            for (var i = 0; i < urls.Count; i++)
+            {
+                var bigger = await ImageStore.Shared.Get(Sized(urls[i], wider), wider);
+                if (load != _load) return;
+                if (bigger is null) continue;
+                _images[i] = bigger;
+                InvalidateVisual();
+            }
+            return;
+        }
         // Crossfade: the old cover stays on screen while the new one loads.
         var fade = Crossfade > TimeSpan.Zero && urls.Count <= 1 && _images[0] is not null && IsEffectivelyVisible && !Motion.Reduced;
         StopFade();
@@ -109,11 +173,10 @@ public sealed class Cover : Control
             if (fade) StartFade(load);
             return;
         }
-        var cell = urls.Count > 1 ? Bounds.Width / 2 : Bounds.Width;
-        var width = DecodeWidth > 0 ? DecodeWidth : (int)Math.Ceiling(cell * 2);
+        var width = _width = PixelWidth();
         for (var i = 0; i < urls.Count; i++)
         {
-            var bmp = await ImageStore.Shared.Get(urls[i], width);
+            var bmp = await ImageStore.Shared.Get(Sized(urls[i], width), width);
             if (load != _load) return;
             _images[i] = bmp;
             _failed[i] = bmp is null;

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.ViewModels;
@@ -18,13 +19,15 @@ public class WindowDragTests : IDisposable
 
     public void Dispose() => Chrome.ForceMac = false;
 
+    /// <summary>
+    /// The second press of a double-click, on whatever is under the pointer. Not two real clicks: on a busy machine
+    /// more than 500 ms can pass between them, and then they are two single clicks.
+    /// </summary>
     private static void DoubleClick(Window window, Point at)
     {
-        for (var i = 0; i < 2; i++)
-        {
-            window.MouseDown(at, MouseButton.Left);
-            window.MouseUp(at, MouseButton.Left);
-        }
+        var hit = Assert.IsAssignableFrom<Interactive>(window.InputHitTest(at));
+        var pressed = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+        hit.RaiseEvent(new PointerPressedEventArgs(hit, new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true), window, at, 0, pressed, KeyModifiers.None, 2));
         Dispatcher.UIThread.RunJobs();
     }
 

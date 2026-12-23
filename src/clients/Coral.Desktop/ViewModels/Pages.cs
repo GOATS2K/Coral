@@ -770,16 +770,37 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     protected override Task Load()
     {
         RefreshRecent();
-        return Run();
+        return Search();
     }
 
+    /// <summary>Searches as the text changes. Nobody waits for it, so it shows its own errors.</summary>
     private async Task Run()
+    {
+        try
+        {
+            await Search();
+        }
+        catch (CoralApiException e)
+        {
+            Clear();
+            ShowError(e);
+        }
+        catch (Exception e)
+        {
+            // Without this, a bug here leaves a blank page and no trace.
+            Console.Error.WriteLine($"[Coral] search: {e}");
+        }
+    }
+
+    /// <summary>Throws when the search fails, so a page that is opening shows the error (EnsureLoaded).</summary>
+    private async Task Search()
     {
         _cts?.Cancel();
         var cts = _cts = new CancellationTokenSource();
         var q = Query.Trim();
         if (q.Length == 0)
         {
+            Error = null;
             Clear();
             return;
         }
@@ -788,6 +809,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
             await Task.Delay(200, cts.Token);
             var r = await Api.Search(q, SearchType.All, 24, cts.Token);
             if (cts.IsCancellationRequested) return;
+            Error = null;
             Clear();
             Top = r.TopResult is { } top && Shows(TopTarget(top)) ? top : null;
             var found = r.Tracks.Where(t => Shows(new TrackTarget(t.Simple()))).ToList();
@@ -831,17 +853,9 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
             NoResults = none && FilteredOut is null ? $"No results for “{q}”" : null;
             Visibility();
         }
-        catch (OperationCanceledException)
+        catch (Exception) when (cts.IsCancellationRequested)
         {
-        }
-        catch (CoralApiException e)
-        {
-            Error = e.Message;
-        }
-        catch (Exception e)
-        {
-            // Run is fired and forgotten: without this, a bug here leaves a blank page and no trace.
-            Console.Error.WriteLine($"[Coral] search: {e}");
+            // Newer text took over: this answer, or its failure, no longer matters.
         }
     }
 

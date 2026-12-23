@@ -7,10 +7,10 @@
         x:Class="Coral.Desktop.Views.MiniPlayerWindow"
         x:DataType="vm:NowPlayingViewModel"
         Title="Coral"
-        Width="320" Height="440" CanResize="False" Topmost="True"
+        Width="320" Height="456" CanResize="False" Topmost="True"
         Background="{DynamicResource Ground}"
         Icon="avares://Coral.Desktop/Assets/logo.png">
-  <!-- 320×440: 320px art with the expand glass circle; title, artist, heart, seek bar and the five controls. -->
+  <!-- 320×456: 320px art with the expand glass circle; title, artist, heart, seek bar and the five controls. -->
   <Panel>
     <c:Wash Brush="{DynamicResource Now.Wash}" />
     <c:Cover Width="320" Height="320" VerticalAlignment="Top" Radius="0" Source="{Binding LargeCover}" DecodeWidth="640" EmptyIsNoCover="{Binding HasTrack}" />
@@ -28,7 +28,7 @@
     </Button>
     <!-- The panel under the art: a light tint over the wash. -->
     <Border Margin="0,320,0,0" Background="{DynamicResource MiniTint}" />
-    <StackPanel Margin="16,332,16,0">
+    <StackPanel Margin="16,336,16,0">
       <DockPanel>
         <Button DockPanel.Dock="Right" Classes="plain ib" Width="32" Height="32" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Add to favourites">
           <Panel>
@@ -45,19 +45,20 @@
         </StackPanel>
       </DockPanel>
       <c:Bar Height="12" Margin="0,8,0,0" Value="{Binding Progress}" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Now.AccentFill}" />
-      <DockPanel Margin="0,4,0,0" LastChildFill="False">
-        <DockPanel.Styles>
+      <!-- Previous, play and next are centred in the window, between shuffle and repeat at the edges. -->
+      <Panel Margin="0,4,0,0">
+        <Panel.Styles>
           <Style Selector="Button.ib.dim">
             <Setter Property="Foreground" Value="{DynamicResource Now.Secondary}" />
           </Style>
-        </DockPanel.Styles>
-        <Button DockPanel.Dock="Left" Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
+        </Panel.Styles>
+        <Button HorizontalAlignment="Left" Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
           <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
         </Button>
-        <Button DockPanel.Dock="Right" Classes="plain ib dim" Classes.on="{Binding RepeatOn}" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat">
+        <Button HorizontalAlignment="Right" Classes="plain ib dim" Classes.on="{Binding RepeatOn}" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat">
           <c:Icon Data="{x:Static t:Icons.Repeat}" Size="18" />
         </Button>
-        <StackPanel Orientation="Horizontal" Spacing="34" HorizontalAlignment="Center" Margin="26,0,0,0">
+        <StackPanel Orientation="Horizontal" Spacing="34" HorizontalAlignment="Center">
           <Button Classes="plain ib" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous track"><c:Icon Data="{x:Static t:Icons.Previous}" Size="20" /></Button>
           <Button Classes="plain" Width="40" Height="40" CornerRadius="20" HorizontalContentAlignment="Center"
                   Background="{DynamicResource Now.AccentFill}" Foreground="{DynamicResource OnAccent}" Command="{Binding ToggleCommand}"
@@ -69,7 +70,7 @@
           </Button>
           <Button Classes="plain ib" Command="{Binding NextCommand}" ToolTip.Tip="Next track"><c:Icon Data="{x:Static t:Icons.Next}" Size="20" /></Button>
         </StackPanel>
-      </DockPanel>
+      </Panel>
     </StackPanel>
   </Panel>
 </Window>

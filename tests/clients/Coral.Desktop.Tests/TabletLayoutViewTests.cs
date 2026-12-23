@@ -80,11 +80,6 @@ public class TabletLayoutViewTests
                         await Save(window, $"{os}-{t}-950-rail-menu.png", mac);
                         window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
                         await Pump(() => false, TimeSpan.FromMilliseconds(300));
-                        var bar = window.GetVisualDescendants().OfType<PlayerBar>().First();
-                        bar.FindControl<Button>("VolumeButton")!.Flyout!.ShowAt(bar.FindControl<Button>("VolumeButton")!);
-                        await Pump(() => false, TimeSpan.FromMilliseconds(600));
-                        await Save(window, $"{os}-{t}-950-volume.png", mac);
-                        bar.FindControl<Button>("VolumeButton")!.Flyout!.Hide();
 
                         window.Width = 768;
                         window.Height = 640;

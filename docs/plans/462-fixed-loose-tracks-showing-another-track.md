@@ -126,19 +126,25 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
   disc numbers, `AdoptUntaggedFiles`) again on the whole set, then `LooseFiles.Plan`.
 - A stored file is loose when `OwnAlbumTagged == false`. For a track stored before that field was kept (null), it may
   be loose when its album is named after its folder (`MaybeLoose`). `AlbumJoins.Tagged` is not used here: it counts a
-  file with a track number as tagged, and loose mixes often have one. Such a track is read again and the read tells.
+  file with a track number as tagged, and loose mixes often have one. Such a track is read again and the read tells:
+  a file read again that has an album tag is dropped before the folder steps and is not indexed. It stays as stored
+  (album, totals, added date, cover), counts as a tagged sibling in `StoredSiblings`, and is not read again in the
+  same scan. Many tagged albums are named like their folder, so this matters for the one-time correction.
 - `GetAlbumBulk`: a file in `OwnAlbum` gets the name `LooseFiles.AlbumName` and the key `LooseFiles.GroupKey`. Its
   album artist tag, year and totals stay as tagged. `SetOwnRelease` stores these, so `AlbumJoins` keeps it as it is
   (`OwnAlbumTagged` is false: no rule joins it).
 - `IndexSingleFilesBulk` / `IndexAlbumBulk`: a loose file's own album picks its art from that file (as
   `PickArtwork(folderIsAlbum: false)` does). The folder album of loose files picks art only when
   `FolderAlbumKeepsPicture`, or the folder's image as above; else, when it has artwork and every track on it is loose
-  and it is not a joined album, its artwork is removed (a new `_albumsWithoutArtwork` set, handled next to `ProcessPendingArtworksAsync`). A real album
-  never matches this: it has tagged tracks.
+  and it is not a joined album, its artwork is removed (a new `_albumsWithoutArtwork` set, handled next to `ProcessPendingArtworksAsync`). "Every track
+  is loose" means `OwnAlbumTagged == false` for all of them, so an album with a track that is tagged, or that was not
+  read since the field was kept (null), keeps its cover.
 - Added date: when a file moves to a new own album, that album gets the `CreatedAt` of the album the track was on
   (the folder album). In a first scan there is no old album, so it gets its file's date as every new album does
   (#453, `NewAlbum` and `_albumDates`). A file that goes back to the folder album leaves the folder album's date as it
-  is. So neither the scan nor the one-time correction puts an album at the top of Recently added.
+  is. The same holds for any file read again for this rule (not because it changed), also one that a release
+  adopts: an album made in this scan for it takes the older date (`InheritDate`, `_readAgain`). So neither the scan
+  nor the one-time correction puts an album at the top of Recently added.
 - Moving a track between albums uses the existing regroup path (`IndexTrackBulk` on a changed album, `_albumMoves`), so
   plays, playlists and track favourites stay (same track id). An album favourite stays on the folder album, which
   keeps its id. Only when every file of a folder album splits out, so the folder album is left empty, does its
@@ -168,11 +174,11 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
 - At the start of `IndexDirectoryGroups`, after `DeleteMissingTracks`: when the flag is set, the folders whose loose
   files (as above) are on an album with a cover and more than one track (`FoldersWithLooseCovers`; only there can the
   cover be another file's picture) go through `IndexDirectory` with their loose files only. Folders where a loose file
-  was deleted go the same way, in the same scan. This works in both scan modes and in Coral.Cli, and reads no other
-  file.
+  was deleted go the same way, in the same scan. Only the files that are loose when read are indexed (see above).
+  This works in both scan modes and in Coral.Cli, and reads no other file.
 - `FinalizeIndexing` clears the flag next to `AlbumJoinsPending`, so a scan stopped halfway does it again next time.
 - Two new log lines (info):
-  - `— → Read {Count} loose files again`
+  - `— → Read {Count} loose files again` (the files indexed, tagged ones left out)
   - `— → Removed the cover of {Count} albums of loose files`
 
 ## Files
@@ -213,6 +219,9 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
     retagged with its old write time keeps its old name, so it was not read). The same scan without the flag
     changes nothing. The split-out albums have the folder album's added date, the favourite stays on the folder
     album, and the flag is cleared.
+  - The one-time correction beside a tagged album named like its folder, stored with `OwnAlbumTagged = null` and
+    `DiscTotal = 0` (its files say 1 disc): the album keeps its id, added date, `DiscTotal` and cover, and its files'
+    read times stay.
 - After the rebase on #456, in `IndexerServiceTests.LooseFiles.cs`: every file of a folder album with a favourite
   splits out. The folder album's id resolves (`AlbumRedirects.Resolve`) to the album the favourite moved to. A file
   that loses its picture later makes the folder album again with its old id.

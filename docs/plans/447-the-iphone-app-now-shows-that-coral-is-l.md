@@ -92,12 +92,18 @@ keeps its own idle line).
     scan reads "Scanning · 840 of 1,350"
   - a completed or failed scan → idle
 - **Shots**: the new ShotCases case, light and dark.
-- **Simulator, real server**:
-  - The coral service (`scripts/test-server.sh`) runs an older server (2.1.0, before PR #340). Open Music folders
-    there and check that it loads and reads "Checked …" as today. This is the older-server check.
-  - For the new states: start the branch's server with `.kiruna/scratch-api.sh` on a task port, add a second folder
-    from the phone and take screenshots of "Waiting to scan" / "Scanning · n files found" / "Scanning · n of m".
-    The test library is small, so the listing state may pass fast; the previews cover each state exactly.
+- **Simulator, real server** (`scripts/test-server.sh`, the coral service):
+  - First check what the service sends: `GET /api/music-folders` and `GET /api/version`. When I wrote this plan it
+    sent no `pendingScan`, `scanHeld` or `phase` (version 2.1.0, commit 57de7392, an image built before PR #340
+    was merged). The image may be newer when I build, so I check again then.
+  - If it sends the new fields: check the new states there. Add a second folder from the phone and take screenshots
+    of "Waiting to scan", "Scanning · n files found" and "Scanning · n of m". The test library is small, so the
+    listing state may pass fast. The previews cover each state exactly.
+  - If it does not: open Music folders there and check that it loads and reads "Checked …" as today. Then check
+    the new states on the branch's server from `.kiruna/scratch-api.sh`. It reads the test data from the
+    `KIRUNA_DATA_*` folders on the Mac. If it does not run in this task, the previews and unit tests cover the new
+    states, and I say so in the PR.
+  - The older-server case is always covered by the decode unit test above.
 - `scripts/lint.sh`, and the CoralTests unit tests. No UI test change: no UI test opens Music folders today.
 
 ## Open questions

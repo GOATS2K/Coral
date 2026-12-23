@@ -38,7 +38,8 @@ The first sound analysis of a large library takes hours. Today only Settings ›
 
 ### Server
 
-- **`AnalysisSpeed`** (new, `src/server/Coral.Api/Workers/AnalysisSpeed.cs`, a singleton with `TimeProvider`):
+- **`AnalysisSpeed`** (new, `src/server/Coral.Api/Workers/AnalysisSpeed.cs`, made by `EmbeddingWorker` with its
+  `TimeProvider` and offered as `EmbeddingWorker.Speed`, so it needs no registration of its own):
   - `Finished()`: called by `EmbeddingWorker.RunJobAsync` each time the analyser ends a track (stored or failed). A track
     cut short by a stop doesn't count. Skipped tracks (already analysed, too short, too long) never reach it.
   - Keeps the finish times of the last 10 minutes in an `ImmutableQueue<DateTimeOffset>`, swapped in one step with
@@ -54,7 +55,8 @@ The first sound analysis of a large library takes hours. Today only Settings ›
   minutes. Null until that speed is known, and while idle." `SoundAnalysisController` fills it from `AnalysisSpeed` with
   `RemainingTracks`.
 - `openapi.json` from the build, `bun generate-client` (`schema.d.ts`), `generate-models.py` (`Models.g.cs`).
-- `VERSION`: the CI check says whether this addition needs 2.2.0 (the last tag is `v2.1.0-beta.2`, VERSION is 2.1.0).
+- `VERSION` stays 2.1.0: the CI check skips pre-release tags, and 2.1.0 is already a higher minor than the newest
+  release tag (`v0.2.1`).
 
 No endpoint, hub message or name changes. Nothing is missing on the server for this task.
 
@@ -97,8 +99,8 @@ Home:
 
 ## Files
 
-- `src/server/Coral.Api/Workers/AnalysisSpeed.cs` (new), `Workers/EmbeddingWorker.cs`, `Program.cs` or
-  `CoralServer.cs` (register the singleton), `Controllers/SoundAnalysisController.cs`, `openapi.json`, `VERSION`
+- `src/server/Coral.Api/Workers/AnalysisSpeed.cs` (new), `Workers/EmbeddingWorker.cs`,
+  `Controllers/SoundAnalysisController.cs`, `openapi.json`
 - `src/clients/Coral.Web/src/api/schema.d.ts`, `src/ui/AnalysisNotice.tsx`, `src/pages/Home.tsx`,
   `src/pages/Settings.tsx`, `src/index.css`, `e2e/mock-api.ts`, a new `e2e/analysis.spec.ts`
 - `src/clients/Coral.Desktop/Api/Models.g.cs`, `ViewModels/Pages.cs`, `ViewModels/Settings.cs`,

@@ -67,6 +67,7 @@ public class EmbeddingWorker : BackgroundService
         _modelDownloader = modelDownloader;
         _timeProvider = timeProvider;
         _lifetime = lifetime;
+        Speed = new AnalysisSpeed(timeProvider);
         MaxConcurrentInstances = config.Value.Inference.MaxConcurrentInstances;
         _semaphore = new SemaphoreSlim(MaxConcurrentInstances);
     }
@@ -75,6 +76,9 @@ public class EmbeddingWorker : BackgroundService
     /// Tracks queued to be analysed again, or being analysed again, whose new result isn't stored yet.
     /// </summary>
     public bool IsReanalysing(Guid trackId) => _reanalysing.ContainsKey(trackId);
+
+    /// <summary>How fast tracks are analysed, and the time left.</summary>
+    public AnalysisSpeed Speed { get; }
 
     /// <summary>How many tracks are analysed at once: the configured value, or the last one set through onboarding.</summary>
     public int MaxConcurrentInstances { get; private set; }
@@ -350,6 +354,7 @@ public class EmbeddingWorker : BackgroundService
                 await TrackAnalysisStore.SaveAsync(context, track.Id, analysis, _logger, CancellationToken.None);
             }
 
+            Speed.Finished();
             _logger.LogInformation("Stored embeddings for track {FilePath} in {Time:F2}s",
                 track.AudioFile.FilePath, sw.Elapsed.TotalSeconds);
         }
@@ -360,6 +365,7 @@ public class EmbeddingWorker : BackgroundService
         }
         catch (Exception ex)
         {
+            Speed.Finished();
             _logger.LogError(ex, "Failed to get embeddings for track: {Path}", track.AudioFile.FilePath);
 
             try

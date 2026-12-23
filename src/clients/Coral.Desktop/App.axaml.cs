@@ -108,7 +108,7 @@ public partial class App : Application
                 }),
             });
             desktop.ShutdownRequested += (_, _) => _ = _updates.DisposeAsync().AsTask();
-            if (OperatingSystem.IsMacOS()) desktop.Exit += (_, e) => EndOnMac(e.ApplicationExitCode);
+            if (!OperatingSystem.IsWindows()) desktop.Exit += (_, e) => EndHere(e.ApplicationExitCode);
             _ = player.Run();
             _ = shell.Start();
         }
@@ -116,19 +116,23 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// The end of Coral on macOS, however it was asked to quit. It runs last: the windows have closed and saved their
-    /// place. Two things make the usual way out (Program returns, the C library's exit() runs) unsafe there:
-    /// - Quit in the Dock, a logout and a restart call exit() from inside this event, so Program never goes on.
-    /// - exit() runs Avalonia's native destructors after .NET has let go of the thread, one of them calls .NET, and .NET 11
+    /// The end of Coral on macOS and Linux, however it was asked to quit: everything is stopped and written, then the
+    /// process ends. It runs last: the windows have closed and saved their place. The usual way out (Avalonia's dispatcher
+    /// stops, Program returns, the C library's exit() runs) can crash on both:
+    /// - macOS: Quit in the Dock, a logout and a restart call exit() from inside this event, so Program never goes on. And
+    ///   exit() runs Avalonia's native destructors after .NET has let go of the thread, one of them calls .NET, and .NET 11
     ///   aborts (https://github.com/AvaloniaUI/Avalonia/issues/22062). Avalonia fixed it in 12; 11.3.24 still has it.
-    /// So everything is stopped and written here, and the process ends without those destructors. With Avalonia 12, only
-    /// the first reason is left: then StopLocal and CloseFiles are enough.
+    /// - Linux: with an input method (IBus, the default on Ubuntu, or Fcitx), Avalonia hears of every program that comes to
+    ///   or leaves the session bus, on the bus's own thread, and tells the dispatcher. Once that has stopped, the D-Bus
+    ///   library's thread ends in an unhandled TaskCanceledException. Coral itself leaves the bus as it quits (its media
+    ///   controls), so this happened on every close. From here the dispatcher never stops.
     /// </summary>
-    private static void EndOnMac(int exitCode)
+    private static void EndHere(int exitCode)
     {
         StopLocal();
         CloseFiles?.Invoke();
-        MacApp.EndProcess(exitCode);
+        if (OperatingSystem.IsMacOS()) MacApp.EndProcess(exitCode);
+        Environment.Exit(exitCode);
     }
 
     /// <summary>How long quitting may take. The databases survive a harder end: both keep a log of unfinished writes.</summary>

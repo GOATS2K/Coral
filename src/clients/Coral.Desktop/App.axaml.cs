@@ -55,6 +55,8 @@ public partial class App : Application
             var main = new MainWindow { DataContext = shell };
             desktop.MainWindow = main;
             if (OperatingSystem.IsMacOS()) UseMacMenus(main, shell);
+            // Windows: Previous, Play/Pause and Next under the window's preview in the taskbar.
+            TaskbarButtons.Attach(main, player);
             // Another launch asked for the window: bring this one forward instead of a second Coral.
             Instance?.Listen(() => Dispatcher.UIThread.Post(() =>
             {

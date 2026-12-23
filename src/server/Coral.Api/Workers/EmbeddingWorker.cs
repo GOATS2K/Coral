@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Threading.Channels;
 using Coral.Configuration.Models;
 using Coral.Database;
+using Coral.Inference;
 using Coral.Services;
 using Coral.Services.ChannelWrappers;
 using Microsoft.Extensions.Options;
@@ -195,6 +196,12 @@ public class EmbeddingWorker : BackgroundService
             _reanalysing.TryRemove(new KeyValuePair<Guid, int>(id, 0));
     }
 
+    /// <summary>
+    /// Why no track can be analysed: the embeddings database can't store the result, or ONNX Runtime has no library
+    /// for this computer (osx-x64). Null when analysis can run.
+    /// </summary>
+    private static string? AnalysisProblem => EmbeddingService.Unavailable ?? SoundAnalysisSupport.Unavailable;
+
     private async Task PrefetchLoopAsync(ChannelWriter<EmbeddingJob> writer, CancellationToken stoppingToken)
     {
         var buffer = SequentialFilePrefetcher.CreateBuffer();
@@ -202,11 +209,14 @@ public class EmbeddingWorker : BackgroundService
         {
             if (EmbeddingService.Unavailable != null)
                 _logger.LogWarning("Tracks won't be analysed: {Problem}", EmbeddingService.Unavailable);
+            else if (SoundAnalysisSupport.Unavailable != null)
+                _logger.LogWarning("Tracks won't be analysed: {Problem} ({Reason})", SoundAnalysisSupport.Unavailable,
+                    SoundAnalysisSupport.Reason);
 
             await foreach (var job in _queue.Reader.ReadAllAsync(stoppingToken))
             {
                 // Its result couldn't be stored, so the analysis would only be repeated after a fix.
-                if (EmbeddingService.Unavailable != null)
+                if (AnalysisProblem != null)
                 {
                     JobEnded(job);
                     continue;

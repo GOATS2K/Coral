@@ -96,7 +96,7 @@ url="http://127.0.0.1:$port"
 set -m
 ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="$url" CORAL_Paths__Data="$run" CORAL_Auth__AllowHttpCookies=true \
   nohup dotnet run --project src/server/Coral.Api --no-launch-profile \
-  -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true > "$run/api.log" 2>&1 < /dev/null &
+  -p:SkipFrontendBuild=true > "$run/api.log" 2>&1 < /dev/null &
 pid=$!
 set +m
 echo "$run" > "/tmp/coral-scratch-$pid.dir"

@@ -9,20 +9,17 @@ Coral is a self-hosted music streaming platform with:
 - **Coral.iOS**: native SwiftUI iOS app (see `src/clients/Coral.iOS`)
 - **Coral.Api**: C# ASP.NET Core backend API
 - **Coral.Desktop**: Avalonia desktop app (see `src/clients/Coral.Desktop`). It connects to a Coral server over HTTP, or ("Use this computer") runs the server inside the app with `CoralHost.StartEmbedded` (src/server/Coral.Api/CoralHost.cs), with no network port (`Services/ThisComputer.cs`). When a standalone server already has the data folder, Desktop uses it with local sign-in
-- **Coral.Essentia.Cli**: C++ CLI for audio feature extraction
-- **Coral.Essentia.API**: Python FastAPI inference service, kept as the only GPU inference path
 
 ### Repository layout
 - `src/server`: Coral.Api
-- `src/lib`: Coral.Dto, Coral.Services, Coral.Database, Coral.Database.Models, Coral.Configuration, Coral.Encoders, Coral.Events, Coral.BulkExtensions
-- `src/inference`: Coral.Essentia.Cli, Coral.Essentia.API
+- `src/lib`: Coral.Dto, Coral.Services, Coral.Inference, Coral.Database, Coral.Database.Models, Coral.Configuration, Coral.Encoders, Coral.Events, Coral.BulkExtensions
 - `src/plugins`: Coral.PluginBase, Coral.PluginHost, Coral.Plugin.LastFM
 - `src/clients`: Coral.Web, Coral.iOS, Coral.Desktop
 - `src/tools`: Coral.Cli, libmpv-build
 - `tests`: mirrors `src` (`tests/lib`, `tests/clients`); `tests/Content` holds the shared test media
 - `docs`: `design` and `plans`
 
-The backend uses SQLite for transactional data and DuckDB for vector embeddings and recommendations. Audio feature extraction for ML-based recommendations uses the Essentia C++ library via Coral.Essentia.Cli (cross-platform). The Python FastAPI service (Coral.Essentia.API) is kept: it is the only GPU inference path.
+The backend uses SQLite for transactional data and DuckDB for vector embeddings and recommendations. Audio feature extraction for ML-based recommendations runs in the server, in C# with ONNX Runtime (`src/lib/Coral.Inference`). It uses an NVIDIA GPU (after a download the user agrees to) or Apple's CoreML when one works, else the CPU.
 
 ## Build & Development
 
@@ -137,7 +134,7 @@ Write and run a test (`src/clients/Coral.Web/e2e/`, `playwright.config.ts`):
 **Key Services**:
 - **IndexerService** (src/lib/Coral.Services/IndexerService.cs): Scans music libraries, indexes audio files, extracts metadata, manages track embeddings
 - **TranscoderService** (src/lib/Coral.Services/TranscoderService.cs): Handles HLS transcoding for audio streaming
-- **InferenceService** (src/lib/Coral.Services/InferenceService.cs): Extracts audio embeddings via Coral.Essentia.Cli (C++) for recommendations
+- **InferenceService** (src/lib/Coral.Services/InferenceService.cs): Analyses tracks with Coral.Inference for recommendations: embedding, key, BPM and mood
 - **PlaybackService** (src/lib/Coral.Services/PlaybackService.cs): Manages playback sessions and HLS playlist generation
 - **EncoderFactory** (src/lib/Coral.Encoders/EncoderFactory.cs): Platform-aware encoder instantiation for audio conversion
 
@@ -164,12 +161,12 @@ Dual-database architecture for optimal performance:
 
 ### Audio Feature Extraction Pipeline
 
-Coral.Essentia.Cli (C++) handles audio feature extraction using the Essentia library:
-- Cross-platform CLI tool that uses TensorFlow models for audio analysis
-- Extracts 256-dimensional embeddings for track recommendations
-- InferenceService invokes this CLI tool as a subprocess
-- Embeddings will be stored in DuckDB for cosine similarity search (migration in progress)
-- The Python service (Coral.Essentia.API) is kept as the only GPU inference path
+`src/lib/Coral.Inference` analyses audio in the server's process, with no Python and no C++ program:
+- ffmpeg decodes the track, C# does Essentia's preprocessing, and ONNX Runtime runs the models
+- It gives a 1280-dimensional embedding for recommendations, and the key, BPM and mood
+- InferenceService runs it and downloads the models on first use; the embeddings are stored in DuckDB
+- See `docs/plans/inference-onnx-csharp.md`
+- It runs on the CPU, on an NVIDIA GPU with files the user downloads in Settings, or on CoreML on a Mac with Apple silicon (`OnnxSessions.cs`)
 
 ### Frontend Architecture
 
@@ -235,17 +232,15 @@ Read the app's design rules before you change any UI.
 2. **Database Changes**: Create migrations with `dotnet ef migrations add <name> --project src/lib/Coral.Database`, they apply automatically on next API startup
 3. **New Audio Encoders**: Implement IEncoder with EncoderFrontendAttribute, factory will auto-discover based on platform
 4. **New Plugins**: Implement IPlugin interface, place in plugin directory, PluginInitializer worker loads on startup
-5. **Audio Feature Extraction**: Coral.Essentia.Cli handles all audio analysis, invoked by InferenceService as a subprocess
+5. **Audio Feature Extraction**: `src/lib/Coral.Inference` handles all audio analysis, run by InferenceService in the server's process
 6. **Pull request titles**: every PR title follows `docs/pr-titles.md`, because release notes are built from them. PRs people who use Coral would not notice get the label `internal`.
 7. **Commit messages**: every commit must follow Conventional Commits, `type(scope): description`, for example `fix(indexer): skip empty files`. PR titles do not use the prefix. The details are in `docs/pr-titles.md`.
 
 ## Platform Notes
 
-- **Coral.Essentia.Cli**: C++ CLI tool for audio feature extraction, targeting cross-platform support (currently in development)
 - **macOS/Linux/Windows**: Encoder availability varies by platform (see EncoderFactory)
 - **.NET 11** required for backend
 - **Bun** recommended for Coral.Web development
-- **Python inference API**: Coral.Essentia.API is kept as the only GPU inference path
 
 ## Notes to Claude
 - When you are repeatedly struggling with fixing the same bug, take a step back, evaluate your implementation from top to bottom and focus on any architectural issues that may be the cause - rather than applying quick band-aid fixes.
@@ -265,15 +260,15 @@ Read the app's design rules before you change any UI.
 
 ## Notes from tasks
 
-- The swagger build step runs everywhere (the csproj always gives it a scratch data folder under obj/, in the agent box and in a Mac host task), so `dotnet build src/server/Coral.Api -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true` writes openapi.json. Don't build with SkipSwaggerGen or edit openapi.json by hand; commit the file the build writes.
+- The swagger build step runs everywhere (the csproj always gives it a scratch data folder under obj/, in the agent box and in a Mac host task), so `dotnet build src/server/Coral.Api -p:SkipFrontendBuild=true` writes openapi.json. Don't build with SkipSwaggerGen or edit openapi.json by hand; commit the file the build writes.
 - Coral.Desktop view renders with CORAL_VIEW_OUT are not all stable: the TrackRadioViewTests PNGs (radio-menu*, radio-offline*, radio-unavailable*, radio-no-similar*) change between two runs of the same build. For a pixel-for-pixel before/after check, use HiddenTracksViewTests and PlaylistMoreLikeThisViewTests, which are stable.
 - To shoot Coral.Web states that are hard to reach (offline card, Play on toasts), import the real module from the Vite dev server in a kiruna-browse eval, for example `eval import('/src/state/net.ts').then(m=>m.setOffline(true))`. It shares the app's Jotai store. Only one `bun dev` can run per checkout (Vite's command lock), so stop it before you start another one against a different CORAL_API.
 - In Coral.Desktop view tests the offline card shows only when the API's Base is on this computer (embedded mode); with Make.Api()'s default Base the shell shows the Offline pill instead. Set api.Base.Returns(new Uri("http://127.0.0.1:5036/")) to draw the card. FavouritesPageViewModel also needs FavoriteTracks/Albums/Artists stubbed, or its empty line never shows.
-- To shoot Coral.Web's first-run setup and "no music" Home, start a scratch Coral.Api with an empty data folder (CORAL_Paths__Data=$(mktemp -d), dotnet run --no-launch-profile -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true) and point bun dev at it with CORAL_API. For "Can't reach Coral" with the development card, set CORAL_API to a port with nothing on it. Stop servers by PID: pkill -f with a pattern that is also in your own command line kills your shell.
+- To shoot Coral.Web's first-run setup and "no music" Home, start a scratch Coral.Api with an empty data folder (CORAL_Paths__Data=$(mktemp -d), dotnet run --no-launch-profile -p:SkipFrontendBuild=true) and point bun dev at it with CORAL_API. For "Can't reach Coral" with the development card, set CORAL_API to a port with nothing on it. Stop servers by PID: pkill -f with a pattern that is also in your own command line kills your shell.
 - A scratch Coral.Api with an empty data folder needs a first user before POST /api/auth/local works (it answers 409 "Set up Coral first"): POST /api/auth/register with a username, password and device, then POST /api/onboarding/register?path=<repo>/tests/Content with the token. Use this only for first-run and empty-library states. Everything else uses `.kiruna/scratch-api.sh`.
 - For Coral.Desktop before/after shots, write the view test first, then `git worktree add /tmp/main-wt main`, copy the test file in, build and run it there with CORAL_VIEW_OUT=before, and run it on the branch with CORAL_VIEW_OUT=after. Each worktree has its own obj/, so the two builds don't clash. Don't run two `dotnet build`s in the same checkout at once.
 - In Coral.Web e2e tests at the phone size, a menu opened by clicking a button that Playwright first scrolls into view (Settings rows, a row's ···) can close at once: the scroll event reaches MenuHost after the menu opened, and a scroll closes an open menu. Open such menus in an `expect(async () => { ... }).toPass()` that clicks again until the menu item is visible (see e2e/key-bpm.spec.ts).
-- The test library from `.kiruna/scratch-api.sh` already has key, BPM, mood and embeddings. For a fresh analysis run, re-analyse an album on the script's copy with POST /api/albums/{id}/analyse (it runs in the server, so the script's -p:SkipEssentiaBuild=true is fine) and wait until GET /api/sound-analysis says `analysing: false`.
+- The test library from `.kiruna/scratch-api.sh` already has key, BPM, mood and embeddings. For a fresh analysis run, re-analyse an album on the script's copy with POST /api/albums/{id}/analyse (it runs in the server, so the script's is fine) and wait until GET /api/sound-analysis says `analysing: false`.
 - In Coral.Web e2e tests, page.clock.install() leaves the fake clock running in real time between steps, so on a busy machine timers fire and positions move between two test lines. Pause it (page.clock.pauseAt a time a few seconds ahead) before counting a timeout, and take samples only after the step they check.
 - The agent box sets DOTNET_USE_POLLING_FILE_WATCHER=true, so reloadOnChange compares file write times every 4 s, and two quick writes can share one write time. A test that waits for a config reload should first age the old file (File.SetLastWriteTimeUtc an hour back), as ConfigurationWriteTests does.
 - Coral.Web's e2e tests can check audio sample by sample: e2e/capture.ts records the player's audio element through an AudioWorklet (startCapture/finishCapture) and compares it with reference files (compare, compareAround). e2e/fixtures/make-gapless.sh makes the FLAC fixtures, and gapless.spec.ts shows how to use them.

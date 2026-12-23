@@ -20,11 +20,21 @@ const known: [string, string][] = [
 ]
 const tagName = (key: string) => known.find(([k]) => k === key)?.[1] ?? key.toUpperCase()
 
+/** Tags other apps keep for themselves: DJ software's markers, or values that aren't text. */
+const appDataPrefixes = ['serato_', 'traktor', 'rekordbox', 'engine_']
+const isAppData = (key: string, files: TagFile[]) =>
+  appDataPrefixes.some((p) => key.toLowerCase().startsWith(p))
+  // eslint-disable-next-line no-control-regex
+  || files.some((f) => /[\u0000-\u0008\u000e-\u001f]/.test(f.tags[key] ?? ''))
+
+/** Long text (lyrics, a long comment) gets a field of several lines. */
+const isLong = (v: string | null) => !!v && (v.length > 80 || v.includes('\n'))
+
 /** The tags of the files: one row per name, with the value they share, or null when they differ. */
 function rows(files: TagFile[]) {
-  // Data other apps keep in tags (Serato's markers and the like) is kept as it is and not shown.
-  // Coral's own fields always show, also when empty; then every other tag the files have.
-  const keys = [...new Set([...known.map(([k]) => k), ...files.flatMap((f) => Object.keys(f.tags))])].filter((k) => known.some(([x]) => x === k) || files.every((f) => (f.tags[k] ?? '').length <= 256) && !k.startsWith('serato_'))
+  // Coral's own fields always show, also when empty; then every other tag the files have, long text (lyrics) too.
+  // Only app data (Serato's markers and the like, or binary values) is kept as it is and not shown.
+  const keys = [...new Set([...known.map(([k]) => k), ...files.flatMap((f) => Object.keys(f.tags))])].filter((k) => known.some(([x]) => x === k) || !isAppData(k, files))
   const order = (k: string) => { const i = known.findIndex(([x]) => x === k); return i < 0 ? known.length : i }
   keys.sort((a, b) => order(a) - order(b) || a.localeCompare(b))
   return keys.map((key) => {
@@ -54,8 +64,11 @@ function TagList({ r, files }: { r: TagEditorRequest; files: TagFile[] }) {
             <div key={key} className="tag-row" role="listitem">
               <label className="tag-key ell" htmlFor={`tag-${key}`}>{tagName(key)}</label>
               <span className="tag-cell">
-                <input id={`tag-${key}`} className="field tag-value" value={shown ?? ''} placeholder={shown === null ? 'Different values' : ''}
-                  onChange={(e) => setEdits({ ...edits, [key]: e.target.value })} aria-describedby={line ? `reads-${key}` : undefined} />
+                {isLong(shown)
+                  ? <textarea id={`tag-${key}`} className="field tag-value long" value={shown ?? ''} spellCheck={false}
+                    onChange={(e) => setEdits({ ...edits, [key]: e.target.value })} />
+                  : <input id={`tag-${key}`} className="field tag-value" value={shown ?? ''} placeholder={shown === null ? 'Different values' : ''}
+                    onChange={(e) => setEdits({ ...edits, [key]: e.target.value })} aria-describedby={line ? `reads-${key}` : undefined} />}
                 {line && <span className="tag-reads ell" id={`reads-${key}`}>{line}</span>}
                 {coral[key] !== undefined && <span className="tag-where">Only in Coral. The file has {coral[key] ? `“${coral[key]}”` : 'none'}.</span>}
               </span>
@@ -72,7 +85,7 @@ function TagList({ r, files }: { r: TagEditorRequest; files: TagFile[] }) {
         )}
         <button type="button" className="tag-add"><I.Plus size={18} />Add tag</button>
       </div>
-      {!!r.unwritable && <p className="dlg-note"><I.Warning size={14} /> {r.unwritable === 1 ? '1 file is read-only. Its changes stay in Coral.' : `${r.unwritable} files are read-only. Their changes stay in Coral.`}</p>}
+      {!!r.unwritable && <p className="dlg-note"><I.Warning size={14} /> {r.unwritable === 1 ? '1 file is read-only. Coral can’t save it.' : `${r.unwritable} files are read-only. Coral can’t save them.`}</p>}
     </>
   )
 }

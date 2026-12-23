@@ -55,6 +55,10 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
 
     public override bool ShowsLibrary => true;
 
+    /// <summary>"Scanning · n of m tracks" while a music folder's tracks are being read; null shows no card.</summary>
+    [ObservableProperty] private string? _scanLine;
+    [ObservableProperty] private double _scanFraction;
+
     protected override async Task Load()
     {
         var recent = Api.RecentlyAddedAlbums();

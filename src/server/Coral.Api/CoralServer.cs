@@ -42,9 +42,6 @@ public static class CoralServer
     /// </exception>
     public static WebApplication Build(CoralServerOptions options)
     {
-        // A release's own ffmpeg and ffprobe (next to Coral.Api, or next to Coral Desktop) go first on PATH when they
-        // start. The start log says which ones run (WarnAboutMissingTools).
-        Coral.Encoders.BundledPrograms.UseOwn();
         // One process per data folder. A folder given with CORAL_Paths__Data (StartEmbedded sets it) is locked before
         // the configuration is read, so a folder in use gets no config.json. The default folder is known only from
         // the configuration; if another server has it, its config.json exists already and reading writes nothing.
@@ -395,19 +392,6 @@ public static class CoralServer
         };
         if (OperatingSystem.IsWindows())
             tools.Add(new("qaac", "AAC uses FFmpeg's encoder instead of Apple's"));
-
-        switch (Coral.Encoders.BundledPrograms.Last)
-        {
-            case { Used: true } used:
-                logger.LogInformation("Using ffmpeg and ffprobe in {Folder}", used.Folder);
-                if (used.Slow != null)
-                    logger.LogWarning("{Programs} took more than {Seconds:0} s to start. Coral uses the bundled programs.",
-                        used.Slow, Coral.Encoders.BundledPrograms.StartTimeout.TotalSeconds);
-                break;
-            case { Found: true, Problem: var problem }:
-                logger.LogWarning("The bundled ffmpeg does not start ({Problem}). Coral uses ffmpeg from PATH.", problem);
-                break;
-        }
 
         var missing = tools.Where(t => !Coral.Encoders.CommonEncoderMethods.CheckEncoderExists(t.Program)).ToList();
         if (missing.Count > 0)

@@ -8,9 +8,8 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        // The built-in server puts the app's own ffmpeg and ffprobe first on PATH when it starts
-        // (BundledPrograms.UseOwn in CoralServer.Build). A Mac app opened from Finder has no Homebrew on PATH, and
-        // Windows has no ffmpeg.
+        // The built-in server runs ffmpeg and ffprobe by name. .NET looks next to the app before PATH, so the
+        // package's own copies are used. A Mac app opened from Finder has no Homebrew on PATH, and Windows has no ffmpeg.
         // CI's check of a packaged app: no window, no lock, no log file (Services/PackageCheck.cs).
         if (args.Contains(PackageCheck.Argument))
         {

@@ -88,7 +88,8 @@ public static class PackageCheck
             step = "Find ffmpeg";
             foreach (var program in new[] { "ffmpeg", "ffprobe" })
             {
-                var path = OnPath(program) ?? throw new CheckFailed($"{program} is not on PATH.");
+                var path = Coral.Encoders.CommonEncoderMethods.FindProgram(program)
+                    ?? throw new CheckFailed($"{program} is not next to the app or on PATH.");
                 if (options.BundledPrograms && !SamePath(Path.GetDirectoryName(path)!, AppContext.BaseDirectory))
                     throw new CheckFailed($"{program} is {path}, outside the app's folder.");
                 output.WriteLine($"{program}: {path}");
@@ -133,16 +134,6 @@ public static class PackageCheck
     private static bool SamePath(string a, string b) =>
         string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
             OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>The first <paramref name="program"/> on PATH, as the server finds it.</summary>
-    private static string? OnPath(string program)
-    {
-        var names = OperatingSystem.IsWindows() ? new[] { program + ".exe" } : [program];
-        return (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .SelectMany(dir => names.Select(n => Path.Combine(dir, n)))
-            .FirstOrDefault(File.Exists);
-    }
 
     private static async Task<long> Read(HttpClient http, Uri? uri, CancellationToken ct)
     {

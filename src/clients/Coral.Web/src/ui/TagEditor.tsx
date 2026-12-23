@@ -25,7 +25,8 @@ const fileTitle = (f: TagFile) => f.tags.title ?? baseName(f.path)
 /** The tags of the files: one row per name, with the value they share, or null when they differ. */
 function rows(files: TagFile[]) {
   // Data other apps keep in tags (Serato's markers and the like) is kept as it is and not shown.
-  const keys = [...new Set(files.flatMap((f) => Object.keys(f.tags)))].filter((k) => files.every((f) => (f.tags[k] ?? '').length <= 256) && !k.startsWith('serato_'))
+  // Coral's own fields always show, also when empty; then every other tag the files have.
+  const keys = [...new Set([...known.map(([k]) => k), ...files.flatMap((f) => Object.keys(f.tags))])].filter((k) => files.every((f) => (f.tags[k] ?? '').length <= 256) && !k.startsWith('serato_'))
   const order = (k: string) => { const i = known.findIndex(([x]) => x === k); return i < 0 ? known.length : i }
   keys.sort((a, b) => order(a) - order(b) || a.localeCompare(b))
   return keys.map((key) => {

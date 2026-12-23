@@ -21,14 +21,32 @@ Screenshots are on the task (real files and tags of the test library: Travel Lig
 Untrue). Both options share the four panes, the patterns, the "Save to" choice and the "not saved" dialog.
 
 - **A. One dialog with four tabs**: Tags · Rename · From names · Cover. "Edit tags" in the track menu edits that track,
-  in the album menu (card and page ···) the album's tracks. Small and in place. The files are the ones it was opened
-  from: it has no file picker of its own.
+  in the album menu (card and page ···) the album's tracks, and in the playlist header's ··· the playlist's tracks.
+  Small and in place. The files are the ones it was opened from: it has no file picker of its own. Coral.Web has no
+  multi-select on track rows, so in A **a playlist is the way to edit tracks from several albums at once**: put them
+  in a playlist (or use an existing one) and choose Edit tags there. A hand-picked set without a playlist is only in
+  B; row multi-select (Ctrl/Shift-click) for A would be its own task with its own design.
 - **B. An Edit tags page**: the files with check boxes on the left, the tags of the ticked files on the right, and
   Rename, From names and Cover as buttons that open the same panes as dialogs. Any set of files, closest to Mp3tag.
   Opened from the same menu items. On a phone the tags list follows the file list.
 
-My pick is **A**: it covers the three jobs where people already are (album page, track rows), and "any selected
-tracks" comes from where it is opened. B is the better choice if picking files by hand inside one album matters more.
+My pick is **A**: it covers the three jobs where people already are (album page, track rows, playlists). It meets
+"any selected tracks" only through a playlist. B covers a hand-picked selection directly, so B is the better choice if
+that matters more.
+
+## The Tags pane
+
+- **Coral's fields always show, in this order, also when empty**: Title, Artist, Album, Album artist, Year, Track,
+  Disc, Genre, Label, Comment. Then every other tag the files have (COMPOSER, CATALOGNUMBER, ISRC, …), by name, and
+  "Add tag" for a new one. Artist holds the artist tag as written ("A & B feat. C"): Coral splits it into artists as
+  the indexer does today.
+- **Fields that differ** between the files show an empty field with the placeholder "Different values". A field that
+  is not touched is **kept as it is in every file**: Save writes only the fields the user changed (typed in, cleared,
+  removed with −, or added). Clearing a "Different values" field on purpose needs a value or the − button; an
+  untouched empty field is never written.
+- Tags that hold data other apps keep (Serato markers, anything over 256 characters, binary values) are kept as they
+  are and not listed.
+- Track and Disc show the number as stored ("1/13"); a plain number keeps the total that was there.
 
 ## Where a change goes: files or only Coral
 
@@ -40,11 +58,18 @@ tracks" comes from where it is opened. B is the better choice if picking files b
   changes: the Tags pane says "2 files are read-only. Their changes stay in Coral.", and the "not saved" dialog's
   button is "Save in Coral".
 - **Only in Coral** survives every rescan, also when the file's other tags change later. Coral keeps the file's own
-  value next to it, so the row shows "Only in Coral. The file has “…”." Saving with "Files" writes it into the file
-  and drops the Coral-only value; "Use the file's value" (on that line) drops it without writing.
+  value next to it, so the row shows "Only in Coral. The file has “…”." Editing that row and saving with "Files"
+  writes it into the file and drops the Coral-only value; "Use the file's value" (on that line) drops it without
+  writing. Coral-only rows the user didn't touch stay as they are.
 - **Albums are grouped by the values Coral shows**, wherever they are stored: the indexer applies Coral-only values to
   what it read from the file before it groups (AlbumIdentity), so an album name fixed only in Coral regroups the same
   as one fixed in the file.
+- **Built on #455.** #455 adds a join step after each scan (`AlbumJoins.Apply`) that groups from each track's own
+  release columns (the `Own…` fields), and changes IndexerService's grouping. This task lands after #455 and builds on
+  it: Coral-only Album, Album artist and Year values are written into the track's `Own…` fields (the file's values
+  stay in TagOverride.FileValue), so the join and any split-back group by what Coral shows. A join or split never
+  reads the file's value over a Coral-only one. Tests: a Coral-only album name survives a rescan with the join step,
+  and a split-back keeps it. If #455 changes shape before this is built, this section follows its final columns.
 - Renaming always changes files. A cover can be "Only Coral" too.
 
 ## Formats
@@ -79,7 +104,8 @@ For each file, alone, so one failure never stops the others:
    pictures, chapters, lyrics, ReplayGain, Serato data) stays as ATL read it.
 4. **Verify** the copy: ATL reads it again; the changed fields have the new values; every other field and picture is
    byte for byte as before; ffmpeg's hash of the audio packets (`-map 0:a -c copy -f md5`) and the duration equal the
-   original's. Any difference: delete the copy, report "Coral couldn't save this file safely.", leave the original.
+   original's. Any difference: delete the copy, report "The check failed. The file is not changed.", leave the
+   original.
 5. **Swap**: check the original is still unchanged, then `File.Move(copy, original, overwrite: true)`. Permissions are
    copied from the original first.
 6. **Show it at once**: the changed files are indexed again right away (see "Library"), with no rescan.
@@ -119,8 +145,8 @@ results. Same results as Mp3tag for what it supports, a clear message for the re
 - A cover image in the folder (cover.jpg and the like) moves along when every audio file of the folder moves to the
   same new folder. A folder Coral emptied is removed; one with anything left stays.
 - The dialog says: "Other apps, such as Rekordbox, lose renamed files."
-- The file watcher ignores paths Coral itself just changed (a short-lived set of own changes), so it doesn't queue a
-  rename scan for them.
+- The file watcher ignores paths Coral itself just changed, so it doesn't queue a rename scan for them (the
+  `OwnChanges` set under "State and owners").
 
 ## Cover
 
@@ -145,6 +171,64 @@ one owner of indexing (no locks): it reads the files again, applies Coral-only v
 `IndexDirectoryGroups` path, which updates rows in place (UpdateTrackBulk keeps track ids) and regroups albums,
 credits and covers. Clients get the existing library hub refresh. Analysis isn't queued again for tag changes.
 
+**During a long full scan** (default, open question 3): a save writes the files at once, and its `Files` job runs
+between the scan's folders. ScanWorker reads `Files` jobs from their own channel and checks it after each folder
+(IndexDirectoryGroups yields per folder), so an edit waits seconds, never the whole scan. The scan's own later read of
+those files sees nothing new: their stored write time already matches.
+
+## State and owners (no locks)
+
+The user's rule: no `lock`, Monitor or mutex SemaphoreSlim in async code. Each piece of shared state has one owner:
+- **File writes, renames and cover changes**: one `TagWriteWorker` (a BackgroundService) reads a
+  `Channel<TagWriteJob>`. Requests put a job in and await its `TaskCompletionSource` result. So two admins never write
+  one file at once, and the "file changed since" check and the swap happen in one place.
+- **Indexing**: ScanWorker stays the only indexer. It reads the scan channel and the new `Files` channel.
+- **OwnChanges** (paths Coral just wrote, moved or renamed): a singleton `ConcurrentDictionary<string, DateTime>`
+  (path → until when to ignore, 30 s). TagWriteWorker adds; the watcher reads and removes expired entries. No other
+  state.
+- **Undo**: TagWriteWorker owns it too: it writes the last change's undo record per user (an immutable record) to
+  `tag-undo/<userId>.json` in the data folder, written to a temp file and moved in one step. An Undo request is just
+  another job on the same channel, so it can't race a new save.
+- **Settings** (Save to, recent patterns): rows in SQLite per user, written through EF in the request. Two writes to
+  the same row: the last one wins, which is fine for a preference.
+
+## Copy (before → after)
+
+Every new line a user reads. All are new ("— →").
+
+| Where | Line |
+|---|---|
+| Track, album and playlist menus | — → "Edit tags" |
+| Dialog title (A), page title (B) | — → "Edit tags" |
+| Head | — → "13 files" |
+| Tabs (A), buttons (B) | — → "Tags", "Rename", "From names", "Cover" |
+| Tool dialog titles (B) | — → "Rename files", "Tags from file names", "Cover" |
+| Tags pane field names | — → "Title", "Artist", "Album", "Album artist", "Year", "Track", "Disc", "Genre", "Label", "Comment" |
+| Field that differs | — → placeholder "Different values" |
+| Add a tag | — → "Add tag"; placeholders "Name", "Value" |
+| Remove button (screen readers) | — → "Remove Label" |
+| Value only in Coral | — → "Only in Coral. The file has “Dancehall; Disco”." / "Only in Coral. The file has none." |
+| Its action | — → "Use the file's value" |
+| Read-only files | — → "1 file is read-only. Its changes stay in Coral." / "2 files are read-only. Their changes stay in Coral." |
+| Save to | — → "Save to", "Files", "Only Coral" |
+| Buttons | — → "Save", "Cancel", "Rename 13 files", "Save cover" |
+| Pattern field | — → "Patterns", menu headers "Recent", "Ready-made" |
+| Ready-made names | — → "Album folder, numbered", "Number, artist, title", "Number and title", "Artist and title" |
+| Example | — → "Example: Children of Zeus - Travel Light (2018) [FW176] [WEB M4A]/01 - …" |
+| Example, no fit | — → "Example: 01 - Riya & Maverick Soul - Bitterfruit.m4a doesn't fit." |
+| Pattern errors | — → "Coral can't use $regexp.", "A % has no end.", "A quote has no end.", "$num has no )." , "A function needs a name and ( )." |
+| Rename notes | — → "All files move to a new folder. The cover image moves too." / "3 files move to a new folder." |
+| Empty tag | — → "CATALOGNUMBER is empty in 2 files. ∅ marks where." |
+| Bad characters | — → "Some tags have characters a name can't have. They become “-”." |
+| Rename warning | — → "Other apps, such as Rekordbox, lose renamed files." |
+| Preview | — → "Now: 01 - Children of Zeus - The Story So Far....m4a", folder row "Music folder" |
+| From names | — → "Doesn't fit", "1 file doesn't fit. It keeps its tags." / "5 files don't fit. They keep their tags." |
+| Cover | — → "Replace", "Remove", "Add cover", choices "Each file", "Album folder", "Only Coral" |
+| Cover, folder image | — → "This folder has a cover image. Coral shows that one." |
+| Not saved dialog | — → title "2 files not saved", body "11 files saved.", buttons "Close", "Save in Coral" |
+| Reasons | — → "This file is playing.", "This file is read-only.", "Coral can't reach this file's drive.", "Coral can't write this type of file.", "This file changed since you opened it.", "Another file has this name.", "The check failed. The file is not changed.", "This file changed since." (Undo) |
+| Toasts | — → "Saved 13 files." / "Renamed 13 files." / "Saved the cover." with "Undo" |
+
 ## What changes (files)
 
 Server and libraries:
@@ -153,7 +237,8 @@ Server and libraries:
 - `src/lib/Coral.Database/CoralDbContext.cs`, a migration.
 - `src/lib/Coral.Services/Tagging/` (new): `TagPattern.cs` (engine), `TagKeys.cs` (names per format to one name),
   `TagWriter.cs` (copy, write, verify, swap), `AudioHash.cs` (ffmpeg packet hash), `FileRenamer.cs`, `CoverWriter.cs`,
-  `TagEditService.cs` (load, preview, save, undo), `TagUndoStore.cs`.
+  `TagEditService.cs` (load, preview, save, undo), `TagUndoStore.cs`, `OwnChanges.cs`.
+- `src/server/Coral.Api/Workers/TagWriteWorker.cs` (new): the one owner of file writes, renames, covers and undo.
 - `src/lib/Coral.Services/Indexer/IndexerService.cs`: apply TagOverrides after ATL reads a folder, before grouping;
   refresh `FileValue`.
 - `src/lib/Coral.Services/ChannelWrappers/ScanChannel.cs`, `src/server/Coral.Api/Workers/ScanWorker.cs`: `Files` jobs.
@@ -165,8 +250,9 @@ Server and libraries:
 - `src/lib/Coral.Dto`: the DTOs. `openapi.json` from the build; `VERSION` minor up.
 
 Clients:
-- Coral.Web: `src/ui/TagEditor.tsx`, `src/state/tagEditor.ts`, styles in `src/index.css`, "Edit tags" in
-  `src/lib/menus.tsx` (already in this commit as design), `src/api/schema.d.ts`. `src/ui/tagPattern.ts` is a
+- Coral.Web: `src/ui/TagEditor.tsx`, `src/state/tagEditor.ts`, styles in `src/index.css`, "Edit tags" in the
+  track and album menus of `src/lib/menus.tsx` (already in as design), and in the playlist header's ··· (an admin
+  item before Delete playlist, the same pencil item; added in the build), `src/api/schema.d.ts`. `src/ui/tagPattern.ts` is a
   design stand-in and goes: previews come from the server.
 - Coral.Desktop: the same editor in Avalonia (`Views/TagEditorView.axaml`, a view model, `Api/Models.g.cs`), "Edit
   tags" in `ViewModels/Menus.cs`. Designed from the approved web option with headless renders before it's built.
@@ -195,9 +281,15 @@ Clients:
 
 ## Open questions
 
-1. Option A or B?
+Each has the default the build uses when there is no answer.
+
+1. Option A or B? Default: **A**.
 2. Replacement for characters a name can't have: "-" everywhere (as "Hospital- We Are 21" in the test library), or
-   per character like Mp3tag's settings?
+   per character like Mp3tag's settings? Default: **"-" everywhere**, no setting.
 3. A long full scan is running: tag saves wait for it, or Coral runs `Files` jobs between the scan's folders?
+   Default: **between the scan's folders** (see "Library at once").
 4. Should "Save to: Files" also write the tags of Coral-only rows the user didn't touch, or only the edited ones?
-5. Number tracks (auto-numbering) and case conversion as their own tools in a later task?
+   Default: **only the edited ones**. Untouched Coral-only rows stay only in Coral; "Use the file's value" or editing
+   the row are the ways to change them.
+5. Number tracks (auto-numbering) and case conversion as their own tools? Default: **a later task**; `$num` and `$caps`
+   in patterns cover the common cases now.

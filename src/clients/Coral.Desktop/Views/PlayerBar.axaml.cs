@@ -77,10 +77,9 @@ public partial class PlayerBar : UserControl
 
     private void ApplyTablet(bool tablet)
     {
-        var columns = this.FindControl<Avalonia.Controls.Grid>("Groups")!.ColumnDefinitions;
-        columns[0].Width = new GridLength(tablet ? 240 : 300);
-        columns[2].MaxWidth = tablet ? 360 : 520;
-        columns[4].Width = new GridLength(tablet ? 240 : 300);
+        var groups = this.FindControl<Controls.CentredRow>("Groups")!;
+        groups.Side = tablet ? 240 : 300;
+        groups.Middle = tablet ? 360 : 520;
     }
 
     private ShellViewModel? Shell() => DataContext as ShellViewModel;

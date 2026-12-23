@@ -467,7 +467,7 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>The player bar's "Open mini player": hides this window and shows the 320×440 mini player.</summary>
+    /// <summary>The player bar's "Open mini player": hides this window and shows the 320×456 mini player.</summary>
     public void OpenMiniPlayer()
     {
         if (DataContext is not ShellViewModel shell || shell.Player.Current is null) return;

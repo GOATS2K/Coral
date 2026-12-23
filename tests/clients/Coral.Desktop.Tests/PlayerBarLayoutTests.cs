@@ -1,0 +1,77 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using Coral.Desktop.Views;
+
+namespace Coral.Desktop.Tests;
+
+/// <summary>The transport stays in the middle of the player bar, at every width and with every text beside it.</summary>
+public class PlayerBarLayoutTests
+{
+    [AvaloniaFact]
+    public async Task TheControlsStayInTheMiddle()
+    {
+        var ui = await ViewShell.Create();
+        var window = ui.Window();
+        try
+        {
+            ui.Shell.Play([Make.Track("Need U"), Make.Track("A second track with a very long title that needs all the room it can get")], 0, null);
+            await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(300));
+            var bar = window.GetVisualDescendants().OfType<PlayerBar>().Single();
+            var off = new List<string>();
+            foreach (var error in new[] { null, "Can’t reach your Coral server. Retrying…" })
+            foreach (var width in Enumerable.Range(0, 60).Select(i => 1040.0 + i * 27).Concat([1440, 1863, 1440, 1200, 1863, 1040, 2560, 1863, 900, 1863]))
+            {
+                ui.Shell.Player.Error = error;
+                window.Width = width;
+                await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(40));
+                var transport = Named(bar, "Transport");
+                var middle = transport.TranslatePoint(new Point(transport.Bounds.Width / 2, 0), window)!.Value.X;
+                if (Math.Abs(middle - window.Bounds.Width / 2) > 1) off.Add($"{window.Bounds.Width:0} wide, error {error is not null}: middle at {middle:0}, not {window.Bounds.Width / 2:0} (transport {transport.Bounds.Width:0})");
+            }
+            if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is { Length: > 0 } dir)
+            {
+                Directory.CreateDirectory(dir);
+                window.CaptureRenderedFrame()?.Save(Path.Combine(dir, "bar.png"));
+            }
+            Assert.True(off.Count == 0, string.Join('\n', off));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Play in the middle of the mini player, and the same 16 px under it as at its sides.</summary>
+    [AvaloniaFact]
+    public async Task TheMiniPlayerIsCentredWithRoomBelow()
+    {
+        var ui = await ViewShell.Create();
+        var window = ui.Window();
+        var mini = new MiniPlayerWindow(window) { DataContext = ui.Shell.NowPlaying };
+        try
+        {
+            ui.Shell.Play([Make.Track("A track")], 0, null);
+            mini.Show();
+            await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(400));
+            var play = mini.GetVisualDescendants().OfType<Button>().Single(b => b.Bounds.Width == 40);
+            var middle = play.TranslatePoint(new Point(20, 40), mini)!.Value;
+            Assert.Equal(mini.Bounds.Width / 2, middle.X, 1);
+            Assert.InRange(mini.Bounds.Height - middle.Y, 14, 20);
+            if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is { Length: > 0 } dir)
+            {
+                Directory.CreateDirectory(dir);
+                mini.CaptureRenderedFrame()?.Save(Path.Combine(dir, "mini.png"));
+            }
+        }
+        finally
+        {
+            mini.Close();
+            window.Close();
+        }
+    }
+
+    private static Control Named(Visual root, string name) => root.GetVisualDescendants().OfType<Control>().Single(c => c.Name == name);
+}

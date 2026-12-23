@@ -59,7 +59,9 @@ def render(tune, blend_in, blend_out, out_path, keylock):
     filters = [f"atrim=start={tune['offset']:.3f}:duration={source_length:.3f}", "asetpts=PTS-STARTPTS",
                f"aresample={RATE}", "aformat=channel_layouts=stereo"]
     if tune["keylock"]:
-        filters.append(f"rubberband=tempo={s:.5f}" if keylock == "rubberband" else f"atempo={s:.5f}")
+        # Rubber Band's settings for music: its default (crisp transients) smears the bass of drum & bass
+        filters.append(f"rubberband=tempo={s:.5f}:transients=smooth:window=long" if keylock == "rubberband"
+                       else f"atempo={s:.5f}")
     else:
         filters += [f"asetrate={RATE * s:.3f}", f"aresample={RATE}"]
     length = source_length / s

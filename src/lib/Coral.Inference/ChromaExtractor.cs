@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Threading.Channels;
+
 namespace Coral.Inference;
 
 /// <summary>Receives the decoded mono audio at the source's own rate, before any resampling.</summary>
@@ -20,7 +23,7 @@ internal interface INativeSink
 /// <item>CENS: each frame scaled to sum 1, quantised by the thresholds 0.4, 0.2, 0.1 and 0.05 (a quarter each),
 /// smoothed with a 21-frame Hann window and scaled to length 1.</item>
 /// </list>
-/// Owns its buffers. Not thread-safe: one track at a time per instance.
+/// Not thread-safe: one track at a time per instance. Each track's transform runs on a thread of its own.
 /// </summary>
 internal sealed class ChromaExtractor : INativeSink
 {
@@ -34,80 +37,131 @@ internal sealed class ChromaExtractor : INativeSink
     private static readonly double[] QuantSteps = [0.4, 0.2, 0.1, 0.05];
     private static readonly float[] SmoothingWindow = MakeWindow();
 
-    private ChromaResampler? _resampler;
-    private ConstantQ? _cqt;
-    private float[] _folded = new float[Folded * 4096];
-    private long _frames;     // frames with values in _folded
-    private long _samples;    // samples at 11,025 Hz
-    private bool _started;
+    private ChromaRun? _run;
+    private Channel<Chunk>? _queue;
+    private Task? _reader;
+
+    /// <summary>Some decoded samples, in an array rented from the pool.</summary>
+    private sealed record Chunk(float[] Samples, int Count);
 
     public void Reset()
     {
-        _started = false;
-        _resampler = null;
-        _cqt = null;
-        _frames = 0;
-        _samples = 0;
+        Abandon();
+        _run = null;
     }
 
+    /// <summary>
+    /// Starts a track. Its chroma is computed on a thread of its own, so the decode (and the rest of the analysis that
+    /// reads it) never waits for it.
+    /// </summary>
     public void Start(int sampleRate)
     {
-        _started = true;
-        _frames = 0;
-        _samples = 0;
-        Array.Clear(_folded);
-        _cqt = new ConstantQ(AddFrame);
-        if (sampleRate == ConstantQ.Rate)
+        Abandon();
+        var run = new ChromaRun(sampleRate);
+        var queue = Channel.CreateUnbounded<Chunk>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+        _run = run;
+        _queue = queue;
+        _reader = Task.Run(async () =>
         {
-            _resampler = null;
-            return;
-        }
-        // Keep everything up to the top bins; what lies above may alias, as long as it lands above them.
-        var pass = Math.Min(ConstantQ.HighestHz(0), 0.45 * sampleRate);
-        var stop = Math.Min(ConstantQ.Rate - pass, 0.5 * sampleRate);
-        _resampler = new ChromaResampler(sampleRate, ConstantQ.Rate, pass / sampleRate, stop / sampleRate, ToCqt);
+            await foreach (var chunk in queue.Reader.ReadAllAsync())
+            {
+                try
+                {
+                    run.Push(chunk.Samples.AsSpan(0, chunk.Count));
+                }
+                finally
+                {
+                    ArrayPool<float>.Shared.Return(chunk.Samples);
+                }
+            }
+        });
     }
 
     public void PushNative(ReadOnlySpan<float> samples)
     {
-        if (_resampler != null) _resampler.Push(samples);
-        else ToCqt(samples);
+        if (_queue == null) return;
+        var copy = ArrayPool<float>.Shared.Rent(samples.Length);
+        samples.CopyTo(copy);
+        _queue.Writer.TryWrite(new Chunk(copy, samples.Length));
     }
 
     /// <summary>The constant-Q frames at 10.77 a second, each its 7 octaves added into 36 bins.</summary>
     /// <exception cref="EmbeddingException">No audio was started.</exception>
-    public float[] Complete()
+    public async Task<float[]> CompleteAsync()
     {
-        if (!_started || _cqt == null) throw new EmbeddingException("ffmpeg produced no audio for this file.");
-        _resampler?.Finish();
-        var frames = 1 + _samples / ConstantQ.Hop;
-        EnsureFrames(frames);
-        _cqt.Finish(frames);
-        _started = false;
-        return _folded.AsSpan(0, (int)(frames * Folded)).ToArray();
+        if (_run == null || _queue == null || _reader == null)
+            throw new EmbeddingException("ffmpeg produced no audio for this file.");
+        _queue.Writer.TryComplete();
+        await _reader;
+        var folded = _run.Complete();
+        _run = null;
+        _queue = null;
+        _reader = null;
+        return folded;
     }
 
-    private void ToCqt(ReadOnlySpan<float> samples)
+    /// <summary>Ends a track cut short: its thread stops after the samples it has.</summary>
+    public void Abandon()
     {
-        _samples += samples.Length;
-        _cqt!.Push(samples);
+        _queue?.Writer.TryComplete();
+        _queue = null;
+        _reader = null;
     }
 
-    private void AddFrame(long frame, int octave, ReadOnlySpan<float> bins)
+    /// <summary>One track's resampling and constant-Q transform, and its 36-bin frames.</summary>
+    private sealed class ChromaRun
     {
-        EnsureFrames(frame + 1);
-        var row = _folded.AsSpan((int)(frame * Folded), Folded);
-        for (var j = 0; j < Folded; j++) row[j] += bins[j];
-    }
+        private readonly ChromaResampler? _resampler;
+        private readonly ConstantQ _cqt;
+        private float[] _folded = new float[Folded * 4096];
+        private long _samples; // at 11,025 Hz
 
-    private void EnsureFrames(long frames)
-    {
-        if (frames > _frames) _frames = frames;
-        var needed = frames * Folded;
-        if (needed <= _folded.Length) return;
-        var size = _folded.Length;
-        while (size < needed) size *= 2;
-        Array.Resize(ref _folded, size);
+        public ChromaRun(int sampleRate)
+        {
+            _cqt = new ConstantQ(AddFrame);
+            if (sampleRate == ConstantQ.Rate) return;
+            // Keep everything up to the top bins; what lies above may alias, as long as it lands above them.
+            var pass = Math.Min(ConstantQ.HighestHz(0), 0.45 * sampleRate);
+            var stop = Math.Min(ConstantQ.Rate - pass, 0.5 * sampleRate);
+            _resampler = new ChromaResampler(sampleRate, ConstantQ.Rate, pass / sampleRate, stop / sampleRate, ToCqt);
+        }
+
+        public void Push(ReadOnlySpan<float> samples)
+        {
+            if (_resampler != null) _resampler.Push(samples);
+            else ToCqt(samples);
+        }
+
+        public float[] Complete()
+        {
+            _resampler?.Finish();
+            var frames = 1 + _samples / ConstantQ.Hop;
+            EnsureFrames(frames);
+            _cqt.Finish(frames);
+            return _folded.AsSpan(0, (int)(frames * Folded)).ToArray();
+        }
+
+        private void ToCqt(ReadOnlySpan<float> samples)
+        {
+            _samples += samples.Length;
+            _cqt.Push(samples);
+        }
+
+        private void AddFrame(long frame, int octave, ReadOnlySpan<float> bins)
+        {
+            EnsureFrames(frame + 1);
+            var row = _folded.AsSpan((int)(frame * Folded), Folded);
+            for (var j = 0; j < Folded; j++) row[j] += bins[j];
+        }
+
+        private void EnsureFrames(long frames)
+        {
+            var needed = frames * Folded;
+            if (needed <= _folded.Length) return;
+            var size = _folded.Length;
+            while (size < needed) size *= 2;
+            Array.Resize(ref _folded, size);
+        }
     }
 
     /// <summary>

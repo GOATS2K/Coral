@@ -47,6 +47,40 @@ internal sealed class ConstantQ
     /// <summary>Computes the frames up to <paramref name="frames"/> − 1, with silence after the end.</summary>
     public void Finish(long frames) => _octaves[0].Finish(frames);
 
+    /// <summary>Each octave's windows: the same for every track, so made once.</summary>
+    private sealed record OctaveKernels(float[][] Real, float[][] Imaginary, int[] Half, float[] Scale);
+
+    private static readonly OctaveKernels[] Kernels = Enumerable.Range(0, Octaves).Select(MakeKernels).ToArray();
+
+    private static OctaveKernels MakeKernels(int octave)
+    {
+        var rate = (double)Rate / (1 << octave);
+        var kernels = new OctaveKernels(new float[BinsPerOctave][], new float[BinsPerOctave][], new int[BinsPerOctave],
+            new float[BinsPerOctave]);
+        for (var j = 0; j < BinsPerOctave; j++)
+        {
+            var bin = BinsPerOctave * (Octaves - 1 - octave) + j;
+            var hz = Frequency(bin);
+            var length = Q * rate / hz;
+            var half = (int)Math.Floor((length - 1) / 2);
+            var real = new float[2 * half + 1];
+            var imaginary = new float[2 * half + 1];
+            double sum = 0;
+            for (var n = -half; n <= half; n++) sum += 0.5 + 0.5 * Math.Cos(2 * Math.PI * n / length);
+            for (var n = -half; n <= half; n++)
+            {
+                var w = (0.5 + 0.5 * Math.Cos(2 * Math.PI * n / length)) / sum;
+                real[n + half] = (float)(w * Math.Cos(2 * Math.PI * hz * n / rate));
+                imaginary[n + half] = (float)(-w * Math.Sin(2 * Math.PI * hz * n / rate));
+            }
+            kernels.Real[j] = real;
+            kernels.Imaginary[j] = imaginary;
+            kernels.Half[j] = half;
+            kernels.Scale[j] = (float)Math.Sqrt(Q * 22050 / hz);
+        }
+        return kernels;
+    }
+
     private sealed class OctaveStream
     {
         private readonly int _octave;
@@ -55,10 +89,10 @@ internal sealed class ConstantQ
         private readonly ChromaResampler? _decimator;
         private readonly int _hop;
         private readonly int _maxHalf;
-        private readonly float[][] _real = new float[BinsPerOctave][];
-        private readonly float[][] _imaginary = new float[BinsPerOctave][];
-        private readonly int[] _half = new int[BinsPerOctave];
-        private readonly float[] _scale = new float[BinsPerOctave];
+        private readonly float[][] _real;
+        private readonly float[][] _imaginary;
+        private readonly int[] _half;
+        private readonly float[] _scale;
         private readonly float[] _bins = new float[BinsPerOctave];
 
         private float[] _buffer = new float[8192];
@@ -73,27 +107,7 @@ internal sealed class ConstantQ
             _lower = lower;
             _hop = Hop >> octave;
             var rate = (double)Rate / (1 << octave);
-            for (var j = 0; j < BinsPerOctave; j++)
-            {
-                var bin = BinsPerOctave * (Octaves - 1 - octave) + j;
-                var hz = Frequency(bin);
-                var length = Q * rate / hz;
-                var half = (int)Math.Floor((length - 1) / 2);
-                var real = new float[2 * half + 1];
-                var imaginary = new float[2 * half + 1];
-                double sum = 0;
-                for (var n = -half; n <= half; n++) sum += 0.5 + 0.5 * Math.Cos(2 * Math.PI * n / length);
-                for (var n = -half; n <= half; n++)
-                {
-                    var w = (0.5 + 0.5 * Math.Cos(2 * Math.PI * n / length)) / sum;
-                    real[n + half] = (float)(w * Math.Cos(2 * Math.PI * hz * n / rate));
-                    imaginary[n + half] = (float)(-w * Math.Sin(2 * Math.PI * hz * n / rate));
-                }
-                _real[j] = real;
-                _imaginary[j] = imaginary;
-                _half[j] = half;
-                _scale[j] = (float)Math.Sqrt(Q * 22050 / hz);
-            }
+            (_real, _imaginary, _half, _scale) = Kernels[octave];
             _maxHalf = _half.Max();
             // Silence before the start, so frame 0's windows have samples on both sides.
             _bufferStart = -_maxHalf;
@@ -144,8 +158,7 @@ internal sealed class ConstantQ
                 {
                     var start = (int)(centre - _half[j] - _bufferStart);
                     var window = _buffer.AsSpan(start, _real[j].Length);
-                    var re = VectorMath.Dot(window, _real[j]);
-                    var im = VectorMath.Dot(window, _imaginary[j]);
+                    var (re, im) = VectorMath.Dot2(window, _real[j], _imaginary[j]);
                     _bins[j] = MathF.Sqrt(re * re + im * im) * _scale[j];
                 }
                 _sink(_next, _octave, _bins);
@@ -156,7 +169,7 @@ internal sealed class ConstantQ
         private void Compact()
         {
             var keepFrom = _next * _hop - _maxHalf;
-            var drop = (int)(keepFrom - _bufferStart);
+            var drop = (int)Math.Min(keepFrom - _bufferStart, _bufferCount); // the next frame may start past the end
             if (drop > 0 && _bufferCount - drop < _buffer.Length / 2)
             {
                 _buffer.AsSpan(drop, _bufferCount - drop).CopyTo(_buffer);

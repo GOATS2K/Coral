@@ -1,0 +1,131 @@
+namespace Coral.Services.Mixes;
+
+/// <summary>A track that may be the one playing.</summary>
+/// <param name="Position">Where in the track the best step's window starts, in seconds.</param>
+public sealed record MixCandidate(Guid TrackId, float Score, float Tempo, bool Pitch, float Position);
+
+/// <summary>A part of the mix: a named tune (one or more candidates whose scores are within 0.005), or unknown.</summary>
+public sealed record MixSegment(double Start, double End, IReadOnlyList<MixCandidate> Candidates)
+{
+    public bool Known => Candidates.Count > 0;
+}
+
+/// <summary>
+/// Names a tune only when the scores leave no doubt; everything else is unknown. Per step, the group is every track
+/// within <see cref="GroupWidth"/> of the first, and its lead is the first score minus the best score outside it.
+/// A group is named when it is first:
+/// <list type="bullet">
+/// <item>for 3 steps in a row with a score of at least 0.985 and a lead of 0.015, or 0.97 and 0.03; or</item>
+/// <item>for 4 steps in a row with a score of at least 0.99 while its position in the track moves on with the mix
+/// (15 s times the tempo a step, within <see cref="PositionTolerance"/>).</item>
+/// </list>
+/// A group stays first while the next step's group shares a track with it. Named steps in a row are one segment.
+/// Two segments of the same track with at most two steps between them, and a position that moved on with the mix,
+/// are one.
+/// </summary>
+public static class MixNamer
+{
+    public const float GroupWidth = 0.005f;
+    public const double PositionTolerance = 4;
+
+    private sealed record Rule(int Steps, float Score, float Lead, bool Moves);
+
+    private static readonly Rule[] Rules =
+    [
+        new(3, 0.985f, 0.015f, false),
+        new(3, 0.97f, 0.03f, false),
+        new(4, 0.99f, 0f, true),
+    ];
+
+    private const int MaxMergeGap = 2;
+
+    private sealed record Step(StepScores Scores, TrackScore[] Group, float Lead)
+    {
+        public TrackScore Top => Group[0];
+    }
+
+    public static IReadOnlyList<MixSegment> Name(IReadOnlyList<StepScores> steps, IReadOnlyList<Guid> ids,
+        double durationSeconds)
+    {
+        var summary = steps.Select(Summarise).ToArray();
+        var named = new bool[summary.Length];
+        foreach (var rule in Rules)
+            for (var k = 0; k + rule.Steps <= summary.Length; k++)
+            {
+                var holds = true;
+                for (var i = k; i < k + rule.Steps && holds; i++)
+                {
+                    var step = summary[i];
+                    holds = step != null && step.Top.Score >= rule.Score && step.Lead >= rule.Lead &&
+                            (i == k || Continues(summary[i - 1]!, step) && (!rule.Moves || MovesOn(summary[i - 1]!, step)));
+                }
+                if (!holds) continue;
+                for (var i = k; i < k + rule.Steps; i++) named[i] = true;
+            }
+
+        // Named steps in a row, while the group stays first
+        var runs = new List<(int First, int Last)>();
+        for (var k = 0; k < summary.Length; k++)
+        {
+            if (!named[k]) continue;
+            if (runs.Count > 0 && runs[^1].Last == k - 1 && Continues(summary[k - 1]!, summary[k]!))
+                runs[^1] = (runs[^1].First, k);
+            else
+                runs.Add((k, k));
+        }
+
+        // The same track again after a short gap where nothing was named
+        for (var i = runs.Count - 1; i > 0; i--)
+        {
+            var (before, after) = (runs[i - 1], runs[i]);
+            if (after.First - before.Last - 1 > MaxMergeGap) continue;
+            var a = summary[before.Last]!;
+            var b = summary[after.First]!;
+            if (a.Top.Track != b.Top.Track || !MovesOn(a, b, after.First - before.Last)) continue;
+            runs[i - 1] = (before.First, after.Last);
+            runs.RemoveAt(i);
+        }
+
+        var segments = new List<MixSegment>();
+        var cursor = 0.0;
+        foreach (var (first, last) in runs)
+        {
+            var best = Enumerable.Range(first, last - first + 1).Select(k => summary[k]!).MaxBy(s => s.Top.Score)!;
+            var start = steps[first].Start;
+            if (start > cursor) segments.Add(new MixSegment(cursor, start, []));
+            var candidates = best.Group
+                .Select(s => new MixCandidate(ids[s.Track], s.Score, s.Tempo, s.Pitch, s.Position))
+                .ToArray();
+            segments.Add(new MixSegment(start, steps[last].End, candidates));
+            cursor = Math.Max(cursor, steps[last].End);
+        }
+        if (cursor < durationSeconds) segments.Add(new MixSegment(cursor, durationSeconds, []));
+        return segments;
+    }
+
+    private static Step? Summarise(StepScores scores)
+    {
+        if (scores.Ranked.Count == 0) return null;
+        var top = scores.Ranked[0].Score;
+        var group = scores.Ranked.TakeWhile(s => s.Score >= top - GroupWidth).ToArray();
+        var next = group.Length < scores.Ranked.Count ? scores.Ranked[group.Length].Score : 0;
+        return new Step(scores, group, top - next);
+    }
+
+    /// <summary>The same group is first: the two groups share a track.</summary>
+    private static bool Continues(Step before, Step after) =>
+        before.Group.Any(a => after.Group.Any(b => a.Track == b.Track));
+
+    /// <summary>
+    /// The top track of <paramref name="after"/> was, <paramref name="steps"/> steps before, at a position that moved
+    /// on with the mix since.
+    /// </summary>
+    private static bool MovesOn(Step before, Step after, int steps = 1)
+    {
+        var track = after.Top.Track;
+        var earlier = before.Scores.Ranked.FirstOrDefault(s => s.Track == track);
+        if (earlier == null) return false;
+        var expected = steps * MixSearchOptions.StepSeconds * (earlier.Tempo + after.Top.Tempo) / 2;
+        return Math.Abs(after.Top.Position - earlier.Position - expected) <= PositionTolerance;
+    }
+}

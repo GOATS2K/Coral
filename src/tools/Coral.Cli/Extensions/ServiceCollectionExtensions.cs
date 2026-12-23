@@ -47,6 +47,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IEmbeddingChannel, EmbeddingChannel>();
         services.AddSingleton<IEmbeddingService, EmbeddingService>();
         services.AddSingleton<InferenceService>();
+        services.AddSingleton<IChromaReader>(sp => sp.GetRequiredService<InferenceService>());
+        services.AddSingleton<Coral.Services.Mixes.IMixIdentifier, Coral.Services.Mixes.MixIdentifier>();
 
         // Phase 1: New refactored services
         services.AddSingleton<IScanChannel, ScanChannel>();

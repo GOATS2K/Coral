@@ -50,7 +50,8 @@ public class FingerprintWorker(
         }
     }
 
-    internal async Task FingerprintAllAsync(CancellationToken stoppingToken)
+    /// <summary>One pass: every track without a fingerprint of the current version.</summary>
+    public async Task FingerprintAllAsync(CancellationToken stoppingToken)
     {
         if (EmbeddingService.Unavailable != null) return;
         var ids = (await store.GetTrackIdsWithoutFingerprintAsync(Chroma.Version)).Where(id => !_failed.Contains(id)).ToList();

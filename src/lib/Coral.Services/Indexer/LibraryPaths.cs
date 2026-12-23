@@ -70,41 +70,90 @@ public static class LibraryPaths
 }
 
 /// <summary>
-/// The folders of a library whose files are missing because the folder is out of reach: a mount point left empty, or
-/// a link to a drive that's gone. A folder deleted with its files is not one of them.
+/// The folders of a library whose files are missing because the folder is out of reach, and not deleted: the folder
+/// that held the files is there and empty (a mount point left empty), a folder above it is a link to a drive that's
+/// gone, or a folder above it is an empty mount point (a reparse point on Windows, in /proc/self/mountinfo or
+/// /etc/fstab on Linux). An empty "Artist" folder left after its only album folder was deleted is none of them.
 /// </summary>
 internal class UnreachableFolders(string root)
 {
     private readonly string _prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
     private readonly Dictionary<string, string?> _seen = new(StringComparer.Ordinal);
+    private HashSet<string>? _mountPoints;
 
     /// <summary>The unreachable folder <paramref name="filePath"/> is in, or null.</summary>
     public string? Of(string filePath)
     {
-        var dir = Path.GetDirectoryName(filePath);
-        var walked = new List<string>();
-        string? found = null;
-        while (dir != null && dir.Length > _prefix.Length && dir.StartsWith(_prefix, StringComparison.Ordinal))
-        {
-            if (_seen.TryGetValue(dir, out found))
-                break;
-            walked.Add(dir);
-            if (Directory.Exists(dir))
-            {
-                found = IsEmpty(dir) ? dir : null;
-                break;
-            }
-            if (IsLink(dir))
-            {
-                found = dir;   // a link whose target is gone
-                break;
-            }
-            dir = Path.GetDirectoryName(dir);   // deleted: is its parent there?
-        }
-        foreach (var path in walked)
-            _seen[path] = found;
+        var folder = Path.GetDirectoryName(filePath);
+        if (folder == null || !InLibrary(folder))
+            return null;
+        if (!_seen.TryGetValue(folder, out var found))
+            _seen[folder] = found = Find(folder);
         return found;
     }
+
+    private bool InLibrary(string dir) => dir.Length > _prefix.Length && dir.StartsWith(_prefix, StringComparison.Ordinal);
+
+    private string? Find(string folder)
+    {
+        if (Directory.Exists(folder))
+            return IsEmpty(folder) ? folder : null;   // it held the files
+        for (var dir = folder; dir != null && InLibrary(dir); dir = Path.GetDirectoryName(dir))
+        {
+            if (Directory.Exists(dir))
+                return IsEmpty(dir) && IsMountPoint(dir) ? dir : null;
+            if (IsLink(dir))
+                return dir;   // a link whose target is gone
+        }
+        return null;   // deleted
+    }
+
+    private bool IsMountPoint(string dir)
+    {
+        try
+        {
+            if (File.GetAttributes(dir).HasFlag(FileAttributes.ReparsePoint))
+                return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+        _mountPoints ??= ReadMountPoints();
+        return _mountPoints.Contains(Path.TrimEndingDirectorySeparator(dir));
+    }
+
+    /// <summary>Linux: where drives are mounted, and where fstab mounts them (a drive not mounted is only there).</summary>
+    private static HashSet<string> ReadMountPoints()
+    {
+        var points = new HashSet<string>(StringComparer.Ordinal);
+        if (!OperatingSystem.IsLinux())
+            return points;
+        Read("/proc/self/mountinfo", 4);
+        Read("/etc/fstab", 1);
+        return points;
+
+        void Read(string file, int field)
+        {
+            try
+            {
+                foreach (var line in File.ReadLines(file))
+                {
+                    var fields = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                    if (fields.Length > field && !fields[0].StartsWith('#'))
+                        points.Add(Path.TrimEndingDirectorySeparator(Unescape(fields[field])));
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    /// <summary>Octal escapes of mount tables: "\040" is a space.</summary>
+    private static string Unescape(string path) =>
+        System.Text.RegularExpressions.Regex.Replace(path, @"\\([0-7]{3})",
+            m => ((char)Convert.ToInt32(m.Groups[1].Value, 8)).ToString());
 
     /// <summary>A link (to a drive that's gone: Directory.Exists said no). A path that isn't there at all is no link,
     /// even where reading it throws (file not found).</summary>

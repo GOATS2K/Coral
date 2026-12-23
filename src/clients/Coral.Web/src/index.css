@@ -1009,53 +1009,69 @@ dialog.qs::backdrop { background: var(--scrim); }
 .search-field .kbd { font: inherit; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; }
 .search-field:focus-within .kbd { display: none; }
 
-/* MARK: Artist page discography: the types, and a release's tracklist on the page.
-   Design review: option A opens it under the card's row (.below), option B in a column beside the cards (.side).
-   Narrow widths and the list view open it under the release row (.inline) in both. */
+/* MARK: Artist page discography.
+   List (the default): every release with its tracks, its head staying in view while its tracks scroll.
+   Grid (compact): covers. A click opens the release beside the covers (.side) or, on phones, in a sheet from below. */
+.disco-all > .h2 { margin-bottom: 8px; }
+.disco-bar { position: sticky; top: 64px; z-index: 2; display: flex; align-items: center; gap: 16px; height: 56px; margin: 0 calc(-1 * var(--gutter)) 16px; padding: 0 var(--gutter);
+  transition: background .2s, box-shadow .2s; }
+.disco-bar.stuck { background: var(--ground); box-shadow: inset 0 -1px 0 var(--hairline); }
+.stuck-mark { height: 0; }
+.disco-bar .chips { margin: 0; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.disco-bar .chip { flex: none; white-space: nowrap; }
+.disco-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.disco-tools > .ib { background: var(--pill); }
 .disco-type { margin: 0 0 32px; }
 .disco-type:last-child { margin-bottom: 0; }
 .h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0 0 16px; }
 .h3 h3 { font-size: 17px; line-height: 22px; font-weight: 600; }
 .h3 button.link { font-size: 15px; font-weight: 600; flex: none; }
-.card-wrap.open .card :is(.cover, .mosaic) { outline: 2px solid var(--text); outline-offset: 2px; }
-.release-tracks { min-width: 0; }
-.release-tracks:is(.below, .side) { background: var(--set-card); border-radius: 12px; }
-:root[data-theme='light'] .release-tracks:is(.below, .side) { box-shadow: inset 0 0 0 1px var(--hairline); }
-.rt-head { display: flex; align-items: center; gap: 16px; }
 .rt-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .rt-title h3 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; }
-.rt-title .details { font-size: 13px; line-height: 18px; color: var(--secondary); }
-.rt-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 8px; }
-.rt-list .tr { break-inside: avoid; }
-.rt-list .disc { height: 32px; padding: 7px 12px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); break-after: avoid; }
-/* A: the panel spans the grid under the open card's row, a notch under the card. Tracks in two columns. */
-.rt-slot { grid-column: 1 / -1; position: relative; }
-.rt-slot::before { content: ''; position: absolute; top: -12px; left: var(--notch); width: 24px; height: 12px; background: var(--set-card); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.release-tracks.below { padding: 24px 24px 16px; }
-.release-tracks.below .rt-list { columns: 2; column-gap: 48px; margin: 0 -12px; }
-@media (max-width: 1023px) { .release-tracks.below .rt-list { columns: 1; } }
-/* B: the cards make room for a 400px column that stays in view while the page scrolls. */
+.rt-title h3 a:hover { text-decoration: underline; }
+.rt-title .details, .release-sheet .details { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.rt-list .disc { height: 32px; padding: 7px 12px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
+.rt-skeleton { height: 52px; margin: 0 12px; border-radius: 4px; background: linear-gradient(var(--skeleton, rgba(255, 255, 255, .06)) 0 0) 52px 19px / 200px 14px no-repeat; }
+/* List: a release block. Off-screen blocks skip layout and paint, so 3,000 tracks scroll smoothly. */
+.release-block { margin: 0 0 24px; content-visibility: auto; contain-intrinsic-size: auto 700px; }
+.rb-head { position: sticky; top: 120px; z-index: 1; display: flex; align-items: center; gap: 16px; padding: 12px 0; margin: 0 calc(-1 * var(--gutter)); padding-inline: var(--gutter);
+  box-shadow: inset 0 -1px 0 var(--hairline); }
+.rb-head.stuck { background: var(--ground); }
+.rb-art { flex: none; display: block; }
+.rb-art :is(img, .cover) { width: 96px; height: 96px; border-radius: 8px; outline: .5px solid var(--edge); outline-offset: -.5px; object-fit: cover; display: block; }
+.release-block .rt-list { margin: 8px -12px 0; }
+.rb-head .ib.lg { width: 48px; height: 48px; }
+/* Grid. The open release's cover keeps the ring. */
+.card-wrap.open .card :is(.cover, .mosaic) { outline: 2px solid var(--text); outline-offset: 2px; }
 .disco-split { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; align-items: start; }
-.release-tracks.side { position: sticky; top: 72px; max-height: calc(100dvh - 64px - var(--player-h) - 32px); overflow: auto; padding: 16px 16px 8px; }
+.release-tracks.side { position: sticky; top: 136px; max-height: calc(100dvh - 136px - var(--player-h) - 16px); overflow: auto; padding: 16px 16px 8px;
+  background: var(--set-card); border-radius: 12px; min-width: 0; }
+:root[data-theme='light'] .release-tracks.side { box-shadow: inset 0 0 0 1px var(--hairline); }
+.rt-head { display: flex; align-items: center; gap: 16px; }
 .release-tracks.side .rt-art { width: 72px; height: 72px; border-radius: 8px; flex: none; outline: .5px solid var(--edge); outline-offset: -.5px; object-fit: cover; }
-.release-tracks.side .rt-list { margin: 0 -8px; }
+.rt-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 8px; }
 .release-tracks.side .rt-buttons .pill { padding: 0 16px 0 12px; }
 .release-tracks.side .rt-buttons .pill.text { padding: 0 16px; }
-.release-tracks.side .rt-title .details { white-space: normal; }
-/* Rows: 64px release rows; the open one turns its chevron and shows its tracks under it. */
-.release-rows { display: flex; flex-direction: column; }
-.release-row { width: 100%; text-align: left; font: inherit; color: inherit; }
-.release-row > span { flex: 1; }
-.release-row > svg { color: var(--secondary); flex: none; transition: transform .2s; }
-.release-row.open > svg { transform: rotate(180deg); }
-.release-row:hover b { text-decoration: none; }
-.release-tracks.inline { padding: 4px 0 16px; box-shadow: inset 0 -1px 0 var(--hairline); }
-.release-tracks.inline .rt-buttons { margin: 8px 0; }
-.release-tracks.inline .rt-list { margin: 0 -12px; }
+.release-tracks.side .rt-list { margin: 0 -8px; }
+/* Phones: a sheet from below over a scrim. The page behind stays where it is. */
+.sheet-scrim { position: fixed; inset: 0; z-index: 30; background: var(--scrim, rgba(0, 0, 0, .55)); }
+.release-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 0 16px calc(24px + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; background: var(--dialog-bg);
+  display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: var(--shadow-4); }
+.release-sheet .grabber { position: relative; height: 21px; width: 100%; flex: none; }
+.release-sheet .grabber::after { content: ''; position: absolute; left: 50%; top: 8px; width: 36px; height: 5px; margin-left: -18px; border-radius: 999px; background: var(--secondary); opacity: .5; }
+.release-sheet .rs-art { width: 220px; height: 220px; flex: none; border-radius: 8px; margin: 8px 0 16px; box-shadow: var(--shadow-1); outline: .5px solid var(--edge); outline-offset: -.5px; object-fit: cover; }
+.release-sheet h3 { font-size: 22px; line-height: 28px; font-weight: 700; margin-bottom: 4px; }
+.release-sheet .rt-buttons { width: 100%; display: grid; grid-template-columns: 1fr 1fr; margin: 16px 0 12px; }
+.release-sheet .rt-buttons .pill { justify-content: center; height: 44px; font-size: 17px; }
+.release-sheet .rs-go { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+.release-sheet .rt-list { width: calc(100% + 24px); margin: 0 -12px; text-align: left; }
 @media (max-width: 767px) {
-  .release-tracks.inline .pill { height: 32px; padding: 0 16px 0 12px; font-size: 13px; }
-  .release-tracks.inline .pill.text { padding: 0 16px; }
+  .disco-bar { top: 0; height: 52px; margin: 0 -16px 16px; padding: 0 16px; gap: 8px; }
+  .rb-head { top: 52px; margin: 0 -16px; padding: 12px 16px; gap: 12px; }
+  .rb-art :is(img, .cover) { width: 56px; height: 56px; }
+  .rt-title h3 { font-size: 17px; line-height: 22px; font-weight: 600; }
+  .rb-head .ib.lg { width: 40px; height: 40px; }
   .disco-type { margin-bottom: 24px; }
-  .disco-all .chips { overflow-x: auto; scrollbar-width: none; margin: 0 -16px 24px; padding: 0 16px; }
-  .disco-all .chip { flex: none; white-space: nowrap; }
+  .disco-all > .h2 { display: none; }
 }

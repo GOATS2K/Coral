@@ -1,81 +1,109 @@
-# 464: The artist page opens a release's tracklist and shows the whole discography
+# 464: The artist page shows the whole discography with its tracks
 
-Apps: Coral.Web and Coral.Desktop. No server change: `GET /api/artists/{id}` already has every release by type, and
-`GET /api/albums/{id}` has the tracks.
+Apps: Coral.Web and Coral.Desktop, and one server addition for speed (below).
 
 ## Goal
 
-- Click a release on the artist page and its tracklist opens on the page. Play a track, or the release, from there.
-  "Go to album" still opens the album page.
 - The artist page shows the whole discography, by type: Albums, EPs, Singles, Featured in, Remixer in, Appears in.
   The Discography page goes. Old links open the artist page.
-- It stays easy to browse with 3 releases and with 300.
+- Like Spotify's discography, every release is open by default: its cover, title, year and Play, then all its tracks.
+  A click on a track plays it. The title leads to the album page.
+- It stays easy to browse with 3 releases and with 300 (3,000 tracks), scrolls smoothly and opens quickly.
 - Mouse, keyboard and touch.
-- The place on the page never moves when a tracklist opens or closes, or when coming back from an album.
+- The place on the page never moves when something opens or closes, or when coming back from an album.
 
-## Design (needs approval)
+## Design (decided by the user: the page opens with the list view)
 
-Shared by both options:
+Order: header, Your most played (as now), then **Discography** (h2; not on phones), then the bar, then the types.
 
-- Order: header, Your most played (as now), then **Discography** (h2).
-- Under it the type pills from the old Discography page: All, then one per type the artist has. No pills under 2 types.
-- **All** lists each type under a 17/22 600 heading, 32 apart. A type with more than two card rows shows two rows and
-  a **See all** link on the heading's baseline. See all picks that type's pill. A picked type shows all its releases,
-  without a heading.
-- Sort (Newest, Oldest, Title) and the grid/list switch move from the Discography page to the artist page's top bar.
-- The open release's card keeps the 2px ring around its art (the focus ring's look).
-- The tracklist: the title 22/28 700, the details line ("Album · 2017 · 15 tracks · 1 h 5 min", 13/18 secondary), a ×
-  ("Close"), then Play, Shuffle and Go to album pills, then the numbered 52px track rows with disc headers, as on the
-  album page. Right-click and Shift+F10 open the track menu. A double-click (web) or a click (desktop) plays from that
-  track, with the album as the context.
-- **Narrow (<768) and the list view:** 64px release rows (48px art, title, "Album · 2017", a chevron), four per type in
-  All, then See all. A tap opens the tracklist under the row. The pills scroll sideways. Track rows keep their ···.
+**The bar:** the type pills (All, then one per type the artist has; none under 2 types), then at the right the sort
+(Newest, Oldest, Title) and the grid/list switch. It sticks under the top bar while the page scrolls, so the pills and
+the sort stay in reach. See-through at rest over the wash; the ground colour and a bottom hairline once stuck. On
+phones the pills scroll sideways. The switch shows on phones too, since both views exist there. The chosen view is
+remembered (web: in this browser; desktop: with the other display settings).
 
-**Option A, under the row:** the tracklist opens in a panel under the card's row, across the content width, with a
-24×12 notch under the card. The cards below move down. Tracks in two columns from 1024 wide. Card fill, r12, padding
-24 24 16.
+**Type headings:** in All, each type has a 17/22 600 heading, 32 apart. A picked type shows only its releases, without
+a heading. Own releases sit under their type's heading, so their line starts with the year, never "Album". Releases by
+other artists start with their artists ("Charli Brix · 2023 · 11 tracks · 50 min"), compilations with "Compilation".
 
-**Option B, beside the cards:** the cards make room for a 400px column on the right, which holds the tracklist with a
-72px cover. Nothing below moves. The column stays in view while the page scrolls (web: sticky under the top bar;
-desktop: a layer beside the page's scroller). The card grid has two columns fewer while it is open. With Up next open
-the cards get narrow (two columns at 1440).
+**List view (the default, everywhere):**
+- Each release is a block: a head with the cover (96px; phones 56), the title (22/28 700; phones 17/22 600) as a link to
+  the album, the line ("2017 · 15 tracks · 1 h 5 min", 13/18 secondary), and a 48px glass Play circle (phones 40).
+  Then a hairline and the numbered 52px track rows with disc headers, as on the album page. Phones keep each row's ···.
+- The head sticks under the bar while its tracks scroll, so it is always clear which release this is. The next head
+  pushes it away.
+- One Play stands out: the header's accent Play. Each release's Play is a glass circle.
+- A click on a track plays it, with the album as the context. Right-click, Shift+F10 and the Menu key open its menu.
 
-Screenshots (kiruna task): the artist with 4 releases is Hybrid Minds from the test library. The 300 releases are the
-library's 34 real albums repeated under Grimm (a route in the browser, a wrapped API in the desktop render), because no
-test artist has more than 4.
+**Grid view (the compact one):**
+- Covers. Own releases show the year under the title.
+- Big screens: in All, a type with more than two rows shows two rows and **See all**, which picks its pill. A click on a
+  cover opens it in a 400px column beside the covers (the old option B): the 72px cover, title, line, ×, Play,
+  Shuffle, Go to album and the tracks. Nothing below moves. The column stays in view while the page scrolls. The covers
+  have two columns fewer while it is open. The open cover keeps the 2px ring around its art.
+- Phones: in All, one row of large covers (150px) per type that scrolls sideways, as today, ten at most, then See all.
+  See all opens that type's covers as a two-column grid on the same page (it picks the pill, and the bar stays in
+  reach). A tap on a cover slides the release up from below as a sheet: grabber, 220px cover, title, line, Play and
+  Shuffle as two equal pills, "Go to album", then the tracks. A swipe down, the back button or a tap on the scrim
+  closes it. The page behind does not move. The sheet covers the tab bar and mini player, and its Play takes the
+  release's cover accent.
+
+Option A (the tracklist under the card's row) is dropped.
+
+Screenshots (kiruna task): the artist with 4 releases is Hybrid Minds from the test library. No test artist has more
+than 4 releases, so the 300 releases are the library's 34 real albums repeated under Grimm (a route in the browser, a
+wrapped API in the desktop render). The desktop renders show the views at rest: the sticky bar and heads are drawn by
+the web shots and are built on desktop after approval.
+
+## Speed with 300 releases
+
+- Server: `GET /api/artists/{id}/discography?offset=&limit=` returns releases in the page's order with their tracks,
+  20 at a time, so the list doesn't make 300 album requests. `SimpleAlbumDto` gets `trackCount`, so a block that has
+  not loaded keeps its real height. A new endpoint and field: a minor version (`VERSION`, `docs/versioning.md`);
+  regenerate `openapi.json`, `schema.d.ts` and `Models.g.cs`.
+- Web: blocks load their tracks when they come within 1,200px of the window. Blocks off screen use
+  `content-visibility: auto` with their height from `trackCount`, so 3,000 rows cost little to lay out and paint.
+- Desktop: the list is one virtualized list of heads and rows (a `VirtualizingStackPanel`), so only what shows is
+  built. Pages of 20 load as the list nears them.
+- The grid renders covers in windows of 200, as the Albums page does.
 
 ## Keeping the place
 
-- **Opening:** the clicked card stays where it is on screen. In A, opening a card while another tracklist is open above
-  it would move the page up by the old panel's height: measure the card's top before and after and scroll by the
-  difference. B moves nothing.
-- **Closing** (×, Esc, or the card again): focus goes back to the card. If the card is above the window, scroll so it
-  shows under the top bar.
-- **Sort, pills, See all:** the pill row stays at the same place on screen.
+- **Opening and closing** a release in the grid moves nothing: the column and the sheet sit beside or over the page.
+  Closing puts focus back on the cover.
+- **Sort, pills, See all, view switch:** the bar stays at the same place on screen. The page scrolls so the bar's top
+  stays where it was.
 - **Back from an album, forward again:**
-  - Web: the open release, the pill and the scroll position live in the history entry (`location.state`, as the
-    Discography filter does now). The page restores them after the artist loads. `Page` resets the scroll to 0 on a new
+  - Web: the view, the pill, the open release, the page's scroll position and the sheet's or column's own scroll
+    position live in the history entry (`location.state`). After the artist loads, the page puts them back: the same
+    sheet over the same place on the page, at the same place in its tracks. `Page` resets the scroll to 0 on a new
     title, so it gets a `restoreScroll` option.
-  - Desktop: back already shows the same `ArtistPageViewModel`, so the open release and pill stay. The page keeps the
-    scroller's offset and puts it back when it shows again.
-- A library refresh (desktop's in-place updates, the web's refetch) keeps the open release when it still exists.
+  - Desktop: back shows the same `ArtistPageViewModel`, so the view, pill and open release stay. The page keeps the
+    scroller's offset and the column's offset and puts them back.
+- A library refresh keeps the open release and the scroll position when the release still exists.
 
 ## Keyboard and touch
 
-- A card or release row is a tab stop. Enter or Space opens its tracklist and moves focus to its Play. Esc in the
-  tracklist closes it and puts focus back on the card. Ctrl+Enter or Ctrl/⌘-click opens the album page (web: the card
-  stays a link, so middle-click and "open in new tab" work too).
-- The card has `aria-expanded`. The tracklist is a region named after the release.
-- Touch: a tap opens. There is no hover on touch, so cards show no hover buttons there (as now).
+- Tab reaches the bar, then each release's title link and Play, then its rows. Up and Down move between rows.
+- Grid: a cover is a tab stop. Enter opens its tracks and moves focus to Play. Esc closes and puts focus back on the
+  cover. Ctrl+Enter or Ctrl/⌘-click opens the album page (web: the cover stays a link, so middle-click works too).
+- The sheet is a modal dialog named after the release, with focus kept inside while it is open.
+- Touch: tap opens, swipe down on the sheet closes. No hover buttons on touch.
 
 ## What changes
 
+Server (`src/server`, `src/lib`):
+- `Coral.Api` ArtistsController: the discography endpoint. `Coral.Services` LibraryService: the query (releases in
+  order, tracks by sortIndex). `Coral.Dto`: `trackCount` on `SimpleAlbumDto`, the page DTO. Tests in
+  `tests/lib/Coral.Services.Tests`.
+
 Web (`src/clients/Coral.Web`):
-- `src/pages/Artist.tsx`: the Discography section, the pills, sort and view in the top bar, the open release in
-  history state, scroll restore.
-- `src/ui/ReleaseTracks.tsx` (new): the tracklist (below / side / inline).
-- `src/lib/discography.ts` (new): the release groups and sorts, moved from `pages/Library.tsx`.
+- `src/pages/Artist.tsx`: the bar, the list and grid views, the sheet, history state, scroll restore.
+- `src/ui/ReleaseTracks.tsx` (new): a release as a block, the side column or the sheet.
+- `src/lib/discography.ts` (new): release groups and sorts, moved from `pages/Library.tsx`.
+- `src/lib/stuck.ts` (new): tells a sticky bar when it is stuck.
 - `src/ui/Cards.tsx`: `AlbumCard` gets `onOpen` and `open`.
+- `src/state/atoms.ts`: `artistViewAtom` (list by default, remembered).
 - `src/pages/Library.tsx`: the `Discography` page goes. `src/App.tsx`: `/artists/:id/discography` redirects to
   `/artists/:id`.
 - `src/pages/Album.tsx`: More by's "See discography" opens the artist page at its Discography heading.
@@ -83,37 +111,40 @@ Web (`src/clients/Coral.Web`):
 - `src/lib/playingFrom.ts`: a `discography` context opens the artist page and reads "Playing from <artist>".
   `src/remote/context.ts` keeps reading the hub's `Discography` kind, so other clients stay compatible.
 - `src/index.css`: the styles under "Artist page discography".
-- `e2e/mock-api.ts`: an artist with releases of several types.
+- `e2e/mock-api.ts`: an artist with releases of several types and the discography endpoint.
 
 Desktop (`src/clients/Coral.Desktop`):
-- `ViewModels/Pages.cs` (`ArtistPageViewModel`): pills, sections, sort and view switch, open release, scroll offset.
+- `ViewModels/Pages.cs` (`ArtistPageViewModel`): pills, sections, sort, list or grid (remembered), the open release,
+  scroll offsets, paged loading.
 - `ViewModels/ArtistDiscography.cs` (new): `ArtistReleaseSection`, `ReleaseTracksViewModel`.
 - `Views/ArtistView.axaml`, `Views/ReleaseTracksView.axaml` (new), `Views/TrackNumberRow.axaml` (new: the album
   page's numbered row, which `AlbumView` then uses too).
-- `Views/CardTile.axaml`, `Views/Styles.axaml`, `ViewModels/Rows.cs`: the open card's ring.
+- The sticky bar and heads: the bar shows in a layer over the page's scroller once its place scrolls under the top
+  bar, and the current release's head the same way, from the scroller's offset.
+- `Views/CardTile.axaml`, `Views/Styles.axaml`, `ViewModels/Rows.cs`: the open cover's ring.
 - `ViewModels/ShellViewModel.cs`: `AlbumCard` takes an open action. `OpenDiscography` goes; its callers open the artist.
 - `ViewModels/LibraryPages.cs`, `Views/DiscographyView.axaml(.cs)`: the Discography page goes. `Groups` and `Newest`
   move to a small static class.
 - `ViewModels/Menus.cs`: the artist menu loses "Discography". `Views/MainWindow.axaml`: its DataTemplate goes.
 - The player bar title: a Discography context opens the artist page.
+- `Api/CoralApi.cs`: the discography call; `Models.g.cs` regenerated.
 
-Docs: `docs/design/web/README.md`: Cards (See all), Artist page, Discography (folded into the artist page), Menus
-(Artist), Sort menus, Wash heights.
+Docs: `docs/design/web/README.md`: Cards, Artist page, Discography (folded into the artist page), Menus (Artist),
+Sort menus, Wash heights, and the phone sheet.
 
-The design code on this branch has a switch for the review: web reads `localStorage['coral.design.artist']`
-(`b` draws B), desktop `ArtistPageViewModel.Design`. The chosen option stays and the switch goes.
-`tests/clients/Coral.Desktop.Tests/ArtistDiscographyViewTests.cs` draws the screenshots; it becomes a view test with
+`tests/clients/Coral.Desktop.Tests/ArtistDiscographyViewTests.cs` draws the design renders; it becomes a view test with
 fake data.
 
 ## Copy (before → after)
 
 - Artist page section "Releases" → "Discography"
-- Artist page section "Appears on" → — (its releases go under "Featured in", "Remixer in" and "Appears in", the
-  Discography page's headings)
-- Artist page link "See discography" → "See all" (one per type)
-- — → "Go to album" (pill in the tracklist)
-- — → "Close" (the × in the tracklist, its name and tooltip)
-- — → details line "Album · 2017 · 15 tracks · 1 h 5 min" (B: "Hybrid Minds · 2017 · 15 tracks · 1 h 5 min")
+- Artist page section "Appears on" → — (its releases go under "Featured in", "Remixer in" and "Appears in")
+- Artist page link "See discography" → "See all" (grid view, one per type)
+- Card subtitle under own types "Album · 2017" → "2017"
+- — → release line "2017 · 15 tracks · 1 h 5 min" (other artists: "Charli Brix · 2023 · 11 tracks · 50 min")
+- — → "Play <release>" (the glass circle's name), "Pause <release>"
+- — → "Go to album" (column and sheet)
+- — → "Close" (the column's ×, its name and tooltip)
 - Page title "Discography" → — (the page goes)
 - Artist menu item "Discography" → — (removed)
 - Player bar tooltip "Playing from Discography" → "Playing from <artist name>"
@@ -121,28 +152,30 @@ fake data.
 
 ## Tests
 
+Server: the discography endpoint's order, paging, types and `trackCount` (`tests/lib/Coral.Services.Tests`).
+
 Web (Playwright, `e2e/artist.spec.ts`, phone and desktop):
-- A click opens the tracklist under the row (A) or beside it (B). A track and Play play with the album as context.
-  Go to album opens the album page.
-- The clicked card's top stays put when it opens, and when a second card opens below an open one.
-- Back from the album shows the same open release, pill and scroll position.
+- The page opens in the list view: every release with its tracks. A click on a track plays it with the album as
+  context. The title opens the album.
+- The bar and the current head stay in view while scrolling.
+- 300 releases: the page opens fast, only near blocks load, and scrolling to the end works.
+- Grid: a click opens the column (desktop) or the sheet (phone). The sheet closes with the scrim, Esc, back and a swipe
+  down, and the page's scroll position stays.
+- Back from the album shows the same view, pill, open release, sheet position and page position.
+- See all picks the type. The view choice is remembered after a reload.
 - `/artists/:id/discography` lands on the artist page.
-- See all picks the type. A type with more than two rows shows two rows in All.
-- Keyboard: Tab to a card, Enter opens and focuses Play, Esc closes and focuses the card.
-- Phone: a tap on a release row opens its tracks, the pills scroll.
+- Keyboard: Tab to a cover, Enter opens and focuses Play, Esc closes and focuses the cover.
 
 Desktop (`tests/clients/Coral.Desktop.Tests`):
-- `ArtistPageViewModel`: groups, the two-row cap and See all, the pills, sort, opening and closing, where the tracklist
-  sits in the rows, a refresh keeping the open release.
-- Back and forward keep the open release and the scroll offset (headless window).
+- `ArtistPageViewModel`: groups, list and grid sections, the two-row cap and See all, the pills, sort, opening and
+  closing, the remembered view, a refresh keeping the open release, paged loading.
+- Back and forward keep the view, pill, open release and scroll offsets (headless window).
 - The menus and the player bar title open the artist page.
-- View tests with fake data for A or B, dark and light; `LibraryUpdateTests` updated.
-- `dotnet test tests/clients/Coral.Desktop.Tests`, `bun run e2e`, `bunx eslint .`.
+- View tests with fake data, list and grid, dark and light; `LibraryUpdateTests` updated.
+- `dotnet test`, `bun run e2e`, `bunx eslint .`.
 
 ## Open questions
 
-1. Option A (under the row) or option B (beside the cards)? Default without an answer: A. It works at every width and with Up next open.
-2. Your most played before the discography (as drawn) or after it?
-3. In All, two rows per type and See all (as drawn), or every release?
-4. Keep the grid/list switch on the artist page? The list view is the narrow release rows. Default without an answer: keep the switch, as drawn.
-5. The artist menu's "Discography" item goes (as planned), or becomes something else?
+1. Your most played before the discography (as drawn) or after it?
+2. In the grid on big screens, two rows per type and See all (as drawn), or every cover? Default: as drawn.
+3. The artist menu's "Discography" item goes (as planned), or becomes something else? Default: it goes.

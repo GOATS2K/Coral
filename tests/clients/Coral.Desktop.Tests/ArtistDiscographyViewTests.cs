@@ -14,7 +14,8 @@ using Coral.Desktop.ViewModels;
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// DESIGN REVIEW: the artist page's discography with a release's tracklist open, options A (below) and B (side), on
+/// DESIGN REVIEW: the artist page's discography, the list view (every release with its tracks) and the grid with a
+/// release open beside the covers, on
 /// the kiruna coral server. An artist with 4 releases (Hybrid Minds), and one with 300: CORAL_BIG_ARTIST names a JSON
 /// artist built from the server's real albums, and CORAL_BIG_MAP maps its release ids to real albums. Saves PNGs to
 /// CORAL_VIEW_OUT; returns at once without the server.
@@ -41,38 +42,32 @@ public class ArtistDiscographyViewTests
         try
         {
             Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
-            foreach (var design in new[] { "below", "side" })
-            {
-                ArtistPageViewModel.Design = design;
-                shell.OpenArtist(Small, "Hybrid Minds");
-                await Settle(shell);
-                OpenCard(shell, 0, 0);
-                await Settle(shell);
-                await Save(window, dir, $"{(design == "below" ? "A" : "B")}-small-open-light.png");
-            }
+            shell.OpenArtist(Small, "Hybrid Minds");
+            await Settle(shell);
+            await Save(window, dir, "list-small-light.png");
             Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
-            foreach (var design in new[] { "below", "side" })
-            {
-                ArtistPageViewModel.Design = design;
-                var o = design == "below" ? "A" : "B";
-                shell.OpenArtist(Small, "Hybrid Minds");
-                await Settle(shell);
-                await Save(window, dir, $"{o}-small.png");
-                OpenCard(shell, 0, 0);
-                await Settle(shell);
-                await Save(window, dir, $"{o}-small-open.png");
+            await Save(window, dir, "list-small.png");
+            shell.OpenArtist(big.Id, big.Name);
+            await Settle(shell);
+            await Save(window, dir, "list-big.png");
+            Scroll(window, 1500);
+            await Save(window, dir, "list-big-scrolled.png");
 
-                shell.OpenArtist(big.Id, big.Name);
-                await Settle(shell);
-                OpenCard(shell, 1, 4);
-                await Settle(shell);
-                if (design == "below") Scroll(window, 560);
-                await Save(window, dir, $"{o}-big-open.png");
-            }
+            shell.OpenArtist(Small, "Hybrid Minds");
+            await Settle(shell);
+            shell.CurrentPage!.ListView = false;
+            OpenCard(shell, 0, 0);
+            await Settle(shell);
+            await Save(window, dir, "grid-small-open.png");
+            shell.OpenArtist(big.Id, big.Name);
+            await Settle(shell);
+            shell.CurrentPage!.ListView = false;
+            OpenCard(shell, 1, 4);
+            await Settle(shell);
+            await Save(window, dir, "grid-big-open.png");
         }
         finally
         {
-            ArtistPageViewModel.Design = "below";
             Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
             window.Close();
             Motion.Override = null;

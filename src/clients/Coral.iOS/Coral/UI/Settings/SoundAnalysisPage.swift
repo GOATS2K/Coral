@@ -16,7 +16,7 @@ struct SoundAnalysisPage: View {
                 .font(.subheadline).foregroundStyle(Theme.accessoryDim).padding(.top, -16)
                 .fixedSize(horizontal: false, vertical: true)
             if let status {
-                progress(status)
+                SoundAnalysisProgress(status: status, timeLeft: timeLeft(done: Int(status.analysedTracks), total: Int(status.totalTracks)))
                 SettingsCard {
                     HStack(spacing: 8) {
                         Text("Tracks at once").font(.body)
@@ -54,7 +54,27 @@ struct SoundAnalysisPage: View {
         }
     }
 
-    @ViewBuilder private func progress(_ s: SoundAnalysis) -> some View {
+    /// The app's own estimate from the rate since the page opened: "About 40 min left".
+    private func timeLeft(done: Int, total: Int) -> String? {
+        guard let start, done > start.count else { return nil }
+        let rate = Double(done - start.count) / Date.now.timeIntervalSince(start.at)
+        let s = Double(total - done) / rate
+        guard s.isFinite, s > 0 else { return nil }
+        if s < 90 { return "About a minute left" }
+        if s < 3600 { return "About \(Int((s / 60).rounded())) min left" }
+        return "About \(String(format: "%.0f", s / 3600)) h left"
+    }
+}
+
+/// The progress card: "Analysing new tracks", the count, the bar and the time left; or "Up to date".
+struct SoundAnalysisProgress: View {
+    @Environment(Accent.self) private var accent
+    let status: SoundAnalysis
+    /// "About 2 h 45 min left", only once it is known.
+    let timeLeft: String?
+
+    var body: some View {
+        let s = status
         let done = Int(s.analysedTracks), total = Int(s.totalTracks)
         VStack(alignment: .leading, spacing: 0) {
             if s.analysing, total > 0 {
@@ -72,7 +92,7 @@ struct SoundAnalysisPage: View {
                     }
                 }
                 ScanBar(fraction: Double(done) / Double(total), height: 8).padding(.top, 12)
-                if let left = timeLeft(done: done, total: total) {
+                if let left = timeLeft {
                     Text(left).font(.footnote).foregroundStyle(Theme.accessoryDim).padding(.top, 10)
                 }
             } else {
@@ -89,17 +109,6 @@ struct SoundAnalysisPage: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(SettingsColor.card))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SettingsColor.ring, lineWidth: 1))
         .accessibilityElement(children: .combine)
-    }
-
-    /// The app's own estimate from the rate since the page opened: "About 40 min left".
-    private func timeLeft(done: Int, total: Int) -> String? {
-        guard let start, done > start.count else { return nil }
-        let rate = Double(done - start.count) / Date.now.timeIntervalSince(start.at)
-        let s = Double(total - done) / rate
-        guard s.isFinite, s > 0 else { return nil }
-        if s < 90 { return "About a minute left" }
-        if s < 3600 { return "About \(Int((s / 60).rounded())) min left" }
-        return "About \(String(format: "%.0f", s / 3600)) h left"
     }
 }
 

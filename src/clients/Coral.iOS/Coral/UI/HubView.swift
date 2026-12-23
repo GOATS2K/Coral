@@ -228,6 +228,7 @@ struct HomePage: View {
     @State private var discoverFrom: Album?
     @State private var sample: [Album] = []
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.homeAnalysisNotice) private var analysisNotice
 
     var body: some View {
         // Offline, every section keeps only what's downloaded, and empty sections drop out. The lists are made once
@@ -242,6 +243,9 @@ struct HomePage: View {
                     app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true
                 }
             } else {
+                if let n = analysisNotice, !offline {
+                    AnalysisNoticeCard(fraction: n.fraction, progress: n.progress) {}
+                }
                 VStack(alignment: .leading, spacing: 0) {
                     // The accent "See all", on the title's baseline.
                     HStack(alignment: .firstTextBaseline) {

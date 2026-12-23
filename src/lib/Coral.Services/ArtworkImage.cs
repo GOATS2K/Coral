@@ -106,6 +106,59 @@ public static class ArtworkImage
 
     public readonly record struct Rgb(byte R, byte G, byte B);
 
+    // LooksCut compares the two images at this size
+    private const int CompareSize = 32;
+
+    // The largest mean difference per channel of a row that matches: a JPEG saved again at quality 75 stays far below
+    private const double RowMatches = 16;
+
+    // The brightest a row may be, as the mean of its brightest channel, to count as black
+    private const double RowIsBlack = 10;
+
+    /// <summary>
+    /// Whether the saved cover is <paramref name="picture"/> with its lower part missing, as Coral saved a picture
+    /// that ATL read only in part: the same size, its top rows match the picture, and every row below them is black
+    /// where the picture isn't. A cover that is all black counts too. A cover from another picture doesn't, as its
+    /// top doesn't match.
+    /// </summary>
+    public static bool LooksCut(string savedPath, byte[] picture)
+    {
+        using var data = SKData.CreateCopy(picture);
+        using var whole = Decode(SKCodec.Create(data), "the embedded picture");
+        using var saved = Load(savedPath);
+        if (saved.Width != whole.Width || saved.Height != whole.Height)
+            return false;
+
+        var savedRows = Rows(saved, savedPath);
+        var wholeRows = Rows(whole, "the embedded picture");
+        var matching = 0;
+        while (matching < CompareSize && Difference(savedRows[matching], wholeRows[matching]) <= RowMatches)
+            matching++;
+        // The row where the picture stops may be half picture, half black; the rows below it must all be black
+        var below = Enumerable.Range(matching + 1, Math.Max(0, CompareSize - matching - 1)).ToList();
+        return below.Count > 0
+               && below.All(row => Brightest(savedRows[row]) <= RowIsBlack)
+               && below.Average(row => Brightest(wholeRows[row])) > RowIsBlack;
+    }
+
+    private static Rgb[][] Rows(SKBitmap bitmap, string what)
+    {
+        using var small = bitmap.Resize(new SKImageInfo(CompareSize, CompareSize), SKFilterQuality.Medium)
+                          ?? throw new InvalidDataException($"Couldn't scale {what}");
+        return Enumerable.Range(0, CompareSize)
+            .Select(y => Enumerable.Range(0, CompareSize)
+                .Select(x => small.GetPixel(x, y))
+                .Select(c => new Rgb(c.Red, c.Green, c.Blue))
+                .ToArray())
+            .ToArray();
+    }
+
+    private static double Difference(Rgb[] a, Rgb[] b) =>
+        a.Zip(b).Average(p => (Math.Abs(p.First.R - p.Second.R) + Math.Abs(p.First.G - p.Second.G) + Math.Abs(p.First.B - p.Second.B)) / 3.0);
+
+    private static double Brightest(Rgb[] row) =>
+        Math.Max(row.Average(p => p.R), Math.Max(row.Average(p => p.G), row.Average(p => p.B)));
+
     /// <summary>
     /// A palette of up to <paramref name="colours"/>: the box with the widest channel range is split at the middle of
     /// that range, until there are enough boxes, and each box gives its average colour. Splitting by value rather than
@@ -169,11 +222,22 @@ public static class ArtworkImage
     private static SKCodec OpenCodec(SKCodec? codec, string what) =>
         codec ?? throw new InvalidDataException($"Not an image Coral can read: {what}");
 
+    // SKBitmap.Decode(codec), with one change: it also returns an image Skia could read only part of
+    // (SKCodecResult.IncompleteInput), with black where the rest should be. That image is refused here.
     private static SKBitmap Decode(SKCodec? codec, string what)
     {
         using var opened = OpenCodec(codec, what);
-        var bitmap = SKBitmap.Decode(opened) ?? throw new InvalidDataException($"Couldn't decode {what}");
-        return Flatten(bitmap);
+        var info = opened.Info;
+        if (info.AlphaType == SKAlphaType.Unpremul)
+            info.AlphaType = SKAlphaType.Premul;
+        var bitmap = new SKBitmap(info);
+        var result = opened.GetPixels(info, bitmap.GetPixels());
+        if (result == SKCodecResult.Success)
+            return Flatten(bitmap);
+        bitmap.Dispose();
+        throw new InvalidDataException(result == SKCodecResult.IncompleteInput
+            ? $"Part of {what} is missing"
+            : $"Couldn't decode {what}");
     }
 
     /// <summary>

@@ -94,7 +94,7 @@ internal class UnreachableFolders(string root)
                 found = IsEmpty(dir) ? dir : null;
                 break;
             }
-            if (new DirectoryInfo(dir).LinkTarget != null)
+            if (IsLink(dir))
             {
                 found = dir;   // a link whose target is gone
                 break;
@@ -104,6 +104,20 @@ internal class UnreachableFolders(string root)
         foreach (var path in walked)
             _seen[path] = found;
         return found;
+    }
+
+    /// <summary>A link (to a drive that's gone: Directory.Exists said no). A path that isn't there at all is no link,
+    /// even where reading it throws (file not found).</summary>
+    private static bool IsLink(string dir)
+    {
+        try
+        {
+            return new DirectoryInfo(dir).LinkTarget != null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static bool IsEmpty(string dir)

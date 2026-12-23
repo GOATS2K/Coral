@@ -32,7 +32,9 @@ public class ThisComputerTests(FirstStart first)
     [Fact]
     public void TheScanCardCountsTheFolderToItsLastTrack()
     {
-        Assert.Equal("Scanning", first.ScanLines[0]);
+        // "Scanning" alone, or with numbers when the first tracks were in before the app heard of the scan.
+        // HomeScanViewTests checks each text.
+        Assert.StartsWith("Scanning", first.ScanLines[0]);
         var last = first.ScanLines.Last(l => l is not null)!;
         var numbers = System.Text.RegularExpressions.Regex.Match(last, "^Scanning · ([0-9]+) of ([0-9]+) tracks$");
         Assert.True(numbers.Success, last);

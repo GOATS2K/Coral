@@ -181,6 +181,32 @@ public class LibraryUpdateTests
     }
 
     [AvaloniaFact]
+    public async Task SearchChangesOnlyWithANewAnswer()
+    {
+        var api = Api(Album(Tracks(3)));
+        var name = "Before";
+        var id = Guid.NewGuid();
+        api.Search(default!, default, default, default).ReturnsForAnyArgs(_ => new SearchResult
+        {
+            Artists = [], Tracks = [], Albums = [Simple(name, id)], TotalArtists = 0, TotalAlbums = 1, TotalTracks = 0,
+        });
+        var ui = await ViewShell.Create(api);
+        ui.Shell.SearchText = "be";
+        var page = (SearchPageViewModel)ui.Shell.CurrentPage!;
+        await Settle(() => page.Albums.Count == 1);
+        await Settle();
+        var card = page.Albums[0];
+
+        await page.Refresh();
+        await Settle();
+        Assert.Same(card, page.Albums[0]);
+
+        name = "After";
+        await page.Refresh();
+        Assert.Equal("After", Assert.Single(page.Albums).Title);
+    }
+
+    [AvaloniaFact]
     public async Task AFailedRefreshLeavesThePage()
     {
         var api = Api(Album(Tracks(3)));

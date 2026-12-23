@@ -64,6 +64,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     internal void ScanCardChanged()
     {
         OnPropertyChanged(nameof(ShowAddMusic));
+        OnPropertyChanged(nameof(ShowAnalysisCard));
         if (NoMusic && Shell.Scans.Line is not null && Shell.CurrentPage == this) StartFollowing();
     }
 
@@ -89,19 +90,99 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
 
     public override bool ShowsLibrary => true;
 
-    // DESIGN ONLY (task 454): Home's card while the first sound analysis runs (option A, approved). Hiding it, the size
-    // threshold and the server's time left are wired in the build.
+    /// <summary>The server's sound analysis status, for the card of the first analysis (admins).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowAnalysisCard), nameof(AnalysisCardLine), nameof(AnalysisFraction))]
     private SoundAnalysisStatusDto? _analysis;
 
-    /// <summary>DESIGN ONLY: the time left the server will send, in seconds.</summary>
-    internal static int? DesignSecondsLeft { get; set; }
-    public bool ShowAnalysisCard => Analysis is { Analysing: true, TotalTracks: > 0 };
-    private string? AnalysisLeft => DesignSecondsLeft is { } s ? $"About {ModelExtensions.Length(s)} left" : null;
-    private string AnalysisCount => Analysis is { } a ? $"{a.AnalysedTracks:N0} of {a.TotalTracks:N0}" : "";
-    public string AnalysisCardLine => $"Coral is finding music that sounds alike · {AnalysisLeft ?? AnalysisCount}";
+    /// <summary>The card shows (see <see cref="AnalysisNotice"/>). Never together with the scan card.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowAnalysisCard))] private bool _analysisNoticeShows;
+
+    public bool ShowAnalysisCard => AnalysisNoticeShows && Shell.Scans.Line is null;
+    public string AnalysisCardLine => Analysis is { } a
+        ? $"Coral is finding music that sounds alike · {AnalysisNotice.TimeLeft(a) ?? $"{a.AnalysedTracks:N0} of {a.TotalTracks:N0}"}"
+        : "";
     public double AnalysisFraction => Analysis is { TotalTracks: > 0 } a ? (double)a.AnalysedTracks / a.TotalTracks : 0;
+
+    /// <summary>How often Home reads the analysis status while tracks are analysed or the card appeared.</summary>
+    internal static TimeSpan AnalysisPoll { get; set; } = TimeSpan.FromSeconds(10);
+    /// <summary>The clock for the analysis' pauses (tests move it).</summary>
+    internal static TimeProvider Clock { get; set; } = TimeProvider.System;
+
+    /// <summary>When the status last said the analysis paused; null while it analyses.</summary>
+    private DateTimeOffset? _idleSince;
+    private bool _watchingAnalysis;
+
+    /// <summary>The card's state on this server, as the device keeps it.</summary>
+    private string? NoticeKey => Shell.Api is { } api ? ShellViewModel.Hash(api.Base.ToString()) : null;
+
+    private AnalysisNoticeState NoticeState =>
+        NoticeKey is { } k && Shell.Prefs.AnalysisNotices?.TryGetValue(k, out var s) == true ? s : new();
+
+    private void SaveNoticeState(AnalysisNoticeState state)
+    {
+        if (NoticeKey is not { } k || state == NoticeState) return;
+        var all = new Dictionary<string, AnalysisNoticeState>(Shell.Prefs.AnalysisNotices ?? new Dictionary<string, AnalysisNoticeState>()) { [k] = state };
+        Shell.SavePrefs(Shell.Prefs with { AnalysisNotices = all });
+    }
+
+    /// <summary>A new status: whether the card shows, and what the device keeps.</summary>
+    private void Analysed(SoundAnalysisStatusDto status)
+    {
+        var now = Clock.GetUtcNow();
+        _idleSince = status.Analysing ? null : _idleSince ?? now;
+        Analysis = status;
+        var state = NoticeState;
+        var result = AnalysisNotice.Decide(status, state, now - (_idleSince ?? now));
+        SaveNoticeState(state with { Shown = result.Shown });
+        AnalysisNoticeShows = result.Show;
+    }
+
+    /// <summary>Reads the status again every 10 s while Home is the page, tracks are analysed or the card appeared.</summary>
+    private async Task WatchAnalysis()
+    {
+        if (_watchingAnalysis) return;
+        _watchingAnalysis = true;
+        try
+        {
+            while (Shell.CurrentPage == this && !NoticeState.Closed && (Analysis is { Analysing: true } || NoticeState.Shown))
+            {
+                await Task.Delay(AnalysisPoll);
+                if (Shell.CurrentPage != this) return;
+                Analysed(await Api.SoundAnalysis());
+            }
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] sound analysis status: {e.Message}");
+        }
+        finally
+        {
+            _watchingAnalysis = false;
+        }
+    }
+
+    private async Task LoadAnalysis()
+    {
+        if (!IsAdmin || NoticeState.Closed) return;
+        try
+        {
+            Analysed(await Api.SoundAnalysis());
+            _ = WatchAnalysis();
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] sound analysis status: {e.Message}");
+        }
+    }
+
+    /// <summary>The card's ✕: it never shows again on this computer for this server.</summary>
+    [RelayCommand]
+    private void HideAnalysis()
+    {
+        SaveNoticeState(NoticeState with { Closed = true });
+        AnalysisNoticeShows = false;
+    }
 
     protected override async Task Load()
     {
@@ -127,11 +208,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             Sections.Clear();
             return;
         }
-        if (IsAdmin)
-        {
-            try { Analysis = await Api.SoundAnalysis(); }
-            catch (CoralApiException) { Analysis = null; }
-        }
+        await LoadAnalysis();
         List<CardSection> sections = [];
         void Add(string title, IEnumerable<CardViewModel> cards, string? seeAll = null, Action? openAll = null)
         {

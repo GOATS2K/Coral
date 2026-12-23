@@ -596,10 +596,7 @@ export function SoundAnalysis() {
                   <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={s.totalTracks} aria-valuenow={s.analysedTracks}>
                     <span style={{ width: `${(100 * s.analysedTracks) / s.totalTracks}%` }} />
                   </div>
-                  {/* DESIGN ONLY (task 454): the server's time left, once its speed means something. */}
-                  {(s as { secondsLeft?: number | null }).secondsLeft != null && (
-                    <span className="sub num">About {totalLength((s as { secondsLeft?: number | null }).secondsLeft ?? 0)} left</span>
-                  )}
+                  {s.secondsLeft != null && <span className="sub num">About {totalLength(s.secondsLeft)} left</span>}
                 </>
               ) : (
                 <>

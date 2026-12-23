@@ -25,6 +25,9 @@ public enum RecentSearchKind { Artist, Album, Track }
 public sealed record RecentSearch(RecentSearchKind Kind, Guid Id, string Title, string Subtitle, Guid? AlbumId = null, SimpleTrackDto? Track = null,
     SimpleAlbumDto? Album = null);
 
+/// <summary>What the device keeps of Home's analysis card on a server: it appeared during this run, or it was closed.</summary>
+public sealed record AnalysisNoticeState(bool Shown = false, bool Closed = false);
+
 /// <summary>
 /// What the app remembers apart from the session: the server address (kept after Sign out), the appearance and
 /// the streaming quality (null bitrate: Original), New downloads and the download folder (null: ~/Music/Coral), and
@@ -42,7 +45,9 @@ public sealed record Preferences(string? Server = null, Appearance Appearance = 
     // while offline).
     DateTimeOffset? UpdateChecked = null, string? LastServerVersion = null,
     // Where the main window was when it closed (null: the default size, centred).
-    WindowPlace? Window = null);
+    WindowPlace? Window = null,
+    // Home's card for the first sound analysis, per server (ShellViewModel.Hash of the server address).
+    IReadOnlyDictionary<string, AnalysisNoticeState>? AnalysisNotices = null);
 
 /// <summary>prefs.json next to session.json; unlike the session it survives Sign out.</summary>
 public sealed class PreferencesStore(string? directory = null)

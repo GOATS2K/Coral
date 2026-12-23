@@ -33,10 +33,13 @@ public class ListenTests
         Assert.Equal(200, await Status($"http://localhost:{port}"));
 
         var own = Coral.Api.StartLines.OwnAddresses();
-        Assert.Equal(own.Take(4).Select(a => $"Open Coral on other devices: http://{a}:{port}"),
-            lines.Where(l => l.StartsWith("Open Coral on other devices")));
+        Assert.Equal(
+            own.Take(4).Select(a => a.Tailscale
+                ? $"Open Coral on devices with Tailscale: http://{a.Address}:{port}"
+                : $"Open Coral on other devices: http://{a.Address}:{port}"),
+            lines.Where(l => l.StartsWith("Open Coral on other devices") || l.StartsWith("Open Coral on devices with")));
         foreach (var address in own.Take(4))
-            Assert.Equal(200, await Status($"http://{address}:{port}"));
+            Assert.Equal(200, await Status($"http://{address.Address}:{port}"));
         await server.Stop();
     }
 
@@ -78,7 +81,7 @@ public class ListenTests
         Assert.Contains("To open it on other devices, set Address to \"Network\" under Listen in config.json.", lines);
         Assert.Equal(200, await Status($"http://localhost:{port}"));
         foreach (var address in Coral.Api.StartLines.OwnAddresses())
-            Assert.Null(await Status($"http://{address}:{port}"));
+            Assert.Null(await Status($"http://{address.Address}:{port}"));
         await server.Stop();
     }
 

@@ -256,6 +256,9 @@ public sealed class LocalNetworkOnly(int port, ILogger logger)
     };
 }
 
+/// <summary>An address of this computer that other devices can use. Tailscale's work only on devices with Tailscale.</summary>
+public record OwnAddress(IPAddress Address, bool Tailscale);
+
 /// <summary>The lines the standalone server prints once it listens: where to open it.</summary>
 public static class StartLines
 {
@@ -265,11 +268,12 @@ public static class StartLines
     /// <param name="own">This computer's addresses on its networks (<see cref="OwnAddresses"/>).</param>
     /// <param name="inCoralImage">Coral's Docker image: its own addresses aren't the ones other devices use.</param>
     /// <param name="fromConfig">The addresses came from Listen in config.json, so its lines may name it.</param>
-    public static List<string> For(IEnumerable<string> addresses, IReadOnlyList<IPAddress> own, bool inCoralImage,
+    public static List<string> For(IEnumerable<string> addresses, IReadOnlyList<OwnAddress> own, bool inCoralImage,
         bool fromConfig)
     {
         string? thisComputer = null;
         var others = new List<string>();
+        var tailscale = new List<string>();
         var specific = new List<string>();
         int? networkPort = null;
         var scheme = "http";
@@ -309,13 +313,17 @@ public static class StartLines
             if (inCoralImage)
                 lines.Add($"Open Coral on other devices with this computer's address and port {port}.");
             else
-                others.AddRange(own.Take(MostOtherAddresses).Select(a => $"{scheme}://{Host(a)}:{port}"));
+            {
+                foreach (var address in own.Take(MostOtherAddresses))
+                    (address.Tailscale ? tailscale : others).Add($"{scheme}://{Host(address.Address)}:{port}");
+            }
         }
 
         others.AddRange(specific);
         lines.AddRange(others.Distinct().Select(o => $"Open Coral on other devices: {o}"));
+        lines.AddRange(tailscale.Select(t => $"Open Coral on devices with Tailscale: {t}"));
 
-        if (networkPort != null && !inCoralImage && others.Count == 0)
+        if (networkPort != null && !inCoralImage && others.Count == 0 && tailscale.Count == 0)
             lines.Add("This computer has no network address. Connect it to a network and start Coral again.");
         if (networkPort == null && specific.Count == 0)
         {
@@ -341,19 +349,29 @@ public static class StartLines
     }
 
     /// <summary>
-    /// This computer's IPv4 addresses on private networks and Tailscale, on interfaces that are up. Link-local
-    /// addresses (169.254) are left out: Windows gives them to unplugged adapters.
+    /// This computer's IPv4 addresses that other devices can use: on a private network adapter with a default gateway
+    /// first (the home network), Tailscale's last. Adapters without a gateway are left out: Hyper-V, WSL, Docker and
+    /// VirtualBox make them, and no other device reaches them.
     /// </summary>
-    public static List<IPAddress> OwnAddresses()
+    public static List<OwnAddress> OwnAddresses()
     {
         try
         {
             return NetworkInterface.GetAllNetworkInterfaces()
                 .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-                .Select(u => u.Address)
-                .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a)
-                            && LocalNetwork.IsLocal(a) && a.GetAddressBytes() is not [169, 254, ..])
+                .SelectMany(n =>
+                {
+                    var properties = n.GetIPProperties();
+                    var gateway = properties.GatewayAddresses.Any(g =>
+                        g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
+                    return properties.UnicastAddresses.Select(u => new { u.Address, Gateway = gateway });
+                })
+                .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && LocalNetwork.IsLocal(a.Address)
+                            && !IPAddress.IsLoopback(a.Address) && a.Address.GetAddressBytes() is not [169, 254, ..])
+                .Select(a => new { Own = new OwnAddress(a.Address, IsTailscale(a.Address)), a.Gateway })
+                .Where(a => a.Gateway || a.Own.Tailscale)
+                .OrderBy(a => a.Own.Tailscale)
+                .Select(a => a.Own)
                 .Distinct()
                 .ToList();
         }
@@ -362,6 +380,10 @@ public static class StartLines
             return [];
         }
     }
+
+    /// <summary>Tailscale gives each device an address in 100.64.0.0/10.</summary>
+    public static bool IsTailscale(IPAddress address) =>
+        address.AddressFamily == AddressFamily.InterNetwork && address.GetAddressBytes() is [100, >= 64 and < 128, ..];
 
     private static string Host(IPAddress address) =>
         address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString();

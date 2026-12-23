@@ -168,7 +168,6 @@ i.split .yr { flex: none; white-space: pre; }
 
 /* MARK: sections and cards */
 .section { margin: 0 0 48px; position: relative; }
-.home-shuffle { display: flex; margin: 0 0 32px; }
 .h2 { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 16px; gap: 16px; }
 .h2 h2 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; }
 .h2 a, .h2 button.link { font-size: 15px; font-weight: 600; flex: none; }
@@ -328,6 +327,8 @@ i.split .yr { flex: none; white-space: pre; }
 .lib-tile b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; }
 .lib-tile i { display: block; font-style: normal; font-size: 13px; color: var(--wash-secondary); }
 .lib-tile .chev { margin-left: auto; color: var(--secondary); }
+/* With the sidebar (1024 and wider) Tracks is a sidebar row, so its card goes. */
+@media (min-width: 1024px) { .lib-tile.tracks-tile { display: none; } }
 
 /* MARK: states */
 .status { padding: 24px 0; color: var(--secondary); font-size: 15px; }
@@ -507,7 +508,6 @@ dialog.chooser::backdrop { background: var(--scrim); }
   .h2 { margin-bottom: 12px; }
   .h2 a, .h2 button.link { color: var(--text); }
   .section { margin-bottom: 32px; }
-  .home-shuffle { margin-bottom: 24px; }
   .fade-bottom { position: fixed; left: 0; right: 0; bottom: 0; height: 170px; pointer-events: none; background: linear-gradient(180deg, transparent, var(--ground) 60%); z-index: 4; }
   .tabbar { display: flex; position: fixed; left: 16px; bottom: 18px; width: 274px; height: 62px; border-radius: 999px; align-items: center; padding: 0 4px; z-index: 6;
     background: var(--float-glass); backdrop-filter: blur(14px) saturate(1.8); box-shadow: var(--float-edge); }

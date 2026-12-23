@@ -20,6 +20,14 @@ namespace Coral.Services
         public Task<Track?> GetTrack(Guid trackId);
         public Task<TrackDto?> GetTrackDto(Guid trackId);
         public IAsyncEnumerable<TrackDto> GetTracks();
+        /// <summary>One page of the Tracks list: sorted and found as Coral.Web does (<see cref="TrackListOrder"/>).</summary>
+        public Task<TrackPageDto> GetTrackPage(TrackSort sort, string? find, int offset, int limit);
+        /// <summary>
+        /// The next tracks of a shuffle after <paramref name="after"/>, in the seed's order (<see cref="ShuffleOrder"/>).
+        /// With no Find text: every track up to 20 minutes the user hasn't hidden. With Find text: exactly the Tracks
+        /// list's matches.
+        /// </summary>
+        public Task<ShuffleDto> GetShuffle(Guid? seed, Guid? after, string? find, int limit);
         public Task<ArtistDto?> GetArtist(Guid artistId);
         public IAsyncEnumerable<SimpleAlbumDto> GetAlbums();
         public Task<string?> GetArtworkForTrack(Guid trackId);
@@ -152,6 +160,70 @@ namespace Coral.Services
                 yield return album;
             }
         }
+
+        /// <summary>Shuffle with an empty Find leaves out mixes, audiobooks and other tracks longer than this.</summary>
+        public const int ShuffleMaxSeconds = 20 * 60;
+
+        public async Task<TrackPageDto> GetTrackPage(TrackSort sort, string? find, int offset, int limit)
+        {
+            var keys = (await LoadListKeys()).Where(TrackListOrder.Matches(find));
+            var sorted = TrackListOrder.Sort(keys, sort);
+            var ids = sorted.Skip(Math.Max(offset, 0)).Take(limit).Select(t => t.Id).ToList();
+            return new TrackPageDto { Total = sorted.Count, Tracks = await LoadInOrder(ids) };
+        }
+
+        public async Task<ShuffleDto> GetShuffle(Guid? seed, Guid? after, string? find, int limit)
+        {
+            var order = seed ?? Guid.NewGuid();
+            List<Guid> eligible;
+            if (TrackListOrder.HasText(find))
+            {
+                eligible = (await LoadListKeys()).Where(TrackListOrder.Matches(find)).Select(t => t.Id).ToList();
+            }
+            else
+            {
+                // The query filter makes these the signed-in user's hidden tracks.
+                var hidden = (await _context.ExcludedTracks.Select(e => e.TrackId).ToListAsync()).ToHashSet();
+                eligible = (await _context.Tracks.AsNoTracking()
+                        .Where(t => t.DurationInSeconds <= ShuffleMaxSeconds)
+                        .Select(t => t.Id)
+                        .ToListAsync())
+                    .Where(id => !hidden.Contains(id))
+                    .ToList();
+            }
+            var ids = ShuffleOrder.After(eligible, order, after).Take(limit).ToList();
+            return new ShuffleDto { Seed = order, Tracks = await LoadInOrder(ids) };
+        }
+
+        /// <summary>Only what the Tracks list sorts and finds on, for every track: two narrow queries.</summary>
+        private async Task<List<TrackListKey>> LoadListKeys()
+        {
+            var tracks = await _context.Tracks.AsNoTracking()
+                .Select(t => new TrackRow(t.Id, t.Title, t.Album.Name, t.DurationInSeconds))
+                .ToListAsync();
+            var credits = (await _context.Set<TrackArtist>().AsNoTracking()
+                    .Select(l => new CreditRow(l.TracksId, l.AppearanceOrder, l.ArtistWithRole.Role, l.ArtistWithRole.Artist.Name))
+                    .ToListAsync())
+                .GroupBy(c => c.TrackId)
+                .ToDictionary(g => g.Key, g => g.OrderBy(c => c.Order).ToList());
+            return tracks.Select(t =>
+            {
+                var artists = credits.GetValueOrDefault(t.Id) ?? [];
+                // trackArtists in Coral.Web: the main artists, else all of them.
+                var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
+                var line = string.Join(", ", (main.Count > 0 ? main : artists).Select(a => a.Name));
+                return new TrackListKey(t.Id, t.Title, t.Album, t.DurationInSeconds, line, artists.Select(a => a.Name).ToList());
+            }).ToList();
+        }
+
+        private async Task<List<SimpleTrackDto>> LoadInOrder(List<Guid> ids)
+        {
+            var loaded = await GetTracksById(ids);
+            return ids.Where(loaded.ContainsKey).Select(id => loaded[id]).ToList();
+        }
+
+        private record TrackRow(Guid Id, string Title, string Album, int DurationInSeconds);
+        private record CreditRow(Guid TrackId, int Order, ArtistRole Role, string Name);
 
         public async Task<ArtistDto?> GetArtist(Guid artistId)
         {

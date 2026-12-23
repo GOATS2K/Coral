@@ -4281,6 +4281,116 @@
         }
       }
     },
+    "/api/tracks/page": {
+      "get": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "One page of the Tracks list, sorted and found on the server, with the total for this Find.",
+        "operationId": "TrackPage",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TrackSort"
+            }
+          },
+          {
+            "name": "find",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/shuffle": {
+      "get": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "The next tracks of a shuffle of the library, or of the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out. No seed starts a new order.",
+        "operationId": "Shuffle",
+        "parameters": [
+          {
+            "name": "seed",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "find",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShuffleDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracks/{trackId}/recommendations": {
       "get": {
         "tags": [
@@ -7436,6 +7546,25 @@
           }
         }
       },
+      "ShuffleDto": {
+        "required": [
+          "seed",
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "seed": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimpleTrackDto"
+            }
+          }
+        }
+      },
       "SimpleAlbumDto": {
         "required": [
           "artists",
@@ -7988,6 +8117,33 @@
             "format": "float"
           }
         }
+      },
+      "TrackPageDto": {
+        "required": [
+          "total",
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimpleTrackDto"
+            }
+          }
+        }
+      },
+      "TrackSort": {
+        "enum": [
+          "Title",
+          "Artist",
+          "Album"
+        ],
+        "type": "string"
       },
       "TranscodeJobDto": {
         "required": [

@@ -1010,6 +1010,14 @@ public sealed record SetUserRoleRequest
     public required UserRole Role { get; init; }
 }
 
+public sealed record ShuffleDto
+{
+    [JsonPropertyName("seed")]
+    public required Guid Seed { get; init; }
+    [JsonPropertyName("tracks")]
+    public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
+}
+
 public sealed record SimpleAlbumDto
 {
     [JsonPropertyName("id")]
@@ -1261,6 +1269,22 @@ public sealed record TrackMoodDto
     public required double Relaxed { get; init; }
     [JsonPropertyName("happy")]
     public required double Happy { get; init; }
+}
+
+public sealed record TrackPageDto
+{
+    [JsonPropertyName("total")]
+    public required int Total { get; init; }
+    [JsonPropertyName("tracks")]
+    public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<TrackSort>))]
+public enum TrackSort
+{
+    Title,
+    Artist,
+    Album,
 }
 
 public sealed record TranscodeJobDto

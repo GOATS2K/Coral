@@ -543,8 +543,22 @@ public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : 
 // MARK: Tracks
 
 /// <summary>Tracks: count line, "Find in tracks" (320px) beside Play and Shuffle; sort Title / Artist / Album.</summary>
+/// <summary>
+/// Tracks: the server sorts and finds, 200 rows at a time. The list has a row for every track from the start (so the
+/// scroll bar is the whole library's); a page loads when one of its rows is shown. Offline: the downloaded tracks.
+/// </summary>
 public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
+    public const int PageSize = 200;
+    private static readonly PlaybackContext Ctx = new(PlaybackContextKind.Tracks, Guid.Empty);
+
+    /// <summary>A row whose page hasn't loaded yet.</summary>
+    private static readonly SimpleTrackDto Unloaded = new()
+    {
+        Id = Guid.Empty, Title = "", DurationInSeconds = 0, TrackNumber = 0, DiscNumber = 0, Artists = [], Genres = [], Favorited = false,
+        Album = new SimpleTrackAlbumDto { Id = Guid.Empty, Name = "" }, Format = new AudioFormatDto { SampleRate = 0, Bitrate = 0 },
+    };
+
     public override string Heading => "Tracks";
     // The sidebar's Tracks row. The tablet rail has no Tracks item, so there nothing is lit.
     public override NavSection Section => NavSection.Tracks;
@@ -554,57 +568,194 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     [ObservableProperty] private string _find = "";
     [ObservableProperty] private string _countLine = "";
     public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
-    private List<TrackDto> _all = [];
-    private List<SimpleTrackDto> _shown = [];
 
-    partial void OnFindChanged(string value) => Resort();
+    /// <summary>The list's tracks by row; null where the page hasn't loaded.</summary>
+    private SimpleTrackDto?[] _rows = [];
+    private readonly HashSet<int> _asked = [];
+    /// <summary>Offline: the downloaded tracks shown, else null.</summary>
+    private List<SimpleTrackDto>? _offline;
+    private TrackSort _sort;
+    private string _query = "";
+    /// <summary>Counts the loads: a page that comes back for an older sort or Find is dropped.</summary>
+    private int _generation;
+    private int _findVersion;
 
     public override bool ShowsLibrary => true;
     protected override TimeSpan FreshFor => WholeLibraryFreshFor;
 
-    protected override async Task Load()
+    private TrackSort SortNow => CurrentSort switch { "Artist" => TrackSort.Artist, "Album" => TrackSort.Album, _ => TrackSort.Title };
+
+    partial void OnFindChanged(string value) => _ = FindLater(value);
+
+    /// <summary>Find asks the server once typing stops for 250 ms.</summary>
+    private async Task FindLater(string value)
     {
-        _all = (await Api.AllTracks()).ToList();
-        CountLine = ModelExtensions.Count(_all.Count, "track");
-        Resort();
+        var version = ++_findVersion;
+        if (_offline is null) await Task.Delay(250);
+        if (version != _findVersion) return;
+        _query = value.Trim();
+        await Requery();
     }
 
-    public override void Resort()
+    public override void Resort() => _ = Requery();
+
+    /// <summary>The rows don't depend on the window's width.</summary>
+    public override void ColumnsChanged() { }
+
+    private async Task Requery()
     {
-        var q = Find.Trim();
-        IEnumerable<TrackDto> list = _all;
+        try
+        {
+            await Load();
+        }
+        catch (CoralApiException e)
+        {
+            Shell.Failed(e);
+        }
+    }
+
+    protected override async Task Load()
+    {
+        var gen = ++_generation;
+        if (Shell.Offline)
+        {
+            ShowOffline();
+            return;
+        }
+        var sort = SortNow;
+        var query = _query;
+        var first = await Api.TrackPage(sort, query, 0, PageSize);
+        if (gen != _generation) return;
+        _offline = null;
+        _sort = sort;
+        _rows = new SimpleTrackDto?[first.Total];
+        _asked.Clear();
+        _asked.Add(0);
+        for (var i = 0; i < first.Tracks.Count && i < _rows.Length; i++) _rows[i] = first.Tracks[i];
+        if (query.Length == 0) CountLine = ModelExtensions.Count(first.Total, "track");
+        Tracks.ShowInstead(_rows.Select((t, i) => Row(t ?? Unloaded, i)).ToList());
+        PlayerChanged();
+    }
+
+    /// <summary>A row was shown: load its page if it hasn't loaded.</summary>
+    public void Shown(int index)
+    {
+        if (_offline is not null || index < 0 || index >= _rows.Length || _rows[index] is not null) return;
+        var page = index / PageSize;
+        if (_asked.Add(page)) _ = LoadPage(page, _generation);
+    }
+
+    private async Task LoadPage(int page, int gen)
+    {
+        try
+        {
+            var r = await Api.TrackPage(_sort, _query, page * PageSize, PageSize);
+            if (gen != _generation) return;
+            var current = Shell.Player.Current?.Track.Id;
+            for (var j = 0; j < r.Tracks.Count; j++)
+            {
+                var i = page * PageSize + j;
+                if (i >= _rows.Length) break;
+                _rows[i] = r.Tracks[j];
+                Tracks[i].Become(Row(r.Tracks[j], i));
+                Tracks[i].IsPlaying = r.Tracks[j].Id == current;
+            }
+        }
+        catch (CoralApiException e)
+        {
+            // Shown again, it asks again.
+            if (gen == _generation) _asked.Remove(page);
+            Console.Error.WriteLine($"[Coral] Tracks page {page}: {e.Message}");
+        }
+    }
+
+    private TrackRowViewModel Row(SimpleTrackDto t, int i) =>
+        new(t, i, t == Unloaded ? "" : t.ArtistLine(), t == Unloaded ? null : Shell.AlbumArt(t.Album.Id), () => PlayFrom(i));
+
+    /// <summary>Offline: the downloaded tracks, found and sorted here (they are few).</summary>
+    private void ShowOffline()
+    {
+        var q = _query;
+        IEnumerable<SimpleTrackDto> list = Shell.Downloads.LocalTracks();
         if (q.Length > 0)
             list = list.Where(t => t.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase)
                                    || t.ArtistLine().Contains(q, StringComparison.CurrentCultureIgnoreCase)
                                    || t.Album.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase));
         list = CurrentSort switch
         {
-            "Artist" => list.OrderBy(t => t.ArtistLine(), Grid.Text).ThenBy(t => t.Album.Name, Grid.Text).ThenBy(t => t.DiscNumber).ThenBy(t => t.TrackNumber),
-            "Album" => list.OrderBy(t => t.Album.Name, Grid.Text).ThenBy(t => t.DiscNumber).ThenBy(t => t.TrackNumber),
+            "Artist" => list.OrderBy(t => t.ArtistLine(), Grid.Text).ThenBy(t => t.Title, Grid.Text),
+            "Album" => list.OrderBy(t => t.Album.Name, Grid.Text).ThenBy(t => t.Title, Grid.Text),
             _ => list.OrderBy(t => t.Title, Grid.Text),
         };
-        var sorted = list.ToList();
-        _shown = sorted.Select(t => t.Simple()).ToList();
-        Tracks.ShowInstead(_shown.Select((t, i) => new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id),
-            () => Shell.Play(_shown, i, new PlaybackContext(PlaybackContextKind.Tracks, Guid.Empty)))).ToList());
+        _offline = list.ToList();
+        _rows = _offline.ToArray<SimpleTrackDto?>();
+        if (q.Length == 0) CountLine = ModelExtensions.Count(_offline.Count, "track");
+        Tracks.ShowInstead(_offline.Select((t, i) => Row(t, i)).ToList());
         PlayerChanged();
+    }
+
+    /// <summary>From this row on through the whole list, in its sort and Find.</summary>
+    private void PlayFrom(int index)
+    {
+        if (_offline is { } offline)
+        {
+            Shell.Play(offline, index, Ctx);
+            return;
+        }
+        var loaded = _rows.Skip(index).TakeWhile(t => t is not null).Take(LibraryQueue.First).Select(t => t!).ToList();
+        Shell.TrackQueue.PlayList(loaded, index, _rows.Length, _sort, _query);
     }
 
     [RelayCommand]
     private void Play()
     {
-        if (_shown.Count == 0) return;
+        if (_rows.Length == 0) return;
         Shell.Player.Shuffle = false;
-        Shell.Play(_shown, 0, new PlaybackContext(PlaybackContextKind.Tracks, Guid.Empty));
+        PlayFrom(0);
     }
 
+    /// <summary>A new order every time. Empty Find: no tracks over 20 minutes and no hidden tracks.</summary>
     [RelayCommand]
-    private void ShufflePlay() => Shell.Player.ShufflePlay(_shown.Select(t => new QueueItem(t, null)).ToList(), new PlaybackContext(PlaybackContextKind.Tracks, Guid.Empty));
+    private async Task ShufflePlay()
+    {
+        if (_offline is { } offline)
+        {
+            var list = offline;
+            if (Find.Trim().Length == 0)
+            {
+                var hidden = await HiddenIds();
+                list = offline.Where(t => t.DurationInSeconds <= 20 * 60 && !hidden.Contains(t.Id)).ToList();
+            }
+            Shell.Player.ShufflePlay(list.Select(t => new QueueItem(t, null)).ToList(), Ctx);
+            return;
+        }
+        try
+        {
+            await Shell.TrackQueue.Shuffle(Find);
+        }
+        catch (CoralApiException e)
+        {
+            Shell.Failed(e);
+        }
+    }
+
+    /// <summary>The hidden tracks as last read (offline, from the cache); none when there is no copy.</summary>
+    private async Task<HashSet<Guid>> HiddenIds()
+    {
+        try
+        {
+            return (await Api.ExcludedTracks()).Select(e => e.Track.Id).ToHashSet();
+        }
+        catch (CoralApiException)
+        {
+            return [];
+        }
+    }
 
     public override void PlayerChanged()
     {
         var current = Shell.Player.Current?.Track.Id;
-        foreach (var row in Tracks) row.IsPlaying = row.Track.Id == current;
+        foreach (var row in Tracks) row.IsPlaying = row.Track.Id == current && current != Guid.Empty;
     }
 }
 

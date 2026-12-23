@@ -41,6 +41,42 @@ const simple = albums.map((a): S['SimpleAlbumDto'] => ({
 }))
 const tracks = albums.flatMap((a) => (a.tracks ?? []).map((t): S['TrackDto'] => ({ ...t, album: simple.find((x) => x.id === a.id)! })))
 
+/**
+ * The Tracks page's library: the albums' tracks and 1,200 more, with a 1-hour mix on Salt Marsh. Sorted and found
+ * as the server does (/api/tracks/page), and shuffled per seed (/api/tracks/shuffle).
+ */
+export const libraryTracks: S['SimpleTrackDto'][] = [
+  ...albums.flatMap((a) => a.tracks ?? []),
+  ...Array.from({ length: 1200 }, (_, i): S['SimpleTrackDto'] => ({
+    ...albums[i % 3].tracks[0], id: `00000000-0000-4000-8000-0007${String(i + 1).padStart(8, '0')}`, title: `Tune ${i + 1}`,
+  })),
+  { ...albums[1].tracks[0], id: '00000000-0000-4000-8000-0000000f1a11', title: 'Long mix', durationInSeconds: 3600 },
+]
+const byTitle = (a: S['SimpleTrackDto'], b: S['SimpleTrackDto']) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true })
+/** The list the Tracks page shows for a Find text, in title order. */
+export function trackList(find = '') {
+  const q = find.trim().toLowerCase()
+  return libraryTracks.filter((t) => !q || t.title.toLowerCase().includes(q) || t.album.name.toLowerCase().includes(q)).sort(byTitle)
+}
+/** The server's rule: with no Find text, no tracks over 20 minutes. */
+export function shuffleList(find = '') {
+  return trackList(find).filter((t) => find.trim() || t.durationInSeconds <= 1200)
+}
+function shuffleKey(seed: string, id: string) {
+  let h = 2166136261
+  for (const c of seed + id) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  return h >>> 0
+}
+let seeds = 0
+function shuffle(url: URL): S['ShuffleDto'] {
+  const seed = url.searchParams.get('seed') ?? `00000000-0000-4000-8000-5eed${String(++seeds).padStart(8, '0')}`
+  const find = url.searchParams.get('find') ?? ''
+  const order = shuffleList(find).sort((a, b) => shuffleKey(seed, a.id) - shuffleKey(seed, b.id) || a.id.localeCompare(b.id))
+  const after = url.searchParams.get('after')
+  const from = after ? order.findIndex((t) => t.id === after) + 1 : 0
+  return { seed, tracks: order.slice(from, from + Number(url.searchParams.get('limit') ?? 50)) }
+}
+
 /** Search over the fake library: names that contain the query, the first match as the top result. */
 function search(query: string): S['SearchResultPaginatedCustomData'] {
   const has = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase())
@@ -128,6 +164,12 @@ type Answer = { json: unknown } | { status: number }
 type Routes = [method: string, path: RegExp, answer: (m: RegExpMatchArray, body: unknown, url: URL) => Answer][]
 const routes: Routes = [
   ['GET', /^\/api\/search$/, (_, __, url) => ({ json: search(url.searchParams.get('query') ?? '') })],
+  ['GET', /^\/api\/tracks\/page$/, (_, __, url) => {
+    const list = trackList(url.searchParams.get('find') ?? '')
+    const offset = Number(url.searchParams.get('offset') ?? 0)
+    return { json: { total: list.length, tracks: list.slice(offset, offset + Number(url.searchParams.get('limit') ?? 200)) } satisfies S['TrackPageDto'] }
+  }],
+  ['GET', /^\/api\/tracks\/shuffle$/, (_, __, url) => ({ json: shuffle(url) })],
   ['GET', /^\/api\/albums\/all$/, () => ({ json: simple })],
   ['GET', /^\/api\/albums\/recently-added$/, () => ({ json: simple })],
   ['GET', /^\/api\/albums\/([^/]+)\/recommendations$/, () => ({ json: [] })],

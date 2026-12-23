@@ -2132,4 +2132,119 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.False(await TestDatabase.Context.Genres.AnyAsync(g => g.Name == "Zouk"));
     }
 
+    private static readonly DateTime Y2005 = new(2005, 5, 5, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Y2010 = new(2010, 1, 10, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Y2012 = new(2012, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Y2015 = new(2015, 4, 21, 12, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>A copy of a test file, tagged as one track of this album, with this modified date.</summary>
+    private async Task<string> DatedTrack(string folder, int index, string album, string artist, DateTime modified)
+    {
+        var file = CopyTestFile(folder, index, $"{index:00}.flac");
+        await Tag(file, album, artist, artist, $"Song {index}");
+        File.SetLastWriteTimeUtc(file, modified);
+        return file;
+    }
+
+    private async Task<DateTime> AlbumAddedAt(string trackPath)
+    {
+        TestDatabase.Context.ChangeTracker.Clear();
+        var id = await AlbumIdOf(trackPath);
+        return await TestDatabase.Context.Albums.Where(a => a.Id == id).Select(a => a.CreatedAt).SingleAsync();
+    }
+
+    private static void AssertSameTime(DateTime expected, DateTime actual) =>
+        Assert.True(Math.Abs((expected - actual).TotalSeconds) < 1, $"expected {expected:O}, was {actual:O}");
+
+    private async Task<MusicLibrary> NewLibrary(string folder)
+    {
+        var library = new MusicLibrary { LibraryPath = folder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(CreateServices(), library);
+        return library;
+    }
+
+    [Fact]
+    public async Task FirstScan_AnAlbumIsAddedAtTheOldestDateOfItsFiles()
+    {
+        var folder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        // One album over two disc folders: the older folder wins
+        var disc1 = await DatedTrack(Path.Combine(folder, "Alpha", "CD1"), 0, "Alpha", "Band", Y2012);
+        var disc2 = await DatedTrack(Path.Combine(folder, "Alpha", "CD2"), 1, "Alpha", "Band", Y2010);
+        var beta = await DatedTrack(Path.Combine(folder, "Beta"), 2, "Beta", "Crew", Y2015);
+        await DatedTrack(Path.Combine(folder, "Beta"), 3, "Beta", "Crew", Y2015.AddYears(1));
+        // Dates before 1995 or in the future are no dates: the album keeps the time it was found
+        var gamma = await DatedTrack(Path.Combine(folder, "Gamma"), 4, "Gamma", "Trio", new DateTime(1980, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        await DatedTrack(Path.Combine(folder, "Gamma"), 5, "Gamma", "Trio", DateTime.UtcNow.AddYears(2));
+        var before = DateTime.UtcNow;
+
+        await NewLibrary(folder);
+
+        Assert.Equal(await AlbumIdOf(disc1), await AlbumIdOf(disc2));
+        AssertSameTime(Y2010, await AlbumAddedAt(disc1));
+        AssertSameTime(Y2015, await AlbumAddedAt(beta));
+        Assert.True(await AlbumAddedAt(gamma) >= before.AddSeconds(-1));
+    }
+
+    [Fact]
+    public async Task Rescan_ANewAlbumIsAddedWhenItIsFound_AndTheOthersKeepTheirDates()
+    {
+        var folder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var alpha = await DatedTrack(Path.Combine(folder, "Alpha"), 0, "Alpha", "Band", Y2012);
+        var library = await NewLibrary(folder);
+        AssertSameTime(Y2012, await AlbumAddedAt(alpha));
+
+        // A changed file with an older date, and a new album with old files
+        await Tag(alpha, "Alpha", "Band", "Band", "Song 0 (Edit)");
+        File.SetLastWriteTimeUtc(alpha, Y2005);
+        var delta = await DatedTrack(Path.Combine(folder, "Delta"), 1, "Delta", "Duo", Y2010);
+        var before = DateTime.UtcNow;
+        TestDatabase.Context.ChangeTracker.Clear();
+        await ScanLibrary(CreateServices(), library);
+
+        AssertSameTime(Y2012, await AlbumAddedAt(alpha));
+        Assert.True(await AlbumAddedAt(delta) >= before.AddSeconds(-1));
+    }
+
+    [Fact]
+    public async Task FirstScanOfASecondFolder_DatesItsNewAlbums_AndAnAlbumAlreadyThereKeepsItsDate()
+    {
+        var first = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var alpha = await DatedTrack(Path.Combine(first, "Alpha"), 0, "Alpha", "Band", Y2012);
+        await NewLibrary(first);
+
+        var second = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var alphaToo = await DatedTrack(Path.Combine(second, "Alpha"), 1, "Alpha", "Band", Y2005);
+        var echo = await DatedTrack(Path.Combine(second, "Echo"), 2, "Echo", "Solo", Y2010);
+        TestDatabase.Context.ChangeTracker.Clear();
+        await NewLibrary(second);
+
+        Assert.Equal(await AlbumIdOf(alpha), await AlbumIdOf(alphaToo));
+        AssertSameTime(Y2012, await AlbumAddedAt(alpha));
+        AssertSameTime(Y2010, await AlbumAddedAt(echo));
+    }
+
+    [Fact]
+    public async Task AFirstScanStoppedAndRunAgain_DatesTheAlbumsOfBothRuns()
+    {
+        var services = CreateServices();
+        var folder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var files = await SixtyAlbums(folder);
+        for (var i = 0; i < files.Count; i++) File.SetLastWriteTimeUtc(files[i], Y2010.AddDays(i));
+        var library = new MusicLibrary { Id = Guid.NewGuid(), LibraryPath = folder, AudioFiles = new List<AudioFile>(), LastScan = DateTime.MinValue };
+        TestDatabase.Context.MusicLibraries.Add(library);
+        await TestDatabase.Context.SaveChangesAsync();
+
+        using var stop = new CancellationTokenSource();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var indexed in services.IndexerService.IndexDirectoryGroups(services.DirectoryScanner.ScanLibrary(library, false, stop.Token), library, stop.Token))
+                if (indexed.Operation == IndexerOperation.BatchSaved) stop.Cancel();
+            await services.IndexerService.FinalizeIndexing(library, stop.Token);
+        });
+        TestDatabase.Context.ChangeTracker.Clear();
+        await ScanLibrary(CreateServices(), library);
+
+        for (var i = 0; i < files.Count; i++)
+            AssertSameTime(Y2010.AddDays(i), await AlbumAddedAt(files[i]));
+    }
 }

@@ -19,7 +19,8 @@ public record JoinTrack(
     bool IsCompilation,
     string? ArtistTag,
     int? DiscNumber,
-    int? TrackNumber);
+    int? TrackNumber,
+    bool AlbumTagged = true);
 
 /// <summary>One album made of tracks whose own tags split them into several.</summary>
 public record AlbumJoin(
@@ -70,7 +71,7 @@ public static class AlbumJoins
 
         // 3. iPod
         var ipodReleases = sorted
-            .Where(t => AlbumIdentity.IsIpodFolder(Folder(t)))
+            .Where(t => t.AlbumTagged && AlbumIdentity.IsIpodFolder(Folder(t)))
             .GroupBy(t => new { Parent = Path.GetDirectoryName(Folder(t)) ?? "", t.AlbumName });
         foreach (var release in ipodReleases)
         {
@@ -93,7 +94,8 @@ public static class AlbumJoins
         var folders = sorted
             .Where(t => !joined.Contains(t.TrackId))
             .GroupBy(t => AlbumIdentity.AlbumDirectory(t.Path))
-            .Where(f => f.Select(t => t.AlbumName).Distinct().Count() == 1)
+            // Every file tagged with one album name: a folder of untagged files (named after the folder) stays as it is
+            .Where(f => f.All(t => t.AlbumTagged) && f.Select(t => t.AlbumName).Distinct().Count() == 1)
             .ToList();
 
         // 2. iTunes
@@ -216,7 +218,7 @@ public static class AlbumJoins
             {
                 t.Id, t.AlbumId, t.AudioFile.FilePath, t.ArtistTag, t.DiscNumber, t.TrackNumber,
                 t.OwnAlbumName, t.OwnReleaseYear, t.OwnDiscTotal, t.OwnTrackTotal, t.OwnGroupKey, t.OwnAlbumArtistTag,
-                t.OwnIsCompilation,
+                t.OwnIsCompilation, t.OwnAlbumTagged,
                 AlbumName = t.Album.Name, t.Album.ReleaseYear, t.Album.DiscTotal, t.Album.TrackTotal,
                 t.Album.GroupKey, t.Album.AlbumArtistTag, t.Album.IsCompilation,
             })
@@ -224,9 +226,11 @@ public static class AlbumJoins
         // A track not written since its own fields came (OwnAlbumName null) is on its own album
         var tracks = rows.Select(r => r.OwnAlbumName != null
                 ? new JoinTrack(r.Id, r.AlbumId, r.FilePath, r.OwnAlbumName, r.OwnReleaseYear, r.OwnDiscTotal,
-                    r.OwnTrackTotal, r.OwnGroupKey, r.OwnAlbumArtistTag, r.OwnIsCompilation, r.ArtistTag, r.DiscNumber, r.TrackNumber)
+                    r.OwnTrackTotal, r.OwnGroupKey, r.OwnAlbumArtistTag, r.OwnIsCompilation, r.ArtistTag, r.DiscNumber, r.TrackNumber,
+                    r.OwnAlbumTagged ?? Tagged(r.FilePath, r.OwnAlbumName, r.OwnAlbumArtistTag, r.TrackNumber))
                 : new JoinTrack(r.Id, r.AlbumId, r.FilePath, r.AlbumName, r.ReleaseYear, r.DiscTotal,
-                    r.TrackTotal, r.GroupKey, r.AlbumArtistTag, r.IsCompilation, r.ArtistTag, r.DiscNumber, r.TrackNumber))
+                    r.TrackTotal, r.GroupKey, r.AlbumArtistTag, r.IsCompilation, r.ArtistTag, r.DiscNumber, r.TrackNumber,
+                    Tagged(r.FilePath, r.AlbumName, r.AlbumArtistTag, r.TrackNumber)))
             .ToList();
         var joins = Plan(tracks, library.LibraryPath);
 
@@ -390,6 +394,14 @@ public static class AlbumJoins
             .ToHashSet();
         return new AlbumJoinResult(changed, joinedCount, splitFrom.Count);
     }
+
+    /// <summary>
+    /// For a track scanned before OwnAlbumTagged was kept: an album named after its folder with no album artist tag
+    /// and no track number is an untagged file's (as StoredSiblings reads it). A numbered track counts as tagged, so an
+    /// iTunes album folder named exactly as its album still joins.
+    /// </summary>
+    private static bool Tagged(string path, string albumName, string? albumArtistTag, int? trackNumber) =>
+        trackNumber is > 0 || albumArtistTag != null || albumName != System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path));
 
     private static bool IsJoined(string? groupKey) => groupKey?.StartsWith(AlbumIdentity.JoinPrefix) == true;
 

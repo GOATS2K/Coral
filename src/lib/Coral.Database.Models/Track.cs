@@ -30,6 +30,8 @@ public class Track : BaseTable
     public string? OwnGroupKey { get; set; }
     public string? OwnAlbumArtistTag { get; set; }
     public bool OwnIsCompilation { get; set; }
+    /// <summary>The file has an album tag (else OwnAlbumName is its folder's name). Null: scanned before it was kept.</summary>
+    public bool? OwnAlbumTagged { get; set; }
     /// <summary>The first genre the genre tag lists.</summary>
     public Guid? GenreId { get; set; }
     public Genre? Genre { get; set; }

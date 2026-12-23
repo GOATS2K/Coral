@@ -43,10 +43,11 @@ the same result in any scan order because it looks at the whole set of stored tr
 A static class like `AlbumCredits` and `AlbumTypes`.
 
 - `record JoinTrack(TrackId, AlbumId, Path, AlbumName, Year, DiscTotal, TrackTotal, GroupKey, AlbumArtistTag,
-  IsCompilation, ArtistTag, DiscNumber, TrackNumber)`, read from the track's own release fields (below), `Tracks` and
+  IsCompilation, ArtistTag, DiscNumber, TrackNumber, AlbumTagged)`, read from the track's own release fields (below), `Tracks` and
   `AudioFile`. The album's fields can't be used: a joined album holds one year and key for all its tracks. The name is
-  the one `GetAlbumBulk` used (the folder's for an untagged file). Untagged files have no track number, so rules 2 and
-  3 never join them.
+  the one `GetAlbumBulk` used (the folder's for an untagged file). `AlbumTagged` says whether the file had an album
+  tag. No rule joins an untagged file: rule 1 skips a folder with one, and rules 2 and 3 take tagged files only. So a
+  Downloads folder of untagged files stays as the scan made it.
 - `static List<AlbumJoin> Plan(IReadOnlyList<JoinTrack> tracks, string libraryRoot)`: pure, no database. Returns
   `record AlbumJoin(string Name, string GroupKey, int? Year, int? DiscTotal, int? TrackTotal, string? AlbumArtistTag,
   bool IsCompilation, List<Guid> TrackIds)` for each group that spans more than one album. Steps:
@@ -99,8 +100,11 @@ A static class like `AlbumCredits` and `AlbumTypes`.
 A joined album overwrites name, year, totals and key, so splitting back needs each track's own values. New nullable
 columns on `Track`, written by `CreateTrackBulk` and `UpdateTrackBulk` from the same values `GetAlbumBulk` uses:
 `OwnAlbumName`, `OwnAlbumArtistTag`, `OwnReleaseYear`, `OwnDiscTotal`, `OwnTrackTotal`, `OwnGroupKey` (and
-`OwnIsCompilation`). One EF migration (`TrackOwnReleaseFields`) adds them and fills them from each track's current
-album, which is right for every library scanned before this change (no `join:` albums exist yet).
+`OwnIsCompilation`), and `OwnAlbumTagged` (whether the file had an album tag). One EF migration
+(`TrackOwnReleaseFields`) adds them and fills them from each track's current album, which is right for every library
+scanned before this change (no `join:` albums exist yet). `OwnAlbumTagged` stays null there. `Apply` reads null as
+untagged when the album has the folder's name, no album artist tag and the track no number (as `StoredSiblings`
+does). A numbered track counts as tagged, so an iTunes folder named exactly as its album still joins.
 
 The same migration adds `MusicLibrary.AlbumJoinsPending` (default false): a scan sets it with its first written or
 deleted track, and `FinalizeIndexing` clears it after the join step.
@@ -153,7 +157,8 @@ No API, DTO, `openapi.json` or client changes. The migration is the only schema 
 - One folder, one album name, a different album artist per track → one album, Various Artists.
 - One folder, one name, years 2001/2001/2003 → one album with year 2001.
 - One folder with two "Greatest Hits" (album artists A and B, both with tracks 1-3) → stays split.
-- Downloads folder with several album names, or none → nothing joins.
+- Downloads folder with several album names, or none → nothing joins. "None": untagged files named after the folder,
+  with different years, stay apart; the same files with album tags are one release.
 - iTunes: `Music/A/Hits Mix/01`, `Music/B/Hits Mix/02`, `Music/C/Hits Mix/03` → one album. With a duplicate
   number, a missing number, two different years, or an album artist tag → split. Two roots → split.
 - `Music/A/Greatest Hits/01-10` and `Music/B/Greatest Hits/01-10` → split.
@@ -174,7 +179,9 @@ No API, DTO, `openapi.json` or client changes. The migration is the only schema 
   same for an iPod join that gets a second year (also compared with one scan in a fresh library).
 - A scan of 50 folders stopped right after its batch is saved: the pieces are apart. The next scan reads no file and
   still joins them, and clears `AlbumJoinsPending`. Without the flag this test fails.
-- iPod album artist spelled "Ana" and "ana": one join under "Ana".
+- iPod album artist spelled "Ana" and "ana": one join under "Ana", one album with that key, credited to Ana (a pure
+  `Plan` test and a real scan).
+- A Downloads folder of untagged files scans to the one album the scan makes, never a `join:` album.
 - iPod folders with no album artist tag scan to one album, credited to the track artist.
 - SearchText: after a join, searching for each track artist and for "Various Artists" finds the joined album.
 - The migration fills the `Own…` columns from the album (`TrackOwnReleaseMigrationTests`: a database at the

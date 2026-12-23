@@ -11,14 +11,14 @@ public class AlbumJoinsTests
 
     /// <summary>A track as the indexer stores it: its own album key from its tags (see AlbumIdentity.GroupKey).</summary>
     private static JoinTrack T(string path, string album, string artist, int? track, string? albumArtist = null,
-        int? year = null, int? trackTotal = null, int? disc = null, bool compilation = false)
+        int? year = null, int? trackTotal = null, int? disc = null, bool compilation = false, bool tagged = true)
     {
         var groupKey = albumArtist != null
             ? "aa:" + albumArtist.ToLowerInvariant()
             : compilation ? "aa:various artists" : "dir:" + AlbumIdentity.AlbumDirectory(path).ToLowerInvariant();
         var key = $"{album}|{year}|{trackTotal}|{groupKey}";
         return new JoinTrack(Guid.NewGuid(), AlbumIds.GetOrAdd(key, _ => Guid.NewGuid()), path, album, year, null,
-            trackTotal, groupKey, albumArtist, compilation, artist, disc, track);
+            trackTotal, groupKey, albumArtist, compilation, artist, disc, track, tagged);
     }
 
     // One album per key, as GetAlbumBulk makes them
@@ -87,6 +87,21 @@ public class AlbumJoinsTests
             T(Path.Combine(folder, "a.flac"), "Alpha", "Ana", 1, year: 2001),
             T(Path.Combine(folder, "b.flac"), "Alpha", "Ana", 2, year: 2002),
             T(Path.Combine(folder, "c.flac"), "Beta", "Bo", 1)));
+    }
+
+    [Fact]
+    public void Downloads_NoAlbumNames_NothingJoins()
+    {
+        // Untagged files take the folder's name as their album, and their years split them: they stay as they are
+        var folder = At("Downloads");
+        Assert.Empty(Plan(
+            T(Path.Combine(folder, "a.flac"), "Downloads", "Ana", null, year: 2001, tagged: false),
+            T(Path.Combine(folder, "b.flac"), "Downloads", "Bo", null, year: 2002, tagged: false),
+            T(Path.Combine(folder, "c.flac"), "Downloads", "Cy", null, tagged: false)));
+        // The same with album tags is one release (rule 1)
+        Assert.Single(Plan(
+            T(Path.Combine(folder, "a.flac"), "Downloads", "Ana", null, year: 2001),
+            T(Path.Combine(folder, "b.flac"), "Downloads", "Bo", null, year: 2002)));
     }
 
     private static JoinTrack[] Itunes(string album = "Hits Mix", int?[]? numbers = null, int?[]? years = null,

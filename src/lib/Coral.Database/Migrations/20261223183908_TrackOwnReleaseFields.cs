@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Coral.Database.Migrations;
 
 /// <inheritdoc />
-public partial class _20261223182830_TrackOwnReleaseFields : Migration
+public partial class _20261223183908_TrackOwnReleaseFields : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -20,6 +20,12 @@ public partial class _20261223182830_TrackOwnReleaseFields : Migration
             name: "OwnAlbumName",
             table: "Tracks",
             type: "TEXT",
+            nullable: true);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "OwnAlbumTagged",
+            table: "Tracks",
+            type: "INTEGER",
             nullable: true);
 
         migrationBuilder.AddColumn<int>(
@@ -60,7 +66,8 @@ public partial class _20261223182830_TrackOwnReleaseFields : Migration
             nullable: false,
             defaultValue: false);
 
-        // Every album so far is the one its tracks' own tags make (no joined albums exist yet): copy its fields
+        // Every album so far is the one its tracks' own tags make (no joined albums exist yet): copy its fields.
+        // OwnAlbumTagged stays null: AlbumJoins tells untagged files from their path and tags.
         migrationBuilder.Sql("""
             UPDATE Tracks SET
                 OwnAlbumName = (SELECT a.Name FROM Albums a WHERE a.Id = Tracks.AlbumId),
@@ -82,6 +89,10 @@ public partial class _20261223182830_TrackOwnReleaseFields : Migration
 
         migrationBuilder.DropColumn(
             name: "OwnAlbumName",
+            table: "Tracks");
+
+        migrationBuilder.DropColumn(
+            name: "OwnAlbumTagged",
             table: "Tracks");
 
         migrationBuilder.DropColumn(

@@ -993,6 +993,7 @@ public class IndexerService : IIndexerService
         track.OwnGroupKey = ownAlbum.GroupKey;
         track.OwnAlbumArtistTag = AlbumArtistTag(atlTrack);
         track.OwnIsCompilation = AlbumIdentity.IsCompilation(atlTrack);
+        track.OwnAlbumTagged = !string.IsNullOrWhiteSpace(atlTrack.Album);
     }
 
     private static Dictionary<string, object> AppearanceOrder(int order) =>

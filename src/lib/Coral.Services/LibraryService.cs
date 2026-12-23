@@ -74,8 +74,13 @@ namespace Coral.Services
         private readonly IArtworkMappingHelper _artworkMappingHelper;
         private readonly IFavoritedMappingHelper _favoritedMappingHelper;
 
-        public LibraryService(CoralDbContext context, IScanChannel scanChannel, ILogger<LibraryService> logger, IEmbeddingService embeddingService, IArtworkMappingHelper artworkMappingHelper, IFavoritedMappingHelper favoritedMappingHelper)
+        private readonly TrackListCache _trackList;
+
+        /// <param name="trackList">The server's one cache (a singleton); null: this service's own.</param>
+        public LibraryService(CoralDbContext context, IScanChannel scanChannel, ILogger<LibraryService> logger, IEmbeddingService embeddingService, IArtworkMappingHelper artworkMappingHelper, IFavoritedMappingHelper favoritedMappingHelper,
+            TrackListCache? trackList = null)
         {
+            _trackList = trackList ?? new TrackListCache();
             _context = context;
             _scanChannel = scanChannel;
             _logger = logger;
@@ -166,8 +171,8 @@ namespace Coral.Services
 
         public async Task<TrackPageDto> GetTrackPage(TrackSort sort, string? find, int offset, int limit)
         {
-            var keys = (await LoadListKeys()).Where(TrackListOrder.Matches(find));
-            var sorted = TrackListOrder.Sort(keys, sort);
+            var (version, keys) = await ListKeys();
+            var sorted = _trackList.Sorted(version, keys, sort, find);
             var ids = sorted.Skip(Math.Max(offset, 0)).Take(limit).Select(t => t.Id).ToList();
             return new TrackPageDto { Total = sorted.Count, Tracks = await LoadInOrder(ids) };
         }
@@ -178,7 +183,7 @@ namespace Coral.Services
             List<Guid> eligible;
             if (TrackListOrder.HasText(find))
             {
-                eligible = (await LoadListKeys()).Where(TrackListOrder.Matches(find)).Select(t => t.Id).ToList();
+                eligible = (await ListKeys()).Keys.Where(TrackListOrder.Matches(find)).Select(t => t.Id).ToList();
             }
             else
             {
@@ -194,6 +199,27 @@ namespace Coral.Services
             var ids = ShuffleOrder.After(eligible, order, after).Take(limit).ToList();
             return new ShuffleDto { Seed = order, Tracks = await LoadInOrder(ids) };
         }
+
+        /// <summary>The keys of the list as it is now: kept in memory until the library's track list changes.</summary>
+        private async Task<ListKeysNow> ListKeys()
+        {
+            long version;
+            try
+            {
+                version = await _context.Database.SqlQueryRaw<long>(TrackListVersion.Read).SingleAsync();
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException)
+            {
+                // No version table (a database the migrations didn't make): load every time.
+                return new ListKeysNow(-1, await LoadListKeys());
+            }
+            if (_trackList.Keys(version) is { } kept) return new ListKeysNow(version, kept);
+            var keys = await LoadListKeys();
+            _trackList.Keep(version, keys);
+            return new ListKeysNow(version, keys);
+        }
+
+        private record ListKeysNow(long Version, IReadOnlyList<TrackListKey> Keys);
 
         /// <summary>Only what the Tracks list sorts and finds on, for every track: two narrow queries.</summary>
         private async Task<List<TrackListKey>> LoadListKeys()

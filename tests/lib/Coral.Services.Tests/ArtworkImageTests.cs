@@ -277,4 +277,15 @@ public class ArtworkImageTests
         var picture = Cover(blackBelowMiddle: true);
         Assert.False(ArtworkImage.LooksCut(SavedWhole(picture), picture));
     }
+
+    [SkippableFact]
+    public void BlackAtBottom_CutOrBorder_True_WholeVisible_False()
+    {
+        SkipUnlessSkiaLoads();
+        var picture = Cover();
+        Assert.True(ArtworkImage.BlackAtBottom(SavedAsBefore(picture, 0.5)));
+        Assert.False(ArtworkImage.BlackAtBottom(SavedWhole(picture)));
+        // A black border makes the check read the music file; LooksCut then keeps the cover
+        Assert.True(ArtworkImage.BlackAtBottom(SavedWhole(Cover(border: 40))));
+    }
 }

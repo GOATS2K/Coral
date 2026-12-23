@@ -2393,7 +2393,7 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         var bottom = await BottomColour(track);
         Assert.True(bottom is { R: > 200, G: < 50, B: < 50 }, $"bottom: {bottom}");
         Assert.False(File.Exists(before.GetPath(ArtworkSize.Original)));
-        Assert.Contains(lines, l => l.StartsWith("Checked") && l.Contains("1 fixed"));
+        Assert.Contains(lines, l => l.StartsWith("Checked") && l.Contains("1 fixed") && l.Contains("Read 1 music files."));
 
         await RunRepairCutCovers();
         Assert.Equal(after.Id, (await CoverOf(track)).Id);
@@ -2408,6 +2408,28 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         await RunRepairCutCovers();
 
         Assert.Equal(before.Id, (await CoverOf(track)).Id);
+    }
+
+    [Fact]
+    public async Task RepairCutCovers_CoverVisibleAtTheBottom_NoMusicFileOpened()
+    {
+        var (_, folder, track) = await RedAlbum("Visible Cover");
+        var before = await CoverOf(track);
+        // Away, its files can't be opened: a check that tried would put the album on the list
+        var away = folder + " (away)";
+        Directory.Move(folder, away);
+        try
+        {
+            var lines = await RunRepairCutCovers();
+
+            Assert.Equal(before.Id, (await CoverOf(track)).Id);
+            Assert.Contains(lines, l => l.StartsWith("Checked") && l.Contains("0 wait for their files. Read 0 music files."));
+            Assert.False(File.Exists(CoverRepair.PendingFile));
+        }
+        finally
+        {
+            Directory.Move(away, folder);
+        }
     }
 
     [Fact]

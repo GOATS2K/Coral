@@ -86,8 +86,13 @@ black, or black below the top.
 
 - Albums: those with artwork whose original is in `ExtractedArtwork` (copies Coral made; folder images used in place
   are skipped).
-- For each album, its tracks in album order (disc, then track number), only files that exist.
-- No file there (a drive that is off): the album keeps its cover and goes on a list, `cover-checks.txt` in the data
+- The saved cover is looked at first (`ArtworkImage.BlackAtBottom`: its last row, at 32 rows, is black). A cut cover
+  always is, so every other cover is kept without opening a music file or touching the music drive. On the test
+  library this leaves 2 of 25 covers.
+- For each cover that is black at the bottom, its album's tracks in album order (disc, then track number), only files
+  that exist.
+- No file there (a drive that is off): the album keeps its cover and goes on a list (only covers that are black at the
+  bottom get this far), `cover-checks.txt` in the data
   folder (one album id per line). At the end of every scan, `IndexerService.FinalizeIndexing` calls
   `CoverRepair.CheckPending`: it checks the albums on the list again, and keeps only those whose files are still
   missing. The file is deleted when the list is empty.
@@ -122,7 +127,7 @@ black, or black below the top.
 | Repair, one album skipped | — | `Couldn't check the cover of {Album}: {Reason}` |
 | Repair, one cover fixed | — | `Fixed the cover of {Album} from {File}` |
 | Repair, no image library | — | `Can't check covers now. {Count} covers wait for a scan that can read images` |
-| Repair, the end | — | `Checked {Count} covers: {Fixed} fixed, {Skipped} skipped, {Missing} wait for their files` |
+| Repair, the end | — | `Checked {Count} covers: {Fixed} fixed, {Skipped} skipped, {Missing} wait for their files. Read {Files} music files.` |
 
 `{what}` is "the embedded picture" or the image's path, as in the messages of today. The existing warning
 "Couldn't read the picture embedded in {Track}: {Reason}" stays and shows the new reason.
@@ -167,7 +172,8 @@ an embedded noise JPEG of about 300 KB. Test copies only; nothing in tests/Conte
 - `IndexerServiceTests.RepairCutCovers_*`: a black-bottomed cover is replaced with the whole one, and a second run
   keeps it. A good cover stays (same Artwork id). A cover from a folder image stays, also when the folder image has
   been deleted. An album whose files are missing keeps its cover and goes on the list; once the files are back, the
-  next scan fixes it and the list is gone. Without the image library, every cover waits on the list, and the next
+  next scan fixes it and the list is gone. A cover whose last row shows something opens no music file: with its
+  folder moved away it is kept, stays off the list, and the log says "Read 0 music files". Without the image library, every cover waits on the list, and the next
   scan with it fixes the cut one.
 
 Checks outside the tests:

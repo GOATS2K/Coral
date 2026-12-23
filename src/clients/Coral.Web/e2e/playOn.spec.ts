@@ -298,6 +298,47 @@ test.describe('the volume of the playing device', () => {
     await expect(page.getByRole('button', { name: 'Unmute' })).toBeVisible()
   })
 
+  for (const where of ['player bar', 'Play on menu'] as const) {
+    test(`a drag on the ${where} sends the volume during the drag, at most every 150 ms`, async ({ page, isMobile }) => {
+      test.skip(isMobile, 'the big-screen player bar and its menu')
+      await page.clock.install()
+      const hub = await fakeHub(page, () => withVolume(1, 0.2), withSlider)
+      if (where === 'Play on menu') await page.setViewportSize({ width: 834, height: 800 })
+      await page.goto('/albums')
+      await mirrored(page, hub, 30)
+      let slider = page.getByRole('slider', { name: 'Volume', exact: true })
+      if (where === 'Play on menu') {
+        await page.getByRole('button', { name: 'Play on, playing on Studio' }).click()
+        slider = page.getByRole('menu', { name: 'Play on' }).getByRole('slider', { name: 'Volume on Studio' })
+      }
+      await expect(slider).toHaveAttribute('aria-valuetext', '20%')
+      // The clock stands still: each step below moves it 50 ms.
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2000))
+      const box = (await slider.boundingBox())!
+      const at = (share: number) => [box.x + box.width * share, box.y + box.height / 2] as const
+      const steps = [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8]
+      const sentAfter: number[] = []
+      await page.mouse.move(...at(steps[0]))
+      await page.mouse.down()
+      for (const [i, share] of steps.entries()) {
+        if (i > 0) await page.mouse.move(...at(share))
+        await page.clock.runFor(50)
+        // Hub messages take a moment to reach the test.
+        if (i === 0) await expect.poll(() => hub.volumesSent.length).toBe(1)
+        sentAfter.push(hub.volumesSent.length)
+      }
+      // Sent during the drag, before the release.
+      expect(sentAfter.at(-1), hub.volumesSent.join(", ")).toBeGreaterThanOrEqual(3)
+      await page.mouse.up()
+      await page.clock.runFor(200)
+      await expect.poll(() => hub.volumesSent.at(-1)).toBeCloseTo(0.8, 2)
+      const sent = hub.volumesSent
+      expect(sent[0]).toBeCloseTo(0.3, 2)
+      // 11 moves in 550 ms: the first at once, then one per 150 ms at most.
+      expect(sent.length, sent.join(", ")).toBeLessThanOrEqual(5)
+    })
+  }
+
   test('the Play on menu shows the volume only where the player bar has none', async ({ page, isMobile }) => {
     test.skip(isMobile, 'the big-screen player bar, at both sides of 1024')
     await page.clock.install()

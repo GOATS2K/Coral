@@ -12,6 +12,9 @@ final class Poll {
     private var waiting: CheckedContinuation<Void, Never>?
     /// wake() came while loading: load again without waiting.
     private var woken = false
+    /// The wait in progress. A timer ends only its own wait: a cancelled sleep returns at once, and its timer must
+    /// not end the next wait.
+    private var currentWait = 0
 
     init(sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
         self.sleep = sleep
@@ -35,9 +38,11 @@ final class Poll {
 
     private func wait(_ duration: Duration) async {
         let sleep = sleep
+        currentWait += 1
+        let id = currentWait
         let timer = Task { [weak self] in
             await sleep(duration)
-            self?.resume()
+            self?.timerEnded(id)
         }
         await withTaskCancellationHandler {
             await withCheckedContinuation { waiting = $0 }
@@ -45,6 +50,10 @@ final class Poll {
             Task { @MainActor [weak self] in self?.resume() }
         }
         timer.cancel()
+    }
+
+    private func timerEnded(_ id: Int) {
+        if id == currentWait { resume() }
     }
 
     private func resume() {

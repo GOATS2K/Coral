@@ -66,6 +66,10 @@ Layout stays the same. The card's ring stays empty until the files are counted.
 6. **List once.** `ScanLibrary` gets an overload that groups an already-listed file list. `ScanWorker` uses the list
    from step 4 for counting and for indexing, so the folder is read once per scan. `CountFiles` and the old
    `ScanLibrary(library, incremental, ct)` stay (the CLI and tests use them) and call the same code.
+   Approved by the user. The list can be older when a file is read: a file deleted or moved after the listing is
+   handled as today (`IndexerService.ReadTracksInDirectory`: skipped with a log line, and the scan goes on). Before
+   building I read ATL's source to see what a missing file gives there (an exception or an empty track) and pin it
+   in a test. Moving to one listing does not change that code.
 7. **No stale "Waiting".** In `ScanWorker`, a dequeued scan whose library is gone, or whose library has `ScanHeld`,
    ends in the reporter (`FailScan(requestId, "The folder was removed")` / `CompleteScan`, both send their end event).
    A failed scan already ends with `FailScan`; a scan stopped by shutdown dies with the process, and the reporter is in
@@ -100,8 +104,12 @@ Home says what the folder rows say. So a held folder reads "Waiting to scan" too
    ScanHeld drop (step 7) skips it when it is dequeued before the flag is cleared. When the flag was already cleared
    by another release (update count 0), the extra queued scan is ended at once.
 11. **After the restart.** At start the folder is still held until `RunAsync` releases it, then it is a queued scan.
-   Both read "Waiting to scan". On Desktop, `RestartEnded(back: true)` reloads Home, which reads the folders again and
-   shows the card.
+   Both read "Waiting to scan", and `scanHeld` comes from the database, so the first `music-folders` read after a
+   start already has it. Home does not rely on `RestartEnded(back: true)`: the branch
+   `fix/restart-after-gpu-download` makes Coral.Desktop restart itself after the download when it uses the built-in
+   server, and may be merged first. After a full restart Home starts from nothing, reads the folders in its first
+   `Load`, and finds the held or queued folder there. `RestartEnded` only adds an earlier reload when the app stays
+   open. I stay out of `ViewModels/Gpu.cs` and the restart path, so the two branches don't clash.
 
 After "No" (`Decline` → `ReleaseHeldScans`) the row goes from "Waiting to scan" (held) to "Waiting to scan" (queued),
 then "Scanning".
@@ -131,12 +139,28 @@ then "Scanning".
   sets `NoMusic` then.
 - Home's card also shows "Waiting to scan" when the hub has no scan to show but the folders Home polls have a held or
   pending one (a held scan sends no hub events). The poll (`ScanPoll`, 2 s) runs while any folder is held or scans.
+- **Home follows a scan that starts after it loaded.** Seen on 2.1.0-beta.2 (Windows, built-in server, busy hard
+  drive), after closing and opening Coral while the scan was held: Home loaded 0.3 s after sign-in with no scan known
+  yet and set `NoMusic`. Then the hub's scan came and the card read "Scanning" with an empty ring, above the whole
+  empty state ("Add your music", "Choose the folder…", "Add a music folder"). Nothing loads Home again when a scan
+  starts. Two changes:
+  - The empty state shows only when `NoMusic` is true and the scan card has no line. The card and "Add your music"
+    are never on screen together.
+  - When a shown scan arrives over the hub (`ScansRunning` or `ScanMoved`, any trigger the card shows) and Home is
+    open with `NoMusic`, Home loads again. It then goes into `WaitForFirstAlbums` and follows the scan to its first
+    albums. This also covers a scan that no folder had held or pending when Home loaded, for example "Scan all
+    folders now" from another client.
+- **The card's ring while there is no total.** The empty ring track is hardly visible on Home's red wash. Until the
+  files are counted, the card shows the app's existing spinner (`Arc.spinner` in Views/Styles.axaml, 22 px, as in
+  PageStateView) in the ring's place, in the ring's foreground colour. Once there is a total, the ring shows and
+  fills as now. No new design. The screenshots show both.
 - Regenerate `Api/Models.g.cs` with `generate-models.py`.
 
 ### Docs
 
 `docs/design/web/README.md` lines on the folder rows (setup step 2, desktop setup, Music folders page) and Home's scan
-card get the four texts.
+card get the four texts, the spinner until the files are counted, and the rule that the empty state never shows
+beside the card.
 
 ### Copy (before → after)
 
@@ -180,6 +204,8 @@ Server (`tests/lib/Coral.Api.Tests`, `tests/lib/Coral.Services.Tests`):
   `music-folders` shows it held or waiting, never neither (`ReleaseHeldScans` queues before it clears the flag). A
   held folder at start is released and reads Waiting. The `ReleasedFromHold` job runs even if dequeued before the
   flag is cleared.
+- A file deleted between the listing and its read: the scan goes on, the file is skipped with a log line, the other
+  tracks are in (a new test in `IndexerServiceTests` if none covers it).
 - DirectoryScanner: the count during listing ends at the number `CountFiles` gives; a folder that can't be read still
   throws; a cancelled listing still throws.
 - The existing quit test (`Coral.Api.EmbeddedTests`, StopWhileScanning) still passes.
@@ -193,9 +219,15 @@ Desktop (`tests/clients/Coral.Desktop.Tests`):
 - Held scan on Home (fake API, a fake `TimeProvider` moved 31 s and more, many `ScanPoll`s): folders answer
   `scanHeld: true` the whole time, Home shows the card with "Waiting to scan" and never `NoMusic`. Then the answer
   (No) or the end of the download: `scanHeld` false and a waiting scan, then listing, reading, albums in. And the
-  restart after the download: the host's `RestartEnded(back: true)`, then the folders answer held, then waiting,
+  restart after the download with the app open: the host's `RestartEnded(back: true)`, then the folders answer held, then waiting,
   then scanning; Home shows "Waiting to scan", then the scan, never "Add your music". On main this test fails once
   the 30 s have passed.
+- Home loads with an empty library and no scan (`NoMusic`, "Add your music"). Then a scan starts over the fake hub
+  (a `Manual` scan with files, as from another client): the empty state goes, the card shows, Home follows to the
+  first albums. On main the empty state stays under the card.
+- Restart: a new shell and Home from nothing (no `RestartEnded`), the first folders answer has `scanHeld: true`,
+  then a waiting scan, then listing. Home reads "Waiting to scan", then the scan, and never "Add your music".
+- The card shows the spinner while there is no total, and the ring once there is one.
 - View renders (CORAL_VIEW_OUT) of each state for the screenshots on the task.
 
 Web e2e (`bun run e2e`, phone and desktop): each state in the Settings folder list and the setup step, from the mock
@@ -205,16 +237,17 @@ By hand: `.kiruna/scratch-api.sh` plus a generated folder of 50,000+ small audio
 the rows in the web app and the desktop render, and take screenshots of each state for the task.
 
 Speed: time the listing of that folder with and without the counter (and the old two listings against the new one) in
-a small timing program in /job/work. Numbers go in the pull request.
+a small timing program in /job/work. Also the time from adding the 50,000-file folder to its first track in the
+library (`GET /api/albums/recently-added` or the track count), on main and on the branch, on the same box. All
+numbers go in the pull request.
 
 ## Open questions
 
 1. GPU question: settled by the user's report. A held folder reads "Waiting to scan" on its row and on Home. If the
    app or browser is closed while the question is open, the hold lasts until the next server start, which releases it.
-2. Listing once (step 6) changes the scan more than the task asks. It halves the reading of a slow drive and removes a
-   long "0 of 8,300". I plan to do it. Without it, the second listing still has no number that moves.
-3. With an older server, the new desktop app no longer waits 30 s for a scan it can't see (`ScanExpectedUntil` goes).
-   Home can then show the empty library until the scan is counted. I think that is fine: the built-in server always
-   matches the app.
-4. The file watcher's `SpecificDirectory` is never used by `ScanWorker`: its "small" scans list the whole library. Out of
-   scope here. They stay quiet.
+Settled by the user: listing once (step 6) is in. With an older server, the new desktop app no longer waits 30 s for
+a scan it can't see; Home follows the scan when its hub event comes. The file watcher's `SpecificDirectory`, which
+`ScanWorker` never uses, stays out of scope and its scans stay quiet.
+
+2. A file gone between the listing and its read: if today's code retries it 10 times (about 4.5 s) or stores it as a
+   skipped file, I keep that as it is and say so in the pull request, as asked.

@@ -1544,6 +1544,7 @@ public class IndexerService : IIndexerService
             stats.TotalEntitiesInserted / stats.TotalTime.TotalSeconds);
 
         await MarkFilesRead();
+        // Before the albums are tidied and refreshed below: a step there that joins albums can keep the oldest date
         await WriteAlbumDates();
         _fileDates.Clear();
         _albumDates.Clear();

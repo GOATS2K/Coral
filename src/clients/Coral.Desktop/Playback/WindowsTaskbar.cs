@@ -14,7 +14,7 @@ namespace Coral.Desktop.Playback;
 /// own glyphs, light on a dark taskbar and dark on a light one.
 /// </summary>
 [SupportedOSPlatform("windows")]
-internal sealed unsafe class WindowsTaskbar : ITaskbar
+internal sealed class WindowsTaskbar : ITaskbar
 {
     private const uint WmSettingChange = 0x001A, WmCommand = 0x0111, WmDpiChanged = 0x02E0;
     private const int ThbnClicked = 0x1800;
@@ -23,16 +23,13 @@ internal sealed unsafe class WindowsTaskbar : ITaskbar
     private const int SmCxIcon = 11;
 
     private readonly IntPtr _hwnd;
-    private IntPtr _list;
+    private readonly ITaskbarList3 _list = (ITaskbarList3)new TaskbarList();
     private List<IntPtr> _icons = [];
 
     public WindowsTaskbar(IntPtr hwnd)
     {
         _hwnd = hwnd;
-        var clsid = new Guid("56FDF344-FD6D-11d0-958A-006097C9A090");
-        var iid = new Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf");
-        Marshal.ThrowExceptionForHR(CoCreateInstance(clsid, IntPtr.Zero, 1, iid, out _list));
-        Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<IntPtr, int>)Method(3))(_list)); // HrInit
+        _list.HrInit();
     }
 
     /// <summary>The window's messages: a new taskbar button, a click, and what changes the pictures.</summary>
@@ -54,30 +51,22 @@ internal sealed unsafe class WindowsTaskbar : ITaskbar
         });
     }
 
-    public void Add(IReadOnlyList<TaskbarButton> buttons) => Send(15, buttons); // ThumbBarAddButtons
+    public void Add(IReadOnlyList<TaskbarButton> buttons) => Send(_list.ThumbBarAddButtons, buttons);
 
-    public void Update(IReadOnlyList<TaskbarButton> buttons) => Send(16, buttons); // ThumbBarUpdateButtons
+    public void Update(IReadOnlyList<TaskbarButton> buttons) => Send(_list.ThumbBarUpdateButtons, buttons);
 
-    private void Send(int method, IReadOnlyList<TaskbarButton> buttons)
+    private void Send(Action<IntPtr, int, ThumbButton[]> send, IReadOnlyList<TaskbarButton> buttons)
     {
-        if (_list == IntPtr.Zero) return;
         var size = GetSystemMetricsForDpi(SmCxIcon, GetDpiForWindow(_hwnd));
         var color = LightTaskbar() ? Color.FromRgb(0x1A, 0x1A, 0x1A) : Colors.White;
         var icons = new List<IntPtr>();
         try
         {
-            var native = stackalloc ThumbButton[buttons.Count];
-            for (var i = 0; i < buttons.Count; i++)
+            foreach (var b in buttons) icons.Add(CreateIcon(b.Glyph, size, color));
+            send(_hwnd, buttons.Count, buttons.Select((b, i) => new ThumbButton
             {
-                var b = buttons[i];
-                icons.Add(CreateIcon(b.Glyph, size, color));
-                native[i] = new ThumbButton
-                {
-                    Mask = ThbIcon | ThbTooltip | ThbFlags, Id = (uint)b.Id, Icon = icons[i], Flags = b.Enabled ? 0 : ThbfDisabled,
-                };
-                b.Tip.AsSpan().CopyTo(new Span<char>(native[i].Tip, 259));
-            }
-            Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, ThumbButton*, int>)Method(method))(_list, _hwnd, (uint)buttons.Count, native));
+                Mask = ThbIcon | ThbTooltip | ThbFlags, Id = (uint)b.Id, Icon = icons[i], Tip = b.Tip, Flags = b.Enabled ? 0 : ThbfDisabled,
+            }).ToArray());
             (_icons, icons) = (icons, _icons);
         }
         finally
@@ -86,8 +75,6 @@ internal sealed unsafe class WindowsTaskbar : ITaskbar
             foreach (var icon in icons) DestroyIcon(icon);
         }
     }
-
-    private void* Method(int index) => (*(void***)_list)[index];
 
     /// <summary>Settings › Personalisation › Colours: the mode of Windows itself, which the taskbar follows.</summary>
     private static bool LightTaskbar() =>
@@ -100,11 +87,8 @@ internal sealed unsafe class WindowsTaskbar : ITaskbar
         // All zeros: the 32-bit picture's own alpha says what is see-through.
         var mask = new byte[(size + 15) / 16 * 2 * size];
         var icon = new IconInfo { IsIcon = 1 };
-        fixed (byte* p = pixels, m = mask)
-        {
-            icon.Color = CreateBitmap(size, size, 1, 32, p);
-            icon.Mask = CreateBitmap(size, size, 1, 1, m);
-        }
+        icon.Color = CreateBitmap(size, size, 1, 32, pixels);
+        icon.Mask = CreateBitmap(size, size, 1, 1, mask);
         try
         {
             var handle = CreateIconIndirect(icon);
@@ -118,7 +102,7 @@ internal sealed unsafe class WindowsTaskbar : ITaskbar
     }
 
     /// <summary>The glyph as BGRA. Icons want the plain colour in every pixel, not one multiplied by its alpha.</summary>
-    internal static byte[] Pixels(string glyph, int size, Color color)
+    internal static unsafe byte[] Pixels(string glyph, int size, Color color)
     {
         using var bitmap = new RenderTargetBitmap(new PixelSize(size, size));
         using (var context = bitmap.CreateDrawingContext())
@@ -134,9 +118,6 @@ internal sealed unsafe class WindowsTaskbar : ITaskbar
     {
         foreach (var icon in _icons) DestroyIcon(icon);
         _icons = [];
-        if (_list == IntPtr.Zero) return;
-        Marshal.Release(_list);
-        _list = IntPtr.Zero;
     }
 
     private sealed class Win32Exception(string call) : Exception($"{call} failed");
@@ -149,9 +130,35 @@ internal sealed unsafe class WindowsTaskbar : ITaskbar
         public uint Id;
         public uint Bitmap;
         public IntPtr Icon;
-        public fixed char Tip[260];
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Tip;
         public uint Flags;
     }
+
+    /// <summary>
+    /// Windows' taskbar (shobjidl_core.h). COM finds a method by its place in the list, so the ones Coral doesn't call
+    /// are here too, without their parameters, and the order must stay.
+    /// </summary>
+    [ComImport, Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ITaskbarList3
+    {
+        void HrInit();
+        void AddTab();
+        void DeleteTab();
+        void ActivateTab();
+        void SetActiveAlt();
+        void MarkFullscreenWindow();
+        void SetProgressValue();
+        void SetProgressState();
+        void RegisterTab();
+        void UnregisterTab();
+        void SetTabOrder();
+        void SetTabActive();
+        void ThumbBarAddButtons(IntPtr window, int count, [MarshalAs(UnmanagedType.LPArray)] ThumbButton[] buttons);
+        void ThumbBarUpdateButtons(IntPtr window, int count, [MarshalAs(UnmanagedType.LPArray)] ThumbButton[] buttons);
+    }
+
+    [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")]
+    private class TaskbarList;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct IconInfo
@@ -163,12 +170,11 @@ internal sealed unsafe class WindowsTaskbar : ITaskbar
         public IntPtr Color;
     }
 
-    [DllImport("ole32.dll")] private static extern int CoCreateInstance(in Guid clsid, IntPtr outer, uint context, in Guid iid, out IntPtr instance);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string name);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);
     [DllImport("user32.dll")] private static extern IntPtr CreateIconIndirect(in IconInfo info);
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateBitmap(int width, int height, uint planes, uint bits, byte* pixels);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateBitmap(int width, int height, uint planes, uint bits, byte[] pixels);
     [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr handle);
 }

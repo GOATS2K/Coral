@@ -1,5 +1,5 @@
-using Coral.Configuration;
 using System.Threading.Channels;
+using Coral.Configuration;
 using DuckDB.NET.Data;
 using Microsoft.Extensions.Logging;
 

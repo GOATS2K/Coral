@@ -257,7 +257,7 @@ public class SetupTests
     {
         var setup = await AtStep2(Local);
         Assert.True(setup.CanPickFolder);
-        Assert.Equal("/srv/music", setup.FolderPlaceholder);
+        Assert.Equal("~/Music", setup.FolderPlaceholder);
 
         await setup.AddPicked("/home/me/Music");
         Assert.Equal(["/home/me/Music"], setup.Folders.Select(f => f.Path));
@@ -276,6 +276,26 @@ public class SetupTests
         Assert.False(setup.CanPickFolder);
         Assert.Equal(placeholder, setup.FolderPlaceholder);
         Assert.False(setup.Down);
+    }
+
+    /// <summary>The example works when it is typed: the server doesn't know "~".</summary>
+    [Fact]
+    public async Task OnThisComputerTildeIsTheHomeFolder()
+    {
+        var setup = await AtStep2(Local);
+        setup.NewPath = " ~/Music ";
+        await setup.AddCommand.ExecuteAsync(null);
+        Assert.Equal(Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "/Music"), Assert.Single(setup.Folders).Path);
+        Assert.Equal("", setup.NewPath);
+    }
+
+    /// <summary>Settings › Music folders uses the same: elsewhere "~" goes to the server as it is typed.</summary>
+    [Fact]
+    public void TildeMeansNothingOnAnotherComputer()
+    {
+        Assert.Equal("~/Music", MusicFoldersPageViewModel.TypedPath(" ~/Music ", here: false));
+        Assert.Equal("/srv/~x", MusicFoldersPageViewModel.TypedPath("/srv/~x", here: true));
+        Assert.Equal("~other/Music", MusicFoldersPageViewModel.TypedPath("~other/Music", here: true));
     }
 
     [Fact]

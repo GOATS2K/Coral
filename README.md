@@ -1,117 +1,141 @@
-# Coral
+<p align="center">
+  <img src="src/clients/Coral.Web/public/logo.png" alt="Coral logo" width="160">
+</p>
 
-A brand new take on a self-hosted music streaming platform.
+<h1 align="center">Coral</h1>
 
-## Features
+<p align="center">Rediscover your music collection.</p>
 
-- A web client (React + Vite) and a native iOS app
-- Gapless audio playback on all platforms
-- A recommendation system powered by [Essentia's](https://essentia.upf.edu/) ML models.
-- On-demand, on-the-fly audio transcoding
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/e4f492a4-fc44-476e-bbe3-c6e7b05825ad" alt="Coral's desktop app playing an album, with similar albums below it" width="900">
+</p>
 
-## Coral Desktop
+Coral is a free, open source music streaming platform. Its goal is to help you rediscover your music collection. Point
+Coral to your library and listen to it everywhere.
 
-Coral Desktop plays the music on your computer. You need no separate server.
-Download the file for your system from the [latest release](https://github.com/GOATS2K/Coral/releases/latest).
+**Want to try it?** Download the [desktop app](https://github.com/GOATS2K/Coral/releases), pick your music folder and
+press play.
 
-- **Windows**: open `coral-desktop-*-windows-x64-setup.exe`. It installs Coral for you, with no administrator
-  rights, and adds it to the Start menu. Or unzip `coral-desktop-*-windows-x64-portable.zip` and open `Coral.exe`.
-  Windows shows "Windows protected your PC" the first time. The app is not signed yet. Select **More info**, then
-  **Run anyway**.
-- **macOS** (Apple silicon): open the zip in Finder and move Coral to Applications. Open it.
-  A build that Apple has not notarised does not open the first time. macOS says it could not verify Coral. Select
-  **Done**, then open **System Settings › Privacy & Security** and select **Open Anyway**.
-- **Linux** (x64, glibc 2.35 or newer): the file is an AppImage. Make it executable, then open it:
-  `chmod +x coral-desktop-*-linux-x64.AppImage` and `./coral-desktop-*-linux-x64.AppImage`.
-  It needs these libraries. Most desktops have them. PipeWire desktops usually have the PulseAudio library too.
+## Why I made Coral
 
-  | Library | Debian, Ubuntu | Fedora |
-  |---|---|---|
-  | ALSA (`libasound.so.2`) | `libasound2` (`libasound2t64` on Ubuntu 24.04 and newer) | `alsa-lib` |
-  | PulseAudio client (`libpulse.so.0`), also without a PulseAudio server | `libpulse0` | `pulseaudio-libs` |
-  | fontconfig | `libfontconfig1` | `fontconfig` |
-  | ICU | `libicu72`, `libicu74` or your release's `libicu` | `libicu` |
-  | OpenSSL 3 | `libssl3` (`libssl3t64` on Ubuntu 24.04 and newer) | `openssl-libs` |
-  | FUSE, to open the AppImage | `fuse3` | `fuse3` |
+I have a big music collection and I want it with me everywhere. That used to mean converting every new album by hand and
+syncing it to my phone. When I forgot, I logged into my computer from my phone, on public transport, over a sketchy
+LTE connection, just to convert an album.
 
-  Without FUSE, the AppImage says it cannot mount. Install `fuse3`, or run it with `--appimage-extract-and-run`.
-  Keep the AppImage in a folder you can write to, such as `~/Applications`, so Coral can update it.
+I tried the music servers that were out there, and none of them felt right to me. I'm picky! I wanted an app that looks
+good and makes you want to explore your own music. So in 2022, in my final year at university, I started building one.
 
-On first start, pick **Use this computer** and then your music folder.
+You can read [the whole story](https://coral.nectarine.sh/story.html) on the website.
 
-Coral Desktop looks for updates once a day and shows a dot on Settings when there is one. Open **Settings › Updates**
-to check now, download the update and restart Coral. Turn the daily check off with
-`"UpdateCheck": { "Enabled": false }` in Coral's `config.json`.
+## What it's like to use
 
-## Coral server
+### Find music you forgot you had
 
-Run Coral on a computer that stays on. Use it from a browser, the iOS app or Coral Desktop.
-Download the zip for your system from the [latest release](https://github.com/GOATS2K/Coral/releases/latest).
-There are zips for Windows x64, Linux x64 and arm64, and macOS on Intel and Apple silicon.
-Unzip it and start `Coral.Api` (`Coral.Api.exe` on Windows).
+Put on a track you love and start a radio. Coral finds the tracks in your library that sound like it. When your
+queue ends, it keeps the music going. When you make a playlist, it suggests what else would fit.
 
-- The zip has its own ffmpeg and ffprobe. Coral uses them to transcode and to analyse sound.
-- To use your own ffmpeg, delete `ffmpeg` and `ffprobe` from the folder. Coral then uses the ones on PATH.
-- On Linux, the bundled ffmpeg needs glibc 2.35 or newer. On older systems, delete `ffmpeg` and `ffprobe` from the folder and install your own.
-- On Intel Macs, sound analysis does not run.
+Coral does this by listening to the music itself, with machine learning models from
+[Essentia](https://essentia.upf.edu/). It also learns what you like from how you listen to its recommendations. All of
+this runs on your own hardware.
 
-## Run with Docker
+### See who did what
 
-```bash
-$ docker build -t coral .
-$ docker run -d -p 5000:5000 \
-    -v coral-config:/config \
-    -v coral-data:/data \
-    -v /path/to/music:/music:ro \
-    coral
-```
+"Which tunes did this guy remix again?" "Did he collab with anyone?" Coral lets you know, just from reading your tags.
 
-`/config` holds `config.json`. `/data` holds the databases, the web sign-in keys, artwork and the recommendation
-data: keep both on volumes, or updating the image starts a fresh server. The image builds for linux/amd64 and
-linux/arm64 (Apple Silicon, Raspberry Pi 4/5), natively for the machine it is built on.
+Open an artist to see their albums, EPs and singles. You also see where they are featured, what they remixed and which
+compilations they are on. When a track is called "(feat. Someone)" or "(Someone Remix)", you find it on that artist's
+page too.
 
-## Build
+You can also search for record labels and catalogue numbers, if they are in your tags. Your collection, your rules: Coral
+works with the tags you already have.
 
-- .NET 11
-- Bun
-- make
-- ffmpeg
-- libmpv
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/4efa1dc0-304e-451b-84f0-bb383066b7ca" alt="An artist's discography in Coral, with albums, EPs, singles and the releases they are featured in" width="900">
+</p>
 
-Install frontend dependencies.
+### Take it with you
 
-```bash
-$ cd src/clients/Coral.Web
-$ bun install
-```
+Download albums and playlists to your phone or laptop before you leave. Or stream them on the way: pick a
+lower quality, and Coral converts your music to AAC while you listen.
 
-### Backend
-You will need to have a C++ toolchain setup to compile the inference program. 
+### Turn your devices into a jukebox
 
-On Windows, you can [install MSVC](https://code.visualstudio.com/docs/cpp/config-msvc#_prerequisites) to do that. 
+With **Play on**, every device can control the others. Start an album on your computer, continue on your phone, or use
+your phone as the remote.
 
-On Linux, you should be fine with the `build-essential` package.
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/f1f7e7a7-c260-4b30-be8d-e63f04c71666" alt="Coral on an iPhone, controlling the music on a computer" width="280">
+</p>
 
- On macOS, you'll need `brew` installed.
+### Hear every album as it was made
 
-```bash
-$ cd src/inference/Coral.Essentia.Cli
-$ make install-deps 
-$ make configure
-$ make build
-$ cd ../Coral.Api
-$ dotnet run --
-```
+The desktop and iOS apps are native and powered by [mpv](https://mpv.io/). They support the vast majority of audio codecs
+and gapless playback of lossless albums.
 
-### Web
+### Plan your next set
+
+Coral works out the key, BPM and mood of your music. Use them to plan a DJ set or to build a playlist that flows.
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/6c74beab-24f7-49bf-81bd-07f75896684c" alt="The key, BPM and mood of a track in Coral" width="420">
+</p>
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/ec763330-32a7-4447-8e43-8db8adc95d20" alt="An album in Coral with the key and BPM of each track" width="900">
+</p>
+
+## Get Coral
+
+**On one computer:** get the desktop app for Windows, macOS (Apple silicon) or Linux from
+[Releases](https://github.com/GOATS2K/Coral/releases). On first start, pick **Use this computer** and choose your music
+folder. The [install guide](docs/desktop.md) has the steps for each system.
+
+**On all your devices:** to use your phone or **Play on**, run the server. It includes the web app, and the other apps
+connect to it.
 
 ```bash
-$ cd src/clients/Coral.Web
-$ bun dev
+docker run -d --name coral \
+  -p 5000:5000 \
+  -v coral-config:/config \
+  -v coral-data:/data \
+  -v /path/to/your/music:/music:ro \
+  --restart unless-stopped \
+  ghcr.io/goats2k/coral:latest
 ```
 
-Vite proxies `/api` and `/hubs` to the server in `CORAL_API` (default `http://127.0.0.1:5037`). After API changes, run `bun generate-client` to regenerate the typed client from `src/server/Coral.Api/openapi.json`.
+Open `http://localhost:5000`, create your account and add `/music` as your music folder. The
+[hosting guide](docs/hosting.md) covers the server download, HTTPS and passwordless sign-in on your network.
 
-### iOS
+**On your iPhone:** for now, you need a Mac to [build the iOS app with Xcode](src/clients/Coral.iOS/README.md).
 
-The native iOS app lives in `src/clients/Coral.iOS`; see its README.
+## Coral is in beta
+
+I use Coral every day. Some things may still break. If you find a problem,
+[open an issue](https://github.com/GOATS2K/Coral/issues) and tell me about it.
+
+## AI disclosure
+
+I wrote most of Coral by hand until the autumn of 2025, when I started experimenting with Essentia's machine learning
+models. That's when I realised how powerful LLMs are. I never had the time to build everything I wanted by myself, so I
+started using Claude Code to bring Coral back to life. Today, Claude writes most of the new code.
+
+I'm a software engineer by trade. I decide what gets built, and I test it myself. Still, I may not catch every bug or
+security issue that Claude introduces, so you run Coral at your own risk. I'm not responsible for damage to your server
+or music collection.
+
+To be on the safe side, run Coral in Docker with read-only access to your music. The Docker command above does this.
+
+## How it works
+
+The server scans your music folders and saves the tags and covers in a SQLite database.
+
+It then turns the sound of each track into a list of numbers. Tracks that sound alike get similar numbers, so Coral can
+compare them to find music that fits together. A large library can take a while to analyse, and you can play music while
+it runs. An NVIDIA graphics card or a Mac with Apple silicon can make it faster.
+
+Do you want to look inside or change something? See [how to build Coral](docs/building.md).
+
+## Licence
+
+Coral's code uses the [Apache License 2.0](LICENSE). The sound analysis models have their own licence,
+[CC BY-NC-SA 4.0](src/tools/embedding-model/LICENSE.md), which is for non-commercial use only.

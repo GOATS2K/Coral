@@ -185,8 +185,13 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
 
     public async Task EnsureLoaded()
     {
-        if (_loaded) return;
+        if (_loaded)
+        {
+            if (Stale) await Refresh();
+            return;
+        }
         _loaded = true;
+        NoteLoad();
         IsLoading = true;
         _ = RevealLoading();
         try
@@ -241,6 +246,67 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     }
 
     protected abstract Task Load();
+
+    // MARK: Refresh in place
+
+    /// <summary>
+    /// The page shows music from the library: it loads again, in place, when the library changed (<see cref="Refresh"/>).
+    /// Its Load must fetch first and then change the page, and be able to run more than once.
+    /// </summary>
+    public virtual bool ShowsLibrary => false;
+
+    /// <summary>How long a page counts as fresh when the window gets focus again.</summary>
+    protected virtual TimeSpan FreshFor => TimeSpan.FromSeconds(30);
+    /// <summary>For pages that fetch the whole library: the hub tells them of changes, focus is only a safety net.</summary>
+    protected static TimeSpan WholeLibraryFreshFor { get; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>False while the user is changing the page (dragging a row).</summary>
+    protected virtual bool CanRefresh => true;
+
+    /// <summary><see cref="ShellViewModel.LibraryVersion"/> when the last load started; -1 after a refresh that failed.</summary>
+    private int _libraryVersion;
+    private DateTime _loadedAt;
+    private bool _refreshing;
+
+    private bool Stale => ShowsLibrary && _libraryVersion != Shell.LibraryVersion;
+    internal bool IsFresh => !Stale && Shell.Now() - _loadedAt < FreshFor;
+
+    private void NoteLoad()
+    {
+        _libraryVersion = Shell.LibraryVersion;
+        _loadedAt = Shell.Now();
+    }
+
+    /// <summary>What a refresh loads; Search compares first.</summary>
+    protected virtual Task LoadAgain() => Load();
+
+    /// <summary>
+    /// Loads again behind the page: no spinner or skeleton, and the scroll position, focus and rows stay. A failure
+    /// leaves the page as it is, and the next visit or focus tries again.
+    /// </summary>
+    public async Task Refresh()
+    {
+        if (!ShowsLibrary || !_everLoaded || IsLoading || _refreshing || !CanRefresh) return;
+        if (Error is not null || Shell.Offline || Shell.Api is null) return;
+        _refreshing = true;
+        try
+        {
+            do
+            {
+                NoteLoad();
+                await LoadAgain();
+            } while (Stale && Shell.CurrentPage == this); // the library changed again meanwhile
+        }
+        catch (CoralApiException e)
+        {
+            _libraryVersion = -1;
+            Console.Error.WriteLine($"[Coral] refresh of {GetType().Name}: {e.Message}");
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+    }
 
     /// <summary>Loads again (Try again, a playlist that changed).</summary>
     public Task Reload()

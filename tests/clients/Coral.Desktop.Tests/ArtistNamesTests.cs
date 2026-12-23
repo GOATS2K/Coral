@@ -324,8 +324,9 @@ public class ArtistNamesTests
     [Fact]
     public void AToastWithUndoLastsEightSecondsOthersFour()
     {
-        Assert.Equal(TimeSpan.FromSeconds(8), ShellViewModel.Lifetime(new ToastViewModel(null, "Merged into X", () => Task.CompletedTask)));
-        Assert.Equal(TimeSpan.FromSeconds(4), ShellViewModel.Lifetime(new ToastViewModel(null, "Saved", null)));
+        Assert.Equal(TimeSpan.FromSeconds(4), ShellViewModel.Lifetime(new ToastViewModel(null, "Merged into X", () => Task.CompletedTask)));
+        Assert.Equal(TimeSpan.FromSeconds(2.5), ShellViewModel.Lifetime(new ToastViewModel(null, "Saved", null)));
+        Assert.Equal(TimeSpan.FromSeconds(4), ShellViewModel.Lifetime(new ToastViewModel(null, "Two", null) { Detail = "lines" }));
     }
 
     /// <summary>Held (hover or focus), it stays; let go, its time starts again.</summary>

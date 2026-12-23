@@ -26,6 +26,23 @@ public partial class MiniPlayerWindow : Window
             ExtendClientAreaChromeHints = OperatingSystem.IsMacOS() ? ExtendClientAreaChromeHints.PreferSystemChrome : ExtendClientAreaChromeHints.NoChrome;
             ExtendClientAreaTitleBarHeightHint = OperatingSystem.IsMacOS() ? 44 : -1;
         }
+        // Zoom: 320×456 times the zoom, and the same keys as the main window.
+        void Size()
+        {
+            Width = 320 * Zoom.Shared.Value;
+            Height = 456 * Zoom.Shared.Value;
+        }
+        Size();
+        Zoom.Shared.PropertyChanged += OnZoom;
+        Closed += (_, _) => Zoom.Shared.PropertyChanged -= OnZoom;
+        void OnZoom(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(Zoom.Value)) Size();
+        }
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (!e.Handled && _main?.DataContext is ViewModels.ShellViewModel shell && shell.HandleZoomKey(e.Key, e.KeySymbol, e.KeyModifiers)) e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         this.FindControl<Button>("ExpandButton")!.Click += (_, _) => _main.CloseMiniPlayer();
         this.FindControl<Border>("DragArea")!.PointerPressed += (_, e) =>
         {

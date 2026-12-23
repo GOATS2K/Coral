@@ -480,7 +480,9 @@
               </ContentPresenter>
             </DockPanel>
           </Border>
-          <Popup Name="PART_Popup" Placement="RightEdgeAlignedTop" HorizontalOffset="-18" VerticalOffset="-14" WindowManagerAddShadowHint="False"
+          <Popup Name="PART_Popup" Placement="RightEdgeAlignedTop"
+                 HorizontalOffset="{Binding Value, Source={x:Static v:Zoom.Shared}, Converter={x:Static c:Converters.Times}, ConverterParameter=-18}"
+                 VerticalOffset="{Binding Value, Source={x:Static v:Zoom.Shared}, Converter={x:Static c:Converters.Times}, ConverterParameter=-14}" WindowManagerAddShadowHint="False"
                  IsLightDismissEnabled="False" IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}">
             <Border Classes="menuPanel" Margin="24,8,24,40" Width="232" Padding="8" Background="{DynamicResource MenuBg}">
               <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />

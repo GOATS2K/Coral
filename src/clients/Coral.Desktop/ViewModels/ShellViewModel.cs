@@ -87,6 +87,8 @@ public sealed partial class ShellViewModel : ObservableObject
         // This device on the library on this computer: every sign-in sends it, so the server reuses the device.
         if (Local is not null) Local.DeviceId ??= Prefs.ThisComputerDevice;
         Player.Bitrate = Prefs.Bitrate;
+        // The saved zoom, until the main window says how much its screen holds.
+        Views.Zoom.Shared.Set(ShownZoom);
         // Key and BPM: kept on this computer with the other display settings; a change is saved at once.
         TrackInfo = new TrackColumns(Prefs.ShowKey, Prefs.ShowBpm, Prefs.KeyNotation);
         TrackInfo.PropertyChanged += (_, _) =>

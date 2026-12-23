@@ -235,6 +235,11 @@ internal sealed class MacMenu
         Add(view, "Up Next", () => InLibrary && Playing, InWindow(() => _shell.ToggleNowPlayingCommand.Execute(null)), Key.U,
             KeyModifiers.Meta | KeyModifiers.Alt, update: i => Check(i, _shell.NowPlayingOpen));
         view.Add(new NativeMenuItemSeparator());
+        // Zoom, as Safari has it. ⌘= without Shift reaches the window, which zooms in too (ShellViewModel.ZoomKey).
+        Add(view, "Actual Size", () => AnyWindow, _shell.ResetZoom, Key.D0);
+        Add(view, "Zoom In", () => AnyWindow, _shell.ZoomIn, Key.OemPlus);
+        Add(view, "Zoom Out", () => AnyWindow, _shell.ZoomOut, Key.OemMinus);
+        view.Add(new NativeMenuItemSeparator());
         Add(view, "Enter Full Screen", () => _main.IsVisible, () => MacApp.ToggleFullScreen(_main), Key.F, KeyModifiers.Meta | KeyModifiers.Control,
             update: i => i.Header = _main.WindowState == WindowState.FullScreen ? "Exit Full Screen" : "Enter Full Screen");
     }

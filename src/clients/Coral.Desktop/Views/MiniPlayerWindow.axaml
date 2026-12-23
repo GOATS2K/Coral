@@ -22,7 +22,7 @@
         </LinearGradientBrush>
       </Border.Background>
     </Border>
-    <Button Name="ExpandButton" Classes="plain ib" Width="32" Height="32" CornerRadius="16" Margin="0,12,12,0"
+    <Button AutomationProperties.Name="Back to the full window" Name="ExpandButton" Classes="plain ib" Width="32" Height="32" CornerRadius="16" Margin="0,12,12,0"
             HorizontalAlignment="Right" VerticalAlignment="Top" Background="#520A0C10" Foreground="#F4F6F8" ToolTip.Tip="Back to the full window">
       <c:Icon Data="{x:Static t:Icons.Expand}" Size="16" />
     </Button>
@@ -30,7 +30,7 @@
     <Border Margin="0,320,0,0" Background="{DynamicResource MiniTint}" />
     <StackPanel Margin="16,336,16,0">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Classes="plain ib" Width="32" Height="32" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Add to favourites">
+        <Button AutomationProperties.Name="Add to favourites" DockPanel.Dock="Right" Classes="plain ib" Width="32" Height="32" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Add to favourites">
           <Panel>
             <c:Icon Data="{x:Static t:Icons.Heart}" Size="18" IsVisible="{Binding !Favorited}" />
             <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" Foreground="{DynamicResource Now.AccentText}" />
@@ -52,15 +52,15 @@
             <Setter Property="Foreground" Value="{DynamicResource Now.Secondary}" />
           </Style>
         </Panel.Styles>
-        <Button HorizontalAlignment="Left" Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
+        <Button AutomationProperties.Name="Shuffle" HorizontalAlignment="Left" Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
           <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
         </Button>
-        <Button HorizontalAlignment="Right" Classes="plain ib dim" Classes.on="{Binding RepeatOn}" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat">
+        <Button AutomationProperties.Name="Repeat" HorizontalAlignment="Right" Classes="plain ib dim" Classes.on="{Binding RepeatOn}" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat">
           <c:Icon Data="{x:Static t:Icons.Repeat}" Size="18" />
         </Button>
         <StackPanel Orientation="Horizontal" Spacing="34" HorizontalAlignment="Center">
-          <Button Classes="plain ib" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous track"><c:Icon Data="{x:Static t:Icons.Previous}" Size="20" /></Button>
-          <Button Classes="plain" Width="40" Height="40" CornerRadius="20" HorizontalContentAlignment="Center"
+          <Button AutomationProperties.Name="Previous track" Classes="plain ib" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous track"><c:Icon Data="{x:Static t:Icons.Previous}" Size="20" /></Button>
+          <Button AutomationProperties.Name="{Binding IsPlaying, Converter={x:Static c:Converters.PlayPauseLabel}}" Classes="plain" Width="40" Height="40" CornerRadius="20" HorizontalContentAlignment="Center"
                   Background="{DynamicResource Now.AccentFill}" Foreground="{DynamicResource OnAccent}" Command="{Binding ToggleCommand}"
                   ToolTip.Tip="{Binding IsPlaying, Converter={x:Static c:Converters.PlayPauseLabel}}">
             <Panel>
@@ -68,7 +68,7 @@
               <c:Icon Data="{x:Static t:Icons.Play}" Size="18" IsVisible="{Binding !IsPlaying}" />
             </Panel>
           </Button>
-          <Button Classes="plain ib" Command="{Binding NextCommand}" ToolTip.Tip="Next track"><c:Icon Data="{x:Static t:Icons.Next}" Size="20" /></Button>
+          <Button AutomationProperties.Name="Next track" Classes="plain ib" Command="{Binding NextCommand}" ToolTip.Tip="Next track"><c:Icon Data="{x:Static t:Icons.Next}" Size="20" /></Button>
         </StackPanel>
       </Panel>
     </StackPanel>

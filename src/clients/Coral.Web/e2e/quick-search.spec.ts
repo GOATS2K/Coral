@@ -201,6 +201,20 @@ test.describe('desktop', () => {
     await expect(page.locator('.player').getByText('Salt Marsh 2')).toBeVisible()
   })
 
+  test('an album without an artist shows no lone dot', async ({ page }) => {
+    // Two albums without artists, as while a scan runs: the first is the top result, the other a row.
+    const bare = albums.slice(1, 3).map((a) => ({ ...a, artists: [], releaseYear: 2013 }))
+    await page.route((u) => u.pathname === '/api/search', (r) => r.fulfill({ json: {
+      availableRecords: 0, totalRecords: 2, resultCount: 2,
+      data: { topResult: { kind: 'Album', album: bare[0] }, artists: [], albums: bare, tracks: [], totalArtists: 0, totalAlbums: 2, totalTracks: 0 },
+    } }))
+    await page.goto('/')
+    await open(page)
+    await field(page).pressSequentially('bare')
+    await expect(option(page, /Salt Marsh/)).toHaveText(/Salt Marsh\s*Album(Open)?$/)
+    await expect(option(page, /Harbour Lights/)).toHaveText(/Harbour Lights\s*2013(Open)?$/)
+  })
+
   test('it does not open over a dialog', async ({ page }) => {
     await page.goto('/playlists')
     await page.getByRole('button', { name: 'New playlist' }).first().click()

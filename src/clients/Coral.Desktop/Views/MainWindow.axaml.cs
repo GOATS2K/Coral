@@ -125,10 +125,10 @@ public partial class MainWindow : Window
         };
         // The rail's Search item: the Search page with its own field focused.
         RailSearch.Click += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusSearchField(), Avalonia.Threading.DispatcherPriority.Loaded);
-        RailLogo.PointerPressed += BeginDrag;
-        DragArea.PointerPressed += BeginDrag;
-        TopBar.PointerPressed += BeginDrag;
-        Brand.PointerPressed += BeginDrag;
+        WindowDrag.Attach(RailLogo);
+        WindowDrag.Attach(DragArea);
+        WindowDrag.Attach(TopBar);
+        WindowDrag.Attach(Brand);
         MinimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
         MaximizeButton.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         CloseButton.Click += (_, _) => Close();
@@ -429,18 +429,6 @@ public partial class MainWindow : Window
         if (scrolled) TopBar[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Glass");
         else TopBar.Background = Avalonia.Media.Brushes.Transparent;
         TopBar.BorderThickness = new Thickness(0, 0, 0, scrolled ? 1 : 0);
-    }
-
-    private void BeginDrag(object? sender, PointerPressedEventArgs e)
-    {
-        if (e.Source is not (Panel or Border or StackPanel or TextBlock or Image)) return;
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        if (e.ClickCount == 2 && OperatingSystem.IsWindows())
-        {
-            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-            return;
-        }
-        BeginMoveDrag(e);
     }
 
     private object? _lastModal;

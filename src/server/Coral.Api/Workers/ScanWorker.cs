@@ -108,10 +108,11 @@ public class ScanWorker : BackgroundService
             return;
         }
 
+        await reporter.ScanStarted(job.RequestId, library, job.Trigger);
         var expectedTracks = await scanner.CountFiles(library, job.Incremental);
         _logger.LogInformation("Expecting {ExpectedTracks} tracks to process", expectedTracks);
 
-        reporter.RegisterScan(job.RequestId, expectedTracks, library);
+        await reporter.FilesCounted(job.RequestId, expectedTracks);
 
         // Always run the indexing process even if expectedTracks == 0
         // because DeleteMissingTracks needs to run to clean up orphaned tracks

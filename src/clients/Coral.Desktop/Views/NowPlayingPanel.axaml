@@ -32,7 +32,7 @@
         <ItemsControl Name="UpNextRows" ItemsSource="{Binding UpNext}">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:TrackRowViewModel">
-              <Button Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">
+              <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Subtitle}" Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">
                 <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="16">
                   <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" />
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -64,7 +64,7 @@
           <ItemsControl Name="SimilarRows" ItemsSource="{Binding MoreLikeThis}">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:TrackRowViewModel">
-                <Button Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">
+                <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Subtitle}" Classes="plain tr" Command="{Binding PlayCommand}" Padding="12,0">
                   <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="16">
                     <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">

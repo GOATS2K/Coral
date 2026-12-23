@@ -1,0 +1,80 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Coral.Desktop.Playback;
+
+namespace Coral.Desktop.ViewModels;
+
+/// <summary>
+/// The scan card on Home: how far the server is with reading the music folders. Only scans of a whole folder count, not
+/// the few files the file watcher picks up. The server scans folders one after another, so a folder that is done stays
+/// in the numbers until the last one is.
+/// </summary>
+public sealed partial class LibraryScans : ObservableObject
+{
+    private readonly Dictionary<Guid, ScanProgress> _scans = [];
+    private int _hiding;
+
+    /// <summary>"Scanning", then "Scanning · 3,240 of 8,300 tracks"; null shows no card.</summary>
+    [ObservableProperty] private string? _line;
+    [ObservableProperty] private double _fraction;
+
+    /// <summary>How long the card stays after a folder, so it doesn't go and come back when the next folder starts.</summary>
+    internal TimeSpan Linger { get; init; } = TimeSpan.FromSeconds(1);
+
+    public void Running(IReadOnlyList<ScanProgress> scans)
+    {
+        _scans.Clear();
+        foreach (var s in scans.Where(Shows)) _scans[s.RequestId] = s;
+        Update();
+    }
+
+    public void Moved(ScanProgress scan)
+    {
+        // One event per analysed track comes after the last track is in: nothing for the card.
+        if (_scans.TryGetValue(scan.RequestId, out var known) ? known.IndexingDone : !Shows(scan)) return;
+        _scans[scan.RequestId] = scan;
+        Update();
+    }
+
+    public void Ended(Guid requestId)
+    {
+        if (!_scans.TryGetValue(requestId, out var scan) || scan.IndexingDone) return;
+        _scans[requestId] = scan with { IndexingDone = true };
+        Update();
+    }
+
+    public void Clear()
+    {
+        _scans.Clear();
+        Hide();
+    }
+
+    private static bool Shows(ScanProgress s) => !s.FromFileWatcher && !s.IndexingDone;
+
+    private void Update()
+    {
+        // Counted, with nothing new: no card for it.
+        if (!_scans.Values.Any(s => !s.IndexingDone && !(s.Counted && s.ExpectedTracks == 0)))
+        {
+            _ = HideSoon(++_hiding);
+            if (Line is null) return;
+        }
+        else _hiding++;
+        var total = _scans.Values.Sum(s => s.ExpectedTracks);
+        var done = Math.Min(total, _scans.Values.Sum(s => s.TracksAdded + s.TracksUpdated));
+        Line = total == 0 ? "Scanning" : $"Scanning · {done:N0} of {total:N0} tracks";
+        Fraction = total == 0 ? 0 : (double)done / total;
+    }
+
+    private async Task HideSoon(int hiding)
+    {
+        await Task.Delay(Linger);
+        if (hiding == _hiding) Clear();
+    }
+
+    private void Hide()
+    {
+        _hiding++;
+        Line = null;
+        Fraction = 0;
+    }
+}

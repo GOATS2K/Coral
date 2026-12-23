@@ -343,10 +343,12 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - separator
   - Go to album (album name as detail)
   - Add to favourites / Remove from favourites
+  - Track details
+  - "Don’t recommend this track", or "Recommend this track again" on a hidden track. The track plays on.
   - separator
   - an "Artists" header, then each artist with their role as detail: Main, then Featured (the API's Guest), then Remixer.
   - Detail text sits at the row's right end: 13px secondary, 12 from the label, one line with "…". The label never shrinks. The "Artists" header is 13/18 secondary with padding 8 12 2.
-  - The menu has no Play next (the track is already playing), no Equalizer, no Start radio, no "Don’t recommend this track" and no Find similar tracks (More like this is in the Up next panel).
+  - The menu has no Play next (the track is already playing), no Equalizer, no Start radio and no Find similar tracks (More like this is in the Up next panel).
 
 ### Up next panel
 
@@ -579,6 +581,10 @@ Sign in and Sign out share one button.
   - The title has 8 below. The body is 15/22 secondary with 24 below. The button is 50 tall, padding 0 32, full radius, 17/600, the Accent fill with `0 8px 24px hsla(5,70%,55%,.3)` (light .2).
 - **Rows, in order:** Recently added, Most played, New to you, Not played yet (desktop only), Playlists.
 - **Not played yet** (desktop): 6 albums with a cover the user hasn't played on any device, in a random order picked once per app run. Albums in Recently added, Most played or New to you are left out. The row is hidden when every album was played. No See all.
+- **Scan card** (desktop): while the server reads a music folder, a card above the rows, 32 above them, in the look of the "Server unreachable" card and with no button. A 22px progress ring in the text colour on the ring track, 16 to the line, 15/600 with tabular figures.
+  - "Scanning" with an empty ring until the files are counted, then "Scanning · 3,240 of 8,300 tracks" and the ring fills. The numbers of several folders are added up.
+  - Everyone sees it. It goes away when all tracks are in, not when the sound analysis is done. It doesn't show for the few files the file watcher picks up, or for a scheduled scan until it has found something new.
+  - New albums show in the rows while the scan runs, in place.
 - **Nothing played yet:** sections with data render normally. A section waiting on plays keeps its header and shows one secondary line in place of cards. "New to you": "Play a few albums. New music like them appears here." A section that's empty for any other reason stays hidden.
 
 ### Search

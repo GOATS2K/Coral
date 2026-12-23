@@ -94,7 +94,7 @@ public class RecentSearchesTests
         page.Tracks[0].PlayCommand.Execute(null);
 
         Assert.Equal(["Track C", "Artist B", "Album A"], Titles(shell));
-        Assert.Equal(["Track · Singer", "Artist", "Album · "], shell.RecentSearches.Items.Select(i => i.Subtitle));
+        Assert.Equal(["Track · Singer", "Artist", "Album"], shell.RecentSearches.Items.Select(i => i.Subtitle));
         Assert.Equal(track.Id, shell.RecentSearches.Items[0].Track?.Id);
         // The typed text is never kept.
         Assert.DoesNotContain("q", Titles(shell));

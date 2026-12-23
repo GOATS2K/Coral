@@ -9,10 +9,7 @@ public partial class SignInView : UserControl
     public SignInView()
     {
         AvaloniaXamlLoader.Load(this);
-        this.FindControl<Panel>("DragArea")!.PointerPressed += (_, e) =>
-        {
-            if (TopLevel.GetTopLevel(this) is Window w && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) w.BeginMoveDrag(e);
-        };
+        WindowDrag.Attach(this.FindControl<Panel>("DragArea")!);
         AttachedToVisualTree += (_, _) => this.FindControl<TextBox>("ServerBox")?.Focus();
     }
 }

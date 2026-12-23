@@ -1115,3 +1115,5 @@ dialog.dlg.tag-editor { width: 640px; margin-top: 120px; }
 .tag-reads { margin-top: 6px; padding: 0 8px 2px; font-size: 13px; line-height: 16px; color: var(--secondary); }
 /* Picked rows (task 463 design): Ctrl/⌘-click and Shift-click, mouse layouts only. */
 .tr.selected, .tr.selected:hover { background: var(--pill); }
+/* Long text (lyrics, a long comment): up to 5 lines, then it scrolls. */
+.tag-row textarea.field.long { height: auto; min-height: 30px; max-height: 116px; padding: 5px 8px; resize: none; font: inherit; font-size: 15px; line-height: 21px; field-sizing: content; }

@@ -52,8 +52,12 @@ Mouse layouts only (web ≥ 768 and Desktop), as on Finder and Explorer:
   is not touched is **kept as it is in every file**: Save writes only the fields the user changed (typed in, cleared,
   removed with −, or added). Clearing a "Different values" field on purpose needs a value or the − button; an
   untouched empty field is never written.
-- Tags that hold data other apps keep (Serato markers, anything over 256 characters, binary values) are kept as they
-  are and not listed.
+- **Every text tag is listed and can be changed or removed**, long ones too. A value over 80 characters or with line
+  breaks (lyrics, a long comment) gets a field of several lines: up to 5 lines, then it scrolls (Travel Light's
+  Comment in the screenshots).
+- Only **app data** is kept as it is and not listed: tags other apps keep for themselves (names starting with
+  SERATO_, TRAKTOR, REKORDBOX or ENGINE_: DJ software's markers and analysis) and values that aren't text (binary,
+  control characters). The server sends a count of them so tests can check none is lost.
 - Track and Disc show the number as stored ("1/13"); a plain number keeps the total that was there.
 - **Dense, as asked**: rows are 40 tall, the tag name is 13 secondary in a 120 column, and the value reads as text.
   The field only shows on hover (a hairline) and focus (the 2 px accent ring); the − button shows on row hover and
@@ -106,12 +110,13 @@ artist page a track counts as a main release on.
 - **First time: Files.** The point of the task is to stop using Mp3tag: a fixed tag must reach every app that reads
   the files (Rekordbox, phones, other players), and the write is made safe below. The pick is kept per user on the
   server, so Web and Desktop share it.
-- A file Coral can't write (read-only, a format left out below, a drive that is gone) gets "only in Coral" for its
-  changes: the Tags pane says "2 files are read-only. Their changes stay in Coral.", and the "not saved" dialog's
-  button is "Save in Coral".
+- A file Coral can't write (read-only, a format left out below, a drive that is gone) is **offered** "only in Coral",
+  never moved there without asking. Before saving, the Tags pane only warns: "2 files are read-only. Coral can't save
+  them." After Save, those files open the "not saved" dialog, where "Save in Coral" puts their changes in Coral. With
+  "Save to: Only Coral" picked, they are saved in Coral like every other file and nothing asks.
 - **Only in Coral** survives every rescan, also when the file's other tags change later. Coral keeps the file's own
   value next to it, so the row shows "Only in Coral. The file has “…”." Editing that row and saving with "Files"
-  writes it into the file and drops the Coral-only value; "Use the file's value" (on that line) drops it without
+  writes it into the file and drops the Coral-only value; "Use file value" (on that line) drops it without
   writing. Coral-only rows the user didn't touch stay as they are.
 - **Albums are grouped by the values Coral shows**, wherever they are stored: the indexer applies Coral-only values to
   what it read from the file before it groups (AlbumIdentity), so an album name fixed only in Coral regroups the same
@@ -299,8 +304,8 @@ Every new line a user reads. All are new ("— →").
 | Remove button (screen readers) | — → "Remove Label" |
 | How Coral reads names | — → "Main: Blackstar · Guest: Top Cat", "Guest: Top Cat · Remixer: Shy FX" |
 | Value only in Coral | — → "Only in Coral. The file has “Dancehall; Disco”." / "Only in Coral. The file has none." |
-| Its action | — → "Use the file's value" |
-| Read-only files | — → "1 file is read-only. Its changes stay in Coral." / "2 files are read-only. Their changes stay in Coral." |
+| Its action | — → "Use file value" |
+| Read-only files | — → "1 file is read-only. Coral can't save it." / "2 files are read-only. Coral can't save them." |
 | Save to | — → "Save to", "Files", "Only Coral" |
 | Buttons | — → "Save", "Cancel", "Rename 13 files", "Save cover" |
 | Pattern field | — → "Patterns", menu headers "Recent", "Ready-made" |
@@ -373,7 +378,7 @@ Clients:
 - **Clear messages**: read-only file, missing drive (folder removed), playing track, unknown format, file changed
   since: each fails alone, the others save.
 - **Coral-only**: survives a rescan, also after the file's other tags change; FileValue follows the file; albums
-  regroup by the shown name; "use the file's value" and writing to the file both clear it.
+  regroup by the shown name; "Use file value" and writing to the file both clear it.
 - **Folder separator**: `/` and `\` in a pattern give the same folders, run on Linux, macOS and Windows in CI's
   matrix where available (the engine is pure C#, so the Linux run checks the logic; path building uses
   `Path.Combine`). A `/` or `\` in a tag value becomes "-" and never makes a folder.
@@ -404,7 +409,7 @@ Each has the default the build uses when there is no answer.
 3. A long full scan is running: tag saves wait for it, or Coral runs `Files` jobs between the scan's folders?
    Default: **between the scan's folders** (see "Library at once").
 4. Should "Save to: Files" also write the tags of Coral-only rows the user didn't touch, or only the edited ones?
-   Default: **only the edited ones**. Untouched Coral-only rows stay only in Coral; "Use the file's value" or editing
+   Default: **only the edited ones**. Untouched Coral-only rows stay only in Coral; "Use file value" or editing
    the row are the ways to change them.
 5. Number tracks (auto-numbering) and case conversion as their own tools? Default: **a later task**; `{track:2}` and
    `{title:caps}` in patterns cover the common cases now.

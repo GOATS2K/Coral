@@ -58,6 +58,8 @@ public class ThisComputerTests(FirstStart first)
             await starting;
             Assert.True(shell.OnThisComputer);
             Assert.False(shell.HasDownloads);
+            // The GPU files need a restart of the app itself: its server is in it.
+            Assert.True(((IServerRestartHost)shell).ServerIsInThisApp);
 
             // The same owner and library as on the first start.
             var api = shell.Api!;

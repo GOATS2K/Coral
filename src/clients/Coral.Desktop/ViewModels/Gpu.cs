@@ -255,6 +255,12 @@ public interface IServerRestartHost
 
     /// <summary>The server answered again (<paramref name="back"/>), or the wait ran out.</summary>
     void RestartEnded(bool back);
+
+    /// <summary>The server runs inside this app, so the app is what restarts (<see cref="RestartApp"/>).</summary>
+    bool ServerIsInThisApp { get; }
+
+    /// <summary>Closes Coral and starts it again. False when it can't: nothing closes, and the user has to.</summary>
+    bool RestartApp();
 }
 
 /// <summary>
@@ -505,6 +511,14 @@ public sealed partial class GpuOfferDialog : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRestart))]
     private async Task Restart()
     {
+        if (_host is { ServerIsInThisApp: true })
+        {
+            // No wait for an answer: Coral closes, and the next start runs the held scans.
+            _step = _host.RestartApp() ? Step.Restarting : Step.Gone;
+            _watch++;
+            Changed();
+            return;
+        }
         _host?.RestartStarted();
         await Run(() => _api.RestartServer(), Step.Restarting);
         if (_step != Step.Restarting && _step != Step.Done) _host?.RestartEnded(back: false);
@@ -556,6 +570,17 @@ public sealed partial class ShellViewModel : IServerRestartHost
 
     private bool _heldOfferClosed;
     private PendingGpuOffer? _pendingOffer;
+
+    /// <summary>Closes Coral and starts it again (App.axaml.cs); false when this copy can't.</summary>
+    internal Func<bool>? RestartApp { get; set; }
+
+    bool IServerRestartHost.ServerIsInThisApp => OnThisComputer;
+
+    bool IServerRestartHost.RestartApp()
+    {
+        Console.Error.WriteLine("[Coral] Coral restarts for the GPU files");
+        return RestartApp?.Invoke() ?? false;
+    }
 
     void IServerRestartHost.RestartStarted()
     {

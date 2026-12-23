@@ -95,7 +95,7 @@
           <Border Classes="dialog" Width="400" Margin="0,250,0,0" Padding="12,16,12,12">
             <StackPanel>
               <DockPanel Margin="12,0,4,8">
-                <Button DockPanel.Dock="Right" Classes="plain closeCircle" ToolTip.Tip="Close"
+                <Button AutomationProperties.Name="Close" DockPanel.Dock="Right" Classes="plain closeCircle" ToolTip.Tip="Close"
                         Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}">
                   <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
                 </Button>
@@ -104,7 +104,7 @@
               <ItemsControl ItemsSource="{Binding Artists}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate DataType="vm:ChooserArtist">
-                    <Button Classes="plain chooserRow" Command="{Binding OpenCommand}">
+                    <Button AutomationProperties.Name="{Binding Name}" Classes="plain chooserRow" Command="{Binding OpenCommand}">
                       <DockPanel>
                         <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="4" Background="{DynamicResource DialogTile}" Margin="0,0,16,0">
                           <c:Icon Data="{x:Static t:Icons.Person}" Size="18" StrokeWidth="1.5" Foreground="{DynamicResource Secondary}" />
@@ -282,7 +282,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate DataType="vm:QualityOption">
-                    <Button Classes="plain qualityOption" Classes.selected="{Binding Selected}"
+                    <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Detail}" Classes="plain qualityOption" Classes.selected="{Binding Selected}"
                             Command="{Binding $parent[ItemsControl].((vm:DownloadQualityDialog)DataContext).ChooseCommand}" CommandParameter="{Binding}">
                       <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Classes="num" Text="{Binding Size}" FontSize="15" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" Margin="12,0,0,0" />
@@ -315,7 +315,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate DataType="vm:KeepNameOption">
-                    <Button Classes="plain choiceRow" Classes.selected="{Binding Selected}"
+                    <Button AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Releases}" Classes="plain choiceRow" Classes.selected="{Binding Selected}"
                             Command="{Binding $parent[ItemsControl].((vm:MergeArtistsDialog)DataContext).ChooseCommand}" CommandParameter="{Binding}">
                       <DockPanel>
                         <c:Radio DockPanel.Dock="Left" On="{Binding Selected}" Margin="0,0,12,0" />
@@ -411,7 +411,7 @@
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="vm:KeepNameOption">
-                      <Button Classes="plain choiceRow" Classes.selected="{Binding Selected}"
+                      <Button AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Releases}" Classes="plain choiceRow" Classes.selected="{Binding Selected}"
                               Command="{Binding $parent[ItemsControl].((vm:MergeWizardDialog)DataContext).ChooseCommand}" CommandParameter="{Binding}">
                         <DockPanel>
                           <c:Radio DockPanel.Dock="Left" On="{Binding Selected}" Margin="0,0,12,0" />
@@ -515,7 +515,7 @@
                 <TextBlock Classes="h2" Text="Restart Coral" Margin="0,0,0,16" />
                 <TextBlock Classes="dlgBody" Text="{Binding RestartBody}" />
                 <c:DialogButtons Margin="0,24,0,0">
-                  <Button Classes="plain dlgButton primary" Classes.busy="{Binding IsRestarting}" Command="{Binding RestartCommand}">
+                  <Button AutomationProperties.Name="Restart" Classes="plain dlgButton primary" Classes.busy="{Binding IsRestarting}" Command="{Binding RestartCommand}">
                     <Panel>
                       <TextBlock Classes="label" Text="Restart" />
                       <Arc Classes="spinner" Width="18" Height="18"

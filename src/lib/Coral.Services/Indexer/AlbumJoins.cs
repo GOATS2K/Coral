@@ -423,15 +423,7 @@ public static class AlbumJoins
                 continue;
             var to = source.GroupBy(t => target[t.TrackId]).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key;
             // Apps keep album ids (downloads): the old id opens the album most of its tracks went to
-            var emptied = albums[source.Key];
-            await context.AlbumRedirects.Where(r => r.FromAlbumId == emptied.Id).ExecuteDeleteAsync(CancellationToken.None);
-            context.AlbumRedirects.Add(new AlbumRedirect
-            {
-                FromAlbumId = emptied.Id, ToAlbumId = to, Name = emptied.Name, ReleaseYear = emptied.ReleaseYear,
-                DiscTotal = emptied.DiscTotal, TrackTotal = emptied.TrackTotal, GroupKey = emptied.GroupKey,
-                CreatedAt = DateTime.UtcNow,
-            });
-            await context.SaveChangesAsync(CancellationToken.None);
+            await AlbumRedirects.Add(context, source.Key, to);
             await context.FavoriteAlbums.IgnoreQueryFilters()
                 .Where(f => f.AlbumId == source.Key
                             && !context.FavoriteAlbums.IgnoreQueryFilters().Any(o => o.AlbumId == to && o.UserId == f.UserId))

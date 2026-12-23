@@ -75,6 +75,14 @@ public sealed partial class LibraryScans : ObservableObject
         Update();
     }
 
+    /// <summary>Home has music and no longer reads the folders: no held folder stays on the card.</summary>
+    public void ForgetFolders()
+    {
+        if (_held.Count == 0) return;
+        _held.Clear();
+        Update();
+    }
+
     public void Clear()
     {
         _scans.Clear();

@@ -106,6 +106,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         var scanning = recentAlbums.Count == 0 && IsAdmin && await Scanning();
         NoMusic = recentAlbums.Count == 0;
         if (scanning) StartFollowing();
+        else Shell.Scans.ForgetFolders();
         LogFirstLoad();
         if (NoMusic)
         {

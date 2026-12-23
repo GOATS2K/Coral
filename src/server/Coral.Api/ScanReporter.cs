@@ -28,9 +28,10 @@ public interface IScanReporter : IScanQueueListener
 }
 
 /// <summary>
-/// Tracks scans from the moment they are queued (<see cref="Queued"/>) until they end. The scan worker and the embedding workers report at the same time, so each scan's state is an
-/// immutable <see cref="ScanJobProgress"/> swapped in one step (<see cref="Update"/>). Each change gets back the state it
-/// made; side effects (hub events, completing) run after the swap, from that state.
+/// Tracks scans from the moment they are queued (<see cref="Queued"/>) until they end. The scan worker and the embedding
+/// workers report at the same time, so each scan's state is an immutable <see cref="ScanJobProgress"/> swapped in one
+/// step (<see cref="Update"/>). Each change gets back the state it made; side effects (hub events, completing) run after
+/// the swap, from that state.
 /// </summary>
 public class ScanReporter : IScanReporter
 {

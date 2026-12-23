@@ -84,7 +84,10 @@ jobs:
       - name: A test key
         run: |
           mkdir -p "$RUNNER_TEMP/key"
-          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$RUNNER_TEMP/key/test-key.pem"
+          # named_curve: macOS's own openssl (LibreSSL 3.3.6) writes the curve's numbers instead of its name, and .NET
+          # can't read that on a Mac.
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve \
+            -out "$RUNNER_TEMP/key/test-key.pem"
           openssl pkey -in "$RUNNER_TEMP/key/test-key.pem" -pubout -out "$RUNNER_TEMP/key/test-key.pub.pem"
       - name: Package
         env:

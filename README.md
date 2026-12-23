@@ -15,7 +15,7 @@ Coral Desktop plays the music on your computer. You need no separate server.
 Download the file for your system from the [latest release](https://github.com/GOATS2K/Coral/releases/latest).
 
 - **Windows**: open `coral-desktop-*-windows-x64-setup.exe`. It installs Coral for you, with no administrator
-  rights, and adds it to the Start menu. Or unzip `coral-desktop-*-windows-x64-portable.zip` and open `CoralDesktop.exe`.
+  rights, and adds it to the Start menu. Or unzip `coral-desktop-*-windows-x64-portable.zip` and open `Coral.exe`.
   Windows shows "Windows protected your PC" the first time. The app is not signed yet. Select **More info**, then
   **Run anyway**.
 - **macOS** (Apple silicon): open the zip in Finder and move Coral to Applications. Open it.

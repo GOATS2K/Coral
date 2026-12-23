@@ -488,12 +488,18 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
 /// <summary>Artist: person-glyph tile, Releases, Your most played (two columns), Appears on.</summary>
 public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, string name) : PageViewModel(shell)
 {
-    public override double WashHeight => 560;
+    public override double WashHeight => 600;
+    /// <summary>No artist pictures: the Wash takes the newest release's colour, in an even gradient.</summary>
+    public override bool EvenWash => true;
+    public override Uri? LightingCover => _newest is { } a ? Shell.AlbumArt(a.Id, "Medium") : null;
     public override bool HasSkeleton => true;
     public override NavSection Section => NavSection.Artists;
     public Guid Id { get; } = id;
     [ObservableProperty] private string _name = name;
     [ObservableProperty] private bool _favorited;
+    /// <summary>"2 albums · 26 EPs · 27 singles": the artist's own releases.</summary>
+    [ObservableProperty] private string _counts = "";
+    private SimpleAlbumDto? _newest;
     private PlaybackContext Ctx => new(PlaybackContextKind.Artist, Id, Name);
     /// <summary>The discography: every type of release under its heading (All), or one type.</summary>
     public ObservableCollection<ArtistReleaseSection> Releases { get; } = [];
@@ -502,6 +508,10 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     public bool HasReleases => Releases.Count > 0;
     /// <summary>The grid view: the open release in the column beside the covers.</summary>
     [ObservableProperty] private ReleaseTracksViewModel? _side;
+    /// <summary>Types 72 apart in the list; 48 in the grid, where the last card row brings 24.</summary>
+    public Avalonia.Thickness TypeGap => new(0, 0, 0, ListView ? 72 : 24);
+    /// <summary>Releases 72 apart in the list.</summary>
+    public double ReleaseGap => ListView ? 72 : 0;
     /// <summary>Card columns: the shell's, two fewer while the column beside the covers is open.</summary>
     [ObservableProperty] private int _gridColumns = 6;
     public ObservableCollection<TrackRowViewModel> MostPlayedLeft { get; } = [];
@@ -511,6 +521,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     private ArtistDto? _artist;
     private string? _filter;
     private ReleaseTracksViewModel? _open;
+    private string? _shown;
 
     public override bool ShowsLibrary => true;
     public override IReadOnlyList<string> SortOrders => ["Newest", "Oldest", "Title"];
@@ -526,7 +537,13 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         _artist = artist;
         Name = artist.Name;
         Favorited = Shell.IsFavourite(Id, artist.Favorited);
-        var types = DiscographyPageViewModel.Groups(artist).Select(g => g.Title).ToList();
+        var groups = DiscographyPageViewModel.Groups(artist);
+        var types = groups.Select(g => g.Title).ToList();
+        int Count(string title) => groups.FirstOrDefault(g => g.Title == title)?.Albums.Count ?? 0;
+        Counts = string.Join(" · ", new[] { ModelExtensions.Count(Count("Albums"), "album"), ModelExtensions.Count(Count("EPs"), "EP"),
+            ModelExtensions.Count(Count("Singles"), "single") }.Where(x => !x.StartsWith("0 ")));
+        _newest = DiscographyPageViewModel.Newest(artist.Releases).FirstOrDefault();
+        Relight();
         Filters.Clear();
         if (types.Count >= 2)
             foreach (var title in types.Prepend("All")) Filters.Add(new DiscographyFilter(title, Pick) { IsSelected = title == (_filter ?? "All") });
@@ -559,17 +576,17 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     }
 
     /// <summary>Opens a release's tracklist on the page, or closes it when it is open.</summary>
-    private void Toggle(SimpleAlbumDto a)
+    private void Toggle(SimpleAlbumDto a, string? by)
     {
         if (_open?.Id == a.Id) { _open = null; Resort(); return; }
-        _open = new ReleaseTracksViewModel(Shell, a, true, Close);
+        _open = new ReleaseTracksViewModel(Shell, a, Id, true, Close, by);
         Resort();
         _ = LoadOpen(_open);
     }
 
     private async Task LoadOpen(ReleaseTracksViewModel open)
     {
-        try { await open.Load(); }
+        try { await open.Load(); PlayerChanged(); }
         catch (CoralApiException e) { Shell.Failed(e); }
     }
 
@@ -585,6 +602,12 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         var groups = DiscographyPageViewModel.Groups(_artist);
         var side = !ListView && _open is not null;
         var columns = Math.Max(2, Shell.CardColumns - (side ? 2 : 0));
+        // A refresh with nothing new keeps every section, block and card, so nothing on screen moves or loads again.
+        var key = string.Join("|", groups.Where(g => _filter is null || g.Title == _filter)
+            .Select(g => $"{g.Title}:{string.Join(",", Ordered(g.Albums).Select(a => $"{a.Id}/{a.Name}/{a.ReleaseYear}"))}")
+            .Prepend($"{ListView}/{_filter}/{CurrentSort}/{columns}/{_open?.Id}/{groups.Count}"));
+        if (key == _shown && Releases.Count > 0) return;
+        _shown = key;
         List<ArtistReleaseSection> sections = [];
         List<ReleaseTracksViewModel> blocks = [];
         foreach (var group in groups.Where(g => _filter is null || g.Title == _filter))
@@ -600,7 +623,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
             {
                 foreach (var a in sorted)
                 {
-                    var block = new ReleaseTracksViewModel(Shell, a, false, Close, By(a));
+                    var block = new ReleaseTracksViewModel(Shell, a, Id, false, Close, By(a));
                     blocks.Add(block);
                     rows.Add(block);
                 }
@@ -612,7 +635,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
                 var shown = cut ? sorted.Take(columns * 2) : sorted;
                 var cards = shown.Select(a =>
                 {
-                    var card = Shell.AlbumCard(a, own ? (a.ReleaseYear > 0 ? $"{a.ReleaseYear}" : "") : null, () => Toggle(a));
+                    var card = Shell.AlbumCard(a, own ? (a.ReleaseYear > 0 ? $"{a.ReleaseYear}" : "") : null, () => Toggle(a, By(a)));
                     card.IsOpen = _open?.Id == a.Id;
                     return card;
                 }).ToList();
@@ -620,6 +643,8 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
             }
             sections.Add(new ArtistReleaseSection(title, _filter is null, cut, rows, () => Pick(Filters.First(f => f.Title == title))));
         }
+        OnPropertyChanged(nameof(TypeGap));
+        OnPropertyChanged(nameof(ReleaseGap));
         Releases.Clear();
         foreach (var s in sections) Releases.Add(s);
         OnPropertyChanged(nameof(HasReleases));
@@ -667,7 +692,8 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     public override void PlayerChanged()
     {
         var current = Shell.Player.Current?.Track.Id;
-        foreach (var row in MostPlayedLeft.Concat(MostPlayedRight)) row.IsPlaying = row.Track.Id == current;
+        var releases = Releases.SelectMany(s => s.Rows.OfType<ReleaseTracksViewModel>()).Append(Side).OfType<ReleaseTracksViewModel>();
+        foreach (var row in MostPlayedLeft.Concat(MostPlayedRight).Concat(releases.SelectMany(r => r.Rows))) row.IsPlaying = row.Track.Id == current;
     }
 }
 

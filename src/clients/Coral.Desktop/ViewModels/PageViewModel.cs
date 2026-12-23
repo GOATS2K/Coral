@@ -40,6 +40,9 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>Whether the page draws the Wash behind its top.</summary>
     public virtual bool HasWash => true;
 
+    /// <summary>The Wash as one colour fading evenly to the ground (the artist page), in place of the usual three steps.</summary>
+    public virtual bool EvenWash => false;
+
     /// <summary>How tall the Wash is: 640 (album, playlist), Home 520, artist 560, Queue and Discography 600.</summary>
     public virtual double WashHeight => 640;
 

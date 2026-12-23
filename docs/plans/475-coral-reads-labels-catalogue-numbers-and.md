@@ -1,0 +1,215 @@
+# 475: Coral reads labels, catalogue numbers, UPCs and full dates from every kind of file
+
+## In the app now
+
+Labels and catalogue numbers are not in the API or the apps. Search uses them, so I tried search. I signed in to the
+coral service (main's server, the test library: 31 albums, 33 FLAC, 536 M4A and 27 MP3 files) and called `GET /api/search`:
+
+- An FLAC album's label (in `LABEL`) and its catalogue number: found, 1 album.
+- That album's UPC (in `UPC`): nothing found.
+- An MP3 album's label (in `TPUB`, ATL's `Publisher`): nothing found.
+- An M4A album's label (in `----:com.apple.iTunes:label`, lower case): nothing found.
+
+I read the test library's files with ATL 7.22 (`/job/work/probe`). M4A files use lower-case names (`label` in 235
+files, `catalognumber` 94, `upc` 215) and also `PUBLISHER` (104), `LABEL`, `UPC` and `CATALOG`. ATL's names are case
+sensitive, so it maps none of them. Every date in the test library is a year alone. None of its track numbers is
+above 9999.
+
+**Checked first, as asked:** a rescan never changes an album's label or catalogue number. `GetAlbumBulk` sets them
+only in `createFunc`, when the album is new. `UpdateTrackBulk` never touches `Album.LabelId` or
+`Album.CatalogNumber`. `AlbumJoins` copies them from one of the joined albums (`AlbumJoins.cs:496`). Which album that
+is depends on the scan.
+
+## Goal
+
+- A scan stores label, catalogue number, UPC and the full release date for FLAC, MP3, WAV, AIFF, M4A and OGG.
+- All four follow the files. The result is the same for any scan order.
+- Search finds the label, catalogue number and UPC.
+- A track number above 9999 counts as no number.
+- Libraries that exist get this once, with no change to their files, albums or ids.
+
+## What ATL gives (7.22 source, read in /tmp/atl)
+
+| Value | ATL property | Names it maps | Left in `AdditionalFields` |
+|---|---|---|---|
+| Label | `Publisher` | Vorbis `PUBLISHER`, ID3v2 `TPUB`/`TPB`, MP4 `©pub`, APE `PUBLISHER` | `LABEL`, `ORGANIZATION`, MP4 `label`, `PUBLISHER` |
+| Catalogue no. | `CatalogNumber` | Vorbis `CATALOGNUMBER`, `LABELNO`; ID3v2 `TXXX:CATALOGNUMBER`; MP4 `CATALOGNUMBER` (upper case only) | MP4 `catalognumber`, `CATALOG` |
+| UPC | none | none | `UPC`, `BARCODE`, `EAN` (any case) |
+| Date | `Date` (DateTime) | Vorbis `DATE`, ID3v2 `TDRC`, `TYER`+`TDAT`, MP4 `©day`, WAV `info.ICRD` | |
+
+WAV and AIFF tags are mostly in their ID3v2 chunk, which ATL reads with the ID3v2 names above.
+
+ATL keeps the date as a `DateTime`. "2021" becomes 1 January 2021 and "2021-05" becomes 1 May 2021. ATL's own
+"year only" flag is private. `DateTime.TryParse` fails on a date that can't exist ("2021-02-30"), and then ATL gives
+no year at all. So Coral needs the date text as written. `AtlFile` already reads two private ATL members by
+reflection. A new `AtlFile.DateText(track)` reads the date text the same way: from the track's tag reader
+(`Track.fileIO.Metadata`, the first reader with a date) it takes `RECORDING_DATE`, or `RECORDING_YEAR` with
+`RECORDING_DAYMONTH`. If ATL changes and this fails, it returns null and the album keeps its year only. A test fails
+when that happens, so an ATL upgrade can't break it quietly.
+
+## What changes
+
+### Reading the tags: `Indexer/ReleaseTags.cs` (new)
+
+One static class turns an `ATL.Track` into a record `ReleaseTags(string? Label, string? CatalogNumber, string? Upc,
+string? Date)`:
+
+- **Label:** the first non-empty value of `LABEL`, `ORGANIZATION`, `Publisher`, matched in any case. LABEL comes first
+  because it is the most specific name.
+- **Catalogue number:** `CatalogNumber`, then `CATALOGNUMBER`, `CATALOG`, `LABELNO` in any case.
+- **UPC:** `UPC`, `BARCODE`, `EAN` in any case. Spaces and dashes are taken out. Only digits are kept as a UPC
+  (8 to 14 of them). Anything else is ignored.
+- **Date:** parsed from `AtlFile.DateText`. Accepted forms: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, `YYYYMMDD`, `YYYYMM`,
+  also with `/` or `.` between the parts, and also with a time after them (`T…` or ` …`, which is dropped). The
+  result is "2021", "2021-05" or "2021-05-14". A month or day that can't exist leaves only the year. The date is kept
+  only when its year is the year the album is grouped by (`atlTrack.Year`). Otherwise it is that year alone. So the
+  date never changes grouping.
+- Each value is trimmed and goes through `TextSanitizer`. When a tag has more than one value, the first one is used.
+
+`ReadTracksInDirectory` also sets `TrackNumber` to null when it is above 9999, right after `AtlFile.Read`. Then every
+later step (sorting, the file name rule for untagged files) sees no number.
+
+### Stored per track, then per album (order does not matter)
+
+Like the `Own…` fields it has now (`OwnReleaseYear` and others), each track keeps the values of its own tags:
+
+- `Track.OwnLabelId` (FK to `RecordLabels`), `Track.OwnCatalogNumber`, `Track.OwnUpc`, `Track.OwnReleaseDate`.
+- `Album.ReleaseDate` (new, text). `Album.Upc` exists already.
+
+`CreateTrackBulk` and `UpdateTrackBulk` write the track's values on every read. `GetAlbumBulk` keeps setting a new
+album's values from its first track, so a first scan shows them at once.
+
+A new `Indexer/AlbumReleaseInfo.Refresh(context, albumIds)` sets each album's label, catalogue number, UPC and date from
+its saved tracks. It follows the pattern of `AlbumTypes.Refresh`:
+
+- For each value: the one most tracks have. Tracks without one don't vote. A tie goes to the smallest value
+  (ordinal), and for labels to the smallest name. No value on any track: null. So a removed tag clears it.
+- The date: the most precise dates of the album's year win. Among those, the most common one, and on a tie the
+  earliest. With no date in that year: the year alone, or null when the album has no year.
+- It writes only the albums that change, with `ExecuteUpdateAsync` in chunks, and returns their ids.
+
+`RefreshAlbums` in `IndexerService` calls it after `AlbumTypes`, with each batch and after the scan. Joined albums
+(`AlbumJoins`) get their values from all their tracks the same way.
+
+### Search
+
+- `AlbumSearchText.Build` gets the UPC. `Refresh` reads `Upc` too. It runs for the albums whose values changed.
+- A track's search text uses the track's own label, catalogue number and UPC. The album's values can change after
+  the track is saved, and the track's own values can't.
+- `UpdateTrackBulk` stops writing the album's search text. That was built from one track's artists and the album's
+  old values. `AlbumSearchText.Refresh` writes it after the scan for every album with a changed track.
+- `Coral.Cli`'s `RebuildSearchTextCommand` uses the same rules: it calls `AlbumSearchText.Build`, and adds the UPC
+  and the track's own values.
+- `DeleteEmptyArtistsAndAlbums` also deletes labels no album or track uses (`UnusedLabels`, like `UnusedGenres`).
+
+### API
+
+- `SimpleAlbumDto` (and so `AlbumDto`) gets `string? ReleaseDate` next to `ReleaseYear`: "2021", "2021-05" or
+  "2021-05-14". `ReleaseYear` stays as it is. Mapperly maps it by name. `SearchService` builds `SimpleAlbumDto` by
+  hand in two places, and they get it too. So does `MergePreviewReleaseDto`.
+- Rebuild writes `openapi.json`. Then `bun generate-client` and `generate-models.py` for Desktop. `VERSION`
+  2.2.0 → 2.3.0 (an addition).
+- Label, catalogue number and UPC stay out of the API. No app shows them, and there is no new UI.
+
+### Sorting by release (server, web, desktop)
+
+One rule everywhere releases are sorted by year: year (newest or oldest first, as now), then the date's precision
+(full date, then year and month, then year alone), then the date in the same direction, then the name.
+
+- Server: `ArtistListService` (the artist's picture from the newest release), `ArtistNamesService` (merge preview),
+  `TrackDeliveryService` (an artist's tracks, album by album).
+- Web: `lib/tracks.ts` `newestFirst`, `pages/Library.tsx` (`newest`, the Year sort, Oldest). One compare function in
+  `lib/tracks.ts` is used by all of them. The web's newest order now breaks ties by name. Before, it used the date
+  the album was added.
+- Desktop: `ViewModels/LibraryPages.cs` (Year, Newest, Oldest, Artist), `ViewModels/Pages.cs` (other releases, the
+  artist's releases). One helper in Desktop does it.
+- The iPhone app gets it in its own task.
+
+### Four-digit track numbers
+
+The number column is 24 px in the web (`.tr .n` in `index.css`) and in Desktop (`AlbumView.axaml`,
+`ColumnDefinitions="24,*,Auto"`). Four digits need about 32 px. On an album with a track number above 999, the
+column is 32 px for every row of that album. Other albums look as they do now. Web: a class on the album's track
+list. Desktop: the column width comes from the album's view model.
+
+### Libraries that exist: once, with no change to the files
+
+1. **EF migration `TrackReleaseTags`:** adds the columns. It copies each album's `LabelId`, `CatalogNumber` and `Upc`
+   to its tracks' `Own…` fields, and `ReleaseYear` as text to `Album.ReleaseDate` and `Track.OwnReleaseDate`. Then a
+   track whose file can't be read keeps its album's values. The same pattern as `TrackOwnReleaseFields`.
+2. **Data migration `2026_12_24_01_ReadReleaseTags`** (like `ReadKeyAndBpmTags`): for every track whose file exists,
+   it reads the tags with `AtlFile.Read`. That reads tags only, no audio. It sets the four `Own…` values, and the
+   track number to null when it is above 9999. It saves in batches of 500. Then it runs `AlbumReleaseInfo.Refresh`
+   for all albums, `AlbumSearchText.Refresh` for those that changed, and rebuilds the search text of the tracks it
+   read. A missing or unreadable file is skipped with a warning. It never moves a track between albums. Album and
+   track ids, added dates, plays, playlists and favourites stay. Stopped half way, it runs again from the start, and
+   the result is the same.
+3. Scans wait for data migrations (`DataMigrationStatus.Completed`), as they do now.
+
+**How long for 30,000 tracks:** reading the test library's 596 files with ATL takes about 0.2 s when they are cached
+(0.4 ms a file). The box can't drop its file cache, so I could not measure a cold disk. On a local SSD that is about
+15 to 30 s for 30,000 tracks, plus about 10 s for the database. On a hard disk or a network share each file costs a
+few seeks, about 10 to 30 ms, so 5 to 15 minutes. It runs once, in the background, after an update. The app works
+while it runs, and only scans wait. In the trial run I will time it on the test library and say the number in the
+PR.
+
+## Files
+
+- `src/lib/Coral.Database.Models/Album.cs`, `Track.cs`; `src/lib/Coral.Database/CoralDbContext.cs` (FK);
+  a new migration in `src/lib/Coral.Database/Migrations`
+- `src/lib/Coral.Services/Indexer/`: `ReleaseTags.cs` (new), `AlbumReleaseInfo.cs` (new), `UnusedLabels.cs` (new),
+  `AtlFile.cs`, `IndexerService.cs`, `AlbumSearchText.cs`
+- `src/lib/Coral.Services/DataMigrations/ReadReleaseTags.cs` (new)
+- `src/lib/Coral.Services/`: `SearchService.cs`, `ArtistListService.cs`, `ArtistNamesService.cs`,
+  `Delivery/TrackDeliveryService.cs`
+- `src/lib/Coral.Dto/Models/SimpleAlbumDto.cs`, `ArtistNamesDtos.cs`
+- `src/tools/Coral.Cli/Commands/RebuildSearchTextCommand.cs`
+- `src/server/Coral.Api/openapi.json` (build output), `VERSION`
+- `src/clients/Coral.Web/src/api/schema.d.ts` (generated), `src/lib/tracks.ts`, `src/pages/Library.tsx`,
+  `src/pages/Album.tsx`, `src/index.css`
+- `src/clients/Coral.Desktop/Api/Models.g.cs` (generated), `ViewModels/LibraryPages.cs`, `ViewModels/Pages.cs`,
+  `Views/AlbumView.axaml`
+- Tests: `tests/lib/Coral.Services.Tests/` (below)
+
+## How I will test it
+
+Unit and integration tests in `Coral.Services.Tests`. The files are made in a temp folder from the test content, and
+their tags are written with ATL, as `IndexerServiceTests` already does. ffmpeg makes the WAV, AIFF and OGG audio. Real
+library names never go in the tests.
+
+- `ReleaseTagsTests`: for each format (FLAC, MP3 ID3v2.3 and 2.4, WAV, AIFF, M4A, OGG), each name: `LABEL`,
+  `ORGANIZATION`, `Publisher`/`TPUB`/`©pub`, lower-case M4A names, `CATALOGNUMBER`/`CATALOG`/`LABELNO`,
+  `UPC`/`BARCODE`/`EAN`. Also the order when several are there.
+- Dates: `2021`, `2021-05`, `2021-05-14`, `2021-05-14T10:30:00`, `20210514`, ID3v2.3 `TYER`+`TDAT`, `2021-02-30`
+  (gives "2021"), `2021-13` (gives "2021"). Each one in every format. A test fails if `AtlFile.DateText` stops
+  working after an ATL change.
+- Track numbers: 2145709200 and 6357024 give none. 9999 stays.
+- Indexer: change a label, catalogue number, UPC or date in a file and scan: the album has the new value. Remove it
+  and scan: null. The album's id, added date and favourite stay.
+- Order: an album whose files have different values, scanned with the files in two orders and in two batches. The
+  same result both times. Also a joined album.
+- Search: by label from `ORGANIZATION` and from `TPUB`, by catalogue number, and by UPC.
+- Migration (`IndexerServiceTests.Migration.cs` style): a database from main's scan, then the data migration. Albums get
+  the values. Ids, added dates, plays, playlists and favourites stay. No album is made or deleted. A missing file keeps
+  its album's values. A second run changes nothing. No file's bytes or write time change (hash before and after).
+- Sorting: the server sorts (unit tests), the web compare (a small Bun test like the Jotai-only modules), and a
+  Desktop view model test.
+- Four-digit numbers: a web e2e check at both sizes, and a Desktop view test, with a mocked album numbered 1001.
+
+**Trial run:** `.kiruna/scratch-api.sh` on a copy of the test library's data (main's database), with the branch's
+server. The data migration runs at start. Then a small query in `/job/work` (the box has no sqlite3) counts albums
+with a label, a catalogue number, a UPC and a full date, per format, before and after. That list goes in the PR, with
+the time the migration took. It is not merged before the user has seen it.
+
+## Open questions
+
+1. **The date text by reflection.** ATL loses a date's precision, and Coral can only read the text through ATL's
+   private members. I chose that (one small method in `AtlFile`, which already does this, and a test that fails if it
+   breaks). The other choice is to read only ATL's `DateTime`. Then "2021-05" would come out as "2021-05-01", which
+   makes up a day.
+2. **A date that can't exist, where ATL gives no year.** For "2021-02-30", ATL gives the track no year, so its album
+   has no year now. Giving it 2021 would move those tracks to another album, which the task forbids. I keep the
+   album as it is, with no year and no date.
+3. **UPC with letters or a wrong length.** I keep only 8 to 14 digits (UPC-E, UPC-A, EAN-13, GTIN-14). Anything else
+   in `UPC`/`BARCODE`/`EAN` is ignored.
+4. **Labels in the API.** Out of scope here (no new UI). The tag editor (#463) can add them.

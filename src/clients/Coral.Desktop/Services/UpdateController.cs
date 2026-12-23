@@ -316,7 +316,7 @@ public sealed class UpdateController : IAsyncDisposable
         _state = state;
         var release = _release;
         var line = UpdateText.Line(state, _checked, _options.Now(), release, next, _place);
-        var notes = release is not null && release.Version == next ? UpdateText.Notes(release.Notes) : [];
+        var notes = release is not null && release.Version == next ? UpdateText.Notes(release.Notes, UpdateText.ThisSystem) : [];
         _options.Post(() =>
         {
             _view.Current = _updater.Current;
@@ -366,6 +366,10 @@ internal static partial class ReleaseNotes
     /// <summary>A heading that Coral shows: "Features", "Bug fixes" or "What's new" (any level, either apostrophe).</summary>
     [GeneratedRegex(@"^#{1,6}\s+(Features|Bug fixes|What[’']s new)\s*$", RegexOptions.IgnoreCase)]
     internal static partial Regex Section();
+
+    /// <summary>The system an item is for: "Windows: Added …" (docs/releases/README.md).</summary>
+    [GeneratedRegex(@"^(Windows|Mac|Linux):\s+")]
+    internal static partial Regex System();
 
     /// <summary>*italic* and _italic_.</summary>
     [GeneratedRegex(@"(?<![\w*])[*_]([^*_]+)[*_](?![\w*])")]

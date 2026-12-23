@@ -99,8 +99,10 @@ public static class UpdateText
     /// <summary>
     /// What is new, as plain text. Hand-written notes (docs/releases/&lt;tag&gt;.md) give the list items under their
     /// headings "Features" and "Bug fixes" (or "What's new"), generated notes all their items. At most 8 each.
+    /// An item for one system starts with its name ("**Windows:** Added …"): the others don't show it, and it shows
+    /// without the name. With no system, all items show as they are.
     /// </summary>
-    public static IReadOnlyList<NoteSection> Notes(string markdown)
+    public static IReadOnlyList<NoteSection> Notes(string markdown, string? system = null)
     {
         var sections = new List<NoteSection>();
         List<string>? items = null;
@@ -111,24 +113,34 @@ public static class UpdateText
                 items = ReleaseNotes.Section().IsMatch(line) ? [] : null;
                 if (items is not null) sections.Add(new NoteSection(line.TrimStart('#').Trim().Replace('\'', '’'), items));
             }
-            else if (items is not null) AddItem(items, line);
+            else if (items is not null) AddItem(items, line, system);
         }
-        sections.RemoveAll(s => s.Items.Count == 0);
-        if (sections.Count > 0) return sections;
+        if (sections.Count > 0) return sections.Where(s => s.Items.Count > 0).ToList();
 
         var all = new List<string>();
-        foreach (var line in markdown.Replace("\r", "").Split('\n')) AddItem(all, line.Trim());
+        foreach (var line in markdown.Replace("\r", "").Split('\n')) AddItem(all, line.Trim(), system);
         return all.Count > 0 ? [new NoteSection("What’s new", all)] : [];
     }
 
-    /// <summary>A list item without links, bold, code and GitHub's "by @x in …". Other lines are left out.</summary>
-    private static void AddItem(List<string> items, string line)
+    /// <summary>This computer's system, as the release notes name it.</summary>
+    public static string ThisSystem { get; } = OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "Mac" : "Linux";
+
+    /// <summary>
+    /// A list item without links, bold, code and GitHub's "by @x in …". Other lines are left out, and so are the items
+    /// of another system.
+    /// </summary>
+    private static void AddItem(List<string> items, string line, string? system)
     {
         if (items.Count == 8 || !(line.StartsWith("* ", StringComparison.Ordinal) || line.StartsWith("- ", StringComparison.Ordinal))) return;
         var text = ReleaseNotes.Link().Replace(line[2..], "$1").Replace("**", "").Replace("__", "").Replace("`", "");
         text = ReleaseNotes.Emphasis().Replace(text, "$1");
         text = ReleaseNotes.ByIn().Replace(text, "");
         text = ReleaseNotes.In().Replace(text, "").Trim();
+        if (system is not null && ReleaseNotes.System().Match(text) is { Success: true } label)
+        {
+            if (label.Groups[1].Value != system) return;
+            text = text[label.Length..];
+        }
         if (text.Length > 0) items.Add(text);
     }
 

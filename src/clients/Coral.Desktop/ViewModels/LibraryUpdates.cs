@@ -11,6 +11,9 @@ public sealed partial class ShellViewModel
     /// <summary>Goes up with each change of the library. A page loaded under an older one loads again when it shows.</summary>
     internal int LibraryVersion { get; private set; }
 
+    /// <summary>Home's scan card.</summary>
+    public LibraryScans Scans { get; } = new();
+
     /// <summary>The time, for how fresh a page is; tests set it.</summary>
     internal Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
 
@@ -22,28 +25,40 @@ public sealed partial class ShellViewModel
         var stop = _libraryStop = new CancellationTokenSource();
         try
         {
-            await hub.Start(() =>
-            {
-                if (ui is null) Changed();
-                else ui.Post(_ => Changed(), null);
-            }, stop.Token);
+            await hub.Start(new LibraryEvents(this, ui, stop.Token), stop.Token);
         }
         catch (OperationCanceledException)
         {
-        }
-
-        void Changed()
-        {
-            if (!stop.IsCancellationRequested) LibraryChanged();
         }
     }
 
     private async Task StopListening()
     {
+        Scans.Clear();
         await _libraryStop.CancelAsync();
         if (_library is not { } hub) return;
         _library = null;
         await hub.DisposeAsync();
+    }
+
+    /// <summary>The hub's events on the UI thread, until the hub is left.</summary>
+    private sealed class LibraryEvents(ShellViewModel shell, SynchronizationContext? ui, CancellationToken stop) : ILibraryHubEvents
+    {
+        public void LibraryChanged() => OnUi(shell.LibraryChanged);
+        public void ScansRunning(IReadOnlyList<ScanProgress> scans) => OnUi(() => shell.Scans.Running(scans));
+        public void ScanMoved(ScanProgress scan) => OnUi(() => shell.ScanMoved(scan));
+        public void ScanEnded(Guid requestId) => OnUi(() => shell.Scans.Ended(requestId));
+
+        private void OnUi(Action action)
+        {
+            if (ui is null) Run();
+            else ui.Post(_ => Run(), null);
+
+            void Run()
+            {
+                if (!stop.IsCancellationRequested) action();
+            }
+        }
     }
 
     /// <summary>A scan saved its changes: the open page and the sidebar show them now, other pages when they show again.</summary>
@@ -54,6 +69,21 @@ public sealed partial class ShellViewModel
         if (Offline) return;
         _ = CurrentPage?.EnsureLoaded();
         _ = LoadSidebar();
+    }
+
+    /// <summary>How often Home asks again while a large scan saves its tracks in batches.</summary>
+    private static readonly TimeSpan BatchRefresh = TimeSpan.FromSeconds(3);
+    private int _batches;
+
+    /// <summary>The scan card moves on. A saved batch shows its albums on Home; other pages wait for the scan's end.</summary>
+    internal void ScanMoved(ScanProgress scan)
+    {
+        Scans.Moved(scan);
+        if (scan.BatchesSaved == 0 || scan.IndexingDone) return;
+        var batch = HashCode.Combine(scan.RequestId, scan.BatchesSaved);
+        if (batch == _batches || CurrentPage is not HomePageViewModel home || home.Age < BatchRefresh) return;
+        _batches = batch;
+        _ = home.Refresh();
     }
 
     /// <summary>Back at the window after some time: the open page asks again, for whatever changed unheard.</summary>

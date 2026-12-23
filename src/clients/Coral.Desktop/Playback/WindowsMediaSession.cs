@@ -16,6 +16,8 @@ public sealed class WindowsMediaSession : IMediaSession
 
     public event Action<MediaCommand>? Command;
 
+    public bool NeedsPosition => true;
+
     public WindowsMediaSession(IntPtr hwnd)
     {
         _smtc = SystemMediaTransportControlsInterop.GetForWindow(hwnd);

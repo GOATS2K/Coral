@@ -83,10 +83,13 @@ string? Date)`:
   also with `/` or `.` between the parts, and also with a time after them (`T…` or ` …`, which is dropped). The
   result is "2021", "2021-05" or "2021-05-14". A month or day that can't exist leaves only the year. The date is kept
   only when its year is the year the album is grouped by (`atlTrack.Year`). Otherwise it is that year alone.
-- **A date that can't exist counts as its year.** ATL gives no year at all for "2021-02-30" (its `DateTime.TryParse`
-  fails). So right after `AtlFile.Read`, next to the track number rule, a track with no ATL year gets the year from
-  its date text when that year is real. A new scan then groups and dates it as 2021. Files ATL reads fine keep
-  ATL's year, so their grouping does not change.
+- **A date that can't exist counts as its year, for the date only.** ATL gives no year at all for "2021-02-30" (its
+  `DateTime.TryParse` fails), so the album is grouped with no year, as now. Grouping never uses Coral's own reading
+  of the date: the year it groups by is always ATL's `atlTrack.Year`. So no album splits or joins, now or when a
+  folder is read again later (a changed file, the #463 tag editor). Such a track's `OwnReleaseDate` is "2021", and
+  its album's `releaseDate` is "2021". `releaseYear` stays null, as ATL gives it.
+- **Sorting** uses the year of `releaseDate` when `releaseYear` is null. So an album with "2021-02-30" sorts with
+  2021.
 - Each value is trimmed and goes through `TextSanitizer`. When a tag has more than one value, the first one is used.
 
 `ReadTracksInDirectory` also sets `TrackNumber` to null when it is above 9999, right after `AtlFile.Read`. Then every
@@ -137,7 +140,8 @@ its saved tracks. It follows the pattern of `AlbumTypes.Refresh`:
 ### Sorting by release (server, web, desktop)
 
 One rule everywhere releases are sorted by year: year (newest or oldest first, as now), then the date's precision
-(full date, then year and month, then year alone), then the date in the same direction, then the name.
+(full date, then year and month, then year alone), then the date in the same direction, then the name. The year
+is `releaseYear`, else the year of `releaseDate`.
 
 - Server: `ArtistListService` (the artist's picture from the newest release), `ArtistNamesService` (merge preview),
   `TrackDeliveryService` (an artist's tracks, album by album).
@@ -167,11 +171,23 @@ list. Desktop: the column width comes from the album's view model.
    read. A missing or unreadable file is skipped with a warning. It never moves a track between albums. Album and
    track ids, added dates, plays, playlists and favourites stay. Stopped half way, it runs again from the start, and
    the result is the same.
-   **Albums with no year because of a date that can't exist:** an album with no year whose tracks all have one such
-   date with the same real year gets that year (album and tracks' `OwnReleaseYear`). It does so only when no other
-   album has the same name, year, totals and group key. Then the album keeps its id and its tracks, and nothing joins.
-   An album where that key is taken keeps no year, and the log and the PR say how many.
+   The migration never changes `ReleaseYear`, `OwnReleaseYear` or any other grouping field. An album with a date
+   that can't exist gets the year in `ReleaseDate` only, as in a scan.
 3. Scans wait for data migrations (`DataMigrationStatus.Completed`), as they do now.
+
+### Log lines (before → after)
+
+The log is copy too. New lines only. No existing line changes.
+
+- Data migration name (system info): — → "Read labels, catalogue numbers, UPCs and dates"
+- A file that can't be read: — → "Couldn't read the tags of {File}: {Error}" (the same line `ReadKeyAndBpmTags` writes,
+  with the error text at the end)
+- At the end of the migration: — → "Read the tags of {Count} tracks. Found {Labels} labels, {Catalogs} catalogue
+  numbers, {Upcs} UPCs and {Dates} full dates. Skipped {Skipped} missing or unreadable files."
+- After a scan or the migration, when albums changed: — → "Updated the label, catalogue number, UPC or date of
+  {Count} albums" (like "Updated the type of {Count} albums")
+- When ATL's date text can't be read (an ATL change), once: — → "Couldn't read dates as written. Albums keep their
+  year only."
 
 **How long for 30,000 tracks:** reading the test library's 596 files with ATL takes about 0.2 s when they are cached
 (0.4 ms a file). The box can't drop its file cache, so I could not measure a cold disk. On a local SSD that is about
@@ -220,9 +236,9 @@ library names never go in the tests.
 - Migration (`IndexerServiceTests.Migration.cs` style): a database from main's scan, then the data migration. Albums get
   the values. Ids, added dates, plays, playlists and favourites stay. No album is made or deleted. A missing file keeps
   its album's values. A second run changes nothing. No file's bytes or write time change (hash before and after).
-  An album with no year from "2021-02-30" files gets 2021 and keeps its id. The same one beside an album that has
-  that key keeps no year, and nothing joins.
-- Impossible dates in a scan: "2021-02-30" files are grouped and dated as 2021, in every format.
+  An album with no year from "2021-02-30" files gets `releaseDate` "2021" and keeps its id and `releaseYear`.
+- Impossible dates in a scan, in every format: "2021-02-30" files group as they do now and get `releaseDate`
+  "2021". One such file changed and scanned again stays on its album. Its album sorts with 2021.
 - With #462: a folder of loose files with labels, scanned as #462 splits it. Each loose file's own album has its own
   label. After the data migration, #462's first-scan correction keeps the values. #462's tests keep passing.
 - Sorting: the server sorts (unit tests), the web compare (a small Bun test like the Jotai-only modules), and a
@@ -240,9 +256,9 @@ the time the migration took. It is not merged before the user has seen it.
    private members. I chose that (one small method in `AtlFile`, which already does this, and a test that fails if it
    breaks). The other choice is to read only ATL's `DateTime`. Then "2021-05" would come out as "2021-05-01", which
    makes up a day.
-2. **A date that can't exist.** Done as the user asked: it counts as its year, in new scans and, for albums that
-   exist, in the data migration. The only case left without a year is an album whose year would make it the same
-   album as another one. Joining them is forbidden, so that album keeps no year. I expect none in the test library.
+2. **A date that can't exist.** It counts as its year in `releaseDate` and in sorting. Grouping keeps ATL's year
+   (none), because a grouping year from Coral's own reading would split or join albums when a folder is read again.
+   So `releaseYear` stays null for these albums. Showing a year for them is for the apps to decide.
 3. **UPC with letters or a wrong length.** I keep only 8 to 14 digits (UPC-E, UPC-A, EAN-13, GTIN-14). Anything else
    in `UPC`/`BARCODE`/`EAN` is ignored.
 4. **Labels in the API.** Out of scope here (no new UI). The tag editor (#463) can add them.

@@ -137,3 +137,39 @@ export const patterns = {
     ],
   },
 }
+
+/*
+ * How Coral reads names, as the server's ArtistCredits.Parse will after task 463 (a stand-in for the design: the
+ * dialog asks the server, which uses the indexer's own code and the admin's never-split names).
+ */
+export type Credit = { name: string; role: 'Main' | 'Guest' | 'Remixer' }
+const separators = [',', '&', ';', ' x ', ' feat. ', ' ft. ']
+const splitNames = (s: string) => separators.reduce((parts, sep) => parts.flatMap((p) => p.split(new RegExp(sep.replace('.', '\\.'), 'i'))), [s])
+  .map((p) => p.trim()).filter(Boolean)
+const remix = /\(([^()]*)(?: Edit| Remix| VIP| Bootleg)\)|\[([^[\]]*)(?: Edit| Remix| VIP| Bootleg)\]/i
+const featTitle = /\((?:feat|ft|featuring)\.? (.*?)\)|\[(?:feat|ft|featuring)\.? (.*?)\]|(?:^|\s)(?:feat\.|ft\.|featuring) (.+?)(?=\s*[([]|$)/i
+const featTag = /\s(?:feat\.?|ft\.|featuring)\s/i
+
+/** The credits from an artist tag: main artists, then guests after "feat.". */
+export function artistCredits(artist: string): Credit[] {
+  const m = featTag.exec(artist)
+  const main = m ? artist.slice(0, m.index) : artist
+  return [...splitNames(main).map((name) => ({ name, role: 'Main' as const })),
+    ...(m ? splitNames(artist.slice(m.index + m[0].length)).map((name) => ({ name, role: 'Guest' as const })) : [])]
+}
+
+/** The credits from a title: guests after "feat.", then remixers. */
+export function titleCredits(title: string): Credit[] {
+  const f = featTitle.exec(title)
+  const guests = f ? f[1] ?? f[2] ?? f[3] ?? '' : ''
+  const r = remix.exec(title)
+  const remixers = r ? r[1] ?? r[2] ?? '' : ''
+  return [...splitNames(guests).map((name) => ({ name, role: 'Guest' as const })),
+    ...splitNames(remixers).map((name) => ({ name, role: 'Remixer' as const }))]
+}
+
+/** "Main: Blackstar · Guest: Top Cat": each role once, its names joined. */
+export function creditLine(credits: Credit[]) {
+  const roles = (['Main', 'Guest', 'Remixer'] as const).filter((role) => credits.some((c) => c.role === role))
+  return roles.map((role) => `${role}: ${credits.filter((c) => c.role === role).map((c) => c.name).join(', ')}`).join(' · ')
+}

@@ -16,7 +16,9 @@ After this task:
 - This holds also when the folder has an image (cover.jpg, folder.jpg and the like).
 - The other loose files stay together under the folder's name, as now. They keep the folder's image when the folder
   holds only loose files and has one (as today). Else they get **no cover**.
-- When every loose file in the folder has the same picture, nothing changes: one album with that picture, or with the
+- A file without a usable picture is one with no embedded picture or with one that doesn't decode completely (a cut
+  picture). Both count the same: as no picture.
+- When every loose file in the folder has a usable picture and it is the same one, nothing changes: one album with that picture, or with the
   folder's image when there is one (as today).
 - An album split out of a folder album gets the folder album's added date. Nothing moves to the top of Recently added
   because of this change or the correction.
@@ -52,6 +54,10 @@ After:
 | Radio Mixes | Rooftop Set, Untitled Dub | none |
 
 If all four had the same blue picture: one album "Radio Mixes" with the blue cover, as today.
+
+If three had the same blue picture and the fourth a cut one: the three blue files become three albums with the blue
+cover, and the fourth stays in "Radio Mixes" with no cover. One file without a usable picture is enough to split the
+others out, since "Radio Mixes" would else show a cover that file doesn't have.
 
 With a `cover.jpg` (yellow) in `Radio Mixes/`: the same three albums, and "Radio Mixes" shows the yellow image.
 
@@ -89,7 +95,8 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
   folder, `record LoosePlan(IReadOnlySet<string> OwnAlbum, bool FolderAlbumKeepsPicture)` by path.
   - The picture of a file is `AlbumArtworkSource.Picture(track)` (#470: it releases the file), compared by a SHA-256
     of its bytes. A picture that doesn't decode completely (`ArtworkImage.Decode`) counts as none.
-  - All loose files have a picture and it is the same one: `OwnAlbum` empty, the folder album keeps that picture.
+  - Every loose file has a usable picture and it is the same one: `OwnAlbum` empty, the folder album keeps that
+    picture. One file with no usable picture (none, or a cut one) is enough to go to the next case.
   - One loose file alone: the same (a folder of one file is that file's album, as today).
   - Else: each loose file with a picture is in `OwnAlbum`, whether or not the folder has an image.
   - `FolderAlbumKeepsPicture` is false then. The folder album shows the folder's image when the folder holds only
@@ -153,8 +160,9 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
 `tests/lib/Coral.Services.Tests`, with the existing `Tag`, `CopyTestFile`, `SolidPng` and `ArtworkColourOf` helpers:
 
 - `LooseFilesTests` (pure): the example folder; all the same picture; one file alone; folder image with only loose
-  files; title missing (file name); an adopted bonus file is not loose; a cut picture counts as none (it stays in
-  the folder album, and three matching pictures plus one cut one keep the folder album whole).
+  files; title missing (file name); an adopted bonus file is not loose; a cut picture counts as none (three matching
+  pictures plus one cut one: the three become their own albums, the cut one stays in the folder album with no
+  cover; the same with one file without a picture in place of the cut one).
 - Scans in `IndexerServiceTests.LooseFiles.cs`:
   - The example folder: three albums, covers blue, green and none.
   - The example folder with a cover.jpg: the same three albums, "Radio Mixes" shows the cover.jpg.

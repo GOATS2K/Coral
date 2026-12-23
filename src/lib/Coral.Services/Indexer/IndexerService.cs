@@ -21,6 +21,14 @@ public interface IIndexerService
         CancellationToken cancellationToken = default);
 
     Task FinalizeIndexing(MusicLibrary library, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Joins the split albums of this library and splits joins that no longer hold (<see cref="AlbumJoins"/>), from
+    /// the database alone. Then deletes emptied albums, sets order, credits and types, and writes the search text of
+    /// every joined album, and clears <see cref="MusicLibrary.AlbumJoinsPending"/>. Run again after a stop, it
+    /// finishes what the first run left.
+    /// </summary>
+    Task<AlbumJoinResult> JoinAlbums(MusicLibrary library, CancellationToken cancellationToken = default);
 }
 
 public enum IndexerOperation
@@ -1530,6 +1538,24 @@ public class IndexerService : IIndexerService
         }
     }
 
+    public async Task<AlbumJoinResult> JoinAlbums(MusicLibrary library, CancellationToken cancellationToken = default)
+    {
+        var joins = await AlbumJoins.Apply(_context, library, _logger, cancellationToken);
+        await DeleteEmptyArtistsAndAlbums();
+
+        // Album credits and types depend on all of an album's tracks, which can come from several folders
+        if (await RefreshAlbums(null, cancellationToken))
+            await DeleteEmptyArtistsAndAlbums();
+        // Joined and split albums: found by all of their artists now. Every joined album of the library, so a run
+        // stopped after Apply's transaction gets its search text on the next run.
+        var joined = await AlbumJoins.JoinedAlbumsOf(_context, library, CancellationToken.None);
+        await AlbumSearchText.Refresh(_context, joins.ChangedAlbums.Concat(joined).ToHashSet(), CancellationToken.None);
+        _tracksChanged = false;
+        await _context.MusicLibraries.Where(l => l.Id == library.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, false), CancellationToken.None);
+        return joins;
+    }
+
     /// <summary>
     /// Finalizes indexing by saving all pending bulk operations and processing artworks.
     /// Must be called after IndexDirectoryGroups completes. Cancelled, it throws and leaves LastScan as it was: that
@@ -1572,22 +1598,17 @@ public class IndexerService : IIndexerService
         cancellationToken.ThrowIfCancellationRequested();
         var joinsPending = _tracksChanged
                            || await _context.MusicLibraries.AnyAsync(l => l.Id == library.Id && l.AlbumJoinsPending, cancellationToken);
-        var joins = joinsPending
-            ? await AlbumJoins.Apply(_context, library, _logger, cancellationToken)
-            : new AlbumJoinResult([], 0, 0);
-        await DeleteEmptyArtistsAndAlbums();
-
-        // Album credits and types depend on all of an album's tracks, which can come from several folders
         _albumsInBatch.Clear();
-        if (await RefreshAlbums(null, cancellationToken))
-            await DeleteEmptyArtistsAndAlbums();
-        // Joined and split albums: found by all of their artists now
-        await AlbumSearchText.Refresh(_context, joins.ChangedAlbums, CancellationToken.None);
         if (joinsPending)
         {
-            _tracksChanged = false;
-            await _context.MusicLibraries.Where(l => l.Id == library.Id)
-                .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, false), CancellationToken.None);
+            await JoinAlbums(library, cancellationToken);
+        }
+        else
+        {
+            await DeleteEmptyArtistsAndAlbums();
+            // Album credits and types depend on all of an album's tracks, which can come from several folders
+            if (await RefreshAlbums(null, cancellationToken))
+                await DeleteEmptyArtistsAndAlbums();
         }
 
         _logger.LogInformation("Finalized indexing for {Directory}", library.LibraryPath);

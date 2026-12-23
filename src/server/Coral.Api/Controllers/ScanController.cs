@@ -42,7 +42,7 @@ public class ScanController : ControllerBase
             var dbLibrary = await _libraryService.GetMusicLibrary(library.Id);
             if (dbLibrary == null) continue;
             var requestId = Guid.NewGuid();
-            await _scanChannel.GetWriter().WriteAsync(new ScanJob(
+            await _scanChannel.Queue(new ScanJob(
                 dbLibrary,
                 RequestId: requestId,
                 Trigger: ScanTrigger.Manual

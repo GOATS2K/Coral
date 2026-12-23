@@ -10,7 +10,23 @@ namespace Coral.Services.Indexer;
 public interface IDirectoryScanner
 {
     Task<int> CountFiles(MusicLibrary library, bool incremental = false, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The files a scan reads (audio, new or changed), listed once. <paramref name="found"/> counts them while the
+    /// folder is listed. A folder that can't be reached gives none; one that can't be read throws, as does cancelling.
+    /// </summary>
+    Task<List<FileInfo>> ListFiles(MusicLibrary library, bool incremental, ListingCount? found = null,
+        CancellationToken cancellationToken = default);
+
     IAsyncEnumerable<DirectoryGroup> ScanLibrary(MusicLibrary library, bool incremental = false, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Files found so far while a folder is listed. The listing thread adds; any thread reads.</summary>
+public sealed class ListingCount
+{
+    private int _count;
+    public int Value => Volatile.Read(ref _count);
+    internal void Add() => Interlocked.Increment(ref _count);
 }
 
 public record DirectoryGroup(
@@ -41,25 +57,31 @@ public class DirectoryScanner : IDirectoryScanner
         _logger = logger;
     }
 
-    public async Task<int> CountFiles(MusicLibrary library, bool incremental = false, CancellationToken cancellationToken = default)
+    public async Task<int> CountFiles(MusicLibrary library, bool incremental = false, CancellationToken cancellationToken = default) =>
+        (await ListFiles(library, incremental, null, cancellationToken)).Count;
+
+    public async Task<List<FileInfo>> ListFiles(MusicLibrary library, bool incremental, ListingCount? found = null,
+        CancellationToken cancellationToken = default)
     {
         var contentDirectory = new DirectoryInfo(library.LibraryPath);
         if (!contentDirectory.Exists)
         {
-            return 0;   // ScanLibrary logs it
+            _logger.LogWarning("Library {Directory} is unreachable. Kept its tracks.", library.LibraryPath);
+            return [];
         }
 
         if (!incremental)
         {
-            // Match ScanLibrary logic - count only files that need processing
+            // Only the files that need reading: new, or changed since they were read
             var indexed = await IndexedFiles(library, cancellationToken);
-            return (await ReadFolder(library, contentDirectory, f => IsAudioFile(f) && !IsIndexed(indexed, f), cancellationToken)).Count;
+            return await ReadFolder(library, contentDirectory, f => IsAudioFile(f) && !IsIndexed(indexed, f), found,
+                cancellationToken);
         }
 
-        // Incremental mode - count only new/modified files since last scan
+        // Incremental mode - only new/modified files since last scan
         var lastScan = library.LastScan;
-        return (await ReadFolder(library, contentDirectory, f => IsAudioFile(f) &&
-            (f.LastWriteTimeUtc > lastScan || f.CreationTimeUtc > lastScan), cancellationToken)).Count;
+        return await ReadFolder(library, contentDirectory, f => IsAudioFile(f) &&
+            (f.LastWriteTimeUtc > lastScan || f.CreationTimeUtc > lastScan), found, cancellationToken);
     }
 
     /// <summary>
@@ -69,16 +91,27 @@ public class DirectoryScanner : IDirectoryScanner
     /// cancelled read throws too: half a folder is never a result.
     /// </summary>
     private async Task<List<FileInfo>> ReadFolder(MusicLibrary library, DirectoryInfo directory, Func<FileInfo, bool> keep,
-        CancellationToken cancellationToken)
+        ListingCount? found, CancellationToken cancellationToken)
     {
         try
         {
-            return await SlowDisk.Read(() => ListFiles(directory, "*.*", cancellationToken).Where(keep).ToList(), cancellationToken);
+            return await SlowDisk.Read(() => Kept(ListFiles(directory, "*.*", cancellationToken), keep, found).ToList(),
+                cancellationToken);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning("Can't read library {Directory}. No tracks deleted. {Reason}", library.LibraryPath, e.Message);
             throw;
+        }
+    }
+
+    private static IEnumerable<FileInfo> Kept(IEnumerable<FileInfo> files, Func<FileInfo, bool> keep, ListingCount? found)
+    {
+        foreach (var file in files)
+        {
+            if (!keep(file)) continue;
+            found?.Add();
+            yield return file;
         }
     }
 
@@ -128,40 +161,15 @@ public class DirectoryScanner : IDirectoryScanner
         bool incremental = false,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var contentDirectory = new DirectoryInfo(library.LibraryPath);
-        if (!contentDirectory.Exists)
+        _logger.LogInformation("Starting {Kind} scan of directory: {Directory}", incremental ? "incremental" : "full",
+            library.LibraryPath);
+        foreach (var group in Group(await ListFiles(library, incremental, null, cancellationToken)))
         {
-            _logger.LogWarning("Library {Directory} is unreachable. Kept its tracks.", library.LibraryPath);
-            yield break;
-        }
-
-        if (!incremental)
-        {
-            _logger.LogInformation("Starting full scan of directory: {Directory}", library.LibraryPath);
-            var indexed = await IndexedFiles(library, cancellationToken);
-
-            // Group files by directory, yield each group
-            var groups = (await ReadFolder(library, contentDirectory, f => IsAudioFile(f) && !IsIndexed(indexed, f), cancellationToken))
-                .GroupBy(f => f.Directory?.FullName ?? "");
-
-            foreach (var group in groups)
-            {
-                yield return new DirectoryGroup(group.Key, group.ToList());
-            }
-        }
-        else
-        {
-            _logger.LogInformation("Starting incremental scan of directory: {Directory}", library.LibraryPath);
-
-            var lastScan = library.LastScan;
-            var groups = (await ReadFolder(library, contentDirectory, f => IsAudioFile(f) &&
-                           (f.LastWriteTimeUtc > lastScan || f.CreationTimeUtc > lastScan), cancellationToken))
-                .GroupBy(f => f.Directory?.FullName ?? "");
-
-            foreach (var group in groups)
-            {
-                yield return new DirectoryGroup(group.Key, group.ToList());
-            }
+            yield return group;
         }
     }
+
+    /// <summary>Files from <see cref="ListFiles"/> by folder, as the indexer reads them.</summary>
+    public static IEnumerable<DirectoryGroup> Group(IEnumerable<FileInfo> files) =>
+        files.GroupBy(f => f.Directory?.FullName ?? "").Select(g => new DirectoryGroup(g.Key, g.ToList()));
 }

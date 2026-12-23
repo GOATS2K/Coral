@@ -99,29 +99,33 @@ public class ScanWorker : BackgroundService
         var embeddingChannel = scope.ServiceProvider.GetRequiredService<IEmbeddingChannel>();
         await using var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
 
-        var library = await context.MusicLibraries.FindAsync(job.Library.Id);
+        var library = await context.MusicLibraries.FindAsync([job.Library.Id], cancellationToken);
         if (library == null)
         {
-            _logger.LogError("Library {LibraryId} not found", job.Library.Id);
+            // Removed while its scan waited: no "Waiting to scan" stays behind
+            _logger.LogWarning("Library {LibraryId} not found", job.Library.Id);
+            await reporter.FailScan(job.RequestId, "The folder was removed");
             return;
         }
 
-        // Waits for the GPU offer's answer or the restart after the GPU download; released then (GpuRuntimeService).
-        if (library.ScanHeld)
+        // Waits for the GPU offer's answer or the restart after the GPU download; released then (GpuRuntimeService),
+        // with a new scan. A scan the release queued itself runs, even if the flag isn't cleared yet.
+        if (library.ScanHeld && !job.ReleasedFromHold)
         {
             _logger.LogInformation("The scan of {Library} waits for the GPU answer", library.LibraryPath);
+            await reporter.CompleteScan(job.RequestId);
             return;
         }
 
         await reporter.ScanStarted(job.RequestId, library, job.Trigger);
-        var expectedTracks = await scanner.CountFiles(library, job.Incremental, cancellationToken);
-        _logger.LogInformation("Expecting {ExpectedTracks} tracks to process", expectedTracks);
+        var files = await ListFiles(scanner, reporter, library, job, cancellationToken);
+        _logger.LogInformation("Expecting {ExpectedTracks} tracks to process", files.Count);
 
-        await reporter.FilesCounted(job.RequestId, expectedTracks);
+        await reporter.FilesCounted(job.RequestId, files.Count);
 
-        // Always run the indexing process even if expectedTracks == 0
+        // Always run the indexing process even if there are no files
         // because DeleteMissingTracks needs to run to clean up orphaned tracks
-        var directoryGroups = scanner.ScanLibrary(library, job.Incremental, cancellationToken);
+        var directoryGroups = DirectoryScanner.Group(files).ToAsyncEnumerable();
 
         await IndexAndQueueAnalysis(indexer, directoryGroups, library, reporter, embeddingChannel, job.RequestId,
             _logger, cancellationToken);
@@ -146,6 +150,52 @@ public class ScanWorker : BackgroundService
         // Completes now if nothing was queued for embeddings, else when the last queued embedding is done. Files that
         // were updated or skipped queue none, so counting files (ExpectedTracks) would never complete such a scan.
         await reporter.IndexingFinished(job.RequestId);
+    }
+
+    /// <summary>How often clients hear how many files the listing found.</summary>
+    internal static TimeSpan FoundInterval { get; set; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// Lists the files the scan reads, once (they are counted and indexed from this list). While the folder is listed,
+    /// the files found so far go to the reporter at most every <see cref="FoundInterval"/>. Only this loop reports
+    /// them, and it has ended before the caller reports the count, so no late number follows it.
+    /// </summary>
+    private static async Task<List<FileInfo>> ListFiles(IDirectoryScanner scanner, IScanReporter reporter,
+        MusicLibrary library, ScanJob job, CancellationToken cancellationToken)
+    {
+        var found = new ListingCount();
+        using var listed = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var ticks = ReportFound(found, reporter, job.RequestId, listed.Token);
+        try
+        {
+            return await scanner.ListFiles(library, job.Incremental, found, cancellationToken);
+        }
+        finally
+        {
+            await listed.CancelAsync();
+            await ticks;
+        }
+    }
+
+    private static async Task ReportFound(ListingCount found, IScanReporter reporter, Guid? requestId,
+        CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(FoundInterval);
+        var reported = 0;
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                var now = found.Value;
+                if (now == reported) continue;
+                reported = now;
+                await reporter.FilesFound(requestId, now);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The listing ended
+        }
     }
 
     /// <summary>

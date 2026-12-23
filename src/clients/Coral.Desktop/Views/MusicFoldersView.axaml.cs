@@ -12,8 +12,7 @@ public partial class MusicFoldersView : UserControl
         PickFolder.Click += async (_, _) =>
         {
             if (DataContext is not ViewModels.MusicFoldersPageViewModel vm || TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage) return;
-            var picked = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose folder", AllowMultiple = false });
-            if (picked is [var folder] && folder.TryGetLocalPath() is { } path) await vm.AddPicked(path);
+            if (await FolderPicker.Pick(storage) is { } path) await vm.AddPicked(path);
         };
     }
 }

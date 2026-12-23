@@ -51,7 +51,7 @@ function Get-PublishArgs($Paths, [string]$Task, [string]$Commit, [string]$Date, 
         "-p:SourceRevisionId=$Commit",
         "-p:CoralTryTask=$Task",
         # Coral.Api's build steps, once Coral.Desktop references it (task 419). The copy is never committed.
-        '-p:SkipEssentiaBuild=true', '-p:SkipFrontendBuild=true', '-p:SkipSwaggerGen=true',
+        '-p:SkipFrontendBuild=true', '-p:SkipSwaggerGen=true',
         "-flp:logfile=$($Paths.Log);append;verbosity=normal"
     )
     if (-not [string]::IsNullOrEmpty($Date)) { $a += "-p:CoralCommitDate=$Date" }

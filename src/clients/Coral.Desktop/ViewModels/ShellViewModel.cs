@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Coral.Configuration;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
@@ -33,6 +34,9 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>Settings › Key and BPM: the Key and BPM columns and the key notation every track row binds to.</summary>
     public TrackColumns TrackInfo { get; }
+
+    /// <summary>Settings › Updates and the quiet notice on the Settings gear (task 438).</summary>
+    public UpdatesViewModel Updates { get; } = new() { Current = BuildInfo.Of(typeof(ShellViewModel).Assembly).Version };
 
     /// <summary>
     /// Home's "Not played yet" order: picked once per app run, so the row stays the same when the user comes back to
@@ -254,7 +258,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Username = session.Username;
         UsesThisComputer = false;
         OnThisComputer = false;
-        Player.FileOnThisComputer = null;
+        Player.ThisComputer = null;
         var api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
             onTokens: t => _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
             onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut), handler: ApiHandler,
@@ -273,6 +277,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _history.Clear();
         _at = -1;
         GoHome();
+        ResumeAfterUpdate();
         _ = LoadSidebarThenHeldScans();
         _ = LoadExcludedTracks();
         WarnIfNoAudio();
@@ -282,6 +287,42 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         await LoadSidebar();
         await CheckHeldScans();
+    }
+
+    /// <summary>The music here before Coral restarted for an update (resume.json); used once, at the first sign-in.</summary>
+    public PlayerState? ResumeState { get; set; }
+
+    /// <summary>After a restart for an update: the queue, the track and the position as they were, paused.</summary>
+    private void ResumeAfterUpdate()
+    {
+        if (ResumeState is not { } state) return;
+        ResumeState = null;
+        Console.Error.WriteLine($"[Coral] updates: carrying on with the queue of {state.Queue.Count} at {state.Position:0} s, paused");
+        Player.Resume(state with { Playing = false });
+    }
+
+    /// <summary>
+    /// For the update check: the version of the standalone server this app talks to (null with the built-in server,
+    /// which ships with the app). Offline, the version read last.
+    /// </summary>
+    public async Task<string?> UpdateServerVersion()
+    {
+        if (OnThisComputer) return null;
+        if (Api is { } api)
+        {
+            try
+            {
+                var version = (await api.ServerVersion()).Version;
+                if (version != Prefs.LastServerVersion)
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => SavePrefs(Prefs with { LastServerVersion = version }));
+                return version;
+            }
+            catch (CoralApiException e)
+            {
+                Console.Error.WriteLine($"[Coral] updates: the server's version: {e.Message}");
+            }
+        }
+        return Prefs.LastServerVersion;
     }
 
     /// <summary>When the audio engine didn't load, the dialog over Home, once per launch.</summary>
@@ -331,7 +372,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Api = null;
         UsesThisComputer = false;
         OnThisComputer = false;
-        Player.FileOnThisComputer = null;
+        Player.ThisComputer = null;
         MissingFolders.Clear();
         _folderWatch++;
         OnPropertyChanged(nameof(HasMissingFolder));

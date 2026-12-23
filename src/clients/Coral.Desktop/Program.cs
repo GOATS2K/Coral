@@ -1,5 +1,6 @@
 using Avalonia;
 using Coral.Desktop.Services;
+using Velopack;
 
 namespace Coral.Desktop;
 
@@ -8,12 +9,28 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // Velopack first: its install and uninstall hooks run and exit here. A downloaded update is installed only
+        // after the user clicks Restart (Settings › Updates), never by itself at a start.
+        try
+        {
+            VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"[Coral] updates: Velopack didn't start: {e.Message}");
+        }
         // The built-in server runs ffmpeg and ffprobe by name. .NET looks next to the app before PATH, so the
         // package's own copies are used. A Mac app opened from Finder has no Homebrew on PATH, and Windows has no ffmpeg.
         // CI's check of a packaged app: no window, no lock, no log file (Services/PackageCheck.cs).
         if (args.Contains(PackageCheck.Argument))
         {
             Environment.ExitCode = PackageCheck.FromArguments(args, Console.Out);
+            return;
+        }
+        // CI's update test: check, download and install from a folder, with no window (Services/UpdateFrom.cs).
+        if (args.Contains(UpdateFrom.Argument))
+        {
+            Environment.ExitCode = UpdateFrom.FromArguments(args, Console.Out);
             return;
         }
         // A try copy of a task's branch keeps its built-in server's data in its own folder, however it was started.

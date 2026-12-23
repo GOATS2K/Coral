@@ -172,7 +172,49 @@
       </Border>
       <!-- A newer release than the server: the card's footer line (13/18, 8 under the card: the card keeps its 32 below, so -24) in the brand text colour. -->
       <TextBlock Classes="t13 num serverUpdate" Text="{Binding ServerUpdate}" Foreground="{DynamicResource BrandNav}"
-                 TextWrapping="Wrap" Margin="4,-24,0,32" IsVisible="{Binding HasServerUpdate}" />
+                 TextWrapping="Wrap" Margin="4,-24,0,32" IsVisible="{Binding ShowServerUpdate}" />
+    </StackPanel>
+
+    <!-- Updates: this app's own updates (task 438). The GPU card's layout: the title 17/600 with a 32px pill (an 18px
+         spinner while checking), the 8px bar while downloading, one 15px line (secondary, or the error colour), and
+         what is new under a 13/600 label. Restart uses the accent fill. -->
+    <StackPanel x:DataType="vm:UpdatesViewModel" DataContext="{Binding Updates}">
+      <TextBlock Classes="setHeader" Text="Updates" AutomationProperties.HeadingLevel="2" />
+      <Border Classes="setCard updates" Padding="16" Margin="0,0,0,32">
+        <StackPanel>
+          <DockPanel MinHeight="32">
+            <Panel DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
+              <Button Classes="plain smallPill" Classes.accent="{Binding IsReady}" Content="{Binding PillLabel}" IsVisible="{Binding HasPill}"
+                      Command="{Binding PillCommand}" />
+              <Panel Width="18" Height="18" IsVisible="{Binding IsChecking}" Margin="0,0,7,0">
+                <Ellipse Stroke="{DynamicResource Hairline}" StrokeThickness="2" />
+                <Path Classes="spinner" Width="18" Height="18" Data="M9,1 A8,8 0 0 1 17,9" Stroke="{DynamicResource Secondary}" StrokeThickness="2" StrokeLineCap="Round" />
+              </Panel>
+            </Panel>
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <c:Icon Data="{x:Static t:Icons.Check}" Size="20" StrokeWidth="2.25" Foreground="{DynamicResource BrandNav}" IsVisible="{Binding IsUpToDate}" />
+              <TextBlock Classes="num" Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </StackPanel>
+          </DockPanel>
+          <ProgressBar Classes="analysis" IsVisible="{Binding IsDownloading}" Minimum="0" Maximum="1" Value="{Binding Fraction}" Height="8" CornerRadius="4"
+                       Margin="0,12,0,0" Background="{DynamicResource SliderTrack}" Foreground="{DynamicResource BrandNav}" />
+          <TextBlock Classes="updateLine" Classes.num="{Binding IsDownloading}" Classes.error="{Binding IsError}" Text="{Binding Line}"
+                     IsVisible="{Binding HasLine}" FontSize="15" TextWrapping="Wrap" Margin="0,8,0,0" />
+          <StackPanel IsVisible="{Binding HasNotes}" Margin="0,16,0,0" Spacing="4">
+            <TextBlock Classes="t13" Text="What’s new" FontWeight="SemiBold" Foreground="{DynamicResource Secondary}" />
+            <ItemsControl ItemsSource="{Binding Notes}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <DockPanel Margin="0,2,0,0">
+                    <TextBlock DockPanel.Dock="Left" Text="•" FontSize="15" LineHeight="22" Margin="2,0,10,0" />
+                    <TextBlock Text="{Binding}" FontSize="15" LineHeight="22" TextWrapping="Wrap" />
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </Border>
     </StackPanel>
 
     <!-- The library on this computer signs in without a password: no Sign out. Library switches to a server. -->

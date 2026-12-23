@@ -917,6 +917,33 @@
     <Setter Property="Background" Value="{DynamicResource Pill}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
+  <!-- Settings › Updates: Restart, the one accent small pill (the playing cover's accent, coral when nothing plays). -->
+  <Style Selector="Button.smallPill.accent">
+    <Setter Property="Background" Value="{DynamicResource Now.AccentFill}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+  </Style>
+  <Style Selector="Button.smallPill.accent /template/ Border#PART_Border">
+    <Setter Property="BoxShadow" Value="0 6 18 0 #33000000" />
+  </Style>
+  <!-- Settings › Updates: the line under the title, secondary, or the error colour when something failed. -->
+  <Style Selector="TextBlock.updateLine">
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+  </Style>
+  <Style Selector="TextBlock.updateLine.error">
+    <Setter Property="Foreground" Value="{DynamicResource Error}" />
+  </Style>
+  <!-- The quiet update notice: an 8px dot in the brand text colour at the top right of the Settings gear and of the
+       tablet rail's initial circle, with a 2px ring in the ground colour so it stands apart from the circle. -->
+  <Style Selector="Ellipse.updateDot">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Fill" Value="{DynamicResource BrandNav}" />
+    <Setter Property="Stroke" Value="{DynamicResource Ground}" />
+    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
   <!-- Manage artists: 56px rows (min; a long detail wraps) with a hairline between them. -->
   <Style Selector="Border.nameRow">
     <Setter Property="MinHeight" Value="56" />
@@ -1015,8 +1042,11 @@
     <Setter Property="Foreground" Value="{DynamicResource BrandNav}" />
   </Style>
 
-  <!-- Spinner: a 22px ring whose arc turns. -->
-  <Style Selector="Path.spinner">
+  <!-- Spinner: a quarter of the circle that fills its box, turning around the middle. -->
+  <Style Selector="Arc.spinner">
+    <Setter Property="StartAngle" Value="-90" />
+    <Setter Property="SweepAngle" Value="90" />
+    <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="RenderTransform" Value="rotate(0deg)" />
     <Style.Animations>
       <Animation Duration="0:0:0.9" IterationCount="Infinite">

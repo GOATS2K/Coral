@@ -118,7 +118,8 @@ public static class CoralServer
             Coral.Api.Updates.GitHubReleaseSource.Configure(http, sp.GetRequiredService<BuildInfo>()));
         builder.Services.AddSingleton<Coral.Api.Updates.IReleaseSource, Coral.Api.Updates.GitHubReleaseSource>();
         builder.Services.AddSingleton<Coral.Api.Updates.UpdateCheck>();
-        builder.Services.AddHostedService<UpdateCheckWorker>();
+        // The built-in server in Coral Desktop never checks: the app checks for itself and its server (one notice).
+        if (!options.Embedded) builder.Services.AddHostedService<UpdateCheckWorker>();
         builder.Services.AddSingleton<Coral.Api.RemoteControl.PlaybackCoordinator>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Coral.Api.RemoteControl.PlaybackCoordinator>());
         // ASP.NET warns on every request that finds a check Degraded; a monitor polling /api/health would flood the log.
@@ -360,6 +361,58 @@ public static class CoralServer
         return app;
     }
 
+    /// <summary>
+    /// A database a newer Coral migrated has migrations this build doesn't know. Running on it would use a schema this
+    /// build was not written for, so it stops before anything opens the database (task 438).
+    /// </summary>
+    public static async Task RefuseNewerDatabase(CoralDbContext db)
+    {
+        var known = db.Database.GetMigrations().ToHashSet(StringComparer.Ordinal);
+        var unknown = (await db.Database.GetAppliedMigrationsAsync()).Where(m => !known.Contains(m)).ToList();
+        if (unknown.Count > 0) throw new DatabaseTooNewException(unknown);
+    }
+
+    /// <summary>
+    /// Before migrations change a database that already has data, a copy of it goes to backups/ next to it
+    /// (coral-before-&lt;the last migration it had&gt;.db), so going back to the older Coral by hand is possible. SQLite
+    /// writes it (VACUUM INTO): a file copy can miss what is still in the WAL. Only the newest copy is kept, and the
+    /// older one is deleted only after the new one is made. When the copy can't be made (no space, no access), this
+    /// throws <see cref="DatabaseBackupException"/> before anything changed: the migration never runs without it.
+    /// </summary>
+    /// <param name="freeBytes">For tests: the free bytes in a folder.</param>
+    public static async Task BackUpBeforeMigrating(CoralDbContext db, ILogger logger, Func<string, long>? freeBytes = null)
+    {
+        var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
+        if (applied.Count == 0 || !(await db.Database.GetPendingMigrationsAsync()).Any()) return;
+        var file = db.Database.GetDbConnection().DataSource;
+        if (string.IsNullOrEmpty(file) || file == ":memory:" || !File.Exists(file)) return;
+        var folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, "backups");
+        var backup = Path.Combine(folder, $"coral-before-{applied[^1]}.db");
+        try
+        {
+            Directory.CreateDirectory(folder);
+            // The copy is at most the database and its WAL; keep a little more for the file system.
+            var needed = new FileInfo(file).Length + (File.Exists(file + "-wal") ? new FileInfo(file + "-wal").Length : 0) + 16 * 1024 * 1024;
+            var free = freeBytes?.Invoke(folder) ?? new DriveInfo(Path.GetPathRoot(folder)!).AvailableFreeSpace;
+            if (free < needed)
+                throw new DatabaseBackupException(DatabaseBackupException.NoSpace,
+                    $"{free} bytes free in {folder}, {needed} needed");
+            if (File.Exists(backup)) File.Delete(backup);
+            await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", backup);
+            foreach (var old in Directory.EnumerateFiles(folder, "coral-before-*.db").Where(f => !string.Equals(f, backup, StringComparison.Ordinal)))
+                File.Delete(old);
+            logger.LogInformation("Copied the database to {Backup} before migrating it", backup);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            try { if (File.Exists(backup)) File.Delete(backup); } catch (IOException) { }
+            var noSpace = e is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 13 } // SQLITE_FULL
+                          || (e is IOException io && ((io.HResult & 0xFFFF) is 0x27 or 0x70 || io.HResult == 28));
+            logger.LogError(e, "Couldn't copy the database to {Backup} before migrating it: the migration doesn't run", backup);
+            throw new DatabaseBackupException(noSpace ? DatabaseBackupException.NoSpace : DatabaseBackupException.Failed, e.Message, e);
+        }
+    }
+
     /// <summary>Applies database migrations and initializes the embeddings database. Call before starting.</summary>
     public static async Task InitializeDatabases(WebApplication app)
     {
@@ -367,12 +420,14 @@ public static class CoralServer
         {
             using var scope = app.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
+            await RefuseNewerDatabase(db);
+            await BackUpBeforeMigrating(db, app.Logger);
             await db.Database.MigrateAsync();
 
             WarnAboutMissingTools(app.Logger);
             await WarnAboutOwnerWithoutPassword(db, app.Logger);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not (DatabaseTooNewException or DatabaseBackupException))
         {
             Console.WriteLine("Failed to run migrations or initialize databases.");
             Console.WriteLine(ex.Message);

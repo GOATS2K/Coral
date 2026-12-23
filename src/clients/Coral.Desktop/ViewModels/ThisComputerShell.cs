@@ -109,7 +109,7 @@ public sealed partial class ShellViewModel
         if (Local is not { } local) return;
         Username = username;
         UsesThisComputer = true;
-        Player.FileOnThisComputer = id => local.FileOf(id);
+        Player.ThisComputer = local;
         var api = new CoralApi(ThisComputer.Base, new Tokens(HandlerSetsTheToken, null), onTokens: _ => { },
             // The handler signs in again on a 401; one that still gets through means local sign-in itself fails.
             onSignedOut: () => Console.Error.WriteLine("[Coral] the library on this computer refused the owner's sign-in"),

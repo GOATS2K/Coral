@@ -78,7 +78,7 @@ public partial class App : Application
                 player.EndPlayNow(TimeSpan.FromMilliseconds(500));
                 media?.Dispose();
             };
-            // Every way out comes by here. A restart for an update and SIGTERM don't raise ShutdownRequested.
+            // Every way out comes by here. A restart from inside Coral and SIGTERM don't raise ShutdownRequested.
             desktop.Exit += (_, _) => _engine?.Dispose();
             // Linux and macOS: SIGTERM (logout, `kill`) closes the app as its window does, so the built-in server
             // stops cleanly (Program disposes it once the lifetime ends).
@@ -89,7 +89,22 @@ public partial class App : Application
                     Console.Error.WriteLine("[Coral] SIGTERM: closing");
                     Dispatcher.UIThread.Post(() => desktop.Shutdown());
                 });
-            // Settings › Updates (Services/UpdateController.cs). After a restart for an update, the music as it was.
+            // Where the music is, paused, then the normal close (the built-in server stops cleanly). Velopack goes on once
+            // this process has exited.
+            void CloseToRestart(string? expected)
+            {
+                new ResumeStore().Save(new ResumeState(expected, player.Snapshot()));
+                player.SetPaused(true);
+                desktop.Shutdown();
+            }
+            // The GPU files load when the process starts, so with the built-in server all of Coral restarts.
+            shell.RestartApp = () =>
+            {
+                if (!AppRestart.StartAgainOnExit()) return false;
+                Dispatcher.UIThread.Post(() => CloseToRestart(null));
+                return true;
+            };
+            // Settings › Updates (Services/UpdateController.cs). After a restart from inside Coral, the music as it was.
             var resume = new ResumeStore().Take();
             shell.ResumeState = resume?.Player;
             _updates = new UpdateController(shell.Updates, new VelopackUpdater(), new UpdateControllerOptions
@@ -101,14 +116,8 @@ public partial class App : Application
                 ServerVersion = shell.UpdateServerVersion,
                 Expected = resume?.Expected,
                 OpenRelease = url => Dispatcher.UIThread.Post(() => _ = main.Launcher.LaunchUriAsync(new Uri(url))),
-                // Only from the Restart button: where the music is, paused, then the normal close (the built-in server
-                // stops cleanly) and Velopack installs once this process has exited.
-                Restart = release => Dispatcher.UIThread.Post(() =>
-                {
-                    new ResumeStore().Save(new ResumeState(release.Version, player.Snapshot()));
-                    player.SetPaused(true);
-                    desktop.Shutdown();
-                }),
+                // Only from the Restart button.
+                Restart = release => Dispatcher.UIThread.Post(() => CloseToRestart(release.Version)),
             });
             desktop.ShutdownRequested += (_, _) => _ = _updates.DisposeAsync().AsTask();
             if (!OperatingSystem.IsWindows()) desktop.Exit += (_, e) => EndHere(e.ApplicationExitCode);

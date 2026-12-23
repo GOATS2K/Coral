@@ -525,7 +525,7 @@
                   </Button>
                 </c:DialogButtons>
               </StackPanel>
-              <!-- The server didn't answer again in 60 s. -->
+              <!-- The server didn't answer again in 60 s, or this copy of Coral can't start itself again. -->
               <StackPanel IsVisible="{Binding IsGone}">
                 <TextBlock Classes="h2" Text="Restart Coral" Margin="0,0,0,16" />
                 <TextBlock Classes="dlgBody" Text="Start Coral again to finish." />

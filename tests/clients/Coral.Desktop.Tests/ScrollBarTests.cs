@@ -90,7 +90,7 @@ public class ScrollBarTests
             Assert.True(Wide(bar));
 
             window.MouseMove(at + new Point(-300, 40));
-            await Pump(bar.HideDelay + TimeSpan.FromMilliseconds(500));
+            await Pump(ScrollBarReveal.HideDelay + TimeSpan.FromMilliseconds(500));
             Assert.True(Drawn(bar, window).Width >= 16, "the thumb stays wide while it is held");
             Assert.True(Wide(bar), "the bar stays expanded while the thumb is held");
             var before = page.Offset.Y;
@@ -101,7 +101,7 @@ public class ScrollBarTests
             // Let go away from the bar: it goes back to the thin line.
             window.MouseUp(at + new Point(-300, 140), MouseButton.Left);
             window.MouseMove(at + new Point(-310, 140));
-            await Pump(bar.HideDelay + TimeSpan.FromMilliseconds(500));
+            await Pump(ScrollBarReveal.HideDelay + TimeSpan.FromMilliseconds(500));
             Assert.False(Wide(bar));
             Assert.Equal(2, Drawn(bar, window).Width, 1);
         }

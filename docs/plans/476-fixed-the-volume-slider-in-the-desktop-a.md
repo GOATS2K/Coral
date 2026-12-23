@@ -87,6 +87,19 @@ Plan: measure first (see Testing). If 1.0 and 0.2 give the same delay, `audio-bu
 numbers. If 1.0 adds a delay you can hear (more than about 50 ms over 0.2), go to mpv's default 0.2 and run the gapless
 checks below.
 
+Result: the delay does not depend on `audio-buffer`, so it stays 1.0 and `MpvEngine.cs` does not change. Linux, Ubuntu
+26.04's libmpv 0.41.0 (its `audio/out/buffer.c` and `ao.c` apply the gain as in 0.42.0), PulseAudio 17 null sink,
+`ao=pulse`, a 1 kHz tone, 20 steps down (100 → 10) and 20 up per run, from the `SetVolume` call to the first 5 ms block
+past half way in the sink's monitor (`parec --latency-msec=5`, so it includes the capture's own delay):
+
+| `audio-buffer` | Down: median (min to max) | Up: median (min to max) |
+|---|---|---|
+| 0.2 | 96 ms (85 to 100) | 97 ms (85 to 105) |
+| 1.0 | 92 ms (86 to 104) | 98 ms (82 to 106) |
+| 3.0 | 96 ms (87 to 104) | 96 ms (84 to 104) |
+
+About 95 ms each time, which is mpv's PulseAudio stream buffer (`pulse-buffer`, 100 ms by default) plus the capture.
+
 ## Files
 
 - `src/clients/Coral.Desktop/Views/Controls/Bar.cs`

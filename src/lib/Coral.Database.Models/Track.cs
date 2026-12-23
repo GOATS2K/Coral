@@ -18,6 +18,20 @@ public class Track : BaseTable
     public string? ArtistTag { get; set; }
     public Guid AlbumId { get; set; }
     public Album Album { get; set; } = null!;
+
+    // The album this track's own tags make (see GetAlbumBulk): its name, year, totals and group key, and the album
+    // artist tag and compilation flag. Usually the same as Album's. A joined album (AlbumJoins) holds one value for
+    // all its tracks, and these let a track go back to its own album when the join no longer holds.
+    // Null OwnAlbumName: not written yet.
+    public string? OwnAlbumName { get; set; }
+    public int? OwnReleaseYear { get; set; }
+    public int? OwnDiscTotal { get; set; }
+    public int? OwnTrackTotal { get; set; }
+    public string? OwnGroupKey { get; set; }
+    public string? OwnAlbumArtistTag { get; set; }
+    public bool OwnIsCompilation { get; set; }
+    /// <summary>The file has an album tag (else OwnAlbumName is its folder's name). Null: scanned before it was kept.</summary>
+    public bool? OwnAlbumTagged { get; set; }
     /// <summary>The first genre the genre tag lists.</summary>
     public Guid? GenreId { get; set; }
     public Genre? Genre { get; set; }

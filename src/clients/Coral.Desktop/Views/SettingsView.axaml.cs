@@ -14,6 +14,14 @@ public partial class SettingsView : UserControl
         if (DataContext is SettingsPageViewModel vm) MenuHost.Show(QualityButton, vm.QualityMenu(), atPointer: false, width: 220);
     }
 
+    /// <summary>Now playing, Time's ⌄: Remaining and Total, ticked on the current one.</summary>
+    public void ShowSeekBarTimeMenu()
+    {
+        if (DataContext is SettingsPageViewModel vm) MenuHost.Show(SeekBarTimeButton, vm.SeekBarTimeMenu(), atPointer: false, width: 220);
+    }
+
+    private void OnSeekBarTime(object? sender, RoutedEventArgs e) => ShowSeekBarTimeMenu();
+
     /// <summary>Key notation's ⌄: Camelot ("8A") and Traditional ("A minor"), ticked on the current one.</summary>
     public void ShowNotationMenu()
     {

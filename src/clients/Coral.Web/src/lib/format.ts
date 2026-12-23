@@ -6,6 +6,13 @@ export function duration(seconds: number) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`
 }
 
+/** Room beside the seek bar for the longest time of a track this long, in px: -9:59, -59:59, -9:59:59 or -99:59:59. */
+export function timeWidth(length: number) {
+  if (length >= 36_000) return 60
+  if (length >= 3600) return 52
+  return length >= 600 ? 44 : 36
+}
+
 /** "24 sec", "39 min", "1 h 15 min", "2 h": rounded down, never "0 min". */
 export function totalLength(seconds: number) {
   const s = Math.max(0, Math.floor(seconds))

@@ -363,9 +363,9 @@ internal static partial class ReleaseNotes
     [GeneratedRegex(@"\s+in\s+https?://\S+$")]
     internal static partial Regex In();
 
-    /// <summary>A heading "What's new" (any level, straight or curly apostrophe).</summary>
-    [GeneratedRegex(@"^#{1,6}\s+What[’']s new\s*$", RegexOptions.IgnoreCase)]
-    internal static partial Regex WhatsNew();
+    /// <summary>A heading that Coral shows: "Features", "Bug fixes" or "What's new" (any level, either apostrophe).</summary>
+    [GeneratedRegex(@"^#{1,6}\s+(Features|Bug fixes|What[’']s new)\s*$", RegexOptions.IgnoreCase)]
+    internal static partial Regex Section();
 
     /// <summary>*italic* and _italic_.</summary>
     [GeneratedRegex(@"(?<![\w*])[*_]([^*_]+)[*_](?![\w*])")]

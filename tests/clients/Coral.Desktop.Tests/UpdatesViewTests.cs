@@ -29,12 +29,15 @@ public class UpdatesViewTests
     private static readonly Theme[] Themes = [new(ThemeVariant.Light, "light"), new(ThemeVariant.Dark, "dark")];
 
     // The titles of pull requests merged into main for the next release (its notes are built from them).
-    private static readonly string[] Notes =
+    private static readonly NoteSection[] Notes =
     [
-        "Release Coral Desktop packages with the built-in server",
-        "The server now adds the newer settings to older config files so they show in config.json",
-        "Settings: show a Mac's own GPU in Sound analysis",
-        "Fixed signing in to the web app from other devices on your network",
+        new("Features",
+        [
+            "Release Coral Desktop packages with the built-in server",
+            "The server now adds the newer settings to older config files so they show in config.json",
+            "Settings: show a Mac's own GPU in Sound analysis",
+        ]),
+        new("Bug fixes", ["Fixed signing in to the web app from other devices on your network"]),
     ];
 
     private static readonly CardState[] States =

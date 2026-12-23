@@ -405,10 +405,11 @@ public class UpdateTests : IDisposable
 
             **Full Changelog**: https://github.com/GOATS2K/Coral/compare/v2.1.0...v2.2.0
             """;
-        Assert.Equal(["Release Coral Desktop packages with the built-in server", "Fixed signing in to the web app"],
-            UpdateText.Notes(generated));
+        var section = Assert.Single(UpdateText.Notes(generated));
+        Assert.Equal("What’s new", section.Title);
+        Assert.Equal(["Release Coral Desktop packages with the built-in server", "Fixed signing in to the web app"], section.Items);
         Assert.Empty(UpdateText.Notes(""));
-        Assert.Equal(8, UpdateText.Notes(string.Join("\n", Enumerable.Range(1, 12).Select(i => $"- Item {i}"))).Count);
+        Assert.Equal(8, Assert.Single(UpdateText.Notes(string.Join("\n", Enumerable.Range(1, 12).Select(i => $"- Item {i}")))).Items.Count);
     }
 
     [Fact]
@@ -427,8 +428,22 @@ public class UpdateTests : IDisposable
             - Fixed `scans` that stopped.
             """;
         Assert.Equal(["Coral Desktop checks for updates and installs them. See the README.", "Settings shows what is new."],
-            UpdateText.Notes(handWritten));
-        Assert.Equal(["One"], UpdateText.Notes("## What's new\n* One\n\n## Other\n* Two"));
+            Assert.Single(UpdateText.Notes(handWritten)).Items);
+        Assert.Equal(["One"], Assert.Single(UpdateText.Notes("## What's new\n* One\n\n## Other\n* Two")).Items);
+    }
+
+    /// <summary>The notes of a real release: only its features and bug fixes, not the tables or "Good to know".</summary>
+    [Fact]
+    public void FeaturesAndBugFixesAreTheirOwnSections()
+    {
+        var notes = UpdateText.Notes(File.ReadAllText(Path.Combine(SettingsVersionTests.RepoRoot(), "docs", "releases", "v2.1.0-beta.2.md")));
+        Assert.Equal(["Features", "Bug fixes"], notes.Select(n => n.Title));
+        Assert.All(notes, n => Assert.InRange(n.Items.Count, 1, 8));
+        Assert.All(notes[1].Items, i => Assert.StartsWith("Fixed", i));
+        Assert.DoesNotContain(notes.SelectMany(n => n.Items), i => i.Contains("AppImage") || i.Contains('['));
+
+        // A section with nothing in it isn't shown.
+        Assert.Equal(["Bug fixes"], UpdateText.Notes("## Features\n\n## Bug fixes\n- Fixed one").Select(n => n.Title));
     }
 
     [Fact]
@@ -536,7 +551,7 @@ public class UpdateTests : IDisposable
         Assert.Equal(UpdateState.Available, run.View.State);
         Assert.Equal("Coral 2.2.0 is available", run.View.Title);
         Assert.Equal("112 MB to download.", run.View.Line);
-        Assert.Equal(["Added updates in the app"], run.View.Notes);
+        Assert.Equal(["Added updates in the app"], Assert.Single(run.View.Notes).Items);
         Assert.True(run.View.HasNotice);
         await run.Controller.DisposeAsync();
     }

@@ -44,7 +44,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PLATFORMS: ${{ inputs.platform || 'windows linux macos' }}
         run: |
-          hash=$(git ls-files -s -- src/tools/libmpv-build ':!*.md' | git hash-object --stdin)
+          files=$(git ls-files -s -- src/tools/libmpv-build ':!*.md')
+          # An empty list has a hash too, and it would never change.
+          grep -q build.sh <<< "$files" || { echo "::error::no files in src/tools/libmpv-build"; exit 1; }
+          hash=$(git hash-object --stdin <<< "$files")
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
           for platform in $PLATFORMS; do
             name=libmpv-verified-$platform-$hash
@@ -89,19 +92,15 @@ jobs:
   # ffmpeg and openssl). Cached. The server zips' checks play it too, so every run has it.
   # Its test certificates are valid for 10 years.
   test-media:
+    needs: saved
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # A hash of the tracked files in src/tools/libmpv-build, taken once before the build. hashFiles in the key fails in
-      # the cache's post step, when the build's root-owned work/ folder is there.
-      - name: Cache key
-        id: key
-        run: echo "hash=$(git ls-files -s -- src/tools/libmpv-build ':!*.md' | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: cache
         with:
           path: src/tools/libmpv-build/output/test-media
-          key: libmpv-test-media-${{ steps.key.outputs.hash }}
+          key: libmpv-test-media-${{ needs.saved.outputs.hash }}
       - name: Build the toolchain image
         if: steps.cache.outputs.cache-hit != 'true'
         run: docker build -f src/tools/libmpv-build/Dockerfile.windows -t coral-libmpv src/tools/libmpv-build

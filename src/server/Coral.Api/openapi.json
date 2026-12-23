@@ -7612,6 +7612,11 @@
           "analysing": {
             "type": "boolean"
           },
+          "secondsLeft": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
           "maxConcurrentInstances": {
             "type": "integer",
             "format": "int32"

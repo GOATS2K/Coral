@@ -131,6 +131,7 @@ public class SoundAnalysisProgressTests(DatabaseFixture fixture) : TransactionTe
             Assert.Equal(all.Count, before.AnalysedTracks);
             Assert.Equal(0, before.RemainingTracks);
             Assert.False(before.Analysing);
+            Assert.Null(before.SecondsLeft);
 
             var requests = new AnalysisRequests(TestDatabase.Context, embeddings, test.Channel);
             Assert.Equal(albumTracks, await requests.AnalyseAlbum(album));
@@ -138,6 +139,8 @@ public class SoundAnalysisProgressTests(DatabaseFixture fixture) : TransactionTe
 
             var during = await Status(test, embeddings);
             Assert.Equal(all.Count, during.TotalTracks);
+            // The speed isn't known at the start of a run.
+            Assert.Null(during.SecondsLeft);
             Assert.Equal(all.Count - albumTracks, during.AnalysedTracks);
             Assert.Equal(albumTracks, during.RemainingTracks);
             Assert.Equal(0, during.FailedTracks);

@@ -744,6 +744,20 @@
     <Setter Property="AllowAutoHide" Value="True" />
   </Style>
 
+  <!-- Scroll bars: Views/ScrollBar.axaml. -->
+  <!-- The page's bar starts under the top bar, which takes every click across its width (64px, 92px on Windows). -->
+  <Style Selector="ScrollViewer.page /template/ ScrollBar:vertical">
+    <Setter Property="Margin" Value="0,64,0,0" />
+  </Style>
+  <!-- Windows: the window's outer 8px resize it (the extended client area's resize border), so a bar at the right
+       edge keeps out of them. -->
+  <Style Selector=".win ScrollViewer.edge /template/ ScrollBar:vertical">
+    <Setter Property="Margin" Value="0,0,8,0" />
+  </Style>
+  <Style Selector=".win ScrollViewer.page /template/ ScrollBar:vertical">
+    <Setter Property="Margin" Value="0,92,8,0" />
+  </Style>
+
   <!-- Settings: a 640px column of cards (r12, hairline edge), 52px rows with a 22px icon, 15px text, value, chevron. -->
   <Style Selector="StackPanel.settings">
     <Setter Property="Width" Value="640" />

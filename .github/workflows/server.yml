@@ -18,6 +18,10 @@ on:
         description: the zip's version (Release's version job)
         type: string
         required: true
+      mac:
+        description: the runner for osx-arm64 (Release's version job)
+        type: string
+        default: macos-latest
 
 permissions:
   contents: read
@@ -65,7 +69,8 @@ jobs:
     runs-on: >-
       ${{ inputs.rid == 'win-x64' && 'windows-latest'
       || inputs.rid == 'linux-arm64' && 'ubuntu-24.04-arm'
-      || startsWith(inputs.rid, 'osx-') && 'macos-latest'
+      || inputs.rid == 'osx-arm64' && inputs.mac
+      || inputs.rid == 'osx-x64' && 'macos-latest'
       || 'ubuntu-latest' }}
     container: ${{ inputs.rid == 'linux-x64' && 'ubuntu:22.04' || '' }}
     defaults:
@@ -96,7 +101,11 @@ jobs:
         run: |
           case "${{ inputs.rid }}" in
             win-*) [ ! -d "/c/Program Files/dotnet" ] || mv "/c/Program Files/dotnet" "/c/Program Files/dotnet-removed" ;;
-            osx-*) sudo rm -rf /usr/local/share/dotnet "$HOME/.dotnet" ;;
+            osx-*)
+              # coral-ios-vm has no sudo, and .NET only in the home folder.
+              rm -rf "$HOME/.dotnet"
+              [ ! -d /usr/local/share/dotnet ] || sudo rm -rf /usr/local/share/dotnet
+              ;;
             linux-arm64) sudo rm -rf /usr/share/dotnet /usr/lib/dotnet "$HOME/.dotnet" ;;
           esac
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi

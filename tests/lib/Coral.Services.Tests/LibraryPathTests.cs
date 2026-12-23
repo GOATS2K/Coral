@@ -94,14 +94,14 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
         return library;
     }
 
-    private async Task Scan(MusicLibrary library)
+    private async Task Scan(MusicLibrary library, bool incremental = false)
     {
         var context = TestDatabase.Context;
         context.ChangeTracker.Clear();
         library = await context.MusicLibraries.AsNoTracking().FirstAsync(l => l.Id == library.Id);
         var scanner = new DirectoryScanner(context, _indexerLog);
         var indexer = Indexer();
-        await foreach (var _ in indexer.IndexDirectoryGroups(scanner.ScanLibrary(library), library, CancellationToken.None))
+        await foreach (var _ in indexer.IndexDirectoryGroups(scanner.ScanLibrary(library, incremental), library, CancellationToken.None))
         {
         }
         await indexer.FinalizeIndexing(library, CancellationToken.None);
@@ -520,7 +520,16 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
         {
         }
 
-        await Assert.ThrowsAnyAsync<Exception>(() => Scan(library));
+        // As ScanWorker runs it: the count first, then the scan. Each fails with one warning that names the folder.
+        var scanner = new DirectoryScanner(TestDatabase.Context, _indexerLog);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => scanner.CountFiles(library));
+        Assert.Single(_indexerLog.Warnings, w => w.Contains(folder) && w.Contains("Can't read"));
+        _indexerLog.Warnings.Clear();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Scan(library));
+        Assert.Single(_indexerLog.Warnings, w => w.Contains(folder) && w.Contains("Can't read"));
+        _indexerLog.Warnings.Clear();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Scan(library, incremental: true));
+        Assert.Single(_indexerLog.Warnings, w => w.Contains(folder) && w.Contains("Can't read"));
 
         await AssertKeptThenBack(library, before, folder, () =>
             File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute));

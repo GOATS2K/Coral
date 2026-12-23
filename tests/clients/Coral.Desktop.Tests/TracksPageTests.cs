@@ -153,6 +153,47 @@ public class TracksPageTests : IDisposable
         Assert.Single(_player.Queue);
     }
 
+    /// <summary>
+    /// Controlling another device: the next 450 go there as Add to queue, also while this computer still shows the old
+    /// context (the hub mirrors the Tracks context back later).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task ShuffleOnAnotherDeviceSendsIt500EvenBeforeTheContextComesBack()
+    {
+        var page = await Open();
+        var sent = new List<PlaybackCommandDto>();
+        _player.Context = new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid());
+        _player.Remote = sent.Add;
+
+        await page.ShufflePlayCommand.ExecuteAsync(null);
+        await Until(() => sent.Where(c => c.Kind == PlaybackCommandKind.AddToQueue).Sum(c => c.TrackIds!.Count) == 450);
+
+        var first = sent.Single(c => c.Kind == PlaybackCommandKind.PlayTracks).TrackIds!;
+        var added = sent.Where(c => c.Kind == PlaybackCommandKind.AddToQueue).SelectMany(c => c.TrackIds!).ToList();
+        Assert.Equal(50, first.Count);
+        Assert.Equal(500, first.Concat(added).Distinct().Count());
+    }
+
+    [AvaloniaFact]
+    public async Task AnotherPlayThereStopsTheFillForTheOtherDevice()
+    {
+        var page = await Open();
+        var sent = new List<PlaybackCommandDto>();
+        _player.Remote = c =>
+        {
+            sent.Add(c);
+            // The hub mirrors the Tracks context back, then the other device plays an album.
+            if (c.Kind == PlaybackCommandKind.PlayTracks) _player.Context = new PlaybackContext(PlaybackContextKind.Tracks, Guid.Empty);
+            if (c.Kind == PlaybackCommandKind.AddToQueue) _player.Context = new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid());
+        };
+
+        await page.ShufflePlayCommand.ExecuteAsync(null);
+        await Until(() => sent.Any(c => c.Kind == PlaybackCommandKind.AddToQueue));
+        await Task.Delay(200);
+
+        Assert.Single(sent, c => c.Kind == PlaybackCommandKind.AddToQueue);
+    }
+
     [AvaloniaFact]
     public async Task OfflineShuffleLeavesOutLongAndHiddenDownloadsWithFindItPlaysWhatIsShown()
     {

@@ -26,7 +26,7 @@ selected. It shows only when the music is on this computer. File paths go only t
   `GET /api/tracks/{trackId}/file` → `TrackFileDto { Path }`, `[AdminOnly]`, 404 for an unknown track.
   Rebuild writes `openapi.json`; then `bun generate-client` (Coral.Web) and `generate-models.py` (Desktop's
   `Models.g.cs`). `VERSION` 2.1.0 → 2.2.0 (an addition).
-- Desktop: one method, `ShellViewModel.FileOf(track)`, picks the source.
+- Desktop: one method, `ShellViewModel.FileOf(trackId)`, picks the source.
 
 ### 2. When the item shows
 
@@ -75,8 +75,8 @@ It stays the one wrapper the app calls. "Show log" gets the same fixes. `Show` r
 - `src/clients/Coral.Desktop/Api/CoralApi.cs`: `TrackFile`.
 - `src/clients/Coral.Desktop/ViewModels/Menus.cs` and `ShellViewModel.cs`: the item, `CanShowFiles`, `FileOf`, the click.
 - `src/clients/Coral.Desktop/Services/FileReveal.cs`: per-OS reveal, label, result.
-- `src/clients/Coral.Desktop/Services/WindowsShellReveal.cs` (new): the shell32 wrapper.
-- Tests in `tests/lib/Coral.Api.Tests` and `tests/clients/Coral.Desktop.Tests`. No workflow changes.
+- `src/clients/Coral.Desktop/Services/WindowsShell.cs` (new): the shell32 wrapper.
+- Tests in `tests/lib/Coral.Api.Tests`, `tests/clients/Coral.Desktop.Tests` and `tests/clients/Coral.Desktop.EmbeddedTests` (the built-in server gives the real file). No workflow changes.
 
 ## How I will test it
 

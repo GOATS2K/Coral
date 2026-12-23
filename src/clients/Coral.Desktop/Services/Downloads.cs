@@ -49,7 +49,10 @@ internal sealed record DownloadIndex(IReadOnlyList<DownloadItem> Items);
 /// </summary>
 public sealed partial class DownloadStore : ObservableObject
 {
-    /// <summary>The app's store, for converters that grey out what isn't on disk while offline.</summary>
+    /// <summary>
+    /// The app's store, for converters that grey out what isn't on disk while offline. App sets it (view tests too):
+    /// a shell alone leaves it, so a unit test's store on another thread never reaches the views.
+    /// </summary>
     public static DownloadStore? Current { get; set; }
 
     private readonly Func<ICoralApi?> _api;

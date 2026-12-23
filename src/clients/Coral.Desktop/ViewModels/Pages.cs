@@ -50,7 +50,41 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     public ObservableCollection<CardSection> Sections { get; } = [];
 
     /// <summary>The server has no music yet.</summary>
-    [ObservableProperty] private bool _noMusic;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowAddMusic))] private bool _noMusic;
+
+    /// <summary>"Add your music": no music, and no scan on the card (queued, held or running). Never both at once.</summary>
+    public bool ShowAddMusic => NoMusic && Shell.Scans.Line is null;
+
+    private bool _following;
+
+    /// <summary>
+    /// The scan card came or went. A scan that starts after Home said "no music" (held before a restart, or "Scan all
+    /// folders now" from another client): Home follows it to its first albums.
+    /// </summary>
+    internal void ScanCardChanged()
+    {
+        OnPropertyChanged(nameof(ShowAddMusic));
+        if (NoMusic && Shell.Scans.Line is not null && Shell.CurrentPage == this) StartFollowing();
+    }
+
+    private void StartFollowing()
+    {
+        if (_following) return;
+        _following = true;
+        _ = Follow();
+
+        async Task Follow()
+        {
+            try
+            {
+                await FollowFirstScan();
+            }
+            finally
+            {
+                _following = false;
+            }
+        }
+    }
     [ObservableProperty] private bool _isAdmin;
 
     public override bool ShowsLibrary => true;
@@ -68,13 +102,11 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         await Task.WhenAll(recent, most, forYou, playlists, me);
         var recentAlbums = recent.Result;
         IsAdmin = me.Result.Role == UserRole.Admin;
-        // A first scan is running: Home stays loading until its first albums are in.
-        if (recentAlbums.Count == 0 && IsAdmin && await WaitForFirstAlbums())
-        {
-            await Load();
-            return;
-        }
+        // A first scan waits, is held or runs: Home shows its card (and no "Add your music") and follows it.
+        var scanning = recentAlbums.Count == 0 && IsAdmin && await Scanning();
         NoMusic = recentAlbums.Count == 0;
+        if (scanning) StartFollowing();
+        else Shell.Scans.ForgetFolders();
         LogFirstLoad();
         if (NoMusic)
         {
@@ -139,31 +171,53 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     /// <summary>How often Home looks for the first albums of a scan.</summary>
     internal static TimeSpan ScanPoll { get; set; } = TimeSpan.FromSeconds(2);
 
-    /// <summary>While a folder scans and the library is empty: true once albums are in, false when no scan runs.</summary>
-    private async Task<bool> WaitForFirstAlbums()
+    /// <summary>
+    /// While a folder scans and the library is empty, Home reads the folders and the albums again: it loads again once
+    /// albums are in, and stops when no scan waits or runs. Home shows its content meanwhile: the scan card, and no
+    /// "Add your music" beside it.
+    /// </summary>
+    private async Task FollowFirstScan()
     {
         try
         {
-            while (Shell.CurrentPage == this && await Scanning())
+            while (Shell.CurrentPage == this && NoMusic)
             {
                 await Task.Delay(ScanPoll);
-                if ((await Api.RecentlyAddedAlbums()).Count > 0) return true;
+                if (Shell.CurrentPage != this) return;
+                try
+                {
+                    if ((await Api.RecentlyAddedAlbums()).Count > 0)
+                    {
+                        _ = Reload();
+                        return;
+                    }
+                    // Only admins read the folders; everyone else follows the hub's card
+                    if (IsAdmin ? !await Scanning() : Shell.Scans.Line is null) return;
+                }
+                // The server restarts for the GPU files (the held scan runs after it): Home waits for it to come back.
+                // The card keeps what it said.
+                catch (CoralApiException e) when (e.Unreachable && Shell.ServerRestarting)
+                {
+                }
             }
         }
         catch (CoralApiException e)
         {
             Console.Error.WriteLine($"[Coral] waiting for the scan: {e.Message}");
         }
-        return false;
     }
 
     /// <summary>
-    /// A scan runs, or a folder was just added and its scan hasn't shown yet (the server queues it): an empty folder
-    /// counts as scanning until <see cref="ShellViewModel.ScanExpectedUntil"/>.
+    /// A folder's scan is queued, held for the GPU answer, or runs. The server lists each from the moment it exists,
+    /// with no time limit: a GPU download takes minutes, and Home never says "no music" meanwhile. The card shows
+    /// what the folders show.
     /// </summary>
-    private async Task<bool> Scanning() =>
-        await Api.MusicFolders() is { } folders && (folders.Any(f => f.Scan is { CompletedAt: null })
-            || DateTime.UtcNow < Shell.ScanExpectedUntil && folders.Any(f => f.Scan is null && f.TrackCount == 0));
+    private async Task<bool> Scanning()
+    {
+        var folders = await Api.MusicFolders();
+        Shell.Scans.Folders(folders);
+        return folders.Any(FolderScans.Busy);
+    }
 
     /// <summary>The empty library's line: on this computer the user picks a folder here; a server's admin adds one there.</summary>
     public string AddMusicLine => Shell.UsesThisComputer

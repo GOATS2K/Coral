@@ -338,7 +338,40 @@ public sealed partial class SessionsPageViewModel(ShellViewModel shell) : PageVi
     }
 }
 
-/// <summary>A music folder row: path, then its track count or "Scanning · n of m".</summary>
+/// <summary>What a folder's scan shows, from api/music-folders. Newer servers also list a scan that waits or lists files.</summary>
+internal static class FolderScans
+{
+    /// <summary>The scan the row shows: counted and reading (Scan), else waiting or listing (PendingScan).</summary>
+    public static ScanJobProgress? Shown(MusicFolderDto f) => (f.Scan ?? f.PendingScan) is { CompletedAt: null } s ? s : null;
+
+    /// <summary>A scan runs or waits, also for the GPU answer: the folders are read again until it is done.</summary>
+    public static bool Busy(MusicFolderDto f) => Shown(f) is not null || f.ScanHeld == true;
+
+    /// <summary>
+    /// A server older than the waiting scans (no scanHeld in the add's answer) lists a scan only once its files are
+    /// counted: after an add, its folders are read again for this long, so the row leaves "0 tracks".
+    /// </summary>
+    public static TimeSpan OlderServerWait { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Until when the folders are read again after <paramref name="added"/>: now, or later for an older server.</summary>
+    public static DateTime ReadUntil(MusicFolderDto added) => DateTime.UtcNow + (added.ScanHeld is null ? OlderServerWait : TimeSpan.Zero);
+
+    /// <summary>
+    /// "1,234 tracks", "Waiting to scan", "Scanning", "Scanning · 12,400 files found" or "Scanning · 3,240 of 8,300".
+    /// A server without phases gives "Scanning" until the files are counted.
+    /// </summary>
+    public static string Detail(MusicFolderDto f) => Shown(f) switch
+    {
+        null when f.ScanHeld == true => "Waiting to scan",
+        null => ModelExtensions.Count(f.TrackCount, "track"),
+        { Phase: ScanPhase.Waiting } => "Waiting to scan",
+        { Phase: ScanPhase.Listing, FilesFound: > 0 and var found } => $"Scanning · {found:N0} files found",
+        { Phase: ScanPhase.Listing } or { ExpectedTracks: 0 } => "Scanning",
+        var scan => $"Scanning · {scan.TracksAdded + scan.TracksUpdated:N0} of {scan.ExpectedTracks:N0}",
+    };
+}
+
+/// <summary>A music folder row: path, then its track count or its scan (<see cref="FolderScans.Detail"/>).</summary>
 /// <param name="Missing">On this computer, the folder can't be found: the detail reads "Can’t find this folder" in the error colour.</param>
 public sealed record FolderRow(string Path, string Detail, bool Missing = false);
 
@@ -354,6 +387,10 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(AddCommand))] private string _newPath = "";
     [ObservableProperty] private string? _message;
     private bool _watching;
+    private DateTime _readUntil;
+
+    /// <summary>How often the rows are read while a scan runs; tests make it shorter.</summary>
+    internal static TimeSpan WatchEvery { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>The new-folder field's placeholder follows the server's OS (the neutral one until it answers).</summary>
     [ObservableProperty] private string _folderPlaceholder = PlaceholderFor(null);
@@ -406,7 +443,16 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         var folders = await Api.MusicFolders();
         Folders.Clear();
         foreach (var f in folders) Folders.Add(Row(f));
-        if (folders.Any(f => f.Scan is { CompletedAt: null }) && !_watching) _ = Watch();
+        if ((folders.Any(FolderScans.Busy) || DateTime.UtcNow < _readUntil) && !_watching) _ = Watch();
+    }
+
+    /// <summary>
+    /// The hub told of a scan: the rows follow it, also one started by another client. An older server lists a scan only
+    /// once its files are counted, and this is how its row leaves "0 tracks" then.
+    /// </summary>
+    internal void ScanHeard()
+    {
+        if (Shell.CurrentPage == this && !_watching) _ = Watch();
     }
 
     /// <summary>A folder of the library on this computer that isn't on this disk reads "Can’t find this folder".</summary>
@@ -421,11 +467,9 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         await AddCommand.ExecuteAsync(null);
     }
 
-    internal static string Detail(MusicFolderDto f) => f.Scan is { CompletedAt: null } scan
-        ? scan.ExpectedTracks == 0 ? "Scanning" : $"Scanning · {scan.TracksAdded + scan.TracksUpdated:N0} of {scan.ExpectedTracks:N0}"
-        : ModelExtensions.Count(f.TrackCount, "track");
+    internal static string Detail(MusicFolderDto f) => FolderScans.Detail(f);
 
-    /// <summary>While a scan runs and the page is open, the counts follow it.</summary>
+    /// <summary>While a scan runs or waits and the page is open, the counts follow it.</summary>
     private async Task Watch()
     {
         _watching = true;
@@ -433,10 +477,10 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         {
             while (Shell.CurrentPage == this)
             {
-                await Task.Delay(TimeSpan.FromSeconds(2));
+                await Task.Delay(WatchEvery);
                 var folders = await Api.MusicFolders();
                 for (var i = 0; i < folders.Count && i < Folders.Count; i++) Folders[i] = Row(folders[i]);
-                if (!folders.Any(f => f.Scan is { CompletedAt: null })) break;
+                if (!folders.Any(FolderScans.Busy) && DateTime.UtcNow >= _readUntil) break;
             }
         }
         catch (CoralApiException e)
@@ -459,6 +503,7 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         {
             var folder = await Api.AddMusicFolder(TypedPath(NewPath, CanPickFolder));
             NewPath = "";
+            _readUntil = FolderScans.ReadUntil(folder);
             await Reload();
             // The scan waits for the GPU answer; it starts once the offer closes.
             if (folder is { GpuOffer: { } offer })

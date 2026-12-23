@@ -153,7 +153,7 @@ public class DirectoryEventTracker : IDisposable
                     Renames: renames
                 );
 
-                await _scanChannel.GetWriter().WriteAsync(renameJob);
+                await _scanChannel.Queue(renameJob);
                 _logger.LogInformation("Queued {Count} rename operations for directory {Directory}",
                     renames.Count, _directory);
             }
@@ -173,7 +173,7 @@ public class DirectoryEventTracker : IDisposable
                     Renames: null
                 );
 
-                await _scanChannel.GetWriter().WriteAsync(scanJob);
+                await _scanChannel.Queue(scanJob);
                 _logger.LogInformation(
                     "Queued full directory scan for {Directory} ({EventCount} events: {Creates} creates, {Changes} changes, {Deletes} deletes)",
                     _directory, events.Count,
@@ -194,7 +194,7 @@ public class DirectoryEventTracker : IDisposable
                     Renames: null
                 );
 
-                await _scanChannel.GetWriter().WriteAsync(scanJob);
+                await _scanChannel.Queue(scanJob);
                 _logger.LogInformation("Queued full library scan for library {LibraryId} due to directory deletion", _libraryId);
             }
 

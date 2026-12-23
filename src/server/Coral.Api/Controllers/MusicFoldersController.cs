@@ -17,8 +17,20 @@ public record MusicFolderDto
     /// <summary>When the folder was last checked ("Checked … ago").</summary>
     public DateTime LastScan { get; init; }
 
-    /// <summary>The folder's running scan, or null when none is running.</summary>
+    /// <summary>
+    /// The folder's scan that has counted its files and still reads tracks, or null. A scan that waits or lists its
+    /// files is in <see cref="PendingScan"/>: apps that only read this field show "Scanning · n of m" for any scan.
+    /// </summary>
     public ScanJobProgress? Scan { get; init; }
+
+    /// <summary>
+    /// When <see cref="Scan"/> is null: the folder's scan that waits (phase Waiting) or lists its files (phase
+    /// Listing, filesFound grows). Scheduled and file watcher scans show only once counted, in Scan.
+    /// </summary>
+    public ScanJobProgress? PendingScan { get; init; }
+
+    /// <summary>The folder's scan waits for the GPU question, or for the restart after the GPU download.</summary>
+    public bool ScanHeld { get; init; }
 
     /// <summary>
     /// Set on the add response when Coral asks before the scan whether to use the GPU (more than 1,000 audio files and
@@ -103,17 +115,16 @@ public class MusicFoldersController : ControllerBase
         var libraries = await _context.MusicLibraries
             .AsNoTracking()
             .OrderBy(l => l.LibraryPath)
-            .Select(l => new { l.Id, l.LibraryPath, l.LastScan })
+            .Select(l => new { l.Id, l.LibraryPath, l.LastScan, l.ScanHeld })
             .ToListAsync();
         var trackCounts = await _context.Tracks
             .GroupBy(t => t.AudioFile.LibraryId)
             .Select(g => new { LibraryId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.LibraryId, g => g.Count);
-        // A scan still counting has no numbers to show, and one that only analyses has all its tracks in
-        var scans = _scanReporter.GetActiveScans()
-            .Where(s => s.Counted && !s.IndexingDone)
-            .GroupBy(s => s.LibraryId)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.StartedAt).First());
+        // One that only analyses has all its tracks in
+        var active = _scanReporter.GetActiveScans();
+        var scans = Newest(active.Where(s => s.Phase == ScanPhase.Reading));
+        var pending = Newest(active.Where(s => (s.Phase is ScanPhase.Waiting or ScanPhase.Listing) && !s.Quiet));
 
         return libraries.Select(l => new MusicFolderDto
         {
@@ -122,6 +133,12 @@ public class MusicFoldersController : ControllerBase
             TrackCount = trackCounts.GetValueOrDefault(l.Id),
             LastScan = l.LastScan,
             Scan = scans.GetValueOrDefault(l.Id),
+            PendingScan = scans.ContainsKey(l.Id) ? null : pending.GetValueOrDefault(l.Id),
+            ScanHeld = l.ScanHeld,
         }).ToList();
     }
+
+    private static Dictionary<Guid, ScanJobProgress> Newest(IEnumerable<ScanJobProgress> scans) => scans
+        .GroupBy(s => s.LibraryId)
+        .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.StartedAt).First());
 }

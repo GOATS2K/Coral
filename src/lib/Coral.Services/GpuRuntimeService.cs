@@ -217,8 +217,11 @@ public sealed class GpuRuntimeService
     }
 
     /// <summary>
-    /// Lets every held folder scan: its flag is cleared and a scan queued. Called from the loop only. A folder is queued
-    /// only by the update that flips its flag from true to false, so it never gets two scans.
+    /// Lets every held folder scan: a scan is queued and the flag cleared. Called from the loop only, which is the only
+    /// place that clears the flag, so a folder never gets two scans. The scan is queued first: a client reading the
+    /// folders in between sees it held or waiting, never neither (an empty Home said "Add your music"). The job is
+    /// marked ReleasedFromHold, so the worker runs it even if it takes it before the flag is cleared. When the update
+    /// finds no folder (removed meanwhile), the worker ends that scan as it ends any scan of a folder that is gone.
     /// </summary>
     private async Task ReleaseHeldScans()
     {
@@ -228,12 +231,12 @@ public sealed class GpuRuntimeService
         var held = await context.MusicLibraries.AsNoTracking().Where(l => l.ScanHeld).ToListAsync();
         foreach (var library in held)
         {
-            var released = await context.MusicLibraries
+            library.ScanHeld = false;
+            await scans.Queue(new ScanJob(library, RequestId: Guid.NewGuid(), Trigger: ScanTrigger.LibraryAdded,
+                ReleasedFromHold: true));
+            await context.MusicLibraries
                 .Where(l => l.Id == library.Id && l.ScanHeld)
                 .ExecuteUpdateAsync(u => u.SetProperty(l => l.ScanHeld, false));
-            if (released == 0) continue;
-            library.ScanHeld = false;
-            await scans.GetWriter().WriteAsync(new ScanJob(library, RequestId: Guid.NewGuid(), Trigger: ScanTrigger.LibraryAdded));
             _logger.LogInformation("Scan of {Path} starts", library.LibraryPath);
         }
     }

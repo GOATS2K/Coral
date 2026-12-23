@@ -134,6 +134,21 @@ test('a click on a suggestion plays it', async ({ page }) => {
   await expect(recRows(page).nth(1)).toHaveClass(/playing/)
 })
 
+test('the player bar’s menu hides the playing track, which plays on', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the phone’s mini player has no menu')
+  await recommend(page)
+  await page.route((u) => u.pathname.startsWith('/api/recommendations/excluded-tracks/'), (r) => r.fulfill({ status: 204 }))
+  await page.goto(`/playlists/${playlistId}`)
+  await recRows(page).first().locator('.t').click()
+  const more = page.getByRole('region', { name: 'Player' }).getByRole('button', { name: 'More options for Suggestion 1' })
+  await more.click()
+  await page.getByRole('menuitem', { name: 'Don’t recommend this track' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Hidden from recommendations' })).toBeVisible()
+  await expect(recRows(page).first()).toHaveAccessibleName('Suggestion 2')
+  await more.click()
+  await expect(page.getByRole('menuitem', { name: 'Recommend this track again' })).toBeVisible()
+})
+
 test('Don’t recommend takes the row out at once', async ({ page, isMobile }) => {
   await recommend(page)
   await page.route((u) => u.pathname.startsWith('/api/recommendations/excluded-tracks/'), (r) => r.fulfill({ status: 204 }))

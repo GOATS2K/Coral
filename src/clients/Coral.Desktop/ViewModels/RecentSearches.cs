@@ -28,7 +28,7 @@ public sealed class RecentSearches(ShellViewModel shell)
 
     public static RecentSearch Artist(Guid id, string name) => new(RecentSearchKind.Artist, id, name, "Artist");
 
-    public static RecentSearch Album(SimpleAlbumDto a) => new(RecentSearchKind.Album, a.Id, a.Name, $"Album · {a.ArtistLine()}", a.Id, Album: a);
+    public static RecentSearch Album(SimpleAlbumDto a) => new(RecentSearchKind.Album, a.Id, a.Name, ModelExtensions.DotLine("Album", a.ArtistLine()), a.Id, Album: a);
 
     public static RecentSearch Track(SimpleTrackDto t) => new(RecentSearchKind.Track, t.Id, t.Title, $"Track · {t.ArtistLine()}", t.Album.Id, t);
 

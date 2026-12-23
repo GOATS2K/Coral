@@ -18,7 +18,7 @@
       </Border.Styles>
       <DockPanel>
         <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Search}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,8,0" />
-        <Button DockPanel.Dock="Right" Classes="plain" Width="18" Height="18" CornerRadius="9" Background="{DynamicResource Secondary}"
+        <Button AutomationProperties.Name="Clear search" DockPanel.Dock="Right" Classes="plain" Width="18" Height="18" CornerRadius="9" Background="{DynamicResource Secondary}"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ClearSearchCommand, FallbackValue={x:Null}}" ToolTip.Tip="Clear search"
                 IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
           <c:Icon Data="{x:Static t:Icons.Close}" Size="12" StrokeWidth="2.4" Foreground="{DynamicResource Ground}" />
@@ -160,7 +160,7 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:CardViewModel">
-            <Button Classes="plain card" Command="{Binding OpenCommand}" Margin="0,0,24,24">
+            <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Subtitle}" Classes="plain card" Command="{Binding OpenCommand}" Margin="0,0,24,24">
               <StackPanel>
                 <c:Square>
                   <Border CornerRadius="8" Background="{DynamicResource Tile}">

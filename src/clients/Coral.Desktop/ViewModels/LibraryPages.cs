@@ -693,7 +693,7 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
     }
 
     private ListRowViewModel Row(SimpleAlbumDto a) =>
-        new(a.Name, a.ReleaseYear > 0 ? $"{a.ArtistLine()} · {a.ReleaseYear}" : a.ArtistLine(), Shell.Art(a.Artworks), () => Shell.OpenAlbum(a.Id))
+        new(a.Name, a.ArtistAndYear(), Shell.Art(a.Artworks), () => Shell.OpenAlbum(a.Id))
         {
             Target = ShellViewModel.AlbumTarget(a),
         };
@@ -792,8 +792,7 @@ public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid 
     internal static string Subtitle(string group, SimpleAlbumDto a)
     {
         if (OwnOrCompilation(group, a)) return a.TypeAndYear();
-        var artists = a.ArtistLine(); // the release's full artist line; the card trims it, the year stays
-        return a.ReleaseYear > 0 ? $"{artists} · {a.ReleaseYear}" : artists;
+        return a.ArtistAndYear(); // the release's full artist line; the card trims it, the year stays
     }
 
     private static int Kind(SimpleAlbumDto a) => a.Type switch { AlbumType.EP or AlbumType.MiniAlbum => 1, AlbumType.Single => 2, _ => 0 };

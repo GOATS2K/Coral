@@ -35,9 +35,12 @@ public static class AlbumTrackOrder
             .ToList();
 
     /// <summary>Updates every track whose SortIndex is out of date. Returns how many changed.</summary>
-    public static async Task<int> Refresh(CoralDbContext context, CancellationToken cancellationToken = default)
+    /// <param name="albumIds">Only these albums (a scan's batch); null: every album.</param>
+    public static async Task<int> Refresh(CoralDbContext context, CancellationToken cancellationToken = default,
+        IReadOnlyCollection<Guid>? albumIds = null)
     {
         var tracks = await context.Tracks
+            .Where(t => albumIds == null || albumIds.Contains(t.AlbumId))
             .Select(t => new { Position = new TrackPosition(t.Id, t.AlbumId, t.DiscNumber, t.TrackNumber, t.AudioFile.FilePath), t.SortIndex })
             .ToListAsync(cancellationToken);
         var current = tracks.ToDictionary(t => t.Position.Id, t => t.SortIndex);

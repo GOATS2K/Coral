@@ -721,7 +721,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         if (_offline is { } offline)
         {
             var list = offline;
-            if (Find.Trim().Length == 0)
+            if (_query.Length == 0)
             {
                 var hidden = await HiddenIds();
                 list = offline.Where(t => t.DurationInSeconds <= 20 * 60 && !hidden.Contains(t.Id)).ToList();
@@ -731,7 +731,8 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         }
         try
         {
-            await Shell.TrackQueue.Shuffle(Find);
+            // The Find text the shown list is for (typing waits 250 ms).
+            await Shell.TrackQueue.Shuffle(_query);
         }
         catch (CoralApiException e)
         {

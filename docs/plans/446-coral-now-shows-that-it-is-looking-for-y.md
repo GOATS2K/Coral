@@ -81,10 +81,30 @@ Layout stays the same. The card's ring stays empty until the files are counted.
    already sends uncounted scans today (`ScanStarted`), so a "waiting" event looks to an older desktop app like the
    start event it already handles ("Scanning").
 
-GPU question (`ScanHeld`): a held folder is never queued, so it has no scan in the reporter. While the question is
-open, its row keeps its track count ("0 tracks"). After "No" (`Decline` → `ReleaseHeldScans` → `Queue`) it reads
-"Waiting to scan" and then "Scanning". After "Yes" and the download it keeps "0 tracks" until the restart, which
-releases it. So "Waiting to scan" is only shown for a scan that is really in the queue. See open question 1.
+GPU question (`ScanHeld`), changed after the user's report from 2.1.0-beta.2 (Windows, NVIDIA): they added a folder
+on this computer and said Yes to the download. While "Downloading: cuDNN" ran, Home behind the dialog said "Add your
+music" with "Add a music folder". Cause: the scan is held (`ScanHeld`), and Home's `Scanning()` believes in a coming
+scan only for 30 s (`ScanExpectedUntil`). The download takes minutes, then Home sets `NoMusic`.
+
+Rule: once a folder is added, Home never offers "Add your music" while that folder's scan is queued, held or running.
+Home says what the folder rows say. So a held folder reads "Waiting to scan" too:
+
+9. **Held is a state of the folder.** `MusicFolderDto` gets `scanHeld: bool` (an addition), read from
+   `MusicLibrary.ScanHeld` in `LoadFolders`. It is true while the question is open, during the download, and until
+   the restart that follows it. Older apps don't read it and keep showing "0 tracks", as today. Held scans are
+   released at every server start (`GpuRuntimeService.RunAsync`), and the web and desktop dialogs can only be closed
+   with an answer, so "Waiting to scan" on a held folder lasts until an answer or the next start. It is not forever.
+10. **No gap when a hold ends.** `ReleaseHeldScans` today clears the flag, then queues. Between the two the folder has
+   neither a hold nor a scan, and a Home poll in that moment would see an empty library. It now queues first (the
+   reporter has the Waiting scan), then clears the flag. The job is marked `ReleasedFromHold`, so `ScanWorker`'s
+   ScanHeld drop (step 7) skips it when it is dequeued before the flag is cleared. When the flag was already cleared
+   by another release (update count 0), the extra queued scan is ended at once.
+11. **After the restart.** At start the folder is still held until `RunAsync` releases it, then it is a queued scan.
+   Both read "Waiting to scan". On Desktop, `RestartEnded(back: true)` reloads Home, which reads the folders again and
+   shows the card.
+
+After "No" (`Decline` → `ReleaseHeldScans`) the row goes from "Waiting to scan" (held) to "Waiting to scan" (queued),
+then "Scanning".
 
 ### Coral.Web
 
@@ -106,8 +126,11 @@ releases it. So "Waiting to scan" is only shown for a scan that is really in the
   - Text: any scan reading → summed "n of m tracks" (as now, ring fills); else any listing with files → summed
     "files found" (empty ring); else any listing → "Scanning"; else "Waiting to scan".
   - From a server without `phase`: today's rule.
-- Remove `ShellViewModel.ScanExpectedUntil`: Home's `Scanning()` becomes "a folder has a scan", which now includes a
-  waiting one.
+- Remove `ShellViewModel.ScanExpectedUntil`: Home's `Scanning()` becomes "a folder has `Scan`, `PendingScan` or
+  `ScanHeld`". With no time limit, Home stays on its loading and scan card for as long as the hold lasts, and never
+  sets `NoMusic` then.
+- Home's card also shows "Waiting to scan" when the hub has no scan to show but the folders Home polls have a held or
+  pending one (a held scan sends no hub events). The poll (`ScanPoll`, 2 s) runs while any folder is held or scans.
 - Regenerate `Api/Models.g.cs` with `generate-models.py`.
 
 ### Docs
@@ -118,6 +141,8 @@ card get the four texts.
 ### Copy (before → after)
 
 - Folder row, scan queued: "0 tracks" → "Waiting to scan"
+- Folder row, scan held for the GPU question or download: "0 tracks" → "Waiting to scan"
+- Home (desktop), a held scan after 30 s: "Add your music" and "Add a music folder" → the card with "Waiting to scan"
 - Folder row, listing: "0 tracks" → "Scanning", then "Scanning · 12,400 files found"
 - Folder row, reading: "Scanning · 3,240 of 8,300" → unchanged
 - Home card (desktop), scan queued: "Scanning" or no card → "Waiting to scan"
@@ -151,6 +176,10 @@ Server (`tests/lib/Coral.Api.Tests`, `tests/lib/Coral.Services.Tests`):
   first scans; `GET music-folders` shows both rows right after add.
 - Failed scan (unreadable folder), library removed while waiting, `ScanHeld` at dequeue: none leaves a scan in
   `GetActiveScans`, and each sends one end event.
+- GPU hold: a folder added with the hold has `scanHeld: true` and no scan. After `Decline`, every read of
+  `music-folders` shows it held or waiting, never neither (`ReleaseHeldScans` queues before it clears the flag). A
+  held folder at start is released and reads Waiting. The `ReleasedFromHold` job runs even if dequeued before the
+  flag is cleared.
 - DirectoryScanner: the count during listing ends at the number `CountFiles` gives; a folder that can't be read still
   throws; a cancelled listing still throws.
 - The existing quit test (`Coral.Api.EmbeddedTests`, StopWhileScanning) still passes.
@@ -161,6 +190,12 @@ Desktop (`tests/clients/Coral.Desktop.Tests`):
 - Then each state on the row: Waiting to scan, Scanning, files found, n of m, track count.
 - Home card (HomeScanViewTests): Waiting → files found → n of m tracks → gone; a manual rescan with nothing new shows no
   card; a file watcher scan shows none.
+- Held scan on Home (fake API, a fake `TimeProvider` moved 31 s and more, many `ScanPoll`s): folders answer
+  `scanHeld: true` the whole time, Home shows the card with "Waiting to scan" and never `NoMusic`. Then the answer
+  (No) or the end of the download: `scanHeld` false and a waiting scan, then listing, reading, albums in. And the
+  restart after the download: the host's `RestartEnded(back: true)`, then the folders answer held, then waiting,
+  then scanning; Home shows "Waiting to scan", then the scan, never "Add your music". On main this test fails once
+  the 30 s have passed.
 - View renders (CORAL_VIEW_OUT) of each state for the screenshots on the task.
 
 Web e2e (`bun run e2e`, phone and desktop): each state in the Settings folder list and the setup step, from the mock
@@ -174,9 +209,8 @@ a small timing program in /job/work. Numbers go in the pull request.
 
 ## Open questions
 
-1. GPU question: I plan to keep "0 tracks" on a held folder while the question is open, and "Waiting to scan" only for
-   queued scans. The other choice is "Waiting to scan" while held, but a closed browser leaves it held until the server
-   restarts, so it could stay for days.
+1. GPU question: settled by the user's report. A held folder reads "Waiting to scan" on its row and on Home. If the
+   app or browser is closed while the question is open, the hold lasts until the next server start, which releases it.
 2. Listing once (step 6) changes the scan more than the task asks. It halves the reading of a slow drive and removes a
    long "0 of 8,300". I plan to do it. Without it, the second listing still has no number that moves.
 3. With an older server, the new desktop app no longer waits 30 s for a scan it can't see (`ScanExpectedUntil` goes).

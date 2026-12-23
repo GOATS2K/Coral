@@ -26,7 +26,7 @@ design. The build keeps its look and behaviour and replaces only what is fake:
   asks it (previews are server calls), so Web and Desktop get the same results.
 - Coral.Desktop gets the same dialog with native Avalonia controls: same tabs, names and rules. No new design.
 
-Two answers from the user while bringing the plan in line:
+Two answers from the coordinating agent (not from the user) while bringing the plan in line:
 - **Undo lives in the save toast only.** The finished design has no undo control in the editor, and none is added.
 - **Values that are only in Coral get no mark** in the editor, as in the finished design.
 
@@ -150,7 +150,7 @@ artists keep only guest credits.
   server, so Web and Desktop share it. Tag to filename always changes files.
 - **Only in Coral** survives every rescan, also when the file's other tags change later. Coral keeps the file's own
   value next to it (TagOverride.FileValue), so it can be taken back or written later. The editor shows no mark on it
-  (the user's answer).
+  (the coordinating agent's answer).
 - **Albums are grouped by the values Coral shows**: the indexer applies Coral-only values before it groups. Built on
   #455: Coral-only album, album artist and year go into the track's `Own…` fields, so the join step and any split-back
   group by what Coral shows.
@@ -164,8 +164,15 @@ file is free**: PlaybackSessions raises an event when a device's track stops or 
 TagWriteWorker's channel at once for the waiting files of the track that was playing (the write still checks that no
 other device plays it). A timed check every 5 minutes, and one at startup, are only a fallback, for a file another
 app holds open on Windows, which Coral can't be told about. Waiting writes are kept in
-`tag-pending/` in the data folder, so they survive a restart. If the file changed meanwhile, the write is skipped and
-the value stays only in Coral; the log says why.
+`tag-pending/` in the data folder, so they survive a restart.
+
+**A file that changed while its write waits is still written, never skipped.** A waiting write keeps only the tags the
+user changed, each with the value the file had when the user saved (its old value) and the new value. When the write
+runs, Coral reads the file again (`AtlFile.Read`) and writes only those tags; every other tag keeps the file's new
+values. For each of the user's tags: if the file still has the old value, the user's value is written; **if another
+app changed that very tag in the meantime, the file's value wins** for that tag, it is not written, and Coral shows
+the file's value from then on (the Coral-side waiting value is dropped). No message to the user; one log line per file
+names the tags where the file's value won. The safe write (copy, write, verify, swap) is the same.
 
 ## Formats
 
@@ -214,7 +221,7 @@ ATL settings: keep each file's ID3v2 version; never add a tag type the file didn
 ## Undo
 
 The last save per user (tags, renames, cover) is undone from the save toast's Undo ("Saved 13 files." / "Renamed 13
-files." / "Saved the cover."). There is no undo control in the editor (the user's answer). Coral stores the old
+files." / "Saved the cover."). There is no undo control in the editor (the coordinating agent's answer). Coral stores the old
 values, Coral-only rows, paths and the old cover under the data folder and undoes through the same safe write and
 rename steps. A file changed since is skipped ("This file changed since."). Undo of a rename brings the old names and
 folders back.
@@ -324,6 +331,8 @@ All new ("— →"), as the finished design code has them. No contractions, and 
 - **Files in use**: no dialog; the write starts within seconds of the playing track stopping or changing (driven by
   PlaybackSessions' event, with no timed check needed); a file still played on another device waits for that one too;
   after a restart the startup check writes it; a file held open by another app is written by the 5-minute fallback.
+  A file changed meanwhile: the user's tags are written over the file's new contents; a tag another app also changed
+  keeps the file's value, Coral shows that value, and one log line says so; other tags the app changed stay.
 - **API**: PATCH keeps tags not sent and removes nulls; the batch PATCH gives one Undo; admins only.
 - **feat.** rules and the data migration (ids stay, no album splits or joins, a second run changes nothing).
 - **Web e2e** (mocked API, made-up data): open from the album menu, change a tag, Save on only when something

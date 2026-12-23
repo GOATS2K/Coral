@@ -31,8 +31,6 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
-        // Zoom: menus, flyouts and tooltips take the scale of what they open from (Views.Zoom).
-        Avalonia.Controls.Primitives.Popup.InheritsTransformProperty.OverrideDefaultValue<Avalonia.Controls.Primitives.Popup>(true);
         // Before Avalonia makes its own ("About Avalonia"); MacMenu fills it in once there is a window.
         if (OperatingSystem.IsMacOS()) NativeMenu.SetMenu(this, MacMenu.AppMenu());
     }

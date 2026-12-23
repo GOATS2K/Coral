@@ -43,7 +43,7 @@ public sealed partial class ShellViewModel
     /// frame, in the app's units at 100 %); 1 when not even 100 % fits.
     /// </summary>
     public static double LargestZoom(Size room) =>
-        ZoomSteps.Where(z => SmallestLayout.Width * z <= room.Width && SmallestLayout.Height * z <= room.Height).DefaultIfEmpty(1).Max();
+        ZoomSteps.Where(z => z >= 1 && SmallestLayout.Width * z <= room.Width && SmallestLayout.Height * z <= room.Height).DefaultIfEmpty(1).Max();
 
     public void ZoomIn()
     {
@@ -73,11 +73,8 @@ public sealed partial class ShellViewModel
 
     private static string Percent(double zoom) => $"{Math.Round(zoom * 100)} %";
 
-    private void ApplyZoom()
-    {
-        Views.Zoom.Shared.Set(ShownZoom);
-        OnPropertyChanged(nameof(ShownZoom));
-    }
+    /// <summary>The main window passes it on to the views (<see cref="Views.Zoom"/>).</summary>
+    private void ApplyZoom() => OnPropertyChanged(nameof(ShownZoom));
 
     /// <summary>
     /// The zoom keys: Ctrl (⌘ on the Mac), with or without Shift, and +, − or 0, from the main keys or the number pad.

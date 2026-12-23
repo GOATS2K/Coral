@@ -109,28 +109,6 @@ public sealed class Cover : Control
         return (int)Math.Ceiling(cell * Math.Max(2, Zoom.PixelsPerUnit(this)));
     }
 
-    /// <summary>
-    /// The server's artwork comes in 100 px (Small), 300 px (Medium) and the original. A cover drawn wider than its
-    /// size asks for the next one (<c>size=</c> in both artwork URLs).
-    /// </summary>
-    internal static Uri Sized(Uri url, int width)
-    {
-        var text = url.ToString();
-        var at = text.IndexOf("size=", StringComparison.OrdinalIgnoreCase);
-        if (at < 0) return url;
-        var start = at + "size=".Length;
-        var end = text.IndexOf('&', start);
-        var size = end < 0 ? text[start..] : text[start..end];
-        var bigger = size.ToLowerInvariant() switch
-        {
-            "small" when width > 300 => "Original",
-            "small" when width > 100 => "Medium",
-            "medium" when width > 300 => "Original",
-            _ => null,
-        };
-        return bigger is null ? url : new Uri(text[..start] + bigger + (end < 0 ? "" : text[end..]), url.IsAbsoluteUri ? UriKind.Absolute : UriKind.Relative);
-    }
-
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
@@ -148,7 +126,7 @@ public sealed class Cover : Control
             _width = wider;
             for (var i = 0; i < urls.Count; i++)
             {
-                var bigger = await ImageStore.Shared.Get(Sized(urls[i], wider), wider);
+                var bigger = await ImageStore.Shared.Get(CoverSizes.Sized(urls[i], wider), wider);
                 if (load != _load) return;
                 if (bigger is null) continue;
                 _images[i] = bigger;
@@ -176,7 +154,7 @@ public sealed class Cover : Control
         var width = _width = PixelWidth();
         for (var i = 0; i < urls.Count; i++)
         {
-            var bmp = await ImageStore.Shared.Get(Sized(urls[i], width), width);
+            var bmp = await ImageStore.Shared.Get(CoverSizes.Sized(urls[i], width), width);
             if (load != _load) return;
             _images[i] = bmp;
             _failed[i] = bmp is null;
@@ -303,4 +281,31 @@ public sealed class Cover : Control
         var h = dest.Height / scale;
         context.DrawImage(img, new Rect((src.Width - w) / 2, (src.Height - h) / 2, w, h), dest);
     }
+}
+
+/// <summary>Picks the artwork size a cover needs (no Avalonia, so it can be tested on its own).</summary>
+public static class CoverSizes
+{
+    /// <summary>
+    /// The server's artwork comes in 100 px (Small), 300 px (Medium) and the original. A cover drawn wider than its
+    /// size asks for the next one (<c>size=</c> in both artwork URLs).
+    /// </summary>
+    public static Uri Sized(Uri url, int width)
+    {
+        var text = url.ToString();
+        var at = text.IndexOf("size=", StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return url;
+        var start = at + "size=".Length;
+        var end = text.IndexOf('&', start);
+        var size = end < 0 ? text[start..] : text[start..end];
+        var bigger = size.ToLowerInvariant() switch
+        {
+            "small" when width > 300 => "Original",
+            "small" when width > 100 => "Medium",
+            "medium" when width > 300 => "Original",
+            _ => null,
+        };
+        return bigger is null ? url : new Uri(text[..start] + bigger + (end < 0 ? "" : text[end..]), url.IsAbsoluteUri ? UriKind.Absolute : UriKind.Relative);
+    }
+
 }

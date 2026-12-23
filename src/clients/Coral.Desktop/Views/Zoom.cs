@@ -5,9 +5,9 @@ namespace Coral.Desktop.Views;
 
 /// <summary>
 /// The zoom in use (1 is 100 %), for the views: each window's content sits in a LayoutTransformControl bound to
-/// <see cref="Transform"/>, and popups follow their anchor (<c>Popup.InheritsTransform</c>, turned on in App).
+/// <see cref="Transform"/>, and popups follow their anchor (<c>Popup.InheritsTransform</c>, turned on in Styles.axaml).
 /// Covers, washes and popup offsets read <see cref="Value"/>. <see cref="ViewModels.ShellViewModel"/> owns the choice
-/// and sets it here. UI thread only.
+/// and the main window sets it here. UI thread only.
 /// </summary>
 public sealed class Zoom : INotifyPropertyChanged
 {

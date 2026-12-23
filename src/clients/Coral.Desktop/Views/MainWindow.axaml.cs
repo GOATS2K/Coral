@@ -162,6 +162,7 @@ public partial class MainWindow : Window
         {
             if (DataContext is not ShellViewModel shell) return;
             UpdateMaxZoom();
+            Zoom.Shared.Set(shell.ShownZoom);
             ApplyZoom();
             OpenWhereItWas(shell.Prefs.Window);
             UpdateLayoutMode();
@@ -172,6 +173,7 @@ public partial class MainWindow : Window
                 if (e.PropertyName == nameof(ShellViewModel.Modal)) QuickSearchFocus(shell.Modal);
                 if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) Scroller.Offset = default;
                 if (e.PropertyName == nameof(ShellViewModel.Tablet)) ApplyLayoutMode(shell.Tablet);
+                if (e.PropertyName == nameof(ShellViewModel.ShownZoom)) Zoom.Shared.Set(shell.ShownZoom);
                 // The banner's menu goes with the banner.
                 if (e.PropertyName == nameof(ShellViewModel.Toast) && shell.Toast is not { OpensMenu: true }) _bannerMenu?.Hide();
             };

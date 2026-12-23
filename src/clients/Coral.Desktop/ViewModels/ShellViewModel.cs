@@ -258,7 +258,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Username = session.Username;
         UsesThisComputer = false;
         OnThisComputer = false;
-        Player.FileOnThisComputer = null;
+        Player.ThisComputer = null;
         var api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
             onTokens: t => _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
             onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut), handler: ApiHandler,
@@ -372,7 +372,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Api = null;
         UsesThisComputer = false;
         OnThisComputer = false;
-        Player.FileOnThisComputer = null;
+        Player.ThisComputer = null;
         MissingFolders.Clear();
         _folderWatch++;
         OnPropertyChanged(nameof(HasMissingFolder));

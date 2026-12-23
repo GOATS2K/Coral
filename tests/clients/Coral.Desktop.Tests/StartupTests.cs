@@ -132,15 +132,16 @@ public class RenameDeviceTests
     }
 
     [Fact]
-    public void ShowLogSelectsTheLogFile()
+    public void ShowLogsProgramSelectsTheLogOnMacAndOpensItsFolderElsewhere()
     {
         var file = Path.Combine(TestTemp.Dir("coral-reveal").FullName, "coral-desktop.log");
         File.WriteAllText(file, "");
         var start = FileReveal.Command(file);
         if (OperatingSystem.IsWindows())
         {
+            // The fallback after the shell's own call (WindowsShell) failed.
             Assert.Equal("explorer.exe", start.FileName);
-            Assert.Equal($"/select,\"{file}\"", start.Arguments);
+            Assert.Equal([Path.GetDirectoryName(file)!], start.ArgumentList);
         }
         else if (OperatingSystem.IsMacOS())
             Assert.Equal(["-R", file], start.ArgumentList);

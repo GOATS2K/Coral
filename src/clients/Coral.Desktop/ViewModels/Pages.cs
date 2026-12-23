@@ -50,7 +50,36 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     public ObservableCollection<CardSection> Sections { get; } = [];
 
     /// <summary>The server has no music yet.</summary>
-    [ObservableProperty] private bool _noMusic;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowAddMusic))] private bool _noMusic;
+
+    /// <summary>"Add your music": no music, and no scan on the card (queued, held or running). Never both at once.</summary>
+    public bool ShowAddMusic => NoMusic && Shell.Scans.Line is null;
+
+    private bool _following;
+
+    /// <summary>
+    /// The scan card came or went. A scan that starts after Home said "no music" (held before a restart, or "Scan all
+    /// folders now" from another client): Home loads again and follows it to its first albums.
+    /// </summary>
+    internal void ScanCardChanged()
+    {
+        OnPropertyChanged(nameof(ShowAddMusic));
+        if (!NoMusic || Shell.Scans.Line is null || _following || Shell.CurrentPage != this) return;
+        _following = true;
+        _ = Follow();
+
+        async Task Follow()
+        {
+            try
+            {
+                await Reload();
+            }
+            finally
+            {
+                _following = false;
+            }
+        }
+    }
     [ObservableProperty] private bool _isAdmin;
 
     public override bool ShowsLibrary => true;
@@ -158,12 +187,16 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     }
 
     /// <summary>
-    /// A scan runs, or a folder was just added and its scan hasn't shown yet (the server queues it): an empty folder
-    /// counts as scanning until <see cref="ShellViewModel.ScanExpectedUntil"/>.
+    /// A folder's scan is queued, held for the GPU answer, or runs. The server lists each from the moment it exists,
+    /// with no time limit: a GPU download takes minutes, and Home never says "no music" meanwhile. The card shows
+    /// what the folders show.
     /// </summary>
-    private async Task<bool> Scanning() =>
-        await Api.MusicFolders() is { } folders && (folders.Any(f => f.Scan is { CompletedAt: null })
-            || DateTime.UtcNow < Shell.ScanExpectedUntil && folders.Any(f => f.Scan is null && f.TrackCount == 0));
+    private async Task<bool> Scanning()
+    {
+        var folders = await Api.MusicFolders();
+        Shell.Scans.Folders(folders);
+        return folders.Any(FolderScans.Busy);
+    }
 
     /// <summary>The empty library's line: on this computer the user picks a folder here; a server's admin adds one there.</summary>
     public string AddMusicLine => Shell.UsesThisComputer

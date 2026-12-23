@@ -186,7 +186,6 @@ public sealed partial class ShellViewModel
         try
         {
             var folder = await api.AddMusicFolder(path);
-            ScanExpectedUntil = DateTime.UtcNow.AddSeconds(30);
             // The scan waits for the GPU answer; it starts once the offer closes.
             if (folder is { GpuOffer: { } offer })
                 OpenGpuOffer(offer.DownloadBytes, GpuOfferStart.Offer, ReloadHome);
@@ -198,9 +197,6 @@ public sealed partial class ShellViewModel
             else ShowToast(new ToastViewModel(null, e.Message, null));
         }
     }
-
-    /// <summary>A folder was just added: Home waits this long for its scan to show before it says the library is empty.</summary>
-    internal DateTime ScanExpectedUntil { get; set; }
 
     private void ReloadHome()
     {

@@ -226,6 +226,20 @@ Read the app's design rules before you change any UI.
 
 - **Coral.iOS**: read `docs/ios-code-rules.md` before you change code in `src/clients/Coral.iOS` (views, state, concurrency, storage, network, audio, logging, tests).
 
+- **C# that calls the operating system** (Win32, COM, Objective-C, X11, libmpv):
+  - Call it by name: `[LibraryImport]` or `[DllImport]` for functions, a `[ComImport]` interface for COM. Never take a function by its number from a table, and no function pointers (`delegate* unmanaged`) where a named import works.
+  - Constants and structs have the names from the system's own header, and a comment names the header.
+  - `unsafe` goes on the one method that needs it, never on the class. No pointers to pointers.
+  - It lives in one small class. The rest of the app calls normal C# methods and sees no handles.
+  - If a line needs a comment to say what it calls, rewrite the line.
+  - `MacMediaSession`, `MpvEngine` and `LibMpv` are older than these rules. Don't copy their style.
+
+## Before a pull request goes to the user
+
+- Whoever hands it over reads the whole diff first, also when another agent wrote it. Green tests don't replace that.
+- Read it as the user will: would they ask "what is this?" at any line? Then rewrite it, or explain in the pull request why it must be so.
+- Don't tell the user a pull request is ready to merge when you haven't read its code.
+
 ## Development Workflow
 
 1. **Backend Changes**: After modifying controllers or DTOs, rebuild to regenerate OpenAPI spec, then run `bun generate-client` in src/clients/Coral.Web and `python3 -I src/clients/Coral.Desktop/Api/generate-models.py`, and commit `Models.g.cs` as the script writes it (never edit it by hand; CI checks it). Types Desktop writes by hand are listed in the script's `HAND_WRITTEN`.

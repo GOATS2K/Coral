@@ -313,6 +313,30 @@ public class GpuTests
         await api.DidNotReceive().DeclineGpuOffer(Arg.Any<CancellationToken>());
     }
 
+    /// <summary>
+    /// The built-in server runs in the app, so the app restarts, not only its server: that one never came back (beta 2).
+    /// A copy that can't start itself again says so at once, and nothing stops.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData(true, GpuOfferView.Restart)]
+    [InlineData(false, GpuOfferView.Gone)]
+    public async Task WithTheBuiltInServerTheAppRestarts(bool canRestart, GpuOfferView then)
+    {
+        var api = Gpus.Api(Gpus.Status(GpuStateDto.RestartNeeded, held: 1));
+        var host = Substitute.For<IServerRestartHost>();
+        host.ServerIsInThisApp.Returns(true);
+        host.RestartApp().Returns(canRestart);
+        var offer = Offer(api, GpuOfferStart.Watch, host: host);
+        await Gpus.Pump(() => offer.View == GpuOfferView.Restart);
+        await offer.RestartCommand.ExecuteAsync(null);
+        host.Received(1).RestartApp();
+        host.DidNotReceive().RestartStarted();
+        await api.DidNotReceive().RestartServer(Arg.Any<CancellationToken>());
+        Assert.Equal(then, offer.View);
+        Assert.Equal(canRestart, offer.IsRestarting);
+        Assert.Equal(!canRestart, offer.RestartCommand.CanExecute(null));
+    }
+
     [AvaloniaFact]
     public async Task ARestartWithNoAnswerSaysToStartCoralAgain()
     {

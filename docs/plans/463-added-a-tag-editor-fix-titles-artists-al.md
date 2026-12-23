@@ -163,9 +163,12 @@ For each file, alone, so one failure never stops the others:
    time differ from what the editor showed). A file that is playing can be saved later (see "Files in use").
 2. **Copy** it to `.<name>.<random>.coral-tmp` in the same folder (same drive, so the swap is one rename). The name is
    hidden and not an audio extension, so the scanner and the file watcher skip it.
+   Every ATL read in this task goes through `AtlFile.Read` from #470 (never `new ATL.Track(path)`), so drives that
+   return files in portions give whole reads: the first read here, the verify read in step 4, the re-index after the
+   swap, and the cover code. This task lands after #470 and builds on it.
 3. **Write** the tags to the copy with ATL. Only the changed fields are set; every other field (AdditionalFields,
    pictures, chapters, lyrics, ReplayGain, Serato data) stays as ATL read it.
-4. **Verify** the copy: ATL reads it again; the changed fields have the new values; every other field and picture is
+4. **Verify** the copy: `AtlFile.Read` reads it again (a short read fails the check, never passes it); the changed fields have the new values; every other field and picture is
    byte for byte as before; ffmpeg's hash of the audio packets (`-map 0:a -c copy -f md5`) and the duration equal the
    original's. Any difference: delete the copy, report "The check failed. The file is not changed.", leave the
    original.
@@ -188,7 +191,9 @@ results.
   type.
 - `{track}` has two digits ("01"), `{disc}` one; `{track:3}` gives three. Other modifiers: `{title:upper}`,
   `{title:lower}`, `{title:caps}`. Nothing else in the first version.
-- Everything else is plain text, brackets and parentheses too. `/` starts a folder (rename only). `{{` and `}}` write
+- Everything else is plain text, brackets and parentheses too. **`/` starts a folder** (rename only), on every OS.
+  `\` in the pattern is read as `/` too, on every OS, so a pattern typed with Windows habits gives the same folders on
+  Linux and macOS. Neither can end up inside a name: a `/` or `\` from a tag's value becomes "-". `{{` and `}}` write
   a brace.
 - **Empty tags**: a group in `[…]` or `(…)` whose tags are all empty is left out with the space before it:
   "[{catalognumber}]" without a catalogue number leaves nothing, and "[{source} {format}]" without a source gives
@@ -209,7 +214,7 @@ results.
 
 ## Renaming and moving
 
-- A pattern with `\` creates folders, so renaming also moves files. The target must stay inside the track's music
+- A pattern with `/` (or `\`, read as `/`) creates folders, so renaming also moves files. The target must stay inside the track's music
   folder (resolved full paths, no `..`, no links out). Name parts are trimmed, trailing dots dropped (Windows) and kept
   under 255 bytes.
 - Never overwrite: a name another file already has, or two files getting one name (compared ignoring case on Windows
@@ -229,7 +234,9 @@ to" under those. Add, replace, remove. "Save to": **Each file** (embedded front 
 next to the music), **Only Coral** (Coral's artwork only). Album folder is offered only when it can't end up on other
 music: the tracks are one album and their folder (disc folders count as one) holds no other audio. Coral already
 prefers a folder image (IndexerService.PickArtwork), so writing into the files when a folder image exists also says
-so: "This folder has a cover image. Coral shows that one." Remove with "Album folder" moves the image to the undo
+so: "This folder has a cover image. Coral shows that one." The cover code builds on #470's `PickArtwork` and its
+`ArtworkImage` checks: a new image is checked with them before it is written into files or the folder, and the album's
+artwork is then picked again by that same code.Remove with "Album folder" moves the image to the undo
 store, never deletes it outright.
 
 ## Undo
@@ -329,16 +336,21 @@ Server and libraries:
   `POST /api/tags/preview/rename`, `POST /api/tags/preview/from-names`, `POST /api/tags/preview/credits`, `POST /api/tags` (tags, saveTo),
   `POST /api/tags/rename`, `POST /api/tags/from-names`, `PUT`/`DELETE /api/tags/cover`, `POST /api/tags/undo`,
   `GET`/`PUT /api/tags/settings` (saveTo, recent patterns). Results list each file's outcome; errors use APIError.
-- `src/lib/Coral.Dto`: the DTOs. `openapi.json` from the build; `VERSION` minor up.
+- `src/lib/Coral.Dto`: the DTOs. `openapi.json` as `dotnet build` writes it (never by hand); `VERSION` minor up.
+- **Generated client code, never edited by hand**: after the API change, `bun generate-client` in
+  src/clients/Coral.Web writes `src/api/schema.d.ts`, and `python3 -I src/clients/Coral.Desktop/Api/generate-models.py`
+  writes `Api/Models.g.cs`. Both are committed as the tools write them (CI checks Models.g.cs). No new DTO goes into
+  either file by hand.
 
 Clients:
 - Coral.Web: `src/ui/TagEditor.tsx`, `src/state/tagEditor.ts`, styles in `src/index.css`, "Edit tags" in the
   track and album menus of `src/lib/menus.tsx` (already in as design), and in the playlist header's ··· (an admin
-  item before Delete playlist, the same pencil item; added in the build), `src/api/schema.d.ts`. Row picking:
+  item before Delete playlist, the same pencil item; added in the build), `src/api/schema.d.ts` (generated, see
+  above). Row picking:
   `src/ui/TrackRow.tsx` (the `selected` style is in as design), the track lists' pages, `selectionMenu` in
   `src/lib/menus.tsx` (in as design). `src/ui/tagPattern.ts` is a
   design stand-in and goes: previews come from the server.
-- Coral.Desktop: the same editor in Avalonia (`Views/TagEditorView.axaml`, a view model, `Api/Models.g.cs`), "Edit
+- Coral.Desktop: the same editor in Avalonia (`Views/TagEditorView.axaml`, a view model, `Api/Models.g.cs` generated as above), "Edit
   tags" in `ViewModels/Menus.cs`, and the same row picking on Desktop's track lists. Designed from the approved web option with headless renders before it's built.
 - `docs/design/web/README.md`: the editor's rules once approved.
 
@@ -356,6 +368,9 @@ Clients:
   since: each fails alone, the others save.
 - **Coral-only**: survives a rescan, also after the file's other tags change; FileValue follows the file; albums
   regroup by the shown name; "use the file's value" and writing to the file both clear it.
+- **Folder separator**: `/` and `\` in a pattern give the same folders, run on Linux, macOS and Windows in CI's
+  matrix where available (the engine is pure C#, so the Linux run checks the logic; path building uses
+  `Path.Combine`). A `/` or `\` in a tag value becomes "-" and never makes a folder.
 - **Patterns**: a table of results for the user's patterns (`{albumartist} - {album} ({year}) [{catalognumber}]
   [{source} {format}]/{track} - {artist} - {title}` and `{artist} - {title} [{edition}]`), every modifier, `/`,
   `{{ }}`, empty tags inside and outside groups, bad characters, unknown modifiers, unclosed braces. From names:

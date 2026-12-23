@@ -137,8 +137,10 @@ public static class ArtworkImage
         var matching = 0;
         while (matching < CompareSize && Difference(savedRows[matching], wholeRows[matching]) <= RowMatches)
             matching++;
-        // The row where the picture stops may be half picture, half black; the rows below it must all be black
-        var below = Enumerable.Range(matching + 1, Math.Max(0, CompareSize - matching - 1)).ToList();
+        // Scaling blurs where the picture stops: the two rows there may be part picture, part black. The rows below
+        // them must all be black
+        var first = matching + 2;
+        var below = Enumerable.Range(first, Math.Max(0, CompareSize - first)).ToList();
         return below.Count > 0
                && below.All(row => Brightest(savedRows[row]) <= RowIsBlack)
                && below.Any(row => Brightest(wholeRows[row]) >= RowIsVisible);

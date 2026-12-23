@@ -13,6 +13,8 @@ namespace Coral.Services.Indexer;
 /// artists, tagged with an album name or not (named after the folder then: a folder of untagged bootlegs is one
 /// album). Disc folders like "CD1" count as their parent.</item>
 /// </list>
+/// After a scan, <see cref="AlbumJoins"/> can join albums that are one release split by these keys. A joined album's
+/// key starts with "join:" ("join:dir:", "join:itunes:", "join:ipod:").
 /// </summary>
 public static partial class AlbumIdentity
 {
@@ -23,6 +25,11 @@ public static partial class AlbumIdentity
 
     [GeneratedRegex(@"^(cd|disc|disk)\s*(\d+)$", RegexOptions.IgnoreCase)]
     private static partial Regex DiscFolder();
+
+    [GeneratedRegex(@"^F(\d{2})$", RegexOptions.IgnoreCase)]
+    private static partial Regex IpodFolder();
+
+    public const string JoinPrefix = "join:";
 
     public static bool IsCompilation(ATL.Track track) =>
         IsVariousArtists(track.AlbumArtist)
@@ -61,6 +68,11 @@ public static partial class AlbumIdentity
             ? int.Parse(match.Groups[2].Value)
             : null;
 
-    private static string Normalize(string? value) =>
+    /// <summary>An iPod's music folder: F00 to F49 (iPod_Control/Music/F03).</summary>
+    public static bool IsIpodFolder(string directory) =>
+        IpodFolder().Match(Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar))) is { Success: true } match
+        && int.Parse(match.Groups[1].Value) <= 49;
+
+    internal static string Normalize(string? value) =>
         TextSanitizer.SanitizeForUtf8(value?.Trim().ToLowerInvariant()) ?? "";
 }

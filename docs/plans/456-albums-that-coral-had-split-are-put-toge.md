@@ -102,9 +102,13 @@ albums. User decision: the server only, no app change.
 - Written in `AlbumJoins.Apply`, in its transaction: every album it leaves empty gets a redirect to the album that got
   most of its tracks (the same pick as for its favourites). So it works for joins after a normal scan (#455) and for
   the migration, and when a joined album is emptied by a split.
-- **Split again**: when `Apply` needs a new album for an own key, and a redirect has that key, the album is made again
-  with the old id and the redirect is deleted. When an album with that key already exists, the redirect points to it.
-  So the old ids open the pieces again.
+- Also written at the end of a scan by `MoveFavorites`, for an album that indexing emptied (a tag change moved its
+  tracks, for example a year fixed so a piece can join). Found by the tests: without it, a piece emptied this way
+  answered 404. Not in a stopped scan (`CutShort`): there the context can hold unsaved changes.
+- **Split again**: when `Apply` or a scan (`GetAlbumBulk`) makes a new album for a key, and a redirect has that key,
+  the album is made again with the old id, and the redirect goes (`AlbumRedirects.DeleteGivenBack` at the end of each
+  scan). When an album with that key already exists, the redirect points to it. So the old ids open the pieces again.
+  A joined album's own id opens the piece it was before the join (as a joined album it had another key).
 - `AlbumRedirects.Resolve(context, id)`: the id itself when the album exists, else it follows the redirects (at most
   16 steps, as for artists), else null (404 as today).
 - Used by every endpoint an app calls with a saved album id: `GET /api/albums/{albumId}`, `/{albumId}/tracks`,
@@ -133,12 +137,16 @@ What a downloaded piece looks like in the apps after the join (from reading the 
 - `src/server/Coral.Api/CoralServer.cs`: the backup also for pending data migrations.
 - `src/lib/Coral.Database.Models/AlbumRedirect.cs` (new), `src/lib/Coral.Database/CoralDbContext.cs`, and the
   migration `…_AddAlbumRedirects.cs` (new).
-- `src/lib/Coral.Services/Indexer/AlbumRedirects.cs` (new): `Resolve`, and the write and reuse used by `Apply`.
+- `src/lib/Coral.Services/Indexer/AlbumRedirects.cs` (new): `Resolve`, `Add`, `OldIds` and `DeleteGivenBack`.
+- `src/lib/Coral.Services/Indexer/IndexerService.cs`: also `GetAlbumBulk` gives an old id back, and `MoveFavorites`
+  writes redirects at the end of a scan.
 - `src/lib/Coral.Services/Indexer/AlbumJoins.cs`: write redirects, reuse an old id on a split.
-- `src/server/Coral.Api/Controllers/AlbumsController.cs`, `DownloadsController.cs`, `FavoritesController.cs`,
-  `ArtworkController.cs`: resolve the album id first.
-- `tests/lib/Coral.Services.Tests/AlbumRedirectTests.cs` (new), and an API test that the old id answers.
-- `tests/lib/Coral.Services.Tests/JoinSplitAlbumsTests.cs` (new).
+- The services behind those endpoints resolve the album id first (the controllers stay as they are):
+  `LibraryService.GetAlbum` (album and tracks) and `GetRecommendationsForAlbum`, `AnalysisRequests.AnalyseAlbum`,
+  `TrackDeliveryService` (album downloads), `FavoritesService.AddAlbum` and `RemoveAlbum`,
+  `ArtworkService.GetAlbumArtwork`.
+- `tests/lib/Coral.Services.Tests/IndexerServiceTests.Migration.cs` (new): the migration and redirect tests below.
+- `tests/lib/Coral.Api.Tests/ScanAnalysisQueueTests.cs`: its fake indexer gets `JoinAlbums`.
 - `tests/lib/Coral.Api.Tests/DatabaseVersionTests.cs`: backup cases for data migrations.
 - One schema change (`AlbumRedirects`). No new endpoint, DTO, `openapi.json` or client model change.
 
@@ -153,7 +161,7 @@ Log lines only, no UI text.
 
 ## Tests
 
-`JoinSplitAlbumsTests` (real files with invented tags, real scan, the test database):
+`IndexerServiceTests.Migration.cs`, migration part (real files with invented tags, real scan, the test database):
 
 - **Old library**: a helper makes the state a scan before #455 left. It scans the three layouts (iTunes `Music/Ana`,
   `Music/Bo`, `Music/Cy` "Hits Mix"; iPod `F03`/`F17`/`F41` "Road Songs"; one folder "VA - Summer Hits" with an album
@@ -167,19 +175,18 @@ Log lines only, no UI text.
 - Kept: a play, a playlist entry, a hidden track, a track favourite, an album favourite on a piece (moves to the
   joined album), the key/BPM of a track and its embedding row, and the oldest added date.
 - Runs twice: the second run changes nothing.
-- Stopped in the middle: cancel between two libraries, and a run where `Apply` committed but the rest did not (call
-  `AlbumJoins.Apply` alone, then the migration). Both end equal to one clean run, with no empty albums and the right
-  search text.
+- Stopped in the middle: a run cancelled before it starts changes nothing and the next run joins, and a run where
+  `Apply` committed but the rest did not (call `AlbumJoins.Apply` alone, then the migration) ends equal to one clean
+  run, with no empty albums and the right search text.
 - An offline library (its folder removed) still joins.
-- The runner records it on a fresh database without running it.
+- A fresh database records it without running it: the runner's existing rule, tested in `DataMigrationRunnerTests`.
 
-`AlbumRedirectTests` (real scans):
-- After a join by a normal scan, and after the migration: each piece's old id gives the joined album in `Resolve`,
-  and in the API (`GET /api/albums/{old}`, `/tracks`, `POST /api/downloads/albums/{old}`, artwork by album id, a
-  favourite by old id).
-- A join that splits again (a duplicate track number added): the old ids are real albums again, with the same ids.
-- A chain (piece → joined → piece after a split) resolves. An id that never existed stays 404.
-- A crash inside `Apply` writes no redirect (one transaction).
+Redirect part (real scans):
+- After the migration: each piece's old id gives the joined album in `Resolve`, `LibraryService.GetAlbum` and a
+  favourite by old id. An id that never existed stays null.
+- A join by a normal scan (Bo's year fixed), then a split again (the year contradicts again): the emptied piece's id
+  opens the joined album, then is a real album again with the same id, and the joined album's id opens its piece.
+- The end-to-end run checks the endpoints over HTTP (album, tracks, download, artwork by album id).
 
 `DatabaseVersionTests`:
 - A database with tracks, its EF migrations applied and one data migration not recorded: the copy is made, named after
@@ -212,8 +219,8 @@ End to end, by hand in `/job/work` (not in the repo):
 ## Open questions
 
 - **Downloads in the apps**: decided, the server only (section 4). No follow-up task for the app lists for now.
-- **Redirects from #455's regroups during indexing** (`_albumMoves`, a changed tag) are out of scope. Only joins and
-  splits write redirects.
+- **Redirects from regroups during indexing** (`_albumMoves`, a changed tag): added after all (see section 4), because
+  a join after a normal scan often comes from such a change.
 - **Which libraries**: all scanned libraries, also ones whose folder is offline. Never-scanned libraries have no tracks.
 - **Backup when only a data migration is pending**: I assume every future data migration should get one too (simpler
   than a flag per migration). It costs one copy of `coral.db` per start that has a pending data migration.

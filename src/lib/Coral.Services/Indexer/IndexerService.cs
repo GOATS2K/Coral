@@ -1307,7 +1307,11 @@ public class IndexerService : IIndexerService
     /// A favourite on an album that regrouping left empty moves to the album most of its tracks went to, unless that
     /// one is a favourite already. Before the empty albums are deleted.
     /// </summary>
-    private async Task MoveFavorites()
+    /// <param name="redirect">
+    /// Also leave a redirect from each emptied album (<see cref="AlbumRedirects"/>). Only at the end of a scan, once
+    /// its changes are saved: it saves the context.
+    /// </param>
+    private async Task MoveFavorites(bool redirect = false)
     {
         foreach (var (oldAlbumId, targets) in _albumMoves)
         {
@@ -1315,7 +1319,8 @@ public class IndexerService : IIndexerService
                 continue;
             var target = targets.MaxBy(t => t.Value).Key;
             // Apps keep album ids (downloads): the old id opens the album most of its tracks went to
-            await AlbumRedirects.Add(_context, oldAlbumId, target);
+            if (redirect)
+                await AlbumRedirects.Add(_context, oldAlbumId, target);
             // Every user's (the scan has no signed-in user), except users who have the target already
             var moved = await _context.FavoriteAlbums.IgnoreQueryFilters()
                 .Where(f => f.AlbumId == oldAlbumId
@@ -1602,7 +1607,7 @@ public class IndexerService : IIndexerService
 
         // Favourites follow regrouped tracks, then the pieces of one release join (and a join that no longer holds
         // splits). Then orphaned albums and artists go (album/genre changes during rescans).
-        await MoveFavorites();
+        await MoveFavorites(redirect: true);
         cancellationToken.ThrowIfCancellationRequested();
         var joinsPending = _tracksChanged
                            || await _context.MusicLibraries.AnyAsync(l => l.Id == library.Id && l.AlbumJoinsPending, cancellationToken);

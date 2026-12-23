@@ -554,6 +554,12 @@ public sealed partial class Player : ObservableObject
     {
         Position = seconds;
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.Seek, PositionMs: (int)(seconds * 1000)))) return;
+        if (_idle && _loaded.Count == 0)
+        {
+            // Nothing is open (a start with the last music back): Play opens the track at this position.
+            Seeked?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         _engine.Seek(seconds);
         _plays.Jumped();
         StartAudio(seconds);
@@ -760,6 +766,11 @@ public sealed partial class Player : ObservableObject
                 : await api.Stream(track.Id, "original", "original");
             return Rebase(ThisComputer?.RunningServer ?? api.Base, stream.Link);
         }
+        catch (CoralApiException e) when (e.Status == System.Net.HttpStatusCode.NotFound && SkipMissing(track.Id))
+        {
+            Console.Error.WriteLine($"[Coral] {track.Id} “{track.Title}” isn't on the server any more: left out");
+            return null;
+        }
         catch (CoralApiException e)
         {
             Error = e.Unreachable ? "Can’t reach your Coral server. Retrying…" : e.Message;
@@ -774,10 +785,29 @@ public sealed partial class Player : ObservableObject
             {
                 var gen = _generation;
                 await Task.Delay(TimeSpan.FromSeconds(5));
-                if (gen == _generation && Error is not null && Index is { } i) Load(i);
+                // From where it was: Play on a two-hour mix that is half heard doesn't start it over.
+                if (gen == _generation && Error is not null && Index is { } i) Load(i, Position);
             }
             return null;
         }
+    }
+
+    /// <summary>
+    /// The server doesn't have this track any more: its entries leave the queue, and the next one takes the playing one's
+    /// place. False, and nothing changes, when there is no next one: then the error shows.
+    /// </summary>
+    private bool SkipMissing(Guid trackId)
+    {
+        if (Current is not { } current || Index is not { } i) return false;
+        if (current.Track.Id != trackId)
+        {
+            EditQueue(q => q.RemoveAll(x => x.Track.Id == trackId));
+            return true;
+        }
+        if (_queue.Skip(i + 1).FirstOrDefault(q => q.Track.Id != trackId) is not { } next) return false;
+        _queue.RemoveAll(q => q.Track.Id == trackId);
+        Load(_queue.IndexOf(next), play: _pendingStart?.Play ?? true);
+        return true;
     }
 
     /// <summary>The server builds stream links from the host it was reached on; re-root them on the configured server.</summary>
@@ -911,9 +941,10 @@ public sealed partial class Player : ObservableObject
             _queue.Clear();
             _queue.AddRange(state.Queue);
             _unshuffled = state.Unshuffled?.ToList() ?? [];
+            // First: the system's media controls read it when the track or its length changes.
+            Position = state.Position;
             Index = state.Index is { } i && i >= 0 && i < _queue.Count ? i : null;
             Duration = Current?.Track.DurationInSeconds ?? 0;
-            Position = state.Position;
             Paused = !state.Playing;
             Buffering = false;
             Starting = false;
@@ -937,12 +968,44 @@ public sealed partial class Player : ObservableObject
     }
 
     /// <summary>
-    /// This computer's queue, track, position and settings, paused, to carry on after Coral restarts for an update.
+    /// This computer's queue, track, position and settings, paused, to carry on at Coral's next start.
     /// Null while another device plays (that device keeps the music) or when nothing is queued.
     /// </summary>
     public PlayerState? Snapshot() => Remote is null && _queue.Count > 0
         ? new PlayerState(_queue.ToList(), Index, false, Position, Shuffle, UnshuffledOrder, Repeat, Autoplay, Volume, Context)
         : null;
+
+    /// <summary>
+    /// The music of Coral's last run, paused where it was. Nothing is opened or logged: Play does that, at this position.
+    /// The volume is this computer's saved one.
+    /// </summary>
+    public void Restore(PlayerState state)
+    {
+        Mirror(state with { Playing = false, Volume = null });
+        _engine.SetLoopFile(Repeat == RepeatMode.One);
+    }
+
+    /// <summary>
+    /// After <see cref="Restore"/>, while nothing has played: tracks the server no longer has leave the queue. If the
+    /// current one is gone, the next one that exists takes its place, from its start.
+    /// </summary>
+    public void KeepOnly(Func<Guid, bool> exists)
+    {
+        if (Index is not { } i) return;
+        var at = _queue.FindIndex(i, q => exists(q.Track.Id));
+        if (at < 0) at = _queue.FindLastIndex(q => exists(q.Track.Id));
+        if (at < 0)
+        {
+            Reset();
+            return;
+        }
+        var item = _queue[at];
+        _queue.RemoveAll(q => !exists(q.Track.Id));
+        if (at != i) Position = 0;
+        Index = _queue.IndexOf(item);
+        Duration = item.Track.DurationInSeconds;
+        Changed();
+    }
 
     /// <summary>Carries on here from another device's state (TakeOver, Play here): its queue, at its position.</summary>
     public void Resume(PlayerState state)

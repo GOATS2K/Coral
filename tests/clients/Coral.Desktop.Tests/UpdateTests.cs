@@ -784,14 +784,14 @@ public class UpdateTests : IDisposable
         var store = new ResumeStore(_dir);
         store.Save(new ResumeState("2.2.0", snapshot));
         var read = store.Take()!;
-        Assert.Null(store.Take()); // once
+        Assert.Null(store.Take()!.Expected); // once
         Assert.Equal("2.2.0", read.Expected);
         Assert.Equal(tracks.Select(t => t.Id), read.Player!.Queue.Select(q => q.Track.Id));
         Assert.Equal(42, read.Player.Position);
         Assert.Equal(snapshot.Context, read.Player.Context);
 
         var after = new Player(new FakeEngine(), () => Make.Api()) { Autoplay = false };
-        after.Resume(read.Player);
+        after.Restore(read.Player);
         Assert.Equal(1, after.Index);
         Assert.True(after.Paused);
         Assert.Equal(tracks[1].Id, after.Current!.Track.Id);

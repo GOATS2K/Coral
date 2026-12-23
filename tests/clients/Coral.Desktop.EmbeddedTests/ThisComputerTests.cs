@@ -83,6 +83,102 @@ public class ThisComputerTests(FirstStart first)
     }
 
     [Fact]
+    public async Task AfterQuittingTheMusicIsBackWhereItWas()
+    {
+        var folder = TestFolders.New("memory");
+        var app = AppShell.Create();
+        var memory = new PlayerMemory(app.Player, new ResumeStore(folder), () => app.Shell.LibraryKey, a => a());
+        IReadOnlyList<Guid> queue;
+        Guid playing;
+        try
+        {
+            await app.Shell.Start();
+            var album = (await Task.WhenAll(first.Albums.Select(a => app.Shell.Api!.Album(a.Id)))).MaxBy(a => a.Tracks.Count)!;
+            app.Shell.Play(album.Tracks, 1, new PlaybackContext(PlaybackContextKind.Album, album.Id));
+            await AppShell.Until(() => app.Engine.Opened.Count > 0, "the player to open a track");
+            app.Player.Position = 21;
+            queue = app.Player.Queue.Select(q => q.Track.Id).ToList();
+            playing = app.Player.Current!.Track.Id;
+        }
+        finally
+        {
+            memory.Dispose();
+            await app.Close();
+        }
+
+        var again = AppShell.Create();
+        try
+        {
+            again.Shell.ResumeState = new ResumeStore(folder).Take();
+            var starting = again.Shell.Start();
+            // With the window: it doesn't wait for the server.
+            Assert.Equal(playing, again.Player.Current?.Track.Id);
+            Assert.True(again.Shell.NowPlaying.ShowsBar);
+            await starting;
+            Assert.Equal(queue, again.Player.Queue.Select(q => q.Track.Id));
+            Assert.Equal(21, again.Player.Position);
+            Assert.True(again.Player.Paused);
+            Assert.Empty(again.Engine.Opened);
+
+            again.Player.Toggle();
+            await AppShell.Until(() => again.Engine.Opened.Count > 0, "the player to open the track");
+            Assert.True(again.Engine.Opened[0].IsFile);
+        }
+        finally
+        {
+            await again.Close();
+        }
+    }
+
+    [Fact]
+    public async Task ATrackThatLeftTheLibraryLeavesTheQueue()
+    {
+        var app = AppShell.Create();
+        try
+        {
+            await app.Shell.Start();
+            var real = (await app.Shell.Api!.Album(first.Albums[0].Id)).Tracks[0];
+            var gone = real with { Id = Guid.NewGuid(), Title = "Gone" };
+            var state = new PlayerState([new QueueItem(gone, null), new QueueItem(real, null)], 0, false, 60, false, null, RepeatMode.Off, false, null, null);
+            await app.Close();
+
+            app = AppShell.Create();
+            app.Shell.ResumeState = new ResumeState(null, state, ThisComputer.Base.Host);
+            await app.Shell.Start();
+            await AppShell.Until(() => app.Player.Current?.Track.Id == real.Id, "the missing track to go");
+            Assert.Single(app.Player.Queue);
+            Assert.True(app.Player.Paused);
+            Assert.Equal(0, app.Player.Position);
+        }
+        finally
+        {
+            await app.Close();
+        }
+    }
+
+    [Fact]
+    public async Task AnotherLibrarysMusicIsNeverShown()
+    {
+        var app = AppShell.Create();
+        try
+        {
+            await app.Shell.Start();
+            var track = (await app.Shell.Api!.Album(first.Albums[0].Id)).Tracks[0];
+            await app.Close();
+
+            app = AppShell.Create();
+            app.Shell.ResumeState = new ResumeState(null,
+                new PlayerState([new QueueItem(track, null)], 0, false, 5, false, null, RepeatMode.Off, false, null, null), "another library");
+            await app.Shell.Start();
+            Assert.Null(app.Player.Current);
+        }
+        finally
+        {
+            await app.Close();
+        }
+    }
+
+    [Fact]
     public async Task CoversComeThroughTheHandler()
     {
         await using var local = Library.NewLocal();

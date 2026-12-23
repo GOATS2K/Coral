@@ -101,12 +101,16 @@ Home:
 
 - `src/server/Coral.Api/Workers/AnalysisSpeed.cs` (new), `Workers/EmbeddingWorker.cs`,
   `Controllers/SoundAnalysisController.cs`, `openapi.json`
-- `src/clients/Coral.Web/src/api/schema.d.ts`, `src/ui/AnalysisNotice.tsx`, `src/pages/Home.tsx`,
-  `src/pages/Settings.tsx`, `src/index.css`, `e2e/mock-api.ts`, a new `e2e/analysis.spec.ts`
-- `src/clients/Coral.Desktop/Api/Models.g.cs`, `ViewModels/Pages.cs`, `ViewModels/Settings.cs`,
-  `Services/PreferencesStore.cs`, `Views/HomeView.axaml`, `Views/SoundAnalysisView.axaml`
+- `src/clients/Coral.Web/src/api/schema.d.ts`, `src/lib/analysisNotice.ts` (new: the rule, no imports),
+  `src/ui/AnalysisNotice.tsx`, `src/state/atoms.ts` (the shown and closed flags), `src/pages/Home.tsx`,
+  `src/pages/Settings.tsx`, `src/index.css`, `e2e/mock-api.ts` (`server.analysis`, `analysisStatus`), a new
+  `e2e/analysis.spec.ts`
+- `src/clients/Coral.Desktop/Api/Models.g.cs`, `ViewModels/AnalysisNotice.cs` (new: the same rule),
+  `ViewModels/Pages.cs`, `ViewModels/Settings.cs`, `Services/PreferencesStore.cs` (`AnalysisNotices` per server),
+  `Views/HomeView.axaml`, `Views/SoundAnalysisView.axaml`
 - `tests/lib/Coral.Api.Tests/AnalysisSpeedTests.cs` (new), `SoundAnalysisProgressTests.cs`
-- `tests/clients/Coral.Desktop.Tests/AnalysisNoticeViewTests.cs` and a view model test
+- `tests/clients/Coral.Web.Tests/analysisNotice.test.ts` (new)
+- `tests/clients/Coral.Desktop.Tests/HomeAnalysisTests.cs` (new), `AnalysisNoticeViewTests.cs` (real-server render)
 - `docs/design/web/README.md`
 
 ## Tests

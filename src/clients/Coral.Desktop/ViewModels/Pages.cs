@@ -152,7 +152,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
                 Analysed(await Api.SoundAnalysis());
             }
         }
-        catch (CoralApiException e)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
             Console.Error.WriteLine($"[Coral] sound analysis status: {e.Message}");
         }
@@ -170,7 +170,8 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             Analysed(await Api.SoundAnalysis());
             _ = WatchAnalysis();
         }
-        catch (CoralApiException e)
+        // The card is extra: Home loads without it whatever went wrong.
+        catch (Exception e) when (e is not OperationCanceledException)
         {
             Console.Error.WriteLine($"[Coral] sound analysis status: {e.Message}");
         }

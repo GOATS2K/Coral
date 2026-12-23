@@ -548,9 +548,8 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
     public bool Analysing => Status is { Analysing: true, TotalTracks: > 0 };
     public string Progress => Status is { } s ? $"{s.AnalysedTracks:N0} of {s.TotalTracks:N0}" : "";
     public double Fraction => Status is { TotalTracks: > 0 } s ? (double)s.AnalysedTracks / s.TotalTracks : 0;
-    /// <summary>DESIGN ONLY (task 454): the time left the server will send, in seconds.</summary>
-    internal static int? DesignSecondsLeft { get; set; }
-    public string? TimeLeft => DesignSecondsLeft is { } s ? $"About {ModelExtensions.Length(s)} left" : null;
+    /// <summary>"About 2 h 45 min left" under the bar, once the server knows the speed.</summary>
+    public string? TimeLeft => Status is { } s ? AnalysisNotice.TimeLeft(s) : null;
     public string Footer => Status is { } s
         ? $"More is faster. It uses more of the server’s processor. The server has {ModelExtensions.Count(s.CpuCores, "core")}."
         : "";
@@ -569,6 +568,7 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
         OnPropertyChanged(nameof(Analysing));
         OnPropertyChanged(nameof(Progress));
         OnPropertyChanged(nameof(Fraction));
+        OnPropertyChanged(nameof(TimeLeft));
         OnPropertyChanged(nameof(Footer));
     }
 

@@ -134,10 +134,7 @@ const routes: Routes = [
   ['GET', /^\/api\/artists\/([^/]+)$/, () => ({ json: { ...artist, releases: simple, featuredIn: [], remixerIn: [], inCompilation: [] } satisfies S['ArtistDto'] })],
   ['GET', /^\/api\/history\/albums\/most-played$/, () => ({ json: [] })],
   ['GET', /^\/api\/history\/artists\/([^/]+)\/tracks$/, () => ({ json: { data: [], totalCount: 0, availableRecords: 0 } })],
-  // Settings (admin) and Sound analysis. /api/music-folders is in userRoutes: [] unless a test sets server.folders.
-  ['GET', /^\/api\/sound-analysis$/, () => ({
-    json: { totalTracks: 9, analysedTracks: 9, failedTracks: 0, remainingTracks: 0, analysing: false, maxConcurrentInstances: 2, cpuCores: 4 } satisfies S['SoundAnalysisStatusDto'],
-  })],
+  // Settings (admin). /api/sound-analysis and /api/music-folders are in userRoutes, from the MockServer.
   ['GET', /^\/api\/history\/recommendations\/albums$/, () => ({ json: [] })],
   ['GET', /^\/api\/recommendations\/excluded-tracks$/, () => ({ json: [] })],
   ['GET', /^\/api\/tracks\/([^/]+)\/recommendations$/, () => ({ json: [] })],
@@ -192,6 +189,7 @@ function userRoutes(server: MockServer): Routes {
   const favourite = (a: S['AlbumDto']) => ({ ...a, favorited: favourites.has(a.id) })
   return [
     ['GET', /^\/api\/Auth\/me$/, () => ({ json: { ...user, role: server.role } })],
+    ['GET', /^\/api\/sound-analysis$/, () => ({ json: server.analysis })],
     // Analyse again: the album's tracks from 1 to 15 minutes (Low Tide 2 only).
     ['POST', /^\/api\/tracks\/([^/]+)\/analyse$/, (m) => { server.analysed.push(m[1]); return { json: { tracks: 1 } satisfies S['AnalysisQueuedDto'] } }],
     ['POST', /^\/api\/albums\/([^/]+)\/analyse$/, (m) => {
@@ -242,6 +240,14 @@ function userRoutes(server: MockServer): Routes {
 }
 
 /** The GPU files' status in a state, with the pinned Linux files. */
+/** A sound analysis status: `analysed` of the tracks done, `remaining` waiting (analysing while any wait). */
+export function analysisStatus(analysed: number, remaining: number, more: Partial<S['SoundAnalysisStatusDto']> = {}): S['SoundAnalysisStatusDto'] {
+  return {
+    totalTracks: analysed + remaining, analysedTracks: analysed, failedTracks: 0, remainingTracks: remaining,
+    analysing: remaining > 0, secondsLeft: null, maxConcurrentInstances: 2, cpuCores: 4, ...more,
+  }
+}
+
 export function gpuStatus(state: S['GpuStateDto'], more: Partial<S['GpuStatusDto']> = {}): S['GpuStatusDto'] {
   const nvidia = 'developer.download.nvidia.com'
   const files: S['GpuFileDto'][] = [
@@ -272,6 +278,8 @@ export class MockServer {
   folders: S['MusicFolderDto'][] = []
   role: S['UserRole'] = 'Admin'
   analysed: string[] = []
+  /** Sound analysis: up to date unless a test sets another status (analysisStatus). */
+  analysis: S['SoundAnalysisStatusDto'] = analysisStatus(9, 0)
   /** The GPU files' status: no NVIDIA GPU unless a test sets one (gpuStatus). */
   gpu: S['GpuStatusDto'] = gpuStatus('None')
   /** Adding a music folder answers gpuOffer. */

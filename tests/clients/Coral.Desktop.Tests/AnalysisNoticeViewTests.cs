@@ -10,9 +10,10 @@ using Coral.Desktop.ViewModels;
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// DESIGN (task 454): Home's card for the first sound analysis (option A), and Settings › Sound analysis
-/// with the time left, on the kiruna <c>coral</c> server (<see cref="RealServer"/>) while it analyses. Saves PNGs to
-/// CORAL_VIEW_OUT. Returns at once without KIRUNA_SERVICE_CORAL_URL or CORAL_VIEW_OUT.
+/// Settings › Sound analysis with the time left, and Home's card for the first sound analysis, on a real server
+/// (<see cref="RealServer"/>; set KIRUNA_SERVICE_CORAL_URL to the URL of <c>.kiruna/scratch-api.sh</c>) while it
+/// analyses, in dark and light. Saves analysis-settings-*.png and analysis-home-*.png to CORAL_VIEW_OUT. Returns at once
+/// without KIRUNA_SERVICE_CORAL_URL or CORAL_VIEW_OUT.
 /// </summary>
 [Collection(nameof(Snapshots))]
 public class AnalysisNoticeViewTests
@@ -33,28 +34,19 @@ public class AnalysisNoticeViewTests
             foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
             {
                 app.RequestedThemeVariant = theme;
-                HomePageViewModel.DesignSecondsLeft = null;
-                SoundAnalysisPageViewModel.DesignSecondsLeft = null;
                 shell.Navigate(new SoundAnalysisPageViewModel(shell));
                 await Settle(shell);
-                await Save(window, dir, $"desktop-settings-before-{Name(theme)}.png");
-                SoundAnalysisPageViewModel.DesignSecondsLeft = 9900;
-                shell.Navigate(new SoundAnalysisPageViewModel(shell));
-                await Settle(shell);
-                await Save(window, dir, $"desktop-settings-after-{Name(theme)}.png");
+                await Save(window, dir, $"analysis-settings-{Name(theme)}.png");
 
-                HomePageViewModel.DesignSecondsLeft = 9900;
                 shell.GoHomeCommand.Execute(null);
                 await Settle(shell);
                 var home = Assert.IsType<HomePageViewModel>(shell.CurrentPage);
                 Assert.Null(home.Error);
-                await Save(window, dir, $"desktop-home-card-{Name(theme)}.png");
+                await Save(window, dir, $"analysis-home-{Name(theme)}.png");
             }
         }
         finally
         {
-            HomePageViewModel.DesignSecondsLeft = null;
-            SoundAnalysisPageViewModel.DesignSecondsLeft = null;
             app.RequestedThemeVariant = ThemeVariant.Dark;
             window.Close();
             Motion.Override = null;

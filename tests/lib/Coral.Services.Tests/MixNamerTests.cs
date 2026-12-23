@@ -16,7 +16,12 @@ public class MixNamerTests
     private static List<StepScores> Steps(params S[] steps) => steps.Select((s, k) => new StepScores(k, k * 15.0, k * 15.0 + 20,
         s.Scores.Select(x => new TrackScore(x.Track, x.Score, 1f, false, s.Position ?? 30 + 15f * k)).ToList())).ToList();
 
-    private static IReadOnlyList<MixSegment> Name(params S[] steps) => MixNamer.Name(Steps(steps), Ids, 15 * steps.Length + 5);
+    /// <summary>Every track has its own title, but 7 and 8 are editions of 1.</summary>
+    private static readonly string[] Titles = Enumerable.Range(0, 10)
+        .Select(i => MixNamer.TitleKey(i switch { 7 => "Tune 1 (Radio Edit)", 8 => "TUNE 1 [2004 Remaster]", _ => $"Tune {i}" }))
+        .ToArray();
+
+    private static IReadOnlyList<MixSegment> Name(params S[] steps) => MixNamer.Name(Steps(steps), Ids, Titles, 15 * steps.Length + 5);
 
     private static MixSegment[] Known(IReadOnlyList<MixSegment> segments) => segments.Where(s => s.Known).ToArray();
 
@@ -84,6 +89,39 @@ public class MixNamerTests
     }
 
     [Fact]
+    public void AnotherEditionOfTheSameTune_IsNoRival()
+    {
+        // From a real mix: the album edition 0.01 below the single, the next other title far below
+        var step = new S((1, 0.993f), (7, 0.983f), (2, 0.92f));
+        var named = Assert.Single(Known(Name(step, step, step)));
+        Assert.Equal(new[] { Ids[1], Ids[7] }, named.Candidates.Select(c => c.TrackId));
+    }
+
+    [Fact]
+    public void Editions_KeepTheRunGoing_WhenTheyTakeTurnsAtTheTop()
+    {
+        var segments = Known(Name(new S((1, 0.993f), (8, 0.983f), (2, 0.92f)), new S((8, 0.992f), (1, 0.982f), (2, 0.92f)),
+            new S((1, 0.991f), (8, 0.981f), (2, 0.92f))));
+        Assert.Single(segments);
+    }
+
+    [Fact]
+    public void AnEditionOfTheTune_DoesNotHideAnotherTitleClose_Behind()
+    {
+        // 2 is another title 0.008 behind: the lead stays 0.008
+        var step = new S((1, 0.993f), (7, 0.988f), (2, 0.985f));
+        Assert.Empty(Known(Name(step, step, step)));
+    }
+
+    [Theory]
+    [InlineData("Song (Radio Edit)", "song")]
+    [InlineData("  Song [Remastered]  (Live) ", "song")]
+    [InlineData("Song {Mix} Two", "song two")]
+    [InlineData("(Intro)", "(intro)")]
+    public void TheTitleKey_IsLowerCase_WithoutBrackets(string title, string key) =>
+        Assert.Equal(key, MixNamer.TitleKey(title));
+
+    [Fact]
     public void AChangeOfFirstTrack_EndsTheRun()
     {
         var segments = Name(new S((1, 0.99f), (2, 0.9f)), new S((1, 0.99f), (2, 0.9f)), new S((2, 0.99f), (1, 0.9f)),
@@ -120,7 +158,7 @@ public class MixNamerTests
     [Fact]
     public void NoSteps_IsOneUnknownSegment()
     {
-        var segments = MixNamer.Name([], Ids, 12);
+        var segments = MixNamer.Name([], Ids, Titles, 12);
         var unknown = Assert.Single(segments);
         Assert.False(unknown.Known);
         Assert.Equal((0, 12), (unknown.Start, unknown.End));

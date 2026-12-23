@@ -46,23 +46,30 @@ At 30,000 tracks the page waits for 34 MB before it shows a row, and Shuffle sen
 
 `GET /api/tracks/page?sort=title|artist|album&find=<text>&offset=0&limit=200` (new, `TracksController`)
 
-- Answer `TrackPageDto { int Total; List<SimpleTrackDto> Tracks }`. Sort and Find run in SQLite, with the same
-  rules as the clients today (title, artist or album, case-insensitive; ties by title).
+- Answer `TrackPageDto { int Total; List<SimpleTrackDto> Tracks }`.
+- The order must stay the web's today: `localeCompare` with `sensitivity: 'base'` and `numeric: true` (accents and
+  case ignored, "2" before "10"). SQLite's NOCASE and BINARY can't do that. So SQLite returns only the sort keys
+  (id, title, artist line, album name) for all tracks, and C# sorts them in memory with a `CompareInfo` comparer:
+  `CompareOptions.IgnoreCase | IgnoreNonSpace | IgnoreKanaType | IgnoreWidth | NumericOrdering`. Ties by title.
+  Find filters the same keys in memory (accent- and case-insensitive `IndexOf`, as `toLowerCase().includes` today,
+  plus accents). Then full rows load for the 200 ids of the page only.
+- A test pins the order on names with accents, case and numbers against the web's current order. Desktop sorts
+  with its own comparer today; it gets the server's order.
 - `SimpleTrackDto` is the row's data (about half a `TrackDto`). A page of 200 is about 100 KB.
-- Indexes for the three orders if the timing test needs them (an EF migration).
 - `GET /api/tracks` stays for other callers.
 
 ### 3. Shuffle all (server)
 
 The order is a keyed hash: each track's place is `hash(seed, trackId)`, sorted. The server keeps no state.
 
-`GET /api/tracks/shuffle?seed=<guid>&after=<trackId>&limit=50` (new)
+`GET /api/tracks/shuffle?seed=<guid>&after=<trackId>&find=<text>&limit=50` (new)
 
 - No `seed`: the server picks a new one, so each Shuffle has a new order. The answer always holds it.
 - `after`: the cursor. The server returns the tracks whose key is above the cursor's key, so no track comes twice in
   one run. Tracks added during a run that land after the cursor still play. A deleted cursor track still has a key.
 - Answer `ShuffleDto { Guid Seed; List<SimpleTrackDto> Tracks }`. An empty list means every track has played.
 - Leaves out `DurationInSeconds > 1200` and the user's `ExcludedTracks` (its query filter makes them the user's).
+- `find`: only the tracks that match it, with the track page's Find rule. The order and the paging stay the same.
 - Each page reads only ids from SQLite, hashes them in memory (`XxHash64` of seed and id, ties by id, in a static
   `ShuffleOrder` class) and loads full rows for the 50 it returns.
 
@@ -78,8 +85,9 @@ from the build, `bun generate-client`, and `generate-models.py` for Desktop.
   `Id` = the seed. Shuffle mode stays off: the order already is random. When the playing track is 5 or fewer from the
   end, the player asks for the next 50 and appends them. Any other play stops this. Autoplay runs only once the
   server's list is empty.
-- **Shuffle, with Find text:** fetches every match (`limit` up to the total, Find results are small) and shuffles them
-  in the client, as today.
+- **Shuffle, with Find text:** the same server shuffle with `find`, so it starts at once also when one letter
+  matches nearly every track. It plays the tracks shown and no others. Tracks over 20 minutes and hidden tracks are
+  left out here too, so Shuffle follows one rule everywhere.
 - **Play:** plays the loaded rows and tops up from the next page in the same sort and Find, the same way.
 - Web: `player/libraryQueue.ts` (new) holds the source (shuffle seed and cursor, or page query and offset) and the
   top-up. `player/engine.ts` calls it from `next`/`playIndex`. Desktop: the same in `Playback/Player.cs`, beside
@@ -131,14 +139,14 @@ page and its timings.
 ## Tests
 
 - `tests/lib/Coral.Services.Tests`, in-memory SQLite:
-  - Shuffle: paging gives every eligible track once; long and hidden tracks stay out, another user's hidden tracks
+  - Shuffle: paging gives every eligible track once, also with `find` (only matches); long and hidden tracks stay out, another user's hidden tracks
     don't; two seeds give two orders; the same seed and cursor give the same page; a track added after the cursor
     plays; a deleted cursor still pages; 30,000 tracks: a page under 100 ms.
-  - Track page: the three sorts and Find match today's client order; offset and total; 30,000 tracks: a page under
+  - Track page: the three sorts and Find match the web's `localeCompare` order (accents, case, numbers); offset and total; 30,000 tracks: a page under
     100 ms.
 - Coral.Web e2e (`e2e/tracks.spec.ts`, routes added to `mock-api.ts`): the sidebar row opens Tracks and lights; the
   Playlists card is hidden at desktop width and shown on the phone; Shuffle plays and tops up near the end; Shuffle
-  with Find text plays only the matches; scrolling loads the next page.
+  with Find text plays only the matches, and one letter starts as fast as an empty field; scrolling loads the next page.
 - Coral.Desktop.Tests: the sidebar row lights on Tracks; the Playlists card shows only in the tablet window; Player
   top-up; offline Shuffle leaves out long and hidden downloads.
 - By hand on the 30,000-track scratch server: time to the first row on web and desktop, and to the first note of

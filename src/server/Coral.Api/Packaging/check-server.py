@@ -8,6 +8,8 @@
 3. The server on an empty data folder and a PATH with no ffmpeg, so only its own programs can run: it scans a copy of the test
    music, serves the web app and a track, transcodes to AAC (HLS and a file), and analyses sound. With
    --analysis unavailable (osx-x64: ONNX Runtime has no library there), it says that sound analysis is not available.
+   The single-file Coral.Api unpacks nothing (DOTNET_BUNDLE_EXTRACT_BASE_DIR stays empty): every library that loads is
+   a file of the zip, which the macOS release signs.
 One line per step; exit code 0 when all pass. The server's log is printed when a step fails.
 """
 
@@ -182,7 +184,10 @@ class Server:
         data = work / "data"
         data.mkdir()
         env = {k: v for k, v in os.environ.items() if not k.startswith(("CORAL_", "ASPNETCORE_", "DOTNET_"))}
-        env.update(PATH=clean_path(), CORAL_Paths__Data=str(data), ASPNETCORE_URLS=self.base.rstrip("/"))
+        self.extract = work / "bundle-extract"
+        self.extract.mkdir()
+        env.update(PATH=clean_path(), CORAL_Paths__Data=str(data), ASPNETCORE_URLS=self.base.rstrip("/"),
+                   DOTNET_BUNDLE_EXTRACT_BASE_DIR=str(self.extract))
         self.log = open(self.log_path, "wb")
         self.process = subprocess.Popen([str(folder / f"Coral.Api{EXE}")], cwd=folder, env=env,
                                         stdout=self.log, stderr=subprocess.STDOUT)
@@ -309,6 +314,9 @@ def check_server(folder, music, work, analysis):
             if "Sound analysis is not available on this computer." not in health:
                 raise CheckFailed(f"/api/health does not say that sound analysis is not available: {health!r}")
             print("Sound analysis: not available, as /api/health says")
+        if any(server.extract.iterdir()):
+            raise CheckFailed("Coral.Api wrote files to DOTNET_BUNDLE_EXTRACT_BASE_DIR.")
+        print("Unpacked nothing")
     except Exception:
         server.stop()
         print("::group::The server's log")

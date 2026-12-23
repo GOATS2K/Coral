@@ -18,6 +18,10 @@ on:
         description: the zip's version (Release's version job)
         type: string
         required: true
+      mac:
+        description: the Mac for osx-arm64 and osx-x64 (Release's version job)
+        type: string
+        default: macos-latest
 
 permissions:
   contents: read
@@ -57,6 +61,8 @@ jobs:
   # and ffprobe command line of the server on the test media, then the server on an empty data folder: scan
   # tests/Content, the web app, AAC (HLS and a file) and sound analysis. osx-x64 runs under Rosetta and has no sound
   # analysis (ONNX Runtime has no osx-x64 library): there the check reads /api/health's line about it.
+  # macOS: the folder is first signed ad hoc with the hardened runtime (sign-macos.sh sign-folder), the path a tag's
+  # Developer ID signing takes in create-release.yml › macos-sign, and checked signed.
   check:
     name: Check
     needs: package
@@ -65,7 +71,7 @@ jobs:
     runs-on: >-
       ${{ inputs.rid == 'win-x64' && 'windows-latest'
       || inputs.rid == 'linux-arm64' && 'ubuntu-24.04-arm'
-      || startsWith(inputs.rid, 'osx-') && 'macos-latest'
+      || startsWith(inputs.rid, 'osx-') && inputs.mac
       || 'ubuntu-latest' }}
     container: ${{ inputs.rid == 'linux-x64' && 'ubuntu:22.04' || '' }}
     defaults:
@@ -82,6 +88,7 @@ jobs:
         with:
           sparse-checkout: |
             src/server/Coral.Api/Packaging
+            src/clients/Coral.Desktop/Packaging
             tests/Content
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -96,7 +103,11 @@ jobs:
         run: |
           case "${{ inputs.rid }}" in
             win-*) [ ! -d "/c/Program Files/dotnet" ] || mv "/c/Program Files/dotnet" "/c/Program Files/dotnet-removed" ;;
-            osx-*) sudo rm -rf /usr/local/share/dotnet "$HOME/.dotnet" ;;
+            osx-*)
+              # coral-ios-vm has no sudo, and .NET only in the home folder.
+              rm -rf "$HOME/.dotnet"
+              [ ! -d /usr/local/share/dotnet ] || sudo rm -rf /usr/local/share/dotnet
+              ;;
             linux-arm64) sudo rm -rf /usr/share/dotnet /usr/lib/dotnet "$HOME/.dotnet" ;;
           esac
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
@@ -109,6 +120,12 @@ jobs:
             *) unzip -q coral-v*.zip ;;
           esac
           ls
+      - name: Sign ad hoc with the hardened runtime
+        if: startsWith(inputs.rid, 'osx-')
+        run: |
+          folder=$(ls -d "$GITHUB_WORKSPACE"/package/coral-v*/)
+          src/clients/Coral.Desktop/Packaging/sign-macos.sh sign-folder "${folder%/}" adhoc-hardened
+          src/clients/Coral.Desktop/Packaging/sign-macos.sh verify-folder "${folder%/}" adhoc-hardened
       - name: Check the zip
         run: |
           python=python3

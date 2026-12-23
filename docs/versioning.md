@@ -60,7 +60,7 @@ Coral Desktop updates itself with [Velopack](https://github.com/velopack/velopac
   `releases.desktop-<rid>.json` and its signature `releases.desktop-<rid>.json.sig`. The app reads only these files,
   so the server zips in the same release are never read.
 - The feed is signed with an ECDSA P-256 key: the `UPDATE_FEED_KEY` secret of the `release` environment (PKCS#8 PEM,
-  made with `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256`). The app holds the public keys
+  made with `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve`). The app holds the public keys
   (SubjectPublicKeyInfo PEM, the current one and a spare) in `src/clients/Coral.Desktop/Services/UpdateKey.cs` and
   refuses a feed none of them signed. A tag fails, with nothing published, when the secret is missing or its public
   key is not the app's current key.
@@ -86,7 +86,7 @@ current one only, and checks that `UPDATE_FEED_KEY` is it. The spare's private h
 To replace a key (lost, leaked, or old), ship one release that installed apps still trust and that knows the new key:
 1. Make a new pair (Git Bash or WSL on Windows, or any shell with OpenSSL 3):
    ```bash
-   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out coral-feed-new.pem
+   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve -out coral-feed-new.pem
    openssl pkey -in coral-feed-new.pem -pubout -out coral-feed-new.pub.pem
    openssl pkey -pubin -in coral-feed-new.pub.pem -outform DER | sha256sum   # for UpdateKeyTests
    ```

@@ -1035,6 +1035,8 @@ dialog.dlg.tag-editor { width: 640px; margin-top: 120px; }
 .tag-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 15px; line-height: 20px; }
 .tag-table th { height: 36px; text-align: left; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
 .tag-table th.short { width: 72px; }
+/* A full date (2021-05-14) fits whole. */
+.tag-table th.short.date { width: 96px; }
 .tag-table td { height: 44px; box-shadow: inset 0 1px 0 var(--hairline); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 12px; }
 .tag-cover { display: flex; flex-direction: column; align-items: center; gap: 16px; margin: 0 0 24px; }
 .tag-cover-art { width: 224px; height: 224px; max-width: 100%; border-radius: 8px; object-fit: cover; flex: none; outline: .5px solid var(--edge); outline-offset: -.5px; }

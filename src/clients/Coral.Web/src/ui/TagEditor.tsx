@@ -318,7 +318,7 @@ function NamesPane({ files, pattern, setPattern, open, cleanup, setCleanup }: {
       {misses > 0 && <ul className="tag-notes"><li className="warn"><I.Warning size={16} />{misses === 1 ? 'Template cannot be applied to 1 file, it does not match' : `Template cannot be applied to ${misses} files, they do not match`}</li></ul>}
       <div className="tag-table-wrap">
         <table className="tag-table">
-          <thead><tr>{names.map((n) => <th key={n} className={shortTags.has(keyOf(n)) ? 'short' : ''}>{tagName(keyOf(n))}</th>)}</tr></thead>
+          <thead><tr>{names.map((n) => <th key={n} className={keyOf(n) === 'date' ? 'short date' : shortTags.has(keyOf(n)) ? 'short' : ''}>{tagName(keyOf(n))}</th>)}</tr></thead>
           <tbody>
             {read.map(({ f, values }) => (
               <tr key={f.path}>

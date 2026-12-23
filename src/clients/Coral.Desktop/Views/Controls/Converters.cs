@@ -23,6 +23,11 @@ public static class Converters
     public static readonly IValueConverter Column = new FuncValueConverter<bool, int>(top => top ? 1 : 0);
     public static readonly IValueConverter Span = new FuncValueConverter<bool, int>(top => top ? 1 : 2);
 
+    /// <summary>The artist page's tracklist: padding 24 24 16 under a card row (option A), 16 16 8 in the side column (B).</summary>
+    public static readonly IValueConverter SidePadding = new FuncValueConverter<bool, Avalonia.Thickness>(side => side ? new(16, 16, 16, 8) : new(24, 24, 24, 16));
+    /// <summary>Its tracks: one column across the side column (B), or the left of two columns (A).</summary>
+    public static readonly IValueConverter SideSpan = new FuncValueConverter<bool, int>(side => side ? 3 : 1);
+
     /// <summary>True when the value equals the parameter (enum sections, filters).</summary>
     public static readonly IValueConverter Is = new FuncValueConverter<object?, object?, bool>((v, p) => Equals(v, p));
 

@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.TrackNumberRow"
+             x:DataType="vm:TrackRowViewModel">
+  <!-- The album page's numbered 52px row, with "Disc N" above a disc's first track. The artist page's tracklists use it. -->
+            <StackPanel>
+            <!-- "Disc N" on multi-disc albums, 32 tall, 13/18 SemiBold, aligned with the track numbers. -->
+            <TextBlock Classes="t13 b pageDim" Text="{Binding DiscHeader}" IsVisible="{Binding HasDiscHeader}"
+                       Height="32" Padding="0,7" Margin="{Binding DiscHeaderMargin}" AutomationProperties.HeadingLevel="3" />
+            <Button AutomationProperties.Name="{Binding Title}" Classes="plain tr" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
+              <AutomationProperties.HelpText>
+                <MultiBinding Converter="{x:Static c:Converters.RowDescription}">
+                  <Binding Path="Track" />
+                  <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowKey" />
+                  <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.ShowBpm" />
+                  <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Notation" />
+                </MultiBinding>
+              </AutomationProperties.HelpText>
+              <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="16">
+                <Panel Grid.Column="0" HorizontalAlignment="Center">
+                  <Panel Classes="restOnly">
+                    <TextBlock Classes="num pageDim" Text="{Binding Number}" IsVisible="{Binding !IsPlaying}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                    <v:PlayingBars IsVisible="{Binding IsPlaying}" Paused="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Player.Paused, FallbackValue=False}" />
+                  </Panel>
+                  <c:Icon Classes="hoverOnly" Data="{x:Static t:Icons.Play}" Size="14" />
+                </Panel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <TextBlock Classes="t15 title" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}" />
+                  <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
+                  <v:TrackCells Margin="0,0,4,0" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Any, FallbackValue=False}" />
+                  <c:DownloadMark TrackId="{Binding Track.Id}" Foreground="{DynamicResource Page.Secondary}" />
+                  <TextBlock Classes="num t13 pageDim" Text="{Binding Duration}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Grid>
+            </Button>
+            </StackPanel>
+</UserControl>

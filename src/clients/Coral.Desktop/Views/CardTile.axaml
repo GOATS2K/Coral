@@ -8,7 +8,7 @@
              x:DataType="vm:CardViewModel"
              ClipToBounds="False">
   <!-- A card: square art (or mosaic, or person tile), title 15/600, subtitle 13. -->
-  <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Subtitle}" Classes="plain card" Command="{Binding OpenCommand}" c:Offline.Target="{Binding Target}">
+  <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Subtitle}" Classes="plain card" Classes.open="{Binding IsOpen}" Command="{Binding OpenCommand}" c:Offline.Target="{Binding Target}">
     <StackPanel>
       <c:Square>
         <Panel>

@@ -106,6 +106,8 @@ public class IndexerService : IIndexerService
 
     // Albums of loose files that show no picture: an earlier scan's picture goes (ProcessPendingArtworksAsync)
     private readonly HashSet<Guid> _albumsWithoutArtwork = new();
+    // Of those, the albums whose cover is the picture of a file that left for an album of its own
+    private readonly HashSet<Guid> _albumsWithAPictureThatLeft = new();
 
     // Albums given artwork during this scan: each is picked once, so an album spread over folders (CD1, CD2) or
     // batches doesn't flip between pictures
@@ -185,6 +187,7 @@ public class IndexerService : IIndexerService
         // are read too (a rescan reads only the changed ones). Also when a file read now was loose and isn't any more
         // (it got an album tag): the others may now all have the same picture.
         _ownAlbumFiles = new HashSet<string>(StringComparer.Ordinal);
+        _ownAlbumTracks = [];
         _loosePlan = null;
         var storedLoose = await StoredLooseFiles(Path.GetDirectoryName(analyzedTracks[0].Path)!);
         if (analyzedTracks.Any(LooseFiles.IsLoose) || analyzedTracks.Any(t => storedLoose.Contains(t.Path)))
@@ -211,6 +214,7 @@ public class IndexerService : IIndexerService
             {
                 _loosePlan = LooseFiles.Plan(loose, ArtworkImage.DecodesCompletely);
                 _ownAlbumFiles = _loosePlan.OwnAlbum;
+                _ownAlbumTracks = loose.Where(t => _loosePlan.OwnAlbum.Contains(t.Path)).ToList();
                 _folderOnlyLoose = loose.Count == analyzedTracks.Count && storedSiblings.All(s => string.IsNullOrWhiteSpace(s.Album));
             }
         }
@@ -249,6 +253,7 @@ public class IndexerService : IIndexerService
 
     // The folder being indexed: its loose files with an album of their own, and the plan for its loose files
     private IReadOnlySet<string> _ownAlbumFiles = new HashSet<string>();
+    private List<ATL.Track> _ownAlbumTracks = [];
     private LoosePlan? _loosePlan;
     // Every file of the folder being indexed, stored or read now, is loose
     private bool _folderOnlyLoose;
@@ -432,6 +437,8 @@ public class IndexerService : IIndexerService
         {
             _albumsPickedThisScan.Add(album.Id);
             _albumsWithoutArtwork.Add(album.Id);
+            if (await SlowDisk.Read(() => CoverIsAPictureThatLeft(album.Id), cancellationToken))
+                _albumsWithAPictureThatLeft.Add(album.Id);
             return;
         }
         // No artwork failure may stop the scan: the album is indexed without art
@@ -1795,19 +1802,37 @@ public class IndexerService : IIndexerService
     }
 
     /// <summary>
-    /// Removes the picture of the albums of loose files that show none. Never from a joined album, or one with a track
-    /// that is tagged or wasn't read since OwnAlbumTagged was kept: those may be real albums.
+    /// Whether the album's cover is the picture of a loose file of this folder that has an album of its own now.
+    /// </summary>
+    private async Task<bool> CoverIsAPictureThatLeft(Guid albumId)
+    {
+        if (_ownAlbumTracks.Count == 0)
+            return false;
+        var paths = await _context.Artworks.AsNoTracking().Where(a => a.AlbumId == albumId).Select(a => a.Paths).FirstOrDefaultAsync();
+        var cover = paths?.FirstOrDefault(p => p.Size == ArtworkSize.Original)?.Path;
+        if (cover == null || !File.Exists(cover))
+            return false;
+        return _ownAlbumTracks.Any(t => AlbumArtworkSource.Picture(t)?.PictureData is { } picture
+                                        && ArtworkImage.SamePicture(cover, picture));
+    }
+
+    /// <summary>
+    /// Removes the picture of the albums of loose files that show none. It goes when it is the picture of a file that
+    /// left for an album of its own (CoverIsAPictureThatLeft), or when every track of the album is stored as loose.
+    /// Never from a joined album: that is a real album.
     /// </summary>
     private async Task RemoveLooseArtwork()
     {
         if (_albumsWithoutArtwork.Count == 0)
             return;
         var ids = _albumsWithoutArtwork.ToList();
+        var left = _albumsWithAPictureThatLeft.ToList();
         _albumsWithoutArtwork.Clear();
+        _albumsWithAPictureThatLeft.Clear();
         var artworks = await _context.Artworks
             .Where(a => ids.Contains(a.AlbumId)
                         && !(a.Album.GroupKey != null && a.Album.GroupKey.StartsWith(AlbumIdentity.JoinPrefix))
-                        && a.Album.Tracks.All(t => t.OwnAlbumTagged == false))
+                        && (left.Contains(a.AlbumId) || a.Album.Tracks.All(t => t.OwnAlbumTagged == false)))
             .ToListAsync();
         foreach (var artwork in artworks)
         {

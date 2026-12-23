@@ -23,7 +23,7 @@ try
 catch (DatabaseBackupException e)
 {
     Console.Error.WriteLine(e.Line);
-    Console.Error.WriteLine(e.Message);
+    Console.Error.WriteLine(e.Detail);
     return 1;
 }
 catch (DatabaseTooNewException e)

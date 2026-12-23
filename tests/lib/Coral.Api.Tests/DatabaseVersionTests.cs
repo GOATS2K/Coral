@@ -81,6 +81,8 @@ public class DatabaseVersionTests : IDisposable
 
         var e = await Assert.ThrowsAsync<DatabaseBackupException>(() => CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, _ => 1000));
         Assert.Equal("There is not enough space to back up the database. Free some space and start Coral again.", e.Line);
+        Assert.Contains("1000 bytes free", e.Detail);
+        Assert.DoesNotContain(e.Line, e.Detail);
         Assert.Equal(["coral-before-older.db"], Directory.GetFiles(folder).Select(Path.GetFileName));
         Assert.Equal(migrations[^2], (await db.Database.GetAppliedMigrationsAsync()).Last());
     }

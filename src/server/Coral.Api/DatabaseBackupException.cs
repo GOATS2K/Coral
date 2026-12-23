@@ -8,4 +8,7 @@ public sealed class DatabaseBackupException(string line, string detail, Exceptio
 
     /// <summary>What the standalone server prints before it exits: <see cref="NoSpace"/> or <see cref="Failed"/>.</summary>
     public string Line { get; } = line;
+
+    /// <summary>Why, for the log: the free and needed bytes, or the error.</summary>
+    public string Detail { get; } = detail;
 }

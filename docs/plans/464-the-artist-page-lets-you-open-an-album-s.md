@@ -31,7 +31,9 @@ place and the pills never overlap it), then the bar, then the types.
 sort (Newest, Oldest, Title) and the grid/list switch. It sticks under the top bar while the page scrolls. See-through
 at rest over the wash; the ground colour and a bottom hairline once stuck, and the top bar above it turns solid too.
 On phones the pills scroll sideways. The chosen view is remembered (web: in this browser; desktop: with the other
-display settings). Desktop keeps the sort and the switch in its top bar and the pills above the types.
+display settings). Desktop keeps the sort and the switch in its top bar. Its pills sit above the types and stay in
+reach while the page scrolls: once their row reaches the top bar, a 56px pill bar (the ground and a hairline) stays
+under the top bar, and the small bar goes under the pill bar.
 
 **Type headings:** in All, each type has a 22/28 700 heading (phones 20/26), 24 above its first release. A picked type
 shows only its releases, without a heading. Own releases sit under their type's heading, so their line starts with
@@ -90,7 +92,7 @@ under one artist (a route in the browser).
 
 The server's discography endpoint and paged loading, the Discography page's removal and its redirect, the artist menu
 and player bar changes, keeping the place (history state, back from an album), the sheet's Esc, back and swipe, the
-keyboard, and the tests for those, as listed below.
+keyboard, the desktop pill bar that stays in reach while scrolling, and the tests for those, as listed below.
 
 ## Speed with 300 releases
 
@@ -162,7 +164,10 @@ Desktop (`src/clients/Coral.Desktop`):
   page's numbered row, which `AlbumView` then uses too).
 - The small bar (done): `ArtistView.axaml.cs` places it inside the page, under the top bar, from the scroller's
   offset. It lies inside the scroller, so the scroll bar (#469's `Scroller` in `MainWindow.axaml`) stays above it and
-  keeps its clicks along its whole length. Desktop has no in-page bar: the sort and the switch stay in the top bar.
+  keeps its clicks along its whole length. The sort and the switch stay in the top bar.
+- The pill bar (to build): `ArtistView.axaml.cs` places it the same way, once the pills' place has scrolled under the top
+  bar, with the same pills and commands. The small bar then sits 56 lower. A pick keeps the bar where it is on screen
+  (the page scrolls so the pills' top stays put). No pill bar under 2 types.
 - `Views/CardTile.axaml`, `Views/Styles.axaml`, `ViewModels/Rows.cs`: the open cover's ring.
 - `ViewModels/ShellViewModel.cs`: `AlbumCard` takes an open action. `OpenDiscography` goes; its callers open the artist.
 - `ViewModels/LibraryPages.cs`, `Views/DiscographyView.axaml(.cs)`: the Discography page goes. `Groups` and `Newest`
@@ -219,6 +224,8 @@ Desktop (`tests/clients/Coral.Desktop.Tests`):
 - `ArtistPageViewModel`: groups, list and grid sections, the two-row cap and See all, the pills, sort, opening and
   closing, the remembered view, a refresh keeping the open release, paged loading.
 - Back and forward keep the view, pill, open release and scroll offsets (headless window).
+- With 2+ types, scrolled past the pills: the pill bar shows under the top bar, a pick changes the type, and the small
+  bar sits under the pill bar (headless window).
 - With the small bar showing, a press on the scroll bar's thumb at the height of the bar drags the page (headless
   window).
 - Done: `ArtistPageTests` (counts, names and links, the small bar, the hover in a scrolled list).

@@ -23,7 +23,8 @@ jobs:
     name: Package
     # Windows cross-builds on Linux (EnableWindowsTargeting). macOS builds on a Mac: the bundle and its ad hoc
     # signatures need Apple's tools.
-    runs-on: ${{ inputs.rid == 'osx-arm64' && 'macos-latest' || 'ubuntu-latest' }}
+    # linux-x64 installs squashfs-tools by name (vpk's mksquashfs): a named release, never ubuntu-latest.
+    runs-on: ${{ inputs.rid == 'osx-arm64' && 'macos-latest' || inputs.rid == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -33,6 +34,11 @@ jobs:
         with:
           name: libmpv-${{ inputs.rid }}
           path: ${{ runner.temp }}/libmpv/${{ inputs.rid }}
+      - name: Install mksquashfs
+        if: inputs.rid == 'linux-x64'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends squashfs-tools
       - name: Package
         env:
           # For licenses/SOURCES.txt: a pull request's own commit (its merge commit is not kept).
@@ -45,6 +51,105 @@ jobs:
         with:
           name: desktop-${{ inputs.rid }}
           path: ${{ runner.temp }}/package/*
+
+  # CI's update test, part one: an older package of the same commit (version 0.0.1-update.0) with a throwaway test key
+  # built in, made the same way. Only this package has that key; the package above has the release keys of
+  # Services/UpdateKey.cs (or none).
+  package-old:
+    name: Package (older, test key)
+    runs-on: ${{ inputs.rid == 'osx-arm64' && 'macos-latest' || inputs.rid == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libmpv-${{ inputs.rid }}
+          path: ${{ runner.temp }}/libmpv/${{ inputs.rid }}
+      - name: Install mksquashfs
+        if: inputs.rid == 'linux-x64'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends squashfs-tools
+      - name: A test key
+        run: |
+          mkdir -p "$RUNNER_TEMP/key"
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$RUNNER_TEMP/key/test-key.pem"
+          openssl pkey -in "$RUNNER_TEMP/key/test-key.pem" -pubout -out "$RUNNER_TEMP/key/test-key.pub.pem"
+      - name: Package
+        env:
+          CORAL_SOURCE_REPO: ${{ github.repository }}
+          CORAL_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          src/clients/Coral.Desktop/Packaging/package.sh ${{ inputs.rid }} 0.0.1-update.0 \
+            "$RUNNER_TEMP/libmpv" "$RUNNER_TEMP/package-old" "$RUNNER_TEMP/key/test-key.pub.pem"
+          # macOS keeps the app before vpk: on a tag, macos-sign signs it with the Developer ID to test that update too.
+          cp "$RUNNER_TEMP/key/test-key.pem" "$RUNNER_TEMP/package-old/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ inputs.rid }}-old
+          path: ${{ runner.temp }}/package-old/*
+          retention-days: 3
+
+  # CI's update test, part two, on a new runner with no .NET (Packaging/check-update.sh): installs the older package
+  # as a user does, checks that the package above refuses the test key and that a damaged or cut-off download leaves
+  # the old version working, updates it to the package above from a local feed signed with the test key, and runs
+  # the package check on the same data. Linux twice: mounted with FUSE, and extracted in an Ubuntu 22.04 container.
+  # macOS: GitHub often has no free arm64 Mac, so on a pull request a failure here doesn't fail the run.
+  update:
+    name: Update (${{ matrix.mode }})
+    needs: [package, package-old]
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(inputs.rid == 'linux-x64' && '["fuse", "extract"]' || '["installed"]') }}
+    runs-on: ${{ inputs.rid == 'win-x64' && 'windows-latest' || inputs.rid == 'osx-arm64' && 'macos-latest' || 'ubuntu-24.04' }}
+    container: ${{ matrix.mode == 'extract' && 'ubuntu:22.04' || '' }}
+    continue-on-error: ${{ inputs.rid == 'osx-arm64' && github.event_name == 'pull_request' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the libraries Linux needs (container)
+        if: matrix.mode == 'extract'
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+            libicu70 libssl3 libasound2 libpulse0 libfontconfig1 ca-certificates git openssl python3
+      - name: Install FUSE and the libraries Linux needs
+        if: matrix.mode == 'fuse'
+        run: |
+          sudo apt-get update -q
+          if ! command -v fusermount3 && ! command -v fusermount; then sudo apt-get install -y -q fuse3; fi
+          sudo apt-get install -y -q --no-install-recommends libasound2t64 libpulse0 libicu74 libssl3t64 libfontconfig1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            src/clients/Coral.Desktop/Packaging
+            src/clients/Coral.Desktop/Services/UpdateKey.cs
+            tests/Content
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-${{ inputs.rid }}
+          path: new
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-${{ inputs.rid }}-old
+          path: old
+      - name: Remove .NET
+        run: |
+          case "${{ inputs.rid }}" in
+            win-*) [ ! -d "/c/Program Files/dotnet" ] || mv "/c/Program Files/dotnet" "/c/Program Files/dotnet-removed" ;;
+            osx-*) sudo rm -rf /usr/local/share/dotnet "$HOME/.dotnet" ;;
+            linux-*) [ "${{ matrix.mode }}" = extract ] || sudo rm -rf /usr/share/dotnet "$HOME/.dotnet" ;;
+          esac
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+      - name: Update
+        run: |
+          [ "${{ matrix.mode }}" = extract ] && export APPIMAGE_EXTRACT_AND_RUN=1
+          src/clients/Coral.Desktop/Packaging/check-update.sh ${{ inputs.rid }} "$GITHUB_WORKSPACE/old" "$GITHUB_WORKSPACE/new" \
+            "$GITHUB_WORKSPACE/old/test-key.pem" tests/Content src/clients/Coral.Desktop/Services/UpdateKey.cs
 
   # The package on a new runner with no .NET: starts the app's built-in server on empty data folders, scans
   # tests/Content, reads and transcodes a track, runs sound analysis and plays the track with libmpv.
@@ -87,15 +192,16 @@ jobs:
         run: |
           cd "$GITHUB_WORKSPACE/package"
           case "${{ inputs.rid }}" in
-            win-*) powershell -NoProfile -Command "Expand-Archive -Path (Get-Item coral-desktop-*.zip) -DestinationPath ." ;;
+            win-*) powershell -NoProfile -Command "Expand-Archive -Path (Get-Item coral-desktop-*-portable.zip) -DestinationPath Coral" ;;
             linux-*) ;; # The AppImage runs as it is.
             osx-*) ditto -x -k coral-desktop-*.zip . ;;
           esac
           ls
-      # macOS: the ad hoc signature (what a release without keys publishes) after the zip, as a download has it.
+      # macOS: the ad hoc signature with the hardened runtime (what a release without keys publishes) after the zip,
+      # as a download has it, and only Mach-O files and links in Contents/MacOS.
       - name: Verify the signature after the zip
         if: inputs.rid == 'osx-arm64'
-        run: src/clients/Coral.Desktop/Packaging/sign-macos.sh verify "$GITHUB_WORKSPACE/package/Coral.app" adhoc
+        run: src/clients/Coral.Desktop/Packaging/sign-macos.sh verify "$GITHUB_WORKSPACE/package/Coral.app" adhoc-hardened
       - name: Check the package
         run: |
           app="$GITHUB_WORKSPACE/package/Coral"
@@ -107,23 +213,6 @@ jobs:
           src/clients/Coral.Desktop/Packaging/check-package.sh "$app" tests/Content | tee "$RUNNER_TEMP/check.txt"
           # The AppImage really ran from its extract folder, with its own ffmpeg for the server's child processes.
           if [ "${{ inputs.rid }}" = linux-x64 ]; then grep -q '^ffmpeg: /tmp/appimage_extracted_' "$RUNNER_TEMP/check.txt"; fi
-      # The same signing as a tag's, ad hoc (no secrets): every file, the hardened runtime and the entitlements, then
-      # a zip and unzip with ditto, codesign --verify --strict and the package check again. Library validation is off
-      # for this ad hoc build only (Coral.adhoc.entitlements).
-      - name: Sign ad hoc with the hardened runtime
-        if: inputs.rid == 'osx-arm64'
-        run: |
-          sign=src/clients/Coral.Desktop/Packaging/sign-macos.sh
-          hardened="$RUNNER_TEMP/hardened"
-          mkdir -p "$hardened"
-          ditto "$GITHUB_WORKSPACE/package/Coral.app" "$RUNNER_TEMP/signing/Coral.app"
-          "$sign" sign "$RUNNER_TEMP/signing/Coral.app" adhoc-hardened
-          ditto -c -k --keepParent "$RUNNER_TEMP/signing/Coral.app" "$RUNNER_TEMP/hardened.zip"
-          ditto -x -k "$RUNNER_TEMP/hardened.zip" "$hardened"
-          "$sign" verify "$hardened/Coral.app" adhoc-hardened
-      - name: Check the hardened app
-        if: inputs.rid == 'osx-arm64'
-        run: src/clients/Coral.Desktop/Packaging/check-package.sh "$RUNNER_TEMP/hardened/Coral.app" tests/Content
 
   # The AppImage mounted with FUSE, as a desktop runs it: on the runner itself (it has /dev/fuse), with fuse3 for
   # fusermount3 when the image has neither fusermount. The app folder is then a read-only mount with a new path at

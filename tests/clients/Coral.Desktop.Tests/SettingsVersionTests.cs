@@ -170,4 +170,16 @@ public class SettingsVersionTests
                 : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
         }
     }
+
+    /// <summary>Task 438: with the built-in server, its update is the app's own, which Settings › Updates shows. One notice.</summary>
+    [Fact]
+    public async Task TheBuiltInServerShowsNoServerUpdateLine()
+    {
+        _api.ServerVersion(Arg.Any<CancellationToken>()).Returns(new ServerVersionDto { Version = "0.2.0", Latest = "0.3.0" });
+        var page = await Loaded();
+        Assert.True(page.ShowServerUpdate);
+        _shell.OnThisComputer = true;
+        Assert.True(page.HasServerUpdate);
+        Assert.False(page.ShowServerUpdate);
+    }
 }

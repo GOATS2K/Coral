@@ -33,14 +33,14 @@ RUN for project in tests/lib/*.Tests/*.csproj; do dotnet test "$project" --no-re
 # Copy frontend build to wwwroot
 COPY --from=frontend-build /src/src/clients/Coral.Web/dist/ src/server/Coral.Api/wwwroot/
 # Publish self-contained for the target (amd64 -> linux-x64, arm64 -> linux-arm64): the runtime stage has no .NET.
-# The frontend is built in its own stage; SkipEssentiaBuild keeps the unused Essentia CLI out of the output.
+# The frontend is built in its own stage.
 # The commit and its date for Settings › About (Directory.Build.targets); the version comes from VERSION.
 ARG CORAL_COMMIT=""
 ARG CORAL_COMMIT_DATE=""
 RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo linux-arm64 || echo linux-x64) && \
     dotnet publish src/server/Coral.Api/Coral.Api.csproj -c Release -o /app/publish \
     -r "$RID" --self-contained \
-    -p:SkipFrontendBuild=true -p:SkipEssentiaBuild=true -p:SkipSwaggerGen=true \
+    -p:SkipFrontendBuild=true -p:SkipSwaggerGen=true \
     -p:SourceRevisionId="$CORAL_COMMIT" -p:CoralCommitDate="$CORAL_COMMIT_DATE"
 
 # Stage 3: Runtime Image

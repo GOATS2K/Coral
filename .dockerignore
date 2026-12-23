@@ -9,5 +9,3 @@
 .vscode/
 *.md
 !CLAUDE.md
-# Not used by the image (embeddings run in Coral.Inference); kept in the repo for now
-src/inference

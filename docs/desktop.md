@@ -7,7 +7,10 @@ On first start, pick **Use this computer** and then your music folder.
 
 ## Windows
 
-Unzip the file and open `Coral.Desktop.exe`.
+Open `coral-desktop-<version>-windows-x64-setup.exe`. It installs Coral for your user account and adds it to the Start
+menu.
+
+There is also a portable version. Unzip `coral-desktop-<version>-windows-x64-portable.zip` and open `Coral.exe`.
 
 Windows shows "Windows protected your PC" the first time. Select **More info**, then **Run anyway**.
 
@@ -37,3 +40,12 @@ Coral uses these system libraries. Most desktops already have them.
 | FUSE, to open the AppImage | `fuse3` | `fuse3` |
 
 If the AppImage says it cannot mount, install `fuse3` or run it with `--appimage-extract-and-run`.
+
+Keep the AppImage in a folder you can write to, such as `~/Applications`, so Coral can update it.
+
+## Updates
+
+Coral looks for a new version once a day and shows a dot on Settings when it finds one. Open **Settings › Updates** and
+select **Download**, then **Restart**. Select **Check now** to look for a new version yourself.
+
+To turn the daily check off, set `Enabled` to `false` under `UpdateCheck` in Coral's `config.json`.

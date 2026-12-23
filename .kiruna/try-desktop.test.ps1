@@ -46,7 +46,7 @@ Check 'no argument ends in \' (@($a | Where-Object { $_.EndsWith('\') }).Count) 
 Check 'the task' ($a -contains '-p:CoralTryTask=429') $true
 Check 'the commit' ($a -contains '-p:SourceRevisionId=a0e5298e12') $true
 Check 'the date' ($a -contains '-p:CoralCommitDate=2026-12-22T05:04:08+00:00') $true
-foreach ($skip in 'SkipEssentiaBuild', 'SkipFrontendBuild', 'SkipSwaggerGen') {
+foreach ($skip in 'SkipFrontendBuild', 'SkipSwaggerGen') {
     Check "skips $skip" ($a -contains "-p:$skip=true") $true
 }
 Check 'the log' ($a -contains "-flp:logfile=$($p.Log);append;verbosity=normal") $true

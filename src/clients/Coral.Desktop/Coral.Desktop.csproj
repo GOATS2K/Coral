@@ -46,6 +46,8 @@
 		<!-- MPRIS (Linux media controls); the version Avalonia.FreeDesktop already brings. -->
 		<PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
 		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
+		<!-- Updates from GitHub releases (Services/AppUpdates.cs). Pinned with vpk in Packaging/package.sh. -->
+		<PackageReference Include="Velopack" Version="1.2.161" />
 	</ItemGroup>
 
 	<!-- "Use this computer": Coral's built-in server runs in this process (Services/ThisComputer.cs), with no network
@@ -88,6 +90,15 @@
 		<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
 			<_Parameter1>CoralTryTask</_Parameter1>
 			<_Parameter2>$(CoralTryTask)</_Parameter2>
+		</AssemblyAttribute>
+	</ItemGroup>
+
+	<!-- The update feed's public key (Services/UpdateKey.cs). Only CI's update test passes another one, for its older test
+	     package (Packaging/package.sh with a test key). A release build has the key committed in UpdateKey.cs. -->
+	<ItemGroup Condition="'$(CoralUpdateKey)' != ''">
+		<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+			<_Parameter1>CoralUpdateKey</_Parameter1>
+			<_Parameter2>$(CoralUpdateKey)</_Parameter2>
 		</AssemblyAttribute>
 	</ItemGroup>
 

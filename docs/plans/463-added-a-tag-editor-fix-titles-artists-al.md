@@ -43,7 +43,9 @@ Mouse layouts only (web ≥ 768 and Desktop), as on Finder and Explorer:
 - **Shift ranges on paged lists** (#466's Tracks page): the pick keeps the range as positions in the list's current
   sort and filter (from row 12 to row 840), plus the Ctrl/⌘-clicked rows. Rows of the range that haven't loaded yet
   count from the start: the menu header shows the full count ("829 tracks"), and the menu action asks the server for
-  the track ids of that range with the same sort and filter, the way #466's play-from-here fills the queue. A change
+  the track ids of that range with the same sort and filter: **`GET /api/tracks/ids`** (new, in TracksController),
+  which takes #466's `/api/tracks/page` sort and filter parameters plus `offset` and `count` and returns only the
+  ids, from the same query code, so the range matches the rows on screen. One call, no paging through whole pages. A change
   of sort or filter clears the pick.
 - A picked row has the Pill fill (the menu highlight colour), with `aria-selected`; the list gets
   `aria-multiselectable`.
@@ -284,9 +286,9 @@ Remove with "Album folder" moves the image to the undo store, never deletes it o
 ## Undo
 
 The last change per user (tags, renames, cover) can be undone from its toast ("Saved 13 files." / "Renamed 13 files."
-with Undo, the existing toast) and from the editor: when the editor opens on files the last change touched, a glass
-"Undo last change" pill sits left of the dialog's buttons (in Save to's place on Rename and Cover, under it on Tags
-and From names). It is drawn in the build's first step and shown for approval before the rest is built. Coral stores the old values, Coral-only rows, paths and the old
+with Undo, the existing toast) and from the editor, **as the finished design branch draws it**: its place, look and
+label come from that code, never designed here. If the finished branch has no undo control in the editor, the build
+asks the user before adding one, and until then Undo lives in the toast only. Coral stores the old values, Coral-only rows, paths and the old
 cover image under the data folder, and undoes through the same safe write and rename steps. A file changed since is
 skipped with "This file changed since." Undo of a rename brings the old names and folders back.
 
@@ -384,7 +386,12 @@ Server and libraries:
   `POST /api/tags/preview/rename`, `POST /api/tags/preview/from-names`, `POST /api/tags/preview/credits`, `POST /api/tags` (tags, saveTo),
   `POST /api/tags/rename`, `POST /api/tags/from-names`, `PUT`/`DELETE /api/tags/cover`, `POST /api/tags/undo`,
   `GET`/`PUT /api/tags/settings` (saveTo, recent patterns). Results list each file's outcome; errors use APIError.
-- `src/lib/Coral.Dto`: the DTOs. `openapi.json` as `dotnet build` writes it (never by hand); `VERSION` minor up.
+- `src/lib/Coral.Dto`: the DTOs. `openapi.json` as `dotnet build` writes it (never by hand); `VERSION` one minor above
+  main's at merge time (main is 2.2.0 today; #466 plans 2.3.0 for its own endpoints). Checked again after every merge
+  of main into this branch: if main already moved to 2.3.0, this branch takes 2.4.0, so the two never claim the same
+  version.
+- `src/server/Coral.Api/Controllers/TracksController.cs`: `GET /api/tracks/ids` (see "Picking rows"), built on #466's
+  paged query.
 - **Generated client code, never edited by hand**: after the API change, `bun generate-client` in
   src/clients/Coral.Web writes `src/api/schema.d.ts`, and `python3 -I src/clients/Coral.Desktop/Api/generate-models.py`
   writes `Api/Models.g.cs`. Both are committed as the tools write them (CI checks Models.g.cs). No new DTO goes into
@@ -399,7 +406,8 @@ Clients:
   `src/lib/menus.tsx` (in as design). `src/ui/tagPattern.ts` is a
   design stand-in and goes: previews come from the server.
 - Coral.Desktop: the same editor in Avalonia (`Views/TagEditorView.axaml`, a view model, `Api/Models.g.cs` generated as above), "Edit
-  tags" in `ViewModels/Menus.cs`, and the same row picking on Desktop's track lists. Designed from the approved web option with headless renders before it's built.
+  tags" in `ViewModels/Menus.cs`, and the same row picking on Desktop's track lists. The look comes from the finished
+  design branch: no new Desktop design here. The view tests render it to check it matches that code.
 - `docs/design/web/README.md`: the editor's rules once approved.
 
 ## How it will be tested

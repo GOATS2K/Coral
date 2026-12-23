@@ -219,6 +219,26 @@ public class TranscoderServiceTests : IDisposable
     }
 
     [SkippableFact]
+    public async Task StartJob_FlacToAacFile_KeepsTheTags()
+    {
+        SkipUnlessScratchData();
+        var source = await MakeSource("tagged.flac", "-metadata", "title=The Wolves", "-metadata", "artist=Amy Steele",
+            "-metadata", "album=Remixes", "-metadata", "track=3");
+        var track = TrackFor(source);
+        (track.Title, track.ArtistTag, track.TrackNumber, track.Album) = ("The Wolves", "Amy Steele", 3, new Album { Name = "Remixes" });
+        var service = CreateService();
+
+        var job = await service.StartJob(new TranscodingJobRequest(track, "flac", OutputFormat.AAC, TranscodeOutput.File, Bitrate: 192), TranscodePriority.Playback);
+        await job.Completion;
+
+        var probe = await Cli.Wrap("ffprobe")
+            .WithArguments(["-v", "error", "-show_entries", "format_tags=title,artist,album,track", "-of", "default=nw=1:nk=1", job.ResultPath])
+            .ExecuteBufferedAsync();
+        Assert.Equal(["3", "Amy Steele", "Remixes", "The Wolves"],
+            probe.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Order(StringComparer.Ordinal));
+    }
+
+    [SkippableFact]
     public async Task StartJob_FlacToAacFile_EncodesAac()
     {
         SkipUnlessScratchData();

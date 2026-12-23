@@ -15,6 +15,7 @@ public class MediaSessionTests
         public event Action<MediaCommand>? Command;
         public List<Shown> Tracks { get; } = [];
         public List<State> States { get; } = [];
+        public bool NeedsPosition { get; set; }
         public void Press(MediaCommand c) => Command?.Invoke(c);
         public void SetTrack(NowPlayingInfo? track, byte[]? artwork) => Tracks.Add(new Shown(track, artwork));
         public void SetState(bool playing, double position, double duration, bool canNext) => States.Add(new State(playing, position, canNext));
@@ -103,6 +104,33 @@ public class MediaSessionTests
         Assert.False(_session.States[^1].Playing);
         _player.Seek(42);
         Assert.Equal(42, _session.States[^1].Position);
+    }
+
+    /// <summary>Windows keeps the last position it was told: 20 s into a track it still said 0:00.</summary>
+    [Fact]
+    public void OneMoreTimeForASystemThatNeedsThePosition()
+    {
+        _session.NeedsPosition = true;
+        PlayTwo();
+        _session.States.Clear();
+        for (var second = 1.0; second <= 20; second += 0.5) _player.Handle(new EngineEvent.TimePos(second));
+        // It heard 1 s when the track started.
+        Assert.Equal([6, 11, 16], _session.States.Select(s => s.Position));
+        Assert.All(_session.States, s => Assert.True(s.Playing));
+
+        _player.Handle(new EngineEvent.Pause(true));
+        _session.States.Clear();
+        _player.Handle(new EngineEvent.TimePos(30));
+        Assert.Empty(_session.States);
+    }
+
+    [Fact]
+    public void ASystemThatCountsOnHearsNothingMoreWhileItPlays()
+    {
+        PlayTwo();
+        _session.States.Clear();
+        for (var second = 1; second <= 20; second++) _player.Handle(new EngineEvent.TimePos(second));
+        Assert.Empty(_session.States);
     }
 
     [Fact]

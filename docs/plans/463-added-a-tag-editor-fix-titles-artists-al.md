@@ -52,6 +52,10 @@ Two answers from the coordinating agent (not from the user) while bringing the p
 - Fields that differ between the files read "Different values". A field the user didn't change is kept as it is in
   every file: Save sends only the changed tags.
 - A changed field gets a light edge, never red.
+- **Year shows and saves the whole tag** (the user's rule). "2021-05-14" stays that, is never cut to 2021, and can be
+  typed that way; the field takes any text and Save writes it as typed. Several files with "2025" and "2025-12-12" read
+  "Different values", and each keeps its own unless the user types one. Coral's album year (`ReleaseYear`) is still
+  the four digits, read from the whole tag as the scan does today.
 - **Other tags** holds every other tag, each with room for its value (short ones first, then long text such as lyrics
   in a field of several lines), and "Add tag" (Name, Value).
 - **Data of other apps** (Serato's cue points, beat grid and the like) is recognised by its content, not its name: one
@@ -82,11 +86,15 @@ Two answers from the coordinating agent (not from the user) while bringing the p
   their casing.
 - A table shows each file's values. A name the template doesn't read says "No match", and the note says "Template
   cannot be applied to 5 files, they do not match".
+- **A year read from a name never cuts a full date**: when `{year}` reads 2021 and the file's tag is "2021-05-14", the
+  tag stays as it is (no change for that file). A name with a whole date gives the whole date. The table's Year column
+  is wide enough for "2021-05-14".
 
 ### Templates
 
 - Curly braces: `{title}`, `{artist}`, `{album}`, `{albumartist}`, `{year}`, `{track}`, `{disc}`, any other tag by
-  name, `{format}` (the file type in capitals). `{track}` has two digits; `{track:3}`, `{title:upper}`, `{title:lower}`
+  name, `{format}` (the file type in capitals). **`{year}` gives the four digits, also from a full date**
+  ("2021-05-14" gives 2021); `{date}` gives the whole tag. `{track}` has two digits; `{track:3}`, `{title:upper}`, `{title:lower}`
   and `{title:caps}` change that. `/` starts a folder (`\` is read as `/` on every OS). `{{` and `}}` write a brace.
   Errors under the template: "Coral does not know {title:foo}.", "A { has no }.", "A } has no {.", "A {} has no tag
   name."
@@ -153,7 +161,8 @@ artists keep only guest credits.
   (the coordinating agent's answer).
 - **Albums are grouped by the values Coral shows**: the indexer applies Coral-only values before it groups. Built on
   #455: Coral-only album, album artist and year go into the track's `Own…` fields, so the join step and any split-back
-  group by what Coral shows.
+  group by what Coral shows. A Coral-only year keeps the whole text the user typed in TagOverride; the album groups by
+  its four digits, as for a file's date.
 - A file Coral can't write is offered "Save in Coral" in the not-saved dialog, never moved there without asking.
 
 ## Files in use
@@ -321,7 +330,9 @@ All new ("— →"), as the finished design code has them. No contractions, and 
 
 - **Templates** (C#, one engine): made-up tags through every rule: empty tags outside and inside brackets, `/` and
   `\`, `{{ }}`, modifiers, bad characters, errors; filename to tag with find and replace and every casing (VIP, DJ,
-  dBridge, x, feat., v1 kept; codes untouched). The web's live preview and the server agree on the same cases.
+  dBridge, x, feat., v1 kept; codes untouched). **Full dates**: `{year}` gives 2021 from "2021", "2021-05-14" and
+  "2021-05"; `{date}` gives the whole tag; filename to tag reading 2021 leaves "2021-05-14" as it is. The web's live
+  preview and the server agree on the same cases.
 - **Per format** (FLAC, MP3, M4A AAC/ALAC, Ogg, Opus fixtures made with ffmpeg): change, add and remove tags and the
   cover; audio hash, duration, every other tag and other apps' data are byte for byte the same.
 - **Never damage**: a faked bad write leaves the original byte for byte and no temp file.
@@ -333,6 +344,9 @@ All new ("— →"), as the finished design code has them. No contractions, and 
   after a restart the startup check writes it; a file held open by another app is written by the 5-minute fallback.
   A file changed meanwhile: the user's tags are written over the file's new contents; a tag another app also changed
   keeps the file's value, Coral shows that value, and one log line says so; other tags the app changed stay.
+- **Year**: a PATCH with "2021-05-14" writes exactly that to every format (FLAC, MP3 TDRC, M4A ©day, Ogg, Opus), it
+  reads back whole, and the album's year is 2021; a PATCH of another tag leaves a full date untouched; "Only in Coral"
+  keeps the whole text. Web e2e: the Year field shows and keeps "2021-05-14".
 - **API**: PATCH keeps tags not sent and removes nulls; the batch PATCH gives one Undo; admins only.
 - **feat.** rules and the data migration (ids stay, no album splits or joins, a second run changes nothing).
 - **Web e2e** (mocked API, made-up data): open from the album menu, change a tag, Save on only when something

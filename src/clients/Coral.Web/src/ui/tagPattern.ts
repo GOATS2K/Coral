@@ -26,9 +26,13 @@ export const baseName = (p: string) => p.slice(p.search(/[\\/][^\\/]*$/) + 1)
 export const folderOf = (p: string) => p.slice(0, Math.max(0, p.search(/[\\/][^\\/]*$/)))
 const stem = (p: string) => baseName(p).replace(/\.[^.]+$/, '')
 
-/** A tag's value for a name: {format} is the file type in capitals, {track} has two digits unless a width is given. */
+/**
+ * A tag's value for a name: {format} is the file type in capitals, {track} has two digits unless a width is given.
+ * {year} is the four digits of the year, also from a full date ("2021-05-14" gives 2021); {date} is the whole tag.
+ */
 function tagValue(f: TagFile, name: string, width?: number) {
   if (name === 'format') return (baseName(f.path).split('.').pop() ?? '').toUpperCase()
+  if (name === 'year') return /\d{4}/.exec(f.tags.date ?? '')?.[0] ?? ''
   if (name === 'filename') return stem(f.path)
   const key = aliases[name] ?? name
   const v = f.tags[key] ?? ''
@@ -100,7 +104,13 @@ export function readPattern(pattern: string, f: TagFile, cleanup: Cleanup = noCl
     return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   }).join('')
   const m = new RegExp(`^${rx}$`).exec(swapText(stem(f.path), cleanup.swaps))
-  return { names, values: m ? m.slice(1).map((v, i) => (hasCase(keyOf(names[i])) ? applyCase(v.trim(), cleanup.case) : v.trim())) : null }
+  return { names, values: m ? m.slice(1).map((v, i) => keepDate(f, names[i], hasCase(keyOf(names[i])) ? applyCase(v.trim(), cleanup.case) : v.trim())) : null }
+}
+
+/** A year read from a name keeps the file's full date when it is the same year: 2021 never cuts "2021-05-14". */
+function keepDate(f: TagFile, name: string, v: string) {
+  const date = f.tags.date ?? ''
+  return keyOf(name) === 'date' && /^\d{4}$/.test(v) && /\d{4}/.exec(date)?.[0] === v ? date : v
 }
 
 /** Ready-made templates, and the user's own recent ones: empty until they use one (the server keeps those per user). */

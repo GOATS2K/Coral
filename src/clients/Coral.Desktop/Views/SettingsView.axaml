@@ -200,19 +200,26 @@
                        Margin="0,12,0,0" Background="{DynamicResource SliderTrack}" Foreground="{DynamicResource BrandNav}" />
           <TextBlock Classes="updateLine" Classes.num="{Binding IsDownloading}" Classes.error="{Binding IsError}" Text="{Binding Line}"
                      IsVisible="{Binding HasLine}" FontSize="15" TextWrapping="Wrap" Margin="0,8,0,0" />
-          <StackPanel IsVisible="{Binding HasNotes}" Margin="0,16,0,0" Spacing="4">
-            <TextBlock Classes="t13" Text="What’s new" FontWeight="SemiBold" Foreground="{DynamicResource Secondary}" />
-            <ItemsControl ItemsSource="{Binding Notes}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="x:String">
-                  <DockPanel Margin="0,2,0,0">
-                    <TextBlock DockPanel.Dock="Left" Text="•" FontSize="15" LineHeight="22" Margin="2,0,10,0" />
-                    <TextBlock Text="{Binding}" FontSize="15" LineHeight="22" TextWrapping="Wrap" />
-                  </DockPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
+          <!-- What is new: Features, then Bug fixes, each under a 13/600 label. -->
+          <ItemsControl IsVisible="{Binding HasNotes}" ItemsSource="{Binding Notes}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:NoteSection">
+                <StackPanel Margin="0,16,0,0" Spacing="4">
+                  <TextBlock Classes="t13" Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Secondary}" />
+                  <ItemsControl ItemsSource="{Binding Items}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <DockPanel Margin="0,2,0,0">
+                          <TextBlock DockPanel.Dock="Left" Text="•" FontSize="15" LineHeight="22" Margin="2,0,10,0" />
+                          <TextBlock Text="{Binding}" FontSize="15" LineHeight="22" TextWrapping="Wrap" />
+                        </DockPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </StackPanel>
       </Border>
     </StackPanel>

@@ -1503,6 +1503,85 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         await AssertNoOrphans();
     }
 
+    /// <summary>How a scan can end in the middle of a batch.</summary>
+    public enum ScanEnd
+    {
+        /// <summary>The server stops: the scan is cancelled and tidies up.</summary>
+        Stop,
+        /// <summary>A crash or a kill: nothing more runs.</summary>
+        Kill,
+    }
+
+    /// <summary>
+    /// An album's cover is saved with its batch, after its tracks. A scan that ended in between had marked the files as
+    /// read, so no later scan looked for the cover again (QA: "Origins" lost its cover.jpg for good).
+    /// </summary>
+    [Theory]
+    [InlineData(ScanEnd.Stop, false)]
+    [InlineData(ScanEnd.Kill, false)]
+    [InlineData(ScanEnd.Stop, true)]
+    [InlineData(ScanEnd.Kill, true)]
+    public async Task AScanThatIsCutOff_NeverCostsACover(ScanEnd end, bool embedded)
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        var retagged = new List<string>();
+        for (var i = 0; i < 3; i++) retagged.Add(await AlbumWithCover(Path.Combine(testFolder, $"Old {i}"), $"Old {i}", embedded));
+        await ScanLibrary(services, library);
+        // A tag edit moves the tracks to new album rows. New albums among them: a changed track saves those early.
+        foreach (var file in retagged)
+            await Tag(file, $"New name {Path.GetFileName(Path.GetDirectoryName(file))}", "Band", "Band", "Song", embedded ? SolidPng(SkiaSharp.SKColors.Lime) : null);
+        var added = new List<string>();
+        for (var i = 0; i < 3; i++) added.Add(await AlbumWithCover(Path.Combine(testFolder, $"Added {i}"), $"Added {i}", embedded));
+
+        var cutOff = CreateServices();
+        using var stop = new CancellationTokenSource();
+        var groups = cutOff.DirectoryScanner.ScanLibrary(library, false, stop.Token);
+        var scan = cutOff.IndexerService.IndexDirectoryGroups(groups, library, stop.Token).GetAsyncEnumerator(stop.Token);
+        for (var i = 0; i < 6; i++) Assert.True(await scan.MoveNextAsync());
+        if (end == ScanEnd.Stop)
+        {
+            stop.Cancel();
+            await scan.DisposeAsync();
+        }
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var next = CreateServices();
+        await ScanLibrary(next, library);
+
+        foreach (var file in retagged.Concat(added))
+        {
+            var album = await AlbumIdOf(file);
+            Assert.True(await TestDatabase.Context.Artworks.AnyAsync(a => a.AlbumId == album), $"{file} has no cover");
+        }
+        Assert.Equal(6, await TestDatabase.Context.Tracks.CountAsync(t => t.AudioFile.LibraryId == library.Id));
+        Assert.Equal(0, await next.DirectoryScanner.CountFiles(library));
+        await AssertNoOrphans();
+    }
+
+    /// <summary>An album in a folder of its own, with a cover.jpg or a picture in its track. Gives the track.</summary>
+    private async Task<string> AlbumWithCover(string folder, string album, bool embedded)
+    {
+        var file = CopyTestFile(folder, 0, "track.flac");
+        var picture = SolidPng(SkiaSharp.SKColors.Lime);
+        await Tag(file, album, "Band", "Band", "Song", embedded ? picture : null);
+        if (!embedded) await File.WriteAllBytesAsync(Path.Combine(folder, "cover.jpg"), picture);
+        return file;
+    }
+
+    /// <summary>A later scan reads no file again, also not those of albums that have no cover at all.</summary>
+    [Fact]
+    public async Task AlbumsWithoutACoverAreNotReadAgain()
+    {
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        await SixtyAlbums(testFolder);
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(CreateServices(), library);
+
+        Assert.Equal(0, await CreateServices().DirectoryScanner.CountFiles(library));
+    }
+
     /// <summary>A stop while the folder is listed: what was read so far must not count as the whole folder.</summary>
     [Fact]
     public async Task AListingThatIsCutOff_DeletesNothing()

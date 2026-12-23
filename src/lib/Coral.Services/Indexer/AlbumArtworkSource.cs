@@ -15,14 +15,19 @@ public static class AlbumArtworkSource
     private static readonly string[] PreferredNames = ["cover", "folder", "front", "album"];
 
     /// <summary>The track's front cover if it has one, else its first picture; null when it has none.</summary>
-    public static PictureInfo? Picture(Track track) =>
-        track.EmbeddedPictures
+    public static PictureInfo? Picture(Track track)
+    {
+        // ATL reads the pictures when they are first asked for, and opens the file again to do so
+        var pictures = track.EmbeddedPictures;
+        AtlFile.Release(track);
+        return pictures
             .OrderBy(p => p.PicType == PictureInfo.PIC_TYPE.Front ? 0 : 1)
             .FirstOrDefault(p => p.PictureData is { Length: > 0 });
+    }
 
-    /// <summary>The first track, in the order given, with a picture of its own.</summary>
-    public static Track? FirstWithPicture(IEnumerable<Track> tracksInAlbumOrder) =>
-        tracksInAlbumOrder.FirstOrDefault(t => Picture(t) != null);
+    /// <summary>The tracks, in the order given, with a picture of their own.</summary>
+    public static IEnumerable<Track> WithPicture(IEnumerable<Track> tracksInAlbumOrder) =>
+        tracksInAlbumOrder.Where(t => Picture(t) != null);
 
     /// <summary>The folder's album image, if any: cover, folder, front or album first, then the rest by name.</summary>
     public static string? FolderImage(string? directory)

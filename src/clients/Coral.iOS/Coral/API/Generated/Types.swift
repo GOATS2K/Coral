@@ -47,6 +47,8 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/Auth/me`.
     /// - Remark: Generated from `#/paths//api/Auth/me/get(GetCurrentUser)`.
     func getCurrentUser(_ input: Operations.GetCurrentUser.Input) async throws -> Operations.GetCurrentUser.Output
+    /// A user with a password gives currentPassword. Other sessions then end. A user with no password sets the first one without currentPassword. This works once, from any address. Other sessions stay signed in.
+    ///
     /// - Remark: HTTP `POST /api/Auth/changePassword`.
     /// - Remark: Generated from `#/paths//api/Auth/changePassword/post(ChangePassword)`.
     func changePassword(_ input: Operations.ChangePassword.Input) async throws -> Operations.ChangePassword.Output
@@ -380,6 +382,8 @@ extension APIProtocol {
     internal func getCurrentUser(headers: Operations.GetCurrentUser.Input.Headers = .init()) async throws -> Operations.GetCurrentUser.Output {
         try await getCurrentUser(Operations.GetCurrentUser.Input(headers: headers))
     }
+    /// A user with a password gives currentPassword. Other sessions then end. A user with no password sets the first one without currentPassword. This works once, from any address. Other sessions stay signed in.
+    ///
     /// - Remark: HTTP `POST /api/Auth/changePassword`.
     /// - Remark: Generated from `#/paths//api/Auth/changePassword/post(ChangePassword)`.
     internal func changePassword(body: Operations.ChangePassword.Input.Body) async throws -> Operations.ChangePassword.Output {

@@ -1,0 +1,172 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="using:Coral.Desktop.Views.Controls">
+  <!-- Coral's scroll bar (#469), for every ScrollViewer: Fluent's overlay bar (its colours, sizes and parts), thin at
+       rest and 16px wide when the pointer is on it. Two changes from Fluent:
+       - The thumb always takes its full 16px, so the whole bar column grabs it, also at rest. Fluent shrank it with a
+         scale transform, and hit testing used that, so only a 2px line took the mouse.
+       - ScrollBarReveal owns when the bar is wide (the "wide" class): it stays wide while the thumb is held, and goes
+         back to the thin line after the pointer has left and the thumb is let go. -->
+
+  <ControlTheme x:Key="CoralScrollBarThumb" TargetType="Thumb">
+    <Setter Property="Background" Value="{DynamicResource ScrollBarPanningThumbBackground}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent">
+          <!-- The line: the thumb's area less its Padding, which is the thin line at rest. -->
+          <Border Name="Line" Margin="{TemplateBinding Padding}" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" />
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#Line">
+      <Setter Property="Background" Value="{DynamicResource ScrollBarThumbFillPointerOver}" />
+    </Style>
+    <Style Selector="^:pressed /template/ Border#Line">
+      <Setter Property="Background" Value="{DynamicResource ScrollBarThumbFillPressed}" />
+    </Style>
+    <Style Selector="^:disabled /template/ Border#Line">
+      <Setter Property="Background" Value="{DynamicResource ScrollBarThumbFillDisabled}" />
+    </Style>
+  </ControlTheme>
+
+  <ControlTheme x:Key="CoralScrollBarPageButton" TargetType="RepeatButton">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" />
+      </ControlTemplate>
+    </Setter>
+  </ControlTheme>
+
+  <ControlTheme x:Key="CoralScrollBarLineButton" TargetType="RepeatButton">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource ScrollBarButtonArrowForeground}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ContentPresenter Name="PART_ContentPresenter" Background="{DynamicResource ScrollBarButtonBackground}"
+                          BorderBrush="{DynamicResource ScrollBarButtonBorderBrush}" Content="{TemplateBinding Content}" />
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover">
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource ScrollBarButtonArrowForegroundPointerOver}" />
+    </Style>
+    <Style Selector="^:pressed">
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource ScrollBarButtonArrowForegroundPressed}" />
+    </Style>
+    <Style Selector="^:disabled">
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource ScrollBarButtonArrowForegroundDisabled}" />
+    </Style>
+  </ControlTheme>
+
+  <ControlTheme x:Key="{x:Type ScrollBar}" TargetType="ScrollBar">
+    <Setter Property="MinWidth" Value="{DynamicResource ScrollBarSize}" />
+    <Setter Property="MinHeight" Value="{DynamicResource ScrollBarSize}" />
+    <Setter Property="Background" Value="{DynamicResource ScrollBarBackground}" />
+    <Setter Property="Foreground" Value="{DynamicResource ScrollBarForeground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ScrollBarBorderBrush}" />
+    <Setter Property="c:ScrollBarReveal.IsEnabled" Value="True" />
+
+    <Style Selector="^:vertical">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid Name="Root">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+              <Grid RowDefinitions="Auto,*,Auto">
+                <Rectangle Name="TrackRect" Grid.RowSpan="3" Opacity="0" Fill="{DynamicResource ScrollBarTrackFill}"
+                           Stroke="{DynamicResource ScrollBarTrackStroke}" StrokeThickness="{DynamicResource ScrollBarTrackBorderThemeThickness}" />
+                <RepeatButton Name="PART_LineUpButton" Grid.Row="0" Theme="{StaticResource CoralScrollBarLineButton}" Focusable="False"
+                              HorizontalAlignment="Center" MinWidth="{DynamicResource ScrollBarSize}" Height="{DynamicResource ScrollBarSize}">
+                  <PathIcon Data="M 19.091797 14.970703 L 10 5.888672 L 0.908203 14.970703 L 0.029297 14.091797 L 10 4.111328 L 19.970703 14.091797 Z"
+                            Width="{DynamicResource ScrollBarButtonArrowIconFontSize}" Height="{DynamicResource ScrollBarButtonArrowIconFontSize}" />
+                </RepeatButton>
+                <Track Grid.Row="1" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                       Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}"
+                       DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}"
+                       Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True">
+                  <Track.DecreaseButton>
+                    <RepeatButton Name="PART_PageUpButton" Theme="{StaticResource CoralScrollBarPageButton}" Focusable="False" />
+                  </Track.DecreaseButton>
+                  <Track.IncreaseButton>
+                    <RepeatButton Name="PART_PageDownButton" Theme="{StaticResource CoralScrollBarPageButton}" Focusable="False" />
+                  </Track.IncreaseButton>
+                  <!-- 40px at least, so a very long list keeps a thumb you can hit (Fluent: 16px). -->
+                  <Thumb Theme="{StaticResource CoralScrollBarThumb}" Width="{DynamicResource ScrollBarSize}" MinHeight="40" />
+                </Track>
+                <RepeatButton Name="PART_LineDownButton" Grid.Row="2" Theme="{StaticResource CoralScrollBarLineButton}" Focusable="False"
+                              HorizontalAlignment="Center" MinWidth="{DynamicResource ScrollBarSize}" Height="{DynamicResource ScrollBarSize}">
+                  <PathIcon Data="M 18.935547 4.560547 L 19.814453 5.439453 L 10 15.253906 L 0.185547 5.439453 L 1.064453 4.560547 L 10 13.496094 Z"
+                            Width="{DynamicResource ScrollBarButtonArrowIconFontSize}" Height="{DynamicResource ScrollBarButtonArrowIconFontSize}" />
+                </RepeatButton>
+              </Grid>
+            </Border>
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+      <!-- At rest: Fluent's 2px line, 2px in from the edge (16 - 12 - 2). -->
+      <Style Selector="^ /template/ Thumb">
+        <Setter Property="Padding" Value="12,0,2,0" />
+      </Style>
+    </Style>
+
+    <Style Selector="^:horizontal">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid Name="Root">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Rectangle Name="TrackRect" Grid.ColumnSpan="3" Opacity="0" Fill="{DynamicResource ScrollBarTrackFill}"
+                           Stroke="{DynamicResource ScrollBarTrackStroke}" StrokeThickness="{DynamicResource ScrollBarTrackBorderThemeThickness}" />
+                <RepeatButton Name="PART_LineUpButton" Grid.Column="0" Theme="{StaticResource CoralScrollBarLineButton}" Focusable="False"
+                              VerticalAlignment="Center" MinHeight="{DynamicResource ScrollBarSize}" Width="{DynamicResource ScrollBarSize}">
+                  <PathIcon Data="M 14.091797 19.970703 L 4.111328 10 L 14.091797 0.029297 L 14.970703 0.908203 L 5.888672 10 L 14.970703 19.091797 Z"
+                            Width="{DynamicResource ScrollBarButtonArrowIconFontSize}" Height="{DynamicResource ScrollBarButtonArrowIconFontSize}" />
+                </RepeatButton>
+                <Track Grid.Column="1" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                       Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}"
+                       DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}"
+                       Orientation="{TemplateBinding Orientation}">
+                  <Track.DecreaseButton>
+                    <RepeatButton Name="PART_PageUpButton" Theme="{StaticResource CoralScrollBarPageButton}" Focusable="False" />
+                  </Track.DecreaseButton>
+                  <Track.IncreaseButton>
+                    <RepeatButton Name="PART_PageDownButton" Theme="{StaticResource CoralScrollBarPageButton}" Focusable="False" />
+                  </Track.IncreaseButton>
+                  <Thumb Theme="{StaticResource CoralScrollBarThumb}" Height="{DynamicResource ScrollBarSize}" MinWidth="40" />
+                </Track>
+                <RepeatButton Name="PART_LineDownButton" Grid.Column="2" Theme="{StaticResource CoralScrollBarLineButton}" Focusable="False"
+                              VerticalAlignment="Center" MinHeight="{DynamicResource ScrollBarSize}" Width="{DynamicResource ScrollBarSize}">
+                  <PathIcon Data="M 5.029297 19.091797 L 14.111328 10 L 5.029297 0.908203 L 5.908203 0.029297 L 15.888672 10 L 5.908203 19.970703 Z"
+                            Width="{DynamicResource ScrollBarButtonArrowIconFontSize}" Height="{DynamicResource ScrollBarButtonArrowIconFontSize}" />
+                </RepeatButton>
+              </Grid>
+            </Border>
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^ /template/ Thumb">
+        <Setter Property="Padding" Value="0,12,0,2" />
+      </Style>
+    </Style>
+
+    <!-- Wide: Fluent's expanded look, the thumb across the whole bar. -->
+    <Style Selector="^.wide">
+      <Style Selector="^ /template/ Grid#Root">
+        <Setter Property="Background" Value="{DynamicResource ScrollBarBackgroundPointerOver}" />
+      </Style>
+      <Style Selector="^ /template/ Rectangle#TrackRect">
+        <Setter Property="Fill" Value="{DynamicResource ScrollBarTrackFillPointerOver}" />
+        <Setter Property="Stroke" Value="{DynamicResource ScrollBarTrackStrokePointerOver}" />
+        <Setter Property="Opacity" Value="1" />
+      </Style>
+      <Style Selector="^ /template/ Thumb">
+        <Setter Property="Background" Value="{DynamicResource ScrollBarThumbBackgroundColor}" />
+        <Setter Property="Padding" Value="0" />
+      </Style>
+      <Style Selector="^ /template/ RepeatButton">
+        <Setter Property="Opacity" Value="1" />
+      </Style>
+    </Style>
+  </ControlTheme>
+</ResourceDictionary>

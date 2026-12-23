@@ -358,6 +358,26 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
         Assert.All(paths, p => Assert.Contains("Who Discovered Me", p));
     }
 
+    [Fact]
+    public async Task AnArtistsOnlyAlbumFolderThatIsGone_IsStillDeleted_ThoughTheArtistFolderIsLeftEmpty()
+    {
+        // Artist/Album: the user deletes the album folder; "Neptune" is left empty, and never held files
+        var folder = Path.Combine(_root, "music");
+        Copy(TestDataRepository.NeptuneDiscovery.LibraryPath, Path.Combine(folder, "Neptune", "Discovery"));
+        Copy(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, Path.Combine(folder, "Mars", "Who Discovered Me"));
+        var library = await StoredLibrary(folder);
+        await Scan(library);
+        Directory.Delete(Path.Combine(folder, "Neptune", "Discovery"), recursive: true);
+        _indexerLog.Warnings.Clear();
+
+        await Scan(library);
+
+        var paths = await TestDatabase.Context.AudioFiles.Where(f => f.FilePath.StartsWith(_root)).Select(f => f.FilePath).ToListAsync();
+        Assert.Single(paths);
+        Assert.Contains("Who Discovered Me", paths[0]);
+        Assert.Empty(_indexerLog.Warnings);
+    }
+
     // Drives and folders that are gone or can't be read: nothing is deleted, one warning names the folder, and the
     // next scan after the drive is back changes nothing.
 

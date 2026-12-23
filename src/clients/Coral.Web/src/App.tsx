@@ -28,7 +28,7 @@ import { PlaylistDialogs } from './ui/PlaylistDialogs'
 import { TrackDetailsDialog } from './ui/TrackDetails'
 import { QuickSearch } from './ui/QuickSearch'
 import { ArtistMergeDialogs } from './ui/ArtistMerge'
-import { TagEditor, TagEditorPage } from './ui/TagEditor'
+import { TagEditor } from './ui/TagEditor'
 import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
@@ -93,7 +93,6 @@ function Shell() {
             <Route path="/settings/folders" element={<AdminOnly><MusicFolders /></AdminOnly>} />
             <Route path="/settings/sound-analysis" element={<AdminOnly><SoundAnalysis /></AdminOnly>} />
             <Route path="/settings/artists" element={<AdminOnly><ManageArtists /></AdminOnly>} />
-            <Route path="/edit-tags" element={<AdminOnly><TagEditorPage /></AdminOnly>} />
             <Route path="/now-playing" element={<NowPlayingPage />} />
             <Route path="*" element={<Pending title="Not found" />} />
           </Routes>

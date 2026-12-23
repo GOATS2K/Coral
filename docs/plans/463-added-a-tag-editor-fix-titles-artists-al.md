@@ -15,24 +15,17 @@ files** or **only into Coral** (the database). The user picks; Coral remembers t
 Never: damage a file, lose a tag Coral doesn't know, overwrite another file, leave the music folder, or lose a track's
 plays, favourites, playlists and analysis.
 
-## The two design options
+## The design: one dialog with four tabs (approved: A)
 
 Screenshots are on the task (real files and tags of the test library: Travel Light, Pivot / Sinkhole, Sublimation,
-Untrue). Both options share the four panes, the patterns, the "Save to" choice and the "not saved" dialog.
+Untrue, Drum & Bass Sessions 2). The user picked A; option B (an Edit tags page) is dropped and its design code is gone.
 
-- **A. One dialog with four tabs**: Tags · Rename · From names · Cover. "Edit tags" in the track menu edits that track,
-  in the album menu (card and page ···) the album's tracks, and in the playlist header's ··· the playlist's tracks.
-  Small and in place. The files are the ones it was opened from: it has no file picker of its own. **Any selected
-  tracks** come from row multi-select, which A adds (see "Picking rows").
-- **B. An Edit tags page**: the files with check boxes on the left, the tags of the ticked files on the right, and
-  Rename, From names and Cover as buttons that open the same panes as dialogs. Any set of files, closest to Mp3tag.
-  Opened from the same menu items. On a phone the tags list follows the file list.
+- One dialog with four tabs: Tags · Rename · From names · Cover. "Edit tags" in the track menu edits that track, in
+  the album menu (card and page ···) the album's tracks, in the playlist header's ··· the playlist's tracks, and in the
+  menu of picked rows the picked tracks (see "Picking rows").
+- The user approved the "Edit tags" items in the album and track menus as drawn.
 
-My pick is **A**: it covers the three jobs where people already are (album page, track rows, playlists), and with row
-multi-select it edits any selected tracks, also from several albums (on the Tracks page, search, a playlist). B keeps
-the selection inside the editor, so it stays the choice if picking files there matters more.
-
-## Picking rows (option A)
+## Picking rows
 
 Mouse layouts only (web ≥ 768 and Desktop), as on Finder and Explorer:
 - **Ctrl-click** (⌘-click on macOS) adds or removes a row; **Shift-click** picks the range from the last picked row.
@@ -130,6 +123,18 @@ artist page a track counts as a main release on.
   and a split-back keeps it. If #455 changes shape before this is built, this section follows its final columns.
 - Renaming always changes files. A cover can be "Only Coral" too.
 
+## Files in use: save later
+
+A file that is playing (or that another app holds open, on Windows) isn't written over. The "not saved" dialog lists
+each file with its reason and what can be done:
+- **"Save later"** on a file that is in use. The row then reads "Saves when this file is free." The change shows in
+  Coral at once (as a Coral-only value marked as waiting), and TagWriteWorker writes the file when it is free: when
+  PlaybackSessions says no device plays it any more, and on a check every 5 minutes and at startup. The waiting
+  writes are kept in the data folder (`tag-pending/`), so a restart doesn't lose them. Once written, the Coral-only
+  value goes. If the file changed meanwhile, the write is skipped and the value stays only in Coral.
+- **"Save in Coral"** on a file Coral can't write (read-only, a format left out, a drive that is gone).
+- **"Done"** closes the dialog.
+
 ## Formats
 
 Coral scans flac, mp3, mp2, wav, m4a, ogg, alac, aif, opus, aiff, wv, ape, wma, dsf, dff (DirectoryScanner). The first
@@ -155,7 +160,7 @@ For each file, alone, so one failure never stops the others:
 1. **Checks** with a clear reason each: "This file is playing." (any device of any user plays it, from
    PlaybackSessions, or the embedded Desktop player has it open), "This file is read-only.", "Coral can't reach this
    file's drive.", "Coral can't write this type of file.", "This file changed since you opened it." (size or write
-   time differ from what the editor showed).
+   time differ from what the editor showed). A file that is playing can be saved later (see "Files in use").
 2. **Copy** it to `.<name>.<random>.coral-tmp` in the same folder (same drive, so the swap is one rename). The name is
    hidden and not an audio extension, so the scanner and the file watcher skip it.
 3. **Write** the tags to the copy with ATL. Only the changed fields are set; every other field (AdditionalFields,
@@ -170,26 +175,37 @@ For each file, alone, so one failure never stops the others:
 
 ATL settings: keep each file's ID3v2 version, never add a tag type the file didn't have (no new ID3v1 or APE tags).
 
-## Patterns (Mp3tag's language)
+## Patterns (curly braces)
 
+The user found Mp3tag's language hard to use, so patterns use curly braces:
+`{albumartist} - {album} ({year}) [{catalognumber}] [{source} {format}]/{track} - {artist} - {title}`.
 One engine, `TagPattern` in Coral.Services, serves Web and Desktop through preview endpoints, so both show the same
-results. Same results as Mp3tag for what it supports, a clear message for the rest.
+results.
 
-- `%tag%` for any tag, any case (`%ALBUMARTIST%` = `%albumartist%`), with Mp3tag's names: ALBUMARTIST, YEAR, TRACK
-  (the number without "/13"), DISCNUMBER, and any custom tag. `%_extension%`, `%_filename%`, `%_folder%`.
-- `'text'` is literal, `''` is a quote. `\` starts a folder (rename only).
-- First functions: `$upper`, `$lower`, `$caps`, `$num(x,n)`, `$left(x,n)`, `$right(x,n)`, `$replace(x,a,b)`,
-  `$trim`, `$if(x,a,b)`, `$if2(a,b)`. Anything else: "Coral can't use $regexp." under the field, and nothing is
-  changed. Unclosed `%`, `'` or `(`: "A % has no end." and the like.
-- **Tags from names**: each `%tag%` takes the text up to the next literal, as Mp3tag's "Filename - Tag" does. A name
-  that doesn't fit keeps its tags and its row says "Doesn't fit".
+- `{tag}` for any tag, any case, by name: `{title}`, `{artist}`, `{album}`, `{albumartist}`, `{year}`, `{track}`,
+  `{disc}`, `{genre}`, `{label}`, `{comment}`, and any custom tag (`{catalognumber}`, `{source}`, `{edition}`).
+- Made by Coral: `{format}` is the file type in capitals (FLAC, MP3, M4A), `{filename}` the current name without its
+  type.
+- `{track}` has two digits ("01"), `{disc}` one; `{track:3}` gives three. Other modifiers: `{title:upper}`,
+  `{title:lower}`, `{title:caps}`. Nothing else in the first version.
+- Everything else is plain text, brackets and parentheses too. `/` starts a folder (rename only). `{{` and `}}` write
+  a brace.
+- **Empty tags**: a group in `[…]` or `(…)` whose tags are all empty is left out with the space before it:
+  "[{catalognumber}]" without a catalogue number leaves nothing, and "[{source} {format}]" without a source gives
+  "[FLAC]". An empty tag outside a group is left out and marked ∅ in the preview.
+- **Errors** under the field, and nothing changes: "Coral doesn't know {title:foo}.", "A { has no }.", "A } has no {.",
+  "A {} has no tag name."
+- **Tags from names**: each `{tag}` takes the text up to the next piece of text: `{artist} - {title} [{edition}]`. A
+  name that doesn't fit keeps its tags and its row says "Doesn't fit".
 - **A way in**: the Patterns menu lists the user's recent patterns (kept per user on the server, 10 per kind) and
   ready-made ones with a plain name ("Album folder, numbered", "Number, artist, title", "Number and title"). Under
-  the field, "Example:" shows the first selected file's result, live while typing.
+  the field, "Example" shows the first selected file's result, live while typing, **one part per line** so it reads
+  easily: for a rename the new folder on one line and the new file name on the next; for tags from names the file
+  name, then one line per tag ("Track 03", "Artist Riya & Total Science", "Edition Break Remix").
 - **Preview before anything changes**: every file's new folder and name (folders grouped, with the current name under
   it), or every file's values in a table. Characters a name can't have (`\ / : * ? " < > |`) become "-" and are
-  marked in the name. An empty tag shows as ∅ where it was left out, with "CATALOGNUMBER is empty in 2 files."
-  (Pivot / Sinkhole has no catalogue number and a "/" in its album name.)
+  marked in the name. Empty tags are listed: "CATALOGNUMBER is empty in 2 files. It is left out." (Pivot / Sinkhole
+  has no catalogue number and a "/" in its album name.)
 
 ## Renaming and moving
 
@@ -208,7 +224,8 @@ results. Same results as Mp3tag for what it supports, a clear message for the re
 
 ## Cover
 
-Add, replace, remove. "Save to": **Each file** (embedded front cover; other pictures stay), **Album folder** (an image
+The cover shows large (224, 160 on a phone) and centred, with Replace and Remove (or Add cover) under it, and "Save
+to" under those. Add, replace, remove. "Save to": **Each file** (embedded front cover; other pictures stay), **Album folder** (an image
 next to the music), **Only Coral** (Coral's artwork only). Album folder is offered only when it can't end up on other
 music: the tracks are one album and their folder (disc folders count as one) holds no other audio. Coral already
 prefers a folder image (IndexerService.PickArtwork), so writing into the files when a folder image exists also says
@@ -244,6 +261,8 @@ The user's rule: no `lock`, Monitor or mutex SemaphoreSlim in async code. Each p
 - **OwnChanges** (paths Coral just wrote, moved or renamed): a singleton `ConcurrentDictionary<string, DateTime>`
   (path → until when to ignore, 30 s). TagWriteWorker adds; the watcher reads and removes expired entries. No other
   state.
+- **Waiting writes** ("Save later"): TagWriteWorker owns them, in `tag-pending/` in the data folder. Playback stop
+  events and the 5-minute check are jobs on its channel, so nothing else touches the list.
 - **Undo**: TagWriteWorker owns it too: it writes the last change's undo record per user (an immutable record) to
   `tag-undo/<userId>.json` in the data folder, written to a temp file and moved in one step. An Undo request is just
   another job on the same channel, so it can't race a new save.
@@ -259,10 +278,9 @@ Every new line a user reads. All are new ("— →").
 | Track, album and playlist menus | — → "Edit tags" |
 | Menu of picked rows | — → header "4 tracks", then "Play next", "Add to queue", "Add to playlist", "Edit tags" |
 | Editor head for picked rows | — → "4 tracks" |
-| Dialog title (A), page title (B) | — → "Edit tags" |
+| Dialog title | — → "Edit tags" |
 | Head | — → "13 files" |
-| Tabs (A), buttons (B) | — → "Tags", "Rename", "From names", "Cover" |
-| Tool dialog titles (B) | — → "Rename files", "Tags from file names", "Cover" |
+| Tabs | — → "Tags", "Rename", "From names", "Cover" |
 | Tags pane field names | — → "Title", "Artist", "Album", "Album artist", "Year", "Track", "Disc", "Genre", "Label", "Comment" |
 | Field that differs | — → placeholder "Different values" |
 | Add a tag | — → "Add tag"; placeholders "Name", "Value" |
@@ -275,18 +293,18 @@ Every new line a user reads. All are new ("— →").
 | Buttons | — → "Save", "Cancel", "Rename 13 files", "Save cover" |
 | Pattern field | — → "Patterns", menu headers "Recent", "Ready-made" |
 | Ready-made names | — → "Album folder, numbered", "Number, artist, title", "Number and title", "Artist and title" |
-| Example | — → "Example: Children of Zeus - Travel Light (2018) [FW176] [WEB M4A]/01 - …" |
-| Example, no fit | — → "Example: 01 - Riya & Maverick Soul - Bitterfruit.m4a doesn't fit." |
-| Pattern errors | — → "Coral can't use $regexp.", "A % has no end.", "A quote has no end.", "$num has no )." , "A function needs a name and ( )." |
+| Example | — → "Example", then lines: "Children of Zeus - Travel Light (2018) [FW176] [M4A]", "01 - Children of Zeus - The Story So Far....m4a" |
+| Example, from names | — → "Example", the file name, then "Track 03", "Artist Riya & Total Science", … / "It doesn't fit." |
+| Pattern errors | — → "Coral doesn't know {title:foo}.", "A { has no }.", "A } has no {.", "A {} has no tag name." |
 | Rename notes | — → "All files move to a new folder. The cover image moves too." / "3 files move to a new folder." |
-| Empty tag | — → "CATALOGNUMBER is empty in 2 files. ∅ marks where." |
+| Empty tag | — → "CATALOGNUMBER is empty in 2 files. It is left out." |
 | Bad characters | — → "Some tags have characters a name can't have. They become “-”." |
 | Rename warning | — → "Other apps, such as Rekordbox, lose renamed files." |
 | Preview | — → "Now: 01 - Children of Zeus - The Story So Far....m4a", folder row "Music folder" |
 | From names | — → "Doesn't fit", "1 file doesn't fit. It keeps its tags." / "5 files don't fit. They keep their tags." |
 | Cover | — → "Replace", "Remove", "Add cover", choices "Each file", "Album folder", "Only Coral" |
 | Cover, folder image | — → "This folder has a cover image. Coral shows that one." |
-| Not saved dialog | — → title "2 files not saved", body "11 files saved.", buttons "Close", "Save in Coral" |
+| Not saved dialog | — → title "3 files not saved", body "10 files saved.", row buttons "Save later", "Save in Coral", row line "Saves when this file is free.", button "Done" |
 | Reasons | — → "This file is playing.", "This file is read-only.", "Coral can't reach this file's drive.", "Coral can't write this type of file.", "This file changed since you opened it.", "Another file has this name.", "The check failed. The file is not changed.", "This file changed since." (Undo) |
 | Toasts | — → "Saved 13 files." / "Renamed 13 files." / "Saved the cover." with "Undo" |
 
@@ -338,8 +356,12 @@ Clients:
   since: each fails alone, the others save.
 - **Coral-only**: survives a rescan, also after the file's other tags change; FileValue follows the file; albums
   regroup by the shown name; "use the file's value" and writing to the file both clear it.
-- **Patterns**: a table of Mp3tag results for the user's two patterns and every function, quotes, `\`, empty tags,
-  bad characters, unknown functions. From names: matches, misses, custom tags.
+- **Patterns**: a table of results for the user's patterns (`{albumartist} - {album} ({year}) [{catalognumber}]
+  [{source} {format}]/{track} - {artist} - {title}` and `{artist} - {title} [{edition}]`), every modifier, `/`,
+  `{{ }}`, empty tags inside and outside groups, bad characters, unknown modifiers, unclosed braces. From names:
+  matches, misses, custom tags.
+- **Save later**: a file that is playing is written when playback stops, after a restart too, and skipped when it
+  changed meanwhile; Coral shows the change at once.
 - **Renaming**: never overwrites, never leaves the music folder (`..`, absolute parts, links), keeps track ids,
   plays, favourites, playlist entries and analysis; the cover image moves with a whole album; undo restores names and
   folders; the watcher queues nothing.
@@ -354,13 +376,13 @@ Clients:
 
 Each has the default the build uses when there is no answer.
 
-1. Option A or B? Default: **A**.
+1. ~~Option A or B?~~ The user picked **A**.
 2. Replacement for characters a name can't have: "-" everywhere (as "Hospital- We Are 21" in the test library), or
-   per character like Mp3tag's settings? Default: **"-" everywhere**, no setting.
+   one per character? Default: **"-" everywhere**, no setting.
 3. A long full scan is running: tag saves wait for it, or Coral runs `Files` jobs between the scan's folders?
    Default: **between the scan's folders** (see "Library at once").
 4. Should "Save to: Files" also write the tags of Coral-only rows the user didn't touch, or only the edited ones?
    Default: **only the edited ones**. Untouched Coral-only rows stay only in Coral; "Use the file's value" or editing
    the row are the ways to change them.
-5. Number tracks (auto-numbering) and case conversion as their own tools? Default: **a later task**; `$num` and `$caps`
-   in patterns cover the common cases now.
+5. Number tracks (auto-numbering) and case conversion as their own tools? Default: **a later task**; `{track:2}` and
+   `{title:caps}` in patterns cover the common cases now.

@@ -5,7 +5,6 @@ import type { TagFile } from '../ui/tagPattern'
 /** DESIGN ONLY (task 463): what the tag editor shows. */
 export type TagTab = 'tags' | 'rename' | 'names' | 'cover'
 export type TagEditorRequest = {
-  option: 'dialog' | 'page'
   title: string
   artwork?: Artwork | null
   files: TagFile[]
@@ -14,8 +13,6 @@ export type TagEditorRequest = {
   pattern?: string
   /** The patterns menu is open. */
   patternsOpen?: boolean
-  /** The files ticked on the page option (indexes); every file when left out. */
-  checked?: number[]
   /** A tag added in the Tags list (the design shows one). */
   added?: { key: string; value: string }
   /** Values typed in the Tags list (the design shows some). */
@@ -29,7 +26,7 @@ export type TagEditorRequest = {
   /** The tracks are one album, alone in their folder: the cover can be saved as an image there. */
   folderCover?: boolean
   /** After saving: the files that failed and why. */
-  failed?: { name: string; reason: string }[]
+  failed?: { name: string; reason: string; busy?: boolean; later?: boolean }[]
 }
 
 export const tagEditorAtom = atom<TagEditorRequest | null>(null)

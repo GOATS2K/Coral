@@ -27,9 +27,10 @@ a heading. Own releases sit under their type's heading, so their line starts wit
 other artists start with their artists ("Charli Brix · 2023 · 11 tracks · 50 min"), compilations with "Compilation".
 
 **List view (the default, everywhere):**
-- Each release is a block: a head with the cover (96px; phones 56), the title (22/28 700; phones 17/22 600) as a link to
-  the album, the line ("2017 · 15 tracks · 1 h 5 min", 13/18 secondary), and a 48px glass Play circle (phones 40).
-  Then a hairline and the numbered 52px track rows with disc headers, as on the album page. Phones keep each row's ···.
+- Each release is a block: a head with the cover (96px; phones 56), the title (22/28 700; phones 17/22 600), the line
+  ("2017 · 15 tracks · 1 h 5 min", 13/18 secondary), and a 48px glass Play circle (phones 40). The cover, title and
+  line are one link to the album page (asked by the user): a tap anywhere on the row but Play opens the album, as a
+  cover in the grid does on main. Hover underlines the title; a press dims the row. Then a hairline and the numbered 52px track rows with disc headers, as on the album page. Phones keep each row's ···.
 - The head sticks under the bar while its tracks scroll, so it is always clear which release this is. The next head
   pushes it away.
 - Once the bar is stuck, the top bar above it takes the ground colour too, so no track shows through between them.
@@ -95,12 +96,12 @@ the web shots and are built on desktop after approval.
 
 ## Keyboard and touch
 
-- Tab reaches the bar, then each release's title link and Play, then its rows. Up and Down move between rows.
+- Tab reaches the bar, then each release's row link and Play, then its rows. Up and Down move between rows.
 - Grid: a cover is a tab stop. Enter opens its tracks and moves focus to Play. Esc closes and puts focus back on the
   cover. Ctrl+Enter or Ctrl/⌘-click opens the album page (web: the cover stays a link, so middle-click works too).
 - The sheet is a modal dialog named after the release, with focus kept inside while it is open. Its top is one link
   named "<release>, <line>".
-- Touch: tap opens, swipe down on the sheet closes, a tap on the sheet's top opens the album. No hover buttons on touch.
+- Touch: a tap on a release's row in the list opens the album; in the grid a tap opens, swipe down on the sheet closes, a tap on the sheet's top opens the album. No hover buttons on touch.
 
 ## What changes
 
@@ -172,7 +173,7 @@ Server: the discography endpoint's order, paging, types and `trackCount` (`tests
 
 Web (Playwright, `e2e/artist.spec.ts`, phone and desktop):
 - The page opens in the list view: every release with its tracks. A click on a track plays it with the album as
-  context. The title opens the album.
+  context. A tap on the release's row (cover, title or line) opens the album; its Play does not.
 - The bar and the current head stay in view while scrolling.
 - 300 releases: the page opens fast, only near blocks load, and scrolling to the end works. With an EP block
   stuck, the top bar is solid and no track shows behind it.

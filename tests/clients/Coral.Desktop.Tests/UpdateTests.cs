@@ -41,6 +41,40 @@ public class UpdateTests : IDisposable
     private static byte[] Sign(KeyPair key, byte[] data) =>
         key.Private.SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
 
+    /// <summary>
+    /// macOS checks the downloaded app's signature before it installs it. Velopack's package holds the bundle's content
+    /// in lib/app and its links as files, so the bundle is put together first. Links need a right on Windows.
+    /// </summary>
+    [Fact]
+    public void AMacUpdateIsABundleWithItsLinksAgain()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var content = Path.Combine(_dir, "lib", "app", "Contents");
+        Directory.CreateDirectory(Path.Combine(content, "MacOS"));
+        Directory.CreateDirectory(Path.Combine(content, "Resources", "app", "licenses"));
+        File.WriteAllText(Path.Combine(content, "MacOS", "Coral.Desktop"), "the app");
+        File.WriteAllText(Path.Combine(content, "Resources", "app", "appsettings.json"), "{}");
+        File.WriteAllText(Path.Combine(content, "MacOS", "appsettings.json.__symlink"), "../Resources/app/appsettings.json");
+        // A folder's link ends in a slash there; the signature has it without one.
+        File.WriteAllText(Path.Combine(content, "MacOS", "licenses.__symlink"), "../Resources/app/licenses/");
+
+        var app = VelopackUpdater.RestoreBundle(_dir);
+
+        Assert.Equal(Path.Combine(_dir, "Coral.app"), app);
+        var macos = Path.Combine(app!, "Contents", "MacOS");
+        Assert.Equal(["Coral.Desktop", "appsettings.json", "licenses"], Directory.GetFileSystemEntries(macos).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal("../Resources/app/appsettings.json", new FileInfo(Path.Combine(macos, "appsettings.json")).LinkTarget);
+        Assert.Equal("../Resources/app/licenses", new DirectoryInfo(Path.Combine(macos, "licenses")).LinkTarget);
+        Assert.Equal("{}", File.ReadAllText(Path.Combine(macos, "appsettings.json")));
+    }
+
+    [Fact]
+    public void AMacUpdateWithoutAnAppIsNoBundle()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "lib", "app"));
+        Assert.Null(VelopackUpdater.RestoreBundle(_dir));
+    }
+
     [Fact]
     public void ASignatureVerifiesOnlyWithItsKeyAndData()
     {

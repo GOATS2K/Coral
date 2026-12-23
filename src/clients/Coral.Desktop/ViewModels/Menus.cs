@@ -163,7 +163,7 @@ public sealed partial class ShellViewModel
 
     /// <summary>
     /// Player bar ···: Add to queue, Add to playlist ›, Download (another server only), then
-    /// Go to album (its name as detail) and favourite, then an Artists header with each artist and their role. No Play
+    /// Go to album (its name as detail), favourite, Track details and Don’t recommend this track (it plays on), then an Artists header with each artist and their role. No Play
     /// next: the track is already playing.
     /// </summary>
     public IReadOnlyList<MenuEntry> PlayerBarMenu(SimpleTrackDto t)
@@ -179,6 +179,7 @@ public sealed partial class ShellViewModel
         menu.Add(new("Go to album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)) { Detail = t.Album.Name });
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Track, t.Id, !fav)));
         menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
+        menu.Add(RecommendEntry(t));
         if (t.Artists.Count == 0) return menu;
         menu.Add(MenuEntry.Separator);
         menu.Add(MenuEntry.Header("Artists"));

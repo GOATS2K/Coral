@@ -40,7 +40,6 @@
     <Border Name="ScanCard" Classes="offline" Margin="0,0,0,32" IsVisible="{Binding ScanLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
       <DockPanel>
         <c:ProgressRing DockPanel.Dock="Left" Width="22" Height="22" Value="{Binding ScanFraction}" Foreground="{DynamicResource Text}" Track="{DynamicResource RingTrack}" Margin="0,0,16,0" />
-        <Button DockPanel.Dock="Right" Classes="plain dlgButton" Content="Music folders" Command="{Binding OpenMusicFoldersCommand}" IsVisible="{Binding IsAdmin}" />
         <TextBlock Text="{Binding ScanLine}" FontSize="15" FontWeight="SemiBold" FontFeatures="tnum" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
       </DockPanel>
     </Border>

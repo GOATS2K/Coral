@@ -71,13 +71,15 @@ With a `cover.jpg` (yellow) in `Radio Mixes/`: the same three albums, and "Radio
 #470 (black and half-black covers) is being built at the same time. It adds `AtlFile.Read` in place of every
 `new ATL.Track(path)`, makes `AlbumArtworkSource.Picture` release the file after it reads the pictures, makes
 `ArtworkImage.Decode` refuse a picture that doesn't decode completely, and makes `PickArtwork` try the tracks with a
-picture in album order until one extracts. This task starts from main once #470 is merged (rebase if it merges
-while this is built), and:
+picture in album order until one extracts. #470 was not merged when this was built, so this task is built on main
+and fits #470 without depending on it:
 
-- reads the folder's stored loose siblings with `AtlFile.Read`, never `new ATL.Track(path)`;
-- gets each loose file's picture only through `AlbumArtworkSource.Picture`, so no file stays open;
-- counts a picture that doesn't decode completely (`ArtworkImage.Decode` throws) as no picture: such a file stays in
-  the folder album, and it doesn't count as a different picture when the others all match;
+- the folder's stored loose siblings are read with `ReadTracksInDirectory`, the one read #470 moves to
+  `AtlFile.Read`. No new `new ATL.Track(path)` is added;
+- each loose file's picture comes only through `AlbumArtworkSource.Picture`, so #470's release of the file applies;
+- a picture that doesn't decode completely counts as no picture. A new `ArtworkImage.DecodesCompletely(byte[])` decodes
+  it with `SKCodec.GetPixels` and needs `Success`, the check #470 puts in `Decode`. Such a file stays in the folder
+  album;
 - leaves #470's `PickArtwork` order as it is. A loose file's own album has one track, so it tries that track's
   picture; the folder album uses that order when it keeps a picture.
 
@@ -110,8 +112,11 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
 ### `IndexerService.cs`
 
 - `IndexDirectory`: after `AdoptUntaggedFiles`, when a read file is loose, read the folder's stored loose siblings that
-  were not read now with `AtlFile.Read` (paths from the database, `OwnAlbumTagged == false`, or the old `AlbumJoins.Tagged` rule for
-  tracks scanned before it was kept), run `AdoptUntaggedFiles` again on the whole set, then `LooseFiles.Plan`.
+  were not read now (`StoredLooseFiles`), run the folder steps (`Prepare`: stored siblings, missing release fields,
+  disc numbers, `AdoptUntaggedFiles`) again on the whole set, then `LooseFiles.Plan`.
+- A stored file is loose when `OwnAlbumTagged == false`. For a track stored before that field was kept (null), it may
+  be loose when its album is named after its folder (`MaybeLoose`). `AlbumJoins.Tagged` is not used here: it counts a
+  file with a track number as tagged, and loose mixes often have one. Such a track is read again and the read tells.
 - `GetAlbumBulk`: a file in `OwnAlbum` gets the name `LooseFiles.AlbumName` and the key `LooseFiles.GroupKey`. Its
   album artist tag, year and totals stay as tagged. `SetOwnRelease` stores these, so `AlbumJoins` keeps it as it is
   (`OwnAlbumTagged` is false: no rule joins it).
@@ -138,18 +143,22 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
 
 - `MusicLibrary.LooseFilesPending` (bool). A migration adds it with `defaultValue: true`, so every library that
   exists is marked. New libraries get `false` (nothing to correct).
-- At the start of `IndexDirectoryGroups`, after `DeleteMissingTracks`: when the flag is set, the loose tracks of the
-  library (as above) are grouped by folder and each folder goes through `IndexDirectory` with those files only. This
-  works in both scan modes and in Coral.Cli, and reads no other file.
-- `FinalizeIndexing` clears the flag with `AlbumJoinsPending`, so a scan stopped halfway does it again next time.
-- One new log line: `— → Read {Count} loose files again` (info, once per library).
+- At the start of `IndexDirectoryGroups`, after `DeleteMissingTracks`: when the flag is set, the folders whose loose
+  files (as above) are on an album with a cover and more than one track (`FoldersWithLooseCovers`; only there can the
+  cover be another file's picture) go through `IndexDirectory` with their loose files only. Folders where a loose file
+  was deleted go the same way, in the same scan. This works in both scan modes and in Coral.Cli, and reads no other
+  file.
+- `FinalizeIndexing` clears the flag next to `AlbumJoinsPending`, so a scan stopped halfway does it again next time.
+- Two new log lines (info):
+  - `— → Read {Count} loose files again`
+  - `— → Removed the cover of {Count} albums of loose files`
 
 ## Files
 
 - `src/lib/Coral.Services/Indexer/LooseFiles.cs` (new)
 - `src/lib/Coral.Services/Indexer/IndexerService.cs`
-- `src/lib/Coral.Services/Indexer/AlbumJoins.cs` (make `Tagged` internal to share it)
-- Uses, without changing, #470's `AtlFile`, `AlbumArtworkSource.Picture` and `ArtworkImage.Decode`
+- `src/lib/Coral.Services/ArtworkImage.cs` (`DecodesCompletely`)
+- Uses, without changing, `AlbumArtworkSource.Picture` and `ReadTracksInDirectory` (both changed by #470)
 - `src/lib/Coral.Database.Models/MusicLibrary.cs`, a new migration in `src/lib/Coral.Database/Migrations`
 - Tests in `tests/lib/Coral.Services.Tests`
 
@@ -159,23 +168,26 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
 
 `tests/lib/Coral.Services.Tests`, with the existing `Tag`, `CopyTestFile`, `SolidPng` and `ArtworkColourOf` helpers:
 
-- `LooseFilesTests` (pure): the example folder; all the same picture; one file alone; folder image with only loose
-  files; title missing (file name); an adopted bonus file is not loose; a cut picture counts as none (three matching
-  pictures plus one cut one: the three become their own albums, the cut one stays in the folder album with no
-  cover; the same with one file without a picture in place of the cut one).
-- Scans in `IndexerServiceTests.LooseFiles.cs`:
+- `LooseFiles.Plan` reads pictures from real files, so it is tested through scans, in
+  `IndexerServiceTests.LooseFiles.cs`:
+  - A cut JPEG doesn't decode completely, a whole one does (`ArtworkImage.DecodesCompletely`).
+  - Three matching pictures plus one cut one: the three become their own albums, the cut one stays in the folder
+    album with no cover. The same with a file without a picture in place of the cut one.
+  - A deleted loose file: the others, with one same picture, are one album with it again.
   - The example folder: three albums, covers blue, green and none.
   - The example folder with a cover.jpg: the same three albums, "Radio Mixes" shows the cover.jpg.
   - All the same picture: one album with it.
   - A real release with an untagged bonus file keeps its cover.jpg (the existing test stays green).
-  - Rescan after one more mix with a new picture is added to a folder where all had the same picture: the others split
-    out too, track ids stay, a play, a playlist entry and a track favourite stay.
+  - Rescan after a mix without a picture is added to a folder where all had the same picture: the others split out
+    with the folder album's added date, track ids stay, a play and a playlist entry stay, the album favourite stays on
+    the folder album.
   - Rescan after a mix's picture is removed: it goes back to the folder album, its own album is deleted.
   - The one-time correction: a library scanned with the old result (one folder album with the wrong cover, an old
-    added date, a favourite on it, flag set) is corrected by one scan that reads only the loose files (checked by the
-    files' read times). The split-out albums have the folder album's added date, the favourite stays on the folder
+    added date, a favourite on it, flag set) is corrected by one scan that reads only the loose files (a real album
+    retagged with its old write time keeps its old name, so it was not read). The same scan without the flag
+    changes nothing. The split-out albums have the folder album's added date, the favourite stays on the folder
     album, and the flag is cleared.
-- A migration test like `TrackOwnReleaseMigrationTests`: existing libraries get `LooseFilesPending = true`.
+- `LooseFilesMigrationTests`: existing libraries get `LooseFilesPending = true`, new ones `false`.
 - The whole `Coral.Services.Tests` suite, and a scan of `/music` with `.kiruna/scratch-api.sh` to check the albums
   and covers of a real library before and after.
 

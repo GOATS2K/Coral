@@ -2247,4 +2247,90 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         for (var i = 0; i < files.Count; i++)
             AssertSameTime(Y2010.AddDays(i), await AlbumAddedAt(files[i]));
     }
+
+    private async Task SetAlbumAddedAt(string trackPath, DateTime at)
+    {
+        var id = await AlbumIdOf(trackPath);
+        await TestDatabase.Context.Albums.Where(a => a.Id == id).ExecuteUpdateAsync(set => set.SetProperty(a => a.CreatedAt, at));
+    }
+
+    private async Task SetLibraryDates(MusicLibrary library, DateTime added, DateTime lastScan) =>
+        await TestDatabase.Context.MusicLibraries.Where(l => l.Id == library.Id).ExecuteUpdateAsync(set => set
+            .SetProperty(l => l.CreatedAt, added).SetProperty(l => l.LastScan, lastScan));
+
+    private async Task RunDateFirstScanAlbums()
+    {
+        TestDatabase.Context.ChangeTracker.Clear();
+        var provider = new ServiceCollection().AddSingleton(TestDatabase.Context).AddLogging().BuildServiceProvider();
+        await new Coral.Services.DataMigrations.DateFirstScanAlbums().Run(provider, CancellationToken.None);
+    }
+
+    /// <summary>A folder scanned before scans dated albums: its albums came in at the scan's time.</summary>
+    [Fact]
+    public async Task DateFirstScanAlbums_DatesTheFirstScansAlbums_AndKeepsTheRest()
+    {
+        var folder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var alpha = await DatedTrack(Path.Combine(folder, "Alpha"), 0, "Alpha", "Band", Y2012);
+        var beta = await DatedTrack(Path.Combine(folder, "Beta"), 1, "Beta", "Crew", Y2015);
+        var gamma = await DatedTrack(Path.Combine(folder, "Gamma"), 2, "Gamma", "Trio", new DateTime(1980, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var late = await DatedTrack(Path.Combine(folder, "Late"), 3, "Late", "Solo", Y2005);
+        var shared = await DatedTrack(Path.Combine(folder, "Shared"), 4, "Shared", "Pair", Y2005);
+        var library = await NewLibrary(folder);
+        var other = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var sharedToo = await DatedTrack(Path.Combine(other, "Shared"), 5, "Shared", "Pair", Y2005);
+        TestDatabase.Context.ChangeTracker.Clear();
+        var otherLibrary = await NewLibrary(other);
+        Assert.Equal(await AlbumIdOf(shared), await AlbumIdOf(sharedToo));
+
+        var added = DateTime.UtcNow.AddDays(-30);
+        await SetLibraryDates(library, added, added.AddDays(20));
+        await SetLibraryDates(otherLibrary, added, added.AddDays(20));
+        await SetAlbumAddedAt(alpha, added.AddSeconds(20));
+        await SetAlbumAddedAt(beta, added.AddMinutes(9));
+        await SetAlbumAddedAt(gamma, added.AddMinutes(12));
+        await SetAlbumAddedAt(shared, added.AddMinutes(13));
+        // Found 2 hours after the first scan: never dated
+        await SetAlbumAddedAt(late, added.AddHours(2));
+        // An offline file counts with its stored modified date
+        File.Delete(beta);
+
+        await RunDateFirstScanAlbums();
+
+        AssertSameTime(Y2012, await AlbumAddedAt(alpha));
+        AssertSameTime(Y2015, await AlbumAddedAt(beta));
+        AssertSameTime(added.AddMinutes(12), await AlbumAddedAt(gamma));
+        AssertSameTime(added.AddMinutes(13), await AlbumAddedAt(shared));
+        AssertSameTime(added.AddHours(2), await AlbumAddedAt(late));
+
+        // A second run changes nothing
+        await RunDateFirstScanAlbums();
+        AssertSameTime(Y2012, await AlbumAddedAt(alpha));
+        AssertSameTime(Y2015, await AlbumAddedAt(beta));
+        AssertSameTime(added.AddHours(2), await AlbumAddedAt(late));
+    }
+
+    [Fact]
+    public async Task DateFirstScanAlbums_KeepsAFolderWhoseFirstScanItCantFind()
+    {
+        var folder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var alpha = await DatedTrack(Path.Combine(folder, "Alpha"), 0, "Alpha", "Band", Y2012);
+        var beta = await DatedTrack(Path.Combine(folder, "Beta"), 1, "Beta", "Crew", Y2015);
+        var library = await NewLibrary(folder);
+        var added = DateTime.UtcNow.AddDays(-30);
+        // Its first scan's albums are gone: the first album left came 2 hours after the folder
+        await SetLibraryDates(library, added, added.AddDays(20));
+        await SetAlbumAddedAt(alpha, added.AddHours(2));
+        await SetAlbumAddedAt(beta, added.AddHours(2).AddSeconds(5));
+
+        await RunDateFirstScanAlbums();
+
+        AssertSameTime(added.AddHours(2), await AlbumAddedAt(alpha));
+        AssertSameTime(added.AddHours(2).AddSeconds(5), await AlbumAddedAt(beta));
+
+        // A folder with no finished scan is skipped
+        await SetLibraryDates(library, added, default);
+        await SetAlbumAddedAt(alpha, added.AddSeconds(5));
+        await RunDateFirstScanAlbums();
+        AssertSameTime(added.AddSeconds(5), await AlbumAddedAt(alpha));
+    }
 }

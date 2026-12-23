@@ -24,13 +24,13 @@ One small static helper that both the scan and the migration use:
 
 ```csharp
 /// The file's added date: the older of created and modified, or null when neither is from 1995 up to now.
-internal static DateTime? Added(DateTime createdUtc, DateTime modifiedUtc, DateTime nowUtc)
-internal static DateTime? Added(FileInfo file)
+public static DateTime? Added(DateTime createdUtc, DateTime modifiedUtc, DateTime nowUtc)
+public static DateTime? Added(FileInfo file)
 ```
 
 - The floor is 1995-01-01 UTC, and the ceiling is now plus 1 day, which allows for clock skew between a NAS and the server.
-- On Linux, .NET's `FileInfo.CreationTimeUtc` falls back to another time when the file system has no birth time. I will check
-  the runtime source (`FileStatus.Unix.cs`) before relying on it. Taking the older of the two dates makes this safe either way.
+- On Linux, .NET's `FileInfo.CreationTimeUtc` is the birth time when the file system has one, else the older of the change
+  and modify times (checked in the runtime's `FileStatus.Unix.cs`). Taking the older of the two dates is safe either way.
 - A copied library has new birth times and kept modified times (as `/music` in the box does). The older date wins.
 
 ### 2. First scan (`IndexerService.cs`)
@@ -47,6 +47,9 @@ internal static DateTime? Added(FileInfo file)
 - After each batch save (next to `MarkFilesRead`) and in `FinalizeIndexing`, the new dates are written with one
   `ExecuteUpdate` per album: `CreatedAt = date WHERE Id = id AND CreatedAt > date`. A date only ever moves back. The field is
   cleared with the other per-scan fields.
+- In `FinalizeIndexing` the dates are written right after `MarkFilesRead`, **before** favourites move, empty albums go and
+  albums are refreshed. #455, built at the same time, joins pieces of an album in that later part of `FinalizeIndexing`,
+  so the joined album can take the oldest date. Whoever merges second checks that both still hold.
 - Track and AudioFile `CreatedAt` stay as they are. Only the album's date shows in "Recently added".
 - Known limit: when a first scan is stopped and run again, an album saved in the first run is not lowered by its tracks
   read in the second run. Its date is still a file date, from the files read first.
@@ -93,7 +96,7 @@ rest of the burst is found as before.
 - `src/lib/Coral.Services/DataMigrations/DateFirstScanAlbums.cs` (new)
 - `tests/lib/Coral.Services.Tests/FileDatesTests.cs` (new)
 - `tests/lib/Coral.Services.Tests/IndexerServiceTests.cs`
-- `tests/lib/Coral.Services.Tests/DateFirstScanAlbumsTests.cs` (new)
+- The scan and migration tests are in `IndexerServiceTests.cs`, which has the helpers to make dated test files.
 
 ## Tests
 

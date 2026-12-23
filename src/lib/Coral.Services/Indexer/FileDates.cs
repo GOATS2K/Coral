@@ -31,8 +31,4 @@ public static class FileDates
     /// <inheritdoc cref="Added(DateTime, DateTime, DateTime)"/>
     public static DateTime? Added(FileInfo file) =>
         Added(file.CreationTimeUtc, file.LastWriteTimeUtc, DateTime.UtcNow);
-
-    /// <summary>The older of two dates, where null is no date.</summary>
-    public static DateTime? Older(DateTime? a, DateTime? b) =>
-        a == null ? b : b == null ? a : a < b ? a : b;
 }

@@ -135,6 +135,10 @@ public class FileSystemWatcherWorker : BackgroundService
     {
         try
         {
+            // The watcher's events are spelled as its path: a scan stores files under GetFullPath of the stored path
+            // (Normalize can differ: a long name where a library left by the path migration has an 8.3 short name)
+            libraryPath = Path.GetFullPath(libraryPath);
+
             // Check if path exists
             if (!Directory.Exists(libraryPath))
             {
@@ -225,12 +229,6 @@ public class FileSystemWatcherWorker : BackgroundService
         private readonly ILogger _logger;
         private readonly FileSystemWatcher _watcher;
         private readonly ConcurrentDictionary<string, DirectoryEventTracker> _directoryTrackers = new();
-
-        // Get audio extensions from DirectoryScanner's supported formats
-        private static readonly string[] AudioExtensions =
-        {
-            ".flac", ".mp3", ".mp2", ".wav", ".m4a", ".ogg", ".alac", ".aif", ".opus"
-        };
 
         public LibraryWatcher(
             Guid libraryId,
@@ -534,11 +532,7 @@ public class FileSystemWatcherWorker : BackgroundService
             });
         }
 
-        private bool IsAudioFile(string path)
-        {
-            var extension = Path.GetExtension(path).ToLowerInvariant();
-            return AudioExtensions.Contains(extension);
-        }
+        private static bool IsAudioFile(string path) => DirectoryScanner.IsAudioPath(path);
 
         public void Dispose()
         {

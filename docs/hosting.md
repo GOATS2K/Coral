@@ -25,8 +25,21 @@ The `latest` image is built from the newest code on the `main` branch.
 
 ## With the server download
 
-Install [FFmpeg](https://ffmpeg.org/) and make sure `ffmpeg` and `ffprobe` are on your PATH. Then unzip the server from
-[Releases](https://github.com/GOATS2K/Coral/releases), start `Coral.Api` and open `http://localhost:5000`.
+Download the zip for your system from [Releases](https://github.com/GOATS2K/Coral/releases). There are zips for Windows
+(x64), Linux (x64 and arm64) and macOS (Intel and Apple silicon). Unzip it, start `Coral.Api` (`Coral.Api.exe` on
+Windows) and open `http://localhost:5000`.
+
+**On macOS**, run this once after you unzip it, with the path of the unzipped folder. macOS then lets the server start.
+
+```bash
+xattr -dr com.apple.quarantine <folder>
+```
+
+Sound analysis needs a Mac with Apple silicon.
+
+**On Linux**, the FFmpeg in the zip needs glibc 2.35 or newer, for example Ubuntu 22.04. On an older system, install
+FFmpeg yourself and delete `ffmpeg` and `ffprobe` from the server's folder. Coral then uses the ones on your PATH. This
+also works on the other systems if you want to use your own FFmpeg.
 
 ## Connect from other devices
 

@@ -1,7 +1,8 @@
 # libmpv-build
 
 Builds Coral's own audio-only libmpv for Coral.Desktop: `libmpv-2.dll` for Windows and `libmpv.2.dylib` for macOS.
-It also builds the `ffmpeg` and `ffprobe` programs that Desktop's built-in server runs (see [Programs](#programs)).
+It also builds the `ffmpeg` and `ffprobe` programs that Coral's server runs, in Desktop and in the server zips (see
+[Programs](#programs)).
 FFmpeg is compiled with only the decoders, demuxers and protocols Coral plays, and mpv with every optional feature
 off. Everything is linked statically into the one library that `LibMpv.Candidates()` looks for.
 
@@ -74,9 +75,9 @@ set `MACOS_MIN` to change that.
 
 ## Programs
 
-Desktop's built-in server runs `ffmpeg` (transcoding, HLS, decoding for sound analysis) and `ffprobe` (codecs) from
-PATH. A Mac app opened from Finder has no Homebrew on PATH, and Windows has no ffmpeg, so the packages bring their
-own. `build.sh` makes them from the same FFmpeg source as the library, in a build of their own
+Coral's server runs `ffmpeg` (transcoding, HLS, decoding for sound analysis) and `ffprobe` (codecs) by name. A
+Mac app opened from Finder has no Homebrew on PATH, and Windows has no ffmpeg, so Desktop's packages and the server
+zips bring their own, next to the app. `build.sh` makes them from the same FFmpeg source as the library, in a build of their own
 (`src/ffmpeg/build-programs-<rid>`), and writes them to `output/<rid>/programs/` with `licenses/` (the LGPL and a
 `BUILDINFO.txt`).
 
@@ -88,9 +89,14 @@ own. `build.sh` makes them from the same FFmpeg source as the library, in a buil
 | Protocols | `file`, `pipe` and `fd`. No network, so no TLS: the programs are LGPLv2.1+ on every platform |
 | Filters | `aformat`, `aresample`, `anull`, and the buffer sources, sinks and defaults the ffmpeg program needs |
 
-Like the library, each program needs only what the OS has (the checks in `package_programs`). Coral.Desktop's csproj
-copies them next to the app when `programs/` is there, and the app puts its folder first on PATH. The Release
-workflow checks them in each package (`src/clients/Coral.Desktop/Packaging/check-package.sh`).
+Like the library, each program needs only what the OS has (the checks in `package_programs`). On Linux that is
+glibc 2.35 or newer. `Programs.targets` copies them next to the app when `programs/` is there: Coral.Desktop imports it, and
+Coral.Api imports it for a server zip (`-p:CoralBundlePrograms=true`, `src/server/Coral.Api/Packaging/package.sh`).
+The server runs them by name, and .NET looks in the app's folder before PATH, so these are used
+(`CommonEncoderMethods.FindProgram` finds them the same way). `sources.sh` writes the lines of
+`licenses/SOURCES.txt` both packages share. The Release workflow checks them in each Desktop package
+(`src/clients/Coral.Desktop/Packaging/check-package.sh`) and each server zip
+(`src/server/Coral.Api/Packaging/check-server.py`: every command line of the server on the test media).
 
 ## Verifying
 
@@ -100,8 +106,8 @@ python verify.py                                                               #
 arch -x86_64 /usr/bin/python3 verify.py output/osx-x64/libmpv.2.dylib          # osx-x64, under Rosetta
 ```
 
-`make-test-media.sh` needs `openssl` and an `ffmpeg` with libmp3lame and libopus: the Docker images have both, as
-does Homebrew. `verify.py` loads the library and plays every sample silently, from disk and over HTTP with range
+`make-test-media.sh` needs `openssl`, `python3` and an `ffmpeg` with libmp3lame and libopus: the Docker images have
+all of them, as does Homebrew. An APE and a DST file, which no ffmpeg can write, are in `samples/`. `verify.py` loads the library and plays every sample silently, from disk and over HTTP with range
 requests, plus an HLS fMP4 stream, and fails if anything doesn't decode. It also plays over HTTPS, which has to
 work with the test CA from `make-test-media.sh` and fail without it, so certificate checking is on. (On Windows,
 SChannel only trusts the system store, so the working case runs with checking off.) The `libmpv` GitHub workflow

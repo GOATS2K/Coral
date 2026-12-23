@@ -1005,6 +1005,7 @@ public class Snapshots
         ShellViewModel? shell = null;
         var player = new Player(engine, () => shell?.Api);
         shell = new ShellViewModel(player, new SessionStore(Path.Combine(Out, "session", Guid.NewGuid().ToString("N"))), lighting);
+        DownloadStore.Current = shell.Downloads;
         return new TestShell(shell, player, lighting);
     }
 

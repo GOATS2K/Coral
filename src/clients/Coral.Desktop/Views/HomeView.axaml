@@ -50,13 +50,6 @@
         <TextBlock Text="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Scans.Line, FallbackValue=''}" FontSize="15" FontWeight="SemiBold" FontFeatures="tnum" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
       </DockPanel>
     </Border>
-    <!-- Shuffle all: the whole library in a random order, above the rows. Hidden with no music. -->
-    <Button Name="ShuffleAll" AutomationProperties.Name="Shuffle all" Classes="plain pill accent" HorizontalAlignment="Left" Margin="0,0,0,32" IsVisible="{Binding !NoMusic}">
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
-        <TextBlock Text="Shuffle all" VerticalAlignment="Center" />
-      </StackPanel>
-    </Button>
     <!-- No music on the server yet, and no scan on the card. -->
     <StackPanel Width="420" Margin="0,96,0,0" HorizontalAlignment="Center" IsVisible="{Binding ShowAddMusic}">
       <Canvas Width="130" Height="120" Margin="0,0,0,32" HorizontalAlignment="Center">

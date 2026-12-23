@@ -546,8 +546,8 @@ public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : 
 public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Tracks";
-    // Tracks has no sidebar row (as on the web): nothing is highlighted.
-    public override NavSection Section => NavSection.None;
+    // The sidebar's Tracks row. The tablet rail has no Tracks item, so there nothing is lit.
+    public override NavSection Section => NavSection.Tracks;
     public override bool HasWash => false;
     public override IReadOnlyList<string> SortOrders => ["Title", "Artist", "Album"];
 

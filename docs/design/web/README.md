@@ -717,7 +717,8 @@ Sign in and Sign out share one button.
 - The h1 (4 below), then the count line 13px ("7,661 tracks", 24 below). A "Find in tracks" field (320px) sits left of Play and Shuffle. Sort is in the top bar. There's no letter index.
 - The field is 36 tall, padding 0 12, r8, the Field fill, an 18px glyph and a 15px placeholder.
 - Reached from the sidebar's Tracks row (Playlists' Tracks tile at tablet and narrow widths).
-- **Shuffle** with an empty field plays the whole library in a new random order each time. Tracks over 20 minutes and hidden tracks are left out, and no track plays twice before all have played. It starts at once, also with 30,000 tracks. With text in the field, Shuffle plays only the tracks shown.
+- **Shuffle** with an empty field plays the whole library in a new random order each time. Tracks over 20 minutes and hidden tracks are left out, and no track plays twice before all have played. It starts at once, also with 30,000 tracks. With text in the field, Shuffle plays exactly the tracks shown, long and hidden ones included.
+- A click on a row plays from that row and goes on through the whole list, in the same sort and Find.
 - With 30,000 tracks the page opens without waiting for the whole list and scrolls smoothly.
 
 ### Queue

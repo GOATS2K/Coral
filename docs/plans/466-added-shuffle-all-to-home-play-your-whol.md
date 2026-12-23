@@ -15,7 +15,11 @@ Shuffle, where nobody looks. Agreed with the user:
   - gives a new order every time;
   - plays no track twice before all have played;
   - leaves out tracks over 20 minutes and the user's hidden tracks.
-- With text in "Find in tracks", Shuffle plays only the tracks shown, as today.
+- With text in "Find in tracks", Shuffle plays exactly the tracks shown, also tracks over 20 minutes and hidden
+  ones in the list. The 20-minute and hidden rules are only for the empty field.
+- A click on a row plays from that row and goes on through the whole list in the same sort and Find, also past the
+  rows that are loaded.
+- A queue started on web or desktop and moved to an iPhone with Play on goes on past the first 50 tracks.
 - The Tracks page opens quickly and scrolls smoothly with 30,000 tracks.
 
 ## Today
@@ -68,8 +72,10 @@ The order is a keyed hash: each track's place is `hash(seed, trackId)`, sorted. 
 - `after`: the cursor. The server returns the tracks whose key is above the cursor's key, so no track comes twice in
   one run. Tracks added during a run that land after the cursor still play. A deleted cursor track still has a key.
 - Answer `ShuffleDto { Guid Seed; List<SimpleTrackDto> Tracks }`. An empty list means every track has played.
-- Leaves out `DurationInSeconds > 1200` and the user's `ExcludedTracks` (its query filter makes them the user's).
-- `find`: only the tracks that match it, with the track page's Find rule. The order and the paging stay the same.
+- No `find`: leaves out `DurationInSeconds > 1200` and the user's `ExcludedTracks` (its query filter makes them the
+  user's).
+- `find`: exactly the tracks the page shows for that text (the track page's Find rule), long and hidden ones
+  included. The order and the paging stay the same.
 - Each page reads only ids from SQLite, hashes them in memory (`XxHash64` of seed and id, ties by id, in a static
   `ShuffleOrder` class) and loads full rows for the 50 it returns.
 
@@ -86,23 +92,47 @@ from the build, `bun generate-client`, and `generate-models.py` for Desktop.
   end, the player asks for the next 50 and appends them. Any other play stops this. Autoplay runs only once the
   server's list is empty.
 - **Shuffle, with Find text:** the same server shuffle with `find`, so it starts at once also when one letter
-  matches nearly every track. It plays the tracks shown and no others. Tracks over 20 minutes and hidden tracks are
-  left out here too, so Shuffle follows one rule everywhere.
-- **Play:** plays the loaded rows and tops up from the next page in the same sort and Find, the same way.
-- Web: `player/libraryQueue.ts` (new) holds the source (shuffle seed and cursor, or page query and offset) and the
-  top-up. `player/engine.ts` calls it from `next`/`playIndex`. Desktop: the same in `Playback/Player.cs`, beside
-  `LineUpAuto`.
-- Play on: no new enum value (Desktop and iOS decode `PlaybackContextKind` strictly). A web or desktop player that
-  gets a `Tracks` context with an id tops up from that seed, with the last queued track as the cursor. iOS plays what
-  is queued and stops.
+  matches nearly every track. It plays exactly the tracks shown, long and hidden ones included.
+- **A click on a row** (and Play, which is a click on the first row): the queue gets that row and the loaded rows
+  after it, at most 50. Near the end it tops up from `/api/tracks/page` at the next offset, in the same sort and Find,
+  until the list ends. The queue never holds more than it needs, so the hub never gets 30,000 items.
+- Web: `player/libraryQueue.ts` (new) holds the source (`shuffle`: seed, find, cursor; or `list`: sort, find, next
+  offset) and the top-up. `player/engine.ts` calls it after each track change. Desktop: the same in
+  `Playback/Player.cs`, beside `LineUpAuto`.
+- Turning the shuffle button on during a list source shuffles the queued tracks, as today, and the top-up goes on in
+  list order after them.
+
+### 5. Play on: the server keeps the queue going
+
+The iPhone app can't fetch the next tracks itself (that is #467). It doesn't need to: it already runs the hub's
+`AddToQueue` command with the tracks the server fills in (`RemoteControl+Playing.swift`). So the server tops up for
+any player that doesn't do it itself.
+
+- `PlaybackStateReportDto` gets an optional `Source` (`LibrarySourceDto`: kind shuffle or list, seed, sort, find,
+  cursor track id or next offset). Web and desktop send it while their queue comes from the library. Older apps
+  and iOS send nothing; the field is optional, so nothing breaks. `PlaybackStateDto` (sent to every app) gets no
+  new field, and no enum gets a new value (Desktop and iOS decode `PlaybackContextKind` strictly).
+- `PlaybackSessions` keeps the session's last source. A report with a source replaces it. It ends when the queue
+  is replaced: the server forgets it once the reported queue no longer holds the source's last track.
+- When the active player reports without a source, the session has one, and the current item is 5 or fewer from
+  the queue's end, `PlaybackCoordinator` loads the next tracks (a service scope with the user's id set, so the
+  hidden-tracks filter applies) and sends `ExecuteCommand` `AddToQueue` with `TrackIds` and `Tracks` to that player.
+  It sends one top-up at a time, and the next only after a queue report holds it.
+- So a queue moved from web or desktop to an iPhone, or to a web or desktop that has no source, goes on. The device
+  that started the queue keeps topping up itself, also while the hub is away.
+- Remote control from web or desktop (playing on an iPhone from the start): the remote's `PlayTracks` command gets
+  the same optional `Source`. The server keeps it when it routes the command and tops up from then on. The iPhone
+  ignores the field it doesn't know.
+- iOS needs no change for this. #467 can make the iPhone fetch on its own and send `Source` too.
 - Desktop offline: Shuffle uses the downloaded tracks, with the same rules: no tracks over 20 minutes, no hidden
   tracks (the cached `ExcludedTracks()` list). The page lists downloaded tracks only, as today.
 
-### 5. Design rules
+### 6. Design rules
 
 `docs/design/web/README.md` (done on this branch): the sidebar's nav rows, a Tracks row line, the Playlists tiles
 (Tracks left out where the sidebar shows), the Tracks page's Shuffle rules and 30,000-track speed, and the offline
-Playlists line.
+Playlists line. To add: Shuffle with Find text plays exactly what is shown, and a row click goes on through the whole
+list.
 
 ### Copy
 
@@ -112,8 +142,11 @@ No other new lines. The Tracks page keeps its copy.
 
 ## Files
 
-- `src/lib/Coral.Dto`: `ShuffleDto`, `TrackPageDto`.
-- `src/lib/Coral.Services`: `LibraryService.GetTrackPage`, `GetShuffle`, `ShuffleOrder`.
+- `src/lib/Coral.Dto`: `ShuffleDto`, `TrackPageDto`, `LibrarySourceDto`, `PlaybackStateReportDto.Source`.
+- `src/lib/Coral.Services`: `LibraryService.GetTrackPage`, `GetShuffle`, `ShuffleOrder`;
+  `RemoteControl/PlaybackSessions.cs` (the source and when to top up).
+- `src/server/Coral.Api/RemoteControl`: `PlaybackCoordinator` (loads and sends the top-up), `PlaybackHub`.
+- `src/lib/Coral.Dto`: `PlaybackCommandDto.Source` too.
 - `src/lib/Coral.Database`: a migration for sort indexes, only if needed.
 - `src/server/Coral.Api`: `TracksController`, `openapi.json` (build output), `VERSION`.
 - `src/clients/Coral.Web`: `ui/Shell.tsx`, `ui/icons.tsx`, `pages/Playlists.tsx`, `pages/Library.tsx` (Tracks),
@@ -138,23 +171,42 @@ page and its timings.
 
 ## Tests
 
+No time limits in tests. Speed is measured by hand (below).
+
 - `tests/lib/Coral.Services.Tests`, in-memory SQLite:
-  - Shuffle: paging gives every eligible track once, also with `find` (only matches); long and hidden tracks stay out, another user's hidden tracks
-    don't; two seeds give two orders; the same seed and cursor give the same page; a track added after the cursor
-    plays; a deleted cursor still pages; 30,000 tracks: a page under 100 ms.
-  - Track page: the three sorts and Find match the web's `localeCompare` order (accents, case, numbers); offset and total; 30,000 tracks: a page under
-    100 ms.
+  - Shuffle, empty field: paging gives every eligible track once; long and hidden tracks stay out, another user's
+    hidden tracks don't; two seeds give two orders; the same seed and cursor give the same page; a track added after
+    the cursor plays; a deleted cursor still pages.
+  - Shuffle with `find`: exactly the page's matches, long and hidden ones included, each once.
+  - Track page: the three sorts and Find match the web's `localeCompare` order (accents, case, numbers); offset and
+    total.
+  - `PlaybackSessions`: a report with a source keeps it; a replaced queue drops it; an active player without a source
+    near the queue's end gets one `AddToQueue` with the next tracks, and no second one before its queue report; a
+    player that sends a source gets none; a `PlayTracks` command with a source sets it.
+- `tests/lib/Coral.Api.EmbeddedTests` or the hub's tests: a top-up `AddToQueue` reaches the player with `Tracks`
+  filled in, with the user's hidden tracks left out.
 - Coral.Web e2e (`e2e/tracks.spec.ts`, routes added to `mock-api.ts`): the sidebar row opens Tracks and lights; the
   Playlists card is hidden at desktop width and shown on the phone; Shuffle plays and tops up near the end; Shuffle
-  with Find text plays only the matches, and one letter starts as fast as an empty field; scrolling loads the next page.
+  with Find text plays exactly the matches; a row click plays from that row and tops up past the loaded rows;
+  scrolling loads the next page.
 - Coral.Desktop.Tests: the sidebar row lights on Tracks; the Playlists card shows only in the tablet window; Player
-  top-up; offline Shuffle leaves out long and hidden downloads.
-- By hand on the 30,000-track scratch server: time to the first row on web and desktop, and to the first note of
-  Shuffle; two Shuffles give two orders; scrolling stays smooth.
+  top-up for shuffle and list; offline Shuffle with an empty field leaves out long and hidden downloads, with Find
+  text it plays what is shown.
+
+### Measured by hand, for the report
+
+On a scratch Coral.Api with about 30,000 tracks (the test library linked about 50 times, symlinks in /job/work),
+before (main) and after (this branch), web and desktop, median of 5:
+
+- time until the first row of the Tracks page shows;
+- time from the Shuffle click until the first track plays.
+
+Also by hand: two Shuffles give two orders; scrolling stays smooth; a Shuffle moved to another device with Play on
+goes on past 50 tracks (a second web tab with no source stands in for the iPhone; the iPhone itself needs a Mac).
 
 ## Open questions (my picks, unless you say otherwise)
 
 1. When every track has played, the queue ends (autoplay then goes on if it is on).
 2. Shuffle mode stays off on start, since the server gives a random order.
 3. Wide web keeps the Playlists tiles in 3 columns, so the third stays empty. Two wider tiles is the other choice.
-4. iOS is out of scope. An iPhone that takes over a Shuffle plays the queued 50 and stops.
+4. The iPhone gets its top-ups from the server. If that can't work for a case, the report says so and #467 takes it.

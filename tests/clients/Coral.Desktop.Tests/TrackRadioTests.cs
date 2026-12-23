@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using System.Net;
 using System.Text.Json;
 using Coral.Desktop.Api;
@@ -140,7 +141,8 @@ public class TrackRadioTests
         Assert.Equal("Can’t start radio. Try again.", _shell.Toast?.Line);
     }
 
-    [Fact]
+    // On the UI thread: other tests' windows listen to the same DownloadStore.Current.
+    [AvaloniaFact]
     public async Task OfflineTheEntryIsGreyedAndItsClickSaysYoureOffline()
     {
         _shell.Offline = true;

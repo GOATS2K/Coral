@@ -23,6 +23,9 @@ public sealed class FirstStart : IAsyncLifetime
     public UserDto Owner { get; private set; } = null!;
     public IReadOnlyList<SimpleAlbumDto> Albums { get; private set; } = [];
     public bool HomeHasAlbums { get; private set; }
+
+    /// <summary>What Home's scan card said while the folder was read; null when it was gone.</summary>
+    public List<string?> ScanLines { get; } = [];
     public LibraryChoice? Library { get; private set; }
     public bool FolderFreeAfterClose { get; private set; }
 
@@ -33,6 +36,10 @@ public sealed class FirstStart : IAsyncLifetime
     {
         var app = AppShell.Create();
         var shell = app.Shell;
+        shell.Scans.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LibraryScans.Line)) ScanLines.Add(shell.Scans.Line);
+        };
         await shell.Start();
         WelcomeShown = shell.ShowsWelcome && !shell.IsSignedIn;
 
@@ -52,6 +59,8 @@ public sealed class FirstStart : IAsyncLifetime
         Albums = await EmbeddedTests.Library.WaitForAlbums(shell.Api!);
         var home = shell.CurrentPage as HomePageViewModel;
         await AppShell.Until(() => home is { IsLoading: false, Sections.Count: > 0 }, "Home's albums");
+        // No analysis runs here (no model), so the scan never completes; the card goes all the same.
+        await AppShell.Until(() => ScanLines is [.., null], "the scan card to go");
         HomeHasAlbums = home!.Sections.Count > 0 && !home.NoMusic;
         Library = new PreferencesStore(AppShell.AppData).Load().Library;
         var login = await app.Local.SignIn();

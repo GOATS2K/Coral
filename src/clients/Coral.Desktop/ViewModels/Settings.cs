@@ -398,7 +398,7 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
     }
 
     internal static string Detail(MusicFolderDto f) => f.Scan is { CompletedAt: null } scan
-        ? $"Scanning · {scan.TracksAdded + scan.TracksUpdated:N0} of {scan.ExpectedTracks:N0}"
+        ? scan.ExpectedTracks == 0 ? "Scanning" : $"Scanning · {scan.TracksAdded + scan.TracksUpdated:N0} of {scan.ExpectedTracks:N0}"
         : ModelExtensions.Count(f.TrackCount, "track");
 
     /// <summary>While a scan runs and the page is open, the counts follow it.</summary>

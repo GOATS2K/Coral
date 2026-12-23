@@ -30,6 +30,17 @@ public class ThisComputerTests(FirstStart first)
     }
 
     [Fact]
+    public void TheScanCardCountsTheFolderToItsLastTrack()
+    {
+        Assert.Equal("Scanning", first.ScanLines[0]);
+        var last = first.ScanLines.Last(l => l is not null)!;
+        var numbers = System.Text.RegularExpressions.Regex.Match(last, "^Scanning · ([0-9]+) of ([0-9]+) tracks$");
+        Assert.True(numbers.Success, last);
+        Assert.Equal(numbers.Groups[2].Value, numbers.Groups[1].Value);
+        Assert.Single(first.ScanLines, l => l is null);
+    }
+
+    [Fact]
     public async Task ALaterStartOpensHomeAtOnceAndPlaysTheFile()
     {
         var app = AppShell.Create();

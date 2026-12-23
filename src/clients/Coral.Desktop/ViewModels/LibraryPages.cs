@@ -8,41 +8,71 @@ using Coral.Desktop.Playback;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>One row of a card grid; grids are built from rows so long libraries can be virtualised.</summary>
-public sealed record CardGridRow(IReadOnlyList<CardViewModel> Cards);
+public sealed record CardGridRow(IReadOnlyList<CardViewModel> Cards) : IInPlace<CardGridRow>
+{
+    public bool Become(CardGridRow next) => InPlace.Become(Cards, next.Cards);
+}
 
 /// <summary>A 64px list row with 48px art (as on iOS): title and "Artist · 2021".</summary>
-public sealed partial class ListRowViewModel(string title, string subtitle, Uri? cover, Action open)
+public sealed partial class ListRowViewModel(string title, string subtitle, Uri? cover, Action open) : ObservableObject, IInPlace<ListRowViewModel>
 {
-    public string Title { get; } = title;
-    public string Subtitle { get; } = subtitle;
-    public Uri? Cover { get; } = cover;
-    public MenuTarget? Target { get; init; }
+    private Action _open = open;
+    public string Title { get; private set; } = title;
+    public string Subtitle { get; private set; } = subtitle;
+    public Uri? Cover { get; private set; } = cover;
+    public MenuTarget? Target { get; set; }
 
     [RelayCommand]
-    private void Open() => open();
+    private void Open() => _open();
+
+    public bool Become(ListRowViewModel next)
+    {
+        _open = next._open;
+        Title = next.Title;
+        Subtitle = next.Subtitle;
+        Cover = next.Cover;
+        Target = next.Target;
+        OnPropertyChanged(string.Empty);
+        return true;
+    }
 }
 
 /// <summary>
 /// An Artists-page cell: 48px person tile, name 17/400, "N releases". The count is the server's
 /// releaseCount: every album the artist is credited on, in any role, of any type, so a listed artist has at least 1.
 /// </summary>
-public sealed partial class ArtistCellViewModel(string name, int? releases, Action open)
+public sealed partial class ArtistCellViewModel(string name, int? releases, Action open) : ObservableObject, IInPlace<ArtistCellViewModel>
 {
-    public string Name { get; } = name;
+    private Action _open = open;
+    private int? _releases = releases;
+    public string Name { get; private set; } = name;
     /// <summary>"Most releases" sorts by it; null from a server older than 5e43ad8.</summary>
-    public int ReleaseCount { get; } = releases ?? 0;
+    public int ReleaseCount => _releases ?? 0;
     public string Albums => ModelExtensions.Count(ReleaseCount, "release");
     /// <summary>Only a server without the count leaves the name alone.</summary>
-    public bool HasAlbums => releases is not null;
-    public Guid? Id { get; init; }
+    public bool HasAlbums => _releases is not null;
+    public Guid? Id { get; set; }
     /// <summary>Offline: greyed when none of the artist's music is on this computer.</summary>
     public MenuTarget? Target => Id is { } id ? new ArtistTarget(id, Name) : null;
 
     [RelayCommand]
-    private void Open() => open();
+    private void Open() => _open();
+
+    public bool Become(ArtistCellViewModel next)
+    {
+        _open = next._open;
+        _releases = next._releases;
+        Name = next.Name;
+        Id = next.Id;
+        OnPropertyChanged(string.Empty);
+        return true;
+    }
 }
 
-public sealed record ArtistCellRow(IReadOnlyList<ArtistCellViewModel> Cells);
+public sealed record ArtistCellRow(IReadOnlyList<ArtistCellViewModel> Cells) : IInPlace<ArtistCellRow>
+{
+    public bool Become(ArtistCellRow next) => InPlace.Become(Cells, next.Cells);
+}
 
 internal static class Grid
 {
@@ -97,6 +127,11 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     public bool IsContext => Shell.Player.Context == Ctx;
     public bool ShowsPause => IsContext && !Shell.Player.Paused;
 
+    public override bool ShowsLibrary => true;
+
+    /// <summary>Not under a row being dragged, or before the last move is saved.</summary>
+    protected override bool CanRefresh => _saving.IsCompleted && !Tracks.Any(t => t.Dragging);
+
     protected override async Task Load()
     {
         Show(await Api.Playlist(Id));
@@ -121,7 +156,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
             Download.Changed += () => OnPropertyChanged(nameof(Details));
             OnPropertyChanged(nameof(Download));
         }
-        Mosaic = Shell.Mosaic(p.Artworks);
+        Mosaic = InPlace.Covers(Mosaic, Shell.Mosaic(p.Artworks))!;
         _saved = p.Tracks.OrderBy(t => t.Position).ToList();
         ShowEntries(_saved);
     }
@@ -131,18 +166,12 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     {
         _entries = entries.ToList();
         _tracks = _entries.Select(t => t.Track).ToList();
-        Tracks.Clear();
-        for (var i = 0; i < _tracks.Count; i++)
+        Tracks.ShowInstead(_entries.Select((e, i) => new TrackRowViewModel(e.Track, i, e.Track.ArtistLine(), Shell.AlbumArt(e.Track.Album.Id),
+            () => Shell.Play(_tracks, Math.Max(0, _entries.FindIndex(x => x.Id == e.Id)), Ctx, Id))
         {
-            var t = _tracks[i];
-            TrackRowViewModel? row = null;
-            row = new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, Math.Max(0, Tracks.IndexOf(row!)), Ctx, Id))
-            {
-                PlaylistId = Id,
-                PlaylistTrackId = _entries[i].Id,
-            };
-            Tracks.Add(row);
-        }
+            PlaylistId = Id,
+            PlaylistTrackId = e.Id,
+        }).ToList());
         Download?.Refresh();
         OnPropertyChanged(nameof(Details));
         Relight();
@@ -421,6 +450,8 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
 
     [RelayCommand] private void SetTab(FavouritesTab tab) => Tab = tab;
 
+    public override bool ShowsLibrary => true;
+
     protected override async Task Load()
     {
         var tracks = Api.FavoriteTracks();
@@ -428,12 +459,8 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
         var artists = Api.FavoriteArtists();
         await Task.WhenAll(tracks, albums, artists);
         _tracks = tracks.Result.Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
-        for (var i = 0; i < _tracks.Count; i++)
-        {
-            var index = i;
-            var t = _tracks[i];
-            Tracks.Add(new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_tracks, index, new PlaybackContext(PlaybackContextKind.Favourites, Guid.Empty))));
-        }
+        Tracks.ShowInstead(_tracks.Select((t, i) => new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id),
+            () => Shell.Play(_tracks, i, new PlaybackContext(PlaybackContextKind.Favourites, Guid.Empty)))).ToList());
         _albums = albums.Result.Select(a => Shell.AlbumCard(a)).ToList();
         _artists = artists.Result.Select(Shell.ArtistCell).ToList();
         IsLoaded = true;
@@ -446,10 +473,8 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
 
     public override void Resort()
     {
-        AlbumRows.Clear();
-        foreach (var r in Grid.Rows(_albums, Shell.CardColumns)) AlbumRows.Add(r);
-        ArtistRows.Clear();
-        foreach (var r in _artists.Chunk(4)) ArtistRows.Add(new ArtistCellRow(r));
+        AlbumRows.ShowInstead(Grid.Rows(_albums, Shell.CardColumns));
+        ArtistRows.ShowInstead(_artists.Chunk(4).Select(r => new ArtistCellRow(r)).ToList());
     }
 
     [RelayCommand]
@@ -483,12 +508,14 @@ public sealed partial class RecentlyPlayedPageViewModel(ShellViewModel shell) : 
     public override bool HasWash => false;
     public ObservableCollection<CardSection> Groups { get; } = [];
 
+    public override bool ShowsLibrary => true;
+
     protected override async Task Load()
     {
         var recent = await Api.RecentlyPlayed(100);
         var now = DateTime.Now;
-        foreach (var g in recent.OrderByDescending(r => r.LastPlayedAt).GroupBy(r => Group(r.LastPlayedAt.LocalDateTime, now)))
-            Groups.Add(new CardSection(g.Key, g.Select(Card).ToList()));
+        Groups.ShowInstead(recent.OrderByDescending(r => r.LastPlayedAt).GroupBy(r => Group(r.LastPlayedAt.LocalDateTime, now))
+            .Select(g => new CardSection(g.Key, g.Select(Card).ToList())).ToList());
     }
 
     private CardViewModel Card(RecentlyPlayedDto r) => r.Kind == RecentlyPlayedKind.Playlist
@@ -532,6 +559,9 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
 
     partial void OnFindChanged(string value) => Resort();
 
+    public override bool ShowsLibrary => true;
+    protected override TimeSpan FreshFor => WholeLibraryFreshFor;
+
     protected override async Task Load()
     {
         _all = (await Api.AllTracks()).ToList();
@@ -555,13 +585,8 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         };
         var sorted = list.ToList();
         _shown = sorted.Select(t => t.Simple()).ToList();
-        Tracks.Clear();
-        for (var i = 0; i < sorted.Count; i++)
-        {
-            var index = i;
-            var t = sorted[i];
-            Tracks.Add(new TrackRowViewModel(_shown[i], i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id), () => Shell.Play(_shown, index, new PlaybackContext(PlaybackContextKind.Tracks, Guid.Empty))));
-        }
+        Tracks.ShowInstead(_shown.Select((t, i) => new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id),
+            () => Shell.Play(_shown, i, new PlaybackContext(PlaybackContextKind.Tracks, Guid.Empty)))).ToList());
         PlayerChanged();
     }
 
@@ -598,6 +623,9 @@ public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageVie
     public ObservableCollection<ArtistCellRow> Rows { get; } = [];
     private List<ArtistCellViewModel> _cells = [];
 
+    public override bool ShowsLibrary => true;
+    protected override TimeSpan FreshFor => WholeLibraryFreshFor;
+
     protected override async Task Load()
     {
         var artists = new List<ArtistListItemDto>();
@@ -614,8 +642,7 @@ public sealed partial class ArtistsPageViewModel(ShellViewModel shell) : PageVie
     public override void Resort()
     {
         var sorted = Sorted(_cells.Where(c => Shows(c.Target)), CurrentSort);
-        Rows.Clear();
-        foreach (var r in sorted.Chunk(4)) Rows.Add(new ArtistCellRow(r));
+        Rows.ShowInstead(sorted.Chunk(4).Select(r => new ArtistCellRow(r)).ToList());
         FilterResult(Rows.Count, _cells.Count, "artists");
     }
 
@@ -640,6 +667,9 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
     public ObservableCollection<ListRowViewModel> ListRows { get; } = [];
     private IReadOnlyList<SimpleAlbumDto> _albums = [];
 
+    public override bool ShowsLibrary => true;
+    protected override TimeSpan FreshFor => WholeLibraryFreshFor;
+
     protected override async Task Load()
     {
         _albums = await Api.AllAlbums();
@@ -657,19 +687,16 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
     public override void Resort()
     {
         var sorted = Sorted(_albums, CurrentSort).Where(a => Shows(new AlbumTarget(a.Id, a.Name, a.Artists, null))).ToList();
-        GridRows.Clear();
-        ListRows.Clear();
-        if (ListView)
-            foreach (var a in sorted)
-            {
-                var album = a;
-                var sub = a.ReleaseYear > 0 ? $"{a.ArtistLine()} · {a.ReleaseYear}" : a.ArtistLine();
-                ListRows.Add(new ListRowViewModel(a.Name, sub, Shell.Art(a.Artworks), () => Shell.OpenAlbum(album.Id)) { Target = ShellViewModel.AlbumTarget(a) });
-            }
-        else
-            foreach (var r in Grid.Rows(sorted.Select(a => Shell.AlbumCard(a)), Shell.CardColumns)) GridRows.Add(r);
+        GridRows.ShowInstead(ListView ? [] : Grid.Rows(sorted.Select(a => Shell.AlbumCard(a)), Shell.CardColumns));
+        ListRows.ShowInstead(ListView ? sorted.Select(Row).ToList() : []);
         FilterResult(sorted.Count, _albums.Count, "albums");
     }
+
+    private ListRowViewModel Row(SimpleAlbumDto a) =>
+        new(a.Name, a.ReleaseYear > 0 ? $"{a.ArtistLine()} · {a.ReleaseYear}" : a.ArtistLine(), Shell.Art(a.Artworks), () => Shell.OpenAlbum(a.Id))
+        {
+            Target = ShellViewModel.AlbumTarget(a),
+        };
 }
 
 // MARK: Discography
@@ -679,9 +706,13 @@ public sealed record ReleaseGroup(string Title, IReadOnlyList<SimpleAlbumDto> Al
 
 /// <summary>A Discography section ("Albums", "EPs"...): its cards as grid rows, or its list rows; no heading when filtered.</summary>
 public sealed record DiscographySection(string Title, bool ShowTitle, IReadOnlyList<CardGridRow> GridRows, IReadOnlyList<ListRowViewModel> ListRows)
+    : IInPlace<DiscographySection>
 {
     // Grid view has no list rows; the list (and its 24 below) hides so sections stay 32 apart.
     public bool HasList => ListRows.Count > 0;
+
+    public bool Become(DiscographySection next) =>
+        Title == next.Title && ShowTitle == next.ShowTitle && InPlace.Become(GridRows, next.GridRows) && InPlace.Become(ListRows, next.ListRows);
 }
 
 /// <summary>A discography filter pill: All, or one type of release.</summary>
@@ -721,14 +752,21 @@ public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid 
     /// <summary>The chosen type's title, or null for All.</summary>
     internal string? Filter { get; private set; }
 
+    public override bool ShowsLibrary => true;
+
     protected override async Task Load()
     {
         _artist = await Api.Artist(ArtistId);
         _newest = Newest(_artist.Releases).FirstOrDefault();
         var types = Groups(_artist).Select(g => g.Title).ToList();
-        Filters.Clear();
-        if (types.Count >= 2)
-            foreach (var title in types.Prepend("All")) Filters.Add(new DiscographyFilter(title, Pick) { IsSelected = title == "All" });
+        IReadOnlyList<string> pills = types.Count >= 2 ? types.Prepend("All").ToList() : [];
+        if (!pills.SequenceEqual(Filters.Select(f => f.Title)))
+        {
+            // The chosen type stays chosen while the artist still has it.
+            if (Filter is not null && !pills.Contains(Filter)) Filter = null;
+            Filters.Clear();
+            foreach (var title in pills) Filters.Add(new DiscographyFilter(title, Pick) { IsSelected = title == (Filter ?? "All") });
+        }
         HasFilters = Filters.Count > 0;
         Resort();
         Relight();
@@ -791,7 +829,7 @@ public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid 
     public override void Resort()
     {
         if (_artist is null) return;
-        Sections.Clear();
+        List<DiscographySection> sections = [];
         foreach (var group in Groups(_artist).Where(g => Filter is null || g.Title == Filter))
         {
             var sorted = Ordered(group.Albums).ToList();
@@ -799,7 +837,8 @@ public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid 
             IReadOnlyList<ListRowViewModel> list = ListView
                 ? sorted.Select(a => new ListRowViewModel(a.Name, Subtitle(group.Title, a), Shell.Art(a.Artworks), () => Shell.OpenAlbum(a.Id)) { Target = ShellViewModel.AlbumTarget(a) }).ToList()
                 : [];
-            Sections.Add(new DiscographySection(group.Title, Filter is null, grid, list));
+            sections.Add(new DiscographySection(group.Title, Filter is null, grid, list));
         }
+        Sections.ShowInstead(sections);
     }
 }

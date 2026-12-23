@@ -1,3 +1,4 @@
+using Coral.Services.Indexer;
 using System.Collections.Concurrent;
 using Coral.Dto.Mapping;
 using Coral.Database;
@@ -378,10 +379,12 @@ public class TrackDeliveryService : ITrackDeliveryService
                 return await _context.Tracks.AnyAsync(t => t.Id == id) ? [id] : null;
 
             case SyncJobScope.Album:
-                if (!await _context.Albums.AnyAsync(a => a.Id == id))
+                // An app's saved id of an album that a join emptied: the album its tracks went to
+                if (await AlbumRedirects.Resolve(_context, id) is not { } albumId)
                 {
                     return null;
                 }
+                id = albumId;
                 return await _context.Tracks
                     .Where(t => t.AlbumId == id)
                     .OrderBy(t => t.SortIndex)

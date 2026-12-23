@@ -23,7 +23,7 @@ internal class IndexerServices
 public partial class IndexerServiceTests(DatabaseFixture fixture)
     : TransactionTestBase(fixture)
 {
-    private IndexerServices CreateServices()
+    private IndexerServices CreateServices(IEmbeddingService? embeddings = null)
     {
         var testDatabase = TestDatabase;
         var searchService = new SearchService(testDatabase.Context, Substitute.For<IFavoritedMappingHelper>());
@@ -36,7 +36,7 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
             searchService,
             Substitute.For<ILogger<IndexerService>>(),
             artworkService,
-            Substitute.For<IEmbeddingService>());
+            embeddings ?? Substitute.For<IEmbeddingService>());
 
         var directoryScanner = new DirectoryScanner(
             testDatabase.Context,

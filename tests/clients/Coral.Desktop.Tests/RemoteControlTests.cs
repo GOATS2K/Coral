@@ -923,8 +923,11 @@ public class RemoteControlTests
         {
             Assert.Equal(20, s.Player.Volume);
             foreach (var v in new[] { 30.0, 40, 50, 60 }) s.Player.Volume = v;
-            Until(() => VolumesSent(s).Count == 4);
-            Assert.Equal([0.3, 0.4, 0.5, 0.6], VolumesSent(s).Select(v => Math.Round(v!.Value, 2)));
+            // The first at once, the last once 150 ms have passed.
+            Until(() => VolumesSent(s).Count == 1);
+            Advance(time, 150);
+            Until(() => VolumesSent(s).Count == 2);
+            Assert.Equal([0.3, 0.6], VolumesSent(s).Select(v => Math.Round(v!.Value, 2)));
 
             // A report sent before the last step landed.
             Report(s, 6, 0.3);
@@ -946,6 +949,60 @@ public class RemoteControlTests
             Report(s, 9, 0.4);
             Advance(time, 1000);
             Assert.Equal(40, s.Player.Volume, 3);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ADragSendsAtMostOneVolumeEvery150MsAndTheLastOne()
+    {
+        var time = new FakeTimeProvider();
+        var s = BrowserPlaying(time);
+        try
+        {
+            // A drag: a move every 10 ms for 200 ms, from 21% to 40%.
+            var sentAt = new List<int>();
+            for (var i = 1; i <= 20; i++)
+            {
+                s.Player.Volume = 20 + i;
+                var before = VolumesSent(s).Count;
+                Advance(time, 10);
+                if (VolumesSent(s).Count > before) sentAt.Add(i * 10);
+                if (i == 1) Assert.Single(VolumesSent(s)); // the first move goes out at once
+            }
+            Advance(time, 150);
+            var sent = VolumesSent(s).Select(v => Math.Round(v!.Value, 2)).ToList();
+            Assert.Equal(0.21, sent[0]);
+            Assert.Equal(0.4, sent[^1]);
+            Assert.InRange(sent.Count, 2, 3);
+            Assert.All(sentAt.Zip(sentAt.Skip(1)), p => Assert.True(p.Second - p.First >= 150, $"sent {p.First} and {p.Second} ms"));
+
+            // Resting: nothing more goes out.
+            Advance(time, 1000);
+            Assert.Equal(sent.Count, VolumesSent(s).Count);
+        }
+        finally
+        {
+            Done(s);
+        }
+    }
+
+    [AvaloniaFact]
+    public void LeavingPlayOnDropsAWaitingVolume()
+    {
+        var time = new FakeTimeProvider();
+        var s = BrowserPlaying(time);
+        try
+        {
+            s.Player.Volume = 30;
+            s.Player.Volume = 35;
+            Assert.Single(VolumesSent(s));
+            s.Player.Reset();
+            Advance(time, 200);
+            Assert.Single(VolumesSent(s));
         }
         finally
         {

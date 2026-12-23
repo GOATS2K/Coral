@@ -3,7 +3,7 @@ import { useAtom, useAtomValue } from 'jotai'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { trackArtwork } from '../lib/albums'
-import { duration } from '../lib/format'
+import { duration, timeWidth } from '../lib/format'
 import { playerMenu } from '../lib/menus'
 import { playingFrom } from '../lib/playingFrom'
 import { openMenuAt, openMenuAtPointer } from '../state/menu'
@@ -13,6 +13,7 @@ import {
   repeatAtom, shuffleAtom, volumeAtom,
 } from '../state/atoms'
 import { Cover } from './Cover'
+import { EndTime } from './EndTime'
 import * as I from './icons'
 import { Slider } from './Slider'
 import { TrackSubtitle } from './TrackRow'
@@ -24,10 +25,10 @@ function Seek() {
   const length = useAtomValue(durationAtom)
   return (
     <div className="seekrow">
-      <span className="num" style={{ textAlign: 'right' }}>{duration(position)}</span>
+      <span className="num" style={{ textAlign: 'right', width: timeWidth(length) }}>{duration(position)}</span>
       <Slider value={position} max={length} onChange={engine.seek} label="Seek" step={5}
         valueText={`${duration(position)} of ${duration(length)}`} />
-      <span className="num">-{duration(Math.max(0, length - position))}</span>
+      <EndTime position={position} length={length} width={timeWidth(length)} />
     </div>
   )
 }

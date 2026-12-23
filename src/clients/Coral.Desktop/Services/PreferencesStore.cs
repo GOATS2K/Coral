@@ -12,6 +12,9 @@ public enum LibraryChoice { ThisComputer, Server }
 /// <summary>How keys show on rows and in Track details: Camelot ("8A") or Traditional ("A minor").</summary>
 public enum KeyNotation { Camelot, Traditional }
 
+/// <summary>The time at the right end of the seek bar: what is left (-3:36) or the track's length (5:08).</summary>
+public enum SeekBarTime { Remaining, Total }
+
 [JsonConverter(typeof(JsonStringEnumConverter<RecentSearchKind>))]
 public enum RecentSearchKind { Artist, Album, Track }
 
@@ -32,7 +35,7 @@ public sealed record RecentSearch(RecentSearchKind Kind, Guid Id, string Title, 
 public sealed record Preferences(string? Server = null, Appearance Appearance = Appearance.System, int? Bitrate = null,
     DownloadQuality NewDownloads = DownloadQuality.Ask, string? DownloadLocation = null,
     IReadOnlyList<string>? DownloadedOnly = null, IReadOnlyDictionary<string, string>? Sorts = null, double? Volume = null,
-    bool ShowKey = false, bool ShowBpm = false, KeyNotation KeyNotation = KeyNotation.Camelot,
+    bool ShowKey = false, bool ShowBpm = false, KeyNotation KeyNotation = KeyNotation.Camelot, SeekBarTime SeekBarTime = SeekBarTime.Remaining,
     IReadOnlyDictionary<string, IReadOnlyList<RecentSearch>>? RecentSearches = null, LibraryChoice? Library = null,
     Guid? ThisComputerDevice = null, string? ThisComputerOwner = null,
     // Settings › Updates: when Coral last checked, and the standalone server's version it last read (for the check

@@ -273,7 +273,8 @@ i.split .yr { flex: none; white-space: pre; }
 .player .controls { display: flex; align-items: center; gap: 24px; }
 .player .pp { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; }
 .player .seekrow { display: flex; align-items: center; gap: 12px; width: 100%; font-size: 12px; color: var(--secondary); }
-.player .seekrow > span { width: 36px; flex: none; }
+.player .seekrow > span, .player .seekrow > .end-time { flex: none; }
+.end-time { padding: 0; font: inherit; font-variant-numeric: tabular-nums; color: inherit; text-align: left; white-space: nowrap; }
 .player .right { display: flex; align-items: center; gap: 4px; justify-content: flex-end; width: 300px; }
 /* Up next on: the Pill fill shows it is on; the glyph takes the cover's accent like the other on states. */
 .player .right .ib[aria-pressed='true'] { background: var(--pill); color: var(--accent-text); }

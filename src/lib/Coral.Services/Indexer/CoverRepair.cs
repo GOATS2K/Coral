@@ -13,10 +13,14 @@ namespace Coral.Services.Indexer;
 /// that looks cut is replaced. Every other cover stays: one from a folder image (also when the image is gone), one
 /// from another track, and one whose pictures can't be read. Reads music files only, never writes them.
 /// <para>
+/// The saved cover is looked at first: only one that is black at the bottom can be cut, and only for those is a
+/// music file read.
+/// </para>
+/// <para>
 /// An album with none of its files there (a drive that is off) keeps its cover and goes on a list in the data
 /// folder, and so does every cover when the image library can't load. Each scan that ends checks the albums on the
-/// list again. The scan worker and the data migrations run one
-/// at a time (scans wait for the migrations), so the list has one owner.
+/// list again. The scan worker and the data migrations run one at a time (scans wait for the migrations), so the
+/// list has one owner.
 /// </para>
 /// </summary>
 public class CoverRepair(CoralDbContext context, IArtworkService artworkService, ILogger logger)
@@ -25,6 +29,9 @@ public class CoverRepair(CoralDbContext context, IArtworkService artworkService,
     public static string PendingFile => Path.Join(ApplicationConfiguration.AppData, "cover-checks.txt");
 
     private enum Outcome { Kept, Fixed, Missing, Failed }
+
+    // Music files opened by this check, for the log
+    private int _filesRead;
 
     private record CoverRow(Guid Id, Guid AlbumId, string Original);
     private record TrackRow(int? Disc, int? Number, string FilePath);
@@ -92,8 +99,9 @@ public class CoverRepair(CoralDbContext context, IArtworkService artworkService,
         if (only == null)
             missing.UnionWith(ReadPending().Where(id => covers.All(c => c.AlbumId != id)));
         WritePending(missing);
-        logger.LogInformation("Checked {Count} covers: {Fixed} fixed, {Skipped} skipped, {Missing} wait for their files",
-            covers.Count, fixedCovers, failed, missing.Count);
+        logger.LogInformation(
+            "Checked {Count} covers: {Fixed} fixed, {Skipped} skipped, {Missing} wait for their files. Read {Files} music files.",
+            covers.Count, fixedCovers, failed, missing.Count, _filesRead);
     }
 
     private async Task<Outcome> CheckCover(CoverRow cover, CancellationToken cancellationToken)
@@ -112,6 +120,11 @@ public class CoverRepair(CoralDbContext context, IArtworkService artworkService,
     /// <summary>Replaces the cover when it looks cut.</summary>
     private async Task<Outcome> Repair(CoverRow cover, CancellationToken cancellationToken)
     {
+        // Only a cover that is black at the bottom can be cut. Every other cover is done here, without the music
+        // drive, which may be slow (network) or off
+        if (!await Task.Run(() => ArtworkImage.BlackAtBottom(cover.Original), cancellationToken))
+            return Outcome.Kept;
+
         var tracks = (await context.Tracks.AsNoTracking()
                 .Where(t => t.AlbumId == cover.AlbumId)
                 .Select(t => new TrackRow(t.DiscNumber, t.TrackNumber, t.AudioFile.FilePath))
@@ -125,6 +138,7 @@ public class CoverRepair(CoralDbContext context, IArtworkService artworkService,
         // The first track, in album order, whose picture reads completely
         foreach (var track in tracks)
         {
+            _filesRead++;
             var atl = await Task.Run(() => AtlFile.Read(track.FilePath), cancellationToken);
             if (AlbumArtworkSource.Picture(atl) is not { } picture)
                 continue;

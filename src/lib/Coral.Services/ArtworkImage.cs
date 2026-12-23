@@ -146,6 +146,16 @@ public static class ArtworkImage
                && below.Any(row => Brightest(wholeRows[row]) >= RowIsVisible);
     }
 
+    /// <summary>
+    /// Whether the saved cover's last row is black. A cover cut by a short read always is (see <see cref="LooksCut"/>),
+    /// so a cover that isn't needs no other check. Reads only the saved cover.
+    /// </summary>
+    public static bool BlackAtBottom(string savedPath)
+    {
+        using var saved = Load(savedPath);
+        return Brightest(Rows(saved, savedPath)[^1]) <= RowIsBlack;
+    }
+
     private static Rgb[][] Rows(SKBitmap bitmap, string what)
     {
         using var small = bitmap.Resize(new SKImageInfo(CompareSize, CompareSize), SKFilterQuality.Medium)

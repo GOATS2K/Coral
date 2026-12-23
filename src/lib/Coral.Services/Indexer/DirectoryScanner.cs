@@ -61,13 +61,14 @@ public class DirectoryScanner : IDirectoryScanner
 
     /// <summary>
     /// The library's files that pass <paramref name="keep"/>. A folder that can't be read (access denied, an I/O
-    /// error, a drive gone halfway) logs a warning and throws: the scan stops, and it deletes no tracks.
+    /// error, a drive gone halfway) logs a warning and throws: the scan stops, and it deletes no tracks. Keep
+    /// SearchOption.AllDirectories: EnumerationOptions' default skips what can't be read (IgnoreInaccessible).
     /// </summary>
     private List<FileInfo> ReadFolder(MusicLibrary library, DirectoryInfo directory, Func<FileInfo, bool> keep)
     {
         try
         {
-            return directory.EnumerateFiles("*.*", LibraryPaths.AllFiles).Where(keep).ToList();
+            return directory.EnumerateFiles("*.*", SearchOption.AllDirectories).Where(keep).ToList();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

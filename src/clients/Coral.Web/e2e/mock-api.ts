@@ -148,6 +148,15 @@ const routes: Routes = [
   ['PUT', /^\/api\/history\/plays\/[^/]+$/, () => ({ status: 204 })],
 ]
 
+/** A folder's scan as api/music-folders answers it, for server.folders. */
+export function scanOf(libraryId: string, scan: Partial<S['ScanJobProgress']>): S['ScanJobProgress'] {
+  return {
+    requestId: `${libraryId.slice(0, -4)}5ca9`, libraryId, libraryName: 'music', expectedTracks: 0, tracksAdded: 0,
+    tracksUpdated: 0, tracksDeleted: 0, tracksSkipped: 0, embeddingsCompleted: 0, filesFound: 0, trigger: 'LibraryAdded',
+    phase: 'Waiting', startedAt: '2026-12-10T12:00:00Z', completedAt: null, isFailed: false, ...scan,
+  }
+}
+
 /** The playlist routes, over this page's own playlist (add appends at the end, as the server does). */
 function playlistRoutes(): Routes {
   const p = newPlaylist()
@@ -196,7 +205,12 @@ function userRoutes(server: MockServer): Routes {
     ['GET', /^\/api\/music-folders$/, () => ({ json: server.folders })],
     // Adds the folder; with server.gpuOffer the add answers gpuOffer and the scan waits (the server holds it).
     ['POST', /^\/api\/music-folders$/, (_, body) => {
-      const folder: S['MusicFolderDto'] = { id: `00000000-0000-4000-8000-${String(server.folders.length).padStart(12, '0')}`, path: (body as S['AddMusicFolderRequest']).path, trackCount: 0, lastScan: '0001-01-01T00:00:00' }
+      const id = `00000000-0000-4000-8000-${String(server.folders.length).padStart(12, '0')}`
+      // As the server answers: a held scan (scanHeld), or one queued (pendingScan, phase Waiting)
+      const folder: S['MusicFolderDto'] = {
+        id, path: (body as S['AddMusicFolderRequest']).path, trackCount: 0, lastScan: '0001-01-01T00:00:00',
+        scanHeld: server.gpuOffer, pendingScan: server.gpuOffer ? null : scanOf(id, { phase: 'Waiting' }),
+      }
       server.folders = [...server.folders, folder]
       if (server.gpuOffer) server.gpu = { ...server.gpu, heldScans: server.gpu.heldScans + 1 }
       return { json: server.gpuOffer ? { ...folder, gpuOffer: { downloadBytes: server.gpu.downloadBytes } } : folder }

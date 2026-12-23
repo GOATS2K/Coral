@@ -2122,6 +2122,8 @@ export interface components {
             /** Format: date-time */
             lastScan: string;
             scan?: components["schemas"]["ScanJobProgress"];
+            pendingScan?: components["schemas"]["ScanJobProgress"];
+            scanHeld: boolean;
             gpuOffer?: components["schemas"]["GpuOfferDto"];
         };
         MusicLibrary: {
@@ -2404,6 +2406,10 @@ export interface components {
             tracksSkipped: number;
             /** Format: int32 */
             embeddingsCompleted: number;
+            /** Format: int32 */
+            filesFound: number;
+            trigger: components["schemas"]["ScanTrigger"];
+            phase: components["schemas"]["ScanPhase"];
             /** Format: date-time */
             startedAt: string;
             /** Format: date-time */
@@ -2411,6 +2417,8 @@ export interface components {
             isFailed: boolean;
             errorMessage?: string | null;
         };
+        /** @enum {string} */
+        ScanPhase: "Waiting" | "Listing" | "Reading" | "Analysing";
         ScanRequestInfo: {
             /** Format: uuid */
             requestId: string;
@@ -2418,6 +2426,8 @@ export interface components {
             libraryId: string;
             libraryName: string;
         };
+        /** @enum {string} */
+        ScanTrigger: "Manual" | "FileSystemEvent" | "LibraryAdded" | "Scheduled";
         ScheduledTaskSettings: {
             scanOnStartup: boolean;
             /** Format: int32 */

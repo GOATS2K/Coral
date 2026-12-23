@@ -106,7 +106,7 @@ public class ScheduledTasksWorker : BackgroundService
                 Trigger: ScanTrigger.Scheduled
             );
 
-            await scanChannel.GetWriter().WriteAsync(job, cancellationToken);
+            await scanChannel.Queue(job, cancellationToken);
             _logger.LogInformation("Queued scheduled scan for library: {LibraryPath}", library.LibraryPath);
         }
     }

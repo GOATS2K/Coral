@@ -144,7 +144,15 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
         return await api.MusicFolders();
     }
 
-    /// <summary>The folder rows; while a scan runs, the watch follows it.</summary>
+    private DateTime _readUntil;
+
+    /// <summary>The hub told of a scan (an older server lists it only once counted): the rows follow it.</summary>
+    internal void ScanHeard()
+    {
+        if (IsOpen && !Down && Shell.Api is { } api && Watching.IsCompleted) Watching = Watch(api);
+    }
+
+    /// <summary>The folder rows; while a scan runs or waits, the watch follows it.</summary>
     private async Task Reload(ICoralApi api) => Show(api, await api.MusicFolders());
 
     private void Show(ICoralApi api, IReadOnlyList<MusicFolderDto> folders)
@@ -152,7 +160,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
         if (!IsOpen) return;
         Folders.Clear();
         foreach (var f in folders) Folders.Add(new FolderRow(f.Path, MusicFoldersPageViewModel.Detail(f)));
-        if (folders.Any(f => f.Scan is { CompletedAt: null }) && Watching.IsCompleted) Watching = Watch(api);
+        if ((folders.Any(FolderScans.Busy) || DateTime.UtcNow < _readUntil) && Watching.IsCompleted) Watching = Watch(api);
     }
 
     private async Task Watch(ICoralApi api)
@@ -165,7 +173,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
                 if (!IsOpen || Down) return;
                 var folders = await api.MusicFolders();
                 Show(api, folders);
-                if (!folders.Any(f => f.Scan is { CompletedAt: null })) return;
+                if (!folders.Any(FolderScans.Busy) && DateTime.UtcNow >= _readUntil) return;
             }
         }
         catch (CoralApiException e) when (e.Unreachable)
@@ -193,6 +201,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
         try
         {
             var folder = await api.AddMusicFolder(path);
+            _readUntil = FolderScans.ReadUntil(folder);
             if (Typed == path) NewPath = "";
             await Reload(api);
             // A large folder: the GPU offer opens over this step; its scan starts once the offer closes.

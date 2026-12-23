@@ -1386,6 +1386,80 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         Assert.False(await TestDatabase.Context.Artists.AnyAsync(a => !TestDatabase.Context.ArtistsWithRoles.Any(r => r.ArtistId == a.Id)));
     }
 
+    /// <summary>60 album folders, so a scan saves a batch (50 folders) and then the rest. Every tenth is a compilation.</summary>
+    private async Task<List<string>> SixtyAlbums(string folder)
+    {
+        var files = new List<string>();
+        for (var i = 0; i < 60; i++)
+        {
+            var file = CopyTestFile(Path.Combine(folder, $"{i:00}"), i, "track.flac");
+            await Tag(file, $"Album {i:00}", $"Band {i % 7}", i % 10 == 9 ? "Various Artists" : $"Band {i % 7} & Friend {i}", $"Song {i}");
+            files.Add(file);
+        }
+        return files;
+    }
+
+    [Fact]
+    public async Task ScanLibrary_AlbumsHaveTheirArtistsWhileTheScanRuns()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var files = await SixtyAlbums(testFolder);
+        var library = new MusicLibrary { Id = Guid.NewGuid(), LibraryPath = testFolder, AudioFiles = new List<AudioFile>(), LastScan = DateTime.MinValue };
+        TestDatabase.Context.MusicLibraries.Add(library);
+        await TestDatabase.Context.SaveChangesAsync();
+
+        var batches = 0;
+        await foreach (var indexed in services.IndexerService.IndexDirectoryGroups(services.DirectoryScanner.ScanLibrary(library, false), library))
+        {
+            if (indexed.Operation != IndexerOperation.BatchSaved) continue;
+            batches++;
+            var saved = await TestDatabase.Context.Albums.Where(a => a.Tracks.Any(t => t.AudioFile.LibraryId == library.Id))
+                .Select(a => new { a.Type, Main = a.ArtistLinks.Count(l => l.ArtistWithRole.Role == ArtistRole.Main) }).ToListAsync();
+            Assert.Equal(50, saved.Count);
+            Assert.All(saved, a => Assert.True(a.Main > 0 && a.Type != null, "an album in the library has no artist or type yet"));
+        }
+        await services.IndexerService.FinalizeIndexing(library);
+
+        Assert.Equal(1, batches);
+        Assert.Equal([new AlbumCredit("Band 3", ArtistRole.Main), new AlbumCredit("Friend 3", ArtistRole.Main)], await AlbumCreditsOf(files[3]));
+        // An artist of both parts of the scan, and one only the album artist tags name, are there once
+        Assert.Equal(1, await TestDatabase.Context.Artists.CountAsync(a => a.Name == "Band 3"));
+        Assert.Equal(1, await TestDatabase.Context.Artists.CountAsync(a => a.Name == "Various Artists"));
+        Assert.Empty((await TestDatabase.Context.ArtistsWithRoles
+            .Where(r => r.Artist.Name.StartsWith("Band ") || r.Artist.Name.StartsWith("Friend ") || r.Artist.Name == "Various Artists")
+            .Select(r => new { r.Artist.Name, r.Role }).ToListAsync()).GroupBy(r => r).Where(g => g.Count() > 1).Select(g => g.Key));
+        Assert.Equal(0, await AlbumCredits.Refresh(TestDatabase.Context));
+        Assert.Equal(0, await AlbumTypes.Refresh(TestDatabase.Context));
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task ScanLibrary_RetaggedInBatches_MovesTheTracksAndTheirFavourites()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var files = await SixtyAlbums(testFolder);
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(services, library);
+        var me = TestDatabase.SignIn();
+        foreach (var file in new[] { files[2], files[57] })
+            TestDatabase.Context.FavoriteAlbums.Add(new FavoriteAlbum { AlbumId = await AlbumIdOf(file), UserId = me, CreatedAt = DateTime.UtcNow });
+        await TestDatabase.Context.SaveChangesAsync();
+
+        for (var i = 0; i < files.Count; i++)
+            await Tag(files[i], $"Retagged {i:00}", $"Crew {i % 3}", $"Crew {i % 3}", $"Song {i}");
+        await ScanLibrary(CreateServices(), library);
+
+        Assert.Equal([new AlbumCredit("Crew 2", ArtistRole.Main)], await AlbumCreditsOf(files[2]));
+        Assert.Equal([new AlbumCredit("Crew 0", ArtistRole.Main)], await AlbumCreditsOf(files[57]));
+        var favourites = await TestDatabase.Context.FavoriteAlbums.Where(f => f.UserId == me).Select(f => f.AlbumId).ToListAsync();
+        Assert.Contains(await AlbumIdOf(files[2]), favourites);
+        Assert.Contains(await AlbumIdOf(files[57]), favourites);
+        Assert.Equal(3, await TestDatabase.Context.Artists.CountAsync(a => a.Name.StartsWith("Crew ")));
+        await AssertNoOrphans();
+    }
+
     [Fact]
     public async Task ScanLibrary_SameAlbumName_DifferentAlbumArtists_AreTwoAlbums()
     {

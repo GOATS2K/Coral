@@ -38,7 +38,7 @@
           <StackPanel VerticalAlignment="Center">
             <!-- The tooltip after 500 ms of hover, at once on keyboard focus (code-behind); hidden on
                  leave, blur or click. Screen readers get it as the description. -->
-            <Button Name="TitleButton" Classes="plain textLink" HorizontalAlignment="Left" Command="{Binding OpenPlayingFromCommand}"
+            <Button AutomationProperties.Name="{Binding Title}" Name="TitleButton" Classes="plain textLink" HorizontalAlignment="Left" Command="{Binding OpenPlayingFromCommand}"
                     ToolTip.Tip="{Binding PlayingFromTip}" ToolTip.ShowDelay="500" AutomationProperties.HelpText="{Binding PlayingFromTip}">
               <TextBlock Classes="t15 b" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
             </Button>
@@ -51,7 +51,7 @@
                   <DataTemplate DataType="vm:ArtistLink">
                     <DockPanel>
                       <TextBlock DockPanel.Dock="Left" Classes="t13 dim" Text="{Binding Before}" IsVisible="{Binding HasBefore}" xml:space="preserve" />
-                      <Button Classes="plain textLink" Command="{Binding OpenCommand}" HorizontalAlignment="Left">
+                      <Button AutomationProperties.Name="{Binding Name}" Classes="plain textLink" Command="{Binding OpenCommand}" HorizontalAlignment="Left">
                         <TextBlock Classes="t13 dim" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                       </Button>
                     </DockPanel>
@@ -67,13 +67,13 @@
       <!-- Controls and seek bar. -->
       <StackPanel Name="Transport" Spacing="8" VerticalAlignment="Center" IsEnabled="{Binding HasTrack}">
         <StackPanel Name="Buttons" Orientation="Horizontal" Spacing="24" HorizontalAlignment="Center">
-          <Button Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
+          <Button AutomationProperties.Name="Shuffle" Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
             <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
           </Button>
-          <Button Classes="plain ib" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous track">
+          <Button AutomationProperties.Name="Previous track" Classes="plain ib" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous track">
             <c:Icon Data="{x:Static t:Icons.Previous}" Size="20" />
           </Button>
-          <Button Classes="plain" Width="40" Height="40" CornerRadius="20" HorizontalContentAlignment="Center"
+          <Button AutomationProperties.Name="{Binding IsPlaying, Converter={x:Static c:Converters.PlayPauseLabel}}" Classes="plain" Width="40" Height="40" CornerRadius="20" HorizontalContentAlignment="Center"
                   Background="{DynamicResource Now.AccentFill}" Foreground="{DynamicResource OnAccent}" Command="{Binding ToggleCommand}"
                   ToolTip.Tip="{Binding IsPlaying, Converter={x:Static c:Converters.PlayPauseLabel}}">
             <Panel>
@@ -81,10 +81,10 @@
               <c:Icon Data="{x:Static t:Icons.Play}" Size="18" IsVisible="{Binding !IsPlaying}" />
             </Panel>
           </Button>
-          <Button Classes="plain ib" Command="{Binding NextCommand}" ToolTip.Tip="Next track">
+          <Button AutomationProperties.Name="Next track" Classes="plain ib" Command="{Binding NextCommand}" ToolTip.Tip="Next track">
             <c:Icon Data="{x:Static t:Icons.Next}" Size="20" />
           </Button>
-          <Button Classes="plain ib dim" Classes.on="{Binding RepeatOn}" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat">
+          <Button AutomationProperties.Name="Repeat" Classes="plain ib dim" Classes.on="{Binding RepeatOn}" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat">
             <Panel>
               <c:Icon Data="{x:Static t:Icons.Repeat}" Size="18" />
               <TextBlock Text="1" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding RepeatOne}" />
@@ -125,18 +125,18 @@
             </Button.Flyout>
           </Button>
         </Panel>
-        <Button Name="UpNextButton" Classes="plain ib dim" ToolTip.Tip="Up next" IsEnabled="{Binding HasTrack}"
+        <Button AutomationProperties.Name="Up next" Name="UpNextButton" Classes="plain ib dim" ToolTip.Tip="Up next" IsEnabled="{Binding HasTrack}"
                 Classes.toggled="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).NowPlayingOpen}">
           <c:Icon Data="{x:Static t:Icons.UpNext}" Size="20" />
         </Button>
-        <Button Classes="plain ib dim" ToolTip.Tip="Volume" Name="MuteButton"
+        <Button AutomationProperties.Name="Volume" Classes="plain ib dim" ToolTip.Tip="Volume" Name="MuteButton"
                 IsVisible="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.ShowsVolume}">
           <c:Icon Data="{x:Static t:Icons.Volume}" Size="20" />
         </Button>
         <c:Bar Name="VolumeSlider" Width="96" Height="12" Margin="0,0,8,0" Value="{Binding Volume, Converter={x:Static c:Converters.Percent}}"
                IsVisible="{Binding #MuteButton.IsVisible}"
                Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Text}" VerticalAlignment="Center" />
-        <Button Name="MiniButton" Classes="plain ib dim" ToolTip.Tip="Open mini player" IsEnabled="{Binding HasTrack}">
+        <Button AutomationProperties.Name="Open mini player" Name="MiniButton" Classes="plain ib dim" ToolTip.Tip="Open mini player" IsEnabled="{Binding HasTrack}">
           <Panel>
             <c:Icon Data="{x:Static t:Icons.MiniPlayer}" Size="20" />
             <c:Icon Data="{x:Static t:Icons.MiniPlayerFill}" Size="20" />

@@ -21,9 +21,12 @@ public static class AlbumTypes
     private record AlbumTypeChange(Guid Id, AlbumType Type);
 
     /// <summary>Updates every album whose type is out of date. Returns how many changed.</summary>
-    public static async Task<int> Refresh(CoralDbContext context, CancellationToken cancellationToken = default)
+    /// <param name="albumIds">Only these albums (a scan's batch); null: every album.</param>
+    public static async Task<int> Refresh(CoralDbContext context, CancellationToken cancellationToken = default,
+        IReadOnlyCollection<Guid>? albumIds = null)
     {
         var counts = await context.Albums
+            .Where(a => albumIds == null || albumIds.Contains(a.Id))
             .Select(a => new
             {
                 a.Id,

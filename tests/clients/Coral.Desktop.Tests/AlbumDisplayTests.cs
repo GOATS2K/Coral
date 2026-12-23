@@ -36,6 +36,19 @@ public class AlbumDisplayTests
         Assert.Equal(" · 2024", card.Year);
     }
 
+    /// <summary>A scan can show an album before its artists are set.</summary>
+    [Fact]
+    public void AlbumsWithoutAnArtistShowTheYearAlone()
+    {
+        var album = Album(2013) with { Artists = [] };
+        Assert.Equal("2013", _shell.AlbumCard(album).Year);
+        Assert.Equal("2013", album.ArtistAndYear());
+        Assert.Equal("2013", DiscographyPageViewModel.Subtitle("Appears on", album));
+        Assert.Equal("Satl · 2013", Album(2013).ArtistAndYear());
+        Assert.Equal("Satl", Album(0).ArtistAndYear());
+        Assert.Equal("Album", RecentSearches.Album(album).Subtitle);
+    }
+
     [Fact]
     public void AlbumCardsWithoutAYearShowTheArtistOnly() => Assert.False(_shell.AlbumCard(Album(0)).HasYear);
 

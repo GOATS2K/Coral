@@ -308,7 +308,7 @@ public sealed partial class QuickSearchViewModel : ObservableObject
 
     private QuickRow? TopRow(SearchTopResult top) =>
         top.Artist is { } a ? ArtistRow(a)
-        : top.Album is { } al ? new QuickRow(QuickKind.Album, al.Name, $"Album · {al.ArtistLine()}", Shell.Art(al.Artworks), null, ShellViewModel.AlbumTarget(al))
+        : top.Album is { } al ? new QuickRow(QuickKind.Album, al.Name, ModelExtensions.DotLine("Album", al.ArtistLine()), Shell.Art(al.Artworks), null, ShellViewModel.AlbumTarget(al))
         {
             Open = () => OpenAlbum(al),
         }
@@ -325,7 +325,7 @@ public sealed partial class QuickSearchViewModel : ObservableObject
         };
 
     private QuickRow AlbumRow(SimpleAlbumDto a) =>
-        new(QuickKind.Album, a.Name, string.Join(" · ", new[] { a.ArtistLine(), a.ReleaseYear > 0 ? $"{a.ReleaseYear}" : "" }.Where(p => p.Length > 0)), Shell.Art(a.Artworks), null, ShellViewModel.AlbumTarget(a))
+        new(QuickKind.Album, a.Name, a.ArtistAndYear(), Shell.Art(a.Artworks), null, ShellViewModel.AlbumTarget(a))
         {
             Open = () => OpenAlbum(a),
         };

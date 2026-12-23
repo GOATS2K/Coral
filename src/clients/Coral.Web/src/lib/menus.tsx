@@ -143,11 +143,7 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
     ]),
   ]
   groups.push(compact([trackDetailsItem(t), analyseTrackItem(t)]))
-  groups.push([
-    isExcluded(t.id)
-    ? { label: 'Recommend this track again', icon: <I.Sparkle />, onSelect: () => void recommendAgain(t, artworkOf(t)) }
-    : { label: 'Don’t recommend this track', icon: <I.NoRecommend />, onSelect: () => void hideFromRecommendations(t, artworkOf(t)) },
-  ])
+  groups.push([recommendItem(t)])
   if (opts.playlist) {
     const { id, entryId } = opts.playlist
     groups.push([{
@@ -158,6 +154,13 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
   }
   // 272 wide so 'Don’t recommend this track' fits
   return { label: `Options for ${t.title}`, width: 272, groups }
+}
+
+/** Hide the track from recommendations, or recommend it again when it is hidden. */
+function recommendItem(t: Track): MenuItem {
+  return isExcluded(t.id)
+    ? { label: 'Recommend this track again', icon: <I.Sparkle />, onSelect: () => void recommendAgain(t, artworkOf(t)) }
+    : { label: 'Don’t recommend this track', icon: <I.NoRecommend />, onSelect: () => void hideFromRecommendations(t, artworkOf(t)) }
 }
 
 function trackDetailsItem(t: Track): MenuItem {
@@ -190,6 +193,7 @@ export function playerMenu(t: Track): MenuSpec {
         { label: 'Go to album', icon: <I.Albums />, detail: t.album.name, onSelect: () => go(`/albums/${t.album.id}`) },
         favouriteItem('track', t.id, t.favorited),
         trackDetailsItem(t),
+        recommendItem(t),
       ],
       t.artists.length ? [
         { label: 'Artists', header: true },

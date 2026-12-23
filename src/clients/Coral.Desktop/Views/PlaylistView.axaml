@@ -20,7 +20,7 @@
           <TextBlock Classes="num t13 pageDim" Text="{Binding Details}" LineHeight="18" />
         </StackPanel>
         <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12">
-          <Button Classes="plain pill accent" Command="{Binding PlayOrPauseCommand}" Opacity="{Binding Download.CanPlay, FallbackValue=True, Converter={x:Static c:Converters.DimUnless}}">
+          <Button AutomationProperties.Name="{Binding ShowsPause, Converter={x:Static c:Converters.PlayPauseLabel}}" Classes="plain pill accent" Command="{Binding PlayOrPauseCommand}" Opacity="{Binding Download.CanPlay, FallbackValue=True, Converter={x:Static c:Converters.DimUnless}}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Panel>
                 <c:Icon Data="{x:Static t:Icons.Pause}" Size="18" IsVisible="{Binding ShowsPause}" />
@@ -29,7 +29,7 @@
               <TextBlock Text="{Binding ShowsPause, Converter={x:Static c:Converters.PlayPauseLabel}}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Classes="plain pill" Command="{Binding ShufflePlayCommand}" Opacity="{Binding Download.CanPlay, FallbackValue=True, Converter={x:Static c:Converters.DimUnless}}">
+          <Button AutomationProperties.Name="Shuffle" Classes="plain pill" Command="{Binding ShufflePlayCommand}" Opacity="{Binding Download.CanPlay, FallbackValue=True, Converter={x:Static c:Converters.DimUnless}}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
               <TextBlock Text="Shuffle" VerticalAlignment="Center" />
@@ -47,7 +47,7 @@
               <c:Icon Data="{x:Static t:Icons.Check}" Size="20" IsVisible="{Binding Download.IsDone, FallbackValue=False}" />
             </Panel>
           </Button>
-          <Button Classes="plain ib glass circle40 more" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
+          <Button AutomationProperties.Name="More" Classes="plain ib glass circle40 more" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
         </StackPanel>
       </Grid>
     </DockPanel>

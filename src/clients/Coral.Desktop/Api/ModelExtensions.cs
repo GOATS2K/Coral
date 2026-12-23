@@ -15,6 +15,12 @@ public static class ModelExtensions
         };
     }
 
+    /// <summary>"Artist · 2023": the parts with a dot between, without the empty ones.</summary>
+    public static string DotLine(params string[] parts) => string.Join(" · ", parts.Where(p => p.Length > 0));
+
+    /// <summary>"Artist · 2023", or only the one it has.</summary>
+    public static string ArtistAndYear(this SimpleAlbumDto a) => DotLine(a.ArtistLine(), a.ReleaseYear > 0 ? $"{a.ReleaseYear}" : "");
+
     public static string ArtistLine(this SimpleTrackDto t) => TrackArtists(t.Artists);
 
     public static string ArtistLine(this TrackDto t) => TrackArtists(t.Artists);

@@ -109,7 +109,9 @@ public class MusicFoldersController : ControllerBase
             .GroupBy(t => t.AudioFile.LibraryId)
             .Select(g => new { LibraryId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.LibraryId, g => g.Count);
+        // A scan still counting has no numbers to show, and one that only analyses has all its tracks in
         var scans = _scanReporter.GetActiveScans()
+            .Where(s => s.Counted && !s.IndexingDone)
             .GroupBy(s => s.LibraryId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.StartedAt).First());
 

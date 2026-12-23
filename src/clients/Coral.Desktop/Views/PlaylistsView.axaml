@@ -15,7 +15,7 @@
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="vm:LibraryCard">
-          <Button Classes="plain" Command="{Binding OpenCommand}" Margin="0,0,16,0" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+          <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Detail}" Classes="plain" Command="{Binding OpenCommand}" Margin="0,0,16,0" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                   Opacity="{Binding Dimmed, Converter={x:Static c:Converters.DimWhen}}">
           <!-- The Pill fill with the glass pill edge. -->
           <Border Height="80" CornerRadius="12" Background="{DynamicResource Pill}" BoxShadow="{DynamicResource PillEdge}" Padding="16,0">
@@ -46,7 +46,7 @@
     <!-- No playlists yet. -->
     <StackPanel IsVisible="{Binding NoPlaylists}">
       <!-- 56 tall, padding 0 12, gap 16, r8, the Row hover fill on hover; 8 above the explainer. -->
-      <Button Classes="plain newPlaylistRow" Height="56" Padding="12,0" CornerRadius="8" Margin="-12,0,0,8" HorizontalAlignment="Left"
+      <Button AutomationProperties.Name="New playlist" Classes="plain newPlaylistRow" Height="56" Padding="12,0" CornerRadius="8" Margin="-12,0,0,8" HorizontalAlignment="Left"
               Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NewPlaylistCommand}"
               Opacity="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Offline, Converter={x:Static c:Converters.DimWhen}, FallbackValue=1}">
         <Button.Styles>

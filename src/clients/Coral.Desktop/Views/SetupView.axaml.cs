@@ -10,10 +10,7 @@ public partial class SetupView : UserControl
     public SetupView()
     {
         AvaloniaXamlLoader.Load(this);
-        this.FindControl<Panel>("DragArea")!.PointerPressed += (_, e) =>
-        {
-            if (TopLevel.GetTopLevel(this) is Window w && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) w.BeginMoveDrag(e);
-        };
+        WindowDrag.Attach(this.FindControl<Panel>("DragArea")!);
         // Setup is in the window from the start, hidden: focus Username each time step 1 shows.
         DataContextChanged += (_, _) => FocusUsername();
         PropertyChanged += (_, e) =>

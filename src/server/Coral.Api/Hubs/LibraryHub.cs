@@ -25,4 +25,7 @@ public class LibraryHub : Hub<ILibraryHubClient>
     {
         return _scanReporter.GetActiveScans();
     }
+
+    /// <summary>The running scans as LibraryScanProgress sends them, for a client that just connected.</summary>
+    public List<ScanProgressDto> GetProgress() => _scanReporter.GetActiveScans().Select(ScanProgressDto.From).ToList();
 }

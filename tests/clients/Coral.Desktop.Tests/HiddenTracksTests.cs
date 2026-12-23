@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using System.Net;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
@@ -64,9 +65,14 @@ public class HiddenTracksTests
     }
 
     [Fact]
-    public void ThePlayerBarMenuHasNoItem()
+    public async Task ThePlayerBarMenuHasTheItemToo()
     {
-        Assert.DoesNotContain("Don’t recommend this track", Labels(_shell.PlayerBarMenu(Make.Track("A"))));
+        var a = Make.Track("A");
+        var b = Make.Track("B");
+        ServerHides(b);
+        await _shell.LoadExcludedTracks();
+        Assert.Contains("Don’t recommend this track", Labels(_shell.PlayerBarMenu(a)));
+        Assert.Contains("Recommend this track again", Labels(_shell.PlayerBarMenu(b)));
     }
 
     [Fact]
@@ -165,7 +171,8 @@ public class HiddenTracksTests
         Assert.Equal(2, _player.Queue.Count);
     }
 
-    [Fact]
+    // On the UI thread: other tests' windows listen to the same DownloadStore.Current.
+    [AvaloniaFact]
     public async Task OfflineTheItemIsGreyedAndItsClickExplainsWithoutCallingTheServer()
     {
         var t = Make.Track("A");
@@ -183,7 +190,8 @@ public class HiddenTracksTests
         await _api.DidNotReceive().IncludeTrack(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
+    // On the UI thread: other tests' windows listen to the same DownloadStore.Current.
+    [AvaloniaFact]
     public async Task OfflineTheSettingsRowExplainsInsteadOfOpening()
     {
         var settings = new SettingsPageViewModel(_shell);

@@ -246,6 +246,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(Initial));
 }
 
+/// <summary>Settings' rows that need the server: still loading, loaded, or the server didn't give them.</summary>
 public enum ServerRowsState { Loading, Loaded, Unavailable }
 
 /// <summary>Account: 88px initial, name 22/700 and role; a Username / Role card; Change password.</summary>

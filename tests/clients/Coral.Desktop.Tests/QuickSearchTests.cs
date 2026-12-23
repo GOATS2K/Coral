@@ -418,6 +418,33 @@ public class QuickSearchTests
         }
     }
 
+    /// <summary>The spinner is for an answer that takes long: after one that came in time it never starts.</summary>
+    [AvaloniaFact]
+    public async Task AnAnswerInTimeNeverShowsTheSpinner()
+    {
+        _default = Result(albums: [Album("Quick")]);
+        var ui = await Open();
+        try
+        {
+            CtrlK(ui.Window);
+            await Settle();
+            var panel = Panel(ui.Shell);
+            var spun = false;
+            panel.PropertyChanged += (_, e) => spun |= e.PropertyName == nameof(panel.Loading) && panel.Loading && panel.ShownFor == "q";
+            ui.Window.KeyTextInput("q");
+            await Until(() => panel.ShownFor == "q");
+            // Past the moment the spinner would start, by the same clock.
+            var after = Task.Delay(QuickSearchViewModel.SpinnerAfter + TimeSpan.FromMilliseconds(100));
+            await Until(() => after.IsCompleted);
+            Assert.False(spun);
+            Assert.False(panel.Loading);
+        }
+        finally
+        {
+            ui.Window.Close();
+        }
+    }
+
     // MARK: Late answers and Enter
 
     [AvaloniaFact]

@@ -1015,8 +1015,11 @@
     <Setter Property="Foreground" Value="{DynamicResource BrandNav}" />
   </Style>
 
-  <!-- Spinner: a 22px ring whose arc turns. -->
-  <Style Selector="Path.spinner">
+  <!-- Spinner: a quarter of the circle that fills its box, turning around the middle. -->
+  <Style Selector="Arc.spinner">
+    <Setter Property="StartAngle" Value="-90" />
+    <Setter Property="SweepAngle" Value="90" />
+    <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="RenderTransform" Value="rotate(0deg)" />
     <Style.Animations>
       <Animation Duration="0:0:0.9" IterationCount="Infinite">

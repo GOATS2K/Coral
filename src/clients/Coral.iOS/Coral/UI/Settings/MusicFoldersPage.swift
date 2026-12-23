@@ -13,6 +13,8 @@ struct MusicFoldersPage: View {
     @State private var adding = false
     @State private var newPath = ""
     @State private var addError: String?
+    /// Loads the folders; woken after Add folder and Scan all folders now, so a new scan shows at once.
+    @State private var poll = Poll()
 
     /// #FF8A80 on dark; the darker light accent on light, for contrast on the light card.
     private var addColor: Color { scheme == .light ? accent.coral : Color(UIColor(hex: 0xFF8A80)) }
@@ -59,7 +61,7 @@ struct MusicFoldersPage: View {
             AddFolderSheet(path: $newPath, error: addError) { await add($0) }
         }
         .task {
-            await poll(every: { busy || starting }) {
+            await poll.run(busy: { busy || starting }) {
                 if let f = try? await app.api?.run({ try await $0.getMusicFolders().ok.body.json }) { folders = f }
             }
         }
@@ -73,7 +75,8 @@ struct MusicFoldersPage: View {
             _ = try await app.api?.run { try await $0.addMusicFolder(body: .json(.init(path: path))).created.body.json }
             addError = nil
             newPath = ""
-            folders = (try? await app.api?.run { try await $0.getMusicFolders().ok.body.json }) ?? folders
+            // Loads the list now (the new folder reads "Waiting to scan"), then every 2 s while it scans.
+            poll.wake()
             return true
         } catch {
             addError = error.localizedDescription
@@ -85,7 +88,7 @@ struct MusicFoldersPage: View {
         starting = true
         Task {
             _ = try? await app.api?.run { try await $0.runIndexer() }
-            folders = (try? await app.api?.run { try await $0.getMusicFolders().ok.body.json }) ?? folders
+            poll.wake()
             starting = false
         }
     }

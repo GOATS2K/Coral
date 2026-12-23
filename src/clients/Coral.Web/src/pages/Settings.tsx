@@ -7,7 +7,7 @@ import { signedOutKey } from '../lib/device'
 import { trackArtists } from '../lib/albums'
 import { recommendAgain } from '../lib/recommendations'
 import { clearUserData, devicesChanged, foldersChanged, keys, loadExcluded, queryClient } from '../api/queries'
-import { plural } from '../lib/format'
+import { plural, totalLength } from '../lib/format'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
 import { useServer } from '../lib/hooks'
 import { serverAbout, versionError, versionText, type BuildInfo, type ServerAbout } from '../lib/version'
@@ -596,6 +596,10 @@ export function SoundAnalysis() {
                   <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={s.totalTracks} aria-valuenow={s.analysedTracks}>
                     <span style={{ width: `${(100 * s.analysedTracks) / s.totalTracks}%` }} />
                   </div>
+                  {/* DESIGN ONLY (task 454): the server's time left, once its speed means something. */}
+                  {(s as { secondsLeft?: number | null }).secondsLeft != null && (
+                    <span className="sub num">About {totalLength((s as { secondsLeft?: number | null }).secondsLeft ?? 0)} left</span>
+                  )}
                 </>
               ) : (
                 <>

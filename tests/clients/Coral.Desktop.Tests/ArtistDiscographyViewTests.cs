@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -14,10 +15,11 @@ using Coral.Desktop.Views;
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// Renders the artist page on the kiruna coral server, as the web draws it: Nujabes (2 albums, one with Force Of
-/// Nature) and Riya (an album whose tracks name other artists). The list in a wide window and a tablet-sized one,
-/// scrolled so the small bar shows, a row under the mouse, and the grid with a release open beside the covers. Saves
-/// PNGs to CORAL_VIEW_OUT; returns at once without the server.
+/// Renders the artist page on the kiruna coral server, as the web draws it, for the task's screenshots: Hybrid Minds
+/// (3 albums and a compilation), and the same artist with 300 releases (the library's albums again under new ids, see
+/// <see cref="ManyReleases"/>). The list, scrolled so the small bar shows, a row under the mouse, the grid and the grid
+/// with a release open beside the covers, dark and light, in a wide window and a tablet-sized one. Saves PNGs to
+/// CORAL_VIEW_OUT; returns at once without the server.
 /// </summary>
 [Collection(nameof(Snapshots))]
 public class ArtistDiscographyViewTests
@@ -27,11 +29,10 @@ public class ArtistDiscographyViewTests
     {
         var dir = Environment.GetEnvironmentVariable("CORAL_VIEW_OUT");
         if (RealServer.Url is null || dir is null) return;
-        var api = await RealServer.SignIn();
-        var albums = await api.AllAlbums();
-        SimpleArtistDto ArtistOf(string album) => albums.First(a => a.Name == album).Artists[0];
-        var nujabes = ArtistOf("Luv(sic) Hexalogy");
-        var riya = ArtistOf("Sublimation (Deluxe Edition)");
+        var real = await RealServer.SignIn();
+        var albums = await real.AllAlbums();
+        var artist = albums.First(a => a.Name == "Elements").Artists[0];
+        var api = ManyReleases.Wrap(real, artist.Id, albums.Where(a => a.Artists.Count > 0 && a.Artists[0].Name != "Various Artists").ToList());
         Motion.Override = true;
         var ui = await ViewShell.Create(api, name: "artist-page");
         var shell = ui.Shell;
@@ -42,26 +43,36 @@ public class ArtistDiscographyViewTests
                 var window = ui.Window(width, height);
                 try
                 {
-                    Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
-                    await Open(shell, nujabes, list: true);
-                    await Save(window, dir, $"{size}-nujabes-list.png");
-                    Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
-                    await Save(window, dir, $"{size}-nujabes-list-light.png");
-                    Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
-                    await Open(shell, riya, list: true);
-                    await Save(window, dir, $"{size}-riya-list.png");
-                    Scroll(window, 900);
-                    // The mouse on a row in the scrolled list: its highlight reaches past the cover's edge and the times.
-                    var row = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tr") && b.IsEffectivelyVisible)
-                        .First(b => b.TranslatePoint(new Point(0, 0), window) is { Y: > 400 });
-                    var at = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), window)!.Value;
-                    window.MouseMove(at, RawInputModifiers.None);
-                    await Save(window, dir, $"{size}-riya-scrolled-hover.png");
-                    window.MouseMove(new Point(1, 1), RawInputModifiers.None);
-                    await Open(shell, nujabes, list: false);
-                    OpenCard(shell, 0, 1);
-                    await Settle(shell);
-                    await Save(window, dir, $"{size}-nujabes-grid-open.png");
+                    foreach (var (variant, theme) in new[] { (ThemeVariant.Dark, "dark"), (ThemeVariant.Light, "light") })
+                    {
+                        Application.Current!.RequestedThemeVariant = variant;
+                        ManyReleases.On = false;
+                        await Open(shell, artist, list: true);
+                        await Save(window, dir, $"{size}-list-{theme}.png");
+                        Scroll(window, 900);
+                        await Save(window, dir, $"{size}-list-small-bar-{theme}.png");
+                        // The mouse on a row in the scrolled list: its highlight reaches past the cover's edge and the times.
+                        var row = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tr") && b.IsEffectivelyVisible)
+                            .First(b => b.TranslatePoint(new Point(0, 0), window) is { Y: > 400 });
+                        var at = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), window)!.Value;
+                        window.MouseMove(at, RawInputModifiers.None);
+                        await Save(window, dir, $"{size}-list-hover-{theme}.png");
+                        window.MouseMove(new Point(1, 1), RawInputModifiers.None);
+                        await Open(shell, artist, list: false);
+                        await Save(window, dir, $"{size}-grid-{theme}.png");
+                        OpenCard(shell, 0, 0);
+                        await Settle(shell);
+                        await Save(window, dir, $"{size}-grid-open-{theme}.png");
+
+                        ManyReleases.On = true;
+                        await Open(shell, artist, list: true);
+                        await Save(window, dir, $"{size}-many-list-{theme}.png");
+                        Scroll(window, 6000);
+                        await Save(window, dir, $"{size}-many-list-scrolled-{theme}.png");
+                        await Open(shell, artist, list: false);
+                        Scroll(window, 380);
+                        await Save(window, dir, $"{size}-many-grid-{theme}.png");
+                    }
                 }
                 finally
                 {
@@ -73,6 +84,7 @@ public class ArtistDiscographyViewTests
         {
             Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
             Motion.Override = null;
+            ManyReleases.On = false;
         }
     }
 
@@ -108,6 +120,57 @@ public class ArtistDiscographyViewTests
         Directory.CreateDirectory(dir);
         await Pump(() => false, TimeSpan.FromMilliseconds(600));
         window.CaptureRenderedFrame()?.Save(Path.Combine(dir, name));
+    }
+
+    /// <summary>
+    /// The real server's API, but one artist has 300 releases: the given albums again and again under new ids (30
+    /// albums, 90 EPs, 170 singles, 10 featured in). Album() maps a new id back to its album.
+    /// </summary>
+    public class ManyReleases : DispatchProxy
+    {
+        public static bool On;
+        private ICoralApi _inner = null!;
+        private Guid _artist;
+        private readonly Dictionary<Guid, Guid> _real = [];
+        private ArtistDto? _many;
+        private IReadOnlyList<SimpleAlbumDto> _albums = [];
+
+        public static ICoralApi Wrap(ICoralApi inner, Guid artist, IReadOnlyList<SimpleAlbumDto> albums)
+        {
+            var api = Create<ICoralApi, ManyReleases>();
+            var me = (ManyReleases)(object)api;
+            (me._inner, me._artist, me._albums) = (inner, artist, albums);
+            return api;
+        }
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            if (On && method!.Name == nameof(ICoralApi.Artist) && (Guid)args![0]! == _artist) return Many();
+            if (method!.Name == nameof(ICoralApi.Album) && _real.TryGetValue((Guid)args![0]!, out var real)) return Album((Guid)args[0]!, real);
+            try { return method.Invoke(_inner, args); }
+            catch (TargetInvocationException e) { throw e.InnerException!; }
+        }
+
+        private async Task<AlbumDto> Album(Guid id, Guid real) => await _inner.Album(real) with { Id = id };
+
+        private async Task<ArtistDto> Many()
+        {
+            if (_many is not null) return _many;
+            var artist = await _inner.Artist(_artist);
+            var me = new SimpleArtistDto { Id = artist.Id, Name = artist.Name, Favorited = false };
+            SimpleAlbumDto Copy(int i)
+            {
+                var a = _albums[i % _albums.Count];
+                var id = Guid.Parse($"{a.Id.ToString()[..24]}{i:D12}");
+                _real[id] = a.Id;
+                return a with { Id = id };
+            }
+            var releases = Enumerable.Range(0, 290).Select(i => Copy(i) with
+            {
+                Artists = [me], Type = i < 30 ? AlbumType.Album : i < 120 ? AlbumType.EP : AlbumType.Single, ReleaseYear = 2024 - i / 14,
+            }).ToList();
+            return _many = artist with { Releases = releases, FeaturedIn = Enumerable.Range(290, 10).Select(Copy).ToList() };
+        }
     }
 
     private static async Task Pump(Func<bool> until, TimeSpan max)

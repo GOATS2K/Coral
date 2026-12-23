@@ -73,10 +73,17 @@ design code (commit 01659a33): tracks showed through the see-through top bar onc
 no-cover note sat off centre. The fixes are the two lines above about the top bar and the no-cover tile. The shot was
 taken again with the same title, and the e2e test for 300 releases checks the solid top bar while the bar is stuck.
 
-Renders: web and desktop side by side with the same artists from the test library, Nujabes (2 albums, one with Force
-Of Nature) and Riya (an album whose tracks name other artists). `ArtistDiscographyViewTests` draws the desktop ones
-(wide 1440×900 and tablet 900×1100) on the coral server. The 300-release checks use the library's albums repeated
-under one artist (a route in the browser).
+Renders: the task's screenshots titled "Now: …" (web), "Now, phone: …" and "Now, desktop: …" are taken from the code
+as it is, with the test library: Hybrid Minds (3 albums and a compilation), and the same artist with 300 releases (30
+albums, 90 EPs, 170 singles, 10 featured in: the library's albums again under new ids). States: list, small bar stuck,
+grid, a release open (column or sheet), 300 releases at the top, scrolled and in the grid, and on web a type's See
+all; dark and light. `ArtistDiscographyViewTests` draws the desktop ones (wide 1440×900 and tablet 900×1100) on the
+coral server, with a wrapped API for the 300 releases. The older pictures (rows that open, options, drafts) go once
+kiruna can remove them (#479).
+
+The desktop app can't show yet: the pill bar that stays in reach while scrolling (not built, so the 300-release grid
+scrolled shows the pills gone under the top bar), a type's See all picked from the grid, and the phone sheet (the
+desktop has no phone size).
 
 ## Done in the design run
 

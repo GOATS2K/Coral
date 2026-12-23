@@ -113,8 +113,18 @@ public class IndexerService : IIndexerService
     // on an album left empty follows most of its tracks.
     private readonly Dictionary<Guid, Dictionary<Guid, int>> _albumMoves = new();
 
-    // A track was written or deleted in this scan: its albums may join or split (AlbumJoins)
+    // A track was written or deleted in this scan: its albums may join or split (AlbumJoins). Kept in the database too
+    // (MusicLibrary.AlbumJoinsPending), so a scan stopped before FinalizeIndexing leaves the join step to the next one.
     private bool _tracksChanged;
+
+    private async Task TracksChanged(MusicLibrary library)
+    {
+        if (_tracksChanged)
+            return;
+        _tracksChanged = true;
+        await _context.MusicLibraries.Where(l => l.Id == library.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, true));
+    }
 
     private async Task<List<IndexEvent>> IndexDirectory(List<FileInfo> tracksInDirectory, MusicLibrary library, CancellationToken cancellationToken)
     {
@@ -527,7 +537,7 @@ public class IndexerService : IIndexerService
             .OrderByDescending(t => t.AudioFile.UpdatedAt)
             .FirstOrDefaultAsync();
 
-        _tracksChanged = true;
+        await TracksChanged(library);
         if (existingTrack == null)
             return new IndexEvent(IndexerOperation.Create, atlTrack.Path,
                 await CreateTrackBulk(artists, album, genres, atlTrack, library));
@@ -1338,7 +1348,8 @@ public class IndexerService : IIndexerService
         _nameRules = await ArtistNameRules.Load(_context, cancellationToken);
 
         var events = await DeleteMissingTracks(library, cancellationToken);
-        _tracksChanged |= events.Count > 0;
+        if (events.Count > 0)
+            await TracksChanged(library);
         foreach (var deleteEvent in events)
         {
             yield return deleteEvent;
@@ -1497,10 +1508,11 @@ public class IndexerService : IIndexerService
         // splits). Then orphaned albums and artists go (album/genre changes during rescans).
         await MoveFavorites();
         cancellationToken.ThrowIfCancellationRequested();
-        var joins = _tracksChanged
+        var joinsPending = _tracksChanged
+                           || await _context.MusicLibraries.AnyAsync(l => l.Id == library.Id && l.AlbumJoinsPending, cancellationToken);
+        var joins = joinsPending
             ? await AlbumJoins.Apply(_context, library, _logger, cancellationToken)
             : new AlbumJoinResult([], 0, 0);
-        _tracksChanged = false;
         await DeleteEmptyArtistsAndAlbums();
 
         // Album credits and types depend on all of an album's tracks, which can come from several folders
@@ -1509,6 +1521,12 @@ public class IndexerService : IIndexerService
             await DeleteEmptyArtistsAndAlbums();
         // Joined and split albums: found by all of their artists now
         await AlbumSearchText.Refresh(_context, joins.ChangedAlbums, CancellationToken.None);
+        if (joinsPending)
+        {
+            _tracksChanged = false;
+            await _context.MusicLibraries.Where(l => l.Id == library.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, false), CancellationToken.None);
+        }
 
         _logger.LogInformation("Finalized indexing for {Directory}", library.LibraryPath);
 

@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Coral.Database.Migrations;
 
 /// <inheritdoc />
-public partial class _20261223180000_TrackOwnReleaseFields : Migration
+public partial class _20261223182830_TrackOwnReleaseFields : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -53,6 +53,13 @@ public partial class _20261223180000_TrackOwnReleaseFields : Migration
             type: "INTEGER",
             nullable: true);
 
+        migrationBuilder.AddColumn<bool>(
+            name: "AlbumJoinsPending",
+            table: "MusicLibraries",
+            type: "INTEGER",
+            nullable: false,
+            defaultValue: false);
+
         // Every album so far is the one its tracks' own tags make (no joined albums exist yet): copy its fields
         migrationBuilder.Sql("""
             UPDATE Tracks SET
@@ -96,5 +103,9 @@ public partial class _20261223180000_TrackOwnReleaseFields : Migration
         migrationBuilder.DropColumn(
             name: "OwnTrackTotal",
             table: "Tracks");
+
+        migrationBuilder.DropColumn(
+            name: "AlbumJoinsPending",
+            table: "MusicLibraries");
     }
 }

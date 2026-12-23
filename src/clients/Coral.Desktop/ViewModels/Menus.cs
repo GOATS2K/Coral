@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
 using Coral.Desktop.Theme;
 
 namespace Coral.Desktop.ViewModels;
@@ -114,7 +115,8 @@ public sealed partial class ShellViewModel
     /// <summary>
     /// Track: Play next, Add to queue, Start radio, Add to playlist ›, favourite, then Go to album / Go to artist; a queue row
     /// swaps Add to queue for Remove from queue at the end; a playlist row ends with Remove from playlist. Before those,
-    /// Don’t recommend this track (or Recommend this track again).
+    /// Track details, Show in Explorer (music on this computer), Analyse again and Don’t recommend this track (or
+    /// Recommend this track again).
     /// </summary>
     public IReadOnlyList<MenuEntry> TrackMenu(TrackTarget target)
     {
@@ -146,6 +148,7 @@ public sealed partial class ShellViewModel
         // A last group, before Remove from queue / Remove from playlist.
         menu.Add(MenuEntry.Separator);
         menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
+        if (CanShowFiles) menu.Add(ShowFileEntry(t));
         if (CanAnalyse(t)) menu.Add(new("Analyse again", Icons.Waveform, () => _ = AnalyseTrack(t)));
         menu.Add(RecommendEntry(t));
         if (inQueue)
@@ -179,6 +182,7 @@ public sealed partial class ShellViewModel
         menu.Add(new("Go to album", Icons.GoToAlbum, () => OpenAlbum(t.Album.Id)) { Detail = t.Album.Name });
         menu.Add(new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Track, t.Id, !fav)));
         menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
+        if (CanShowFiles) menu.Add(ShowFileEntry(t));
         menu.Add(RecommendEntry(t));
         if (t.Artists.Count == 0) return menu;
         menu.Add(MenuEntry.Separator);
@@ -227,8 +231,8 @@ public sealed partial class ShellViewModel
     }
 
     /// <summary>
-    /// Album: Play next, Add to queue, Add to playlist ›, favourite, then Go to artist (a submenu with 2+), and for
-    /// admins Analyse again.
+    /// Album: Play next, Add to queue, Add to playlist ›, favourite, then Go to artist (a submenu with 2+), then Show in
+    /// Explorer (music on this computer) and for admins Analyse again.
     /// </summary>
     public IReadOnlyList<MenuEntry> AlbumMenu(AlbumTarget a)
     {
@@ -250,11 +254,9 @@ public sealed partial class ShellViewModel
             menu.Add(MenuEntry.Separator);
             menu.Add(GoToArtist(artists.Select(x => new ArtistTarget(x.Id, x.Name)).ToList()));
         }
-        if (IsAdmin && !Offline)
-        {
-            menu.Add(MenuEntry.Separator);
-            menu.Add(new("Analyse again", Icons.Waveform, () => _ = AnalyseAlbum(a, cover)));
-        }
+        if (CanShowFiles || (IsAdmin && !Offline)) menu.Add(MenuEntry.Separator);
+        if (CanShowFiles) menu.Add(new(FileReveal.MenuLabel, Icons.Folder, () => _ = ShowAlbumFile(a.Id, cover)));
+        if (IsAdmin && !Offline) menu.Add(new("Analyse again", Icons.Waveform, () => _ = AnalyseAlbum(a, cover)));
         return menu;
     }
 
@@ -357,6 +359,76 @@ public sealed partial class ShellViewModel
         // Every track after the first was recommended from it: their plays carry it as their seed.
         Player.Play(tracks.Select(x => new QueueItem(x, null, Seed: x.Id == t.Id ? null : t.Id)).ToList(), 0,
             new PlaybackContext(PlaybackContextKind.Radio, t.Id, t.Title));
+    }
+
+    private MenuEntry ShowFileEntry(SimpleTrackDto t) =>
+        new(FileReveal.MenuLabel, Icons.Folder, () => _ = ShowTrackFile(t.Id, AlbumArt(t.Album.Id)));
+
+    /// <summary>
+    /// Show in Explorer: the music files are on this computer. With the built-in server always; with a Coral server
+    /// on this computer only for admins (the path comes from an admin endpoint). Never for a server elsewhere.
+    /// </summary>
+    public bool CanShowFiles => Api is not null && !Offline && (UsesBuiltInServer || (_serverIsLocal && IsAdmin));
+
+    /// <summary>The built-in server in this process: paths come from it directly, with no request.</summary>
+    private bool UsesBuiltInServer => Api is { } api && ThisComputer.IsBase(api.Base) && Local is { IsEmbedded: true };
+
+    /// <summary>A track's path on this computer: from the built-in server, else from the local server's admin endpoint.</summary>
+    private async Task<string?> FileOf(Guid trackId) =>
+        UsesBuiltInServer ? await Local!.FileOf(trackId) : (await Api!.TrackFile(trackId)).Path;
+
+    /// <summary>Opens the track's folder with the file selected; "Can’t find this file." when it's gone or its drive is off.</summary>
+    public async Task ShowTrackFile(Guid trackId, Uri? cover)
+    {
+        string? path;
+        try
+        {
+            path = await FileOf(trackId);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Console.Error.WriteLine($"[Coral] file of track {trackId}: {e.Message}");
+            if (e is CoralApiException { Unreachable: true })
+            {
+                GoOffline();
+                return;
+            }
+            path = null;
+        }
+        // Away from the UI thread: a sleeping network drive can take seconds to answer.
+        if (path is not { Length: > 0 } || !await Task.Run(() => File.Exists(path)))
+        {
+            Console.Error.WriteLine($"[Coral] can't find the file of track {trackId}: {path ?? "no path"}");
+            ShowToast(new ToastViewModel(cover, "Can’t find this file.", null));
+            return;
+        }
+        if (!await FileReveal.ShowAsync(path)) ShowToast(new ToastViewModel(cover, "Can’t open the folder.", null));
+    }
+
+    /// <summary>An album: its first track's folder, with that track selected.</summary>
+    public async Task ShowAlbumFile(Guid albumId, Uri? cover)
+    {
+        SimpleTrackDto? first;
+        try
+        {
+            first = SortedAlbumTracks(await Api!.Album(albumId)).FirstOrDefault();
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] album {albumId}: {(int?)e.Status} {e.Message}");
+            if (e.Unreachable)
+            {
+                GoOffline();
+                return;
+            }
+            first = null;
+        }
+        if (first is null)
+        {
+            ShowToast(new ToastViewModel(cover, "Can’t find this file.", null));
+            return;
+        }
+        await ShowTrackFile(first.Id, cover);
     }
 
     /// <summary>Track details: key, BPM and mood from the track the list already loaded (no request).</summary>

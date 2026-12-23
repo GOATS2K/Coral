@@ -54,6 +54,20 @@ public class TracksController : ControllerBase
         return Ok(tracks);
     }
 
+    [HttpGet]
+    [Route("{trackId}/file")]
+    [AdminOnly]
+    [EndpointSummary("The path of the track's audio file on the server's disk, for Show in Explorer on the same computer.")]
+    [ProducesResponseType<TrackFileDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TrackFileDto>> TrackFile(Guid trackId)
+    {
+        if (await _libraryService.GetTrack(trackId) is not { AudioFile.FilePath: { Length: > 0 } path })
+            return NotFound(new ApiError("This track isn’t in the library."));
+        return Ok(new TrackFileDto { Path = path });
+    }
+
     [HttpPost]
     [Route("{trackId}/analyse")]
     [AdminOnly]

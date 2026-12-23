@@ -379,7 +379,7 @@ export function Sessions() {
 }
 
 export function MusicFolders() {
-  const { folders, busy, watch } = useMusicFolders()
+  const { folders, scanning, reload } = useMusicFolders()
   const placeholder = useFolderPlaceholder()
   const [path, setPath] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -396,16 +396,15 @@ export function MusicFolders() {
     }
     setPath('')
     setError(null)
-    watch()
+    reload()
   }
   const scan = async () => {
-    watch()
     try {
       await get(api.POST('/api/scan'))
     } catch (e) {
       console.warn('[settings] scan', e)
     }
-    watch()
+    reload()
   }
 
   return (
@@ -430,7 +429,7 @@ export function MusicFolders() {
         </Card>
         {error && <p className="set-footer" role="alert">{error}</p>}
         <Card>
-          <button className="set-row centred brand" disabled={busy} onClick={() => void scan()}>{busy ? 'Scanning…' : 'Scan all folders now'}</button>
+          <button className="set-row centred brand" disabled={scanning} onClick={() => void scan()}>{scanning ? 'Scanning…' : 'Scan all folders now'}</button>
         </Card>
       </div>
     </Page>

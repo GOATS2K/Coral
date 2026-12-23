@@ -26,6 +26,8 @@ internal sealed record ViewShell(ShellViewModel Shell, Player Player, ICoralApi 
         var player = new Player(engine ?? new FakeEngine(), () => shell?.Api) { Autoplay = false };
         shell = new ShellViewModel(player, new SessionStore(Path.Combine(TestTemp.Root, $"coral-{name}", Guid.NewGuid().ToString("N"))),
             lighting, preferences, downloads) { Api = api };
+        // As App does: the views grey out what isn't downloaded from this store.
+        DownloadStore.Current = shell.Downloads;
         // The two loads a real sign-in (ShellViewModel.Open) starts; not Open itself, which connects the real hub.
         await shell.LoadSidebar();
         await shell.LoadExcludedTracks();

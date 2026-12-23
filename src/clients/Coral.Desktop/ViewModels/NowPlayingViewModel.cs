@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -16,6 +17,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     public NowPlayingViewModel(ShellViewModel shell)
     {
         _shell = shell;
+        SeekBarTime = shell.Prefs.SeekBarTime;
         shell.Player.PropertyChanged += OnPlayer;
     }
 
@@ -33,7 +35,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             case nameof(Player.Duration):
                 if (!IsSeeking) OnPropertyChanged(nameof(Progress));
                 OnPropertyChanged(nameof(Elapsed));
-                OnPropertyChanged(nameof(Remaining));
+                OnPropertyChanged(nameof(EndTime));
                 OnPropertyChanged(nameof(TimeWidth));
                 break;
             case nameof(Player.Shuffle):
@@ -134,7 +136,24 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         _ => 36,
     };
 
-    public string Remaining => "-" + ModelExtensions.Time(Math.Max(0, Player.Duration - Player.Position), Long);
+    /// <summary>Settings › Now playing › Time, also switched by a click on the time itself. Kept with the other settings.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(EndTime), nameof(EndTimeTip))] private SeekBarTime _seekBarTime;
+
+    partial void OnSeekBarTimeChanged(SeekBarTime value)
+    {
+        if (_shell.Prefs.SeekBarTime != value) _shell.SavePrefs(_shell.Prefs with { SeekBarTime = value });
+    }
+
+    /// <summary>The time at the right end of the seek bar.</summary>
+    public string EndTime => SeekBarTime == SeekBarTime.Total
+        ? ModelExtensions.Time(Player.Duration, Long)
+        : "-" + ModelExtensions.Time(Math.Max(0, Player.Duration - Player.Position), Long);
+
+    /// <summary>What a click on it does.</summary>
+    public string EndTimeTip => SeekBarTime == SeekBarTime.Total ? "Show the time left" : "Show the total time";
+
+    [RelayCommand] private void SwitchSeekBarTime() =>
+        SeekBarTime = SeekBarTime == SeekBarTime.Total ? SeekBarTime.Remaining : SeekBarTime.Total;
 
     public bool Shuffle => Player.Shuffle;
     public bool RepeatOn => Player.Repeat != RepeatMode.Off;

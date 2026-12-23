@@ -6,6 +6,7 @@ import { CoverImage } from '../ui/Cover'
 import { trackArtists, trackArtwork } from '../lib/albums'
 import { useFavourite } from '../lib/favourite'
 import { duration } from '../lib/format'
+import { EndTime } from '../ui/EndTime'
 import { useWindowed } from '../lib/windowed'
 import { queueMenu, trackMenu } from '../lib/menus'
 import { openMenuAt } from '../state/menu'
@@ -108,7 +109,7 @@ export function NowPlayingPage() {
         </div>
         <div className="npp-seek">
           <Slider value={position} max={length} onChange={engine.seek} label="Seek" step={5} valueText={`${duration(position)} of ${duration(length)}`} />
-          <div className="times num"><span>{duration(position)}</span><span>-{duration(Math.max(0, length - position))}</span></div>
+          <div className="times num"><span>{duration(position)}</span><EndTime position={position} length={length} /></div>
         </div>
         <div className="npp-controls">
           <button className={`ib lg ${shuffle ? 'on' : ''}`} aria-label="Shuffle" aria-pressed={shuffle} onClick={() => engine.setShuffle(!shuffle)}><I.Shuffle size={22} /></button>

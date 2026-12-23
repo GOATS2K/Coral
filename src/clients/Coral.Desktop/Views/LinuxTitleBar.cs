@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Styling;
@@ -8,7 +6,7 @@ namespace Coral.Desktop.Views;
 
 /// <summary>
 /// Linux: asks for a title bar in Coral's own theme. The desktop draws the title bar, and each reads its own window
-/// property: GNOME up to 43, Cinnamon and MATE read _GTK_THEME_VARIANT, KDE's KWin reads _KDE_NET_WM_COLOR_SCHEME.
+/// property: GNOME up to 43 and Cinnamon read _GTK_THEME_VARIANT, KDE's KWin reads _KDE_NET_WM_COLOR_SCHEME.
 /// GNOME 44 and newer (mutter-x11-frames) read neither: there the title bar always follows the system's theme.
 /// </summary>
 internal static class LinuxTitleBar
@@ -60,36 +58,14 @@ internal static class LinuxTitleBar
         if (_failed || window.TryGetPlatformHandle() is not { HandleDescriptor: "XID" } handle) return;
         try
         {
-            // A connection of our own: Avalonia doesn't share its. Closing it sends what is waiting.
-            var display = XOpenDisplay(IntPtr.Zero);
-            if (display == IntPtr.Zero) return;
-            Set(display, handle.Handle, GtkProperty, look.Gtk);
-            Set(display, handle.Handle, KdeProperty, look.Kde);
-            _ = XCloseDisplay(display);
+            using var x11 = X11Connection.Open();
+            x11?.SetText(handle.Handle, GtkProperty, look.Gtk);
+            x11?.SetText(handle.Handle, KdeProperty, look.Kde);
         }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+        catch (DllNotFoundException e)
         {
             _failed = true;
             Console.Error.WriteLine($"[Coral] title bar theme: {e.Message}");
         }
     }
-
-    private static void Set(IntPtr display, IntPtr window, string name, string? value)
-    {
-        var property = XInternAtom(display, name, false);
-        if (value is null)
-        {
-            _ = XDeleteProperty(display, window, property);
-            return;
-        }
-        var bytes = Encoding.UTF8.GetBytes(value);
-        _ = XChangeProperty(display, window, property, XInternAtom(display, "UTF8_STRING", false), 8, 0, bytes, bytes.Length);
-    }
-
-    private const string X11 = "libX11.so.6";
-    [DllImport(X11)] private static extern IntPtr XOpenDisplay(IntPtr name);
-    [DllImport(X11)] private static extern int XCloseDisplay(IntPtr display);
-    [DllImport(X11)] private static extern IntPtr XInternAtom(IntPtr display, string name, bool onlyIfExists);
-    [DllImport(X11)] private static extern int XDeleteProperty(IntPtr display, IntPtr window, IntPtr property);
-    [DllImport(X11)] private static extern int XChangeProperty(IntPtr display, IntPtr window, IntPtr property, IntPtr type, int format, int mode, byte[] data, int count);
 }

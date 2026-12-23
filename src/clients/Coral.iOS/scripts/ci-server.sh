@@ -8,7 +8,7 @@
 #
 #   scripts/ci-server.sh <work dir> <port> <password>
 #
-# Coral.Api must already be built (dotnet build src/server/Coral.Api -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true;
+# Coral.Api must already be built (dotnet build src/server/Coral.Api -p:SkipFrontendBuild=true;
 # CI adds -p:SkipSwaggerGen=true, which only makes the build faster). Set CORAL_API_DLL to run a
 # build from elsewhere (locally: a scratch output dir, so servers running from the repo's bin aren't disturbed).
 # Prints the server's PID last; the server keeps running after the script exits.

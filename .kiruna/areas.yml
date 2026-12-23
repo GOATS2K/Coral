@@ -66,7 +66,6 @@ areas:
       - src/server
       - src/lib
       - src/plugins
-      - src/inference
       - src/tools/Coral.Cli
       - src/tools/embedding-model
       - tests/lib

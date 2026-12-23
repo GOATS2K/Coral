@@ -14,9 +14,12 @@
 		<RuntimeIdentifiers>win-x64;osx-arm64;linux-x64</RuntimeIdentifiers>
 		<SkipSwaggerGen>false</SkipSwaggerGen>
 		<SkipFrontendBuild>false</SkipFrontendBuild>
-		<SkipEssentiaBuild>false</SkipEssentiaBuild>
 		<PublishSingleFile>true</PublishSingleFile>
-		<DebugType>embedded</DebugType>
+		<!-- Compressed: a single file reads the PDBs embedded in its assemblies (Directory.Build.props) only then, so
+		     stack traces in the log keep their line numbers. -->
+		<EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+		<!-- No web.config: it is for IIS, and the zip runs its own web server. -->
+		<IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -47,26 +50,6 @@
 	<!-- A release zip (Packaging/package.sh sets CoralBundlePrograms): Coral's own ffmpeg and ffprobe next to
 	     Coral.Api. Off for every other build: Coral.Desktop imports the same file itself, and Docker uses Ubuntu's. -->
 	<Import Project="..\..\tools\libmpv-build\Programs.targets" Condition="'$(CoralBundlePrograms)' == 'true'" />
-
-    <Target Name="CopyBindingLibraries" AfterTargets="AfterBuild" Condition="'$(SkipEssentiaBuild)' != 'true'">
-        <ItemGroup>
-            <BindingLibraries Include="..\..\inference\Coral.Essentia.Cli\build\Debug\**" />
-        </ItemGroup>
-        <Copy SourceFiles="@(BindingLibraries)" DestinationFolder="$(OutDir)\%(RecursiveDir)" SkipUnchangedFiles="false" />
-    </Target>
-
-    <Target Name="PublishEssentiaCli" AfterTargets="ComputeFilesToPublish" Condition="'$(SkipEssentiaBuild)' != 'true'">
-        <!-- Include Essentia CLI executable in publish output (Linux/macOS: no extension, Windows: .exe) -->
-        <ItemGroup>
-            <EssentiaCliFiles Include="..\..\inference\Coral.Essentia.Cli\build\Coral.Essentia.Cli*" />
-            <EssentiaCliFiles Include="..\..\inference\Coral.Essentia.Cli\build\Debug\Coral.Essentia.Cli*" />
-            <ResolvedFileToPublish Include="@(EssentiaCliFiles)" Exclude="@(ResolvedFileToPublish)">
-                <RelativePath>%(FileName)%(Extension)</RelativePath>
-                <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-                <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
-            </ResolvedFileToPublish>
-        </ItemGroup>
-    </Target>
 	
 	<Target Name="PublishRunWebpack" AfterTargets="ComputeFilesToPublish" Condition="'$(SkipFrontendBuild)' != 'true'">
 		<!-- Build the coral-web frontend (Vite) -->

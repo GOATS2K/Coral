@@ -1,0 +1,123 @@
+name: Server zip
+
+# One standalone server zip (src/server/Coral.Api/Packaging/package.sh) and its check, for one RID. The Release workflow
+# calls it once per RID, each after its platform's libmpv and ffmpeg programs were built and verified, so one
+# platform's missing runner doesn't stop the others. It gets no secrets.
+on:
+  workflow_call:
+    inputs:
+      rid:
+        description: win-x64, linux-x64, linux-arm64, osx-x64 or osx-arm64
+        type: string
+        required: true
+      platform:
+        description: windows, linux or macos (the libmpv.yml call whose test media this check uses)
+        type: string
+        required: true
+      version:
+        description: the zip's version (Release's version job)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package
+    # Every RID is published on Linux, as before: zip keeps the executable bits there.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      # The publish builds the web client (Coral.Api's PublishRunWebpack: bun install, bun run build).
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libmpv-${{ inputs.rid }}
+          path: ${{ runner.temp }}/libmpv/${{ inputs.rid }}
+      - name: Package
+        env:
+          # For licenses/SOURCES.txt: a pull request's own commit (its merge commit is not kept).
+          CORAL_SOURCE_REPO: ${{ github.repository }}
+          CORAL_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          src/server/Coral.Api/Packaging/package.sh ${{ inputs.rid }} ${{ inputs.version }} \
+            "$RUNNER_TEMP/libmpv" "$RUNNER_TEMP/package"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-${{ inputs.rid }}
+          path: ${{ runner.temp }}/package/*.zip
+
+  # The zip on a new runner with no .NET and no ffmpeg on PATH (check-server.py): the executable bits, every ffmpeg
+  # and ffprobe command line of the server on the test media, then the server on an empty data folder: scan
+  # tests/Content, the web app, AAC (HLS and a file) and sound analysis. osx-x64 runs under Rosetta and has no sound
+  # analysis (ONNX Runtime has no osx-x64 library): there the check reads /api/health's line about it.
+  check:
+    name: Check
+    needs: package
+    # linux-x64: Ubuntu 22.04, the oldest glibc (2.35) the programs run on. Only what .NET and SkiaSharp need is
+    # installed.
+    runs-on: >-
+      ${{ inputs.rid == 'win-x64' && 'windows-latest'
+      || inputs.rid == 'linux-arm64' && 'ubuntu-24.04-arm'
+      || startsWith(inputs.rid, 'osx-') && 'macos-latest'
+      || 'ubuntu-latest' }}
+    container: ${{ inputs.rid == 'linux-x64' && 'ubuntu:22.04' || '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the libraries Linux needs
+        if: inputs.rid == 'linux-x64'
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+            libicu70 libssl3 libfontconfig1 ca-certificates git python3 unzip
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            src/server/Coral.Api/Packaging
+            tests/Content
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-${{ inputs.rid }}
+          # In the workspace: in the Linux container, runner.temp is the host's path and RUNNER_TEMP the container's.
+          path: package
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-media-${{ inputs.platform }}
+          path: test-media
+      - name: Remove .NET
+        run: |
+          case "${{ inputs.rid }}" in
+            win-*) [ ! -d "/c/Program Files/dotnet" ] || mv "/c/Program Files/dotnet" "/c/Program Files/dotnet-removed" ;;
+            osx-*) sudo rm -rf /usr/local/share/dotnet "$HOME/.dotnet" ;;
+            linux-arm64) sudo rm -rf /usr/share/dotnet /usr/lib/dotnet "$HOME/.dotnet" ;;
+          esac
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+      # unzip, as a user does on Linux and macOS: the check then reads the executable bits the zip kept.
+      - name: Unpack
+        run: |
+          cd "$GITHUB_WORKSPACE/package"
+          case "${{ inputs.rid }}" in
+            win-*) powershell -NoProfile -Command "Expand-Archive -Path (Get-Item coral-v*.zip) -DestinationPath ." ;;
+            *) unzip -q coral-v*.zip ;;
+          esac
+          ls
+      - name: Check the zip
+        run: |
+          python=python3
+          command -v python3 >/dev/null || python=python
+          analysis=run
+          [ "${{ inputs.rid }}" = osx-x64 ] && analysis=unavailable
+          folder=$(ls -d "$GITHUB_WORKSPACE"/package/coral-v*/)
+          media=$GITHUB_WORKSPACE/test-media
+          # Windows paths for Windows' Python (Git Bash doesn't turn every POSIX path argument into one).
+          if command -v cygpath >/dev/null; then folder=$(cygpath -w "$folder"); media=$(cygpath -w "$media"); fi
+          "$python" -I src/server/Coral.Api/Packaging/check-server.py "$folder" tests/Content "$media" \
+            --analysis "$analysis"

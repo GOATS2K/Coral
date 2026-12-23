@@ -1,0 +1,78 @@
+name: agent-image-build
+
+# agent-image.yml's build: builds .kiruna/Dockerfile.agent for one platform on its own machine and smoke-tests it.
+# It reads the build cache from ghcr.io/goats2k/coral-agent:cache-<arch>. With write-cache it also writes that cache,
+# which needs packages: write from the caller. Pull requests call it without, so their token stays contents: read.
+on:
+  workflow_call:
+    inputs:
+      write-cache:
+        type: boolean
+        required: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Playwright versions match Coral.Web's package.json
+        run: bun .kiruna/check-playwright.ts
+      - uses: docker/setup-buildx-action@v3
+      - if: inputs.write-cache
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .kiruna
+          file: .kiruna/Dockerfile.agent
+          platforms: linux/${{ matrix.arch }}
+          pull: true
+          load: true
+          tags: coral-agent:smoke
+          # Each run overwrites its tag. mode=max keeps every layer. Pull requests write no cache.
+          cache-from: type=registry,ref=ghcr.io/goats2k/coral-agent:cache-${{ matrix.arch }}
+          cache-to: ${{ inputs.write-cache && format('type=registry,ref=ghcr.io/goats2k/coral-agent:cache-{0},mode=max,image-manifest=true,oci-mediatypes=true', matrix.arch) || '' }}
+      - name: Smoke test as uid 1000
+        run: |
+          docker run --rm --user 1000:1000 -e HOME=/tmp/home -v "$PWD/.kiruna:/smoke:ro" -w /tmp coral-agent:smoke sh -c '
+            set -e
+            mkdir -p "$HOME"
+            dotnet --version
+            bun --version
+            node --version
+            ffmpeg -version | head -1
+            ffprobe -version | head -1
+            git --version
+            actionlint --version
+            echo "CORAL_EMBEDDING_MODEL=$CORAL_EMBEDDING_MODEL"
+            ls -ld /opt/coral /opt/coral/models
+            ls -l "$CORAL_EMBEDDING_MODEL"
+            test -r "$CORAL_EMBEDDING_MODEL"
+            node /smoke/smoke-playwright.mjs
+            playwright-cli --version
+            playwright-cli open about:blank
+            playwright-cli eval "navigator.userAgent" | tee /tmp/ua
+            grep -q HeadlessChrome /tmp/ua
+            playwright-cli close
+          '
+      - name: Image size, next to latest
+        run: |
+          docker pull --platform linux/${{ matrix.arch }} ghcr.io/goats2k/coral-agent:latest
+          for image in ghcr.io/goats2k/coral-agent:latest coral-agent:smoke; do
+            disk=$(docker image inspect -f '{{.Size}}' "$image")
+            packed=$(docker save "$image" | gzip | wc -c)
+            echo "$image (${{ matrix.arch }}): $((disk / 1000000)) MB on disk, $((packed / 1000000)) MB gzipped" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+

@@ -183,6 +183,27 @@ public class TranscoderServiceTests : IDisposable
         Assert.Equal(await SampleHash(wav), await SampleHash(job.ResultPath));
     }
 
+    [SkippableTheory]
+    [InlineData(OutputFormat.FLAC, "flac", null, "88200")]
+    [InlineData(OutputFormat.AAC, "aac", 192, "44100")]
+    public async Task StartJob_Dsd_IsConvertedAtARateAppsCanPlay(OutputFormat format, string codec, int? bitrate, string sampleRate)
+    {
+        SkipUnlessScratchData();
+        var dsf = Path.Combine(_workDirectory, "source.dsf");
+        DsfFile.Write(dsf, seconds: 2);
+        var service = CreateService();
+
+        var job = await service.StartJob(new TranscodingJobRequest(TrackFor(dsf), "dsd", format, TranscodeOutput.File, Bitrate: bitrate), TranscodePriority.Playback);
+        await job.Completion;
+
+        Assert.Equal(TranscodeStatus.Completed, job.Status);
+        Assert.Equal(codec, await AudioCodec(job.ResultPath));
+        var probe = await Cli.Wrap("ffprobe")
+            .WithArguments(["-v", "error", "-show_entries", "stream=sample_rate", "-of", "csv=p=0", job.ResultPath])
+            .ExecuteBufferedAsync();
+        Assert.Equal(sampleRate, probe.StandardOutput.Trim());
+    }
+
     [SkippableFact]
     public async Task StartJob_FlacToAlacFile_KeepsTheSamples()
     {

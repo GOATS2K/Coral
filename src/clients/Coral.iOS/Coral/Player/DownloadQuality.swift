@@ -7,7 +7,7 @@ enum DownloadQuality: String, CaseIterable {
 }
 
 enum DownloadFormat {
-    static let lossless: Set<String> = ["flac", "alac", "wav", "aiff", "ape", "wavpack", "pcm"]
+    static let lossless: Set<String> = ["flac", "alac", "wav", "aiff", "ape", "wavpack", "pcm", "dsd", "wmalossless"]
 
     /// The quality sheet's format line: "FLAC • 24-bit / 44.1kHz", "AAC • 44.1kHz", "FLAC • Mixed" when the tracks
     /// differ, "Mixed" across codecs; nil when any track's codec is unknown.

@@ -100,7 +100,6 @@ public sealed partial class ShellViewModel : ObservableObject
         // No download store given (tests): one beside the session, so it goes wherever the session's folder goes.
         var scratch = Path.Combine(sessions.Folder, "downloads");
         Downloads = downloads ?? new DownloadStore(() => Api, scratch, scratch);
-        DownloadStore.Current = Downloads;
         Player.LocalFile = Downloads.Local;
         RecentSearches = new RecentSearches(this);
         DownloadMarks.Blocked = ShowNotDownloaded;

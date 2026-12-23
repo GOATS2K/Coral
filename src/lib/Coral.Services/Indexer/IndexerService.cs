@@ -125,9 +125,27 @@ public class IndexerService : IIndexerService
         await _context.MusicLibraries.Where(l => l.Id == library.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, true));
     }
+    // A folder's first scan (it has never finished one): its new albums get the oldest date of their files
+    private bool _firstScan;
+
+    // During a first scan, each file's added date by path (FileDates), from the listing
+    private readonly Dictionary<string, DateTime> _fileDates = new();
+
+    // Albums made during a first scan: id -> oldest file date of their tracks so far, null while none has one
+    private readonly Dictionary<Guid, DateTime?> _albumDates = new();
+
+    // Albums whose date moved back since the dates were last written (WriteAlbumDates)
+    private readonly HashSet<Guid> _albumDatesToWrite = new();
 
     private async Task<List<IndexEvent>> IndexDirectory(List<FileInfo> tracksInDirectory, MusicLibrary library, CancellationToken cancellationToken)
     {
+        if (_firstScan)
+        {
+            foreach (var file in tracksInDirectory)
+            {
+                if (FileDates.Added(file) is { } added) _fileDates[file.FullName] = added;
+            }
+        }
         var (analyzedTracks, skipped) = await SlowDisk.Read(() => ReadTracksInDirectory(tracksInDirectory, cancellationToken), cancellationToken);
         var skipEvents = skipped.Select(path => new IndexEvent(IndexerOperation.Skip, path, null)).ToList();
         await RememberSkipped(library, skipped);
@@ -538,11 +556,37 @@ public class IndexerService : IIndexerService
             .FirstOrDefaultAsync();
 
         await TracksChanged(library);
+        DateAlbum(album.Id, atlTrack.Path);
         if (existingTrack == null)
             return new IndexEvent(IndexerOperation.Create, atlTrack.Path,
                 await CreateTrackBulk(artists, album, genres, atlTrack, library));
         
         return new IndexEvent(IndexerOperation.Update, atlTrack.Path, await UpdateTrackBulk(existingTrack, artists, album, genres, atlTrack));
+    }
+
+    /// <summary>An album made during this first scan takes the file's date when it is older than the album's.</summary>
+    private void DateAlbum(Guid albumId, string path)
+    {
+        if (!_albumDates.TryGetValue(albumId, out var date) || !_fileDates.TryGetValue(path, out var fileDate)) return;
+        if (date != null && date <= fileDate) return;
+        _albumDates[albumId] = fileDate;
+        _albumDatesToWrite.Add(albumId);
+    }
+
+    /// <summary>
+    /// Writes the dates of the albums made in this first scan, once they are saved. A date only moves back, so an
+    /// album's date is the oldest of all its files read in this scan.
+    /// </summary>
+    private async Task WriteAlbumDates()
+    {
+        if (_albumDatesToWrite.Count == 0) return;
+        foreach (var id in _albumDatesToWrite)
+        {
+            var date = _albumDates[id]!.Value;
+            await _context.Albums.Where(a => a.Id == id && a.CreatedAt > date)
+                .ExecuteUpdateAsync(set => set.SetProperty(a => a.CreatedAt, date));
+        }
+        _albumDatesToWrite.Clear();
     }
 
     private async Task<Track> CreateTrackBulk(
@@ -962,7 +1006,7 @@ public class IndexerService : IIndexerService
                 a.TrackTotal,
                 a.GroupKey
             },
-            createFunc: () => new Album
+            createFunc: () => NewAlbum(new Album
             {
                 Id = Guid.NewGuid(),
                 Name = sanitizedAlbumName,
@@ -976,7 +1020,7 @@ public class IndexerService : IIndexerService
                 IsCompilation = AlbumIdentity.IsCompilation(atlTrack),
                 SearchText = searchText,
                 CreatedAt = DateTime.UtcNow
-            });
+            }));
 
         // Its credits are set from its tracks once they are saved: with each batch, then after the scan (AlbumCredits)
         _albumsInBatch.Add(album.Id);
@@ -994,6 +1038,13 @@ public class IndexerService : IIndexerService
         track.OwnAlbumArtistTag = AlbumArtistTag(atlTrack);
         track.OwnIsCompilation = AlbumIdentity.IsCompilation(atlTrack);
         track.OwnAlbumTagged = !string.IsNullOrWhiteSpace(atlTrack.Album);
+    }
+
+    /// <summary>A new album. In a first scan, it gets its files' dates (DateAlbum).</summary>
+    private Album NewAlbum(Album album)
+    {
+        if (_firstScan) _albumDates[album.Id] = null;
+        return album;
     }
 
     private static Dictionary<string, object> AppearanceOrder(int order) =>
@@ -1347,6 +1398,11 @@ public class IndexerService : IIndexerService
     {
         library = await GetLibrary(library);
         _nameRules = await ArtistNameRules.Load(_context, cancellationToken);
+        // LastScan is set only when a scan finishes, so a first scan stopped and run again is still a first scan
+        _firstScan = library.LastScan == default;
+        _fileDates.Clear();
+        _albumDates.Clear();
+        _albumDatesToWrite.Clear();
 
         var events = await DeleteMissingTracks(library, cancellationToken);
         if (events.Count > 0)
@@ -1396,6 +1452,7 @@ public class IndexerService : IIndexerService
                     directoryCount);
 
                 await MarkFilesRead();
+                await WriteAlbumDates();
 
                 // A first scan can run for hours: its albums show their artists meanwhile. FinalizeIndexing does this
                 // again for every album, when all of their tracks are in.
@@ -1501,6 +1558,10 @@ public class IndexerService : IIndexerService
             stats.TotalEntitiesInserted / stats.TotalTime.TotalSeconds);
 
         await MarkFilesRead();
+        // Before the albums are tidied and refreshed below: a step there that joins albums can keep the oldest date
+        await WriteAlbumDates();
+        _fileDates.Clear();
+        _albumDates.Clear();
 
         // Clear change tracker before cleanup to ensure fresh queries
         _context.ChangeTracker.Clear();

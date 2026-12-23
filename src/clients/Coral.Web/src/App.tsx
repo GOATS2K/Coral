@@ -22,6 +22,8 @@ import { currentAtom, isLightAtom, nowPlayingOpenAtom, systemDarkAtom, userAtom 
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
 import { MenuHost } from './ui/MenuHost'
+import { MixPage, MixPanel } from './ui/Tracklist'
+import { mixAtom } from './state/tracklist'
 import { HeldScanOffer } from './ui/GpuOffer'
 import { ToastHost } from './ui/Toast'
 import { PlaylistDialogs } from './ui/PlaylistDialogs'
@@ -83,6 +85,7 @@ function Shell() {
             <Route path="/playlists/:id" element={<Playlist />} />
             <Route path="/favourites" element={<Favourites />} />
             <Route path="/recent" element={<Recent />} />
+            <Route path="/mix" element={<MixPage />} />
             <Route path="/tracks" element={<Tracks />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/settings/account" element={<Account />} />
@@ -96,7 +99,7 @@ function Shell() {
             <Route path="*" element={<Pending title="Not found" />} />
           </Routes>
         </div>
-        {open && playing && <NowPlayingPanel style={style} />}
+        {open && playing && <SidePanel style={style} />}
       </div>
       <PlayerBar />
       <NarrowChrome />
@@ -179,4 +182,10 @@ export default function App() {
   if (setup) return <Setup onDone={recheck} />
   if (!user) return <SignIn onSignedIn={recheck} />
   return <BrowserRouter><Shell /></BrowserRouter>
+}
+
+/** While a mix plays, its tracklist takes the place of Up next. */
+function SidePanel({ style }: { style: React.CSSProperties }) {
+  const mix = useAtomValue(mixAtom)
+  return useAtomValue(currentAtom)?.track.id === mix?.id && mix ? <MixPanel style={style} /> : <NowPlayingPanel style={style} />
 }

@@ -1,5 +1,7 @@
 using Coral.Api;
 using Coral.Configuration;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 
 // The standalone server. The desktop app hosts the same server in-process (CoralHost.StartEmbedded).
 WebApplication app;
@@ -14,8 +16,25 @@ catch (DataFolderInUseException e)
         : $"Another Coral server is using the data folder {e.Folder}. Stop it and start again.");
     return 1;
 }
+catch (ListenException e)
+{
+    foreach (var line in e.Lines)
+        Console.Error.WriteLine(line);
+    return 1;
+}
 
 using var folderLock = app.Services.GetRequiredService<DataFolderLock>();
+var listen = app.Services.GetRequiredService<ListenAddress>();
+
+// A port in use or an address this computer doesn't have stops the start here, before the workers download or scan
+var busy = listen.CheckBeforeStart(app.Configuration);
+if (busy != null)
+{
+    foreach (var line in busy)
+        Console.Error.WriteLine(line);
+    return 1;
+}
+
 try
 {
     await CoralServer.InitializeDatabases(app);
@@ -32,5 +51,38 @@ catch (DatabaseTooNewException e)
     Console.Error.WriteLine($"The database has changes this server doesn't know: {string.Join(", ", e.Unknown)}");
     return 1;
 }
-app.Run();
+
+try
+{
+    await app.StartAsync();
+}
+catch (Exception e) when (listen.BindErrorLines(e) is { } lines)
+{
+    // Another program took the port after the check above
+    foreach (var line in lines)
+        Console.Error.WriteLine(line);
+    return 1;
+}
+
+var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses ?? [];
+var inCoralImage = listen.Kind == ListenKind.FromHost
+                   && string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true",
+                       StringComparison.OrdinalIgnoreCase);
+foreach (var line in StartLines.For(addresses, StartLines.OwnAddresses(), inCoralImage,
+             fromConfig: listen.Kind != ListenKind.FromHost))
+    Console.WriteLine(line);
+
+if (OperatingSystem.IsWindows() && StartLines.NetworkPort(addresses) is { } networkPort
+    && Environment.ProcessPath is { } program)
+{
+    // The firewall's COM object can take a moment; the server already answers meanwhile
+    _ = Task.Run(() =>
+    {
+        if (OperatingSystem.IsWindows() && WindowsFirewall.Read() is { } firewall)
+            foreach (var line in FirewallCheck.Lines(firewall, program, networkPort))
+                Console.WriteLine(line);
+    });
+}
+
+await app.WaitForShutdownAsync();
 return 0;

@@ -14,7 +14,8 @@ namespace Coral.Services.Indexer;
 /// from another track, and one whose pictures can't be read. Reads music files only, never writes them.
 /// <para>
 /// An album with none of its files there (a drive that is off) keeps its cover and goes on a list in the data
-/// folder. Each scan that ends checks the albums on the list again. The scan worker and the data migrations run one
+/// folder, and so does every cover when the image library can't load. Each scan that ends checks the albums on the
+/// list again. The scan worker and the data migrations run one
 /// at a time (scans wait for the migrations), so the list has one owner.
 /// </para>
 /// </summary>
@@ -28,12 +29,21 @@ public class CoverRepair(CoralDbContext context, IArtworkService artworkService,
     private record CoverRow(Guid Id, Guid AlbumId, string Original);
     private record TrackRow(int? Disc, int? Number, string FilePath);
 
-    /// <summary>Checks every cover Coral copied from a file (the data migration).</summary>
+    /// <summary>
+    /// Checks every cover Coral copied from a file (the data migration). Without the image library nothing can be
+    /// checked: then every such cover goes on the list, and the first scan that can read images checks them.
+    /// </summary>
     public async Task CheckAll(CancellationToken cancellationToken)
     {
-        if (!artworkService.CanReadImages())
+        if (artworkService.CanReadImages())
+        {
+            await CheckAlbums(null, cancellationToken);
             return;
-        await CheckAlbums(null, cancellationToken);
+        }
+        var waiting = (await Covers(null, cancellationToken)).Select(c => c.AlbumId).ToHashSet();
+        waiting.UnionWith(ReadPending());
+        WritePending(waiting);
+        logger.LogWarning("Can't check covers now. {Count} covers wait for a scan that can read images", waiting.Count);
     }
 
     /// <summary>Checks the albums on the list, if there is one (the end of a scan).</summary>
@@ -45,18 +55,23 @@ public class CoverRepair(CoralDbContext context, IArtworkService artworkService,
         await CheckAlbums(pending, cancellationToken);
     }
 
-    private async Task CheckAlbums(HashSet<Guid>? only, CancellationToken cancellationToken)
+    /// <summary>Copies Coral made: pictures from music files, and folder images. A folder image used where it lies is left.</summary>
+    private async Task<List<CoverRow>> Covers(HashSet<Guid>? only, CancellationToken cancellationToken)
     {
-        // Copies Coral made: pictures from music files, and folder images. A folder image used where it lies is left
         var extracted = ApplicationConfiguration.ExtractedArtwork;
         var query = context.Artworks.AsNoTracking();
         if (only != null)
             query = query.Where(a => only.Contains(a.AlbumId));
         var artworks = await query.ToListAsync(cancellationToken);
-        var covers = artworks
+        return artworks
             .Select(a => new CoverRow(a.Id, a.AlbumId, a.GetPath(ArtworkSize.Original) ?? ""))
             .Where(c => c.Original.StartsWith(extracted) && File.Exists(c.Original))
             .ToList();
+    }
+
+    private async Task CheckAlbums(HashSet<Guid>? only, CancellationToken cancellationToken)
+    {
+        var covers = await Covers(only, cancellationToken);
 
         // Albums on the list stay there only while their files are missing; one that is gone leaves it
         var missing = new HashSet<Guid>();

@@ -62,8 +62,10 @@ keeps its own idle line).
    - `scanning` (which polls every 2 s and dims "Scan all folders now") counts `pendingScan` too, so the page follows
      a scan from the moment it is queued. Polling also goes on while a folder is held, as on Web. The button is
      dimmed for a scan, as on Web; a held folder does not dim it.
-   - After Add folder the page reloads the list (as today). The server lists the queued scan at once, so the new row
-     reads "Waiting to scan".
+   - After Add folder and Scan all folders now, the page wakes its poll: it loads the list at once and then every
+     2 s until no scan is left. Before, the page loaded once and then finished the 10 s idle wait, so the first line
+     could stay for up to 10 s (QA). `Coral/App/Poll.swift` (new) replaces the `poll` function in
+     `SettingsParts.swift`: the same 2 s / 10 s waits, plus `wake()`. Sound analysis uses it too, with no change.
 4. **Previews and shots.** A `#Preview` with fake folders for each state (waiting, held, listing with no file,
    listing with files, reading, idle), light and dark, and a `music-folders-scan` case in
    `CoralTests/Shots/ShotCases.swift`. The page needs `AppModel` for its API, so the previews draw the rows from a
@@ -76,8 +78,11 @@ keeps its own idle line).
 - `src/clients/Coral.iOS/scripts/generate-client.sh`
 - `src/clients/Coral.iOS/Coral/API/Generated/*` (regenerated)
 - `src/clients/Coral.iOS/Coral/App/FolderScan.swift` (new)
+- `src/clients/Coral.iOS/Coral/App/Poll.swift` (new), `Coral/UI/Settings/SettingsParts.swift`, `SoundAnalysisPage.swift`
 - `src/clients/Coral.iOS/Coral/UI/Settings/MusicFoldersPage.swift`
 - `src/clients/Coral.iOS/CoralTests/FolderScanTests.swift` (new)
+- `src/clients/Coral.iOS/CoralTests/PollTests.swift` (new): wake() ends an idle wait and loads at once, a wake during
+  a load loads again, 2 s while busy and 10 s otherwise, and cancelling ends the wait.
 - `src/clients/Coral.iOS/CoralTests/Shots/ShotCases.swift`
 - `docs/design/ios/README.md`
 

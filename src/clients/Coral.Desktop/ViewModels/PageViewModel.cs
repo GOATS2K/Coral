@@ -269,7 +269,9 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     private bool _refreshing;
 
     private bool Stale => ShowsLibrary && _libraryVersion != Shell.LibraryVersion;
-    internal bool IsFresh => !Stale && Shell.Now() - _loadedAt < FreshFor;
+    internal bool IsFresh => !Stale && Age < FreshFor;
+    /// <summary>The time since the last load started.</summary>
+    internal TimeSpan Age => Shell.Now() - _loadedAt;
 
     private void NoteLoad()
     {

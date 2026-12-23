@@ -1,4 +1,5 @@
 using Coral.Database.Models;
+using Coral.Services.ChannelWrappers;
 using Coral.Services.Indexer;
 using Microsoft.AspNetCore.SignalR;
 using NSubstitute;
@@ -158,13 +159,45 @@ public class ScanReporterTests
         Assert.Equal(0, client.CompleteCount);
         var progress = reporter.GetProgress(id);
         Assert.NotNull(progress);
-        Assert.Equal(3, progress.ExpectedTracks);
+        // Tracks that only miss their analysis aren't tracks to read.
+        Assert.Equal(1, progress.ExpectedTracks);
         Assert.Equal(2, progress.EmbeddingsCompleted);
 
         await reporter.ReportEmbeddingCompleted(id);
 
         Assert.Equal(1, client.CompleteCount);
         Assert.Null(reporter.GetProgress(id));
+    }
+
+    [Fact]
+    public async Task AScanSaysWhenItCountsWhenItSavesAndWhoStartedIt()
+    {
+        var (reporter, client) = Create();
+        var id = Guid.NewGuid();
+
+        await reporter.ScanStarted(id, Library, ScanTrigger.LibraryAdded);
+        await reporter.FilesCounted(id, 80);
+        await reporter.ReportIndexOperation(id, new IndexEvent(IndexerOperation.BatchSaved, "", null));
+        await reporter.ScanStarted(Guid.NewGuid(), Library, ScanTrigger.FileSystemEvent);
+
+        var events = client.Progress.ToList();
+        Assert.Equal([false, true, true, false], events.Select(e => e.Counted));
+        Assert.Equal([0, 80, 80, 0], events.Select(e => e.ExpectedTracks));
+        Assert.Equal([0, 0, 1, 0], events.Select(e => e.BatchesSaved));
+        Assert.Equal([false, false, false, true], events.Select(e => e.FromFileWatcher));
+    }
+
+    [Fact]
+    public async Task AScheduledScanIsQuietUntilItsFilesAreCounted()
+    {
+        var (reporter, client) = Create();
+        var id = Guid.NewGuid();
+
+        await reporter.ScanStarted(id, Library, ScanTrigger.Scheduled);
+        Assert.Empty(client.Progress);
+        await reporter.FilesCounted(id, 2);
+
+        Assert.Equal(2, Assert.Single(client.Progress).ExpectedTracks);
     }
 
     [Fact]
@@ -188,7 +221,8 @@ public class ScanReporterTests
         Assert.Equal(1, progress.TracksDeleted);
         Assert.Equal(1, progress.TracksSkipped);
         Assert.Equal(4, progress.ExpectedTracks);
-        Assert.Equal(5, client.ProgressCount);
+        Assert.Equal(6, client.ProgressCount);
+        Assert.Equal(1, progress.BatchesSaved);
 
         await reporter.IndexingFinished(id);
         Assert.True(client.Completed.TryPeek(out var complete));

@@ -9,6 +9,9 @@ namespace Coral.Api;
 public interface IScanReporter
 {
     void RegisterScan(Guid? requestId, int expectedTracks, MusicLibrary library);
+    /// <summary>A scan starts, and still counts its files (on a large folder that takes a while).</summary>
+    Task ScanStarted(Guid? requestId, MusicLibrary library, ScanTrigger trigger);
+    Task FilesCounted(Guid? requestId, int count);
     void AddExpectedEmbeddings(Guid? requestId, int count);
     /// <summary>One embedding job queued for a track the scan created.</summary>
     void EmbeddingQueued(Guid? requestId);
@@ -51,10 +54,29 @@ public class ScanReporter : IScanReporter
             TracksUpdated = 0,
             TracksDeleted = 0,
             EmbeddingsCompleted = 0,
-            StartedAt = DateTime.UtcNow
+            StartedAt = DateTime.UtcNow,
+            Counted = true,
         };
 
         _ = _scanJobs.TryAdd(requestId.Value, progress);
+    }
+
+    public async Task ScanStarted(Guid? requestId, MusicLibrary library, ScanTrigger trigger)
+    {
+        if (requestId == null) return;
+
+        RegisterScan(requestId, 0, library);
+        var progress = Update(requestId.Value, p => p with { Counted = false, FromFileWatcher = trigger == ScanTrigger.FileSystemEvent });
+        // A scheduled scan mostly finds nothing new: clients hear of it once the files are counted
+        if (progress != null && trigger != ScanTrigger.Scheduled) await EmitProgress(progress);
+    }
+
+    public async Task FilesCounted(Guid? requestId, int count)
+    {
+        if (requestId == null) return;
+
+        var progress = Update(requestId.Value, p => p with { Counted = true, ExpectedTracks = count });
+        if (progress != null) await EmitProgress(progress);
     }
 
     /// <summary>
@@ -76,11 +98,8 @@ public class ScanReporter : IScanReporter
     {
         if (requestId == null || count <= 0) return;
 
-        Update(requestId.Value, p => p with
-        {
-            ExpectedTracks = p.ExpectedTracks + count,
-            EmbeddingsQueued = p.EmbeddingsQueued + count,
-        });
+        // Not in ExpectedTracks: these tracks are in the library already, so "n of m tracks" would never reach m
+        Update(requestId.Value, p => p with { EmbeddingsQueued = p.EmbeddingsQueued + count });
     }
 
     public void EmbeddingQueued(Guid? requestId)
@@ -118,7 +137,7 @@ public class ScanReporter : IScanReporter
 
     public async Task ReportIndexOperation(Guid? requestId, IndexEvent indexEvent)
     {
-        if (requestId == null || indexEvent.Operation == IndexerOperation.BatchSaved) return;
+        if (requestId == null) return;
 
         var progress = Update(requestId.Value, p => indexEvent.Operation switch
         {
@@ -127,6 +146,7 @@ public class ScanReporter : IScanReporter
             IndexerOperation.Delete => p with { TracksDeleted = p.TracksDeleted + 1 },
             // counted by CountFiles, never indexed
             IndexerOperation.Skip => p with { TracksSkipped = p.TracksSkipped + 1, ExpectedTracks = p.ExpectedTracks - 1 },
+            IndexerOperation.BatchSaved => p with { BatchesSaved = p.BatchesSaved + 1 },
             _ => p,
         });
         if (progress == null) return;
@@ -189,20 +209,8 @@ public class ScanReporter : IScanReporter
         return _scanJobs.Values.ToList();
     }
 
-    private async Task EmitProgress(ScanJobProgress progress)
-    {
-        await _hubContext.Clients.All.LibraryScanProgress(new ScanProgressDto
-        {
-            RequestId = progress.RequestId,
-            LibraryName = progress.LibraryName,
-            ExpectedTracks = progress.ExpectedTracks,
-            TracksDeleted = progress.TracksDeleted,
-            TracksAdded = progress.TracksAdded,
-            TracksUpdated = progress.TracksUpdated,
-            EmbeddingsCompleted = progress.EmbeddingsCompleted,
-            IndexingDone = progress.IndexingDone,
-        });
-    }
+    private Task EmitProgress(ScanJobProgress progress) =>
+        _hubContext.Clients.All.LibraryScanProgress(ScanProgressDto.From(progress));
 
     private async Task EmitScanComplete(ScanCompleteDto scanComplete)
     {

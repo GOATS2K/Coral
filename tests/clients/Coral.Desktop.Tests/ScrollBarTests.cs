@@ -26,7 +26,7 @@ public class ScrollBarTests
     [AvaloniaFact]
     public async Task TheThumbIsGrabbedAtTheTopOfAPage()
     {
-        var (ui, window, page) = await TracksPage();
+        var (window, page) = await TracksPage();
         try
         {
             var bar = Bar(page);
@@ -49,7 +49,7 @@ public class ScrollBarTests
     [AvaloniaFact]
     public async Task TheWholeColumnGrabsTheThumbAtRest()
     {
-        var (ui, window, page) = await TracksPage();
+        var (window, page) = await TracksPage();
         try
         {
             page.Offset = new Vector(0, 200_000);
@@ -75,7 +75,7 @@ public class ScrollBarTests
     [AvaloniaFact]
     public async Task ItStaysHeldAndWideWhileTheMouseLeavesSideways()
     {
-        var (ui, window, page) = await TracksPage();
+        var (window, page) = await TracksPage();
         try
         {
             page.Offset = new Vector(0, 200_000);
@@ -111,7 +111,7 @@ public class ScrollBarTests
     [AvaloniaFact]
     public async Task AClickBelowTheThumbMovesOnePage()
     {
-        var (ui, window, page) = await TracksPage();
+        var (window, page) = await TracksPage();
         try
         {
             page.Offset = new Vector(0, 200_000);
@@ -131,7 +131,7 @@ public class ScrollBarTests
     [AvaloniaFact]
     public async Task ALongListKeepsAThumbYouCanHitAndDragsEvenly()
     {
-        var (ui, window, page) = await TracksPage();
+        var (window, page) = await TracksPage();
         try
         {
             var bar = Bar(page);
@@ -201,7 +201,7 @@ public class ScrollBarTests
     [AvaloniaFact]
     public async Task OnWindowsTheBarKeepsOutOfTheResizeBorder()
     {
-        var (ui, window, page) = await TracksPage();
+        var (window, page) = await TracksPage();
         try
         {
             // As MainWindow.ConfigureChrome does on Windows.
@@ -260,7 +260,9 @@ public class ScrollBarTests
         }
     }
 
-    private static async Task<(ViewShell Ui, Window Window, ScrollViewer Page)> TracksPage()
+    private sealed record Page(Window Window, ScrollViewer Scroller);
+
+    private static async Task<Page> TracksPage()
     {
         var ui = await ViewShell.Create(Library(TrackCount), name: "scrollbar");
         var window = ui.Window();
@@ -269,7 +271,7 @@ public class ScrollBarTests
         await Pump(TimeSpan.FromSeconds(30), () => ui.Shell.CurrentPage is TracksPageViewModel { IsLoading: false } && page.Extent.Height > 100_000);
         await Pump(TimeSpan.FromMilliseconds(300));
         window.MouseMove(new Point(600, 500));
-        return (ui, window, page);
+        return new Page(window, page);
     }
 
     private static ICoralApi Library(int count)

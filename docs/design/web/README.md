@@ -415,7 +415,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - Surface: the floating glass (`rgba(28,33,40,.42)` dark, `rgba(236,241,246,.55)` light, blur 14 saturate 1.8) with its edge and glow: a top highlight, a 1px edge and the level 2 shadow (see "Floating glass" under Narrow).
   - Undo: a text button, 32 tall, padding 0 12, r8, 15/600, in the accent text colour (light `hsl(h 35% L)`).
   - Desktop: the menu surface replaces the floating glass (see "Colour"). A desktop toast can wrap to two lines, so it keeps 8 above and below the content.
-  - A toast with an action (Undo) lasts 8 seconds. One without lasts 4. Every toast stays while hovered or while its button has keyboard focus, and the timer starts again when it leaves. A new toast replaces the old one.
+  - Web: a toast with an action (Undo) lasts 8 seconds. One without lasts 4. Desktop: 4 seconds with an action or a second line, 2.5 without. Every toast stays while hovered or while its button has keyboard focus, and the timer starts again when it leaves. A new toast replaces the old one.
   - Queue toasts: after Play next or Add to queue, "Playing next" or "Added to queue" with Undo.
   - Add to playlist: "Added to <name>" with the first track's cover and Undo. Undo takes out the entries that add made. The open playlist page shows the change at once.
 - **Banner:** a toast with two lines and a glyph.
@@ -843,7 +843,7 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
 
 - **Start radio** in the track menu replaces the queue with the track, then up to 50 similar tracks, and plays the track. Nothing is saved.
 - **Playing from:** the title tooltip reads "Playing from <track title> radio". A radio has no page, so the title opens the playing track's album. Pages show Play while a radio plays.
-- **Radio can't start:** the toast with the track's cover, no action, 4 seconds. No similar tracks (404): "No similar tracks yet". Sound analysis unavailable (503) or another error: "Can’t start radio. Try again.". The queue stays as it was.
+- **Radio can't start:** the toast with the track's cover, no action. No similar tracks (404): "No similar tracks yet". Sound analysis unavailable (503) or another error: "Can’t start radio. Try again.". The queue stays as it was.
 
 ### Offline on the web
 
@@ -852,7 +852,7 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 ## Motion
 
 - **Track change:** applies to the Up next panel and the full Now playing view. The cover crossfades over 240 ms ease-out. Title and artist go out in 120 ms and come in over 180 ms. The Wash and accent move over 400 ms ease-in-out. Up next overlaps the change. This applies to Next, Previous, autoplay and More like this clicks. With reduced motion, everything swaps at once.
-- **Toasts:** 8 seconds with an action, 4 without. Hover or keyboard focus holds them.
+- **Toasts:** on the web 8 seconds with an action, 4 without. On desktop 4 with an action or a second line, 2.5 without. Hover or keyboard focus holds them.
 - **Title tooltip:** shows after 500 ms of hover, or at once on keyboard focus. Hides on leave, blur or click.
 - **Loading states** show only after 300 ms.
 - **Skeletons** have no shimmer.

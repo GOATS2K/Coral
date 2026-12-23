@@ -90,8 +90,10 @@ A file that is missing or can't be read is skipped until the next start.
 
 ### 5. Name (`MixNamer`)
 
-Per step: the group is every track within 0.005 of the first; its lead is the first score minus the best score
-outside it. A group is named when it is first for 3 steps in a row at ≥ 0.985 with a lead ≥ 0.015, or ≥ 0.97 with
+Per step: the group is every track within 0.005 of the first, and every track with the same title as one of them
+(another edition: single and album, own rip and compilation). A title is compared lower case, without anything in
+brackets. Its lead is the first score minus the best score of another title. `MixIdentifier` reads the titles of
+the ranked tracks from SQLite; a track that is not in the library gets its own. A group is named when it is first for 3 steps in a row at ≥ 0.985 with a lead ≥ 0.015, or ≥ 0.97 with
 ≥ 0.03; or for 4 steps in a row at ≥ 0.99 while its position moves on with the mix (15 s × tempo a step, within 4 s).
 It stays first while the next step's group shares a track. Named steps in a row are one segment, from the first
 step's start to the last step's end. The same track after a gap of at most 2 unnamed steps, with its position moved

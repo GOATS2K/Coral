@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using Coral.Database;
 using Coral.Inference;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Coral.Services.Mixes;
 
@@ -25,7 +28,7 @@ public interface IMixIdentifier
     Task<FingerprintIndex> LoadIndexAsync(IReadOnlySet<Guid>? exclude = null);
 }
 
-public class MixIdentifier(IEmbeddingService store, IChromaReader reader) : IMixIdentifier
+public class MixIdentifier(IEmbeddingService store, IChromaReader reader, IServiceScopeFactory scopes) : IMixIdentifier
 {
     public async Task<MixResult> IdentifyAsync(string mixPath, MixSearchOptions options,
         IReadOnlySet<Guid>? exclude = null, FingerprintIndex? index = null, CancellationToken cancellationToken = default)
@@ -40,9 +43,24 @@ public class MixIdentifier(IEmbeddingService store, IChromaReader reader) : IMix
 
         // The search blocks its own threads; this keeps the caller's free.
         var search = await Task.Run(() => MixMatcher.Search(mix, index, options, cancellationToken), cancellationToken);
-        var segments = MixNamer.Name(search.Steps, index.Ids, mix.DurationSeconds);
+        var titles = await TitleKeysAsync(index.Ids, search.Steps);
+        var segments = MixNamer.Name(search.Steps, index.Ids, titles, mix.DurationSeconds);
         return new MixResult(mix.DurationSeconds, segments, search.Steps, index.Ids,
             new MixTimes(read, load, search.Times.Rough, search.Times.Exact));
+    }
+
+    /// <summary>
+    /// Each track's <see cref="MixNamer.TitleKey"/>, for the tracks the steps ranked. A track that is not in the library
+    /// (a test's made-up track) gets its id, so it shares a title with no other.
+    /// </summary>
+    private async Task<string[]> TitleKeysAsync(IReadOnlyList<Guid> ids, IReadOnlyList<StepScores> steps)
+    {
+        var ranked = steps.SelectMany(s => s.Ranked).Select(s => ids[s.Track]).Distinct().ToList();
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
+        var titles = await db.Tracks.AsNoTracking().Where(t => ranked.Contains(t.Id))
+            .Select(t => new { t.Id, t.Title }).ToDictionaryAsync(t => t.Id, t => t.Title);
+        return ids.Select(id => titles.TryGetValue(id, out var title) ? MixNamer.TitleKey(title) : id.ToString()).ToArray();
     }
 
     public async Task<FingerprintIndex> LoadIndexAsync(IReadOnlySet<Guid>? exclude = null)

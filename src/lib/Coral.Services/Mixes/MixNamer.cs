@@ -4,7 +4,10 @@ namespace Coral.Services.Mixes;
 /// <param name="Position">Where in the track the best step's window starts, in seconds.</param>
 public sealed record MixCandidate(Guid TrackId, float Score, float Tempo, bool Pitch, float Position);
 
-/// <summary>A part of the mix: a named tune (one or more candidates whose scores are within 0.005), or unknown.</summary>
+/// <summary>
+/// A part of the mix: a named tune, or unknown. A named tune has one or more candidates: the tracks within 0.005 of
+/// the first, and every track with the same title (another edition of the tune).
+/// </summary>
 public sealed record MixSegment(double Start, double End, IReadOnlyList<MixCandidate> Candidates)
 {
     public bool Known => Candidates.Count > 0;
@@ -12,7 +15,9 @@ public sealed record MixSegment(double Start, double End, IReadOnlyList<MixCandi
 
 /// <summary>
 /// Names a tune only when the scores leave no doubt; everything else is unknown. Per step, the group is every track
-/// within <see cref="GroupWidth"/> of the first, and its lead is the first score minus the best score outside it.
+/// within <see cref="GroupWidth"/> of the first, and every track that shares a title with one of them
+/// (<see cref="TitleKey"/>: another edition of the same tune is no rival). Its lead is the first score minus the best
+/// score of another title.
 /// A group is named when it is first:
 /// <list type="bullet">
 /// <item>for 3 steps in a row with a score of at least 0.985 and a lead of 0.015, or 0.97 and 0.03; or</item>
@@ -47,10 +52,11 @@ public static class MixNamer
         public TrackScore Top => Group[0];
     }
 
+    /// <param name="titles">Each track's <see cref="TitleKey"/>, by the index in <paramref name="ids"/>.</param>
     public static IReadOnlyList<MixSegment> Name(IReadOnlyList<StepScores> steps, IReadOnlyList<Guid> ids,
-        double durationSeconds)
+        IReadOnlyList<string> titles, double durationSeconds)
     {
-        var summary = steps.Select(Summarise).ToArray();
+        var summary = steps.Select(s => Summarise(s, titles)).ToArray();
         var named = new bool[summary.Length];
         foreach (var rule in Rules)
             for (var k = 0; k + rule.Steps <= summary.Length; k++)
@@ -109,12 +115,29 @@ public static class MixNamer
         return segments;
     }
 
-    private static Step? Summarise(StepScores scores)
+    /// <summary>A title to compare editions by: lower case, without anything in brackets ("Song (Radio Edit)" is "song").</summary>
+    public static string TitleKey(string title)
+    {
+        var key = new System.Text.StringBuilder(title.Length);
+        var depth = 0;
+        foreach (var c in title)
+        {
+            if (c is '(' or '[' or '{') depth++;
+            else if (c is ')' or ']' or '}') depth = Math.Max(0, depth - 1);
+            else if (depth == 0) key.Append(char.ToLowerInvariant(c));
+        }
+        var words = key.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // A title that is all brackets keeps them
+        return words.Length > 0 ? string.Join(' ', words) : title.Trim().ToLowerInvariant();
+    }
+
+    private static Step? Summarise(StepScores scores, IReadOnlyList<string> titles)
     {
         if (scores.Ranked.Count == 0) return null;
         var top = scores.Ranked[0].Score;
-        var group = scores.Ranked.TakeWhile(s => s.Score >= top - GroupWidth).ToArray();
-        var next = group.Length < scores.Ranked.Count ? scores.Ranked[group.Length].Score : 0;
+        var close = scores.Ranked.TakeWhile(s => s.Score >= top - GroupWidth).Select(s => titles[s.Track]).ToHashSet();
+        var group = scores.Ranked.Where(s => close.Contains(titles[s.Track])).ToArray();
+        var next = scores.Ranked.FirstOrDefault(s => !close.Contains(titles[s.Track]))?.Score ?? 0;
         return new Step(scores, group, top - next);
     }
 

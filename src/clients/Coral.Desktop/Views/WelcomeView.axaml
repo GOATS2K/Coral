@@ -31,7 +31,7 @@
                 </Panel>
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock Text="Use this computer" FontSize="17" LineHeight="22" FontWeight="SemiBold" />
-                  <TextBlock Classes="welcomeLine" Text="Play the music in a folder on this computer." />
+                  <TextBlock Classes="welcomeLine" Text="Listen to music on your computer." />
                 </StackPanel>
               </DockPanel>
             </Button>

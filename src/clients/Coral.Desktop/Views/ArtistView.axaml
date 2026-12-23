@@ -117,19 +117,19 @@
        lies inside the scroller, so the scroll bar stays above it and keeps its clicks. -->
   <Border Name="MiniBar" VerticalAlignment="Top" Height="64" Padding="32,0" IsVisible="False" Background="{DynamicResource Ground}"
           BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" x:DataType="vm:ReleaseTracksViewModel">
-    <DockPanel>
-      <Button DockPanel.Dock="Right" AutomationProperties.Name="{Binding Title, StringFormat='Play {0}'}" ToolTip.Tip="Play" Classes="plain ib glass circle40"
-              Command="{Binding PlayCommand}" VerticalAlignment="Center">
-        <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
-      </Button>
-      <Button Classes="plain textLink" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Command="{Binding GoToAlbumCommand}"
-              AutomationProperties.Name="{Binding Title}" Margin="0,0,24,0">
+    <!-- Play right after the title, as on the web. -->
+    <StackPanel Orientation="Horizontal" Spacing="12">
+      <Button Classes="plain textLink" VerticalAlignment="Center" Padding="0" Command="{Binding GoToAlbumCommand}" AutomationProperties.Name="{Binding Title}">
         <StackPanel Orientation="Horizontal" Spacing="12">
           <Border Width="44" Height="44"><c:Cover Source="{Binding Cover}" Radius="4" Edge="{DynamicResource ArtEdge}" /></Border>
           <TextBlock Text="{Binding Title}" FontSize="17" LineHeight="22" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </Button>
-    </DockPanel>
+      <Button AutomationProperties.Name="{Binding Title, StringFormat='Play {0}'}" ToolTip.Tip="Play" Classes="plain ib glass circle40"
+              Command="{Binding PlayCommand}" VerticalAlignment="Center">
+        <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
+      </Button>
+    </StackPanel>
   </Border>
   </Panel>
 </UserControl>

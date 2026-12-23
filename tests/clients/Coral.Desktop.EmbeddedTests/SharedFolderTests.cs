@@ -25,6 +25,8 @@ public class SharedFolderTests(FirstStart first)
             Assert.True(shell.UsesThisComputer);
             // The standalone server keeps the folder; Desktop started no server of its own.
             Assert.False(shell.OnThisComputer);
+            // For the GPU files that server restarts by itself, not this app.
+            Assert.False(((IServerRestartHost)shell).ServerIsInThisApp);
             var running = Assert.IsType<RunningConnection>(app.Local.Current);
             Assert.Equal(server.Address, running.Address);
             Assert.Equal(DataFolderHolderKind.Standalone, DataFolderLock.ReadHolder(TestFolders.Data)?.Kind);

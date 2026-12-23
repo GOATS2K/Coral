@@ -6,13 +6,14 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.SettingsView"
              x:DataType="vm:SettingsPageViewModel">
-  <!-- Settings: Account and Sessions; Server (admins); App (Appearance, Streaming quality); Sign out. -->
+  <!-- Settings: Account and Sessions; Server (admins); App (Appearance, Streaming quality); Sign out.
+       The rows that need the server stay in place, disabled at .4, while it can't be reached (ServerRowsEnabled). -->
   <StackPanel Classes="settings">
     <TextBlock Classes="h1" Text="Settings" Margin="0,0,0,24" />
 
     <Border Classes="setCard">
       <StackPanel>
-        <Button AutomationProperties.Name="{Binding Username}" AutomationProperties.HelpText="{Binding AccountLine}" Classes="plain setRow" Height="76" Command="{Binding OpenAccountCommand}">
+        <Button AutomationProperties.Name="{Binding Username}" AutomationProperties.HelpText="{Binding AccountLine}" Classes="plain setRow" Height="76" Command="{Binding OpenAccountCommand}" IsEnabled="{Binding ServerRowsEnabled}">
           <DockPanel>
             <Border DockPanel.Dock="Left" Width="52" Height="52" CornerRadius="26" Background="{DynamicResource AvatarFill}" Margin="0,0,16,0">
               <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -36,7 +37,7 @@
         </Button>
         <!-- The built-in server: only this computer can connect, so there is no Sessions row. -->
         <Border Classes="setRule" IsVisible="{Binding !$parent[Window].((vm:ShellViewModel)DataContext).OnThisComputer, FallbackValue=True}" />
-        <Button AutomationProperties.Name="Sessions" AutomationProperties.HelpText="{Binding Sessions}" Classes="plain setRow" Command="{Binding OpenSessionsCommand}"
+        <Button AutomationProperties.Name="Sessions" AutomationProperties.HelpText="{Binding Sessions}" Classes="plain setRow" Command="{Binding OpenSessionsCommand}" IsEnabled="{Binding ServerRowsEnabled}"
                 IsVisible="{Binding !$parent[Window].((vm:ShellViewModel)DataContext).OnThisComputer, FallbackValue=True}">
           <DockPanel>
             <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Devices}" />
@@ -63,7 +64,7 @@
       <TextBlock Classes="setHeader" Text="Server" />
       <Border Classes="setCard">
         <StackPanel>
-          <Button AutomationProperties.Name="Music folders" AutomationProperties.HelpText="{Binding Folders}" Classes="plain setRow" Command="{Binding OpenFoldersCommand}">
+          <Button AutomationProperties.Name="Music folders" AutomationProperties.HelpText="{Binding Folders}" Classes="plain setRow" Command="{Binding OpenFoldersCommand}" IsEnabled="{Binding ServerRowsEnabled}">
             <DockPanel>
               <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" />
               <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
@@ -72,7 +73,7 @@
             </DockPanel>
           </Button>
           <Border Classes="setRule" />
-          <Button AutomationProperties.Name="Sound analysis" AutomationProperties.HelpText="{Binding Analysis}" Classes="plain setRow" Command="{Binding OpenAnalysisCommand}">
+          <Button AutomationProperties.Name="Sound analysis" AutomationProperties.HelpText="{Binding Analysis}" Classes="plain setRow" Command="{Binding OpenAnalysisCommand}" IsEnabled="{Binding ServerRowsEnabled}">
             <DockPanel>
               <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Waveform}" />
               <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
@@ -81,7 +82,7 @@
             </DockPanel>
           </Button>
           <Border Classes="setRule" IsVisible="{Binding HasArtistNames}" />
-          <Button AutomationProperties.Name="Manage artists" AutomationProperties.HelpText="{Binding ArtistNames}" Classes="plain setRow" Command="{Binding OpenArtistNamesCommand}" IsVisible="{Binding HasArtistNames}">
+          <Button AutomationProperties.Name="Manage artists" AutomationProperties.HelpText="{Binding ArtistNames}" Classes="plain setRow" Command="{Binding OpenArtistNamesCommand}" IsEnabled="{Binding ServerRowsEnabled}" IsVisible="{Binding HasArtistNames}">
             <DockPanel>
               <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Person}" />
               <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />

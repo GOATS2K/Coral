@@ -13,7 +13,9 @@ internal static class Program
         // after the user clicks Restart (Settings › Updates), never by itself at a start.
         try
         {
-            VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+            var velopack = VelopackApp.Build().SetAutoApplyOnStartup(false);
+            if (OperatingSystem.IsLinux()) velopack.SetLocator(new LinuxUpdateFolder(Path.Combine(AppData.Cache, "updates")));
+            velopack.Run();
         }
         catch (Exception e)
         {

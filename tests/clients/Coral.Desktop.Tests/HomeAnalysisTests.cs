@@ -89,6 +89,24 @@ public class HomeAnalysisTests
     }
 
     [AvaloniaFact]
+    public async Task TheRowsDontWaitForTheAnalysisStatus()
+    {
+        var held = new TaskCompletionSource<SoundAnalysisStatusDto>();
+        var api = Api(() => Status(0, 27_000));
+        api.SoundAnalysis(Arg.Any<CancellationToken>()).Returns(_ => held.Task);
+        var ui = await ViewShell.Create(api, name: "home-analysis", preferences: Prefs());
+        ui.Shell.GoHomeCommand.Execute(null);
+        var home = Assert.IsType<HomePageViewModel>(ui.Shell.CurrentPage);
+        await Until(() => !home.IsLoading && home.Sections.Count > 0);
+        Assert.Equal("Recently added", home.Sections[0].Title);
+        Assert.False(home.ShowAnalysisCard);
+
+        held.SetResult(Status(0, 27_000));
+        await Until(() => home.ShowAnalysisCard);
+        Assert.True(home.ShowAnalysisCard);
+    }
+
+    [AvaloniaFact]
     public async Task UntilTheTimeIsKnownTheCardCounts()
     {
         var ui = await ViewShell.Create(Api(() => Status(120, 26_880)), name: "home-analysis", preferences: Prefs());

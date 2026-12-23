@@ -209,7 +209,8 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             Sections.Clear();
             return;
         }
-        await LoadAnalysis();
+        // The analysis card is extra: it loads beside the rows and never holds them up.
+        Extras = LoadAnalysis();
         List<CardSection> sections = [];
         void Add(string title, IEnumerable<CardViewModel> cards, string? seeAll = null, Action? openAll = null)
         {

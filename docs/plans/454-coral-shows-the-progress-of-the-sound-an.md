@@ -68,7 +68,7 @@ The time left is written with the apps' total length format ("24 sec", "39 min",
 - **Settings › Sound analysis** (web `pages/Settings.tsx`, desktop `SoundAnalysisView.axaml` and
   `SoundAnalysisPageViewModel`): one 15px secondary line under the bar, 8 below it, only while `secondsLeft` is set.
 - **Home** (web `pages/Home.tsx` with a new `ui/AnalysisNotice.tsx`; desktop `HomeView.axaml` and
-  `HomePageViewModel`): the approved card (below). It reads `GET /api/sound-analysis` on load and every 10 s while it
+  `HomePageViewModel`): the approved card (below). It reads `GET /api/sound-analysis` on load, beside the rows (it never holds them up), and every 10 s while it
   shows; desktop stops while Home isn't the page, as Settings does now. Hide closes it for good.
 - **Design rules** (`docs/design/web/README.md`): Home gets an "Analysis notice" line after "Scan card"; Settings ›
   Sound analysis gets the time-left line.

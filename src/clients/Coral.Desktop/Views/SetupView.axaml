@@ -54,8 +54,8 @@
             <Button Classes="authButton" Margin="0,24,0,0" Command="{Binding ContinueCommand}" IsDefault="{Binding IsAccountForm}">
               <Panel>
                 <TextBlock Text="Continue" IsVisible="{Binding !ContinueCommand.IsRunning}" />
-                <Path Classes="spinner" Width="18" Height="18" Stretch="Uniform" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11"
-                      Stroke="{DynamicResource BrandNav}" StrokeThickness="2" StrokeLineCap="Round" IsVisible="{Binding ContinueCommand.IsRunning}"
+                <Arc Classes="spinner" Width="18" Height="18"
+                      Stroke="{DynamicResource BrandNav}" StrokeThickness="2" IsVisible="{Binding ContinueCommand.IsRunning}"
                       AutomationProperties.Name="Creating the account" />
               </Panel>
             </Button>

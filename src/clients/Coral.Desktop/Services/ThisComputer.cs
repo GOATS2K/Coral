@@ -95,6 +95,12 @@ public sealed class ThisComputer : IAsyncDisposable
     /// <summary>The built-in server runs in this process.</summary>
     public bool IsEmbedded => Current is EmbeddedConnection;
 
+    /// <summary>
+    /// The address of the Coral server that already had the data folder; null with the built-in one. For mpv, which
+    /// opens links itself: only <see cref="Handler"/> answers <see cref="Base"/>.
+    /// </summary>
+    public Uri? RunningServer => (Current as RunningConnection)?.Address;
+
     /// <summary>Waits for a connection (a failed start fails the wait, as an unreachable server would).</summary>
     internal Task<LocalConnection> Ready(CancellationToken ct) => _ready.Task.WaitAsync(ct);
 

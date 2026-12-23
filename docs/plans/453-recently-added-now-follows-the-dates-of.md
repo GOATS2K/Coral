@@ -79,6 +79,8 @@ Why this is safe for the library with years of real dates:
   scan's albums are gone, a later import is not dated.
 - First scan albums only move back, before the library's `CreatedAt`. So every later album stays above them, in the same
   order as before.
+- A folder with no added date of its own (an old install) is left alone: its first album is never within 10 minutes of
+  that date. The user checked this on two real libraries.
 - After the first gap the walk stops, so a gap from a restart in the middle of a scan leaves the rest of the albums as they were.
 
 The migration is idempotent. On a second run, the albums it already moved come before the library's `CreatedAt`, and the

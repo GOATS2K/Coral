@@ -2327,6 +2327,12 @@ public class IndexerServiceTests(DatabaseFixture fixture)
         AssertSameTime(added.AddHours(2), await AlbumAddedAt(alpha));
         AssertSameTime(added.AddHours(2).AddSeconds(5), await AlbumAddedAt(beta));
 
+        // A folder with no date of its own (an old install) is left alone
+        await SetLibraryDates(library, default, added.AddDays(20));
+        await SetAlbumAddedAt(alpha, added.AddSeconds(5));
+        await RunDateFirstScanAlbums();
+        AssertSameTime(added.AddSeconds(5), await AlbumAddedAt(alpha));
+
         // A folder with no finished scan is skipped
         await SetLibraryDates(library, added, default);
         await SetAlbumAddedAt(alpha, added.AddSeconds(5));

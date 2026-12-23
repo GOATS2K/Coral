@@ -89,7 +89,8 @@ public class DateFirstScanAlbums : IDataMigration
     /// </summary>
     private static List<AlbumRow> FirstScan(IEnumerable<AlbumRow> albums, DateTime libraryAdded, DateTime lastScan)
     {
-        var ordered = albums.Where(a => a.CreatedAt >= libraryAdded - TimeSpan.FromMinutes(1))
+        // A difference, never libraryAdded minus a minute: a folder with no date of its own (an old install) is year 1
+        var ordered = albums.Where(a => a.CreatedAt - libraryAdded >= -TimeSpan.FromMinutes(1))
             .OrderBy(a => a.CreatedAt).ToList();
         var result = new List<AlbumRow>();
         if (ordered.Count == 0 || ordered[0].CreatedAt - libraryAdded >= Gap) return result;

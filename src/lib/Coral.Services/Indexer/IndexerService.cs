@@ -65,7 +65,6 @@ public class IndexerService : IIndexerService
 
     public async Task DeleteTrack(string filePath)
     {
-        filePath = Path.GetFullPath(filePath);   // spelled as the scan stores it
         var track = await _context.Tracks
             .Include(t => t.AudioFile)
             .FirstOrDefaultAsync(t => t.AudioFile.FilePath == filePath);
@@ -83,8 +82,6 @@ public class IndexerService : IIndexerService
 
     public async Task HandleRename(string oldPath, string newPath)
     {
-        oldPath = Path.GetFullPath(oldPath);   // spelled as the scan stores it
-        newPath = Path.GetFullPath(newPath);
         var audioFile = await _context.AudioFiles.FirstOrDefaultAsync(af => af.FilePath == oldPath);
         if (audioFile == null)
         {
@@ -1014,11 +1011,12 @@ public class IndexerService : IIndexerService
         // Spelled as DirectoryScanner spells them (FileInfo.FullName under the same DirectoryInfo): a library stored
         // as "C:/Music" or "/music//x" once matched none of its files, and every track was deleted. A folder that
         // can't be read throws (UnauthorizedAccessException, IOException), and the scan stops before it deletes:
-        // never skip what can't be read (IgnoreInaccessible), or its tracks look missing.
+        // keep SearchOption.AllDirectories. EnumerationOptions' default skips what can't be read (IgnoreInaccessible),
+        // and its tracks would look missing.
         HashSet<string> onDisk;
         try
         {
-            onDisk = root.EnumerateFiles("*", LibraryPaths.AllFiles).Select(f => f.FullName).ToHashSet(StringComparer.Ordinal);
+            onDisk = root.EnumerateFiles("*", SearchOption.AllDirectories).Select(f => f.FullName).ToHashSet(StringComparer.Ordinal);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -1074,22 +1072,8 @@ public class IndexerService : IIndexerService
         if (renamed.Count > 0)
             _logger.LogInformation("Updated the path of {Count} files renamed only in case", renamed.Count);
 
-        // A subfolder that is a mount point (or a link) of a drive that's gone: its tracks look missing while the rest
-        // of the library is there. Keep them; they're read again when the drive is back.
-        var unreachable = new UnreachableFolders(root.FullName);
-        var kept = indexedFiles
-            .Where(f => !onDisk.Contains(f.FilePath) && !renamed.Contains(f.Id) && !secondCopies.Contains(f.Id))
-            .Select(f => new { f.Id, Folder = unreachable.Of(f.FilePath) })
-            .Where(f => f.Folder != null)
-            .ToList();
-        foreach (var folder in kept.GroupBy(f => f.Folder))
-            _logger.LogWarning("Folder {Directory} is empty or unreachable. Kept its {Count} tracks.",
-                folder.Key, folder.Count());
-        var keptIds = kept.Select(f => f.Id).ToHashSet();
-
         var missingFiles = indexedFiles
-            .Where(f => (!onDisk.Contains(f.FilePath) && !renamed.Contains(f.Id) && !keptIds.Contains(f.Id))
-                        || secondCopies.Contains(f.Id))
+            .Where(f => (!onDisk.Contains(f.FilePath) && !renamed.Contains(f.Id)) || secondCopies.Contains(f.Id))
             .ToList();
         var missingFileIds =  missingFiles.Select(f => f.Id).ToList();
 

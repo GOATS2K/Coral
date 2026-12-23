@@ -359,23 +359,20 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
     }
 
     [Fact]
-    public async Task AnArtistsOnlyAlbumFolderThatIsGone_IsStillDeleted_ThoughTheArtistFolderIsLeftEmpty()
+    public async Task AnAlbumFolderLeftEmpty_LosesItsTracks_AndTheRestStays()
     {
-        // Artist/Album: the user deletes the album folder; "Neptune" is left empty, and never held files
-        var folder = Path.Combine(_root, "music");
-        Copy(TestDataRepository.NeptuneDiscovery.LibraryPath, Path.Combine(folder, "Neptune", "Discovery"));
-        Copy(TestDataRepository.MarsWhoDiscoveredMe.LibraryPath, Path.Combine(folder, "Mars", "Who Discovered Me"));
+        // The user deletes or moves an album's files and leaves its empty folder
+        var folder = MusicFolder();
         var library = await StoredLibrary(folder);
         await Scan(library);
-        Directory.Delete(Path.Combine(folder, "Neptune", "Discovery"), recursive: true);
-        _indexerLog.Warnings.Clear();
+        var kept = await Ours(TestDatabase.Context.Tracks).Where(t => t.AudioFile.FilePath.Contains("Who Discovered Me"))
+            .Select(t => t.Id).SingleAsync();
+        foreach (var file in Directory.GetFiles(Path.Combine(folder, "Discovery")))
+            File.Delete(file);
 
         await Scan(library);
 
-        var paths = await TestDatabase.Context.AudioFiles.Where(f => f.FilePath.StartsWith(_root)).Select(f => f.FilePath).ToListAsync();
-        Assert.Single(paths);
-        Assert.Contains("Who Discovered Me", paths[0]);
-        Assert.Empty(_indexerLog.Warnings);
+        Assert.Equal([kept], await Ours(TestDatabase.Context.Tracks).Select(t => t.Id).ToListAsync());
     }
 
     // Drives and folders that are gone or can't be read: nothing is deleted, one warning names the folder, and the
@@ -449,55 +446,6 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
             Directory.Delete(folder, recursive: true);
             Directory.Move(away, folder);
         });
-    }
-
-    [Fact]
-    public async Task AnEmptySubfolderThatHadTracks_KeepsThem()
-    {
-        // One subfolder is a mount point of a drive that's gone; the rest of the library is there
-        var folder = MusicFolder();
-        var library = await StoredLibrary(folder);
-        await Scan(library);
-        var before = await LikeAndListEveryTrack();
-        var mount = Path.Combine(folder, "Discovery");
-        var away = Path.Combine(_root, "discovery-away");
-        Directory.Move(mount, away);
-        Directory.CreateDirectory(mount);
-
-        await Scan(library);
-
-        await AssertKeptThenBack(library, before, mount, () =>
-        {
-            Directory.Delete(mount);
-            Directory.Move(away, mount);
-        });
-    }
-
-    [Fact]
-    public async Task ASubfolderLinkedToADriveThatIsGone_KeepsItsTracks()
-    {
-        var folder = MusicFolder();
-        var drive = Path.Combine(_root, "other-drive");
-        Directory.Move(Path.Combine(folder, "Discovery"), drive);
-        var link = Path.Combine(folder, "Discovery");
-        try
-        {
-            Directory.CreateSymbolicLink(link, drive);
-        }
-        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
-        {
-            return;   // Windows without the right to make links
-        }
-        var library = await StoredLibrary(folder);
-        await Scan(library);
-        var before = await LikeAndListEveryTrack();
-        Assert.Equal(3, before.TrackIds.Count);
-        var away = drive + "-away";
-        Directory.Move(drive, away);
-
-        await Scan(library);
-
-        await AssertKeptThenBack(library, before, link, () => Directory.Move(away, drive));
     }
 
     [Fact]

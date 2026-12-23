@@ -10,7 +10,7 @@
       <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding ShowSpinner}">
         <Panel Width="22" Height="22">
           <Ellipse Stroke="{DynamicResource Hairline}" StrokeThickness="2.4" />
-          <Path Classes="spinner" Width="22" Height="22" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11" Stroke="{DynamicResource Secondary}" StrokeThickness="2.4" StrokeLineCap="Round" />
+          <Arc Classes="spinner" Width="22" Height="22" Stroke="{DynamicResource Secondary}" StrokeThickness="2.4" />
         </Panel>
         <TextBlock Text="{Binding LoadingText}" FontSize="15" Foreground="{DynamicResource Page.Secondary}" VerticalAlignment="Center" />
       </StackPanel>

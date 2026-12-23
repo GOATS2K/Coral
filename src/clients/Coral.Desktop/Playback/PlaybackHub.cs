@@ -1,6 +1,5 @@
 using Coral.Desktop.Api;
 using Microsoft.AspNetCore.SignalR.Client;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Coral.Desktop.Playback;
 
@@ -52,18 +51,7 @@ public sealed class SignalRPlaybackHub(Uri server, Func<Task<string?>> token, Se
 
     public async Task Start(IPlaybackHubEvents events, CancellationToken ct = default)
     {
-        var connection = new HubConnectionBuilder()
-            .WithUrl(new Uri(server, "hubs/playback"), o =>
-            {
-                o.AccessTokenProvider = token;
-                if (Transports is { } transports) o.Transports = transports;
-                if (local is null) return;
-                o.HttpMessageHandlerFactory = _ => local.Handler;
-                o.WebSocketFactory = local.ConnectWebSocket;
-            })
-            .AddJsonProtocol(Json)
-            .WithAutomaticReconnect(new Forever())
-            .Build();
+        var connection = HubConnections.Build(new Uri(server, "hubs/playback"), token, local, Transports);
         connection.On<List<PlaybackDeviceDto>>("DevicesChanged", events.DevicesChanged);
         connection.On<PlaybackStateDto>("StateChanged", events.StateChanged);
         connection.On<PlaybackQueueDto>("QueueChanged", events.QueueChanged);
@@ -88,20 +76,7 @@ public sealed class SignalRPlaybackHub(Uri server, Func<Task<string?>> token, Se
             return Task.CompletedTask;
         };
         _connection = connection;
-        // The first connect isn't covered by automatic reconnect: keep trying until it works or we're told to stop.
-        while (true)
-        {
-            try
-            {
-                await connection.StartAsync(ct);
-                return;
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                Console.Error.WriteLine($"[Coral] playback hub: {e.Message}");
-                await Task.Delay(TimeSpan.FromSeconds(5), ct);
-            }
-        }
+        await HubConnections.Start(connection, "playback hub", ct);
     }
 
     private HubConnection Connection => _connection ?? throw new InvalidOperationException("Start the hub first.");
@@ -119,17 +94,5 @@ public sealed class SignalRPlaybackHub(Uri server, Func<Task<string?>> token, Se
     public async ValueTask DisposeAsync()
     {
         if (_connection is { } c) await c.DisposeAsync();
-    }
-
-    /// <summary>Retries every 0, 2, 5, then 10 seconds, for as long as the app runs.</summary>
-    private sealed class Forever : IRetryPolicy
-    {
-        public TimeSpan? NextRetryDelay(RetryContext context) => context.PreviousRetryCount switch
-        {
-            0 => TimeSpan.Zero,
-            1 => TimeSpan.FromSeconds(2),
-            2 => TimeSpan.FromSeconds(5),
-            _ => TimeSpan.FromSeconds(10),
-        };
     }
 }

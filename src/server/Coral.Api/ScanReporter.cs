@@ -94,7 +94,9 @@ public class ScanReporter : IScanReporter
     {
         if (requestId == null) return;
 
-        if (Update(requestId.Value, p => p with { IndexingDone = true }) == null) return;
+        if (Update(requestId.Value, p => p with { IndexingDone = true }) is not { } progress) return;
+        // Tracks are still to be analysed: clients can show the saved ones now, not when the scan completes.
+        if (progress.EmbeddingsCompleted < progress.EmbeddingsQueued) await EmitProgress(progress);
         await CompleteWhenDone(requestId.Value);
     }
 
@@ -198,6 +200,7 @@ public class ScanReporter : IScanReporter
             TracksAdded = progress.TracksAdded,
             TracksUpdated = progress.TracksUpdated,
             EmbeddingsCompleted = progress.EmbeddingsCompleted,
+            IndexingDone = progress.IndexingDone,
         });
     }
 

@@ -48,6 +48,21 @@ If all four had the same blue picture: one album "Radio Mixes" with the blue cov
 
 ## How it works
 
+### Builds on #470
+
+#470 (black and half-black covers) is being built at the same time. It adds `AtlFile.Read` in place of every
+`new ATL.Track(path)`, makes `AlbumArtworkSource.Picture` release the file after it reads the pictures, makes
+`ArtworkImage.Decode` refuse a picture that doesn't decode completely, and makes `PickArtwork` try the tracks with a
+picture in album order until one extracts. This task starts from main once #470 is merged (rebase if it merges
+while this is built), and:
+
+- reads the folder's stored loose siblings with `AtlFile.Read`, never `new ATL.Track(path)`;
+- gets each loose file's picture only through `AlbumArtworkSource.Picture`, so no file stays open;
+- counts a picture that doesn't decode completely (`ArtworkImage.Decode` throws) as no picture: such a file stays in
+  the folder album, and it doesn't count as a different picture when the others all match;
+- leaves #470's `PickArtwork` order as it is. A loose file's own album has one track, so it tries that track's
+  picture; the folder album uses that order when it keeps a picture.
+
 The decision needs every loose file of the folder: their pictures and whether they all match. A rescan reads only
 changed files, so when one loose file in a folder is read, the folder's other loose files are read too. Then the
 decision is made at index time with all of them in hand, and the result is the same as a first scan of that folder.
@@ -60,7 +75,8 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
 - `static bool IsLoose(ATL.Track track)`: the album tag is empty.
 - `static LoosePlan Plan(IReadOnlyList<ATL.Track> folderTracks, bool folderHasImage)`: for the loose files of one
   folder, `record LoosePlan(IReadOnlySet<string> OwnAlbum, bool FolderAlbumKeepsPicture)` by path.
-  - The picture of a file is `AlbumArtworkSource.Picture(track)`, compared by a SHA-256 of its bytes.
+  - The picture of a file is `AlbumArtworkSource.Picture(track)` (#470: it releases the file), compared by a SHA-256
+    of its bytes. A picture that doesn't decode completely (`ArtworkImage.Decode`) counts as none.
   - All loose files have a picture and it is the same one: `OwnAlbum` empty, the folder album keeps that picture.
   - One loose file alone: the same (a folder of one file is that file's album, as today).
   - The folder has an image (cover.jpg, folder.jpg and the like, `AlbumFolderImage`) and only loose files: nothing
@@ -73,7 +89,7 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
 ### `IndexerService.cs`
 
 - `IndexDirectory`: after `AdoptUntaggedFiles`, when a read file is loose, read the folder's stored loose siblings that
-  were not read now (paths from the database, `OwnAlbumTagged == false`, or the old `AlbumJoins.Tagged` rule for
+  were not read now with `AtlFile.Read` (paths from the database, `OwnAlbumTagged == false`, or the old `AlbumJoins.Tagged` rule for
   tracks scanned before it was kept), run `AdoptUntaggedFiles` again on the whole set, then `LooseFiles.Plan`.
 - `GetAlbumBulk`: a file in `OwnAlbum` gets the name `LooseFiles.AlbumName` and the key `LooseFiles.GroupKey`. Its
   album artist tag, year and totals stay as tagged. `SetOwnRelease` stores these, so `AlbumJoins` keeps it as it is
@@ -106,6 +122,7 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
 - `src/lib/Coral.Services/Indexer/LooseFiles.cs` (new)
 - `src/lib/Coral.Services/Indexer/IndexerService.cs`
 - `src/lib/Coral.Services/Indexer/AlbumJoins.cs` (make `Tagged` internal to share it)
+- Uses, without changing, #470's `AtlFile`, `AlbumArtworkSource.Picture` and `ArtworkImage.Decode`
 - `src/lib/Coral.Database.Models/MusicLibrary.cs`, a new migration in `src/lib/Coral.Database/Migrations`
 - Tests in `tests/lib/Coral.Services.Tests`
 
@@ -116,7 +133,8 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
 `tests/lib/Coral.Services.Tests`, with the existing `Tag`, `CopyTestFile`, `SolidPng` and `ArtworkColourOf` helpers:
 
 - `LooseFilesTests` (pure): the example folder; all the same picture; one file alone; folder image with only loose
-  files; title missing (file name); an adopted bonus file is not loose.
+  files; title missing (file name); an adopted bonus file is not loose; a cut picture counts as none (it stays in
+  the folder album, and three matching pictures plus one cut one keep the folder album whole).
 - Scans in `IndexerServiceTests.LooseFiles.cs`:
   - The example folder: three albums, covers blue, green and none.
   - All the same picture: one album with it.

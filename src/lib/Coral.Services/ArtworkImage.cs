@@ -78,6 +78,22 @@ public static class ArtworkImage
     }
 
     /// <summary>
+    /// Whether an encoded picture (embedded artwork) decodes completely. A cut one (its file ends early) or junk
+    /// doesn't. Without the image library, every picture counts as whole: nothing can be checked.
+    /// </summary>
+    public static bool DecodesCompletely(byte[] picture)
+    {
+        if (Unavailable != null)
+            return true;
+        using var data = SKData.CreateCopy(picture);
+        using var codec = SKCodec.Create(data);
+        if (codec == null || codec.Info.Width <= 0 || codec.Info.Height <= 0)
+            return false;
+        using var bitmap = new SKBitmap(codec.Info);
+        return codec.GetPixels(codec.Info, bitmap.GetPixels()) == SKCodecResult.Success;
+    }
+
+    /// <summary>
     /// The image's three brightest prominent colours as "#RRGGBB": the image is scaled to 150 pixels wide, reduced to a
     /// six-colour palette, and the palette sorted by perceived brightness.
     /// </summary>

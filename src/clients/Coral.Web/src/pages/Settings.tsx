@@ -13,7 +13,7 @@ import { useServer } from '../lib/hooks'
 import { serverAbout, versionError, versionText, type BuildInfo, type ServerAbout } from '../lib/version'
 import * as engine from '../player/engine'
 import { openMerge, type ArtistListItem } from '../state/artistNames'
-import { keyNotationAtom, showBpmAtom, showKeyAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type StreamQuality } from '../state/atoms'
+import { keyNotationAtom, showBpmAtom, showKeyAtom, seekBarTimeAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type SeekBarTime, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
 import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
@@ -68,6 +68,11 @@ const initial = (name?: string) => name?.[0]?.toUpperCase()
 const notations: { value: KeyNotation; label: string; example: string }[] = [
   { value: 'camelot', label: 'Camelot', example: '8A' },
   { value: 'traditional', label: 'Traditional', example: 'A minor' },
+]
+
+const seekBarTimes: { value: SeekBarTime; label: string; example: string }[] = [
+  { value: 'remaining', label: 'Remaining', example: '-3:36' },
+  { value: 'total', label: 'Total', example: '5:08' },
 ]
 
 const qualities: { value: StreamQuality; label: string }[] = [
@@ -135,6 +140,7 @@ export function Settings() {
   const [theme, setTheme] = useAtom(themeAtom)
   const [quality, setQuality] = useAtom(streamQualityAtom)
   const [notation, setNotation] = useAtom(keyNotationAtom)
+  const [seekBarTime, setSeekBarTime] = useAtom(seekBarTimeAtom)
   const [showKey, setShowKey] = useAtom(showKeyAtom)
   const [showBpm, setShowBpm] = useAtom(showBpmAtom)
   const admin = user?.role === 'Admin'
@@ -152,6 +158,14 @@ export function Settings() {
     groups: [qualities.map((q) => ({
       label: q.label, checked: quality === q.value,
       icon: quality === q.value ? <I.Check /> : <span style={{ width: 18 }} />, onSelect: () => setQuality(q.value),
+    }))],
+  }, e.currentTarget, null, e.detail === 0)
+
+  const openSeekBarTime = (e: React.MouseEvent<HTMLButtonElement>) => openMenuAt({
+    label: 'Time', width: 220,
+    groups: [seekBarTimes.map((t) => ({
+      label: t.label, detail: t.example, checked: seekBarTime === t.value,
+      icon: seekBarTime === t.value ? <I.Check /> : <span style={{ width: 18 }} />, onSelect: () => setSeekBarTime(t.value),
     }))],
   }, e.currentTarget, null, e.detail === 0)
 
@@ -202,6 +216,14 @@ export function Settings() {
               <span className="ico"><I.Music size={22} /></span>
               <span className="title">Streaming quality</span>
               <span className="value">{qualities.find((q) => q.value === quality)?.label}<I.ChevronDown size={14} /></span>
+            </button>
+          </Card>
+        </Group>
+        <Group title="Now playing" footer="The time at the end of the seek bar.">
+          <Card>
+            <button className="set-row" aria-haspopup="menu" onClick={openSeekBarTime}>
+              <span className="title">Time</span>
+              <span className="value">{seekBarTimes.find((t) => t.value === seekBarTime)?.label}<I.ChevronDown size={14} /></span>
             </button>
           </Card>
         </Group>

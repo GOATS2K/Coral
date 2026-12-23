@@ -62,10 +62,15 @@ public sealed class EmbeddingPipeline : IDisposable
             worker.Mood?.Reset(ExpectedFrames(durationSeconds));
             worker.Converter.Reset();
             await AudioDecoder.DecodeAsync(_ffmpegPath, path, worker.Converter, worker.Buffer, cancellationToken);
+            // Each step takes up to a second on a slow computer: a stop needn't wait for all of them.
+            cancellationToken.ThrowIfCancellationRequested();
             var embedding = worker.Embedder.Complete();
+            cancellationToken.ThrowIfCancellationRequested();
             var mood = worker.Mood?.Complete();
-            return new TrackAnalysis(embedding, worker.Key.Complete(), mood?.Mood, worker.Bpm.Complete(),
-                mood?.ValenceEnergy);
+            cancellationToken.ThrowIfCancellationRequested();
+            var key = worker.Key.Complete();
+            cancellationToken.ThrowIfCancellationRequested();
+            return new TrackAnalysis(embedding, key, mood?.Mood, worker.Bpm.Complete(), mood?.ValenceEnergy);
         }
         finally
         {

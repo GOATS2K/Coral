@@ -16,6 +16,8 @@ public sealed class OnnxEmbeddingBackend : IEmbeddingBackend
     private readonly string[] _outputNames;
     private readonly ExecutionProvider _provider;
     private readonly OnnxSessions _sessions;
+    private readonly RunGate _gate = new();
+    private readonly CancellationTokenRegistration _stop;
 
     /// <param name="modelPath">Coral's Discogs-EffNet ONNX file (1280-dim output, dynamic batch).</param>
     /// <param name="memoryArena">
@@ -33,13 +35,16 @@ public sealed class OnnxEmbeddingBackend : IEmbeddingBackend
         _session = sessions.Open(modelPath, _provider.BatchSize);
         _inputNames = [_session.InputNames[0]];
         _outputNames = [_session.OutputNames[0]];
+        _stop = sessions.Stopping.Register(() => _runOptions.Terminate = true);
     }
 
     public string Name => _provider.DisplayName;
 
     public int BatchSize => _provider.BatchSize;
 
-    public void Run(float[] patches, int count, float[] embeddings)
+    public void Run(float[] patches, int count, float[] embeddings) => _gate.Run(() => RunModel(patches, count, embeddings));
+
+    private void RunModel(float[] patches, int count, float[] embeddings)
     {
         // A GPU provider prepares each new batch size once, slowly (about 200 ms with CUDA), and a track's last batch
         // can have any size: on a GPU the batch is padded up to a few fixed sizes. The extra rows are whatever the
@@ -52,8 +57,12 @@ public sealed class OnnxEmbeddingBackend : IEmbeddingBackend
         _sessions.Invoke(() => _session.Run(_runOptions, _inputNames, [input], _outputNames, [output]));
     }
 
+    /// <summary>Ends the calls that are running (they throw), waits for them, then frees the model.</summary>
     public void Dispose()
     {
+        _stop.Dispose();
+        _runOptions.Terminate = true;
+        _gate.Close();
         _runOptions.Dispose();
         _session.Dispose();
     }

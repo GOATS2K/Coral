@@ -150,10 +150,11 @@ public sealed unsafe class MpvEngine : IAudioEngine
         Check(LibMpv.SetPropertyString(_ctx, name, value), $"set {name}");
     }
 
+    /// <summary>Never waits for the UI thread, which waits for it in <see cref="Dispose"/>.</summary>
     private void Loop()
     {
         var w = _events.Writer;
-        while (true)
+        while (!_disposed)
         {
             var ev = LibMpv.WaitEvent(_ctx, -1);
             if (ev == null) continue;
@@ -190,13 +191,29 @@ public sealed unsafe class MpvEngine : IAudioEngine
                     break;
             }
         }
+        w.TryComplete();
     }
 
+    /// <summary>Longest wait for each step of <see cref="Dispose"/>: an audio device that doesn't answer mustn't keep Coral open.</summary>
+    private static readonly TimeSpan StepLimit = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// The loop leaves mpv first, and only then the handle goes. mpv frees it without a look at who waits on it: destroyed
+    /// under mpv_wait_event, macOS crashed there and Linux hung for good (glibc waits for the condition's last waiter).
+    /// </summary>
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        LibMpv.TerminateDestroy(_ctx);
-        _thread.Join(TimeSpan.FromSeconds(2));
+        // Also when the loop isn't waiting right now: its next wait then returns at once.
+        LibMpv.Wakeup(_ctx);
+        if (!_thread.Join(StepLimit))
+        {
+            Console.Error.WriteLine("[Coral] mpv's event loop didn’t stop: leaving mpv as it is");
+            return;
+        }
+        var destroy = new Thread(() => LibMpv.TerminateDestroy(_ctx)) { Name = "mpv-destroy", IsBackground = true };
+        destroy.Start();
+        if (!destroy.Join(StepLimit)) Console.Error.WriteLine("[Coral] mpv didn’t stop in time");
     }
 }

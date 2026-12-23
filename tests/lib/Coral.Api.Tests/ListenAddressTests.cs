@@ -67,6 +67,7 @@ public class ListenAddressTests
     [InlineData("everywhere")]
     [InlineData("")]
     [InlineData("localhost:5000")]
+    [InlineData("5000")]
     public void Decide_Typo_SaysWhatAddressTakes(string address)
     {
         var error = Assert.Throws<ListenException>(() => ListenAddress.Decide(Host(), Listen(address)));

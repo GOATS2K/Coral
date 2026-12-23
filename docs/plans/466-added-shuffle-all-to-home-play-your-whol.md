@@ -80,7 +80,10 @@ The order is a keyed hash: each track's place is `hash(seed, trackId)`, sorted. 
   `ShuffleOrder` class) and loads full rows for the 50 it returns.
 
 Both endpoints live in `LibraryService`. They add to the API: a minor version bump in `VERSION`, `openapi.json`
-from the build, `bun generate-client`, and `generate-models.py` for Desktop.
+from the build, `bun generate-client`, and `generate-models.py` for Desktop. The bump is one minor above the
+`VERSION` on main when this merges: #468 raises it from 2.1.0 to 2.2.0, so if #468 is in first this branch merges
+main and sets 2.3.0. The CI version check compares with the last `v*` tag, so the branch re-checks `VERSION` after
+each merge of main.
 
 ### 4. The Tracks page in the clients
 
@@ -192,6 +195,10 @@ No time limits in tests. Speed is measured by hand (below).
 - Coral.Desktop.Tests: the sidebar row lights on Tracks; the Playlists card shows only in the tablet window; Player
   top-up for shuffle and list; offline Shuffle with an empty field leaves out long and hidden downloads, with Find
   text it plays what is shown.
+- #469's `ScrollBarTests` (if merged first, else when #469 rebases on this) drive the Desktop Tracks page with a
+  fake API that returns 30,000 tracks from today's full track list. This plan updates that fake to answer the new
+  page call (slices of the same 30,000 tracks by offset and limit, sort and Find applied) with the total of 30,000,
+  so the tests still scroll a 30,000-track page and the scroll bar sizes from the total.
 
 ### Measured by hand, for the report
 

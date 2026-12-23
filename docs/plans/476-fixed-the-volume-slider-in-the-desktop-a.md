@@ -27,7 +27,8 @@ Where the volume can be changed:
 
 ## Goal
 
-- The sound follows the slider while you drag, on this computer and on the Play on device.
+- The sound follows the slider while you drag, in Desktop and in Coral.Web (player bar, and the Play on device's
+  volume), on this computer and on the Play on device. The user asked for the web fix in this task too.
 - Play on sends at most one `SetVolume` every 150 ms during a drag, and always the last value.
 - The volume is saved once the slider rests (as now).
 - The mouse wheel over the volume slider changes the volume.

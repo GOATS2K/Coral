@@ -90,7 +90,7 @@ export function PlayerBar() {
               onClick={() => { if (volume) { setLastVolume(volume); engine.setVolume(0) } else engine.setVolume(lastVolume) }}>
               <I.Volume size={20} muted={volume === 0} />
             </button>
-            <Slider className="volume vol" value={volume} max={1} onChange={engine.setVolume} label="Volume" valueText={`${Math.round(volume * 100)}%`} />
+            <Slider live className="volume vol" value={volume} max={1} onChange={engine.setVolume} label="Volume" valueText={`${Math.round(volume * 100)}%`} />
           </>
         )}
         {/* Expand (full-window Now playing) is hidden on web. */}

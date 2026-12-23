@@ -1010,11 +1010,22 @@ dialog.qs::backdrop { background: var(--scrim); }
 .search-field:focus-within .kbd { display: none; }
 
 /* MARK: Artist page discography.
-   List (the default): every release with its tracks, its head staying in view while its tracks scroll.
-   Grid (compact): covers. A click opens the release beside the covers (.side) or, on phones, in a sheet from below. */
+   List (the default): one line per release (cover, title, icons), then its tracks. A small bar with its cover, title
+   and Play stays at the top while its tracks scroll. Grid (compact): covers. A click opens the release beside the
+   covers (.side) or, on phones, in a sheet from below. */
+/* No artist pictures: the name stands on its own, and the music starts higher up. */
+.artist-hero { margin: 24px 0 40px; }
+.artist-hero h1 { font-size: 64px; line-height: 72px; }
+.artist-hero .details { font-size: 15px; line-height: 20px; margin-top: 4px; }
+/* Only the colour of the newest cover: an even gradient. The blurred cover, stretched over a wide window, made blotches. */
+.page:has(.artist-hero) .wash-art { display: none; }
+.page:has(.artist-hero) .wash { height: max(var(--wash-h), 62vh); }
+:root:not([data-theme='light']) .page:has(.artist-hero) .wash { background: linear-gradient(180deg, var(--wash-0) 0, color-mix(in oklab, var(--wash-0) 78%, var(--ground)) 22%, color-mix(in oklab, var(--wash-0) 48%, var(--ground)) 46%, color-mix(in oklab, var(--wash-0) 20%, var(--ground)) 72%, var(--ground) 100%); }
+.disco-all { --album-gap: 72px; }
+.disco-all.grid { --album-gap: 48px; }
 .disco-all > .h2 { margin-bottom: 8px; }
-.disco-bar { position: sticky; top: 64px; z-index: 2; display: flex; align-items: center; gap: 16px; height: 56px; margin: 0 calc(-1 * var(--gutter)) 16px; padding: 0 var(--gutter);
-  transition: background .2s, box-shadow .2s; }
+.disco-all > .h2 h2 { font-size: 28px; line-height: 36px; }
+.disco-bar { position: sticky; top: 64px; z-index: 2; display: flex; align-items: center; gap: 16px; height: 56px; margin: 0 calc(-1 * var(--gutter)) 16px; padding: 0 var(--gutter); transition: background .2s, box-shadow .2s; }
 .disco-bar.stuck { background: var(--ground); box-shadow: inset 0 -1px 0 var(--hairline); }
 /* Once the bar is stuck, the top bar above it is solid too, so no track shows through between them. */
 .page:has(.disco-bar.stuck) .topbar { background: var(--ground); backdrop-filter: none; box-shadow: none; }
@@ -1023,42 +1034,56 @@ dialog.qs::backdrop { background: var(--scrim); }
 .disco-bar .chip { flex: none; white-space: nowrap; }
 .disco-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
 .disco-tools > .ib { background: var(--pill); }
-.disco-all { --album-gap: 72px; }
-.disco-all.grid { --album-gap: 48px; }
 .disco-type { margin: 0 0 var(--album-gap); }
-.disco-type > .release-block:last-child { margin-bottom: 0; }
-.disco-all .cards.wrap { row-gap: 40px; }
-.disco-type:last-child { margin-bottom: 0; }
-.h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0 0 16px; }
-.h3 h3 { font-size: 17px; line-height: 22px; font-weight: 600; }
-.h3 button.link { font-size: 15px; font-weight: 600; flex: none; }
-.rt-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.rt-title h3 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; }
-.rt-title h3 a:hover, .rb-link:hover h3 { text-decoration: underline; }
-.rt-title .details, .release-sheet .details { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.disco-type:last-child, .disco-type > .release-block:last-child { margin-bottom: 0; }
+.disco-type > .h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0 0 24px; }
+.disco-type > .h3 h3 { font-size: 22px; line-height: 28px; font-weight: 700; }
+.disco-type > .h3 button.link { font-size: 15px; font-weight: 600; flex: none; }
 .rt-list .disc { height: 32px; padding: 7px 12px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
 .rt-skeleton { height: 52px; margin: 0 12px; border-radius: 4px; background: linear-gradient(var(--skeleton, rgba(255, 255, 255, .06)) 0 0) 52px 19px / 200px 14px no-repeat; }
-/* List: a release block. Off-screen blocks skip layout and paint, so 3,000 tracks scroll smoothly. */
-.release-block { margin: 0 0 var(--album-gap); content-visibility: auto; contain-intrinsic-size: auto 700px; }
+/* List: a release block. Off-screen blocks skip layout and paint, so 3,000 tracks scroll smoothly. content-visibility
+   clips at the block's edge, so the block reaches to the page's edges: the rows' highlight and the small bar stick out
+   over the covers' line. */
+.release-block { margin: 0 calc(-1 * var(--gutter)) var(--album-gap); padding: 0 var(--gutter); content-visibility: auto; contain-intrinsic-size: auto 700px; }
+.release-block .rt-list { margin: 16px -12px 0; }
+/* One release: the title at the cover's top edge, the icons at its bottom edge, as on the album page. */
+.rb-line { display: flex; align-items: center; gap: 20px; padding: 0 0 16px; box-shadow: inset 0 -1px 0 var(--hairline); }
+.rb-art { flex: none; display: block; }
+.rb-line .art { display: block; width: 128px; height: 128px; border-radius: 8px; outline: .5px solid var(--edge); outline-offset: -.5px; object-fit: cover; }
+.rb-line .art.art-tile { display: grid; place-items: center; }
+.rb-line .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.rb-line h3 { font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+.rb-line h3 a:hover, .rb-details a:hover { text-decoration: underline; }
+.rb-line .details { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.rb-details a { color: var(--text); }
+.rb-play { display: flex; align-items: center; gap: 4px; margin-top: auto; }
+.rb-play .ib { color: var(--secondary); }
+.rb-play .ib.glass { color: var(--text); margin-right: 4px; }
+.rb-play .ib:not(.glass):hover { background: var(--row-hover); color: var(--text); }
+.rb-play .ib.on { color: var(--accent-text); }
+.rb-line .rb-circle { display: none; }
+/* The small bar: it sits on the block's top edge and shows while the block's line is above it. */
 .rb-mini { position: sticky; top: 120px; z-index: 1; height: 0; margin: 0 calc(-1 * var(--gutter)); }
 .rb-mini > div { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 var(--gutter); background: var(--ground); box-shadow: inset 0 -1px 0 var(--hairline); visibility: hidden; opacity: 0; transition: opacity .15s, visibility .15s; }
 .rb-mini > div.on { visibility: visible; opacity: 1; }
+.rb-mini-art { width: 44px; height: 44px; border-radius: 4px; flex: none; object-fit: cover; }
 .rb-mini b { font-size: 17px; line-height: 22px; font-weight: 600; }
-.rb-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: inherit; color: inherit; text-decoration: none; border-radius: 8px;
-  -webkit-tap-highlight-color: transparent; }
+.rb-mini .ib.lg { width: 40px; height: 40px; }
+.rb-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: inherit; color: inherit; text-decoration: none; border-radius: 8px; -webkit-tap-highlight-color: transparent; }
 .rb-link:active { opacity: .6; }
 .rb-link:focus-visible { outline: 2px solid var(--accent, var(--text)); outline-offset: 4px; }
-.rb-art { flex: none; display: block; }
-.release-block .rt-list { margin: 16px -12px 0; }
-@media (max-width: 767px) { .disco-all { --album-gap: 48px; } .disco-all.grid { --album-gap: 40px; } .disco-all .cards.wrap { row-gap: 32px; } .release-block .rt-list { margin-top: 8px; } }
 /* Grid. The open release's cover keeps the ring. */
+.disco-all .cards.wrap { row-gap: 40px; }
+.disco-all.grid .cards.wrap { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .card-wrap.open .card :is(.cover, .mosaic) { outline: 2px solid var(--text); outline-offset: 2px; }
 .disco-split { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; align-items: start; }
-.release-tracks.side { position: sticky; top: 136px; max-height: calc(100dvh - 136px - var(--player-h) - 16px); overflow: auto; padding: 16px 16px 8px;
-  background: var(--set-card); border-radius: 12px; min-width: 0; }
+.release-tracks.side { position: sticky; top: 136px; max-height: calc(100dvh - 136px - var(--player-h) - 16px); overflow: auto; padding: 16px 16px 8px; background: var(--set-card); border-radius: 12px; min-width: 0; }
 :root[data-theme='light'] .release-tracks.side { box-shadow: inset 0 0 0 1px var(--hairline); }
 .rt-head { display: flex; align-items: center; gap: 16px; }
 .release-tracks.side .rt-art { width: 72px; height: 72px; border-radius: 8px; flex: none; outline: .5px solid var(--edge); outline-offset: -.5px; object-fit: cover; }
+.rt-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.rt-title h3 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; }
+.rt-title .details, .release-sheet .details { font-size: 13px; line-height: 18px; color: var(--secondary); }
 .rt-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 8px; }
 .release-tracks.side .rt-buttons .pill { padding: 0 16px 0 12px; }
 .release-tracks.side .rt-buttons .pill.text { padding: 0 16px; }
@@ -1069,76 +1094,41 @@ dialog.qs::backdrop { background: var(--scrim); }
 .release-tracks.side .tr .t b { white-space: normal; overflow: visible; text-wrap: pretty; }
 /* Phones: a sheet from below over a scrim. The page behind stays where it is. */
 .sheet-scrim { position: fixed; inset: 0; z-index: 30; background: var(--scrim, rgba(0, 0, 0, .55)); }
-.release-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain;
-  padding: 0 16px calc(24px + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; background: var(--dialog-bg);
-  display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: var(--shadow-4); }
+.release-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; background: var(--dialog-bg); display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: var(--shadow-4); }
 .release-sheet .grabber { position: relative; height: 21px; width: 100%; flex: none; }
 .release-sheet .grabber::after { content: ''; position: absolute; left: 50%; top: 8px; width: 36px; height: 5px; margin-left: -18px; border-radius: 999px; background: var(--secondary); opacity: .5; }
+/* The top (cover, title, line) is one link to the album page. */
+.release-sheet .rs-top { display: flex; flex-direction: column; align-items: center; width: 100%; color: inherit; text-decoration: none; border-radius: 12px; -webkit-tap-highlight-color: transparent; }
+.release-sheet .rs-top:active { opacity: .6; }
+.release-sheet .rs-top:focus-visible { outline: 2px solid var(--accent, var(--text)); outline-offset: 4px; }
 .release-sheet .rs-art { width: 220px; height: 220px; flex: none; border-radius: 8px; margin: 8px 0 16px; box-shadow: var(--shadow-1); outline: .5px solid var(--edge); outline-offset: -.5px; object-fit: cover; }
 .release-sheet h3 { font-size: 22px; line-height: 28px; font-weight: 700; margin-bottom: 4px; }
 .release-sheet .rt-buttons { width: 100%; display: grid; grid-template-columns: 1fr 1fr; margin: 16px 0 12px; }
 .release-sheet .rt-buttons .pill { justify-content: center; height: 44px; font-size: 17px; }
-/* The top (cover, title, line) is one link to the album page. */
-.release-sheet .rs-top { display: flex; flex-direction: column; align-items: center; width: 100%; color: inherit; text-decoration: none; border-radius: 12px;
-  -webkit-tap-highlight-color: transparent; }
-.release-sheet .rs-top:active { opacity: .6; }
-.release-sheet .rs-top:focus-visible { outline: 2px solid var(--accent, var(--text)); outline-offset: 4px; }
 .release-sheet .rt-list { width: calc(100% + 24px); margin: 0 -12px; text-align: left; }
-@media (max-width: 767px) {
-  .disco-bar { top: 0; height: 52px; margin: 0 -16px 16px; padding: 0 16px; gap: 8px; }
-  .rb-mini { top: 52px; margin: 0 -16px; }
-  .rb-mini > div { padding: 0 16px; height: 60px; }
-  .release-tracks.side h3 { font-size: 17px; line-height: 22px; font-weight: 600; }
-  .disco-type { margin-bottom: 24px; }
-  .disco-all > .h2 { display: none; }
+@media (min-width: 768px) {
+  .rb-line .meta { align-self: stretch; margin-top: .25em; }
+  .rb-line h3 { margin-top: -7px; }
+  .rb-mini .rb-link { flex: none; max-width: calc(100% - 64px); }
 }
-
-/* No artist pictures: the name stands on its own, and the music starts higher up. */
-.artist-hero { margin: 24px 0 40px; }
-.artist-hero h1 { font-size: 64px; line-height: 72px; }
-.artist-hero .details { font-size: 15px; line-height: 20px; margin-top: 4px; }
-@media (max-width: 767px) { .artist-hero { margin: 8px 0 24px; } .artist-hero h1 { font-size: 34px; line-height: 40px; } }
-
-/* Large covers and headings: the discography is the page. */
-.disco-all > .h2 h2 { font-size: 28px; line-height: 36px; }
-.disco-type > .h3 h3 { font-size: 22px; line-height: 28px; font-weight: 700; }
-.disco-type > .h3 { margin-bottom: 24px; }
-.rb-mini .ib.lg { width: 40px; height: 40px; }
-.disco-all.grid .cards.wrap { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-@media (max-width: 767px) { .disco-type > .h3 h3 { font-size: 20px; line-height: 26px; } .disco-type > .h3 { margin-bottom: 16px; } }
-
-.rb-mini-art { width: 44px; height: 44px; border-radius: 4px; flex: none; object-fit: cover; }
-/* content-visibility clips at the block's edge, so the block reaches to the page's edges: the rows' highlight and the
-   small bar stick out over the covers' line. */
-.release-block { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
-@media (max-width: 767px) { .release-block { margin-inline: -16px; padding-inline: 16px; } }
-
-/* One release: the title at the cover's top edge, the icons at its bottom edge, as on the album page. */
-.rb-line { display: flex; align-items: center; gap: 20px; padding: 0 0 16px; box-shadow: inset 0 -1px 0 var(--hairline); }
-.rb-line .rb-art { flex: none; }
-.rb-line .art { display: block; width: 128px; height: 128px; border-radius: 8px; outline: .5px solid var(--edge); outline-offset: -.5px; object-fit: cover; }
-.rb-line .art.art-tile { display: grid; place-items: center; }
-.rb-line .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.rb-line h3 { font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
-.rb-line h3 a:hover { text-decoration: underline; }
-.rb-line .details { font-size: 13px; line-height: 18px; color: var(--secondary); }
-.rb-line .ib.lg { width: 48px; height: 48px; }
-@media (max-width: 767px) { .rb-line { gap: 16px; } .rb-line .art { width: 88px; height: 88px; } .rb-line h3 { font-size: 20px; line-height: 26px; } .rb-line .ib.lg { width: 44px; height: 44px; } }
-/* The artist page takes only the colour of the newest cover: an even gradient. The blurred cover itself, stretched over a
-   wide window, made blotches (light edges, a dark middle). */
-.page:has(.artist-hero) .wash-art { display: none; }
-.page:has(.artist-hero) .wash { height: max(var(--wash-h), 62vh); }
-:root:not([data-theme='light']) .page:has(.artist-hero) .wash { background: linear-gradient(180deg, var(--wash-0) 0, color-mix(in oklab, var(--wash-0) 78%, var(--ground)) 22%, color-mix(in oklab, var(--wash-0) 48%, var(--ground)) 46%, color-mix(in oklab, var(--wash-0) 20%, var(--ground)) 72%, var(--ground) 100%); }
-
-.rb-play { display: flex; align-items: center; gap: 4px; margin-top: auto; }
-@media (min-width: 768px) { .rb-line .meta { align-self: stretch; margin-top: .25em; } .rb-line h3 { margin-top: -7px; } }
-.rb-play .ib { color: var(--secondary); }
-.rb-play .ib.glass { color: var(--text); margin-right: 4px; }
-.rb-play .ib:not(.glass):hover { background: var(--row-hover); color: var(--text); }
-.rb-play .ib.on { color: var(--accent-text); }
-.rb-line .rb-circle { display: none; }
-@media (min-width: 768px) { .rb-mini .rb-link { flex: none; max-width: calc(100% - 64px); } }
-@media (max-width: 767px) { .rb-play { display: none; } .rb-line .rb-circle { display: flex; } }
-
-.rb-details a { color: var(--text); }
-.rb-details a:hover { text-decoration: underline; }
+@media (max-width: 767px) {
+  .artist-hero { margin: 8px 0 24px; }
+  .artist-hero h1 { font-size: 34px; line-height: 40px; }
+  .disco-all { --album-gap: 48px; }
+  .disco-all.grid { --album-gap: 40px; }
+  .disco-all > .h2 { display: none; }
+  .disco-bar { top: 0; height: 52px; gap: 8px; }
+  .disco-type { margin-bottom: 24px; }
+  .disco-type > .h3 { margin-bottom: 16px; }
+  .disco-type > .h3 h3 { font-size: 20px; line-height: 26px; }
+  .release-block .rt-list { margin-top: 8px; }
+  /* The icons go; a Play circle at the right, under the thumb. */
+  .rb-line { gap: 16px; }
+  .rb-line .art { width: 88px; height: 88px; }
+  .rb-line h3 { font-size: 20px; line-height: 26px; }
+  .rb-play { display: none; }
+  .rb-line .rb-circle { display: flex; width: 44px; height: 44px; }
+  .rb-mini { top: 52px; }
+  .rb-mini > div { height: 60px; }
+  .disco-all .cards.wrap { row-gap: 32px; }
+}

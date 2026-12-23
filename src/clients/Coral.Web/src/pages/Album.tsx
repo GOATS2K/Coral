@@ -32,8 +32,6 @@ function details(a: AlbumDto) {
   return [genre, a.releaseYear || null, plural(a.tracks.length, 'track'), length ? totalLength(length) : null].filter(Boolean).join(' · ')
 }
 
-/** "Lenzman & Children of Zeus", "A, B & C": the album's artist line. */
-
 export function Album() {
   const { id = '' } = useParams()
   const album = useServer(keys.album(id), async () => {

@@ -191,6 +191,27 @@ public partial class IndexerServiceTests
     }
 
     [Fact]
+    public async Task ScanLibrary_IpodFolders_NoAlbumArtistTag_AreOneAlbumByTheArtist()
+    {
+        var services = CreateServices();
+        var library = NewLibraryFolder();
+        var music = Path.Combine(library, "iPod_Control", "Music");
+        var files = new List<string>();
+        foreach (var (folder, i) in new[] { "F05", "F11", "F29" }.Select((f, i) => (f, i + 1)))
+        {
+            var file = CopyTestFile(Path.Combine(music, folder), i, $"ASDF{i}.flac");
+            await TagRelease(file, "Field Notes", "Gus", "", i, year: i == 3 ? null : 2012);
+            files.Add(file);
+        }
+
+        await ScanLibrary(services, LibraryAt(library));
+
+        Assert.Single(await AlbumsOf(library));
+        Assert.Equal([new AlbumCredit("Gus", ArtistRole.Main)], await AlbumCreditsOf(files[0]));
+        await AssertNoOrphans();
+    }
+
+    [Fact]
     public async Task ScanLibrary_IpodJoinThatGetsASecondYear_Splits()
     {
         var services = CreateServices();

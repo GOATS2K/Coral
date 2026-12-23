@@ -12,7 +12,8 @@ any of these get their own album:
 - iTunes without "compilation" set: `Music/Artist A/Hits Mix/01.mp3`, `Music/Artist B/Hits Mix/02.mp3`. No album artist
   tag, so the key is the folder, and each artist folder is an album.
 - iPod: `iPod_Control/Music/F03/ABCD.mp3`. The tracks of one album are spread over `F00`..`F49`. With one album artist
-  tag they already share a key, but a track with no year or totals (where others have them) splits off.
+  tag they already share a key, but a track with no year or totals (where others have them) splits off. With no
+  album artist tag the key is the `F` folder, so each folder is an album.
 
 After this task they become one album. It is by "Various Artists" when the track artists differ:
 
@@ -21,7 +22,8 @@ After this task they become one album. It is by "Various Artists" when the track
    ("VA - Summer Hits (2004)" for "Summer Hits"). A Downloads folder with two artists' "Greatest Hits" stays split.
 2. **iTunes**: album folders `<root>/<artist>/<album>/` with the same `<root>`, the same album name and no album artist
    tag on any track.
-3. **iPod**: folders named `F00`..`F49` under one parent, the same album name and the same album artist tag.
+3. **iPod**: folders named `F00`..`F49` under one parent, the same album name, and the same album artist tag or none
+   on any of them (user decision: in the library this rule comes from, most iPod albums have no album artist tag).
 
 For 2 and 3 only when every track has a track number, no (disc, track) comes twice, and years, disc totals and track
 totals don't contradict (at most one value each, ignoring missing ones and 0).
@@ -56,8 +58,9 @@ A static class like `AlbumCredits` and `AlbumTypes`.
   2. **iTunes**: take the folders with one album name, outside `F00`..`F49`. Group them by the album folder's
      grandparent (inside the library) and album name. Join when there are 2+ folders, no track in any of them has an
      album artist tag, and the number checks pass. Key `join:itunes:<root>`.
-  3. **iPod**: tracks whose folder matches `^F\d{2}$` (any case). Group by parent folder, album name and album
-     artist tag (present and equal). Join when the number checks pass. Key `join:ipod:<parent>|<album artist>`.
+  3. **iPod**: tracks whose folder matches `^F\d{2}$` (00 to 49, any case). Group by parent folder and album name,
+     then by album artist tag. A group with a tag joins when the number checks pass. The group without one joins
+     only when no track of that name under that parent has a tag. Key `join:ipod:<parent>|<album artist or empty>`.
   - Album artist and compilation of a joined album: one album artist tag on all tracks keeps it. Otherwise the tag is
     null, and `IsCompilation` is true when the track artist tags differ, so `AlbumCredits` gives "Various Artists". If
     all tracks have one artist, that artist is the album's.
@@ -147,7 +150,8 @@ No API, DTO, `openapi.json` or client changes. The migration is the only schema 
   number, a missing number, two different years, or an album artist tag → split. Two roots → split.
 - `Music/A/Greatest Hits/01-10` and `Music/B/Greatest Hits/01-10` → split.
 - iPod: `F01`, `F17`, `F33` with one album artist tag, one track without a year → one album. Different album artist
-  tags, or two track totals → split.
+  tags, or two track totals → split. No album artist tag on any → one album by its artist. No tag on some but a tag on
+  others, or two years → split.
 - Same input in shuffled orders → the same groups.
 - A joined album whose tracks now fail the checks comes out of `Plan` with no join, so `Apply` splits it.
 
@@ -160,6 +164,7 @@ No API, DTO, `openapi.json` or client changes. The migration is the only schema 
 - Split back: scan iTunes pieces A+B (joined), add C with a duplicate track number (and, a second case, a second
   year), scan again. The albums equal one scan of A+B+C in a fresh database: split, each piece its own album. The
   same for an iPod join that gets a second year.
+- iPod folders with no album artist tag scan to one album, credited to the track artist.
 - SearchText: after a join, searching for each track artist and for "Various Artists" finds the joined album.
 - The migration fills the `Own…` columns from the album (`TrackOwnReleaseMigrationTests`: a database at the
   migration before, one album and track, then migrated).
@@ -176,9 +181,7 @@ by the scratch API, to see the album list in the web app.
 
 ## Open questions
 
-- **iPod tracks with no album artist tag.** Rule 3 asks for the same album artist tag, so I require one. An iPod
-  album of one artist with no album artist tag stays split by `F` folder. I could also join those when every track
-  has the same artist tag. Not planned unless you want it.
+- **iPod tracks with no album artist tag**: decided, they join when none of them has the tag (see rule 3).
 - **Rule 1 has no year check**, as the task says. Two guards against two albums in one folder: a track number that two
   of its albums share, and (when album artists differ) a folder name that doesn't hold the album name. The second one
   came from an existing test (two "Greatest Hits" in Downloads).

@@ -890,14 +890,14 @@ From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it
 
 ### Mini player
 
-- A 320×440 window. It has no Play on control.
-- The window background is a cover-hue wash over the full 440px (stops at 0, 45%, 70%, 100%).
+- A 320×456 window. It has no Play on control.
+- The window background is a cover-hue wash over the full 456px (stops at 0, 45%, 70%, 100%).
 - Art 320×320 at the top, square corners. A 72px scrim over its top: `rgba(8,10,14,.45)` to transparent. The traffic lights sit at 20/20 over the art.
 - Expand button ("Back to the full window"): a 32px circle at right 12, top 12, `rgba(10,12,16,.32)` (no blur), 16px glyph in `#F4F6F8`, in both themes.
-- Panel below the art: padding 12 16 0, tint `rgba(15,19,24,.14)` dark, `rgba(236,241,246,.35)` light.
+- Panel below the art: padding 16 on every side, tint `rgba(15,19,24,.14)` dark, `rgba(236,241,246,.35)` light.
 - Title row, gap 8: title 15/20 600 with "…", artist 13/18 in the wash secondary, then a 32px heart in the text colour. The artist line always stays the artist, also while another device plays.
 - Seek bar 4px, r2, 12 above, the Slider track with the Accent fill. No times.
-- Controls 8 below, spread across the width: shuffle and repeat (36px, wash secondary), previous and next (36px), and the 40px accent play/pause.
+- Controls 8 below, spread across the width: shuffle and repeat (36px, wash secondary), previous and next (36px), and the 40px accent play/pause in the exact centre of the window.
 
 ### This computer
 

@@ -17,19 +17,12 @@
   <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300; below 1184 wide the centre gives way (at 1024
        the volume and mini player were cut off), staying centred. -->
   <Border Name="Bar" Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="16,0">
-    <Grid Name="Groups" DataContext="{Binding NowPlaying}" x:DataType="vm:NowPlayingViewModel">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="300" />
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="1000*" MaxWidth="520" />
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="300" />
-      </Grid.ColumnDefinitions>
+    <c:CentredRow Name="Groups" Side="300" Middle="520" DataContext="{Binding NowPlaying}" x:DataType="vm:NowPlayingViewModel">
       <!-- Track: artwork → album, title → where playback started, each artist → that artist, then ···. 56px art r6,
            12 to the text (title 15/600, artist line 13 secondary), 12 to the ···. It spans the free space left of the
            centre group too (at least 300, about 444 at 1440), and the title wraps to two lines before "…", so long
            titles show in full. -->
-      <Grid Grid.Column="0" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">
+      <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasTrack}" VerticalAlignment="Center" Classes="menuSource" Background="Transparent">
         <Button Name="CoverButton" Classes="plain coverLink" CornerRadius="8" Command="{Binding OpenAlbumCommand}"
                 AutomationProperties.Name="{Binding CoverLabel}">
           <Panel>
@@ -72,7 +65,7 @@
       </Grid>
 
       <!-- Controls and seek bar. -->
-      <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Center" IsEnabled="{Binding HasTrack}">
+      <StackPanel Name="Transport" Spacing="8" VerticalAlignment="Center" IsEnabled="{Binding HasTrack}">
         <StackPanel Orientation="Horizontal" Spacing="24" HorizontalAlignment="Center">
           <Button Classes="plain ib dim" Classes.on="{Binding Shuffle}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
             <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
@@ -107,7 +100,7 @@
       </StackPanel>
 
       <!-- Up next toggle, volume, mini player. -->
-      <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+      <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
         <!-- Play on: a 36px icon button; while another device plays, a pill with its glyph and name in accent. -->
         <!-- The built-in server: no other device can connect, so there is no Play on. -->
         <Panel DataContext="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn}" x:DataType="pb:RemoteControl"
@@ -178,6 +171,6 @@
           </Panel>
         </Button>
       </StackPanel>
-    </Grid>
+    </c:CentredRow>
   </Border>
 </UserControl>

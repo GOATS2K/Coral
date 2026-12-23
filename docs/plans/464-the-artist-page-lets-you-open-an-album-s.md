@@ -56,7 +56,7 @@ the year, never "Album".
 - Covers, 180px minimum, rows 40 apart. Own releases show the year under the title.
 - Big screens: in All, a type with more than two rows shows two rows and **See all**, which picks its pill. A click on a
   cover opens it in a 400px column beside the covers: the 72px cover, title, line, ×, Play, Shuffle, Go to album and the
-  tracks. Long titles wrap, and the rows leave out key and BPM. Nothing below moves. The open cover keeps its ring.
+  tracks. Long track titles wrap, and the rows leave out key and BPM. Nothing below moves. The open cover keeps its ring.
 - Phones: a tap on a cover slides the release up from below as a sheet: grabber, 220px cover, title, line, Play and
   Shuffle as two equal pills, then the tracks. The sheet's whole top (cover, title and line) opens the album page. A
   tap on the scrim closes it. The page behind does not move.

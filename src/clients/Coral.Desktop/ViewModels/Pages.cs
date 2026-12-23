@@ -512,7 +512,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     public Avalonia.Thickness TypeGap => new(0, 0, 0, ListView ? 72 : 24);
     /// <summary>Releases 72 apart in the list.</summary>
     public double ReleaseGap => ListView ? 72 : 0;
-    /// <summary>Card columns: the shell's, two fewer while the column beside the covers is open.</summary>
+    /// <summary>Card columns: covers 180 wide at least, fewer while the column beside the covers is open.</summary>
     [ObservableProperty] private int _gridColumns = 6;
     public ObservableCollection<TrackRowViewModel> MostPlayedLeft { get; } = [];
     public ObservableCollection<TrackRowViewModel> MostPlayedRight { get; } = [];
@@ -601,7 +601,8 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         if (_artist is null) return;
         var groups = DiscographyPageViewModel.Groups(_artist);
         var side = !ListView && _open is not null;
-        var columns = Math.Max(2, Shell.CardColumns - (side ? 2 : 0));
+        // Covers 180 wide at least, 24 apart, as on the web; the column beside them takes 400 and its 32 gap.
+        var columns = Math.Max(2, (int)((Shell.ContentWidth - 2 * 32 - (side ? 432 : 0) + 24) / (180 + 24)));
         // A refresh with nothing new keeps every section, block and card, so nothing on screen moves or loads again.
         var key = string.Join("|", groups.Where(g => _filter is null || g.Title == _filter)
             .Select(g => $"{g.Title}:{string.Join(",", Ordered(g.Albums).Select(a => $"{a.Id}/{a.Name}/{a.ReleaseYear}"))}")

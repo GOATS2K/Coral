@@ -72,8 +72,11 @@ the web shots and are built on desktop after approval.
 
 - Server: `GET /api/artists/{id}/discography?offset=&limit=` returns releases in the page's order with their tracks,
   20 at a time, so the list doesn't make 300 album requests. `SimpleAlbumDto` gets `trackCount`, so a block that has
-  not loaded keeps its real height. A new endpoint and field: a minor version (`VERSION`, `docs/versioning.md`);
-  regenerate `openapi.json`, `schema.d.ts` and `Models.g.cs`.
+  not loaded keeps its real height. A new endpoint and field: a minor version (`VERSION`, `docs/versioning.md`).
+  `VERSION` is set to one minor above main's at merge time (main is 2.2.0 now; #466 also adds endpoints and plans
+  2.3.0). After each merge of main into this branch, it is checked again: if main has moved on, this branch takes the
+  next minor above it, so two branches never claim the same version. Regenerate `openapi.json`, `schema.d.ts` and
+  `Models.g.cs`.
 - Web: blocks load their tracks when they come within 1,200px of the window. Blocks off screen use
   `content-visibility: auto` with their height from `trackCount`, so 3,000 rows cost little to lay out and paint.
 - Desktop: the list is one virtualized list of heads and rows (a `VirtualizingStackPanel`), so only what shows is

@@ -3,7 +3,7 @@ import { Fragment, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, art, get, type Album as AlbumDto } from '../api/client'
 import { remember, rememberAlbums } from '../lib/albums'
-import { isCompilation, plural, totalLength } from '../lib/format'
+import { andList, isCompilation, plural, totalLength } from '../lib/format'
 import { albumOrder, byDisc } from '../lib/tracks'
 import { useCoverStyle, useServer } from '../lib/hooks'
 import { keys, loadArtist } from '../api/queries'
@@ -13,6 +13,7 @@ import { contextAtom, currentAtom, pausedAtom } from '../state/atoms'
 import { AlbumCard, Section } from '../ui/Cards'
 import { ArtistChooser } from '../ui/ArtistChooser'
 import { Cover } from '../ui/Cover'
+import { openCover } from '../ui/CoverEditor'
 import { HeroButtons } from '../ui/Hero'
 import { Page } from '../ui/Shell'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
@@ -31,9 +32,6 @@ function details(a: AlbumDto) {
   const length = a.tracks.reduce((s, t) => s + t.durationInSeconds, 0)
   return [genre, a.releaseYear || null, plural(a.tracks.length, 'track'), length ? totalLength(length) : null].filter(Boolean).join(' · ')
 }
-
-/** "Lenzman & Children of Zeus", "A, B & C": the album's artist line. */
-const andList = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`
 
 export function Album() {
   const { id = '' } = useParams()
@@ -69,7 +67,11 @@ export function Album() {
   return (
     <Page title={a.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(a.artworks, 'small')} style={style}>
       <div className="hero top">
-        <Cover artwork={a.artworks} alt={`Cover of ${a.name}`} className="art" />
+        <button type="button" className="art hero-cover" aria-label={`Cover of ${a.name}`} onClick={() => openCover({ title: a.name, artwork: a.artworks })}
+          onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.currentTarget.classList.add('over') } }} onDragLeave={(e) => e.currentTarget.classList.remove('over')}
+          onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove('over'); openCover({ title: a.name, artwork: a.artworks, dropped: e.dataTransfer.files[0] }) }}>
+          <Cover artwork={a.artworks} alt="" className="hero-art" />
+        </button>
         <div className="meta">
           <h1>{a.name}</h1>
           {compilation ? <span className="by">Various Artists</span> : a.artists.length > 1 ? (

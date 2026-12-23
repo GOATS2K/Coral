@@ -10,7 +10,7 @@ export type TagEditorRequest = {
   artwork?: Artwork | null
   files: TagFile[]
   tab?: TagTab
-  /** The pattern the Rename or From names tab starts with. */
+  /** The pattern the Tag to filename or Filename to tag tab starts with. */
   pattern?: string
   /** The patterns menu is open. */
   patternsOpen?: boolean

@@ -16,6 +16,8 @@ import { isCompilation, isVariousArtists } from './format'
 import { go } from './nav'
 import { hideFromRecommendations, isExcluded, recommendAgain } from './recommendations'
 import { albumTracks, artistTracks } from './tracks'
+import { openTagEditor } from '../state/tagEditor'
+import type { TagFile } from '../ui/tagPattern'
 
 /** Menus for tracks, queue rows, albums, artists and playlists. */
 
@@ -142,7 +144,7 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
       artistItem(mainArtists(t)),
     ]),
   ]
-  groups.push(compact([trackDetailsItem(t), editTagsItem(), analyseTrackItem(t)]))
+  groups.push(compact([trackDetailsItem(t), editTagsItem([t]), analyseTrackItem(t)]))
   groups.push([recommendItem(t)])
   if (opts.playlist) {
     const { id, entryId } = opts.playlist
@@ -167,9 +169,14 @@ function trackDetailsItem(t: Track): MenuItem {
   return { label: 'Track details', icon: <I.PianoKeys />, onSelect: () => openTrackDetails(t) }
 }
 
-/** Admins: the tag editor (task 463, design only: it opens nothing yet). */
-function editTagsItem(): MenuItem | false {
-  return store.get(userAtom)?.role === 'Admin' && { label: 'Edit tags', icon: <I.Pencil />, onSelect: () => undefined }
+/** Admins: the tag editor. DESIGN ONLY: /api/design/tags is the design's own server, the build replaces it. */
+function editTagsItem(of: Track[] | (() => Promise<Track[]>), name?: string, artworks?: Artwork | null): MenuItem | false {
+  const open = async () => {
+    const tracks = typeof of === 'function' ? await of() : of
+    const files = await (await fetch(`/api/design/tags?ids=${tracks.map((t) => t.id).join(',')}`)).json() as TagFile[]
+    openTagEditor({ title: name ?? (tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`), artwork: artworks ?? tracks[0].album.artworks, files, folderCover: !!name })
+  }
+  return store.get(userAtom)?.role === 'Admin' && { label: 'Edit tags', icon: <I.Pencil />, onSelect: () => void open() }
 }
 
 /** Admins: key, BPM and mood again for this track. */
@@ -244,7 +251,7 @@ export function selectionMenu(tracks: Track[]): MenuSpec {
         { label: 'Play next', icon: <I.PlayNext />, onSelect: () => void enqueue(tracks, true) },
         { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(tracks, false) },
         playlistItems(tracks)],
-      compact([editTagsItem()]),
+      compact([editTagsItem(tracks)]),
     ],
   }
 }
@@ -261,7 +268,7 @@ export function albumMenu(a: SimpleAlbum): MenuSpec {
         favouriteItem('album', a.id, a.favorited),
       ],
       compact([!isCompilation(a) && artistItem(a.artists)]),
-      compact([editTagsItem(), canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
+      compact([editTagsItem(load, a.name, a.artworks), canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
     ],
   }
 }

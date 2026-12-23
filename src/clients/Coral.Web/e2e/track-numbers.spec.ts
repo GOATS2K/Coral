@@ -5,7 +5,7 @@ import { albums, expect, real, test } from './mock-api.ts'
 test.beforeEach(() => test.skip(real, 'the fake library has the numbers'))
 
 test('a four-digit track number fits its column', async ({ page }) => {
-  const album = { ...albums[2], tracks: albums[2].tracks!.map((t, i) => ({ ...t, trackNumber: 1001 + i })) }
+  const album = { ...albums[2], tracks: albums[2].tracks.map((t, i) => ({ ...t, trackNumber: 1001 + i })) }
   // Routed after the mock's routes, so this answer wins
   await page.route((u) => u.pathname === `/api/albums/${album.id}`, (r) => r.fulfill({ json: album }))
   await page.goto(`/albums/${album.id}`)

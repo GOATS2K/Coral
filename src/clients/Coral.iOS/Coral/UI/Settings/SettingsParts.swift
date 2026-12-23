@@ -217,11 +217,3 @@ func ago(_ date: Date, now: Date = .now) -> String {
     }
 }
 
-/// Polls an endpoint while a page is open: every 2 s while something is running, every 10 s otherwise.
-@MainActor
-func poll(every busy: @escaping @MainActor () -> Bool, _ load: @escaping @MainActor () async -> Void) async {
-    while !Task.isCancelled {
-        await load()
-        try? await Task.sleep(for: .seconds(busy() ? 2 : 10))
-    }
-}

@@ -28,6 +28,20 @@ final class SettingsUITests: CoralUITestCase {
         shot("about-offline")
     }
 
+    /// Settings › Music folders loads the server's folders, each with its line: "Checked …", "Never checked" or a
+    /// scan's. With an older server that sends no scan states, the page still loads. Needs a debug session.
+    func testMusicFoldersLoad() throws {
+        guard env["CORAL_TEST_DEBUG_TOKEN"] != nil, env["CORAL_TEST_SERVER"] != nil else { throw XCTSkip("needs a debug session") }
+        try debugLaunch(offline: false)
+        tapButton("Account", timeout: 20)
+        let folders = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Music folders")).firstMatch
+        if !folders.appears(within: 10) { app.swipeUp() }
+        tapWhenReady(folders, "Music folders in Settings")
+        let line = NSPredicate(format: "label MATCHES %@", ".*(Checked .* ago|Never checked|Waiting to scan|Scanning).*")
+        XCTAssertTrue(app.descendants(matching: .any).matching(line).firstMatch.appears(within: 15), "no folder rows in Music folders")
+        shot("music-folders")
+    }
+
     /// This iPhone's row in Sessions opens Rename; the new name shows in Sessions. Ends by
     /// clearing the name, which goes back to the one it signed in with.
     func testRenameDevice() {

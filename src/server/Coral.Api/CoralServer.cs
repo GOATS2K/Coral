@@ -400,7 +400,7 @@ public static class CoralServer
         // a new one would hold the half-migrated database and replace the only copy from before the update.
         if (!schemaPending && CopyBefore(folder, dataPending) is { } kept)
         {
-            logger.LogInformation("Kept {Backup}, made before the data migrations that are still to run", kept);
+            logger.LogInformation("Kept the database copy {Backup}", kept);
             return;
         }
         var backup = Path.Combine(folder, $"coral-before-{before}.db");

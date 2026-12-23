@@ -16,7 +16,7 @@ namespace Coral.Services.Indexer;
 /// <item>Remixer: its tracks' remixers.</item>
 /// </list>
 /// In the order they first appear (album artists first, then by track order and each track's credit order).
-/// Run after every scan, like <see cref="AlbumTypes"/>; writes only albums whose credits changed.
+/// Run after each batch of a scan (its albums) and after every scan, like <see cref="AlbumTypes"/>; writes only albums whose credits changed.
 /// </summary>
 public static class AlbumCredits
 {
@@ -26,13 +26,17 @@ public static class AlbumCredits
     public const int MaxMainArtists = 4;
 
     /// <summary>Updates every album whose credits are out of date. Returns how many changed.</summary>
-    public static async Task<int> Refresh(CoralDbContext context, CancellationToken cancellationToken = default)
+    /// <param name="albumIds">Only these albums (a scan's batch); null: every album.</param>
+    public static async Task<int> Refresh(CoralDbContext context, CancellationToken cancellationToken = default,
+        IReadOnlyCollection<Guid>? albumIds = null)
     {
         var albums = await context.Albums
+            .Where(a => albumIds == null || albumIds.Contains(a.Id))
             .Select(a => new { a.Id, a.AlbumArtistTag, a.IsCompilation })
             .ToListAsync(cancellationToken);
 
         var trackCredits = (await context.Set<TrackArtist>()
+                .Where(l => albumIds == null || albumIds.Contains(l.Track.AlbumId))
                 .Select(l => new
                 {
                     l.Track.AlbumId,
@@ -47,20 +51,34 @@ public static class AlbumCredits
             .ToLookup(c => c.AlbumId);
 
         var currentCredits = (await context.Set<AlbumArtist>()
+                .Where(l => albumIds == null || albumIds.Contains(l.AlbumsId))
                 .Select(l => new { l.AlbumsId, l.AppearanceOrder, l.ArtistWithRole.ArtistId, l.ArtistWithRole.Role })
                 .ToListAsync(cancellationToken))
             .OrderBy(l => l.AppearanceOrder)
             .ToLookup(l => l.AlbumsId, l => new Credit(l.ArtistId, l.Role));
 
-        var artistsByName = (await context.Artists.Select(a => new { a.Name, a.Id }).ToListAsync(cancellationToken))
+        var rules = await ArtistNameRules.Load(context, cancellationToken);
+        // For some albums, only the artists they can credit: a batch must cost the same in a library of any size
+        var names = albums.Select(a => AlbumArtistName(a.AlbumArtistTag, a.IsCompilation)).OfType<string>().Distinct()
+            .SelectMany(name => ArtistCredits.Parse(name, null, rules).Select(c => c.Name))
+            .Append(AlbumIdentity.VariousArtists)
+            .Distinct()
+            .ToList();
+        var artistsByName = (await context.Artists
+                .Where(a => albumIds == null || names.Contains(a.Name))
+                .Select(a => new { a.Name, a.Id })
+                .ToListAsync(cancellationToken))
             .DistinctBy(a => a.Name)
             .ToDictionary(a => a.Name, a => a.Id);
+        var artistIds = trackCredits.SelectMany(t => t.Select(c => c.ArtistId)).Concat(artistsByName.Values).Distinct().ToList();
         // An artist can hold the same role twice (rows from concurrent bulk inserts): any of them will do
-        var roles = (await context.ArtistsWithRoles.Select(r => new { r.ArtistId, r.Role, r.Id }).ToListAsync(cancellationToken))
+        var roles = (await context.ArtistsWithRoles
+                .Where(r => albumIds == null || artistIds.Contains(r.ArtistId))
+                .Select(r => new { r.ArtistId, r.Role, r.Id })
+                .ToListAsync(cancellationToken))
             .DistinctBy(r => new Credit(r.ArtistId, r.Role))
             .ToDictionary(r => new Credit(r.ArtistId, r.Role), r => r.Id);
 
-        var rules = await ArtistNameRules.Load(context, cancellationToken);
         var changed = 0;
         foreach (var album in albums)
         {

@@ -269,19 +269,19 @@ public sealed class VelopackUpdater : IUpdater
     /// </summary>
     private async Task CheckMacSignature(CancellationToken cancellationToken)
     {
-        if (TeamOf(VelopackLocator.Current.RootAppDir) is not { } team) return;
+        if (await TeamOf(VelopackLocator.Current.RootAppDir, cancellationToken) is not { } team) return;
         var package = Path.Combine(VelopackLocator.Current.PackagesDir!, _found!.TargetFullRelease.FileName);
         var temp = Directory.CreateTempSubdirectory("coral-update-");
         try
         {
             // ditto, as macOS packs it: it keeps the modes and symlinks the signature covers (ZipFile drops them).
-            var (unpacked, why) = await Run("ditto", ["-x", "-k", package, temp.FullName], cancellationToken);
-            if (!unpacked) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update didn't unpack: {why}");
+            var unpacked = await Run("ditto", ["-x", "-k", package, temp.FullName], cancellationToken);
+            if (!unpacked.Ok) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update didn't unpack: {unpacked.Output}");
             var app = Directory.EnumerateDirectories(temp.FullName, "*.app", SearchOption.AllDirectories).FirstOrDefault()
                       ?? throw new UpdateDownloadException(DownloadFailure.Damaged, "The update has no app bundle.");
-            var (same, output) = await Run("codesign", ["--verify", "--deep", "--strict",
+            var same = await Run("codesign", ["--verify", "--deep", "--strict",
                 $"-R=anchor apple generic and certificate leaf[subject.OU] = \"{team}\"", app], cancellationToken);
-            if (!same) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update is not signed by team {team}: {output}");
+            if (!same.Ok) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update is not signed by team {team}: {same.Output}");
         }
         finally
         {
@@ -290,22 +290,25 @@ public sealed class VelopackUpdater : IUpdater
     }
 
     /// <summary>The Developer ID team of a signed app, or null for an ad hoc signature.</summary>
-    private static string? TeamOf(string? app)
+    private static async Task<string?> TeamOf(string? app, CancellationToken cancellationToken)
     {
         if (app is null) return null;
-        var (_, output) = Run("codesign", ["-dv", app], CancellationToken.None).GetAwaiter().GetResult();
-        var line = output.Split('\n').FirstOrDefault(l => l.StartsWith("TeamIdentifier=", StringComparison.Ordinal));
+        var details = await Run("codesign", ["-dv", app], cancellationToken);
+        var line = details.Output.Split('\n').FirstOrDefault(l => l.StartsWith("TeamIdentifier=", StringComparison.Ordinal));
         return line?["TeamIdentifier=".Length..].Trim() is { Length: > 0 } t && t != "not set" ? t : null;
     }
 
-    private static async Task<(bool Ok, string Output)> Run(string program, string[] args, CancellationToken cancellationToken)
+    /// <summary>A program's result: whether it exited with 0, and what it wrote (stdout, then stderr).</summary>
+    private sealed record RunResult(bool Ok, string Output);
+
+    private static async Task<RunResult> Run(string program, string[] args, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(program) { RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (var a in args) start.ArgumentList.Add(a);
         using var process = Process.Start(start)!;
         var output = await process.StandardOutput.ReadToEndAsync(cancellationToken) + await process.StandardError.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
-        return (process.ExitCode == 0, output.Trim());
+        return new RunResult(process.ExitCode == 0, output.Trim());
     }
 
     public void InstallOnExit(bool restart = true)

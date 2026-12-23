@@ -883,6 +883,7 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 - **Touch screens (Windows):** press-and-hold, Windows' own right-click gesture, opens the same anchored menu at the finger, like right-click.
 - **Update notice:** when Coral finds an update, an 8px dot in the brand text colour with a 2px ring in the ground colour sits at the top right of the sidebar's Settings gear (on tablet, of the rail's initial circle). The gear's accessible name reads "Settings, update available". Nothing pops up.
 - **Mouse side buttons:** back and forward go back and forward, like the top bar's buttons. They do nothing while a dialog is open. With a menu open, a press closes the menu.
+- **Taskbar preview** (Windows): Previous, Play/Pause and Next sit under the preview of the full window or the mini player, with the tooltips "Previous track", "Play" or "Pause", and "Next track". They act as the player bar's buttons and are greyed when nothing is loaded. The glyphs are Coral's own, white on a dark taskbar and #1A1A1A on a light one.
 - **System artwork** (Windows SMTC thumbnail, macOS Now Playing): a release with no cover uses the flat iOS image, a #2A3039 → #1A1F26 vertical gradient with the note at 36% of the width in #9AA3AE.
 
 ### Tablet window

@@ -7,6 +7,7 @@ using Coral.Configuration;
 using Coral.Configuration.Models;
 using Coral.Database;
 using Coral.Dto.Auth;
+using Coral.Services.DataMigrations;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -374,20 +375,28 @@ public static class CoralServer
 
     /// <summary>
     /// Before migrations change a database that already has data, a copy of it goes to backups/ next to it
-    /// (coral-before-&lt;the last migration it had&gt;.db), so going back to the older Coral by hand is possible. SQLite
+    /// (coral-before-&lt;the last migration it had&gt;.db), so going back to the older Coral by hand is possible. With
+    /// no schema migration pending, a data migration this database hasn't had (<see cref="DataMigrationRunner"/>) also
+    /// gets a copy first (coral-before-&lt;its Id&gt;.db); a database with no tracks has nothing to keep. SQLite
     /// writes it (VACUUM INTO): a file copy can miss what is still in the WAL. Only the newest copy is kept, and the
     /// older one is deleted only after the new one is made. When the copy can't be made (no space, no access), this
     /// throws <see cref="DatabaseBackupException"/> before anything changed: the migration never runs without it.
     /// </summary>
     /// <param name="freeBytes">For tests: the free bytes in a folder.</param>
-    public static async Task BackUpBeforeMigrating(CoralDbContext db, ILogger logger, Func<string, long>? freeBytes = null)
+    /// <param name="dataMigrations">For tests: the Ids of the data migrations this build has.</param>
+    public static async Task BackUpBeforeMigrating(CoralDbContext db, ILogger logger, Func<string, long>? freeBytes = null,
+        IEnumerable<string>? dataMigrations = null)
     {
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
-        if (applied.Count == 0 || !(await db.Database.GetPendingMigrationsAsync()).Any()) return;
+        if (applied.Count == 0) return;
+        var before = (await db.Database.GetPendingMigrationsAsync()).Any()
+            ? applied[^1]
+            : await FirstPendingDataMigration(db, dataMigrations ?? DataMigrationRunner.Discover().Select(m => m.Id));
+        if (before == null) return;
         var file = db.Database.GetDbConnection().DataSource;
         if (string.IsNullOrEmpty(file) || file == ":memory:" || !File.Exists(file)) return;
         var folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, "backups");
-        var backup = Path.Combine(folder, $"coral-before-{applied[^1]}.db");
+        var backup = Path.Combine(folder, $"coral-before-{before}.db");
         try
         {
             Directory.CreateDirectory(folder);
@@ -411,6 +420,18 @@ public static class CoralServer
             logger.LogError(e, "Couldn't copy the database to {Backup} before migrating it: the migration doesn't run", backup);
             throw new DatabaseBackupException(noSpace ? DatabaseBackupException.NoSpace : DatabaseBackupException.Failed, e.Message, e);
         }
+    }
+
+    /// <summary>
+    /// The first data migration this database hasn't had, in the order they run. Null when none, or when the database
+    /// has no tracks and nothing recorded (the runner records them all without running).
+    /// </summary>
+    private static async Task<string?> FirstPendingDataMigration(CoralDbContext db, IEnumerable<string> ids)
+    {
+        var applied = (await db.DataMigrations.Select(m => m.Id).ToListAsync()).ToHashSet(StringComparer.Ordinal);
+        var first = ids.Where(id => !applied.Contains(id)).Order(StringComparer.Ordinal).FirstOrDefault();
+        if (first == null || (applied.Count == 0 && !await db.Tracks.AnyAsync())) return null;
+        return first;
     }
 
     /// <summary>Applies database migrations and initializes the embeddings database. Call before starting.</summary>

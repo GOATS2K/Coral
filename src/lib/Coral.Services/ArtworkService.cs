@@ -1,3 +1,4 @@
+using Coral.Services.Indexer;
 using System.Collections.Concurrent;
 using Coral.BulkExtensions;
 using Coral.Configuration;
@@ -304,6 +305,7 @@ public class ArtworkService : IArtworkService
 
     public async Task<string?> GetAlbumArtwork(Guid albumId, ArtworkSize size)
     {
+        albumId = await AlbumRedirects.ResolveOrSame(_context, albumId);
         var artwork = await _context.Artworks.FirstOrDefaultAsync(t => t.AlbumId == albumId);
 
         if (artwork == null) return null;

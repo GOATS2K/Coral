@@ -83,8 +83,12 @@ The design screenshots on the task were taken on the `coral` service while it an
 sent to `POST /api/albums/{id}/analyse`, 1 track at once). That was the wrong server: CLAUDE.md says a fresh analysis
 run uses the copy from `.kiruna/scratch-api.sh`. Every later screenshot and check (after approval, and any new design
 shot) re-analyses on the script's copy, with `bun dev` pointed at it through `CORAL_API` and the desktop view test
-through `KIRUNA_SERVICE_CORAL_URL` set to the script's URL. The `coral` service is only read. The server doesn't send the time yet, so the screenshots add `secondsLeft: 9900` to
-the real answer. The `DesignSecondsLeft` hooks and the screenshots' added `secondsLeft` are design-only and go in the build.
+through `KIRUNA_SERVICE_CORAL_URL` set to the script's URL. The `coral` service is only read. The design screenshots added a fixed time
+to the real answer, because the server didn't send one yet. The build removed every design-only piece: no
+`DesignSecondsLeft`, no cast of the status in `Settings.tsx` or `AnalysisNotice.tsx`, and no added `secondsLeft`. The
+apps read `secondsLeft` from the generated types, and the built screenshots show the server's own time. A set
+`secondsLeft` stays only in the tests' mocked answers (`e2e/analysis.spec.ts`, `HomeAnalysisTests.cs`), which check
+the exact text.
 
 ## Copy (before → after)
 

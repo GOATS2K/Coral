@@ -14,7 +14,6 @@
 		<RuntimeIdentifiers>win-x64;osx-arm64;linux-x64</RuntimeIdentifiers>
 		<SkipSwaggerGen>false</SkipSwaggerGen>
 		<SkipFrontendBuild>false</SkipFrontendBuild>
-		<SkipEssentiaBuild>false</SkipEssentiaBuild>
 		<PublishSingleFile>true</PublishSingleFile>
 		<DebugType>embedded</DebugType>
 	</PropertyGroup>
@@ -45,25 +44,6 @@
 	  <Folder Include="Properties\PublishProfiles\" />
 	</ItemGroup>
 
-    <Target Name="CopyBindingLibraries" AfterTargets="AfterBuild" Condition="'$(SkipEssentiaBuild)' != 'true'">
-        <ItemGroup>
-            <BindingLibraries Include="..\..\inference\Coral.Essentia.Cli\build\Debug\**" />
-        </ItemGroup>
-        <Copy SourceFiles="@(BindingLibraries)" DestinationFolder="$(OutDir)\%(RecursiveDir)" SkipUnchangedFiles="false" />
-    </Target>
-
-    <Target Name="PublishEssentiaCli" AfterTargets="ComputeFilesToPublish" Condition="'$(SkipEssentiaBuild)' != 'true'">
-        <!-- Include Essentia CLI executable in publish output (Linux/macOS: no extension, Windows: .exe) -->
-        <ItemGroup>
-            <EssentiaCliFiles Include="..\..\inference\Coral.Essentia.Cli\build\Coral.Essentia.Cli*" />
-            <EssentiaCliFiles Include="..\..\inference\Coral.Essentia.Cli\build\Debug\Coral.Essentia.Cli*" />
-            <ResolvedFileToPublish Include="@(EssentiaCliFiles)" Exclude="@(ResolvedFileToPublish)">
-                <RelativePath>%(FileName)%(Extension)</RelativePath>
-                <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-                <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
-            </ResolvedFileToPublish>
-        </ItemGroup>
-    </Target>
 	
 	<Target Name="PublishRunWebpack" AfterTargets="ComputeFilesToPublish" Condition="'$(SkipFrontendBuild)' != 'true'">
 		<!-- Build the coral-web frontend (Vite) -->

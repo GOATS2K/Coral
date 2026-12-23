@@ -118,7 +118,7 @@ src/clients/Coral.iOS/scripts/test-server.sh <url>   # iOS: the app and UI tests
 Each start copies `config.json` and `data/` into a new folder under `/tmp`, so a run may change them. The copy gets a
 new JWT secret and no `DataProtection-Keys`, so sign-ins and kiruna-render cookies from an earlier start are not
 valid. coral.db keeps full paths (music files, artwork), and Coral scans on start, so the script rewrites them for the
-copy. It runs `dotnet run --no-launch-profile -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true` in Development on
+copy. It runs `dotnet run --no-launch-profile -p:SkipFrontendBuild=true` in Development on
 a free port (never 5031), waits on `/api/health` and signs in with `POST /api/auth/local`. The first start builds, so
 it takes a few minutes. Without the test data it stops with "No test library" and exit 2.
 
@@ -180,7 +180,7 @@ change there before the PR.
   - **Built-in server (task 419).** A try copy must never open the user's real library or server data. The script
     starts it with `CORAL_Paths__Data=%LOCALAPPDATA%\Coral Try\data\server`, and a try build started by hand sets it
     itself, so the built-in server must keep honouring that variable. It must not use port 5031 or `%LOCALAPPDATA%\Coral`. The publish already passes
-    `-p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true -p:SkipSwaggerGen=true` for the Coral.Api build steps.
+    `-p:SkipFrontendBuild=true -p:SkipSwaggerGen=true` for the Coral.Api build steps.
 
 ## Tests in a box with little memory
 
@@ -192,7 +192,7 @@ A box can have 3 GB of memory. A command that uses more is stopped with exit cod
   project at a time.
 
   ```bash
-  dotnet build tests/lib/Coral.Api.Tests -m:1 -p:SkipEssentiaBuild=true -p:SkipFrontendBuild=true
+  dotnet build tests/lib/Coral.Api.Tests -m:1 -p:SkipFrontendBuild=true
   dotnet build-server shutdown
   dotnet test tests/lib/Coral.Api.Tests --no-build
   ```

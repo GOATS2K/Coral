@@ -11,6 +11,13 @@
         /// download, hasn't come yet. Kept in the database, so a restart releases them.
         /// </summary>
         public bool ScanHeld { get; set; }
+
+        /// <summary>
+        /// A scan wrote or deleted tracks and hasn't joined albums since (AlbumJoins). Set with the first change, cleared
+        /// after the join step, so a scan stopped in between leaves it for the next one.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]   // the scan's own state: not part of the API
+        public bool AlbumJoinsPending { get; set; }
         public List<AudioFile> AudioFiles { get; set; } = null!;
     }
 }

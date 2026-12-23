@@ -262,14 +262,14 @@ public sealed class VelopackUpdater : IUpdater
     private static extern uint geteuid();
 
     /// <summary>
-    /// macOS, when this app is signed with a Developer ID: the new Coral.app must pass codesign --verify --deep --strict
-    /// and be signed by the same team. Gatekeeper doesn't check it: the download has no quarantine flag. An ad hoc
-    /// signed app (a release without keys) has no team to compare, and an ad hoc signature proves nothing about who
-    /// made it: there the signed feed is the check.
+    /// macOS: the new Coral.app must pass codesign --verify --deep --strict, and be signed by the same team when this app
+    /// is signed with a Developer ID. Gatekeeper doesn't check it: the download has no quarantine flag. An ad hoc
+    /// signed app (a release without keys, every pull request's build) has no team to compare, and an ad hoc signature
+    /// proves nothing about who made it: there the signed feed is the check, and this only tests the package's layout.
     /// </summary>
     private async Task CheckMacSignature(CancellationToken cancellationToken)
     {
-        if (await TeamOf(VelopackLocator.Current.RootAppDir, cancellationToken) is not { } team) return;
+        var team = await TeamOf(VelopackLocator.Current.RootAppDir, cancellationToken);
         var package = Path.Combine(VelopackLocator.Current.PackagesDir!, _found!.TargetFullRelease.FileName);
         var temp = Directory.CreateTempSubdirectory("coral-update-");
         try
@@ -277,16 +277,40 @@ public sealed class VelopackUpdater : IUpdater
             // ditto, as macOS packs it: it keeps the modes and symlinks the signature covers (ZipFile drops them).
             var unpacked = await Run("ditto", ["-x", "-k", package, temp.FullName], cancellationToken);
             if (!unpacked.Ok) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update didn't unpack: {unpacked.Output}");
-            var app = Directory.EnumerateDirectories(temp.FullName, "*.app", SearchOption.AllDirectories).FirstOrDefault()
+            var app = RestoreBundle(temp.FullName)
                       ?? throw new UpdateDownloadException(DownloadFailure.Damaged, "The update has no app bundle.");
-            var same = await Run("codesign", ["--verify", "--deep", "--strict",
-                $"-R=anchor apple generic and certificate leaf[subject.OU] = \"{team}\"", app], cancellationToken);
-            if (!same.Ok) throw new UpdateDownloadException(DownloadFailure.Damaged, $"The update is not signed by team {team}: {same.Output}");
+            string[] sameTeam = team is null ? [] : [$"-R=anchor apple generic and certificate leaf[subject.OU] = \"{team}\""];
+            var signed = await Run("codesign", ["--verify", "--deep", "--strict", .. sameTeam, app], cancellationToken);
+            if (signed.Ok) return;
+            var problem = team is null ? "The update's signature is not valid" : $"The update is not signed by team {team}";
+            throw new UpdateDownloadException(DownloadFailure.Damaged, $"{problem}: {signed.Output}");
         }
         finally
         {
             try { temp.Delete(true); } catch (IOException) { }
         }
+    }
+
+    /// <summary>
+    /// The Coral.app in an unpacked update package, as Velopack installs it (extract_lib_contents_to_path in its
+    /// bundle.rs, 1.2.161); null when there is none. The package holds the bundle's content in lib/app, with no .app
+    /// folder, and each link as a file "name.__symlink" whose text is the target. The bundle's signature covers the
+    /// links, so they must be links again before codesign checks it.
+    /// </summary>
+    internal static string? RestoreBundle(string unpacked)
+    {
+        const string link = ".__symlink";
+        var content = Path.Combine(unpacked, "lib", "app");
+        if (!Directory.Exists(Path.Combine(content, "Contents"))) return null;
+        foreach (var file in Directory.GetFiles(content, $"*{link}", SearchOption.AllDirectories))
+        {
+            var target = File.ReadAllText(file).TrimEnd('/');
+            File.Delete(file);
+            File.CreateSymbolicLink(file[..^link.Length], target);
+        }
+        var app = Path.Combine(unpacked, "Coral.app");
+        Directory.Move(content, app);
+        return app;
     }
 
     /// <summary>The Developer ID team of a signed app, or null for an ad hoc signature.</summary>

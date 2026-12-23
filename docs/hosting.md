@@ -29,13 +29,7 @@ Download the zip for your system from [Releases](https://github.com/GOATS2K/Cora
 (x64), Linux (x64 and arm64) and macOS (Intel and Apple silicon). Unzip it, start `Coral.Api` (`Coral.Api.exe` on
 Windows) and open `http://localhost:5000`.
 
-**On macOS**, run this once after you unzip it, with the path of the unzipped folder. macOS then lets the server start.
-
-```bash
-xattr -dr com.apple.quarantine <folder>
-```
-
-Sound analysis needs a Mac with Apple silicon.
+**On macOS**, sound analysis needs a Mac with Apple silicon.
 
 **On Linux**, the FFmpeg in the zip needs glibc 2.35 or newer, for example Ubuntu 22.04. On an older system, install
 FFmpeg yourself and delete `ffmpeg` and `ffprobe` from the server's folder. Coral then uses the ones on your PATH. This

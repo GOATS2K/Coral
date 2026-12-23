@@ -162,7 +162,7 @@ public sealed partial class ShellViewModel
     }
 
     /// <summary>
-    /// Player bar ···: Find similar tracks, Add to queue, Add to playlist ›, Download (another server only), then
+    /// Player bar ···: Add to queue, Add to playlist ›, Download (another server only), then
     /// Go to album (its name as detail) and favourite, then an Artists header with each artist and their role. No Play
     /// next: the track is already playing.
     /// </summary>
@@ -171,7 +171,6 @@ public sealed partial class ShellViewModel
         var fav = Player.Current?.Track.Id == t.Id ? NowPlaying.Favorited : IsFavourite(t.Id, t.Favorited);
         List<MenuEntry> menu =
         [
-            new("Find similar tracks", Icons.Sparkle, FindSimilar),
             new("Add to queue", Icons.AddToQueue, () => QueueTracks([t], next: false, AlbumArt(t.Album.Id))),
             AddToPlaylistEntry([t]),
         ];
@@ -195,17 +194,6 @@ public sealed partial class ShellViewModel
         ArtistRole.Remixer => "Remixer",
         _ => "",
     };
-
-    /// <summary>Raised by Find similar tracks once the Now playing panel is open: it scrolls to More like this.</summary>
-    public event Action? SimilarRequested;
-
-    /// <summary>Find similar tracks (as on iOS): Now playing's More like this.</summary>
-    private void FindSimilar()
-    {
-        if (Player.Current is null) return;
-        NowPlayingOpen = true;
-        SimilarRequested?.Invoke();
-    }
 
     /// <summary>
     /// The page the player bar's title opens, and its name for the "Playing from …" tooltip. Null when playback

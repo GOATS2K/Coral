@@ -936,8 +936,7 @@ public class Snapshots
     }
 
     /// <summary>
-    /// The player bar's ··· menu, opened above the bar (95), and Find similar tracks opening Now playing at More
-    /// like this (96). Plays from CORAL_SNAPSHOT_ALBUM when set, else from the first album on Home.
+    /// The player bar's ··· menu, opened above the bar (95), and the Up next panel with autoplay off (97). Plays from CORAL_SNAPSHOT_ALBUM when set, else from the first album on Home.
     /// </summary>
     private async Task SnapPlayerBar(MainWindow window, ShellViewModel shell, CardViewModel firstAlbum, string t)
     {
@@ -956,12 +955,9 @@ public class Snapshots
         more.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         await Pump(TimeSpan.FromSeconds(0.6));
         Snap(window, $"{t}-95-player-bar-menu");
-        var similar = window.GetVisualDescendants().OfType<MenuItem>().First(m => m.Header as string == "Find similar tracks");
         CloseMenus(window);
-        shell.PlayerBarMenu(shell.Player.Current!.Track)[0].Pick!();
+        shell.NowPlayingOpen = true;
         await Pump(TimeSpan.FromSeconds(1.5));
-        Snap(window, $"{t}-96-find-similar");
-        Assert.NotNull(similar);
         // The ∞ toggle off (text colour on the pill), then back on.
         var autoplay = shell.Player.Autoplay;
         shell.Player.Autoplay = false;

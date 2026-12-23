@@ -61,6 +61,8 @@ jobs:
   # and ffprobe command line of the server on the test media, then the server on an empty data folder: scan
   # tests/Content, the web app, AAC (HLS and a file) and sound analysis. osx-x64 runs under Rosetta and has no sound
   # analysis (ONNX Runtime has no osx-x64 library): there the check reads /api/health's line about it.
+  # macOS: the folder is first signed ad hoc with the hardened runtime (sign-macos.sh sign-folder), the path a tag's
+  # Developer ID signing takes in create-release.yml › macos-sign, and checked signed.
   check:
     name: Check
     needs: package
@@ -87,6 +89,7 @@ jobs:
         with:
           sparse-checkout: |
             src/server/Coral.Api/Packaging
+            src/clients/Coral.Desktop/Packaging
             tests/Content
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -118,6 +121,34 @@ jobs:
             *) unzip -q coral-v*.zip ;;
           esac
           ls
+      - name: Sign ad hoc with the hardened runtime
+        if: startsWith(inputs.rid, 'osx-')
+        run: |
+          folder=$(ls -d "$GITHUB_WORKSPACE"/package/coral-v*/)
+          src/clients/Coral.Desktop/Packaging/sign-macos.sh sign-folder "${folder%/}" adhoc-hardened
+          src/clients/Coral.Desktop/Packaging/sign-macos.sh verify-folder "${folder%/}" adhoc-hardened
+      # Only for this pull request (445), removed before it is ready: does a GitHub Mac block quarantined ad hoc code
+      # started from a script? It never fails the job.
+      - name: Gatekeeper on this runner
+        if: inputs.rid == 'osx-x64'
+        continue-on-error: true
+        run: |
+          folder=$(ls -d "$GITHUB_WORKSPACE"/package/coral-v*/)
+          copy=$RUNNER_TEMP/quarantined
+          rm -rf "$copy"
+          ditto "${folder%/}" "$copy"
+          src/clients/Coral.Desktop/Packaging/sign-macos.sh quarantine "$copy"
+          xattr -l "$copy/Coral.Api"
+          spctl --status || true
+          echo "ffmpeg -version:"
+          "$copy/ffmpeg" -version | head -1 && echo "ffmpeg ran" || echo "ffmpeg did not run: exit $?"
+          echo "Coral.Api:"
+          CORAL_Paths__Data=$(mktemp -d) ASPNETCORE_URLS=http://127.0.0.1:5097 "$copy/Coral.Api" > "$RUNNER_TEMP/api.log" 2>&1 &
+          pid=$!
+          sleep 20
+          if kill -0 "$pid" 2>/dev/null; then echo "Coral.Api is running"; kill "$pid"; else wait "$pid" || echo "Coral.Api stopped: exit $?"; fi
+          head -20 "$RUNNER_TEMP/api.log"
+          log show --last 2m --predicate 'process == "syspolicyd"' --style compact 2>/dev/null | tail -20 || true
       - name: Check the zip
         run: |
           python=python3

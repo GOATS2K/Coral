@@ -27,6 +27,11 @@ else
                 server=true
                 ;;
             .github/workflows/server.yml | src/server/Coral.Api/Packaging/*) server=true ;;
+            # The server's macOS check signs its folder with these too.
+            "$app"/Packaging/sign-macos.sh | "$app"/Packaging/Coral.entitlements | "$app"/Packaging/Coral.adhoc.entitlements)
+                full
+                server=true
+                ;;
             # The desktop package has the server in it.
             src/server/Coral.Api/Coral.Api.csproj)
                 server=true

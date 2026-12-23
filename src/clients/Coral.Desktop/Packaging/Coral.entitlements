@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Coral Desktop under the hardened runtime: the fewest entitlements .NET needs.
+<!-- Coral Desktop and the macOS server zips' Coral.Api under the hardened runtime: the fewest entitlements .NET needs.
      allow-jit: CoreCLR's JIT writes the code it compiles into MAP_JIT memory. Without it the app stops at start.
      Library validation stays on: every library in the bundle (libmpv, SkiaSharp, DuckDB, ONNX Runtime, .NET's own)
-     is signed with the same Developer ID by sign-macos.sh. -->
+     is signed with the same Developer ID by sign-macos.sh. So is each file of a server folder (sign-folder): the
+     server's native libraries, ffmpeg and ffprobe. -->
 <plist version="1.0">
 <dict>
 	<key>com.apple.security.cs.allow-jit</key>

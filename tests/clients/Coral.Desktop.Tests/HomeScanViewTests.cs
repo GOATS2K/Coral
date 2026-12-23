@@ -1,91 +1,142 @@
-using System.Net;
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
-using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Coral.Desktop.Api;
-using Coral.Desktop.Services;
+using Coral.Desktop.Playback;
 using Coral.Desktop.ViewModels;
+using Coral.Desktop.Views.Controls;
 using NSubstitute;
-using SkiaSharp;
 
 namespace Coral.Desktop.Tests;
 
-/// <summary>The scan card on Home, drawn by the real view.</summary>
-[Collection(nameof(Snapshots))]
+/// <summary>The scan card on Home follows what the library hub tells.</summary>
 public class HomeScanViewTests
 {
-    private static readonly string[] Names = ["Harbour Lights", "Paper Moons", "Night Bus", "Low Tide", "Glass Garden", "Second Sun", "Slow Rivers", "Northern Line", "Amber", "Static Bloom", "Undertow", "Small Hours"];
-    private static readonly string[] Artists = ["Maren Vale", "Tidewater", "Kestrel", "Ola Finch", "The Quiet Post", "Juno Park"];
-
-    [AvaloniaFact]
-    public async Task Draw()
+    private sealed class FakeLibraryHub : ILibraryHub
     {
-        if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is not { Length: > 0 } dir) return;
-        Directory.CreateDirectory(dir);
-        ImageStore.Shared.UseThisComputer(new Covers());
-        var api = Make.Api(admin: true);
-        api.Base.Returns(ThisComputer.Base);
-        api.Resolve(Arg.Any<string?>()).Returns(c => c.Arg<string?>() is { } p ? new Uri(ThisComputer.Base, p) : null);
-        var albums = Names.Select((n, i) => new SimpleAlbumDto
+        public ILibraryHubEvents Events { get; private set; } = null!;
+        public Task Start(ILibraryHubEvents events, CancellationToken ct = default)
         {
-            Id = Guid.NewGuid(), Name = n, ReleaseYear = 2009 + i, CreatedAt = DateTimeOffset.UnixEpoch, Favorited = false,
-            Artists = [new SimpleArtistDto { Id = Guid.NewGuid(), Name = Artists[i % Artists.Length], Favorited = false }],
-            Artworks = new ArtworkDto { Small = $"/c/{i}", Medium = $"/c/{i}", Original = $"/c/{i}", Colors = [] },
-        }).ToList();
-        api.RecentlyAddedAlbums(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleAlbumDto>>(albums.Take(6).ToList()));
+            Events = events;
+            return Task.CompletedTask;
+        }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private static SimpleAlbumDto Album(string name) => new()
+    {
+        Id = Guid.NewGuid(), Name = name, Artists = [], ReleaseYear = 2020, CreatedAt = DateTimeOffset.UnixEpoch, Favorited = false,
+    };
+
+    private static Task Until(Func<bool> done) => ServerModeViewTests.Pump(done, TimeSpan.FromSeconds(5));
+
+    private static ICoralApi Api(List<SimpleAlbumDto> albums)
+    {
+        var api = Make.Api(); // not an admin
+        api.RecentlyAddedAlbums(Arg.Any<CancellationToken>()).Returns(_ => albums.ToList());
         api.MostPlayedAlbums(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleAlbumDto>>([]));
         api.AlbumRecommendations(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<AlbumRecommendationDto>>([]));
-        api.AllAlbums(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleAlbumDto>>(albums));
+        api.AllAlbums(Arg.Any<CancellationToken>()).Returns(_ => albums.ToList());
         api.RecentlyPlayed(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<RecentlyPlayedDto>>([]));
-        var ui = await ViewShell.Create(api, name: "home-scan");
-        var window = ui.Window(1280, 860);
+        return api;
+    }
+
+    [AvaloniaFact]
+    public async Task TheCardFollowsAScanAndItsAlbumsShowAsTheyAreSaved()
+    {
+        var albums = new List<SimpleAlbumDto> { Album("First") };
+        var ui = await ViewShell.Create(Api(albums), name: "home-scan");
+        var now = DateTime.UtcNow;
+        ui.Shell.Now = () => now;
+        var hub = new FakeLibraryHub();
+        await ui.Shell.ListenToLibrary(hub);
+        var window = ui.Window();
         try
         {
             ui.Shell.GoHomeCommand.Execute(null);
             var home = Assert.IsType<HomePageViewModel>(ui.Shell.CurrentPage);
-            await ServerModeViewTests.Pump(() => !home.IsLoading && home.Sections.Count > 0, TimeSpan.FromSeconds(10));
-            foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
-            {
-                Application.Current!.RequestedThemeVariant = theme;
-                home.ScanLine = "Scanning";
-                home.ScanFraction = 0;
-                await Save(window, dir, $"{theme}-start.png");
-                home.ScanLine = $"Scanning · {3240:N0} of {8300:N0} tracks";
-                home.ScanFraction = 3240 / 8300.0;
-                await Save(window, dir, $"{theme}-scan.png");
-            }
-            home.ScanLine = null;
-            await Save(window, dir, "after.png");
+            await Until(() => home.Sections.Count > 0 && window.GetVisualDescendants().OfType<Border>().Any(b => b.Name == "ScanCard"));
+            var card = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "ScanCard");
+            var line = card.GetVisualDescendants().OfType<TextBlock>().Single();
+            var ring = card.GetVisualDescendants().OfType<ProgressRing>().Single();
+            Assert.False(card.IsVisible);
+
+            var scan = new ScanProgress(Guid.NewGuid());
+            hub.Events.ScanMoved(scan);
+            await Until(() => card.IsVisible);
+            Assert.True(card.IsVisible);
+            Assert.Equal("Scanning", line.Text);
+            Assert.Equal(0, ring.Value);
+
+            scan = scan with { Counted = true, ExpectedTracks = 8300, TracksAdded = 3000, TracksUpdated = 240 };
+            hub.Events.ScanMoved(scan);
+            await Until(() => line.Text != "Scanning");
+            Assert.Equal($"Scanning · {3240:N0} of {8300:N0} tracks", line.Text);
+            Assert.Equal(3240 / 8300.0, ring.Value, 6);
+
+            // A saved batch: its album comes in place.
+            var section = home.Sections[0];
+            var first = section.Cards[0];
+            albums.Add(Album("From the batch"));
+            now += TimeSpan.FromSeconds(4);
+            hub.Events.ScanMoved(scan with { BatchesSaved = 1 });
+            await Until(() => home.Sections[0].Cards.Count == 2);
+            Assert.Equal(["First", "From the batch"], home.Sections[0].Cards.Select(c => c.Title));
+            Assert.False(home.IsLoading);
+
+            // All tracks are in, the analysis goes on: the card goes, and stays away.
+            scan = scan with { IndexingDone = true, TracksAdded = 8060 };
+            hub.Events.ScanMoved(scan);
+            await Until(() => !card.IsVisible);
+            Assert.False(card.IsVisible);
+            hub.Events.ScanMoved(scan);
+            await ServerModeViewTests.Pump(() => card.IsVisible, TimeSpan.FromMilliseconds(200));
+            Assert.False(card.IsVisible);
         }
         finally
         {
-            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
             window.Close();
         }
     }
 
-    private static async Task Save(Window window, string dir, string name)
+    [Fact]
+    public async Task FoldersAreAddedUpAndTheCardStaysBetweenThem()
     {
-        await ServerModeViewTests.Pump(() => false, TimeSpan.FromSeconds(1));
-        window.CaptureRenderedFrame()?.Save(Path.Combine(dir, name));
+        var scans = new LibraryScans { Linger = TimeSpan.FromMilliseconds(100) };
+        var lines = new List<string?>();
+        scans.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LibraryScans.Line)) lines.Add(scans.Line); };
+        var one = new ScanProgress(Guid.NewGuid(), Counted: true, ExpectedTracks: 10, TracksAdded: 10);
+        var two = new ScanProgress(Guid.NewGuid());
+
+        scans.Moved(one);
+        scans.Moved(one with { IndexingDone = true });
+        scans.Moved(two);
+        scans.Moved(two with { Counted = true, ExpectedTracks = 30, TracksAdded = 5 });
+        Assert.Equal("Scanning · 15 of 40 tracks", scans.Line);
+        Assert.Equal(15 / 40.0, scans.Fraction, 6);
+        Assert.DoesNotContain(null, lines);
+
+        scans.Ended(two.RequestId);
+        for (var i = 0; i < 100 && scans.Line is not null; i++) await Task.Delay(50);
+        Assert.Null(scans.Line);
     }
 
-    /// <summary>Plain two-colour covers.</summary>
-    private sealed class Covers : HttpMessageHandler
+    [Fact]
+    public void TheFileWatcherAndAScanWithNothingNewShowNoCard()
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            _ = int.TryParse(request.RequestUri!.Segments[^1], out var i);
-            using var surface = SKSurface.Create(new SKImageInfo(600, 600));
-            surface.Canvas.Clear(SKColor.FromHsl(i * 47 % 360, 42, 34));
-            using var paint = new SKPaint { Color = SKColor.FromHsl((i * 47 + 40) % 360, 60, 66), IsAntialias = true };
-            if (i % 3 == 0) surface.Canvas.DrawCircle(300, 330, 170, paint);
-            else if (i % 3 == 1) surface.Canvas.DrawRect(90, 300, 420, 60 + i * 12, paint);
-            else for (var k = 0; k < 5; k++) surface.Canvas.DrawRect(80 + k * 95, 480 - k * 70, 50, 60 + k * 70, paint);
-            using var data = surface.Snapshot().Encode(SKEncodedImageFormat.Png, 90);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data.ToArray()) });
-        }
+        var scans = new LibraryScans();
+        scans.Moved(new ScanProgress(Guid.NewGuid(), Counted: true, FromFileWatcher: true, ExpectedTracks: 3, TracksUpdated: 1));
+        scans.Moved(new ScanProgress(Guid.NewGuid(), Counted: true));
+        Assert.Null(scans.Line);
+    }
+
+    [Fact]
+    public void ConnectingAgainShowsOnlyTheScansThatStillRun()
+    {
+        var scans = new LibraryScans();
+        var gone = new ScanProgress(Guid.NewGuid(), Counted: true, ExpectedTracks: 10, TracksAdded: 1);
+        scans.Moved(gone);
+        scans.Running([new ScanProgress(Guid.NewGuid(), Counted: true, ExpectedTracks: 20, TracksAdded: 2)]);
+        Assert.Equal("Scanning · 2 of 20 tracks", scans.Line);
     }
 }

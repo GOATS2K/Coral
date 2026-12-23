@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Coral.Database.Migrations;
 
 [DbContext(typeof(CoralDbContext))]
-[Migration("20261223180000_TrackOwnReleaseFields")]
-partial class _20261223180000_TrackOwnReleaseFields
+[Migration("20261223182830_TrackOwnReleaseFields")]
+partial class _20261223182830_TrackOwnReleaseFields
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -566,6 +566,9 @@ partial class _20261223180000_TrackOwnReleaseFields
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT");
+
+                b.Property<bool>("AlbumJoinsPending")
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()

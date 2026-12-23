@@ -198,6 +198,17 @@ public class AlbumJoinsTests
     }
 
     [Fact]
+    public void Ipod_AlbumArtistSpelledTwoWays_IsOneAlbum()
+    {
+        var tracks = Ipod(["Ana", "ana", "Ana"], [2010, null, 2010], [12, 12, 12]);
+
+        var join = Assert.Single(Plan(tracks));
+
+        Assert.Equal(3, join.TrackIds.Count);
+        Assert.Equal("Ana", join.AlbumArtistTag);
+    }
+
+    [Fact]
     public void Ipod_NoAlbumArtistTagOnAny_IsOneAlbum()
     {
         var tracks = Ipod([null, null, null], [2010, null, 2010], [12, 12, 12]);

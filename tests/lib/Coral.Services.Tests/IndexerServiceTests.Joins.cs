@@ -1,4 +1,5 @@
 using Coral.Database.Models;
+using Coral.Services.Indexer;
 using Coral.TestProviders;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -212,27 +213,33 @@ public partial class IndexerServiceTests
     }
 
     [Fact]
-    public async Task ScanLibrary_IpodJoinThatGetsASecondYear_Splits()
+    public async Task ScanLibrary_IpodJoinThatGetsASecondYear_SplitsAsOneScanWould()
     {
         var services = CreateServices();
-        var folder = NewLibraryFolder();
-        var music = Path.Combine(folder, "iPod_Control", "Music");
-        var files = new List<string>();
-        foreach (var (f, i) in new[] { "F02", "F17" }.Select((f, i) => (f, i + 1)))
+        async Task<string> Piece(string library, string folder, int track, int? year)
         {
-            var file = CopyTestFile(Path.Combine(music, f), i, $"QWER{i}.flac");
-            await TagRelease(file, "Road Songs", "Ana", "Ana", i, year: i == 2 ? null : 2010);
-            files.Add(file);
+            var file = CopyTestFile(Path.Combine(library, "iPod_Control", "Music", folder), track, $"QWER{track}.flac");
+            await TagRelease(file, "Road Songs", "Ana", "Ana", track, year);
+            return file;
         }
-        var library = LibraryAt(folder);
+        var twoScans = NewLibraryFolder();
+        await Piece(twoScans, "F02", 1, 2010);
+        await Piece(twoScans, "F17", 2, null);
+        var library = LibraryAt(twoScans);
         await ScanLibrary(services, library);
-        Assert.Single(await AlbumsOf(folder));
+        Assert.Single(await AlbumsOf(twoScans));
 
-        var third = CopyTestFile(Path.Combine(music, "F33"), 3, "QWER3.flac");
-        await TagRelease(third, "Road Songs", "Ana", "Ana", 3, year: 2011);
+        await Piece(twoScans, "F33", 3, 2011);
         await ScanLibrary(services, library);
 
-        Assert.Equal(3, (await AlbumsOf(folder)).Count);
+        var oneScan = NewLibraryFolder();
+        await Piece(oneScan, "F02", 1, 2010);
+        await Piece(oneScan, "F17", 2, null);
+        await Piece(oneScan, "F33", 3, 2011);
+        await ScanLibrary(services, LibraryAt(oneScan));
+
+        Assert.Equal(3, (await AlbumsOf(oneScan)).Count);
+        Assert.Equal(await AlbumsOf(oneScan), await AlbumsOf(twoScans));
         await AssertNoOrphans();
     }
 
@@ -279,6 +286,36 @@ public partial class IndexerServiceTests
         Assert.Equal(joined, await AlbumIdOf(bo));
         Assert.Equal(added, (await TestDatabase.Context.Albums.SingleAsync(a => a.Id == joined)).CreatedAt);
         Assert.Equal([joined], await TestDatabase.Context.FavoriteAlbums.Select(f => f.AlbumId).ToListAsync());
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task ScanLibrary_StoppedAfterItsLastBatch_TheNextScanJoins()
+    {
+        // 50 folders, so the scan saves them all in one batch, then stops before FinalizeIndexing (a crash, a restart)
+        var services = CreateServices();
+        var folder = NewLibraryFolder();
+        var ana = await ItunesPiece(Path.Combine(folder, "0 iTunes"), "Ana", 1);
+        var bo = await ItunesPiece(Path.Combine(folder, "0 iTunes"), "Bo", 2);
+        for (var i = 0; i < 48; i++)
+            await Tag(CopyTestFile(Path.Combine(folder, $"{i:00}"), i, "track.flac"), $"Album {i:00}", "Band", "Band", $"Song {i}");
+        var library = new MusicLibrary { Id = Guid.NewGuid(), LibraryPath = folder, AudioFiles = new List<AudioFile>(), LastScan = DateTime.MinValue };
+        TestDatabase.Context.MusicLibraries.Add(library);
+        await TestDatabase.Context.SaveChangesAsync();
+        await foreach (var indexed in services.IndexerService.IndexDirectoryGroups(services.DirectoryScanner.ScanLibrary(library), library))
+        {
+            if (indexed.Operation == IndexerOperation.BatchSaved)
+                break;
+        }
+        TestDatabase.Context.ChangeTracker.Clear();
+        Assert.NotEqual(await AlbumIdOf(ana), await AlbumIdOf(bo));
+
+        // A new scan reads no file, and still joins
+        await ScanLibrary(CreateServices(), library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Equal(await AlbumIdOf(ana), await AlbumIdOf(bo));
+        Assert.False(await TestDatabase.Context.MusicLibraries.Where(l => l.Id == library.Id).Select(l => l.AlbumJoinsPending).SingleAsync());
         await AssertNoOrphans();
     }
 

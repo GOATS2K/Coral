@@ -74,8 +74,9 @@ public static class AlbumJoins
             .GroupBy(t => new { Parent = Path.GetDirectoryName(Folder(t)) ?? "", t.AlbumName });
         foreach (var release in ipodReleases)
         {
+            // The album artist as the album key sees it ("Ana" and "ana" are one, as are "VA" and "Various Artists")
             var byAlbumArtist = release
-                .GroupBy(t => string.IsNullOrWhiteSpace(t.AlbumArtistTag) ? null : t.AlbumArtistTag)
+                .GroupBy(t => AlbumArtistKey(t.AlbumArtistTag))
                 .ToList();
             foreach (var group in byAlbumArtist)
             {
@@ -85,7 +86,7 @@ public static class AlbumJoins
                 var members = group.ToList();
                 if (members.Select(PieceOf).Distinct().Count() < 2 || !Consistent(members))
                     continue;
-                Add($"join:ipod:{AlbumIdentity.Normalize(release.Key.Parent)}|{AlbumIdentity.Normalize(group.Key)}", members);
+                Add($"join:ipod:{AlbumIdentity.Normalize(release.Key.Parent)}|{group.Key}", members);
             }
         }
 
@@ -127,9 +128,13 @@ public static class AlbumJoins
 
         void Add(string key, List<JoinTrack> members)
         {
-            var albumArtists = members.Select(t => string.IsNullOrWhiteSpace(t.AlbumArtistTag) ? null : t.AlbumArtistTag)
-                .Distinct().ToList();
-            var albumArtist = albumArtists.Count == 1 ? albumArtists[0] : null;
+            // One album artist (however it is spelled): its most common spelling
+            var albumArtist = members.Select(t => AlbumArtistKey(t.AlbumArtistTag)).Distinct().Count() == 1
+                ? members.Select(t => string.IsNullOrWhiteSpace(t.AlbumArtistTag) ? null : t.AlbumArtistTag)
+                    .GroupBy(a => a)
+                    .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
+                    .First().Key
+                : null;
             var artists = members.Select(t => t.ArtistTag?.Trim().ToLowerInvariant()).Where(a => !string.IsNullOrEmpty(a))
                 .Distinct().Count();
             var compilation = members.Any(t => t.IsCompilation) || (albumArtist == null && artists > 1);
@@ -149,6 +154,12 @@ public static class AlbumJoins
         var name = Letters(albumName);
         return name.Length > 0 && Letters(Path.GetFileName(folder)).Contains(name, StringComparison.Ordinal);
     }
+
+    /// <summary>The album artist as <see cref="AlbumIdentity.GroupKey"/> compares it; null without one.</summary>
+    private static string? AlbumArtistKey(string? tag) =>
+        string.IsNullOrWhiteSpace(tag) ? null
+        : AlbumIdentity.IsVariousArtists(tag) ? AlbumIdentity.Normalize(AlbumIdentity.VariousArtists)
+        : AlbumIdentity.Normalize(tag);
 
     private static string Folder(JoinTrack t) => Path.GetDirectoryName(t.Path) ?? "";
 

@@ -59,8 +59,10 @@ A static class like `AlbumCredits` and `AlbumTypes`.
      grandparent (inside the library) and album name. Join when there are 2+ folders, no track in any of them has an
      album artist tag, and the number checks pass. Key `join:itunes:<root>`.
   3. **iPod**: tracks whose folder matches `^F\d{2}$` (00 to 49, any case). Group by parent folder and album name,
-     then by album artist tag. A group with a tag joins when the number checks pass. The group without one joins
-     only when no track of that name under that parent has a tag. Key `join:ipod:<parent>|<album artist or empty>`.
+     then by album artist as `AlbumIdentity.GroupKey` compares it ("Ana" and "ana" are one; "VA" is "Various
+     Artists"). A group with a tag joins when the number checks pass, under its most common spelling. The group
+     without one joins only when no track of that name under that parent has a tag. Key
+     `join:ipod:<parent>|<normalised album artist or empty>`, so one release never gets two albums with one key.
   - Album artist and compilation of a joined album: one album artist tag on all tracks keeps it. Otherwise the tag is
     null, and `IsCompilation` is true when the track artist tags differ, so `AlbumCredits` gives "Various Artists". If
     all tracks have one artist, that artist is the album's.
@@ -100,9 +102,15 @@ columns on `Track`, written by `CreateTrackBulk` and `UpdateTrackBulk` from the 
 `OwnIsCompilation`). One EF migration (`TrackOwnReleaseFields`) adds them and fills them from each track's current
 album, which is right for every library scanned before this change (no `join:` albums exist yet).
 
+The same migration adds `MusicLibrary.AlbumJoinsPending` (default false): a scan sets it with its first written or
+deleted track, and `FinalizeIndexing` clears it after the join step.
+
 ### `IndexerService.cs`
 
-- Remember whether the scan wrote or deleted a track. A scan that changed nothing skips the join step.
+- Remember whether the scan wrote or deleted a track, in memory and in `MusicLibrary.AlbumJoinsPending`. The join
+  step runs when either is set. A scan stopped after it saved a batch, before `FinalizeIndexing`, leaves the flag
+  set, so the next scan joins even when it reads no file. A scan that changed nothing, after one that finished,
+  skips the join step.
 - `FinalizeIndexing`: after `MoveFavorites`, call `AlbumJoins.Apply(context, library, logger)`. After it,
   `MoveFavorites` would move a favourite to a piece `Apply` already emptied. Before it, a favourite on a joined album
   that indexing emptied moves to a piece, and `Apply` moves it back. Then the existing `DeleteEmptyArtistsAndAlbums`
@@ -163,7 +171,10 @@ No API, DTO, `openapi.json` or client changes. The migration is the only schema 
   file changes keeps the joined album's id and favourite.
 - Split back: scan iTunes pieces A+B (joined), add C with a duplicate track number (and, a second case, a second
   year), scan again. The albums equal one scan of A+B+C in a fresh database: split, each piece its own album. The
-  same for an iPod join that gets a second year.
+  same for an iPod join that gets a second year (also compared with one scan in a fresh library).
+- A scan of 50 folders stopped right after its batch is saved: the pieces are apart. The next scan reads no file and
+  still joins them, and clears `AlbumJoinsPending`. Without the flag this test fails.
+- iPod album artist spelled "Ana" and "ana": one join under "Ana".
 - iPod folders with no album artist tag scan to one album, credited to the track artist.
 - SearchText: after a join, searching for each track artist and for "Various Artists" finds the joined album.
 - The migration fills the `Own…` columns from the album (`TrackOwnReleaseMigrationTests`: a database at the

@@ -425,25 +425,31 @@ extension Components {
             internal var isAuthenticated: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/AuthStatusResponse/localSignInAvailable`.
             internal var localSignInAvailable: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/AuthStatusResponse/instanceId`.
+            internal var instanceId: Swift.String
             /// Creates a new `AuthStatusResponse`.
             ///
             /// - Parameters:
             ///   - requiresSetup:
             ///   - isAuthenticated:
             ///   - localSignInAvailable:
+            ///   - instanceId:
             internal init(
                 requiresSetup: Swift.Bool,
                 isAuthenticated: Swift.Bool,
-                localSignInAvailable: Swift.Bool
+                localSignInAvailable: Swift.Bool,
+                instanceId: Swift.String
             ) {
                 self.requiresSetup = requiresSetup
                 self.isAuthenticated = isAuthenticated
                 self.localSignInAvailable = localSignInAvailable
+                self.instanceId = instanceId
             }
             internal enum CodingKeys: String, CodingKey {
                 case requiresSetup
                 case isAuthenticated
                 case localSignInAvailable
+                case instanceId
             }
         }
         /// - Remark: Generated from `#/components/schemas/BpmSource`.
@@ -454,7 +460,7 @@ extension Components {
         /// - Remark: Generated from `#/components/schemas/ChangePasswordRequest`.
         internal struct ChangePasswordRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/ChangePasswordRequest/currentPassword`.
-            internal var currentPassword: Swift.String
+            internal var currentPassword: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ChangePasswordRequest/newPassword`.
             internal var newPassword: Swift.String
             /// Creates a new `ChangePasswordRequest`.
@@ -463,7 +469,7 @@ extension Components {
             ///   - currentPassword:
             ///   - newPassword:
             internal init(
-                currentPassword: Swift.String,
+                currentPassword: Swift.String? = nil,
                 newPassword: Swift.String
             ) {
                 self.currentPassword = currentPassword
@@ -939,6 +945,10 @@ extension Components {
             internal var lastScan: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/MusicFolderDto/scan`.
             internal var scan: Components.Schemas.ScanJobProgress?
+            /// - Remark: Generated from `#/components/schemas/MusicFolderDto/pendingScan`.
+            internal var pendingScan: Components.Schemas.ScanJobProgress?
+            /// - Remark: Generated from `#/components/schemas/MusicFolderDto/scanHeld`.
+            internal var scanHeld: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/MusicFolderDto/gpuOffer`.
             internal var gpuOffer: Components.Schemas.GpuOfferDto?
             /// Creates a new `MusicFolderDto`.
@@ -949,6 +959,8 @@ extension Components {
             ///   - trackCount:
             ///   - lastScan:
             ///   - scan:
+            ///   - pendingScan:
+            ///   - scanHeld:
             ///   - gpuOffer:
             internal init(
                 id: Swift.String,
@@ -956,6 +968,8 @@ extension Components {
                 trackCount: Swift.Int32,
                 lastScan: Foundation.Date,
                 scan: Components.Schemas.ScanJobProgress? = nil,
+                pendingScan: Components.Schemas.ScanJobProgress? = nil,
+                scanHeld: Swift.Bool? = nil,
                 gpuOffer: Components.Schemas.GpuOfferDto? = nil
             ) {
                 self.id = id
@@ -963,6 +977,8 @@ extension Components {
                 self.trackCount = trackCount
                 self.lastScan = lastScan
                 self.scan = scan
+                self.pendingScan = pendingScan
+                self.scanHeld = scanHeld
                 self.gpuOffer = gpuOffer
             }
             internal enum CodingKeys: String, CodingKey {
@@ -971,6 +987,8 @@ extension Components {
                 case trackCount
                 case lastScan
                 case scan
+                case pendingScan
+                case scanHeld
                 case gpuOffer
             }
         }
@@ -1321,6 +1339,12 @@ extension Components {
             internal var tracksSkipped: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/ScanJobProgress/embeddingsCompleted`.
             internal var embeddingsCompleted: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/ScanJobProgress/filesFound`.
+            internal var filesFound: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/ScanJobProgress/trigger`.
+            internal var trigger: Components.Schemas.ScanTrigger?
+            /// - Remark: Generated from `#/components/schemas/ScanJobProgress/phase`.
+            internal var phase: Components.Schemas.ScanPhase?
             /// - Remark: Generated from `#/components/schemas/ScanJobProgress/startedAt`.
             internal var startedAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/ScanJobProgress/completedAt`.
@@ -1341,6 +1365,9 @@ extension Components {
             ///   - tracksDeleted:
             ///   - tracksSkipped:
             ///   - embeddingsCompleted:
+            ///   - filesFound:
+            ///   - trigger:
+            ///   - phase:
             ///   - startedAt:
             ///   - completedAt:
             ///   - isFailed:
@@ -1355,6 +1382,9 @@ extension Components {
                 tracksDeleted: Swift.Int32,
                 tracksSkipped: Swift.Int32,
                 embeddingsCompleted: Swift.Int32,
+                filesFound: Swift.Int32? = nil,
+                trigger: Components.Schemas.ScanTrigger? = nil,
+                phase: Components.Schemas.ScanPhase? = nil,
                 startedAt: Foundation.Date,
                 completedAt: Foundation.Date? = nil,
                 isFailed: Swift.Bool,
@@ -1369,6 +1399,9 @@ extension Components {
                 self.tracksDeleted = tracksDeleted
                 self.tracksSkipped = tracksSkipped
                 self.embeddingsCompleted = embeddingsCompleted
+                self.filesFound = filesFound
+                self.trigger = trigger
+                self.phase = phase
                 self.startedAt = startedAt
                 self.completedAt = completedAt
                 self.isFailed = isFailed
@@ -1384,11 +1417,21 @@ extension Components {
                 case tracksDeleted
                 case tracksSkipped
                 case embeddingsCompleted
+                case filesFound
+                case trigger
+                case phase
                 case startedAt
                 case completedAt
                 case isFailed
                 case errorMessage
             }
+        }
+        /// - Remark: Generated from `#/components/schemas/ScanPhase`.
+        internal enum ScanPhase: String, Codable, Hashable, Sendable, CaseIterable {
+            case waiting = "Waiting"
+            case listing = "Listing"
+            case reading = "Reading"
+            case analysing = "Analysing"
         }
         /// - Remark: Generated from `#/components/schemas/ScanRequestInfo`.
         internal struct ScanRequestInfo: Codable, Hashable, Sendable {
@@ -1418,6 +1461,13 @@ extension Components {
                 case libraryId
                 case libraryName
             }
+        }
+        /// - Remark: Generated from `#/components/schemas/ScanTrigger`.
+        internal enum ScanTrigger: String, Codable, Hashable, Sendable, CaseIterable {
+            case manual = "Manual"
+            case fileSystemEvent = "FileSystemEvent"
+            case libraryAdded = "LibraryAdded"
+            case scheduled = "Scheduled"
         }
         /// - Remark: Generated from `#/components/schemas/SearchResult`.
         internal struct SearchResult: Codable, Hashable, Sendable {
@@ -2298,25 +2348,31 @@ extension Components {
             internal var username: Swift.String
             /// - Remark: Generated from `#/components/schemas/UserDto/role`.
             internal var role: Components.Schemas.UserRole
+            /// - Remark: Generated from `#/components/schemas/UserDto/hasPassword`.
+            internal var hasPassword: Swift.Bool
             /// Creates a new `UserDto`.
             ///
             /// - Parameters:
             ///   - id:
             ///   - username:
             ///   - role:
+            ///   - hasPassword:
             internal init(
                 id: Swift.String,
                 username: Swift.String,
-                role: Components.Schemas.UserRole
+                role: Components.Schemas.UserRole,
+                hasPassword: Swift.Bool
             ) {
                 self.id = id
                 self.username = username
                 self.role = role
+                self.hasPassword = hasPassword
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
                 case username
                 case role
+                case hasPassword
             }
         }
         /// - Remark: Generated from `#/components/schemas/UserRole`.

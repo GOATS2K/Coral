@@ -35,7 +35,7 @@ struct SoundAnalysisPage: View {
         .navigationTitle("Sound analysis")
         .plainBack("Settings")
         .task {
-            await poll(every: { status?.analysing == true }) {
+            await Poll().run(busy: { status?.analysing == true }) {
                 guard let s = try? await app.api?.run({ try await $0.getSoundAnalysis().ok.body.json }) else { return }
                 if status == nil { concurrency = Int(s.maxConcurrentInstances) }
                 status = s

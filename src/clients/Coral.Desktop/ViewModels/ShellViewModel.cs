@@ -76,6 +76,7 @@ public sealed partial class ShellViewModel : ObservableObject
         DownloadStore? downloads = null, string? cacheRoot = null, ThisComputer? thisComputer = null)
     {
         Player = player;
+        TrackQueue = new LibraryQueue(player, () => Api);
         _sessions = sessions;
         Local = thisComputer;
         // An earlier build kept the owner's tokens in a file: nothing is stored for this computer now.
@@ -122,6 +123,8 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     public Player Player { get; }
+    /// <summary>The Tracks page's queues: shuffle and the list, topped up from the server.</summary>
+    public LibraryQueue TrackQueue { get; }
 
     /// <summary>Play on: this computer and the user's other devices, through the server's playback hub.</summary>
     public Coral.Desktop.Playback.RemoteControl PlayOn { get; }

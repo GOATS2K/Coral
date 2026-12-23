@@ -14,7 +14,8 @@ Apps: Coral.Web and Coral.Desktop, and one server addition for speed (below).
 
 ## Design (decided by the user: the page opens with the list view)
 
-Order: header, Your most played (as now), then **Discography** (h2; not on phones), then the bar, then the types.
+Order: header, Your most played (as now), then **Discography** (h2; not on phones, where the bar takes its place and
+the pills never overlap it), then the bar, then the types.
 
 **The bar:** the type pills (All, then one per type the artist has; none under 2 types), then at the right the sort
 (Newest, Oldest, Title) and the grid/list switch. It sticks under the top bar while the page scrolls, so the pills and
@@ -175,6 +176,8 @@ Web (Playwright, `e2e/artist.spec.ts`, phone and desktop):
 - The page opens in the list view: every release with its tracks. A click on a track plays it with the album as
   context. A tap on the release's row (cover, title or line) opens the album; its Play does not.
 - The bar and the current head stay in view while scrolling.
+- Phone, 300 releases, All in the grid: the Discography heading is not drawn, and the pills never overlap a heading,
+  at rest or stuck (the user saw them overlap in an older render with this title).
 - 300 releases: the page opens fast, only near blocks load, and scrolling to the end works. With an EP block
   stuck, the top bar is solid and no track shows behind it.
 - Grid: a click opens the column (desktop) or the sheet (phone). A tap on the sheet's top opens the album page. The sheet closes with the scrim, Esc, back and a swipe

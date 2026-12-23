@@ -185,7 +185,8 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 - **Dark wash stops** at 0 / 45% / 70% / 100% of the wash height: `hsl(h 40% L)`, with L capped so luminance stays ≤ .075 / .055 / .032 before the ground. On the designs the stops are `hsl(h 40% 35%)`, `hsl(h−2 36% 30%)`, `hsl(h−6 30% 19%)`, then the ground. The hue drifts 2 and 6 degrees down the wash.
 - **Light wash:** `hsl(h 32% 84%)` to `hsl(h 22% 88%)` at 55%, then the ground.
-- **Wash heights:** Home 520px, album and playlist 640px, artist 560px, Queue and Discography 600px, sign-in and setup 630px. The wash starts at the sidebar's right edge and spans the content width. The Up next panel has its own wash over its full height.
+- **Artist page wash:** the newest release's colour, with no blurred cover behind it. Dark is an even gradient: the top colour at 0, mixed into the ground at 78% (22% down), 48% (46%), 20% (72%), then the ground. Light keeps the light wash.
+- **Wash heights:** Home 520px, album and playlist 640px, artist 600px (at least 62% of the window on the web), Queue and Discography 600px, sign-in and setup 630px. The wash starts at the sidebar's right edge and spans the content width. The Up next panel has its own wash over its full height.
 - **Coral wash** (sign-in, setup, no music, empty playlist): hue 5. Dark `hsl(5 40% 34%)` at 0, `hsl(3 36% 29.5%)` at 283, `hsl(359 30% 19%)` at 441, the ground at 630 (640 on the empty playlist). Light `hsl(5 32% 84%)` to `hsl(5 22% 88%)` at 346, the ground at 630.
 
 ### Cover glow
@@ -651,7 +652,18 @@ Sign in and Sign out share one button.
 
 ### Artist page
 
-- The artist header, then "Your most played" in two columns, then the sections with See discography.
+The whole discography is on the artist page. Web and desktop draw it the same way (desktop, wide window and tablet).
+- **Header:** no artist pictures, so the name stands alone: 64/72 700 (phones 34/40), 24 below the top bar. Under it, 15/20 secondary: the artist's own releases, "2 albums · 26 EPs · 27 singles" (a type with none is left out). Then Play, Shuffle, heart and ···, 24 below. 40 to the music below.
+- Then "Your most played" in two columns, as before, then **Discography** (28/36 700; not on phones).
+- **The bar** (web): the type pills, then the sort and the grid/list switch at the right. It sticks under the top bar while the page scrolls, and the top bar turns solid while it is stuck. Desktop keeps the sort and the switch in the top bar, and the pills above the types.
+- **Types:** Albums, EPs, Singles, Featured in, Remixer in, Appears in, in that order, with the Discography page's pill rules. In All each type has a 22/28 700 heading (phones 20/26), 24 above its first release.
+- **List (the default):** one line per release, then all its tracks. Releases and types are 72 apart (phones 48).
+  - The line: the 128px cover (phones 88), r8. Beside it, 20 apart: the title, 28/36 700 (phones 20/26), its top at the cover's top edge; under it the line, 13/18 secondary, "2015 · 26 tracks · 2 h 12 min". At the cover's bottom edge, the icons: Play (a 36px glass circle), Shuffle, heart and ···, 36px each, secondary, 4 apart. A hairline 16 below the cover.
+  - Phones leave out the icons and show a 44px glass Play circle at the right of the line, under the thumb. A tap on the cover or title opens the album.
+  - Other artists by name, each a link in the text colour: an own release with others reads "with SpectraSoul · 2021 · …". A release by other artists names them ("Riya · 2016 · …"); a compilation reads "Compilation · …".
+  - The tracks: the album page's numbered 52px rows, 16 below the hairline. A row names its artists, as links, when they are not the page's artist alone (for someone else's release: not that release's artists). The hover reaches 12 past the cover's edge and past the times, r8, and nothing cuts it off.
+  - **Small bar:** while a release's tracks scroll under the top bar, a 64px bar on the ground with a hairline shows its 44px cover (r4), the title (17/22 600) and a 40px glass Play. The next release's bar takes its place.
+- **Grid (the compact view):** covers, 180px minimum, rows 40 apart, types 48 apart. Own releases show the year under the title. A click opens the release in a 400px panel beside the covers (phones: a sheet from below). The panel's long titles wrap to two lines, its track titles wrap, and it leaves out key and BPM. The sheet's whole top (cover, title, line) opens the album.
 
 ### Playlist page
 

@@ -240,7 +240,8 @@ public class ListenAddressTests
 
 public class StartLinesTests
 {
-    private static readonly IPAddress[] Own = [IPAddress.Parse("192.168.1.20"), IPAddress.Parse("100.64.1.2")];
+    private static readonly OwnAddress[] Own =
+        [new(IPAddress.Parse("192.168.1.20"), Tailscale: false), new(IPAddress.Parse("100.64.1.2"), Tailscale: true)];
 
     [Theory]
     [InlineData("http://[::]:5000")]
@@ -253,7 +254,7 @@ public class StartLinesTests
         [
             "Open Coral on this computer: http://localhost:5000",
             "Open Coral on other devices: http://192.168.1.20:5000",
-            "Open Coral on other devices: http://100.64.1.2:5000",
+            "Open Coral on devices with Tailscale: http://100.64.1.2:5000",
         ], StartLines.For([address], Own, inCoralImage: false, fromConfig: true));
     }
 
@@ -264,14 +265,24 @@ public class StartLinesTests
         [
             "Open Coral on this computer: http://localhost:5000",
             "Open Coral on other devices: http://192.168.1.20:5000",
-            "Open Coral on other devices: http://100.64.1.2:5000",
+            "Open Coral on devices with Tailscale: http://100.64.1.2:5000",
         ], StartLines.For(["http://0.0.0.0:5000", "http://[::1]:5000"], Own, inCoralImage: false, fromConfig: true));
     }
+
+    [Theory]
+    [InlineData("100.64.0.1", true)]
+    [InlineData("100.101.102.103", true)]
+    [InlineData("100.127.255.254", true)]
+    [InlineData("100.63.0.1", false)]
+    [InlineData("100.128.0.1", false)]
+    [InlineData("192.168.1.20", false)]
+    public void IsTailscale(string address, bool tailscale) =>
+        Assert.Equal(tailscale, StartLines.IsTailscale(IPAddress.Parse(address)));
 
     [Fact]
     public void Network_AtMostFourAddresses()
     {
-        var own = Enumerable.Range(1, 6).Select(i => IPAddress.Parse($"10.0.0.{i}")).ToList();
+        var own = Enumerable.Range(1, 6).Select(i => new OwnAddress(IPAddress.Parse($"10.0.0.{i}"), false)).ToList();
 
         var lines = StartLines.For(["http://[::]:5000"], own, inCoralImage: false, fromConfig: true);
 
@@ -373,7 +384,7 @@ public class WindowsFirewallTests
     {
         Assert.Equal(
         [
-            "This network is set to Public. Other devices can't open Coral.",
+            "This network is set to Public. Other devices may not be able to open Coral.",
             "Set the network to Private in Windows Settings › Network & internet.",
         ], WindowsFirewall.Lines(new FirewallState(BlocksProgram: false, PublicNetwork: true), Program, 5000));
     }

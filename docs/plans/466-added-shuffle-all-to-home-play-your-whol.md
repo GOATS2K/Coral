@@ -69,8 +69,18 @@ context with `Id` = the seed. "Playing from Tracks" stays the label and link. A 
 - `Views/HomeView.axaml`: the same pill, above the rows, hidden with no music.
 - `HomePageViewModel`: `ShuffleAllCommand`, through the API client's new `Shuffle(seed, after, limit)`.
 - `Playback/Player.cs`: the same top-up as the web, next to `LineUpAuto`. The queue stays one item list.
-- Offline: the pill plays the downloaded tracks in a random order (the existing `Playable` filter, from the
-  download store). With nothing downloaded it dims, as other Play pills do.
+- Offline: the pill plays the downloaded tracks in a random order, with the same rules as the server: tracks over
+  1,200 s and the user's hidden tracks stay out (the hidden list the app already loads with `ExcludedTracks()`,
+  cached for offline). With nothing left to play it dims, as other Play pills do.
+
+### Design rules
+
+`docs/design/web/README.md`, Home section, gets a line for the pill:
+
+- **Shuffle all:** a 40 px accent pill (the page header's Play pill, with the 18 px shuffle glyph), left-aligned
+  under the h1. 32 below it to the first row (24 at narrow widths, where it is the first thing under the title bar).
+  The missing-folder card and the scan card sit above it, in that order. Hidden with no music, so it never shows
+  beside "Add your music". It shows no count.
 
 ### Copy
 
@@ -80,11 +90,34 @@ No other new lines. The empty library keeps "Add your music" and shows no pill.
 
 ## Designs (screenshots on the task)
 
+Data used:
+
+- Populated shots: the coral service (`$KIRUNA_SERVICE_CORAL_URL`, its real test library), web through `bun dev`
+  and desktop through `RealServer.SignIn()`.
+- Empty shots on the task so far: web with only `/api/albums/recently-added` answered `[]` in the browser, desktop
+  with the view tests' fake API. In the build these are shot again on a scratch Coral.Api with an empty data folder
+  (first user and no music folder, as CLAUDE.md says), web and desktop.
+- Very large library: in the build, a scratch Coral.Api on a folder that links the test library about 50 times
+  (about 30,000 tracks, symlinks in /job/work, no copies). Home is shot there on web and desktop, and the same
+  server times Home's load and a Shuffle all start.
+
 - Web desktop size and phone, dark and light: the accent pill under the h1, 32 above Recently added (24 on phones).
 - Desktop app, dark and light: the same place.
 - Empty library, web and desktop: no pill, "Add your music" as before.
-- A very large library looks the same: the pill shows no count and the rows are capped. Counting tracks would make
-  Home ask the server for more, so it does not.
+- A very large library: the pill shows no count and the rows are capped, so it should look the same. The shot from
+  the 30,000-track scratch server (above) shows it.
+
+## Files
+
+- `src/lib/Coral.Dto`: `ShuffleDto`.
+- `src/lib/Coral.Services`: `LibraryService.GetShuffle`, `ShuffleOrder`.
+- `src/server/Coral.Api`: `TracksController` action, `openapi.json` (build output), `VERSION`.
+- `src/clients/Coral.Web`: `pages/Home.tsx`, `index.css`, `player/shuffleAll.ts`, `player/engine.ts`,
+  `api/schema.d.ts`, `e2e/mock-api.ts`, `e2e/shuffle-all.spec.ts`.
+- `src/clients/Coral.Desktop`: `Views/HomeView.axaml`, `ViewModels/Pages.cs`, `Playback/Player.cs`, the API client,
+  `Api/Models.g.cs`.
+- `docs/design/web/README.md`: the Home line above.
+- Tests in `tests/lib/Coral.Services.Tests` and `tests/clients/Coral.Desktop.Tests`.
 
 ## Tests
 
@@ -96,7 +129,8 @@ No other new lines. The empty library keeps "Add your music" and shows no pill.
   - 30,000 tracks: a page takes under 100 ms.
 - Coral.Web e2e (`e2e/shuffle-all.spec.ts`, mock API gets the route): the pill is on Home, a click plays a track and
   Up next fills, the next page loads near the end. No pill on an empty library.
-- Coral.Desktop.Tests: a view test for the pill (shown, hidden with no music) and a Player test for the top-up.
+- Coral.Desktop.Tests: a view test for the pill (shown, hidden with no music), a Player test for the top-up, and an
+  offline test: downloaded tracks over 20 minutes and hidden tracks stay out.
 - By hand on the coral service: start Shuffle all twice, check two orders, and that Home load time is unchanged
   (`NotPlayedYetViewTests.HomeLoadTime` before and after).
 
@@ -105,6 +139,6 @@ No other new lines. The empty library keeps "Add your music" and shows no pill.
 1. When every track has played: the queue ends (autoplay then goes on if it is on). Starting a new order by itself
    is the other choice.
 2. Shuffle off on start, since the server already gives a random order. The shuffle button then shows off.
-3. Offline on desktop: shuffle the downloaded tracks. The web has no offline music, so there it shows the
+3. Offline on desktop: shuffle the downloaded tracks, with the same rules (no long or hidden tracks). The web has no offline music, so there it shows the
    "Can't reach the server" card as other Play buttons do.
 4. iOS is out of scope. An iPhone that takes over a Shuffle all plays the queued 50 and stops.

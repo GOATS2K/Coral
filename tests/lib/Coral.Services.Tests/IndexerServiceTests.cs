@@ -20,7 +20,7 @@ internal class IndexerServices
     public IDirectoryScanner DirectoryScanner { get; set; } = null!;
 }
 
-public class IndexerServiceTests(DatabaseFixture fixture)
+public partial class IndexerServiceTests(DatabaseFixture fixture)
     : TransactionTestBase(fixture)
 {
     private IndexerServices CreateServices()

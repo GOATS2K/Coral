@@ -100,10 +100,12 @@ keeps its own idle line).
   - If it sends the new fields: check the new states there. Add a second folder from the phone and take screenshots
     of "Waiting to scan", "Scanning · n files found" and "Scanning · n of m". The test library is small, so the
     listing state may pass fast. The previews cover each state exactly.
-  - If it does not: open Music folders there and check that it loads and reads "Checked …" as today. Then check
-    the new states on the branch's server from `.kiruna/scratch-api.sh`. It reads the test data from the
-    `KIRUNA_DATA_*` folders on the Mac. If it does not run in this task, the previews and unit tests cover the new
-    states, and I say so in the PR.
+  - If it does not: open Music folders there and check that it loads and reads "Checked …" as today
+    (`SettingsUITests.testMusicFoldersLoad`, kept). Then check the new states on the branch's own server.
+    `.kiruna/scratch-api.sh` picks a random port, and this task may only use its own ports. So the branch's Coral.Api
+    runs with `dotnet run` on a task port with an empty data folder (first user registered with
+    `POST /api/auth/register`), and the phone adds the test music folder from Add folder. That is the first-scan
+    case this task is about.
   - The older-server case is always covered by the decode unit test above.
 - `scripts/lint.sh`, and the CoralTests unit tests. No UI test change: no UI test opens Music folders today.
 

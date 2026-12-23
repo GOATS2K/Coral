@@ -903,7 +903,7 @@ From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it
 
 The user plays the music on this computer with Coral's built-in server, in the app, with no network port. Or Desktop uses a Coral server that already runs on the same data folder.
 - **First start:** the sign-in page's ground (wash, dot grid, logo, "Coral") with a 400px column, then one glass group (the sign-in field group) of two 72px rows: a 22px glyph in the wash's secondary colour, the title 17/22 600, one 13/18 line in the wash's secondary colour, a 16px chevron. Row hover is the Row hover fill.
-  - "Use this computer" / "Play the music in a folder on this computer."
+  - "Use this computer" / "Listen to music on your computer."
   - "Connect to a server" / "Sign in to your Coral server." It opens the sign-in page.
   - It shows when nothing was chosen yet. Someone who used a server before (a server is remembered) gets the sign-in page.
 - **Use this computer:** the chevron becomes the 18px spinner ("Starting Coral") and both rows are disabled while the server starts. Then the owner signs in with no password, Home opens, and an empty library opens the system's folder picker ("Choose folder"). The picked folder is added and scans. Cancel leaves Home's empty library.

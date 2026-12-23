@@ -1,8 +1,8 @@
-import { useAtom, useAtomValue } from 'jotai'
+import { getDefaultStore, useAtom, useAtomValue } from 'jotai'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { api, art, get, type Playlist, type SimpleAlbum, type Track } from '../api/client'
+import { api, art, get, type Playlist, type Schemas, type SimpleAlbum, type Track } from '../api/client'
 import { remember } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
 import { offlineAtom } from '../state/net'
@@ -10,11 +10,9 @@ import { useCoverStyle, useServer } from '../lib/hooks'
 import { keys, loadArtist, loadExcluded } from '../api/queries'
 import { useMore, useWindowed } from '../lib/windowed'
 import * as engine from '../player/engine'
-import * as libraryQueue from '../player/libraryQueue'
-import type { TrackSort } from '../player/libraryQueue'
 import {
   albumsAtom, albumsSortAtom, albumsViewAtom, artistsSortAtom, contextAtom, currentAtom, discographySortAtom, discographyViewAtom,
-  pausedAtom, tracksSortAtom,
+  pausedAtom, queueAtom, tracksSortAtom,
 } from '../state/atoms'
 import { addTracksToPlaylist, playlistMenu, trackMenu } from '../lib/menus'
 import { openMenuAt, type MenuSpec } from '../state/menu'
@@ -287,8 +285,24 @@ export function Recent() {
 
 const trackSorts = [{ value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }, { value: 'album', label: 'Album' }]
 
-const serverSort = { title: 'Title', artist: 'Artist', album: 'Album' } as const satisfies Record<string, TrackSort>
+const serverSort = { title: 'Title', artist: 'Artist', album: 'Album' } as const satisfies Record<string, Schemas['TrackSort']>
 const tracksContext = { kind: 'tracks', id: 'tracks' } as const
+/** The queue holds at most this many tracks from Tracks, loaded in one request. */
+const queueMax = 500
+
+let tracksPlays = 0
+/**
+ * Plays what the server answers (`shuffle` as playTracks). Another play started while it loads wins: a later Tracks
+ * click counts up, and any other play replaces the queue's first entry. Then this answer is dropped.
+ */
+async function playFromServer(load: () => Promise<Track[]>, shuffle?: boolean) {
+  const n = ++tracksPlays
+  const store = getDefaultStore()
+  const first = () => store.get(queueAtom)[0]?.key
+  const before = first()
+  const tracks = await load()
+  if (n === tracksPlays && first() === before) engine.playTracks(tracks, 0, tracksContext, shuffle)
+}
 
 /** The server sorts and finds, 200 rows at a time: a big library opens as fast as a small one. */
 export function Tracks() {
@@ -319,8 +333,17 @@ export function Tracks() {
   const more = useCallback(() => void fetchNextPage(), [fetchNextPage])
   const sentinel = useMore(hasNextPage && !isFetchingNextPage, more, `${by}|${query}|${tracks.length}`)
   const error = pages.error ? (pages.error instanceof Error ? pages.error.message : 'Something went wrong.') : undefined
-  // While a new sort or Find loads, the rows shown are the old list's: a click waits for the new one.
-  const play = (i: number, shuffle?: boolean) => { if (!pages.isPlaceholderData) libraryQueue.playTrackList(tracks, i, total, by, query, shuffle) }
+  // From a row on: the next 500 of the list in its sort and Find. While a new sort or Find loads, the rows shown are
+  // the old list's, so a click waits for the new one.
+  const play = (i: number, shuffle?: boolean) => {
+    if (pages.isPlaceholderData) return
+    void playFromServer(async () => (await get(api.GET('/api/tracks/page', {
+      params: { query: { sort: by, find: query || undefined, offset: i, limit: queueMax } },
+    }))).tracks, shuffle)
+  }
+  // Random tracks: the library without long and hidden tracks, or exactly what Find shows.
+  const shuffle = () => void playFromServer(
+    () => get(api.GET('/api/tracks/shuffle', { params: { query: { find: query || undefined, limit: queueMax } } })), false)
   return (
     <Page title="Tracks" actions={<SortMenu options={trackSorts} value={sort} onChange={setSort} />}>
       <h1 className="page-title" style={{ marginBottom: 4 }}>Tracks</h1>
@@ -331,7 +354,7 @@ export function Tracks() {
           <input type="search" placeholder="Find in tracks" aria-label="Find in tracks" value={find} onChange={(e) => setFind(e.target.value)} />
         </label>
         <PlayShuffle tracks={tracks} context={tracksContext} onPlay={() => play(0, false)}
-          onShuffle={() => void libraryQueue.shuffleTracks(query)} />
+          onShuffle={shuffle} />
       </div>
       {error && !pages.data && <LoadError message={error} retrying={pages.isFetching} onRetry={() => void pages.refetch()} />}
       <RowsSkeleton active={!pages.data && !error} label="Loading tracks" />

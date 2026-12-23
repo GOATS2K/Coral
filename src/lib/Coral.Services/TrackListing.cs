@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using Coral.Dto.Models;
 
@@ -61,77 +60,24 @@ public static class TrackListOrder
 }
 
 /// <summary>
-/// A shuffle's order with no state on the server: each track's place is a hash of the seed and its id. The same seed
-/// gives the same order, so a cursor (the last track played) is enough to get the next tracks, and none comes twice.
+/// The Tracks list's keys, kept in memory for a short time: loading them for 30,000 tracks takes about half a second,
+/// and every page of the list needs them. A finished scan empties it (as it tells the apps to load again), and
+/// anything else that changes names shows within <see cref="KeepFor"/>.
 /// </summary>
-public static class ShuffleOrder
+public sealed class TrackListCache(TimeProvider? clock = null)
 {
-    public static ulong Key(Guid seed, Guid trackId)
-    {
-        var s = seed.ToByteArray();
-        var t = trackId.ToByteArray();
-        var h = Mix(BitConverter.ToUInt64(s, 0) ^ BitConverter.ToUInt64(t, 0));
-        return Mix(h ^ BitConverter.ToUInt64(s, 8) ^ Mix(BitConverter.ToUInt64(t, 8)));
-    }
+    private readonly TimeProvider _time = clock ?? TimeProvider.System;
 
-    /// <summary>The tracks after <paramref name="after"/> in the seed's order (from the start when null).</summary>
-    public static IEnumerable<Guid> After(IEnumerable<Guid> trackIds, Guid seed, Guid? after)
-    {
-        var ordered = trackIds.Select(id => new Place(Key(seed, id), id));
-        if (after is { } cursor)
-        {
-            var from = new Place(Key(seed, cursor), cursor);
-            ordered = ordered.Where(p => p.CompareTo(from) > 0);
-        }
-        return ordered.Order().Select(p => p.Id);
-    }
+    public static readonly TimeSpan KeepFor = TimeSpan.FromSeconds(30);
 
-    // SplitMix64's finaliser.
-    private static ulong Mix(ulong z)
-    {
-        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
-        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
-        return z ^ (z >> 31);
-    }
+    private sealed record Kept(IReadOnlyList<TrackListKey> Keys, DateTimeOffset At);
 
-    private readonly record struct Place(ulong Key, Guid Id) : IComparable<Place>
-    {
-        public int CompareTo(Place other) => Key != other.Key ? Key.CompareTo(other.Key) : Id.CompareTo(other.Id);
-    }
-}
+    private Kept? _kept;
 
-/// <summary>
-/// The Tracks list's keys and sorted orders, kept in memory (one for the whole server) while
-/// <see cref="Coral.Database.TrackListVersion"/> stays the same. Loading and sorting 30,000 tracks takes most of a
-/// second, and every page of the list and every shuffle needs them. A new version replaces the whole snapshot in one step.
-/// </summary>
-public sealed class TrackListCache
-{
-    /// <summary>Find texts kept sorted per snapshot, at most: each typed letter is one.</summary>
-    private const int FindsKept = 32;
+    public IReadOnlyList<TrackListKey>? Keys =>
+        Volatile.Read(ref _kept) is { } k && _time.GetUtcNow() - k.At < KeepFor ? k.Keys : null;
 
-    private Snapshot? _snapshot;
+    public void Keep(IReadOnlyList<TrackListKey> keys) => Volatile.Write(ref _kept, new Kept(keys, _time.GetUtcNow()));
 
-    private sealed record Snapshot(long Version, IReadOnlyList<TrackListKey> Keys, ConcurrentDictionary<SortedList, List<TrackListKey>> Sorted);
-
-    private sealed record SortedList(TrackSort Sort, string Find);
-
-    /// <summary>The keys for <paramref name="version"/>; null when it isn't the one kept.</summary>
-    public IReadOnlyList<TrackListKey>? Keys(long version) =>
-        Volatile.Read(ref _snapshot) is { } s && s.Version == version ? s.Keys : null;
-
-    public void Keep(long version, IReadOnlyList<TrackListKey> keys) =>
-        Volatile.Write(ref _snapshot, new Snapshot(version, keys, new ConcurrentDictionary<SortedList, List<TrackListKey>>()));
-
-    /// <summary>The list for this sort and Find, sorted once per version.</summary>
-    public List<TrackListKey> Sorted(long version, IReadOnlyList<TrackListKey> keys, TrackSort sort, string? find)
-    {
-        var key = new SortedList(sort, find?.Trim() ?? "");
-        if (Volatile.Read(ref _snapshot) is not { } s || s.Version != version || !ReferenceEquals(s.Keys, keys))
-            return TrackListOrder.Sort(keys.Where(TrackListOrder.Matches(find)), sort);
-        if (s.Sorted.TryGetValue(key, out var kept)) return kept;
-        var sorted = TrackListOrder.Sort(keys.Where(TrackListOrder.Matches(find)), sort);
-        if (s.Sorted.Count < FindsKept) s.Sorted.TryAdd(key, sorted);
-        return sorted;
-    }
+    public void Clear() => Volatile.Write(ref _kept, null);
 }

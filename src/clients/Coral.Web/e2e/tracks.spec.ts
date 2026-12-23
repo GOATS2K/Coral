@@ -15,13 +15,6 @@ async function queue(page: Page) {
   })
 }
 
-async function playIndex(page: Page, index: number) {
-  await page.evaluate(async (i) => {
-    const m = await import('/src/player/engine.ts') as unknown as { playIndex: (i: number) => void }
-    m.playIndex(i)
-  }, index)
-}
-
 test('the sidebar has Tracks, and Playlists keeps the Tracks card only without it', async ({ page, isMobile, errors }) => {
   await page.goto('/playlists')
   const card = page.locator('.lib-tile.tracks-tile')
@@ -52,27 +45,18 @@ test('the page loads 200 rows, and more as it scrolls', async ({ page, errors })
   expect(errors).toEqual([])
 })
 
-test('Shuffle plays at once, holds 500 ahead and tops up, with no long tracks', async ({ page, errors }) => {
+test('Shuffle plays 500 random tracks, with no long tracks, in another order each time', async ({ page, errors }) => {
   await page.goto('/tracks')
   await page.locator('.play-shuffle').getByRole('button', { name: 'Shuffle' }).click()
-  await expect.poll(async () => (await queue(page)).ids.length).toBe(501)
-  const first = await queue(page)
-  expect(new Set(first.ids).size).toBe(501)
+  await expect.poll(async () => (await queue(page)).ids.length).toBe(500)
+  const first = (await queue(page)).ids
+  expect(new Set(first).size).toBe(500)
   const eligible = new Set(shuffleList().map((t) => t.id))
-  expect(first.ids.every((id) => eligible.has(id))).toBe(true)
-  expect(first.ids).not.toEqual(shuffleList().slice(0, 501).map((t) => t.id))
+  expect(first.every((id) => eligible.has(id))).toBe(true)
+  expect(first).not.toEqual(shuffleList().slice(0, 500).map((t) => t.id))
 
-  // 60 on: fewer than 450 ahead, so it fills back to 500 after the playing one.
-  await playIndex(page, 60)
-  await expect.poll(async () => (await queue(page)).ids.length).toBe(561)
-  const later = await queue(page)
-  expect(later.ids.slice(0, 501)).toEqual(first.ids)
-  expect(new Set(later.ids).size).toBe(561)
-
-  // Another Shuffle: another order.
   await page.locator('.play-shuffle').getByRole('button', { name: 'Shuffle' }).click()
-  await expect.poll(async () => (await queue(page)).ids.length).toBe(501)
-  expect((await queue(page)).ids).not.toEqual(first.ids)
+  await expect.poll(async () => (await queue(page)).ids).not.toEqual(first)
   expect(errors).toEqual([])
 })
 
@@ -88,14 +72,13 @@ test('Shuffle with Find text plays exactly the tracks shown, the long one too', 
   expect(errors).toEqual([])
 })
 
-test('a row plays from there on through the whole list, past the loaded rows', async ({ page, errors }) => {
+test('a row plays the next 500 of the list from there, past the loaded rows', async ({ page, errors }) => {
   await page.goto('/tracks')
   const rows = page.locator('.tracks .tr')
   await expect(rows).toHaveCount(200)
   await rows.nth(2).getByRole('button', { name: `Play ${trackList()[2].title}` }).click()
-  const list = trackList().map((t) => t.id)
-  await expect.poll(async () => (await queue(page)).ids.length).toBe(501)
-  expect((await queue(page)).ids).toEqual(list.slice(2, 503))
+  await expect.poll(async () => (await queue(page)).ids.length).toBe(500)
+  expect((await queue(page)).ids).toEqual(trackList().slice(2, 502).map((t) => t.id))
   expect(errors).toEqual([])
 })
 
@@ -110,7 +93,7 @@ async function playAlbum(page: Page, tracks: unknown[]) {
 /** Lets the page run the answers it already has (two frames), before the queue is read. */
 const settle = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
 
-test('an album started while the next page loads keeps its own queue', async ({ page, server, errors }) => {
+test('an album started while a row’s tracks load keeps its own queue', async ({ page, server, errors }) => {
   await page.goto('/tracks')
   const rows = page.locator('.tracks .tr')
   await expect(rows).toHaveCount(200)
@@ -143,20 +126,17 @@ test('an album started while Shuffle starts wins', async ({ page, server, errors
   expect(errors).toEqual([])
 })
 
-test('with shuffle on, a row plays first and then the whole list in random order', async ({ page, errors }) => {
+test('with shuffle on, a row plays first and then its 500 in random order', async ({ page, errors }) => {
   await page.goto('/tracks')
   const rows = page.locator('.tracks .tr')
   await expect(rows).toHaveCount(200)
   await page.evaluate(async () => (await import('/src/player/engine.ts') as unknown as { setShuffle: (on: boolean) => void }).setShuffle(true))
   await rows.nth(2).getByRole('button', { name: `Play ${trackList()[2].title}` }).click()
-  await expect.poll(async () => (await queue(page)).ids.length).toBe(501)
+  await expect.poll(async () => (await queue(page)).ids.length).toBe(500)
   const ids = (await queue(page)).ids
-  const clicked = trackList()[2].id
-  expect(ids[0]).toBe(clicked)
-  expect(new Set(ids).size).toBe(501)
-  // Past the first 50 too: their places in the list go up and down (in list order they would only go up).
-  const place = new Map(trackList().map((t, i) => [t.id, i]))
-  const later = ids.slice(51, 251).map((id) => place.get(id)!)
-  expect(later.filter((p, i) => i > 0 && p < later[i - 1]).length).toBeGreaterThan(50)
+  const from = trackList().slice(2, 502).map((t) => t.id)
+  expect(ids[0]).toBe(from[0])
+  expect([...ids].sort()).toEqual([...from].sort())
+  expect(ids).not.toEqual(from)
   expect(errors).toEqual([])
 })

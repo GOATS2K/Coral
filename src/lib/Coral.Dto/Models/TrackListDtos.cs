@@ -15,12 +15,3 @@ public class TrackPageDto
     public int Total { get; init; }
     public List<SimpleTrackDto> Tracks { get; init; } = new();
 }
-
-/// <summary>The next tracks of a shuffle, after the cursor.</summary>
-public class ShuffleDto
-{
-    /// <summary>The shuffle's order. Send it back with the last track's id for the next tracks.</summary>
-    public Guid Seed { get; init; }
-    /// <summary>Empty when every track has played.</summary>
-    public List<SimpleTrackDto> Tracks { get; init; } = new();
-}

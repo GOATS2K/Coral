@@ -1010,14 +1010,6 @@ public sealed record SetUserRoleRequest
     public required UserRole Role { get; init; }
 }
 
-public sealed record ShuffleDto
-{
-    [JsonPropertyName("seed")]
-    public required Guid Seed { get; init; }
-    [JsonPropertyName("tracks")]
-    public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
-}
-
 public sealed record SimpleAlbumDto
 {
     [JsonPropertyName("id")]

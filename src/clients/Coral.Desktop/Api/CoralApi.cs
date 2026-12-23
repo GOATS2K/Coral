@@ -51,10 +51,10 @@ public interface ICoralApi
     /// <summary>One page of the Tracks list, sorted and found on the server, with the total for this Find.</summary>
     Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default);
     /// <summary>
-    /// The next tracks of a shuffle after <paramref name="after"/>. No seed starts a new order. Empty Find: the library
-    /// without tracks over 20 minutes and hidden tracks; else exactly the Tracks list's matches.
+    /// Up to <paramref name="limit"/> tracks in random order. Empty Find: the library without tracks over 20 minutes
+    /// and hidden tracks; else exactly the Tracks list's matches.
     /// </summary>
-    Task<ShuffleDto> Shuffle(Guid? seed, Guid? after, string find, int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<SimpleTrackDto>> Shuffle(string find, int limit, CancellationToken ct = default);
     Task<SearchResult> Search(string query, SearchType type, int limit, CancellationToken ct = default);
     Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForTrack(Guid id, CancellationToken ct = default);
     /// <summary>Tracks like the playlist's that aren't in it, most shared first (the server ranks them, up to 50).</summary>
@@ -401,9 +401,8 @@ public sealed class CoralApi : ICoralApi
     public Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default) =>
         Get<TrackPageDto>($"api/tracks/page?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&limit={limit}", ct);
 
-    public Task<ShuffleDto> Shuffle(Guid? seed, Guid? after, string find, int limit, CancellationToken ct = default) =>
-        Get<ShuffleDto>($"api/tracks/shuffle?find={Uri.EscapeDataString(find)}&limit={limit}" +
-            (seed is { } s ? $"&seed={s}" : "") + (after is { } a ? $"&after={a}" : ""), ct);
+    public Task<IReadOnlyList<SimpleTrackDto>> Shuffle(string find, int limit, CancellationToken ct = default) =>
+        Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/shuffle?find={Uri.EscapeDataString(find)}&limit={limit}", ct);
 
     public async Task<SearchResult> Search(string query, SearchType type, int limit, CancellationToken ct = default) =>
         (await Get<SearchResultPaginatedCustomData>($"api/search?query={Uri.EscapeDataString(query)}&type={type}&limit={limit}", ct)).Data;
@@ -655,7 +654,7 @@ public sealed class CoralApi : ICoralApi
             path.StartsWith("api/downloads") || path.StartsWith("api/Devices") || path.StartsWith("api/sound-analysis") ||
             path.StartsWith("api/music-folders") || path.StartsWith("api/version") || path.StartsWith("api/gpu") ||
             path.StartsWith("api/Onboarding", StringComparison.OrdinalIgnoreCase) ||
-            // A new seed and every Find text is a new address. Offline, the Tracks page uses the downloads.
+            // Random answers, and every Find text is a new address. Offline, the Tracks page uses the downloads.
             path.StartsWith("api/tracks/shuffle") || path.StartsWith("api/tracks/page"))
             return null;
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)))[..32];

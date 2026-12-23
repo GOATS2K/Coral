@@ -84,7 +84,7 @@ internal static class Make
     /// </summary>
     /// <summary>
     /// The Tracks page's list (page and shuffle) over these tracks, as the server answers: sorted by title, Find in the
-    /// title, artists and album, and a shuffle in a new order per seed with no tracks over 20 minutes (empty Find).
+    /// title, artists and album, and random tracks with no tracks over 20 minutes (empty Find).
     /// </summary>
     public static void ServeTracks(ICoralApi api, IReadOnlyList<SimpleTrackDto> tracks)
     {
@@ -99,15 +99,13 @@ internal static class Make
                 var list = Found(ci.ArgAt<string>(1));
                 return Task.FromResult(new TrackPageDto { Total = list.Count, Tracks = list.Skip(ci.ArgAt<int>(2)).Take(ci.ArgAt<int>(3)).ToList() });
             });
-        api.Shuffle(Arg.Any<Guid?>(), Arg.Any<Guid?>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        api.Shuffle(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(ci =>
             {
-                var seed = ci.ArgAt<Guid?>(0) ?? Guid.NewGuid();
-                var find = ci.ArgAt<string>(2);
-                var order = Found(find).Where(t => find.Length > 0 || t.DurationInSeconds <= 1200)
-                    .OrderBy(t => HashCode.Combine(seed, t.Id)).ThenBy(t => t.Id).ToList();
-                var after = ci.ArgAt<Guid?>(1) is { } a ? order.FindIndex(t => t.Id == a) + 1 : 0;
-                return Task.FromResult(new ShuffleDto { Seed = seed, Tracks = order.Skip(after).Take(ci.ArgAt<int>(3)).ToList() });
+                var find = ci.ArgAt<string>(0);
+                IReadOnlyList<SimpleTrackDto> picked = Found(find).Where(t => find.Length > 0 || t.DurationInSeconds <= 1200)
+                    .OrderBy(_ => Random.Shared.Next()).Take(ci.ArgAt<int>(1)).ToList();
+                return Task.FromResult(picked);
             });
     }
 

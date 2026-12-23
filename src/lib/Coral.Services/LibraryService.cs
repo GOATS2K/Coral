@@ -23,11 +23,10 @@ namespace Coral.Services
         /// <summary>One page of the Tracks list: sorted and found as Coral.Web does (<see cref="TrackListOrder"/>).</summary>
         public Task<TrackPageDto> GetTrackPage(TrackSort sort, string? find, int offset, int limit);
         /// <summary>
-        /// The next tracks of a shuffle after <paramref name="after"/>, in the seed's order (<see cref="ShuffleOrder"/>).
-        /// With no Find text: every track up to 20 minutes the user hasn't hidden. With Find text: exactly the Tracks
-        /// list's matches.
+        /// Up to <paramref name="limit"/> tracks in random order. No Find text: every track up to 20 minutes the user
+        /// hasn't hidden. With Find text: exactly the Tracks list's matches.
         /// </summary>
-        public Task<ShuffleDto> GetShuffle(Guid? seed, Guid? after, string? find, int limit);
+        public Task<List<SimpleTrackDto>> GetShuffle(string? find, int limit);
         public Task<ArtistDto?> GetArtist(Guid artistId);
         public IAsyncEnumerable<SimpleAlbumDto> GetAlbums();
         public Task<string?> GetArtworkForTrack(Guid trackId);
@@ -74,13 +73,13 @@ namespace Coral.Services
         private readonly IArtworkMappingHelper _artworkMappingHelper;
         private readonly IFavoritedMappingHelper _favoritedMappingHelper;
 
-        private readonly TrackListCache _trackList;
+        private readonly TrackListCache? _trackList;
 
-        /// <param name="trackList">The server's one cache (a singleton); null: this service's own.</param>
+        /// <param name="trackList">The server's one cache of the Tracks list (a singleton); null: none.</param>
         public LibraryService(CoralDbContext context, IScanChannel scanChannel, ILogger<LibraryService> logger, IEmbeddingService embeddingService, IArtworkMappingHelper artworkMappingHelper, IFavoritedMappingHelper favoritedMappingHelper,
             TrackListCache? trackList = null)
         {
-            _trackList = trackList ?? new TrackListCache();
+            _trackList = trackList;
             _context = context;
             _scanChannel = scanChannel;
             _logger = logger;
@@ -171,55 +170,40 @@ namespace Coral.Services
 
         public async Task<TrackPageDto> GetTrackPage(TrackSort sort, string? find, int offset, int limit)
         {
-            var (version, keys) = await ListKeys();
-            var sorted = _trackList.Sorted(version, keys, sort, find);
+            var sorted = TrackListOrder.Sort((await ListKeys()).Where(TrackListOrder.Matches(find)), sort);
             var ids = sorted.Skip(Math.Max(offset, 0)).Take(limit).Select(t => t.Id).ToList();
             return new TrackPageDto { Total = sorted.Count, Tracks = await LoadInOrder(ids) };
         }
 
-        public async Task<ShuffleDto> GetShuffle(Guid? seed, Guid? after, string? find, int limit)
+        public async Task<List<SimpleTrackDto>> GetShuffle(string? find, int limit)
         {
-            var order = seed ?? Guid.NewGuid();
-            List<Guid> eligible;
+            List<Guid> ids;
             if (TrackListOrder.HasText(find))
             {
-                eligible = (await ListKeys()).Keys.Where(TrackListOrder.Matches(find)).Select(t => t.Id).ToList();
+                ids = (await ListKeys()).Where(TrackListOrder.Matches(find)).Select(t => t.Id).ToList();
+                Random.Shared.Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(ids));
+                ids = ids.Take(limit).ToList();
             }
             else
             {
-                // The query filter makes these the signed-in user's hidden tracks.
-                var hidden = (await _context.ExcludedTracks.Select(e => e.TrackId).ToListAsync()).ToHashSet();
-                eligible = (await _context.Tracks.AsNoTracking()
-                        .Where(t => t.DurationInSeconds <= ShuffleMaxSeconds)
-                        .Select(t => t.Id)
-                        .ToListAsync())
-                    .Where(id => !hidden.Contains(id))
-                    .ToList();
+                // SQLite picks them. The query filter makes ExcludedTracks the signed-in user's hidden tracks.
+                ids = await _context.Tracks
+                    .Where(t => t.DurationInSeconds <= ShuffleMaxSeconds && !_context.ExcludedTracks.Any(e => e.TrackId == t.Id))
+                    .OrderBy(_ => EF.Functions.Random())
+                    .Select(t => t.Id)
+                    .Take(limit)
+                    .ToListAsync();
             }
-            var ids = ShuffleOrder.After(eligible, order, after).Take(limit).ToList();
-            return new ShuffleDto { Seed = order, Tracks = await LoadInOrder(ids) };
+            return await LoadInOrder(ids);
         }
 
-        /// <summary>The keys of the list as it is now: kept in memory until the library's track list changes.</summary>
-        private async Task<ListKeysNow> ListKeys()
+        private async Task<IReadOnlyList<TrackListKey>> ListKeys()
         {
-            long version;
-            try
-            {
-                version = await _context.Database.SqlQueryRaw<long>(TrackListVersion.Read).SingleAsync();
-            }
-            catch (Microsoft.Data.Sqlite.SqliteException)
-            {
-                // No version table (a database the migrations didn't make): load every time.
-                return new ListKeysNow(-1, await LoadListKeys());
-            }
-            if (_trackList.Keys(version) is { } kept) return new ListKeysNow(version, kept);
+            if (_trackList?.Keys is { } kept) return kept;
             var keys = await LoadListKeys();
-            _trackList.Keep(version, keys);
-            return new ListKeysNow(version, keys);
+            _trackList?.Keep(keys);
+            return keys;
         }
-
-        private record ListKeysNow(long Version, IReadOnlyList<TrackListKey> Keys);
 
         /// <summary>Only what the Tracks list sorts and finds on, for every track: two narrow queries.</summary>
         private async Task<List<TrackListKey>> LoadListKeys()

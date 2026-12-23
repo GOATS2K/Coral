@@ -41,6 +41,33 @@ public class ListenTests
     }
 
     [Fact]
+    public async Task Network_GivesNoConnectionOnOtherIPv6Addresses()
+    {
+        // Only IPv4 and ::1 listen. A connection to another IPv6 address of this computer is refused by the system,
+        // so a phone that tried a global IPv6 address goes on to IPv4. A machine without IPv6 has nothing to check.
+        var port = FreePort();
+        await using var server = await StandaloneServer.Start(TestFolders.New("listen-ipv6"), Listen("Network", port));
+        await StartLines(server);
+
+        var ipv6 = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(u => u.Address)
+            .Where(a => a.AddressFamily == AddressFamily.InterNetworkV6 && !IPAddress.IsLoopback(a))
+            .ToList();
+        foreach (var address in ipv6)
+        {
+            using var client = new TcpClient(AddressFamily.InterNetworkV6);
+            var error = await Assert.ThrowsAsync<SocketException>(() => client.ConnectAsync(address, port));
+            Assert.Equal(SocketError.ConnectionRefused, error.SocketErrorCode);
+        }
+
+        if (Socket.OSSupportsIPv6 && ipv6.Count > 0)
+            Assert.Equal(200, await Status($"http://[::1]:{port}"));
+        await server.Stop();
+    }
+
+    [Fact]
     public async Task ThisComputer_AnswersOnlyOnLocalhost()
     {
         var port = FreePort();

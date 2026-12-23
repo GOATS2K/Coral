@@ -176,6 +176,6 @@ Desktop (`tests/clients/Coral.Desktop.Tests`):
 
 ## Open questions
 
-1. Your most played before the discography (as drawn) or after it?
+1. Your most played before the discography (as drawn) or after it? Default: before, as drawn.
 2. In the grid on big screens, two rows per type and See all (as drawn), or every cover? Default: as drawn.
 3. The artist menu's "Discography" item goes (as planned), or becomes something else? Default: it goes.

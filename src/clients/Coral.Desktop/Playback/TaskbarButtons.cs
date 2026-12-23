@@ -47,7 +47,7 @@ public sealed class TaskbarButtons : IDisposable
             if (window.TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } handle) return;
             var taskbar = new WindowsTaskbar(handle.Handle);
             var buttons = new TaskbarButtons(player, taskbar);
-            taskbar.Listen(window, buttons);
+            WindowsTaskbar.Listen(window, buttons);
             window.Closed += (_, _) => buttons.Dispose();
         }
         catch (Exception e)

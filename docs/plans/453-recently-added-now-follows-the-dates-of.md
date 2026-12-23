@@ -60,8 +60,11 @@ own dates:
 1. For each library with `LastScan != default`, take the albums whose tracks are **all** in that library. An album that
    shares tracks with another folder is left as it is.
 2. Order them by `CreatedAt`. The first scan starts with the first album added at or after the library's `CreatedAt` (minus
-   1 minute). It goes on while each next album came less than **10 minutes** after the one before, and not after
-   `LastScan`. During a scan, albums come seconds apart. In the test library, all 34 albums came within 16 s of the folder.
+   1 minute), and only when that album came less than **10 minutes** after the library's `CreatedAt`. Otherwise Coral
+   can't tell where the first scan is, for example when its albums were made again or merged away later. Then the
+   library is left as it is, and the log says so. The walk goes on while each next album came less than 10 minutes after
+   the one before, and not after `LastScan`. During a scan, albums come seconds apart. In the test library, all 34 albums
+   came within 16 s of the folder.
 3. Those albums get the oldest file date of their tracks, using `FileDates.Added` on the file on disk (a stat, no read).
    When a file is missing (a folder that is offline), the stored `AudioFile.UpdatedAt` is used as its modified time, and
    that is the file's modified time once it is read. A date only moves back, never forward.
@@ -69,6 +72,8 @@ own dates:
 
 Why this is safe for the library with years of real dates:
 - An album that came in after the first scan is more than 10 minutes after the burst. It is never touched.
+- A burst that starts more than 10 minutes after the folder was added is never taken as the first scan. So when the first
+  scan's albums are gone, a later import is not dated.
 - First scan albums only move back, before the library's `CreatedAt`. So every later album stays above them, in the same
   order as before.
 - After the first gap the walk stops, so a gap from a restart in the middle of a scan leaves the rest of the albums as they were.
@@ -102,6 +107,7 @@ Unit and integration tests (xUnit, in-memory SQLite, temp folders with copies of
 - Rescan: a new album gets the scan time. The first scan's albums keep their file dates. A changed file does not move its album.
 - A second folder's first scan dates its own new albums. An album that already exists from the first folder keeps its date.
 - First scan stopped and run again: the albums saved in the first run keep a file date, and the new ones get theirs.
+- Migration: a library whose first album came 2 hours after the folder was added is left as it is, and the log says so.
 - Migration: the burst's albums get file dates. An album added 2 hours after the burst keeps its date, as does an album
   with tracks in two folders. A missing file uses the stored modified time. A date never moves forward. A second run
   changes nothing. A library that was never fully scanned (`LastScan == default`) is skipped.
@@ -117,6 +123,9 @@ By hand, with the branch's API on the test library (`.kiruna/scratch-api.sh`, a 
 - **The 10 minute gap** is a guess about how far apart albums come during one scan. A smaller gap is safer, because it stops
   sooner and leaves more albums as they were. Albums found by the file watcher within 10 minutes after a first scan
   ends would get file dates too. I think that is rare enough to accept.
+- **Held first scans**: a first scan held for the GPU answer or download can start more than 10 minutes after the folder was
+  added. Coral stores no record of how long a scan was held, so such a library is left with its scan dates. That is the
+  safe side. It gets file dates only when the user scans the folder again from the start (removes and adds it).
 - **Track dates**: only albums get file dates. Nothing in Coral lists tracks by `CreatedAt` today, so I leave tracks as
   they are.
 - Missing: nothing. No endpoint, name or copy is needed.

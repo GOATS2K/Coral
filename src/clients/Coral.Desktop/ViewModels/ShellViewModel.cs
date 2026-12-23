@@ -10,15 +10,23 @@ using Coral.Desktop.Theme;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>A playlist in the sidebar (44px row, 32px 2×2 mosaic).</summary>
-public sealed partial class SidebarPlaylist(PlaylistSummaryDto playlist, IReadOnlyList<Uri> mosaic) : ObservableObject
+public sealed partial class SidebarPlaylist(PlaylistSummaryDto playlist, IReadOnlyList<Uri> mosaic) : ObservableObject, IInPlace<SidebarPlaylist>
 {
     /// <summary>Its page is open: the row is lit, as Favourites and Recently played are on theirs.</summary>
     [ObservableProperty] private bool _isActive;
-    public PlaylistSummaryDto Playlist { get; } = playlist;
+    public PlaylistSummaryDto Playlist { get; private set; } = playlist;
     public string Name => Playlist.Name;
-    public IReadOnlyList<Uri> Mosaic { get; } = mosaic;
+    public IReadOnlyList<Uri> Mosaic { get; private set; } = mosaic;
     /// <summary>Offline: greyed when none of it is on disk.</summary>
     public MenuTarget Target => new PlaylistTarget(Playlist.Id, Playlist.Name);
+
+    public bool Become(SidebarPlaylist next)
+    {
+        Playlist = next.Playlist;
+        Mosaic = InPlace.Covers(Mosaic, next.Mosaic)!;
+        OnPropertyChanged(string.Empty);
+        return true;
+    }
 }
 
 /// <summary>
@@ -265,14 +273,15 @@ public sealed partial class ShellViewModel : ObservableObject
             // Per server and user: what one user's library, favourites and history looked like is never shown to another.
             cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash($"{server}\n{session.Username}")),
             onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(GoOffline));
-        Opened(api, new Coral.Desktop.Playback.SignalRPlaybackHub(server, api.HubToken), session.DeviceId);
+        Opened(api, new SignalRPlaybackHub(server, api.HubToken), new SignalRLibraryHub(server, api.HubToken), session.DeviceId);
     }
 
     /// <summary>A signed-in API: the hub, the downloads, Home and the sidebar.</summary>
-    private void Opened(CoralApi api, Coral.Desktop.Playback.IPlaybackHub hub, Guid deviceId)
+    private void Opened(CoralApi api, IPlaybackHub hub, ILibraryHub library, Guid deviceId)
     {
         Api = api;
         _ = PlayOn.Connect(hub, deviceId);
+        _ = ListenToLibrary(library);
         Downloads.Resume();
         _history.Clear();
         _at = -1;
@@ -362,6 +371,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         Setup = null;
         _ = PlayOn.Disconnect();
+        _ = StopListening();
         SignIn.Password = "";
         ForgetGpuOffer();
         Modal = null;
@@ -395,9 +405,7 @@ public sealed partial class ShellViewModel : ObservableObject
         try
         {
             var lists = await api.Playlists();
-            Playlists.Clear();
-            foreach (var p in lists)
-                Playlists.Add(new SidebarPlaylist(p, Mosaic(p.Artworks)));
+            Playlists.ShowInstead(lists.Select(p => new SidebarPlaylist(p, Mosaic(p.Artworks))).ToList());
             NowPlaying.RefreshPlayingFrom();
             LightPlaylistRow();
         }

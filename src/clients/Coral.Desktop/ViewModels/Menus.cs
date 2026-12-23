@@ -67,7 +67,7 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     public string? Pill { get; init; }
     public Action? PillAction { get; init; }
     public bool HasPill => Pill is not null;
-    /// <summary>Stays until acted on or taken away ("went offline"). Other toasts go after 4 seconds.</summary>
+    /// <summary>Stays until acted on or taken away ("went offline"). Other toasts go by themselves (<see cref="ShellViewModel.Lifetime"/>).</summary>
     public bool Sticky { get; init; }
     /// <summary>The can't-play banner: the pill opens the Play on menu (a quiet pill), and the banner stays while it's open.</summary>
     public bool OpensMenu { get; init; }
@@ -506,7 +506,7 @@ public sealed partial class ShellViewModel
     private bool _toastHovered;
 
     /// <summary>
-    /// Shows a toast: 8 seconds with Undo, 4 without; it stays while hovered or while its button has
+    /// Shows a toast for its <see cref="Lifetime"/>; it stays while hovered or while its button has
     /// keyboard focus, and the time starts again when that ends. A new one replaces the old.
     /// </summary>
     public void ShowToast(ToastViewModel toast)
@@ -516,8 +516,12 @@ public sealed partial class ShellViewModel
         if (!toast.Sticky && !_toastHovered) _ = ExpireToast(_toastVersion);
     }
 
-    /// <summary>How long a toast shows once nothing holds it.</summary>
-    internal static TimeSpan Lifetime(ToastViewModel toast) => TimeSpan.FromSeconds(toast.HasUndo ? 8 : 4);
+    /// <summary>
+    /// How long a toast shows once nothing holds it: 4 seconds when there is something to do or a second line to
+    /// read, else 2.5.
+    /// </summary>
+    internal static TimeSpan Lifetime(ToastViewModel toast) =>
+        TimeSpan.FromSeconds(toast.HasUndo || toast.HasPill || toast.HasDetail ? 4 : 2.5);
 
     /// <summary>A Play on banner as a toast (two lines, the device glyph).</summary>
     public void ShowBanner(Coral.Desktop.Playback.Banner banner) =>

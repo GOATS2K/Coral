@@ -1,3 +1,5 @@
+import { applyCase, hasCase, noCleanup, swapText, type Cleanup } from './tagCleanup'
+
 /*
  * DESIGN ONLY (task 463): a stand-in for the server's pattern engine, so the tag editor's design shows real results.
  * Patterns use curly braces: {albumartist} - {album} ({year}) [{catalognumber}]/{track} - {title}. Any tag by its
@@ -20,8 +22,8 @@ const modifiers = ['upper', 'lower', 'caps']
 /** What a file or folder name can't hold on Windows, macOS or Linux. Each becomes "-". */
 const badChars = /[\\/:*?"<>|]/g
 
-export const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1)
-export const folderOf = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf('/')))
+export const baseName = (p: string) => p.slice(p.search(/[\\/][^\\/]*$/) + 1)
+export const folderOf = (p: string) => p.slice(0, Math.max(0, p.search(/[\\/][^\\/]*$/)))
 const stem = (p: string) => baseName(p).replace(/\.[^.]+$/, '')
 
 /** A tag's value for a name: {format} is the file type in capitals, {track} has two digits unless a width is given. */
@@ -35,7 +37,7 @@ function tagValue(f: TagFile, name: string, width?: number) {
   return n ? n.padStart(width ?? (key === 'track' ? 2 : 1), '0') : ''
 }
 
-/** A file's new name from a pattern: the pieces to draw, the tags that were empty, and an error for what Coral can't do. */
+/** A file's new name from a pattern: the pieces to draw, the tags outside brackets that are empty (such a file can't be renamed), and an error for what Coral can't do. */
 export function formatPattern(pattern: string, f: TagFile): Formatted {
   const empty: string[] = []
   const state = { replaced: false }
@@ -47,7 +49,8 @@ export function formatPattern(pattern: string, f: TagFile): Formatted {
     const plain = formatPlain(pattern.slice(last, g.index), f, empty, state)
     if (typeof plain === 'string') return { pieces: [], empty, replaced: state.replaced, error: plain }
     out.push(...plain)
-    const inner = formatPlain(g[0].slice(1, -1), f, empty, state)
+    // What stands in brackets may be missing: its empty tags aren't reported.
+    const inner = formatPlain(g[0].slice(1, -1), f, [], state)
     if (typeof inner === 'string') return { pieces: [], empty, replaced: state.replaced, error: inner }
     if (inner.some((p) => p.kind === 'empty') && inner.every((p) => p.kind === 'empty' || !p.text.trim())) {
       const prev = out.at(-1)
@@ -90,34 +93,51 @@ function formatPlain(pattern: string, f: TagFile, empty: string[], state: { repl
 }
 
 /** Tags from a file name: the pattern's {tags} are the parts between its text. Values are null when the name doesn't fit. */
-export function readPattern(pattern: string, f: TagFile): { names: string[]; values: string[] | null } {
+export function readPattern(pattern: string, f: TagFile, cleanup: Cleanup = noCleanup): { names: string[]; values: string[] | null } {
   const names: string[] = []
   const rx = pattern.split(/(\{[^{}]+\})/).map((part) => {
     if (/^\{[^{}]+\}$/.test(part)) { names.push(part.slice(1, -1).toUpperCase()); return '(.+?)' }
     return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   }).join('')
-  const m = new RegExp(`^${rx}$`).exec(stem(f.path))
-  return { names, values: m ? m.slice(1).map((v) => v.trim()) : null }
+  const m = new RegExp(`^${rx}$`).exec(swapText(stem(f.path), cleanup.swaps))
+  return { names, values: m ? m.slice(1).map((v, i) => (hasCase(keyOf(names[i])) ? applyCase(v.trim(), cleanup.case) : v.trim())) : null }
 }
 
-/** Ready-made patterns, and the user's recent ones (the server keeps those per user). */
-export const patterns = {
+/** Ready-made templates, and the user's own recent ones: empty until they use one (the server keeps those per user). */
+export const patterns: Record<'rename' | 'names', { recent: string[]; ready: [string, string][] }> = {
   rename: {
-    recent: ['{albumartist} - {album} ({year}) [{catalognumber}] [{source} {format}]/{track} - {artist} - {title}'],
+    recent: [],
     ready: [
-      ['Album folder, numbered', '{albumartist} - {album} ({year})/{track} - {title}'],
       ['Number, artist, title', '{track} - {artist} - {title}'],
+      ['Artist and title', '{artist} - {title}'],
       ['Number and title', '{track} - {title}'],
+      ['Album folder, numbered', '{albumartist} - {album} ({year})/{track} - {title}'],
     ],
   },
   names: {
-    recent: ['{artist} - {title} [{edition}]'],
+    recent: [],
     ready: [
       ['Number, artist, title', '{track} - {artist} - {title}'],
       ['Artist and title', '{artist} - {title}'],
       ['Number and title', '{track} - {title}'],
     ],
   },
+}
+
+/** The first template that every one of these files has the tags for. */
+export function bestRename(files: TagFile[]) {
+  const all = [...patterns.rename.recent, ...patterns.rename.ready.map(([, p]) => p)]
+  return all.find((p) => files.every((f) => !formatPattern(p, f).empty.length)) ?? '{title}'
+}
+
+/** The field's key for a tag as people write it: ALBUMARTIST is album_artist. */
+export const keyOf = (name: string) => aliases[name.toLowerCase()] ?? name.toLowerCase()
+
+/** The template that fits the most of these file names: the recent ones first, then the ready-made ones. */
+export function bestPattern(files: TagFile[]) {
+  const all = [...patterns.names.recent, ...patterns.names.ready.map(([, p]) => p)]
+  const fits = (p: string) => files.filter((f) => readPattern(p, f).values).length
+  return all.reduce((best, p) => (fits(p) > fits(best) ? p : best), all[0])
 }
 
 /*

@@ -23,7 +23,7 @@ internal class IndexerServices
 public partial class IndexerServiceTests(DatabaseFixture fixture)
     : TransactionTestBase(fixture)
 {
-    private IndexerServices CreateServices()
+    private IndexerServices CreateServices(IEmbeddingService? embeddings = null)
     {
         var testDatabase = TestDatabase;
         var searchService = new SearchService(testDatabase.Context, Substitute.For<IFavoritedMappingHelper>());
@@ -36,7 +36,7 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
             searchService,
             Substitute.For<ILogger<IndexerService>>(),
             artworkService,
-            Substitute.For<IEmbeddingService>());
+            embeddings ?? Substitute.For<IEmbeddingService>());
 
         var directoryScanner = new DirectoryScanner(
             testDatabase.Context,
@@ -1771,6 +1771,54 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         return CentreColour(artwork.GetPath(ArtworkSize.Original)!);
     }
 
+    /// <summary>A JPEG of one colour, and its first half (what ATL gave from a drive that reads in portions).</summary>
+    private static (byte[] Whole, byte[] Cut) SolidJpeg(SkiaSharp.SKColor colour)
+    {
+        using var bitmap = new SkiaSharp.SKBitmap(400, 400);
+        bitmap.Erase(colour);
+        using var data = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 95);
+        var whole = data.ToArray();
+        return (whole, whole[..(whole.Length / 2)]);
+    }
+
+    [Fact]
+    public async Task ScanLibrary_FirstTracksPictureCut_TakesTheNextTracks()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "Cut Picture");
+        var one = CopyTestFile(folder, 0, "1.flac");
+        var two = CopyTestFile(folder, 1, "2.flac");
+        await Tag(one, "Cut Picture", "C", "C", "One", SolidJpeg(SkiaSharp.SKColors.Blue).Cut);
+        await Tag(two, "Cut Picture", "C", "C", "Two", SolidJpeg(SkiaSharp.SKColors.Red).Whole);
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var cover = await ArtworkColourOf(await AlbumIdOf(one));
+        Assert.True(cover is { R: > 200, G: < 50, B: < 50 }, $"cover: {cover}");
+    }
+
+    [Fact]
+    public async Task ScanLibrary_EveryPictureCut_NoFolderImage_NoCover()
+    {
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, "All Cut");
+        var one = CopyTestFile(folder, 0, "1.flac");
+        var two = CopyTestFile(folder, 1, "2.flac");
+        await Tag(one, "All Cut", "C", "C", "One", SolidJpeg(SkiaSharp.SKColors.Blue).Cut);
+        await Tag(two, "All Cut", "C", "C", "Two", SolidJpeg(SkiaSharp.SKColors.Red).Cut);
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Equal(2, await TestDatabase.Context.Tracks.CountAsync(t => t.AudioFile.FilePath.StartsWith(testFolder)));
+        Assert.Null(await ArtworkColourOf(await AlbumIdOf(one)));
+    }
+
     [Fact]
     public async Task ScanLibrary_JunkEmbeddedPicture_TracksStillIndex_WithoutArtwork()
     {
@@ -2269,6 +2317,210 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
             .BuildServiceProvider();
         await new Coral.Services.DataMigrations.DateFirstScanAlbums().Run(provider, CancellationToken.None);
         return logger.Lines;
+    }
+
+    // ---- RepairCutCovers: covers saved black below the top before Coral read files whole
+
+    private async Task<List<string>> RunRepairCutCovers(IArtworkService? artworkService = null)
+    {
+        TestDatabase.Context.ChangeTracker.Clear();
+        var logger = new LinesLogger<Coral.Services.DataMigrations.RepairCutCovers>();
+        var provider = new ServiceCollection()
+            .AddSingleton(TestDatabase.Context)
+            .AddSingleton(artworkService ?? new ArtworkService(TestDatabase.Context, Substitute.For<ILogger<ArtworkService>>()))
+            .AddSingleton<ILogger<Coral.Services.DataMigrations.RepairCutCovers>>(logger)
+            .BuildServiceProvider();
+        await new Coral.Services.DataMigrations.RepairCutCovers().Run(provider, CancellationToken.None);
+        TestDatabase.Context.ChangeTracker.Clear();
+        return logger.Lines;
+    }
+
+    private async Task<Artwork> CoverOf(string trackPath)
+    {
+        var albumId = await AlbumIdOf(trackPath);
+        return await TestDatabase.Context.Artworks.AsNoTracking().SingleAsync(a => a.AlbumId == albumId);
+    }
+
+    /// <summary>Paints the lower half of the album's saved original black, as Coral saved a picture read in part.</summary>
+    private async Task CutSavedCover(string trackPath)
+    {
+        var original = (await CoverOf(trackPath)).GetPath(ArtworkSize.Original)!;
+        using var bitmap = SkiaSharp.SKBitmap.Decode(original);
+        using (var canvas = new SkiaSharp.SKCanvas(bitmap))
+            canvas.DrawRect(0, bitmap.Height / 2, bitmap.Width, bitmap.Height, new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.Black });
+        using var data = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 75);
+        await File.WriteAllBytesAsync(original, data.ToArray());
+    }
+
+    /// <summary>The colour near the bottom of the album's saved original.</summary>
+    private async Task<Pixel> BottomColour(string trackPath)
+    {
+        using var bitmap = SkiaSharp.SKBitmap.Decode((await CoverOf(trackPath)).GetPath(ArtworkSize.Original)!);
+        var c = bitmap.GetPixel(bitmap.Width / 2, bitmap.Height * 9 / 10);
+        return new Pixel(c.Red, c.Green, c.Blue);
+    }
+
+    /// <summary>An album of two tracks with a red picture each; with <paramref name="folderImage"/>, a yellow cover.jpg.</summary>
+    private async Task<(MusicLibrary Library, string Folder, string Track)> RedAlbum(string name, bool folderImage = false)
+    {
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Path.Combine(testFolder, name);
+        var one = CopyTestFile(folder, 0, "1.flac");
+        var two = CopyTestFile(folder, 1, "2.flac");
+        var red = SolidJpeg(SkiaSharp.SKColors.Red).Whole;
+        await Tag(one, name, "R", "R", "One", red);
+        await Tag(two, name, "R", "R", "Two", red);
+        if (folderImage)
+            await File.WriteAllBytesAsync(Path.Combine(folder, "cover.jpg"), SolidJpeg(SkiaSharp.SKColors.Yellow).Whole);
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+        await ScanLibrary(CreateServices(), library);
+        TestDatabase.Context.ChangeTracker.Clear();
+        return (library, folder, one);
+    }
+
+    [Fact]
+    public async Task RepairCutCovers_CutCover_IsFixed_AndASecondRunKeepsIt()
+    {
+        var (_, _, track) = await RedAlbum("Cut Cover");
+        await CutSavedCover(track);
+        var before = await CoverOf(track);
+        Assert.True(await BottomColour(track) is { R: < 20, G: < 20, B: < 20 });
+
+        var lines = await RunRepairCutCovers();
+
+        var after = await CoverOf(track);
+        Assert.NotEqual(before.Id, after.Id);
+        var bottom = await BottomColour(track);
+        Assert.True(bottom is { R: > 200, G: < 50, B: < 50 }, $"bottom: {bottom}");
+        Assert.False(File.Exists(before.GetPath(ArtworkSize.Original)));
+        Assert.Contains(lines, l => l.StartsWith("Checked") && l.Contains("1 fixed") && l.Contains("Read 1 music files."));
+
+        await RunRepairCutCovers();
+        Assert.Equal(after.Id, (await CoverOf(track)).Id);
+    }
+
+    [Fact]
+    public async Task RepairCutCovers_GoodCover_Kept()
+    {
+        var (_, _, track) = await RedAlbum("Good Cover");
+        var before = await CoverOf(track);
+
+        await RunRepairCutCovers();
+
+        Assert.Equal(before.Id, (await CoverOf(track)).Id);
+    }
+
+    [Fact]
+    public async Task RepairCutCovers_CoverVisibleAtTheBottom_NoMusicFileOpened()
+    {
+        var (_, folder, track) = await RedAlbum("Visible Cover");
+        var before = await CoverOf(track);
+        // Away, its files can't be opened: a check that tried would put the album on the list
+        var away = folder + " (away)";
+        Directory.Move(folder, away);
+        try
+        {
+            var lines = await RunRepairCutCovers();
+
+            Assert.Equal(before.Id, (await CoverOf(track)).Id);
+            Assert.Contains(lines, l => l.StartsWith("Checked") && l.Contains("0 wait for their files. Read 0 music files."));
+            Assert.False(File.Exists(CoverRepair.PendingFile));
+        }
+        finally
+        {
+            Directory.Move(away, folder);
+        }
+    }
+
+    [Fact]
+    public async Task RepairCutCovers_FolderCover_KeptAlsoWhenTheImageIsGone()
+    {
+        var (_, folder, track) = await RedAlbum("Folder Cover", folderImage: true);
+        var before = await CoverOf(track);
+        File.Delete(Path.Combine(folder, "cover.jpg"));
+
+        await RunRepairCutCovers();
+
+        var after = await CoverOf(track);
+        Assert.Equal(before.Id, after.Id);
+        var colour = CentreColour(after.GetPath(ArtworkSize.Original)!);
+        Assert.True(colour is { R: > 200, G: > 200, B: < 50 }, $"cover: {colour}");
+    }
+
+    [Fact]
+    public async Task RepairCutCovers_FilesMissing_KeepsTheCover_AndTheNextScanFixesIt()
+    {
+        var (library, folder, track) = await RedAlbum("Drive Off");
+        await CutSavedCover(track);
+        var before = await CoverOf(track);
+        var away = folder + " (away)";
+        Directory.Move(folder, away);
+        try
+        {
+            var lines = await RunRepairCutCovers();
+
+            Assert.Equal(before.Id, (await CoverOf(track)).Id);
+            Assert.Contains(before.AlbumId.ToString(), await File.ReadAllLinesAsync(CoverRepair.PendingFile));
+            Assert.Contains(lines, l => l.StartsWith("Checked") && l.Contains("1 wait for their files"));
+        }
+        finally
+        {
+            Directory.Move(away, folder);
+        }
+
+        await ScanLibrary(CreateServices(), library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.NotEqual(before.Id, (await CoverOf(track)).Id);
+        var bottom = await BottomColour(track);
+        Assert.True(bottom is { R: > 200, G: < 50, B: < 50 }, $"bottom: {bottom}");
+        Assert.False(File.Exists(CoverRepair.PendingFile));
+    }
+
+    [Fact]
+    public async Task RepairCutCovers_NoImageLibrary_EveryCoverWaits_AndTheNextScanFixesIt()
+    {
+        var (library, _, track) = await RedAlbum("No Skia");
+        await CutSavedCover(track);
+        var before = await CoverOf(track);
+        var noImages = Substitute.For<IArtworkService>();
+        noImages.CanReadImages().Returns(false);
+
+        var lines = await RunRepairCutCovers(noImages);
+
+        Assert.Equal(before.Id, (await CoverOf(track)).Id);
+        Assert.Contains(before.AlbumId.ToString(), await File.ReadAllLinesAsync(CoverRepair.PendingFile));
+        Assert.Contains(lines, l => l.StartsWith("Can't check covers now."));
+
+        await ScanLibrary(CreateServices(), library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.NotEqual(before.Id, (await CoverOf(track)).Id);
+        var bottom = await BottomColour(track);
+        Assert.True(bottom is { R: > 200, G: < 50, B: < 50 }, $"bottom: {bottom}");
+        Assert.False(File.Exists(CoverRepair.PendingFile));
+    }
+
+    [SkippableFact]
+    public async Task RepairCutCovers_ListCantBeRead_TheScanStillEnds()
+    {
+        Skip.If(System.OperatingSystem.IsWindows() || Environment.UserName == "root", "needs a file the test can't read");
+        var (library, _, _) = await RedAlbum("Locked List");
+        await File.WriteAllTextAsync(CoverRepair.PendingFile, Guid.NewGuid() + "\n");
+        File.SetUnixFileMode(CoverRepair.PendingFile, UnixFileMode.None);
+        try
+        {
+            var lastScan = DateTime.UtcNow;
+            await ScanLibrary(CreateServices(), library);
+
+            var stored = await TestDatabase.Context.MusicLibraries.AsNoTracking().SingleAsync(l => l.Id == library.Id);
+            Assert.True(stored.LastScan >= lastScan, $"LastScan {stored.LastScan:O}");
+        }
+        finally
+        {
+            File.SetUnixFileMode(CoverRepair.PendingFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.Delete(CoverRepair.PendingFile);
+        }
     }
 
     private sealed class LinesLogger<T> : ILogger<T>

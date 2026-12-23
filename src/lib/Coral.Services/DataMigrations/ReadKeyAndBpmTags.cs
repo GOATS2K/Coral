@@ -50,7 +50,7 @@ public class ReadKeyAndBpmTags : IDataMigration
                 KeyAndBpmTags tags;
                 try
                 {
-                    tags = MusicalKeys.ReadTags(new ATL.Track(track.AudioFile.FilePath));
+                    tags = MusicalKeys.ReadTags(Indexer.AtlFile.Read(track.AudioFile.FilePath));
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

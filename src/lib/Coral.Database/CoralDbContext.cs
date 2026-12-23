@@ -42,6 +42,9 @@ public class CoralDbContext : DbContext
     // One-time data migrations this install has had applied
     public DbSet<DataMigration> DataMigrations { get; set; } = null!;
 
+    // Albums a join or split left empty: their ids open the album their tracks went to (AlbumJoins)
+    public DbSet<AlbumRedirect> AlbumRedirects { get; set; } = null!;
+
     private readonly ICurrentUser? _currentUser;
     private Guid? _userId;
 
@@ -84,6 +87,8 @@ public class CoralDbContext : DbContext
         modelBuilder.Entity<ArtistSuggestionDismissal>().HasIndex(d => d.Key).IsUnique();
         modelBuilder.Entity<SkippedFile>().HasIndex(f => new { f.LibraryId, f.FilePath }).IsUnique();
         modelBuilder.Entity<DataMigration>().HasKey(m => m.Id);
+        modelBuilder.Entity<AlbumRedirect>().HasKey(r => r.FromAlbumId);
+        modelBuilder.Entity<AlbumRedirect>().HasIndex(r => r.ToAlbumId);
 
         // Configure CURRENT_TIMESTAMP defaults for all BaseTable entities
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())

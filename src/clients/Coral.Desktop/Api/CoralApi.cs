@@ -54,6 +54,8 @@ public interface ICoralApi
     Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForPlaylist(Guid id, CancellationToken ct = default);
     /// <summary>Track radio: the track, then up to 50 similar tracks. 404 with nothing similar, 503 without sound analysis.</summary>
     Task<IReadOnlyList<SimpleTrackDto>> RadioForTrack(Guid id, CancellationToken ct = default);
+    /// <summary>The path of the track's file on the server's disk. Admins only (403 otherwise), 404 for an unknown track.</summary>
+    Task<TrackFileDto> TrackFile(Guid id, CancellationToken ct = default);
     /// <summary>The tracks the user hid from recommendations, newest first.</summary>
     Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default);
     /// <summary>"Don’t recommend this track".</summary>
@@ -400,6 +402,9 @@ public sealed class CoralApi : ICoralApi
 
     public Task<IReadOnlyList<SimpleTrackDto>> RadioForTrack(Guid id, CancellationToken ct = default) =>
         Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/{id}/radio", ct);
+
+    public Task<TrackFileDto> TrackFile(Guid id, CancellationToken ct = default) =>
+        Get<TrackFileDto>($"api/tracks/{id}/file", ct);
 
     public Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default) =>
         Get<IReadOnlyList<ExcludedTrackDto>>("api/recommendations/excluded-tracks", ct);

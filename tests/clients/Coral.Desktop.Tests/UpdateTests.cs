@@ -369,20 +369,17 @@ public class UpdateTests : IDisposable
         Assert.Equal(UpdatePlace.ReadOnly, VelopackUpdater.PlaceOf(null, mac: false));
     }
 
-    [Theory]
-    [InlineData(1000u, "755", null)]           // this user's, only it writes
-    [InlineData(0u, "1777", null)]             // root's, sticky as /tmp
-    [InlineData(1000u, "1777", null)]          // this user's, sticky
-    [InlineData(1000u, "777", "Other users can write")]
-    [InlineData(0u, "775", "Other users can write")]
-    [InlineData(1001u, "755", "belongs to another user")]
-    [InlineData(1001u, "1777", "belongs to another user")]
-    public void TheSharedVelopackFolderMustBeSafe(uint owner, string mode, string? problem)
+    /// <summary>Ubuntu makes new folders writable for the user's group: beta 2 then refused the update folder it had made.</summary>
+    [Fact]
+    public void OnLinuxOnlyTheUserCanUseTheUpdateFolder()
     {
-        var why = VelopackUpdater.SharedFolderProblem("/var/tmp/velopack", new VelopackUpdater.FolderOwner(owner, Convert.ToInt32(mode, 8)), 1000);
-        if (problem is null) Assert.Null(why);
-        else Assert.Contains(problem, why);
-        Assert.NotNull(VelopackUpdater.SharedFolderProblem("/var/tmp/velopack", null, 1000));
+        if (!OperatingSystem.IsLinux()) return;
+        const UnixFileMode onlyTheUser = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        var folder = Path.Combine(TestTemp.Root, "update-folder", Guid.NewGuid().ToString("N"), "updates");
+        Assert.Equal(onlyTheUser, File.GetUnixFileMode(LinuxUpdateFolder.Make(folder)));
+
+        File.SetUnixFileMode(folder, onlyTheUser | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.OtherRead);
+        Assert.Equal(onlyTheUser, File.GetUnixFileMode(LinuxUpdateFolder.Make(folder)));
     }
 
     [Fact]
@@ -444,6 +441,21 @@ public class UpdateTests : IDisposable
 
         // A section with nothing in it isn't shown.
         Assert.Equal(["Bug fixes"], UpdateText.Notes("## Features\n\n## Bug fixes\n- Fixed one").Select(n => n.Title));
+    }
+
+    /// <summary>"**Windows:** Added …" shows only on Windows, without the name. The 8 items are counted after that.</summary>
+    [Fact]
+    public void ItemsForAnotherSystemAreLeftOut()
+    {
+        var others = string.Join("\n", Enumerable.Range(1, 8).Select(i => $"- **Linux:** Added {i}"));
+        var notes = $"## Features\n{others}\n- **Windows:** Added buttons\n- **Mac:** Added a menu bar\n- Added a setting: Windows: and Mac";
+
+        Assert.Equal(["Added buttons", "Added a setting: Windows: and Mac"], Assert.Single(UpdateText.Notes(notes, "Windows")).Items);
+        Assert.Equal(["Added a menu bar", "Added a setting: Windows: and Mac"], Assert.Single(UpdateText.Notes(notes, "Mac")).Items);
+        Assert.Equal("Linux: Added 1", Assert.Single(UpdateText.Notes(notes)).Items[0]);
+        // Nothing for this system: no notes, and not the rest of the page.
+        Assert.Empty(UpdateText.Notes("## Features\n- **Mac:** Added a menu bar\n\n## Good to know\n- Read this", "Linux"));
+        Assert.Contains(UpdateText.ThisSystem, new[] { "Windows", "Mac", "Linux" });
     }
 
     [Fact]

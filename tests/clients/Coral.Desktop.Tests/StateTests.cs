@@ -100,6 +100,13 @@ public class StateTests
         Assert.Equal("Can’t reach 203.0.113.5:5036.", _shell.OfflineTitle);
     }
 
+    /// <summary>
+    /// This shell lives on the test's thread: its store must not be the one the views listen to, or going offline
+    /// changes another test's window from the wrong thread.
+    /// </summary>
+    [Fact]
+    public void AShellAloneLeavesTheViewsStoreAlone() => Assert.NotSame(_shell.Downloads, DownloadStore.Current);
+
     [Fact]
     public void FavouritesEmptyTabCopy()
     {

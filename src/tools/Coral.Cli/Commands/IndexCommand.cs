@@ -82,7 +82,9 @@ internal class IndexCommand : AsyncCommand<IndexCommand.Settings>
         // Start indexing
         var stopwatch = Stopwatch.StartNew();
 
-        var expectedTracks = await _directoryScanner.CountFiles(library, incremental: settings.Incremental);
+        // Listed once: counted here, indexed below
+        var files = await _directoryScanner.ListFiles(library, incremental: settings.Incremental);
+        var expectedTracks = files.Count;
         _console.MarkupLine($"[blue]Expected tracks:[/] {expectedTracks}");
         _console.WriteLine();
 
@@ -102,7 +104,7 @@ internal class IndexCommand : AsyncCommand<IndexCommand.Settings>
         {
             var task = ctx.AddTask("[yellow]Indexing tracks[/]", maxValue: expectedTracks);
 
-            var directoryGroups = _directoryScanner.ScanLibrary(library, incremental: settings.Incremental);
+            var directoryGroups = DirectoryScanner.Group(files).ToAsyncEnumerable();
             var tracks = _indexerService.IndexDirectoryGroups(directoryGroups, library, CancellationToken.None);
 
             await foreach (var track in tracks)

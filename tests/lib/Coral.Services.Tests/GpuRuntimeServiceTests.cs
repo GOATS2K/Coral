@@ -26,6 +26,16 @@ public sealed class GpuRuntimeServiceTests : IAsyncLifetime
     private ServiceProvider _services = null!;
     private readonly FakeHandler _http = new();
     private readonly FakeOffer _offer = new();
+    private readonly QueueWatch _queued = new();
+
+    /// <summary>Reads the folder's hold at the moment each scan is queued, as a client reading the folders then would.</summary>
+    private sealed class QueueWatch : IScanQueueListener
+    {
+        public Func<MusicLibrary, Task<bool>>? IsHeld;
+        public readonly List<(ScanJob Job, bool Held)> Seen = [];
+
+        public async Task Queued(ScanJob job) => Seen.Add((job, await IsHeld!(job.Library)));
+    }
 
     public async Task InitializeAsync()
     {
@@ -34,7 +44,9 @@ public sealed class GpuRuntimeServiceTests : IAsyncLifetime
         _services = new ServiceCollection()
             .AddDbContext<CoralDbContext>(o => o.UseSqlite(_connection))
             .AddSingleton<IScanChannel, ScanChannel>()
+            .AddSingleton<IScanQueueListener>(_queued)
             .BuildServiceProvider();
+        _queued.IsHeld = IsHeld;
         await using var scope = _services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<CoralDbContext>().Database.EnsureCreatedAsync();
     }
@@ -393,6 +405,22 @@ public sealed class GpuRuntimeServiceTests : IAsyncLifetime
         Assert.False(run.Service.ShouldOffer(music));
         Assert.False(await IsHeld(library));
         Assert.Equal(library.Id, (await NextScan()).Library.Id);
+    }
+
+    [Fact]
+    public async Task Decline_QueuesTheScanBeforeTheHoldEnds()
+    {
+        await using var run = await Started(Pins(("a", Zip(("lib/a.so", "AAAA")))));
+        var library = await AddLibrary(held: true);
+
+        await run.Service.Decline();
+
+        // A client reading the folders in between sees "held" or "waiting", never neither
+        var (job, held) = Assert.Single(_queued.Seen);
+        Assert.Equal(library.Id, job.Library.Id);
+        Assert.True(held);
+        Assert.True(job.ReleasedFromHold);
+        Assert.False(await IsHeld(library));
     }
 
     // --- helpers ---

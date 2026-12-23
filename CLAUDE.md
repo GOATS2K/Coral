@@ -9,19 +9,17 @@ Coral is a self-hosted music streaming platform with:
 - **Coral.iOS**: native SwiftUI iOS app (see `src/clients/Coral.iOS`)
 - **Coral.Api**: C# ASP.NET Core backend API
 - **Coral.Desktop**: Avalonia desktop app (see `src/clients/Coral.Desktop`). It connects to a Coral server over HTTP, or ("Use this computer") runs the server inside the app with `CoralHost.StartEmbedded` (src/server/Coral.Api/CoralHost.cs), with no network port (`Services/ThisComputer.cs`). When a standalone server already has the data folder, Desktop uses it with local sign-in
-- **Coral.Essentia.API**: Python FastAPI inference service, kept as the only GPU inference path
 
 ### Repository layout
 - `src/server`: Coral.Api
-- `src/lib`: Coral.Dto, Coral.Services, Coral.Database, Coral.Database.Models, Coral.Configuration, Coral.Encoders, Coral.Events, Coral.BulkExtensions
-- `src/inference`: Coral.Essentia.API
+- `src/lib`: Coral.Dto, Coral.Services, Coral.Inference, Coral.Database, Coral.Database.Models, Coral.Configuration, Coral.Encoders, Coral.Events, Coral.BulkExtensions
 - `src/plugins`: Coral.PluginBase, Coral.PluginHost, Coral.Plugin.LastFM
 - `src/clients`: Coral.Web, Coral.iOS, Coral.Desktop
 - `src/tools`: Coral.Cli, libmpv-build
 - `tests`: mirrors `src` (`tests/lib`, `tests/clients`); `tests/Content` holds the shared test media
 - `docs`: `design` and `plans`
 
-The backend uses SQLite for transactional data and DuckDB for vector embeddings and recommendations. Audio feature extraction for ML-based recommendations runs in the server, in C# with ONNX Runtime (`src/lib/Coral.Inference`). The Python FastAPI service (Coral.Essentia.API) is kept: it is the only GPU inference path.
+The backend uses SQLite for transactional data and DuckDB for vector embeddings and recommendations. Audio feature extraction for ML-based recommendations runs in the server, in C# with ONNX Runtime (`src/lib/Coral.Inference`). It uses an NVIDIA GPU (after a download the user agrees to) or Apple's CoreML when one works, else the CPU.
 
 ## Build & Development
 
@@ -168,7 +166,7 @@ Dual-database architecture for optimal performance:
 - It gives a 1280-dimensional embedding for recommendations, and the key, BPM and mood
 - InferenceService runs it and downloads the models on first use; the embeddings are stored in DuckDB
 - See `docs/plans/inference-onnx-csharp.md`
-- The Python service (Coral.Essentia.API) is kept as the only GPU inference path
+- It runs on the CPU, on an NVIDIA GPU with files the user downloads in Settings, or on CoreML on a Mac with Apple silicon (`OnnxSessions.cs`)
 
 ### Frontend Architecture
 
@@ -243,7 +241,6 @@ Read the app's design rules before you change any UI.
 - **macOS/Linux/Windows**: Encoder availability varies by platform (see EncoderFactory)
 - **.NET 11** required for backend
 - **Bun** recommended for Coral.Web development
-- **Python inference API**: Coral.Essentia.API is kept as the only GPU inference path
 
 ## Notes to Claude
 - When you are repeatedly struggling with fixing the same bug, take a step back, evaluate your implementation from top to bottom and focus on any architectural issues that may be the cause - rather than applying quick band-aid fixes.

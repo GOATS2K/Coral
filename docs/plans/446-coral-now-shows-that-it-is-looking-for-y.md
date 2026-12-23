@@ -70,8 +70,16 @@ Layout stays the same. The card's ring stays empty until the files are counted.
    ends in the reporter (`FailScan(requestId, "The folder was removed")` / `CompleteScan`, both send their end event).
    A failed scan already ends with `FailScan`; a scan stopped by shutdown dies with the process, and the reporter is in
    memory only, so a restart starts clean. Held scans in the database are released at start, as now.
-8. **Rows.** `LoadFolders` lists a folder's newest scan that is not `Analysing`, and drops quiet scans that are not yet
-   counted (so scheduled and file watcher scans look as they do now).
+8. **Rows, with the old shape kept for older apps.** `MusicFolderDto.scan` keeps exactly today's meaning: the
+   folder's newest scan that is counted and still reading (`Counted && !IndexingDone`). The released iOS app
+   (`MusicFoldersPage.swift`) shows any `scan` without `completedAt` as "Scanning · 0 of 0" with a bar, and it reads
+   only `api/music-folders` (no hub). So a waiting or listing scan must never be in `scan`. A new field
+   `MusicFolderDto.pendingScan` (a `ScanJobProgress`, an addition) holds the folder's newest scan that is `Waiting`
+   or `Listing`, when `scan` is null. Quiet scans (scheduled, file watcher) that are not yet counted are left out of
+   both, so they look as they do now. New apps read `scan ?? pendingScan`; older apps never see `pendingScan`, so
+   they keep showing what they show today ("0 tracks", then "Scanning · n of m"). The hub's `LibraryScanProgress`
+   already sends uncounted scans today (`ScanStarted`), so a "waiting" event looks to an older desktop app like the
+   start event it already handles ("Scanning").
 
 GPU question (`ScanHeld`): a held folder is never queued, so it has no scan in the reporter. While the question is
 open, its row keeps its track count ("0 tracks"). After "No" (`Decline` → `ReleaseHeldScans` → `Queue`) it reads
@@ -80,7 +88,7 @@ releases it. So "Waiting to scan" is only shown for a scan that is really in the
 
 ### Coral.Web
 
-- `folderStatus` (`src/lib/folders.ts`): `waiting` → "Waiting to scan"; `listing` → "Scanning" or
+- `folderStatus` (`src/lib/folders.ts`) reads `f.scan ?? f.pendingScan`: `waiting` → "Waiting to scan"; `listing` → "Scanning" or
   "Scanning · 12,400 files found"; else as now. A server without `phase` falls back to today's "Scanning".
 - `useMusicFolders`: remove `watch()` and its timer. Busy is "any folder has a scan". Settings and setup call `reload()`
   after add, scan now and the GPU offer closing. The 2 s refetch and the hub reload stay.
@@ -88,7 +96,7 @@ releases it. So "Waiting to scan" is only shown for a scan that is really in the
 
 ### Coral.Desktop
 
-- `MusicFoldersPageViewModel.Detail`: same texts as the web rows. `Load` starts `Watch()` when any folder has a scan,
+- `MusicFoldersPageViewModel.Detail` reads `Scan ?? PendingScan`, with the same texts as the web rows. `Load` starts `Watch()` when any folder has a scan,
   including a waiting one; `Watch` ends when none has one. The setup step (`SetupViewModel`) uses the same `Detail` and
   watch rule.
 - `ScanProgress` (Playback/LibraryHub.cs) gets `Phase`, `FilesFound` and `Trigger`. `LibraryScans` (Home card):

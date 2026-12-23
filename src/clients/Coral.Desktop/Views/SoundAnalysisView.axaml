@@ -27,6 +27,9 @@
             </DockPanel>
             <ProgressBar Classes="analysis" Minimum="0" Maximum="1" Value="{Binding Fraction}" Height="4" CornerRadius="2"
                          Background="{DynamicResource SliderTrack}" Foreground="{DynamicResource BrandNav}" />
+            <!-- DESIGN ONLY (task 454): the server's time left, once its speed means something. -->
+            <TextBlock Text="{Binding TimeLeft}" IsVisible="{Binding TimeLeft, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                       FontSize="15" FontFeatures="tnum" Foreground="{DynamicResource Secondary}" Margin="0,-4,0,0" />
           </StackPanel>
           <StackPanel IsVisible="{Binding !Analysing}" Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">

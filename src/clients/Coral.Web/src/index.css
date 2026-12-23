@@ -20,6 +20,7 @@
   --field: rgba(255, 255, 255, .07);
   --row-hover: rgba(255, 255, 255, .06);
   --track: rgba(255, 255, 255, .16);
+  --ring-track: rgba(255, 255, 255, .08);
   --edge: rgba(255, 255, 255, .12);
   --sidebar: rgba(255, 255, 255, .025);
   --dot-1: #46505c;
@@ -65,6 +66,7 @@
   --field: rgba(17, 24, 33, .06);
   --row-hover: rgba(17, 24, 33, .06);
   --track: rgba(17, 24, 33, .10);
+  --ring-track: rgba(17, 24, 33, .10);
   --edge: rgba(17, 24, 33, .10);
   --sidebar: #EAEFF4;
   --dot-1: #B9C3CD;
@@ -706,6 +708,17 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .offline-card .msg b { font-weight: 600; }
 .offline-card .msg span { color: var(--secondary); }
 .offline-card .msg .dev { display: block; margin-top: 4px; font-size: 13px; line-height: 18px; }
+.analysis-notice .ring { flex: none; }
+.analysis-notice .keep { white-space: nowrap; }
+.analysis-notice .msg > .num { display: block; color: var(--secondary); }
+.analysis-notice.offline-card { padding: 8px 8px 8px 16px; }
+.analysis-notice.panel { margin: 0 0 32px; }
+.analysis-notice.panel .line { align-items: center; }
+.analysis-notice.panel .line .ib { margin: -8px -8px -8px 0; }
+.analysis-notice.panel .sub.num { margin-top: 12px; }
+.analysis-notice.quiet { display: flex; align-items: flex-start; gap: 12px; margin: -8px 0 32px; font-size: 15px; line-height: 22px; color: var(--secondary); }
+.analysis-notice.quiet .ring { margin-top: 2px; }
+.analysis-notice.quiet .hide { flex: none; line-height: 22px; font-size: 13px; font-weight: 600; color: var(--brand-text); }
 .sk { display: block; height: 14px; border-radius: 4px; background: var(--skeleton); flex: none; }
 .skeleton .sk-hero { display: flex; align-items: flex-end; gap: 32px; margin: 8px 0 32px; }
 .skeleton .sk-art { width: 232px; height: 232px; border-radius: 8px; }

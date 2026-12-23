@@ -9,7 +9,6 @@
   <Panel Background="{DynamicResource Ground}">
     <c:Wash Height="503" VerticalAlignment="Top" Brush="{DynamicResource SignIn.Wash}" />
     <c:DotGrid DotA="{DynamicResource DotA}" DotB="{DynamicResource DotB}" Opacity="0.35" />
-    <Panel Name="DragArea" Height="52" VerticalAlignment="Top" Background="Transparent" />
     <ScrollViewer>
       <StackPanel Width="360" Margin="0,90,0,40" HorizontalAlignment="Center">
         <StackPanel Spacing="8" Margin="0,0,0,32" HorizontalAlignment="Center">
@@ -68,5 +67,7 @@
                 Foreground="{DynamicResource SignIn.Secondary}" Content="Use this computer" Command="{Binding UseThisComputerCommand}" />
       </StackPanel>
     </ScrollViewer>
+    <!-- The title bar: over the scroll viewer, which takes every press under it. -->
+    <Panel Name="DragArea" Height="52" VerticalAlignment="Top" Background="Transparent" />
   </Panel>
 </UserControl>

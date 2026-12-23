@@ -51,7 +51,15 @@ other artists start with their artists ("Charli Brix · 2023 · 11 tracks · 50 
   closes it. The page behind does not move. The sheet covers the tab bar and mini player, and its Play takes the
   release's cover accent.
 
-Option A (the tracklist under the card's row) is dropped. The user approved the web design as drawn.
+The first option A (the tracklist under the card's row) is dropped. After that, the screenshots of the list view still
+carried the label "A" (one stayed tagged until the last design run), so the user's later "A" is this list view:
+"the render for A is broken" (300 releases, an EP open) and "option A is the one I want" both mean it. This list view,
+with the grid as the compact view, is what gets built.
+
+The broken render (300 releases, the EPs pill picked, scrolled into "Mountains (Remixed)") had two faults, fixed in the
+design code (commit 01659a33): tracks showed through the see-through top bar once the Discography bar stuck, and the
+no-cover note sat off centre. The fixes are the two lines above about the top bar and the no-cover tile. The shot was
+taken again with the same title, and the e2e test for 300 releases checks the solid top bar while the bar is stuck.
 
 Screenshots (kiruna task): the artist with 4 releases is Hybrid Minds from the test library. No test artist has more
 than 4 releases, so the 300 releases are the library's 34 real albums repeated under Grimm (a route in the browser, a
@@ -124,7 +132,11 @@ Desktop (`src/clients/Coral.Desktop`):
 - `Views/ArtistView.axaml`, `Views/ReleaseTracksView.axaml` (new), `Views/TrackNumberRow.axaml` (new: the album
   page's numbered row, which `AlbumView` then uses too).
 - The sticky bar and heads: the bar shows in a layer over the page's scroller once its place scrolls under the top
-  bar, and the current release's head the same way, from the scroller's offset.
+  bar, and the current release's head the same way, from the scroller's offset. The layer builds on #469's `Scroller`
+  in `MainWindow.axaml` (its scroll bar starts below the top bar and takes clicks along its whole width): the layer
+  ends where the scroll bar's column starts (right margin = the scroll bar's width), and only the bar and the head
+  take clicks (the layer itself has `IsHitTestVisible` off where it is empty). If #469 is not merged first, this branch
+  merges main once it is and uses its margin.
 - `Views/CardTile.axaml`, `Views/Styles.axaml`, `ViewModels/Rows.cs`: the open cover's ring.
 - `ViewModels/ShellViewModel.cs`: `AlbumCard` takes an open action. `OpenDiscography` goes; its callers open the artist.
 - `ViewModels/LibraryPages.cs`, `Views/DiscographyView.axaml(.cs)`: the Discography page goes. `Groups` and `Newest`
@@ -162,7 +174,8 @@ Web (Playwright, `e2e/artist.spec.ts`, phone and desktop):
 - The page opens in the list view: every release with its tracks. A click on a track plays it with the album as
   context. The title opens the album.
 - The bar and the current head stay in view while scrolling.
-- 300 releases: the page opens fast, only near blocks load, and scrolling to the end works.
+- 300 releases: the page opens fast, only near blocks load, and scrolling to the end works. With an EP block
+  stuck, the top bar is solid and no track shows behind it.
 - Grid: a click opens the column (desktop) or the sheet (phone). A tap on the sheet's top opens the album page. The sheet closes with the scrim, Esc, back and a swipe
   down, and the page's scroll position stays.
 - Back from the album shows the same view, pill, open release, sheet position and page position.
@@ -174,6 +187,8 @@ Desktop (`tests/clients/Coral.Desktop.Tests`):
 - `ArtistPageViewModel`: groups, list and grid sections, the two-row cap and See all, the pills, sort, opening and
   closing, the remembered view, a refresh keeping the open release, paged loading.
 - Back and forward keep the view, pill, open release and scroll offsets (headless window).
+- With the bar and a head stuck, a press on the scroll bar's thumb at the height of the bar drags the page (headless
+  window), so the layer never blocks the scroll bar.
 - The menus and the player bar title open the artist page.
 - View tests with fake data, list and grid, dark and light; `LibraryUpdateTests` updated.
 - `dotnet test`, `bun run e2e`, `bunx eslint .`.

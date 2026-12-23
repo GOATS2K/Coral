@@ -25,8 +25,8 @@
                 <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.DeviceComputer}" Margin="0,0,16,0" />
                 <Panel DockPanel.Dock="Right" Width="18" Margin="12,0,0,0">
                   <c:Icon Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource SignIn.Secondary}" IsVisible="{Binding !Starting}" />
-                  <Path Classes="spinner" Width="18" Height="18" Stretch="Uniform" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11"
-                        Stroke="{DynamicResource BrandNav}" StrokeThickness="2" StrokeLineCap="Round" IsVisible="{Binding Starting}"
+                  <Arc Classes="spinner" Width="18" Height="18"
+                        Stroke="{DynamicResource BrandNav}" StrokeThickness="2" IsVisible="{Binding Starting}"
                         AutomationProperties.Name="Starting Coral" />
                 </Panel>
                 <StackPanel VerticalAlignment="Center">

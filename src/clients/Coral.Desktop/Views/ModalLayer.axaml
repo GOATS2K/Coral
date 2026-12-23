@@ -60,7 +60,7 @@
     <Style Selector="Button.busy TextBlock.label">
       <Setter Property="Opacity" Value="0" />
     </Style>
-    <Style Selector="Path.spinner">
+    <Style Selector="Arc.spinner">
       <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
     <!-- The GPU dialogs: 420 at top 260; Files to download and the download 520 at top 120, 24 in a window under 768 tall. -->
@@ -518,8 +518,8 @@
                   <Button Classes="plain dlgButton primary" Classes.busy="{Binding IsRestarting}" Command="{Binding RestartCommand}">
                     <Panel>
                       <TextBlock Classes="label" Text="Restart" />
-                      <Path Classes="spinner" Width="18" Height="18" Stretch="Uniform" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11"
-                            Stroke="{DynamicResource OnAccent}" StrokeThickness="2" StrokeLineCap="Round" IsVisible="{Binding IsRestarting}"
+                      <Arc Classes="spinner" Width="18" Height="18"
+                            Stroke="{DynamicResource OnAccent}" StrokeThickness="2" IsVisible="{Binding IsRestarting}"
                             AutomationProperties.Name="Restarting" />
                     </Panel>
                   </Button>

@@ -184,13 +184,21 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             {
                 await Task.Delay(ScanPoll);
                 if (Shell.CurrentPage != this) return;
-                if ((await Api.RecentlyAddedAlbums()).Count > 0)
+                try
                 {
-                    _ = Reload();
-                    return;
+                    if ((await Api.RecentlyAddedAlbums()).Count > 0)
+                    {
+                        _ = Reload();
+                        return;
+                    }
+                    // Only admins read the folders; everyone else follows the hub's card
+                    if (IsAdmin ? !await Scanning() : Shell.Scans.Line is null) return;
                 }
-                // Only admins read the folders; everyone else follows the hub's card
-                if (IsAdmin ? !await Scanning() : Shell.Scans.Line is null) return;
+                // The server restarts for the GPU files (the held scan runs after it): Home waits for it to come back.
+                // The card keeps what it said.
+                catch (CoralApiException e) when (e.Unreachable && Shell.ServerRestarting)
+                {
+                }
             }
         }
         catch (CoralApiException e)

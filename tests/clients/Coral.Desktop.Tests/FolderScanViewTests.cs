@@ -281,6 +281,75 @@ public class FolderScanViewTests
     }
 
     /// <summary>
+    /// The restart after the GPU download, with the app open: the server is away for a while (every read fails), then
+    /// answers the folder held (before its start releases it), then waiting, then scanning. Home shows "Waiting to scan"
+    /// through it, then the scan, and never "Add your music".
+    /// </summary>
+    [AvaloniaFact]
+    public async Task HomeThroughTheRestartAfterTheDownload()
+    {
+        var poll = HomePageViewModel.ScanPoll;
+        HomePageViewModel.ScanPoll = TimeSpan.FromMilliseconds(20);
+        var server = new Server { HasFolder = true };
+        server.Set(f => f with { ScanHeld = true });
+        var away = false;
+        var api = Api(server);
+        var unreachable = CoralApiException.UnreachableServer(new HttpRequestException("connection refused"));
+        api.MusicFolders(Arg.Any<CancellationToken>()).Returns(_ => away
+            ? Task.FromException<IReadOnlyList<MusicFolderDto>>(unreachable)
+            : Task.FromResult<IReadOnlyList<MusicFolderDto>>([server.Folder]));
+        api.RecentlyAddedAlbums(Arg.Any<CancellationToken>()).Returns(_ => away
+            ? Task.FromException<IReadOnlyList<SimpleAlbumDto>>(unreachable)
+            : Task.FromResult<IReadOnlyList<SimpleAlbumDto>>(server.Albums.ToList()));
+        var ui = await ViewShell.Create(api, name: "folder-scan-home-restart");
+        var hub = new FakeLibraryHub();
+        await ui.Shell.ListenToLibrary(hub);
+        var host = (IServerRestartHost)ui.Shell;
+        var window = ui.Window();
+        try
+        {
+            ui.Shell.GoHomeCommand.Execute(null);
+            var home = Assert.IsType<HomePageViewModel>(ui.Shell.CurrentPage);
+            await Until(() => CardLine(window) == "Waiting to scan", "Waiting to scan");
+
+            // Restart: the server is away for many of Home's reads
+            host.RestartStarted();
+            away = true;
+            var calls = () => api.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(ICoralApi.MusicFolders));
+            var reads = calls();
+            await Pump(() => false, TimeSpan.FromMilliseconds(500));
+            Assert.Equal("Waiting to scan", CardLine(window));
+            Assert.False(AddYourMusicShows(window));
+
+            // Back: the folder is still held until the start releases it
+            away = false;
+            host.RestartEnded(back: true);
+            await Pump(() => calls() > reads + 3, TimeSpan.FromSeconds(5), "Home reads the folders again");
+            Assert.Equal("Waiting to scan", CardLine(window));
+            Assert.False(AddYourMusicShows(window));
+
+            // Released and queued: no hub event yet, the folders tell
+            server.Set(f => f with { ScanHeld = false, PendingScan = server.Scan(ScanPhase.Waiting) });
+            await Pump(() => calls() > reads + 6, TimeSpan.FromSeconds(5), "more reads");
+            Assert.Equal("Waiting to scan", CardLine(window));
+
+            server.Set(f => f with { PendingScan = server.Scan(ScanPhase.Listing, found: 900) });
+            hub.Events.ScanMoved(server.Event(ScanPhase.Listing, found: 900));
+            await Until(() => CardLine(window) == "Scanning · 900 files found", "files found");
+            Assert.False(AddYourMusicShows(window));
+
+            server.Albums.Add(Album("First"));
+            await Until(() => home.Sections.Count > 0 && !home.NoMusic, "the albums");
+            Assert.False(AddYourMusicShows(window));
+        }
+        finally
+        {
+            window.Close();
+            HomePageViewModel.ScanPoll = poll;
+        }
+    }
+
+    /// <summary>
     /// The second beta report: Home loaded before any scan was known and said "Add your music"; the card came later,
     /// above the empty state. A scan that starts after Home loaded (here "Scan all folders now" from another client)
     /// takes the empty state's place, and Home follows it.

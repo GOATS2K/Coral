@@ -123,8 +123,10 @@ Home says what the folder rows say. So a held folder reads "Waiting to scan" too
    start already has it. Home does not rely on `RestartEnded(back: true)`: the branch
    `fix/restart-after-gpu-download` makes Coral.Desktop restart itself after the download when it uses the built-in
    server, and may be merged first. After a full restart Home starts from nothing, reads the folders in its first
-   `Load`, and finds the held or queued folder there. `RestartEnded` only adds an earlier reload when the app stays
-   open. I stay out of `ViewModels/Gpu.cs` and the restart path, so the two branches don't clash.
+   `Load`, and finds the held or queued folder there. With the app open, Home keeps following through the restart:
+   a read that fails while `ServerRestarting` is set is waited out, and the card keeps "Waiting to scan" (found while
+   building: the follow loop used to stop at the first failed read, and nothing started it again). I stay out of
+   `ViewModels/Gpu.cs` and the restart path, so the two branches don't clash.
 
 After "No" (`Decline` → `ReleaseHeldScans`) the row goes from "Waiting to scan" (held) to "Waiting to scan" (queued),
 then "Scanning".

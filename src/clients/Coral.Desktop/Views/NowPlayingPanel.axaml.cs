@@ -19,10 +19,6 @@ public partial class NowPlayingPanel : UserControl
         var shell = () => TopLevel.GetTopLevel(this)?.DataContext as ShellViewModel;
         this.FindControl<Button>("CloseButton")!.Click += (_, _) => { if (shell() is { } s) s.NowPlayingOpen = false; };
         this.FindControl<Button>("SeeAllButton")!.Click += (_, _) => shell()?.GoQueueCommand.Execute(null);
-        // Find similar tracks: bring More like this to the top of the panel once it has laid out.
-        Action scroll = () => Dispatcher.UIThread.Post(ScrollToSimilar, DispatcherPriority.Background);
-        AttachedToVisualTree += (_, _) => { if (shell() is { } s) s.SimilarRequested += scroll; };
-        DetachedFromVisualTree += (_, _) => { if (shell() is { } s) s.SimilarRequested -= scroll; };
 
         _upNext = this.FindControl<ItemsControl>("UpNextRows")!;
         _similar = this.FindControl<ItemsControl>("SimilarRows")!;
@@ -149,12 +145,5 @@ public partial class NowPlayingPanel : UserControl
         var step = _pointerY < Edge ? -(Edge - _pointerY) / 4 : _pointerY > h - Edge ? (_pointerY - (h - Edge)) / 4 : 0;
         if (step == 0) return;
         _scroller.Offset = new Vector(0, Math.Clamp(_scroller.Offset.Y + step, 0, Math.Max(0, _scroller.Extent.Height - _scroller.Viewport.Height)));
-    }
-
-    private void ScrollToSimilar()
-    {
-        var scroller = this.FindControl<ScrollViewer>("Scroller")!;
-        if (scroller.Content is not Visual content || this.FindControl<DockPanel>("MoreLikeThisHead")!.TranslatePoint(new Point(0, 0), content) is not { } at) return;
-        scroller.Offset = new Vector(0, Math.Max(0, at.Y - 16));
     }
 }

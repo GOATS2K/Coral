@@ -53,7 +53,8 @@ public static class DeliveryResolver
     public const int MinAacBitrate = 32;
     public const int MaxAacBitrate = 320;
 
-    public static readonly IReadOnlySet<string> LosslessCodecs = new HashSet<string> { "flac", "alac", "pcm" };
+    public static readonly IReadOnlySet<string> LosslessCodecs =
+        new HashSet<string> { "flac", "alac", "pcm", "wavpack", "ape", "dsd", "wmalossless" };
     public static readonly IReadOnlySet<string> KnownCodecs =
         new HashSet<string> { "flac", "alac", "pcm", "aac", "mp3", "opus", "vorbis" };
 
@@ -124,11 +125,21 @@ public static class DeliveryResolver
         return new DeliveryOptionsParseResult(new DeliveryOptions(deliveryMode, codecSet, qualityMode, bitrate), null);
     }
 
-    /// <summary>Maps an ffprobe codec name to a codec token (pcm_s16le → pcm). Unknown codecs pass through.</summary>
+    /// <summary>
+    /// Maps an ffprobe codec name to a codec token (pcm_s16le → pcm, dsd_lsbf_planar → dsd, wmav2 → wma).
+    /// Unknown codecs pass through.
+    /// </summary>
     public static string NormalizeCodec(string ffprobeCodec)
     {
         var codec = ffprobeCodec.ToLowerInvariant();
-        return codec.StartsWith("pcm_") ? "pcm" : codec;
+        return codec switch
+        {
+            _ when codec.StartsWith("pcm_") => "pcm",
+            _ when codec.StartsWith("dsd_") => "dsd",
+            "dst" => "dsd",   // DSD with lossless compression, in DFF files
+            "wmav1" or "wmav2" or "wmapro" or "wmavoice" => "wma",
+            _ => codec,
+        };
     }
 
     public static DeliveryResolution Resolve(string sourceCodec, DeliveryOptions options)

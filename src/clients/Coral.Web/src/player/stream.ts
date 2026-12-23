@@ -27,7 +27,7 @@ export const codecs = (() => {
   return list.join(',')
 })()
 
-const lossless = new Set(['flac', 'alac', 'pcm', 'wav', 'aiff'])
+const lossless = new Set(['flac', 'alac', 'pcm', 'wav', 'aiff', 'wavpack', 'ape', 'dsd', 'wmalossless'])
 
 /** Settings › Streaming quality: AAC at that bitrate for lossless sources; lossy sources are never re-encoded. */
 export function qualityFor(track: Track) {

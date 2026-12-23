@@ -30,6 +30,12 @@ public abstract class FfmpegEncoder : IEncoder
         };
         args.AddRange(CodecArguments(request));
 
+        // FFmpeg decodes DSD at 352.8 kHz or more, too much to stream; what is above 40 kHz is DSD's own noise
+        if (request.SourceCodec == "dsd")
+        {
+            args.AddRange(["-ar", request.Format == OutputFormat.AAC ? "44100" : "88200"]);
+        }
+
         if (request.Output == TranscodeOutput.Hls)
         {
             args.AddRange(CommonEncoderMethods.HlsArguments(request.SegmentType));

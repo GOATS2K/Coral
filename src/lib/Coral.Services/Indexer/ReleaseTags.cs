@@ -19,12 +19,16 @@ public record ReleaseTags(string? Label, string? CatalogNumber, string? Upc, str
     private static readonly string[] CatalogNames = ["CATALOGNUMBER", "CATALOG", "LABELNO"];
     private static readonly string[] UpcNames = ["UPC", "BARCODE", "EAN"];
 
-    public static ReleaseTags Read(ATL.Track track) => new(
+    public static ReleaseTags Read(ATL.Track track) => Read(track, track.Year);
+
+    /// <param name="track">The file as ATL read it.</param>
+    /// <param name="groupYear">The year its album is grouped by (a scan may take it from the folder's other files).</param>
+    public static ReleaseTags Read(ATL.Track track, int? groupYear) => new(
         // LABEL is the most specific name, Publisher can also be a music publisher
         Label: Field(track, LabelNames) ?? Clean(track.Publisher),
         CatalogNumber: Clean(track.CatalogNumber) ?? Field(track, CatalogNames),
         Upc: ParseUpc(Field(track, UpcNames)),
-        Date: ParseDate(AtlFile.DateText(track), track.Year));
+        Date: ParseDate(AtlFile.DateText(track), groupYear));
 
     /// <summary>A track number above <see cref="MaxTrackNumber"/> counts as none.</summary>
     public static int? TrackNumber(int? number) => number > MaxTrackNumber ? null : number;

@@ -55,8 +55,8 @@ public partial class _20261223231912_TrackReleaseTags : Migration
 
         // Until their tags are read again (the data migration ReadReleaseTags), tracks hold their album's values, so
         // a track whose file can't be read leaves its album as it is
+        migrationBuilder.Sql("UPDATE Albums SET ReleaseDate = printf('%04d', ReleaseYear) WHERE ReleaseYear > 0;");
         migrationBuilder.Sql("""
-            UPDATE Albums SET ReleaseDate = CAST(ReleaseYear AS TEXT) WHERE ReleaseYear IS NOT NULL;
             UPDATE Tracks SET
                 OwnLabelId = (SELECT a.LabelId FROM Albums a WHERE a.Id = Tracks.AlbumId),
                 OwnCatalogNumber = (SELECT a.CatalogNumber FROM Albums a WHERE a.Id = Tracks.AlbumId),

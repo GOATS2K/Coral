@@ -857,13 +857,14 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 
 ### Window
 
-- The window opens at 1440×900, centred, and never below 768×640. Under 1024 wide it uses the tablet layout (see "Tablet window"). On a smaller screen it shrinks to the work area. The system draws the corners, edge and shadow. The sidebar keeps its right hairline.
+- The first time, the window opens at 1440×900, centred. After that it opens with the size, the place and the maximized state it had when it closed. If its top strip is no longer on a screen, it opens in the middle of the main one. It is never below 768×640. Under 1024 wide it uses the tablet layout (see "Tablet window"). On a smaller screen it shrinks to the work area. The system draws the corners, edge and shadow. The sidebar keeps its right hairline.
 - macOS and Windows set `ExtendClientAreaToDecorationsHint=true`, so the content runs under the title bar.
 - **macOS:** `TransparencyLevelHint=AcrylicBlur` (native blur) shows behind the sidebar only. The content area paints the solid ground. Sidebar tint `rgba(22,26,32,.66)` dark, `rgba(236,240,244,.60)` light. The traffic lights take the sidebar's top 52px.
   - Traffic lights: three 12px circles, gap 8, at left 20 and top 20, over the sidebar. Colours `#FF5F57`, `#FEBC2E`, `#28C840`, each with an inset .5px `rgba(0,0,0,.2)` edge.
 - **Windows 11:** `Mica` behind the sidebar, tint `rgba(15,19,24,.80)` / `rgba(227,233,239,.80)`. The sidebar's top padding is 44px.
   - Caption buttons: three 46×32 buttons flush at the top right, no gap and no fill at rest. Glyphs are 16px, stroke 1.25, in the text colour: minimize is a line, maximize an 11px square with r1.5, close an ×. Hover fills the button with `rgba(255,255,255,.10)` dark or `rgba(17,24,33,.08)` light, and the glyph turns the text colour. Close on hover is `#C42B1C` with a white glyph. Pressed looks the same as hover.
   - A double-click on the top strip maximizes the window, as on Windows.
+- **Closing on macOS:** the red button and ⌘W close the window, and Coral and its music go on. A click on the Dock icon or Window › Coral brings the window back as it was. In full screen the window leaves full screen first. The mini player's red button goes to the full window. Only Quit Coral (⌘Q, or Quit in the Dock) ends Coral. On Windows and Linux closing the window ends Coral.
 - **Linux:** the system's own title bar and buttons, since each desktop draws its own. The sidebar's top padding is 24.
 - **Linux, or no blur available:** a solid sidebar (`rgba(255,255,255,.025)` over the ground, or `#EAEFF4` light).
 - The system blurs behind the sidebar. The app sets only the tint.
@@ -878,6 +879,25 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 - **Update notice:** when Coral finds an update, an 8px dot in the brand text colour with a 2px ring in the ground colour sits at the top right of the sidebar's Settings gear (on tablet, of the rail's initial circle). The gear's accessible name reads "Settings, update available". Nothing pops up.
 - **Mouse side buttons:** back and forward go back and forward, like the top bar's buttons. They do nothing while a dialog is open. With a menu open, a press closes the menu.
 - **System artwork** (Windows SMTC thumbnail, macOS Now Playing): a release with no cover uses the flat iOS image, a #2A3039 → #1A1F26 vertical gradient with the note at 36% of the width in #9AA3AE.
+
+### Menu bar (macOS)
+
+The Mac's own menu bar, with every menu also while the window is closed. Only macOS has it.
+
+| Menu | Items |
+|---|---|
+| Coral | About Coral (the system's About window), Check for Updates…, Settings… ⌘,, Services, Hide Coral ⌘H, Hide Others ⌥⌘H, Show All, Quit Coral ⌘Q |
+| File | New Playlist ⌘N, Add Music Folder…, Downloads (only with a server on another machine), Close Window ⌘W |
+| Edit | Undo ⌘Z, Redo ⇧⌘Z, Cut ⌘X, Copy ⌘C, Paste ⌘V, Select All ⌘A, Find ⌘F (the search field, its text selected), Quick Search ⌘K |
+| View | Home ⌘1, Artists ⌘2, Albums ⌘3, Playlists ⌘4, Up Next ⌥⌘U (✓ while open), Enter or Exit Full Screen ⌃⌘F |
+| Controls | Play or Pause (Space), Next ⌘→, Previous ⌘←, Go to Current Track ⌘L (its album), Increase and Decrease Volume ⌘↑ ⌘↓ (steps of 10), Shuffle, Repeat (Off, All, One), Play On (the devices; hidden for the library on this computer) |
+| Window | Minimize ⌘M, Zoom, Mini Player ⇧⌘M, Coral ⌘0, Bring All to Front |
+
+- Titles use the Mac's capitals ("New Playlist") and its "…" on items that ask for more or open Settings.
+- Items that can't work are grey: library items while signed out or with a dialog open, player items with no track, New Playlist and Add Music Folder… while offline.
+- A command that needs the window (a page, a dialog, search) opens it first.
+- **While the user types,** Space and ⌘ with an arrow belong to the text field, so their menu items show no shortcut. In a dialog, a menu and the mini player, Space presses the focused button.
+- Check for Updates… opens Settings, where Updates shows the answer.
 
 ### Tablet window
 

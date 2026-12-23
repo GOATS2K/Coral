@@ -26,7 +26,7 @@ internal static class WindowDrag
         window.BeginMoveDrag(e);
     }
 
-    private static void Zoom(Window window)
+    internal static void Zoom(Window window)
     {
         if (window.WindowState == WindowState.FullScreen) return;
         window.WindowState = window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;

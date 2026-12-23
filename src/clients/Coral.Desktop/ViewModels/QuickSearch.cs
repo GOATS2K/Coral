@@ -245,13 +245,18 @@ public sealed partial class QuickSearchViewModel : ObservableObject
             EnterWaiting = false;
             ShowFailure(null);
         }
+        finally
+        {
+            // The search is over, so its spinner must not start any more.
+            cts.Cancel();
+        }
     }
 
     private async Task SpinnerLater(int version, CancellationToken ct)
     {
         try { await Task.Delay(SpinnerAfter, ct); }
         catch (OperationCanceledException) { return; }
-        if (version == _version) Loading = true;
+        if (version == _version && !ct.IsCancellationRequested) Loading = true;
     }
 
     /// <summary>The empty field: the saved recent searches, ten at most.</summary>

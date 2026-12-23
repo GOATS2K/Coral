@@ -8,8 +8,10 @@ using Coral.Desktop.Services;
 namespace Coral.Desktop.ViewModels;
 
 /// <summary>A titled card row ("Recently added", "Releases"...), hidden when empty.</summary>
-public sealed partial class CardSection(string title, IReadOnlyList<CardViewModel> cards, string? seeAll = null, Action? openAll = null, string? emptyLine = null) : ObservableObject
+public sealed partial class CardSection(string title, IReadOnlyList<CardViewModel> cards, string? seeAll = null, Action? openAll = null, string? emptyLine = null) : ObservableObject, IInPlace<CardSection>
 {
+    private Action? _openAll = openAll;
+
     /// <summary>A 1px rule 32px above the heading, between the album's Sonically similar and More by.</summary>
     [ObservableProperty] private bool _ruleAbove;
 
@@ -21,10 +23,19 @@ public sealed partial class CardSection(string title, IReadOnlyList<CardViewMode
     public IReadOnlyList<CardViewModel> Cards { get; } = cards;
     public string? SeeAll { get; } = seeAll;
     /// <summary>"See all" shows only where there's a page to go to.</summary>
-    public bool HasSeeAll => SeeAll is not null && openAll is not null;
+    public bool HasSeeAll => SeeAll is not null && _openAll is not null;
 
     [RelayCommand]
-    private void OpenAll() => openAll?.Invoke();
+    private void OpenAll() => _openAll?.Invoke();
+
+    public bool Become(CardSection next)
+    {
+        if (Title != next.Title || SeeAll != next.SeeAll || EmptyLine != next.EmptyLine || ServerOnly != next.ServerOnly) return false;
+        if (!InPlace.Become(Cards, next.Cards)) return false;
+        _openAll = next._openAll;
+        RuleAbove = next.RuleAbove;
+        return true;
+    }
 }
 
 // MARK: Home
@@ -42,9 +53,10 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     [ObservableProperty] private bool _noMusic;
     [ObservableProperty] private bool _isAdmin;
 
+    public override bool ShowsLibrary => true;
+
     protected override async Task Load()
     {
-        Sections.Clear();
         var recent = Api.RecentlyAddedAlbums();
         var most = Api.MostPlayedAlbums(6);
         var forYou = Api.AlbumRecommendations(12);
@@ -64,14 +76,26 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         }
         NoMusic = recentAlbums.Count == 0;
         LogFirstLoad();
-        if (NoMusic) return;
+        if (NoMusic)
+        {
+            Sections.Clear();
+            return;
+        }
+        List<CardSection> sections = [];
+        void Add(string title, IEnumerable<CardViewModel> cards, string? seeAll = null, Action? openAll = null)
+        {
+            var list = cards.ToList();
+            if (list.Count > 0) sections.Add(new CardSection(title, list, seeAll, openAll));
+        }
         var recentShown = recentAlbums.Take(6).ToList();
         var mostShown = most.Result.Take(6).ToList();
         Add("Recently added", recentShown.Select(a => Shell.AlbumCard(a)), "See all", () => Shell.GoAlbumsCommand.Execute(null));
         Add("Most played", mostShown.Select(a => Shell.AlbumCard(a)));
         var newToYou = forYou.Result.Select(r => r.Album).Where(a => recentAlbums.All(x => x.Id != a.Id)).Take(6).ToList();
-        Sections.Add(new CardSection("New to you", newToYou.Select(a => Shell.AlbumCard(a)).ToList(),
+        sections.Add(new CardSection("New to you", newToYou.Select(a => Shell.AlbumCard(a)).ToList(),
             emptyLine: "Play a few albums. New music like them appears here."));
+        // The first load shows these at once. Later ones wait for the rest, so no row goes away and comes back.
+        if (Sections.Count == 0) Sections.ShowInstead(sections);
         try
         {
             var shown = recentShown.Concat(mostShown).Concat(newToYou).Select(a => a.Id).ToHashSet();
@@ -87,6 +111,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
                 Target = new PlaylistTarget(p.Id, p.Name),
             }),
             "See all", () => Shell.GoPlaylistsCommand.Execute(null));
+        Sections.ShowInstead(sections);
     }
 
     /// <summary>
@@ -154,12 +179,6 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         if (Shell.UsesThisComputer && Shell.PickFolder is not null) await Shell.PickAndAddFolder();
         else Shell.Navigate(new MusicFoldersPageViewModel(Shell));
     }
-
-    private void Add(string title, IEnumerable<CardViewModel> cards, string? seeAll = null, Action? openAll = null)
-    {
-        var list = cards.ToList();
-        if (list.Count > 0) Sections.Add(new CardSection(title, list, seeAll, openAll));
-    }
 }
 
 // MARK: Album
@@ -171,7 +190,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     public override NavSection Section => NavSection.Albums;
     public override Uri? LightingCover => Shell.AlbumArt(Id, "Medium");
 
-    public Guid Id { get; } = id;
+    public Guid Id { get; private set; } = id;
     [ObservableProperty] private AlbumDto? _album;
     [ObservableProperty] private bool _favorited;
 
@@ -195,15 +214,44 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     /// <summary>Playback context: the page the queue was started from shows Pause while playing.</summary>
     public bool ShowsPause => IsContext && !Shell.Player.Paused;
 
+    public override bool ShowsLibrary => true;
+
+    /// <summary>
+    /// The album, wherever its tracks are now: a new name or year in the tags makes it another album on the server,
+    /// with another id, and the old one goes.
+    /// </summary>
+    private async Task<AlbumDto> Fetch()
+    {
+        try
+        {
+            return await Api.Album(Id);
+        }
+        catch (CoralApiException e) when (e.Status == System.Net.HttpStatusCode.NotFound && Tracks.Count > 0)
+        {
+            var mine = Tracks.Select(t => t.Track.Id).ToHashSet();
+            var now = (await Api.AllTracks()).Where(t => mine.Contains(t.Id)).GroupBy(t => t.Album.Id).MaxBy(g => g.Count());
+            if (now is null) throw;
+            var album = await Api.Album(now.Key);
+            Id = album.Id;
+            Download = null;
+            OnPropertyChanged(nameof(Cover));
+            Relight();
+            return album;
+        }
+    }
+
+    private bool _hooked;
+    private CardSection? _similar, _moreBy;
+
     protected override async Task Load()
     {
-        var album = await Api.Album(Id);
+        var album = await Fetch();
         Album = album;
         Favorited = Shell.IsFavourite(Id, album.Favorited);
         _details = DetailsLine(album);
-        if (Shell.HasDownloads)
+        if (Shell.HasDownloads && Download is null)
         {
-            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Album, Id, () => Shell.DownloadAlbum(album), () => Ordered)
+            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Album, Id, () => Shell.DownloadAlbum(Album!), () => Ordered)
             {
                 OfflineClick = Shell.ShowOfflineDownload,
             };
@@ -215,11 +263,12 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         // No disc tag (0) counts as disc 1, as on the server and in AlbumOrder.
         static int Disc(SimpleTrackDto t) => Math.Max(t.DiscNumber, 1);
         var discs = tracks.Select(Disc).Distinct().Count() > 1;
+        List<TrackRowViewModel> rows = [];
         for (var i = 0; i < tracks.Count; i++)
         {
             var index = i;
             var newDisc = discs && (i == 0 || Disc(tracks[i]) != Disc(tracks[i - 1]));
-            Tracks.Add(new TrackRowViewModel(tracks[i], i, compilation ? tracks[i].ArtistLine() : null, null, () => PlayAt(index))
+            rows.Add(new TrackRowViewModel(tracks[i], i, compilation ? tracks[i].ArtistLine() : null, null, () => PlayAt(index))
             {
                 // An untagged track (0) shows no number.
                 Number = tracks[i].TrackNumber > 0 ? tracks[i].TrackNumber.ToString() : "",
@@ -227,6 +276,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
                 DiscHeader = newDisc ? $"Disc {Disc(tracks[i])}" : null,
             });
         }
+        Tracks.ShowInstead(rows);
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(ArtistLine));
         OnPropertyChanged(nameof(ArtistLinks));
@@ -234,10 +284,14 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         Download?.Refresh();
         OnPropertyChanged(nameof(Details));
         PlayerChanged();
-        Shell.Player.PropertyChanged += (_, e) =>
+        if (!_hooked)
         {
-            if (e.PropertyName is nameof(Player.Paused) or nameof(Player.Context)) OnPropertyChanged(nameof(ShowsPause));
-        };
+            _hooked = true;
+            Shell.Player.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(Player.Paused) or nameof(Player.Context)) OnPropertyChanged(nameof(ShowsPause));
+            };
+        }
 
         // The header and tracks are the page: it counts as loaded now. The sections below the tracks arrive when they
         // do (the similarity search can be slow), Sonically similar first whichever comes back first.
@@ -250,8 +304,8 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         {
             var similar = await Api.RecommendationsForAlbum(Id);
             var cards = similar.Where(r => r.Album.Id != Id).Take(6).Select(r => Shell.AlbumCard(r.Album)).ToList();
-            if (cards.Count > 0) Sections.Insert(0, new CardSection("Sonically similar", cards) { ServerOnly = true });
-            UpdateRules();
+            _similar = cards.Count > 0 ? new CardSection("Sonically similar", cards) { ServerOnly = true } : null;
+            ShowSections();
         }
         catch (CoralApiException e)
         {
@@ -259,10 +313,11 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         }
     }
 
-    /// <summary>Sections after Sonically similar get the rule (it hides with Sonically similar offline).</summary>
-    private void UpdateRules()
+    /// <summary>Sonically similar first. More by gets the rule above it then (it hides with Sonically similar offline).</summary>
+    private void ShowSections()
     {
-        foreach (var section in Sections) section.RuleAbove = section != Sections[0] && Sections[0].ServerOnly;
+        if (_moreBy is not null) _moreBy.RuleAbove = _similar is not null;
+        Sections.ShowInstead(new[] { _similar, _moreBy }.OfType<CardSection>().ToList());
     }
 
     /// <summary>
@@ -271,15 +326,22 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     /// </summary>
     private async Task AddMoreBy(AlbumDto album)
     {
-        if (album.IsCompilation() || album.Artists.Count == 0) return;
+        if (album.IsCompilation() || album.Artists.Count == 0)
+        {
+            _moreBy = null;
+            ShowSections();
+            return;
+        }
         var artist = album.Artists[0];
         try
         {
             var a = await Api.Artist(artist.Id);
             var others = a.Releases.Where(r => r.Id != album.Id).OrderByDescending(r => r.ReleaseYear).Take(4)
                 .Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
-            if (others.Count > 0) Sections.Add(new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenDiscography(artist.Id, artist.Name)));
-            UpdateRules();
+            _moreBy = others.Count > 0
+                ? new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenDiscography(artist.Id, artist.Name))
+                : null;
+            ShowSections();
         }
         catch (CoralApiException e)
         {
@@ -387,33 +449,27 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     private List<SimpleTrackDto> _mostPlayed = [];
     private ArtistDto? _artist;
 
+    public override bool ShowsLibrary => true;
+
     protected override async Task Load()
     {
         var artist = await Api.Artist(Id);
-        // Loads again after a merge: the new lists replace the old.
-        Releases.Clear();
-        AppearsOn.Clear();
-        MostPlayedLeft.Clear();
-        MostPlayedRight.Clear();
         _artist = artist;
         Name = artist.Name;
         Favorited = Shell.IsFavourite(Id, artist.Favorited);
         var releases = artist.Releases.OrderByDescending(r => r.ReleaseYear).Take(6).Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
-        if (releases.Count > 0) Releases.Add(new CardSection("Releases", releases, "See discography", () => Shell.OpenDiscography(Id, Name)));
+        Releases.ShowInstead(releases.Count > 0 ? [new CardSection("Releases", releases, "See discography", () => Shell.OpenDiscography(Id, Name))] : []);
         var appears = artist.FeaturedIn.Concat(artist.RemixerIn).Concat(artist.InCompilation)
             .DistinctBy(a => a.Id).Take(6).Select(a => Shell.AlbumCard(a)).ToList();
-        if (appears.Count > 0) AppearsOn.Add(new CardSection("Appears on", appears));
+        AppearsOn.ShowInstead(appears.Count > 0 ? [new CardSection("Appears on", appears)] : []);
         try
         {
             var most = await Api.MostPlayedArtistTracks(Id, 10);
             _mostPlayed = most.Data.Select(p => p.Track.Simple()).ToList();
-            for (var i = 0; i < _mostPlayed.Count; i++)
-            {
-                var index = i;
-                var t = _mostPlayed[i];
-                var row = new TrackRowViewModel(t, i, t.Album.Name, Shell.AlbumArt(t.Album.Id), () => Shell.Play(_mostPlayed, index, Ctx));
-                (i < 5 ? MostPlayedLeft : MostPlayedRight).Add(row);
-            }
+            var rows = _mostPlayed.Select((t, i) =>
+                new TrackRowViewModel(t, i, t.Album.Name, Shell.AlbumArt(t.Album.Id), () => Shell.Play(_mostPlayed, i, Ctx))).ToList();
+            MostPlayedLeft.ShowInstead(rows.Take(5).ToList());
+            MostPlayedRight.ShowInstead(rows.Skip(5).ToList());
             OnPropertyChanged(nameof(HasMostPlayed));
             PlayerChanged();
         }
@@ -460,10 +516,15 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
 
 // MARK: Playlists
 
-public sealed partial class LibraryCard(string title, string? detail, string icon, bool accent, Action open) : ObservableObject
+public sealed partial class LibraryCard(string title, string? detail, string icon, bool accent, Action open) : ObservableObject, IInPlace<LibraryCard>
 {
     public string Title { get; } = title;
-    public string? Detail { get; } = detail;
+    public bool Become(LibraryCard next)
+    {
+        Detail = next.Detail;
+        return Title == next.Title;
+    }
+    [ObservableProperty] private string? _detail = detail;
     public string Icon { get; } = icon;
     public bool Accent { get; } = accent;
 
@@ -504,42 +565,39 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
             "Name" => _playlists.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase),
             _ => _playlists.OrderByDescending(p => p.UpdatedAt),
         };
-        Playlists.Clear();
-        foreach (var p in sorted.Where(p => Shows(new PlaylistTarget(p.Id, p.Name))))
-        {
-            var playlist = p;
-            Playlists.Add(new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(playlist.Id, playlist.Name))
+        Playlists.ShowInstead(sorted.Where(p => Shows(new PlaylistTarget(p.Id, p.Name))).Select(p =>
+            new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(p.Id, p.Name))
             {
                 Target = new PlaylistTarget(p.Id, p.Name),
-            });
-        }
+            }).ToList());
         FilterResult(Playlists.Count, _playlists.Count, "playlists");
     }
 
+    public override bool ShowsLibrary => true;
+
     protected override async Task Load()
     {
-        Library.Clear();
         var summary = Api.FavoritesSummary();
         var playlists = Api.Playlists();
         var tracks = Api.Search("", SearchType.Tracks, 1);
         await Task.WhenAll(summary, playlists);
         var s = summary.Result;
-        Library.Add(new LibraryCard("Favourites",
+        var favourites = new LibraryCard("Favourites",
             $"{ModelExtensions.Count(s.Tracks, "track")} · {ModelExtensions.Count(s.Albums, "album")} · {ModelExtensions.Count(s.Artists, "artist")}",
-            Theme.Icons.Heart, true, () => Shell.GoFavouritesCommand.Execute(null)));
-        _recent = new LibraryCard("Recently played", null, Theme.Icons.Clock, false, () => Shell.GoRecentlyPlayedCommand.Execute(null))
+            Theme.Icons.Heart, true, () => Shell.GoFavouritesCommand.Execute(null));
+        var recent = new LibraryCard("Recently played", null, Theme.Icons.Clock, false, () => Shell.GoRecentlyPlayedCommand.Execute(null))
         {
             Blocked = Shell.ShowNothingDownloaded,
         };
-        Library.Add(_recent);
         int? total = null;
         try { total = (await tracks).TotalTracks; }
         catch (CoralApiException) { }
-        _tracksCard = new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null))
+        var tracksCard = new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null))
         {
             Blocked = Shell.ShowNothingDownloaded,
         };
-        Library.Add(_tracksCard);
+        Library.ShowInstead([favourites, recent, tracksCard]);
+        (_recent, _tracksCard) = (Library[1], Library[2]);
         try { _recentPlays = await Api.RecentlyPlayed(100); }
         catch (CoralApiException) { _recentPlays = null; }
         if (!_hooked)
@@ -845,6 +903,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
                 });
             }
             PlayerChanged();
+            _shown = r;
             var none = Top is null && Tracks.Count == 0 && Albums.Count == 0 && Artists.Count == 0;
             // Downloaded only: say so, with the way out, instead of "No results".
             FilteredOut = none && DownloadedOnly
@@ -858,6 +917,23 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
             // Newer text took over: this answer, or its failure, no longer matters.
         }
     }
+
+    /// <summary>The answer on screen.</summary>
+    private SearchResult? _shown;
+
+    public override bool ShowsLibrary => true;
+
+    /// <summary>Asks again, and touches the page only when the answer changed.</summary>
+    protected override async Task LoadAgain()
+    {
+        var q = Query.Trim();
+        if (q.Length == 0) return;
+        var r = await Api.Search(q, SearchType.All, 24);
+        if (q != Query.Trim() || Json(r) == Json(_shown)) return;
+        await Run();
+    }
+
+    private static string Json(SearchResult? r) => System.Text.Json.JsonSerializer.Serialize(r, CoralApi.Json);
 
     private static MenuTarget? TopTarget(SearchTopResult top) =>
         top.Artist is { } a ? new ArtistTarget(a.Id, a.Name)

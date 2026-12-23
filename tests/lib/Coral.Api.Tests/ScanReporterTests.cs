@@ -26,8 +26,11 @@ public class ScanReporterTests
         public int CompleteCount => Volatile.Read(ref _complete);
         public int FailedCount => Volatile.Read(ref _failed);
 
+        public readonly System.Collections.Concurrent.ConcurrentQueue<ScanProgressDto> Progress = new();
+
         public Task LibraryScanProgress(ScanProgressDto progress)
         {
+            Progress.Enqueue(progress);
             Interlocked.Increment(ref _progress);
             return Task.CompletedTask;
         }
@@ -105,7 +108,8 @@ public class ScanReporterTests
         Assert.Equal(1, client.CompleteCount);
         Assert.True(client.Completed.TryPeek(out var complete));
         Assert.Equal(embeddings, complete.EmbeddingsCompleted);
-        Assert.Equal(embeddings, client.ProgressCount);
+        // One per embedding, and the one that says the tracks are in.
+        Assert.Equal(embeddings + 1, client.ProgressCount);
     }
 
     [Fact]
@@ -120,6 +124,22 @@ public class ScanReporterTests
         Assert.Equal(1, client.CompleteCount);
         Assert.Null(reporter.GetProgress(id));
         Assert.Empty(reporter.GetActiveScans());
+    }
+
+    [Fact]
+    public async Task IndexingFinished_EmbeddingsQueued_SaysTheTracksAreIn()
+    {
+        var (reporter, client) = Create();
+        var id = Guid.NewGuid();
+        reporter.RegisterScan(id, 1, Library);
+        reporter.EmbeddingQueued(id);
+        await reporter.ReportIndexOperation(id, new IndexEvent(IndexerOperation.Update, "a.flac", null));
+        Assert.False(Assert.Single(client.Progress).IndexingDone);
+
+        await reporter.IndexingFinished(id);
+
+        Assert.True(client.Progress.Last().IndexingDone);
+        Assert.Equal(0, client.CompleteCount);
     }
 
     [Fact]

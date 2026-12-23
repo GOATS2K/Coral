@@ -417,7 +417,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - Surface: the floating glass (`rgba(28,33,40,.42)` dark, `rgba(236,241,246,.55)` light, blur 14 saturate 1.8) with its edge and glow: a top highlight, a 1px edge and the level 2 shadow (see "Floating glass" under Narrow).
   - Undo: a text button, 32 tall, padding 0 12, r8, 15/600, in the accent text colour (light `hsl(h 35% L)`).
   - Desktop: the menu surface replaces the floating glass (see "Colour"). A desktop toast can wrap to two lines, so it keeps 8 above and below the content.
-  - A toast with an action (Undo) lasts 8 seconds. One without lasts 4. Every toast stays while hovered or while its button has keyboard focus, and the timer starts again when it leaves. A new toast replaces the old one.
+  - Web: a toast with an action (Undo) lasts 8 seconds. One without lasts 4. Desktop: 4 seconds with an action or a second line, 2.5 without. Every toast stays while hovered or while its button has keyboard focus, and the timer starts again when it leaves. A new toast replaces the old one.
   - Queue toasts: after Play next or Add to queue, "Playing next" or "Added to queue" with Undo.
   - Add to playlist: "Added to <name>" with the first track's cover and Undo. Undo takes out the entries that add made. The open playlist page shows the change at once.
 - **Banner:** a toast with two lines and a glyph.
@@ -517,6 +517,8 @@ Sign in and Sign out share one button.
   - Album, artist and playlist: a skeleton in the Skeleton bars colour. No shimmer animation. The page has no wash while it loads.
   - Skeleton header: the page header row. A 232px block, r8. A column with gap 12: a 420×44 title bar (r8), a 160×18 artist bar and a 240×14 details bar (r4). Then, 24 lower, two pills: 104×40 and 118×40 (full radius), gap 12.
   - Skeleton rows: 8 rows, 52 tall, padding 0 12, gap 16. Each has a 24×14 bar, a title bar between 140 and 260 wide (lengths vary per row), and a 36×14 bar at the right. All r4.
+- **The library changed (desktop):** when a scan has saved new or changed tracks, the open page and the sidebar's playlists show them in place. No spinner or skeleton, and the scroll position, the focus and covers that are the same stay. Other pages do so when they show again. An album whose name or year changed keeps its page.
+  - When the window gets focus, the open page asks the server again if it is older than 30 seconds (5 minutes for Artists, Albums and Tracks). A refresh that fails changes nothing.
 - **Page error:** every page that fails to load shows, under its h1, the server's message (or "Couldn’t reach the server.") 15/22 secondary, at most 520 wide, with 16 below. Then a glass "Try again" pill, 40 tall, padding 0 24, 15/600, that reads "Trying…" while it runs.
 - **Server unreachable mid-session (web):** a 56px card above the h1 on whatever page is open. It shows a warning icon in the error colour, "**Can’t reach the server.**", and Try again. It goes away by itself on reconnect. Controls that need the server (play something new, favourite) show the same card.
   - The card has 32 below, padding 8 8 8 16, gap 16, r12, the Card fill with an inset 1px hairline. The text is 15px, 600, in the text colour. Try again is the glass pill.
@@ -839,7 +841,7 @@ Web and desktop alike. The contract is `docs/plans/remote-control-api.md`.
 
 - **Start radio** in the track menu replaces the queue with the track, then up to 50 similar tracks, and plays the track. Nothing is saved.
 - **Playing from:** the title tooltip reads "Playing from <track title> radio". A radio has no page, so the title opens the playing track's album. Pages show Play while a radio plays.
-- **Radio can't start:** the toast with the track's cover, no action, 4 seconds. No similar tracks (404): "No similar tracks yet". Sound analysis unavailable (503) or another error: "Can’t start radio. Try again.". The queue stays as it was.
+- **Radio can't start:** the toast with the track's cover, no action. No similar tracks (404): "No similar tracks yet". Sound analysis unavailable (503) or another error: "Can’t start radio. Try again.". The queue stays as it was.
 
 ### Offline on the web
 
@@ -848,7 +850,7 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 ## Motion
 
 - **Track change:** applies to the Up next panel and the full Now playing view. The cover crossfades over 240 ms ease-out. Title and artist go out in 120 ms and come in over 180 ms. The Wash and accent move over 400 ms ease-in-out. Up next overlaps the change. This applies to Next, Previous, autoplay and More like this clicks. With reduced motion, everything swaps at once.
-- **Toasts:** 8 seconds with an action, 4 without. Hover or keyboard focus holds them.
+- **Toasts:** on the web 8 seconds with an action, 4 without. On desktop 4 with an action or a second line, 2.5 without. Hover or keyboard focus holds them.
 - **Title tooltip:** shows after 500 ms of hover, or at once on keyboard focus. Hides on leave, blur or click.
 - **Loading states** show only after 300 ms.
 - **Skeletons** have no shimmer.

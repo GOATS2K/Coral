@@ -70,9 +70,13 @@ without a server:
 Only local networks may connect when Coral itself picked `Network`. A computer with a public address (a VPS, a laptop
 on some hotel networks) would otherwise be open to the internet. A connection middleware closes connections whose
 remote address is not `LocalNetwork.IsLocal` (loopback, private, link-local, Tailscale, IPv6 unique local). That is the
-same set that may sign in without a password, so it widens nothing. It logs the first refused address once, with how
-to allow it (`--urls`). With `--urls`, `ASPNETCORE_URLS` or one given address, this check is off, as now. See open
-question 2.
+same set that may sign in without a password, so it widens nothing. It logs the first refused address once. With
+`--urls`, `ASPNETCORE_URLS` or one given address, this check is off, as now. See open question 2.
+
+Copy, before → after (a warning in the server log, once per start):
+
+- — → `Coral refused a connection from 203.0.113.7. It is outside your local network.`
+- — → `To allow connections from any address, start Coral with --urls "http://*:5000".`
 
 ### 3. The start lines (`Program.cs`, standalone only)
 

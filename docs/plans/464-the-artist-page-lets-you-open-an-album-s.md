@@ -2,9 +2,10 @@
 
 Apps: Coral.Web and Coral.Desktop, and one server addition for speed (below).
 
-**Status:** the user finishes the design with the coordinating agent, in a local copy of this branch. The design
-below is the state before that. No more design changes or screenshots here. When the finished code arrives (a branch
-to take over), this plan is updated from it, and then the build starts.
+**Status:** the user finished the design in the running web page and approved it ("Nice, approved"). Its code
+(origin/design/artist-page, Artist.tsx, ReleaseTracks.tsx, Album.tsx, format.ts and index.css) is merged and kept as it
+looks; index.css is tidied to one line per rule with no leftovers (pixel-for-pixel the same in 9 web shots). The
+desktop app draws the same page. The design below is what is there now. "Still to build" lists the rest.
 
 ## Goal
 
@@ -18,44 +19,47 @@ to take over), this plan is updated from it, and then the build starts.
 
 ## Design (decided by the user: the page opens with the list view)
 
-Order: header, Your most played (as now), then **Discography** (h2; not on phones, where the bar takes its place and
-the pills never overlap it), then the bar, then the types.
+**Header:** no artist pictures, so the person tile goes. The name, 64/72 700 (phones 34/40), and under it the
+artist's own releases, 15/20 secondary: "2 albums · 26 EPs · 27 singles" (a type with none is left out). Then Play,
+Shuffle, heart and ···. The wash takes the newest release's colour as an even gradient (dark: the colour, then 78%,
+48% and 20% of it into the ground, no blurred cover), 600 tall (web: at least 62% of the window).
 
-**The bar:** the type pills (All, then one per type the artist has; none under 2 types), then at the right the sort
-(Newest, Oldest, Title) and the grid/list switch. It sticks under the top bar while the page scrolls, so the pills and
-the sort stay in reach. See-through at rest over the wash; the ground colour and a bottom hairline once stuck. On
-phones the pills scroll sideways. The switch shows on phones too, since both views exist there. The chosen view is
-remembered (web: in this browser; desktop: with the other display settings).
+Order: header, Your most played (as now), then **Discography** (28/36 700; not on phones, where the bar takes its
+place and the pills never overlap it), then the bar, then the types.
 
-**Type headings:** in All, each type has a 17/22 600 heading, 32 apart. A picked type shows only its releases, without
-a heading. Own releases sit under their type's heading, so their line starts with the year, never "Album". Releases by
-other artists start with their artists ("Charli Brix · 2023 · 11 tracks · 50 min"), compilations with "Compilation".
+**The bar (web):** the type pills (All, then one per type the artist has; none under 2 types), then at the right the
+sort (Newest, Oldest, Title) and the grid/list switch. It sticks under the top bar while the page scrolls. See-through
+at rest over the wash; the ground colour and a bottom hairline once stuck, and the top bar above it turns solid too.
+On phones the pills scroll sideways. The chosen view is remembered (web: in this browser; desktop: with the other
+display settings). Desktop keeps the sort and the switch in its top bar and the pills above the types.
+
+**Type headings:** in All, each type has a 22/28 700 heading (phones 20/26), 24 above its first release. A picked type
+shows only its releases, without a heading. Own releases sit under their type's heading, so their line starts with
+the year, never "Album".
 
 **List view (the default, everywhere):**
-- Each release is a block: a head with the cover (96px; phones 56), the title (22/28 700; phones 17/22 600), the line
-  ("2017 · 15 tracks · 1 h 5 min", 13/18 secondary), and a 48px glass Play circle (phones 40). The cover, title and
-  line are one link to the album page (asked by the user): a tap anywhere on the row but Play opens the album, as a
-  cover in the grid does on main. Hover underlines the title; a press dims the row. Then a hairline and the numbered 52px track rows with disc headers, as on the album page. Phones keep each row's ···.
-- The head sticks under the bar while its tracks scroll, so it is always clear which release this is. The next head
-  pushes it away.
-- Once the bar is stuck, the top bar above it takes the ground colour too, so no track shows through between them.
-- A release with no cover shows the no-cover tile in the head, with its note centred.
-- One Play stands out: the header's accent Play. Each release's Play is a glass circle.
+- One line per release: the 128px cover (phones 88), the title (28/36 700, phones 20/26) at the cover's top edge, the
+  line under it ("2015 · 26 tracks · 2 h 12 min", 13/18 secondary), and at the cover's bottom edge the icons Play (a
+  glass circle), Shuffle, heart and ···. Phones leave out the icons and show a Play circle at the right of the line.
+  The cover and the title open the album. A hairline 16 below, then the numbered 52px track rows. Releases 72 apart.
+- Other artists by name, as links: "with SpectraSoul · 2021 · …" for an own release with others, the release's artists
+  for someone else's release ("Riya · 2016 · …"), "Compilation" for a compilation. Under each track that isn't by the
+  page's artist alone, its artists as links.
+- The rows' hover reaches 12 past the cover's edge and past the times, with round corners, and nothing cuts it off
+  (desktop: the release view no longer clips, checked with the mouse in a scrolled list).
+- **Small bar:** while a release's tracks scroll under the top bar, a 64px bar shows its cover (44), title and Play.
+  The next release's bar takes its place. Desktop places it from the scroller's offset inside the page, so the scroll
+  bar stays above it and keeps its clicks, and the top bar turns solid while it shows.
 - A click on a track plays it, with the album as the context. Right-click, Shift+F10 and the Menu key open its menu.
 
 **Grid view (the compact one):**
-- Covers. Own releases show the year under the title.
+- Covers, 180px minimum, rows 40 apart. Own releases show the year under the title.
 - Big screens: in All, a type with more than two rows shows two rows and **See all**, which picks its pill. A click on a
-  cover opens it in a 400px column beside the covers (the old option B): the 72px cover, title, line, ×, Play,
-  Shuffle, Go to album and the tracks. Nothing below moves. The column stays in view while the page scrolls. The covers
-  have two columns fewer while it is open. The open cover keeps the 2px ring around its art.
-- Phones: in All, one row of large covers (150px) per type that scrolls sideways, as today, ten at most, then See all.
-  See all opens that type's covers as a two-column grid on the same page (it picks the pill, and the bar stays in
-  reach). A tap on a cover slides the release up from below as a sheet: grabber, 220px cover, title, line, Play and
-  Shuffle as two equal pills, then the tracks. The sheet has no "Go to album": a tap anywhere on its top (cover, title
-  and line, one link) opens the album page (decided by the user). A swipe down, the back button or a tap on the scrim
-  closes it. The page behind does not move. The sheet covers the tab bar and mini player, and its Play takes the
-  release's cover accent.
+  cover opens it in a 400px column beside the covers: the 72px cover, title, line, ×, Play, Shuffle, Go to album and the
+  tracks. Long titles wrap, and the rows leave out key and BPM. Nothing below moves. The open cover keeps its ring.
+- Phones: a tap on a cover slides the release up from below as a sheet: grabber, 220px cover, title, line, Play and
+  Shuffle as two equal pills, then the tracks. The sheet's whole top (cover, title and line) opens the album page. A
+  tap on the scrim closes it. The page behind does not move.
 
 The first option A (the tracklist under the card's row) is dropped. After that, the screenshots of the list view still
 carried the label "A" (one stayed tagged until the last design run), so the user's later "A" is this list view:
@@ -67,10 +71,26 @@ design code (commit 01659a33): tracks showed through the see-through top bar onc
 no-cover note sat off centre. The fixes are the two lines above about the top bar and the no-cover tile. The shot was
 taken again with the same title, and the e2e test for 300 releases checks the solid top bar while the bar is stuck.
 
-Screenshots (kiruna task): the artist with 4 releases is Hybrid Minds from the test library. No test artist has more
-than 4 releases, so the 300 releases are the library's 34 real albums repeated under Grimm (a route in the browser, a
-wrapped API in the desktop render). The desktop renders show the views at rest: the sticky bar and heads are drawn by
-the web shots and are built on desktop after approval.
+Renders: web and desktop side by side with the same artists from the test library, Nujabes (2 albums, one with Force
+Of Nature) and Riya (an album whose tracks name other artists). `ArtistDiscographyViewTests` draws the desktop ones
+(wide 1440×900 and tablet 900×1100) on the coral server. The 300-release checks use the library's albums repeated
+under one artist (a route in the browser).
+
+## Done in the design run
+
+- Web: the approved code merged; index.css tidied; `e2e/artist.spec.ts` (list, track plays, title opens the album, the
+  icons or the phone's Play circle, other artists as links, the column and the sheet, the sheet's top, the scrim,
+  the remembered view); `e2e/cache.spec.ts` opens the artist page again where it opened the Discography page.
+- Desktop: the header, the count line, the even wash, the release line and icons, 72 between releases, the large
+  headings, the small bar, other artists as links (line and rows), the grid's panel (wrapping, no key or BPM), the
+  rows' hover. `ArtistPageTests` checks the counts, the names and links, the small bar, and the hover in a scrolled
+  list (12 past the cover's edge, no parent cutting it). A refresh with nothing new keeps every section.
+
+## Still to build
+
+The server's discography endpoint and paged loading, the Discography page's removal and its redirect, the artist menu
+and player bar changes, keeping the place (history state, back from an album), the sheet's Esc, back and swipe, the
+keyboard, and the tests for those, as listed below.
 
 ## Speed with 300 releases
 
@@ -140,12 +160,9 @@ Desktop (`src/clients/Coral.Desktop`):
 - `ViewModels/ArtistDiscography.cs` (new): `ArtistReleaseSection`, `ReleaseTracksViewModel`.
 - `Views/ArtistView.axaml`, `Views/ReleaseTracksView.axaml` (new), `Views/TrackNumberRow.axaml` (new: the album
   page's numbered row, which `AlbumView` then uses too).
-- The sticky bar and heads: the bar shows in a layer over the page's scroller once its place scrolls under the top
-  bar, and the current release's head the same way, from the scroller's offset. The layer builds on #469's `Scroller`
-  in `MainWindow.axaml` (its scroll bar starts below the top bar and takes clicks along its whole width): the layer
-  ends where the scroll bar's column starts (right margin = the scroll bar's width), and only the bar and the head
-  take clicks (the layer itself has `IsHitTestVisible` off where it is empty). If #469 is not merged first, this branch
-  merges main once it is and uses its margin.
+- The small bar (done): `ArtistView.axaml.cs` places it inside the page, under the top bar, from the scroller's
+  offset. It lies inside the scroller, so the scroll bar (#469's `Scroller` in `MainWindow.axaml`) stays above it and
+  keeps its clicks along its whole length. Desktop has no in-page bar: the sort and the switch stay in the top bar.
 - `Views/CardTile.axaml`, `Views/Styles.axaml`, `ViewModels/Rows.cs`: the open cover's ring.
 - `ViewModels/ShellViewModel.cs`: `AlbumCard` takes an open action. `OpenDiscography` goes; its callers open the artist.
 - `ViewModels/LibraryPages.cs`, `Views/DiscographyView.axaml(.cs)`: the Discography page goes. `Groups` and `Newest`
@@ -166,7 +183,11 @@ fake data.
 - Artist page section "Appears on" → — (its releases go under "Featured in", "Remixer in" and "Appears in")
 - Artist page link "See discography" → "See all" (grid view, one per type)
 - Card subtitle under own types "Album · 2017" → "2017"
-- — → release line "2017 · 15 tracks · 1 h 5 min" (other artists: "Charli Brix · 2023 · 11 tracks · 50 min")
+- — → artist header line "2 albums · 26 EPs · 27 singles"
+- — → release line "2017 · 15 tracks · 1 h 5 min" (other artists: "Charli Brix · 2023 · 11 tracks · 50 min"; an own
+  release with others: "with SpectraSoul · 2021 · 6 tracks · 28 min")
+- — → "Shuffle <release>", "More options for <release>", "Add to favourites" / "Remove from favourites" (the line's
+  icons: names and tooltips)
 - — → "Play <release>" (the glass circle's name), "Pause <release>"
 - — → "Go to album" (the column only; the sheet's top is the link)
 - — → "Close" (the column's ×, its name and tooltip)
@@ -198,8 +219,9 @@ Desktop (`tests/clients/Coral.Desktop.Tests`):
 - `ArtistPageViewModel`: groups, list and grid sections, the two-row cap and See all, the pills, sort, opening and
   closing, the remembered view, a refresh keeping the open release, paged loading.
 - Back and forward keep the view, pill, open release and scroll offsets (headless window).
-- With the bar and a head stuck, a press on the scroll bar's thumb at the height of the bar drags the page (headless
-  window), so the layer never blocks the scroll bar.
+- With the small bar showing, a press on the scroll bar's thumb at the height of the bar drags the page (headless
+  window).
+- Done: `ArtistPageTests` (counts, names and links, the small bar, the hover in a scrolled list).
 - The menus and the player bar title open the artist page.
 - View tests with fake data, list and grid, dark and light; `LibraryUpdateTests` updated.
 - `dotnet test`, `bun run e2e`, `bunx eslint .`.

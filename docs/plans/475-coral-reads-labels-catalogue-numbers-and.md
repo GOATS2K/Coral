@@ -20,6 +20,26 @@ only in `createFunc`, when the album is new. `UpdateTrackBulk` never touches `Al
 `Album.CatalogNumber`. `AlbumJoins` copies them from one of the joined albums (`AlbumJoins.cs:496`). Which album that
 is depends on the scan.
 
+## Builds on #462
+
+#462 (PR #349, loose files get their own cover) also changes the scan. It is finished and waits for the user. Its
+branch `kiruna/462-fixed-loose-tracks-showing-another-track` is merged into this branch (merge `de94650a`, no
+conflicts), and this task builds on it. The pull request says at the top: "Goes in after #462 (PR #349). Merge that
+one first." If #462 changes before it is merged, I merge it again.
+
+What this means for the plan:
+
+- `IndexDirectory` now calls `ReadTracksInDirectory` twice: for the folder's files, and again for loose files stored
+  before (`StoredLooseFiles`). The track number rule sits in `ReadTracksInDirectory`, so it covers both.
+- `GetAlbumBulk` gives a loose file with its own picture its own album (`LooseFiles.AlbumName`, key `file:<path>`).
+  Its label, catalogue number, UPC and date come from its one track, with the same rule as every album.
+- #462's correction runs on the first scan after the update (`MusicLibrary.LooseFilesPending`) and reads loose files
+  again. This task's data migration runs at start, before any scan (scans wait for data migrations). So the order is
+  always: data migration, then #462's correction. Both write the same `Own…` values from the same files.
+- The new EF migration comes after #462's `20261223211018_LooseFilesPending`, and the model snapshot is built on it.
+- `InheritDate` in #462 is about the added date (`CreatedAt`). This task's `ReleaseDate` is a different column and
+  does not touch it.
+
 ## Goal
 
 - A scan stores label, catalogue number, UPC and the full release date for FLAC, MP3, WAV, AIFF, M4A and OGG.
@@ -62,8 +82,11 @@ string? Date)`:
 - **Date:** parsed from `AtlFile.DateText`. Accepted forms: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, `YYYYMMDD`, `YYYYMM`,
   also with `/` or `.` between the parts, and also with a time after them (`T…` or ` …`, which is dropped). The
   result is "2021", "2021-05" or "2021-05-14". A month or day that can't exist leaves only the year. The date is kept
-  only when its year is the year the album is grouped by (`atlTrack.Year`). Otherwise it is that year alone. So the
-  date never changes grouping.
+  only when its year is the year the album is grouped by (`atlTrack.Year`). Otherwise it is that year alone.
+- **A date that can't exist counts as its year.** ATL gives no year at all for "2021-02-30" (its `DateTime.TryParse`
+  fails). So right after `AtlFile.Read`, next to the track number rule, a track with no ATL year gets the year from
+  its date text when that year is real. A new scan then groups and dates it as 2021. Files ATL reads fine keep
+  ATL's year, so their grouping does not change.
 - Each value is trimmed and goes through `TextSanitizer`. When a tag has more than one value, the first one is used.
 
 `ReadTracksInDirectory` also sets `TrackNumber` to null when it is above 9999, right after `AtlFile.Read`. Then every
@@ -144,12 +167,17 @@ list. Desktop: the column width comes from the album's view model.
    read. A missing or unreadable file is skipped with a warning. It never moves a track between albums. Album and
    track ids, added dates, plays, playlists and favourites stay. Stopped half way, it runs again from the start, and
    the result is the same.
+   **Albums with no year because of a date that can't exist:** an album with no year whose tracks all have one such
+   date with the same real year gets that year (album and tracks' `OwnReleaseYear`). It does so only when no other
+   album has the same name, year, totals and group key. Then the album keeps its id and its tracks, and nothing joins.
+   An album where that key is taken keeps no year, and the log and the PR say how many.
 3. Scans wait for data migrations (`DataMigrationStatus.Completed`), as they do now.
 
 **How long for 30,000 tracks:** reading the test library's 596 files with ATL takes about 0.2 s when they are cached
 (0.4 ms a file). The box can't drop its file cache, so I could not measure a cold disk. On a local SSD that is about
 15 to 30 s for 30,000 tracks, plus about 10 s for the database. On a hard disk or a network share each file costs a
-few seeks, about 10 to 30 ms, so 5 to 15 minutes. It runs once, in the background, after an update. The app works
+few seeks, about 10 to 30 ms, so 5 to 15 minutes. After it, #462's correction reads the loose files again in the
+first scan. It runs once, in the background, after an update. The app works
 while it runs, and only scans wait. In the trial run I will time it on the test library and say the number in the
 PR.
 
@@ -192,6 +220,11 @@ library names never go in the tests.
 - Migration (`IndexerServiceTests.Migration.cs` style): a database from main's scan, then the data migration. Albums get
   the values. Ids, added dates, plays, playlists and favourites stay. No album is made or deleted. A missing file keeps
   its album's values. A second run changes nothing. No file's bytes or write time change (hash before and after).
+  An album with no year from "2021-02-30" files gets 2021 and keeps its id. The same one beside an album that has
+  that key keeps no year, and nothing joins.
+- Impossible dates in a scan: "2021-02-30" files are grouped and dated as 2021, in every format.
+- With #462: a folder of loose files with labels, scanned as #462 splits it. Each loose file's own album has its own
+  label. After the data migration, #462's first-scan correction keeps the values. #462's tests keep passing.
 - Sorting: the server sorts (unit tests), the web compare (a small Bun test like the Jotai-only modules), and a
   Desktop view model test.
 - Four-digit numbers: a web e2e check at both sizes, and a Desktop view test, with a mocked album numbered 1001.
@@ -207,9 +240,9 @@ the time the migration took. It is not merged before the user has seen it.
    private members. I chose that (one small method in `AtlFile`, which already does this, and a test that fails if it
    breaks). The other choice is to read only ATL's `DateTime`. Then "2021-05" would come out as "2021-05-01", which
    makes up a day.
-2. **A date that can't exist, where ATL gives no year.** For "2021-02-30", ATL gives the track no year, so its album
-   has no year now. Giving it 2021 would move those tracks to another album, which the task forbids. I keep the
-   album as it is, with no year and no date.
+2. **A date that can't exist.** Done as the user asked: it counts as its year, in new scans and, for albums that
+   exist, in the data migration. The only case left without a year is an album whose year would make it the same
+   album as another one. Joining them is forbidden, so that album keeps no year. I expect none in the test library.
 3. **UPC with letters or a wrong length.** I keep only 8 to 14 digits (UPC-E, UPC-A, EAN-13, GTIN-14). Anything else
    in `UPC`/`BARCODE`/`EAN` is ignored.
 4. **Labels in the API.** Out of scope here (no new UI). The tag editor (#463) can add them.

@@ -679,8 +679,8 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
     internal static IEnumerable<SimpleAlbumDto> Sorted(IEnumerable<SimpleAlbumDto> albums, string sort) => sort switch
     {
         "Title" => albums.OrderBy(a => a.Name, Grid.Text),
-        "Artist" => albums.OrderBy(a => a.ArtistLine(), Grid.Text).ThenByDescending(a => a.ReleaseYear).ThenBy(a => a.Name, Grid.Text),
-        "Year" => albums.OrderByDescending(a => a.ReleaseYear).ThenBy(a => a.Name, Grid.Text),
+        "Artist" => albums.OrderBy(a => a.ArtistLine(), Grid.Text).ThenNewestFirst().ThenBy(a => a.Name, Grid.Text),
+        "Year" => albums.NewestFirst().ThenBy(a => a.Name, Grid.Text),
         _ => albums.OrderByDescending(a => a.CreatedAt),
     };
 
@@ -797,13 +797,13 @@ public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid 
 
     private static int Kind(SimpleAlbumDto a) => a.Type switch { AlbumType.EP or AlbumType.MiniAlbum => 1, AlbumType.Single => 2, _ => 0 };
 
-    /// <summary>Newest year first, then albums, EPs, singles, then title (iOS ReleaseGroup.newest).</summary>
+    /// <summary>Newest first (year, then the full date), then albums, EPs, singles, then title (iOS ReleaseGroup.newest).</summary>
     internal static IEnumerable<SimpleAlbumDto> Newest(IEnumerable<SimpleAlbumDto> r) =>
-        r.OrderByDescending(a => a.ReleaseYear).ThenBy(Kind).ThenBy(a => a.Name, Grid.Text);
+        r.NewestFirst().ThenBy(Kind).ThenBy(a => a.Name, Grid.Text);
 
     private IEnumerable<SimpleAlbumDto> Ordered(IEnumerable<SimpleAlbumDto> r) => CurrentSort switch
     {
-        "Oldest" => r.OrderBy(a => a.ReleaseYear).ThenBy(Kind).ThenBy(a => a.Name, Grid.Text),
+        "Oldest" => r.OldestFirst().ThenBy(Kind).ThenBy(a => a.Name, Grid.Text),
         "Title" => r.OrderBy(a => a.Name, Grid.Text),
         _ => Newest(r),
     };

@@ -79,7 +79,7 @@
                   <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Notation" />
                 </MultiBinding>
               </AutomationProperties.HelpText>
-              <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="16">
+              <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="16">
                 <Panel Grid.Column="0" HorizontalAlignment="Center">
                   <Panel Classes="restOnly">
                     <TextBlock Classes="num pageDim" Text="{Binding Number}" IsVisible="{Binding !IsPlaying}" VerticalAlignment="Center" HorizontalAlignment="Center" />

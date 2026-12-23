@@ -2,13 +2,14 @@ using System.Collections.Concurrent;
 
 namespace Coral.Inference;
 
-/// <summary>What one pass over a track gives: its embedding, key, mood and tempo.</summary>
+/// <summary>What one pass over a track gives: its embedding, key, mood, tempo and chroma fingerprint.</summary>
 /// <param name="Key">Null when the track has no pitch to read.</param>
 /// <param name="Mood">Null without the mood models, or when the track's length was not given.</param>
 /// <param name="Bpm">Null when the track has no pulse. Folded into 90 to 180 BPM (see <see cref="LibraryTempo"/>).</param>
 /// <param name="ValenceEnergy">Null without the DEAM head, or when there is no mood.</param>
+/// <param name="Fingerprint">The chroma fingerprint that finds the track in a mix (<see cref="Chroma"/>).</param>
 public sealed record TrackAnalysis(float[] Embedding, KeyEstimate? Key, Mood? Mood, BpmEstimate? Bpm = null,
-    ValenceEnergy? ValenceEnergy = null);
+    ValenceEnergy? ValenceEnergy = null, ChromaFingerprint? Fingerprint = null);
 
 /// <summary>
 /// Computes a track's embedding, key, mood and tempo in one decode: ffmpeg → Essentia-identical mono 16 kHz conversion →
@@ -60,6 +61,7 @@ public sealed class EmbeddingPipeline : IDisposable
             worker.Key.Reset();
             worker.Bpm.Reset();
             worker.Mood?.Reset(ExpectedFrames(durationSeconds));
+            worker.Chroma.Reset();
             worker.Converter.Reset();
             await AudioDecoder.DecodeAsync(_ffmpegPath, path, worker.Converter, worker.Buffer, cancellationToken);
             // Each step takes up to a second on a slow computer: a stop needn't wait for all of them.
@@ -70,7 +72,8 @@ public sealed class EmbeddingPipeline : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             var key = worker.Key.Complete();
             cancellationToken.ThrowIfCancellationRequested();
-            return new TrackAnalysis(embedding, key, mood?.Mood, worker.Bpm.Complete(), mood?.ValenceEnergy);
+            var fingerprint = Chroma.Fingerprint(worker.Chroma.Complete());
+            return new TrackAnalysis(embedding, key, mood?.Mood, worker.Bpm.Complete(), mood?.ValenceEnergy, fingerprint);
         }
         finally
         {
@@ -95,12 +98,14 @@ public sealed class EmbeddingPipeline : IDisposable
         var bpm = new BpmEstimator();
         var embedder = new TrackEmbedder(_backend, melSink: new MelTee(bpm, mood));
         var key = new KeyEstimator();
-        var converter = new SourceConverter(new MonoTee(embedder, key));
-        return new Worker(embedder, key, mood, bpm, converter, AudioDecoder.CreateBuffer());
+        var chroma = new ChromaExtractor();
+        var converter = new SourceConverter(new MonoTee(embedder, key), chroma);
+        return new Worker(embedder, key, mood, bpm, chroma, converter, AudioDecoder.CreateBuffer());
     }
 
     private sealed record Worker(
-        TrackEmbedder Embedder, KeyEstimator Key, MoodClassifier? Mood, BpmEstimator Bpm, SourceConverter Converter,
+        TrackEmbedder Embedder, KeyEstimator Key, MoodClassifier? Mood, BpmEstimator Bpm, ChromaExtractor Chroma,
+        SourceConverter Converter,
         byte[] Buffer);
 
     /// <summary>Sends each mel frame to the tempo estimator and, when there is one, the mood model.</summary>

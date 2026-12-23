@@ -743,7 +743,7 @@ namespace Coral.Services
 
                 // Queue initial scan after adding library
                 var requestId = Guid.NewGuid();
-                await _scanChannel.GetWriter().WriteAsync(new ScanJob(
+                await _scanChannel.Queue(new ScanJob(
                     Library: library,
                     SpecificDirectory: null,
                     Incremental: false,

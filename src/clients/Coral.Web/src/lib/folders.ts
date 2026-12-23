@@ -7,24 +7,33 @@ import { onLibrary } from './libraryHub'
 
 type Folder = Schemas['MusicFolderDto']
 
-/** "1,234 tracks", or the running scan's progress. */
+const n = (v: number) => v.toLocaleString('en-GB')
+
+/** The scan a row shows: counted and reading (scan), else waiting or listing (pendingScan, from newer servers). */
+const shownScan = (f: Folder) => {
+  const s = f.scan ?? f.pendingScan
+  return s && !s.completedAt ? s : null
+}
+
+/** "1,234 tracks", "Waiting to scan", or the scan's progress. A server without phase gives "Scanning". */
 export function folderStatus(f: Folder) {
-  if (!f.scan || f.scan.completedAt) return plural(f.trackCount, 'track')
-  const done = f.scan.tracksAdded + f.scan.tracksUpdated
-  return f.scan.expectedTracks ? `Scanning · ${done.toLocaleString('en-GB')} of ${f.scan.expectedTracks.toLocaleString('en-GB')}` : 'Scanning'
+  const s = shownScan(f)
+  if (!s) return f.scanHeld ? 'Waiting to scan' : plural(f.trackCount, 'track')
+  if (s.phase === 'Waiting') return 'Waiting to scan'
+  if (s.phase === 'Listing') return s.filesFound ? `Scanning · ${n(s.filesFound)} files found` : 'Scanning'
+  return s.expectedTracks ? `Scanning · ${n(s.tracksAdded + s.tracksUpdated)} of ${n(s.expectedTracks)}` : 'Scanning'
 }
 
 /**
- * The music folders, refreshed every two seconds while a scan runs. A scan the server starts after an add or a
- * "scan now" may not show for a moment, so watch() keeps refreshing for a few seconds to catch it.
- * Without this, onboarding stayed at "0 tracks".
+ * The music folders, refreshed every two seconds while a folder scans, waits to scan or waits for the GPU answer.
+ * The server lists a scan from the moment it is queued, so a reload after an add shows it.
  */
 export function useMusicFolders() {
-  const [watching, setWatching] = useState(0)
   const [busy, setBusy] = useState(false)
   const folders = useServer(keys.musicFolders, () => get(api.GET('/api/music-folders')), { refetchInterval: busy ? 2000 : false })
-  const running = (folders.data ?? []).some((f) => f.scan && !f.scan.completedAt)
-  if (busy !== (running || watching > 0)) setBusy(running || watching > 0)
+  const scanning = (folders.data ?? []).some((f) => shownScan(f))
+  const waiting = scanning || (folders.data ?? []).some((f) => f.scanHeld)
+  if (busy !== waiting) setBusy(waiting)
   const { reload } = folders
 
   // Scans from anywhere (another client, the API, the file watcher) come in over /hubs/library,
@@ -42,12 +51,7 @@ export function useMusicFolders() {
     })
   }, [reload])
 
-  const watch = (ms = 6000) => {
-    reload()
-    setWatching((n) => n + 1)
-    setTimeout(() => setWatching((n) => n - 1), ms)
-  }
-  return { folders, busy, watch }
+  return { folders, scanning, reload }
 }
 
 /**

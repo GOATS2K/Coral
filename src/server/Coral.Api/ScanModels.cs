@@ -1,4 +1,19 @@
+using Coral.Services.ChannelWrappers;
+
 namespace Coral.Api;
+
+/// <summary>Where a scan is: queued, listing the folder's files, reading the tracks, or only analysing them.</summary>
+public enum ScanPhase
+{
+    /// <summary>Queued: another scan runs first, or the worker hasn't taken it yet.</summary>
+    Waiting,
+    /// <summary>Lists the folder's files: FilesFound grows, ExpectedTracks is 0.</summary>
+    Listing,
+    /// <summary>Reads the tracks: "TracksAdded + TracksUpdated of ExpectedTracks".</summary>
+    Reading,
+    /// <summary>Every track is saved; it still analyses some.</summary>
+    Analysing,
+}
 
 /// <summary>One moment of a scan. Immutable: ScanReporter swaps in a new one for each change.</summary>
 public sealed record ScanJobProgress
@@ -21,6 +36,19 @@ public sealed record ScanJobProgress
     /// <summary>The files are counted: ExpectedTracks is known.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Counted { get; init; }
+    /// <summary>The worker took it: it lists the folder (or has listed it).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Started { get; init; }
+    /// <summary>Music files found so far while listing; the same files ExpectedTracks counts once listed.</summary>
+    public int FilesFound { get; init; }
+    public ScanTrigger Trigger { get; init; }
+    public ScanPhase Phase => IndexingDone ? ScanPhase.Analysing
+        : Counted ? ScanPhase.Reading
+        : Started ? ScanPhase.Listing
+        : ScanPhase.Waiting;
+    /// <summary>Scheduled and file watcher scans: clients hear of them only once their files are counted.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Quiet => Trigger is ScanTrigger.Scheduled or ScanTrigger.FileSystemEvent;
     /// <summary>The file watcher started it, for the files it saw change.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool FromFileWatcher { get; init; }
@@ -55,6 +83,11 @@ public class ScanProgressDto
     public required bool FromFileWatcher { get; init; }
     /// <summary>Goes up when the scan has saved new tracks, which then show in the library.</summary>
     public required int BatchesSaved { get; init; }
+    /// <summary>Waiting, Listing (FilesFound grows), Reading (ExpectedTracks is known) or Analysing.</summary>
+    public required ScanPhase Phase { get; init; }
+    /// <summary>Music files found so far while listing.</summary>
+    public required int FilesFound { get; init; }
+    public required ScanTrigger Trigger { get; init; }
 
     public static ScanProgressDto From(ScanJobProgress p) => new()
     {
@@ -69,6 +102,9 @@ public class ScanProgressDto
         Counted = p.Counted,
         FromFileWatcher = p.FromFileWatcher,
         BatchesSaved = p.BatchesSaved,
+        Phase = p.Phase,
+        FilesFound = p.FilesFound,
+        Trigger = p.Trigger,
     };
 }
 

@@ -29,6 +29,8 @@ public class SetupTests
         public string? Os { get; set; } = "Linux";
         public List<MusicFolderDto> Folders { get; } = [];
         public ConcurrentQueue<string> Asked { get; } = new();
+        /// <summary>A server before the waiting scans: no scanHeld, and a scan listed only once it is counted.</summary>
+        public bool OlderServer { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -57,10 +59,10 @@ public class SetupTests
                     if (folder.Contains("missing")) return Json(HttpStatusCode.BadRequest, """{"error":"That folder doesn't exist on the server."}""");
                     var dto = new MusicFolderDto
                     {
-                        Id = Guid.NewGuid(), Path = folder, TrackCount = 0, LastScan = DateTimeOffset.UnixEpoch, Scan = Scanning(folder, 3),
+                        Id = Guid.NewGuid(), Path = folder, TrackCount = 0, LastScan = DateTimeOffset.UnixEpoch, Scan = Scanning(folder, 3), ScanHeld = OlderServer ? null : false,
                         GpuOffer = folder.Contains("big") ? new GpuOfferDto { DownloadBytes = 1_800_000_000 } : null,
                     };
-                    Folders.Add(dto with { GpuOffer = null });
+                    Folders.Add(dto with { GpuOffer = null, Scan = OlderServer ? null : dto.Scan });
                     return Json(HttpStatusCode.Created, JsonSerializer.Serialize(dto));
                 default:
                     return new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -310,6 +312,28 @@ public class SetupTests
         _server.FinishScans();
         await setup.Watching.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal("10 tracks", Assert.Single(setup.Folders).Detail);
+    }
+
+    [Fact]
+    public async Task AnOlderServersScan_ShowsOnceCounted_WithoutOpeningTheStepAgain()
+    {
+        _server.OlderServer = true;
+        var setup = await AtStep2(Remote);
+        setup.NewPath = "/srv/music";
+        await setup.AddCommand.ExecuteAsync(null);
+        // Its files aren't counted yet: an older server lists no scan, and no hub tells this step of it
+        Assert.Equal("0 tracks", Assert.Single(setup.Folders).Detail);
+
+        _server.Folders[0] = _server.Folders[0] with { Scan = FakeServer.Scanning("/srv/music", 3) };
+        await Until(() => setup.Folders[0].Detail == "Scanning · 3 of 10");
+        _server.FinishScans();
+        await Until(() => setup.Folders[0].Detail == "10 tracks");
+    }
+
+    private static async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 250 && !done(); i++) await Task.Delay(20);
+        Assert.True(done());
     }
 
     [Fact]

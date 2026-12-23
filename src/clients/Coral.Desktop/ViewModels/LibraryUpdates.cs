@@ -11,8 +11,16 @@ public sealed partial class ShellViewModel
     /// <summary>Goes up with each change of the library. A page loaded under an older one loads again when it shows.</summary>
     internal int LibraryVersion { get; private set; }
 
+    private LibraryScans? _scans;
+
     /// <summary>Home's scan card.</summary>
-    public LibraryScans Scans { get; } = new();
+    public LibraryScans Scans => _scans ??= WithHome(new LibraryScans());
+
+    private LibraryScans WithHome(LibraryScans scans)
+    {
+        scans.LineShown += () => (CurrentPage as HomePageViewModel)?.ScanCardChanged();
+        return scans;
+    }
 
     /// <summary>The time, for how fresh a page is; tests set it.</summary>
     internal Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
@@ -45,9 +53,17 @@ public sealed partial class ShellViewModel
     private sealed class LibraryEvents(ShellViewModel shell, SynchronizationContext? ui, CancellationToken stop) : ILibraryHubEvents
     {
         public void LibraryChanged() => OnUi(shell.LibraryChanged);
-        public void ScansRunning(IReadOnlyList<ScanProgress> scans) => OnUi(() => shell.Scans.Running(scans));
+        public void ScansRunning(IReadOnlyList<ScanProgress> scans) => OnUi(() =>
+        {
+            shell.Scans.Running(scans);
+            shell.ScanHeard();
+        });
         public void ScanMoved(ScanProgress scan) => OnUi(() => shell.ScanMoved(scan));
-        public void ScanEnded(Guid requestId) => OnUi(() => shell.Scans.Ended(requestId));
+        public void ScanEnded(Guid requestId) => OnUi(() =>
+        {
+            shell.Scans.Ended(requestId);
+            shell.ScanHeard();
+        });
 
         private void OnUi(Action action)
         {
@@ -79,11 +95,19 @@ public sealed partial class ShellViewModel
     internal void ScanMoved(ScanProgress scan)
     {
         Scans.Moved(scan);
+        ScanHeard();
         if (scan.BatchesSaved == 0 || scan.IndexingDone) return;
         var batch = HashCode.Combine(scan.RequestId, scan.BatchesSaved);
         if (batch == _batches || CurrentPage is not HomePageViewModel home || home.Age < BatchRefresh) return;
         _batches = batch;
         _ = home.Refresh();
+    }
+
+    /// <summary>The hub told of a scan: the open folder rows (Settings › Music folders, setup) follow it.</summary>
+    private void ScanHeard()
+    {
+        (CurrentPage as MusicFoldersPageViewModel)?.ScanHeard();
+        Setup?.ScanHeard();
     }
 
     /// <summary>Back at the window after some time: the open page asks again, for whatever changed unheard.</summary>

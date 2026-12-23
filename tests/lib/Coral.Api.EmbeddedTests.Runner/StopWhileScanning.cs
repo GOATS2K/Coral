@@ -116,7 +116,7 @@ public static class StopWhileScanning
         await using var scope = coral.App.Services.CreateAsyncScope();
         var library = await scope.ServiceProvider.GetRequiredService<CoralDbContext>().MusicLibraries.AsNoTracking().SingleAsync();
         var id = Guid.NewGuid();
-        await coral.App.Services.GetRequiredService<IScanChannel>().GetWriter().WriteAsync(
+        await coral.App.Services.GetRequiredService<IScanChannel>().Queue(
             new ScanJob(Library: library, Type: ScanType.Index, Incremental: false, RequestId: id, Trigger: ScanTrigger.Scheduled));
         return id;
     }

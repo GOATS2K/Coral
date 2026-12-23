@@ -75,7 +75,10 @@ namespace Coral.Api
 
             // Phase 2: Indexer refactored services
             services.AddScoped<IDirectoryScanner, DirectoryScanner>();
-            services.AddSingleton<IScanReporter, ScanReporter>();
+            services.AddSingleton<ScanReporter>();
+            services.AddSingleton<IScanReporter>(sp => sp.GetRequiredService<ScanReporter>());
+            // The channel tells the reporter of each queued scan, so clients can show it waits
+            services.AddSingleton<IScanQueueListener>(sp => sp.GetRequiredService<ScanReporter>());
 
             // Auth services
             services.AddSingleton(TimeProvider.System);

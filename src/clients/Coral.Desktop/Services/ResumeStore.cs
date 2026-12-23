@@ -4,12 +4,12 @@ using Coral.Desktop.Playback;
 
 namespace Coral.Desktop.Services;
 
-/// <summary>What a restart for an update keeps: the version it installs, and the music here (paused).</summary>
-public sealed record ResumeState(string Expected, PlayerState? Player);
+/// <summary>What a restart from inside Coral keeps: the version an update installs (null: no update), and the music here (paused).</summary>
+public sealed record ResumeState(string? Expected, PlayerState? Player);
 
 /// <summary>
-/// resume.json next to prefs.json: written when the user clicks Restart, read and deleted at the next start. Only
-/// the app writes and reads it, in one place each.
+/// resume.json next to prefs.json: written when the user clicks Restart (an update, the GPU files), read and deleted at
+/// the next start. Only the app writes and reads it, in one place each.
 /// </summary>
 public sealed class ResumeStore(string? directory = null)
 {

@@ -25,8 +25,20 @@ public interface ILibraryHubEvents
 }
 
 /// <summary>LibraryScanProgress, the part used here (the server's ScanProgressDto has the meanings).</summary>
+/// <param name="Phase">Null from a server older than the phases: then Counted tells if it lists or reads.</param>
 public sealed record ScanProgress(Guid RequestId, bool IndexingDone = false, bool Counted = false, bool FromFileWatcher = false,
-    int ExpectedTracks = 0, int TracksAdded = 0, int TracksUpdated = 0, int BatchesSaved = 0);
+    int ExpectedTracks = 0, int TracksAdded = 0, int TracksUpdated = 0, int BatchesSaved = 0,
+    Api.ScanPhase? Phase = null, int FilesFound = 0, Api.ScanTrigger? Trigger = null)
+{
+    /// <summary>A folder's scan as api/music-folders answers it.</summary>
+    public static ScanProgress From(Api.ScanJobProgress s) => new(s.RequestId,
+        IndexingDone: s.Phase == Api.ScanPhase.Analysing,
+        // An older server lists a scan in music-folders only once it is counted
+        Counted: s.Phase is null or Api.ScanPhase.Reading or Api.ScanPhase.Analysing,
+        FromFileWatcher: s.Trigger == Api.ScanTrigger.FileSystemEvent,
+        ExpectedTracks: s.ExpectedTracks, TracksAdded: s.TracksAdded, TracksUpdated: s.TracksUpdated,
+        Phase: s.Phase, FilesFound: s.FilesFound ?? 0, Trigger: s.Trigger);
+}
 
 /// <summary>LibraryScanComplete and LibraryScanFailed, the part used here.</summary>
 internal sealed record ScanEnd(Guid RequestId);

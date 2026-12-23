@@ -1,4 +1,3 @@
-using Avalonia.Headless.XUnit;
 using System.Net;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
@@ -171,8 +170,7 @@ public class HiddenTracksTests
         Assert.Equal(2, _player.Queue.Count);
     }
 
-    // On the UI thread: other tests' windows listen to the same DownloadStore.Current.
-    [AvaloniaFact]
+    [Fact]
     public async Task OfflineTheItemIsGreyedAndItsClickExplainsWithoutCallingTheServer()
     {
         var t = Make.Track("A");
@@ -190,8 +188,7 @@ public class HiddenTracksTests
         await _api.DidNotReceive().IncludeTrack(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
     }
 
-    // On the UI thread: other tests' windows listen to the same DownloadStore.Current.
-    [AvaloniaFact]
+    [Fact]
     public async Task OfflineTheSettingsRowExplainsInsteadOfOpening()
     {
         var settings = new SettingsPageViewModel(_shell);

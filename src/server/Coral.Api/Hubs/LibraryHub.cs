@@ -26,6 +26,11 @@ public class LibraryHub : Hub<ILibraryHubClient>
         return _scanReporter.GetActiveScans();
     }
 
-    /// <summary>The running scans as LibraryScanProgress sends them, for a client that just connected.</summary>
-    public List<ScanProgressDto> GetProgress() => _scanReporter.GetActiveScans().Select(ScanProgressDto.From).ToList();
+    /// <summary>
+    /// The scans as LibraryScanProgress sends them, for a client that just connected. A queued scheduled or file watcher
+    /// scan stays out, as no event told of it either.
+    /// </summary>
+    public List<ScanProgressDto> GetProgress() => _scanReporter.GetActiveScans()
+        .Where(s => !(s.Quiet && s.Phase == ScanPhase.Waiting))
+        .Select(ScanProgressDto.From).ToList();
 }

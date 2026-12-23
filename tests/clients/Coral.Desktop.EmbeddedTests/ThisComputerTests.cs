@@ -32,9 +32,9 @@ public class ThisComputerTests(FirstStart first)
     [Fact]
     public void TheScanCardCountsTheFolderToItsLastTrack()
     {
-        // "Scanning" alone, or with numbers when the first tracks were in before the app heard of the scan.
-        // HomeScanViewTests checks each text.
-        Assert.StartsWith("Scanning", first.ScanLines[0]);
+        // "Waiting to scan" from the add (the server tells of the queued scan), or "Scanning", or numbers when the first
+        // tracks were in before the app heard of the scan. FolderScanViewTests checks each text.
+        Assert.True(first.ScanLines[0] is "Waiting to scan" || first.ScanLines[0]!.StartsWith("Scanning"), first.ScanLines[0]);
         var last = first.ScanLines.Last(l => l is not null)!;
         var numbers = System.Text.RegularExpressions.Regex.Match(last, "^Scanning · ([0-9]+) of ([0-9]+) tracks$");
         Assert.True(numbers.Success, last);
@@ -58,6 +58,8 @@ public class ThisComputerTests(FirstStart first)
             await starting;
             Assert.True(shell.OnThisComputer);
             Assert.False(shell.HasDownloads);
+            // The GPU files need a restart of the app itself: its server is in it.
+            Assert.True(((IServerRestartHost)shell).ServerIsInThisApp);
 
             // The same owner and library as on the first start.
             var api = shell.Api!;

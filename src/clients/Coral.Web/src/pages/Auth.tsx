@@ -195,7 +195,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
 }
 
 function AddMusic({ onDone }: { onDone: () => void }) {
-  const { folders, watch } = useMusicFolders()
+  const { folders, reload } = useMusicFolders()
   // The add's gpuOffer: Coral asks about the GPU before the scan starts.
   const [offer, setOffer] = useState<number | null>(null)
   const placeholder = useFolderPlaceholder()
@@ -210,7 +210,7 @@ function AddMusic({ onDone }: { onDone: () => void }) {
       if (added.gpuOffer) setOffer(added.gpuOffer.downloadBytes)
       setPath('')
       setError(null)
-      watch()
+      reload()
     } catch (err) {
       if (isUnreachable(err)) { setDown(true); return }
       setError(err instanceof Error ? err.message : String(err))
@@ -239,7 +239,7 @@ function AddMusic({ onDone }: { onDone: () => void }) {
       {error && <p role="alert" className="auth-error">{error}</p>}
       <div style={{ height: 20 }} />
       <button className="auth-button" onClick={onDone}>Done</button>
-      {offer !== null && <GpuOffer downloadBytes={offer} onClose={() => { setOffer(null); watch() }} />}
+      {offer !== null && <GpuOffer downloadBytes={offer} onClose={() => { setOffer(null); reload() }} />}
     </Column>
   )
 }

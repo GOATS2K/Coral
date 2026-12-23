@@ -17,7 +17,11 @@ The first sound analysis of a large library takes hours. Today only Settings ›
 - **"First analysis"** means: the notice appears when analysis runs (`analysing: true`), at least 100 tracks wait,
   **and** fewer tracks are analysed than wait (`analysedTracks < remainingTracks`). So a new folder of 2,000 tracks on a
   27,000-track library doesn't bring it back, and 40 new tracks never do.
-- **Once shown** it stays while tracks remain, also in the short gaps of a first scan when analysis catches up and
+- **Once shown** is kept on the device, next to the closed flag: web `localStorage` `coral.analysisNoticeShown` (per
+  server origin), desktop the preferences file (per server). So a reload, a restart, or a return to Home past the
+  halfway point still shows it. The flag goes when `remainingTracks` reaches 0, so a later run starts from the first
+  rule again. A device that first opens Home past the halfway point doesn't show it; that run is mostly done.
+- While the shown flag is set it stays while tracks remain, also in the short gaps of a first scan when analysis catches up and
   `analysing` is false for a moment. It goes when `remainingTracks` is 0, when it is closed, or when `analysing` has
   been false for 1 minute (the analysis stopped).
 - **Analysis can't run** (osx-x64, an embeddings database that won't open, a model download that keeps failing):
@@ -114,9 +118,10 @@ Home:
 - **Notice rules** (web e2e and desktop): no notice while `analysing` is false with every track waiting (analysis
   unavailable); a shown notice stays through a short `analysing: false` and goes after 1 minute of it.
 - **Web e2e** (`mock-api.ts` gets `/api/sound-analysis` states): Home shows the notice for a first analysis, not for 40
-  new tracks, not for non-admins; Hide keeps it closed after a reload; Settings shows "About 2 h 45 min left" only with
+  new tracks, not for non-admins; Hide keeps it closed after a reload;
+  once shown, it still shows after a reload past the halfway point, and the flag clears when the run ends; Settings shows "About 2 h 45 min left" only with
   `secondsLeft`. Phone and desktop sizes.
-- **Desktop** with `Make.Api()`: the same rules, never together with the scan card, closed stays closed after a new
+- **Desktop** with `Make.Api()`: the same rules, never together with the scan card, shown and closed both survive a new
   shell; the view test draws Home and Settings.
 - **Real check**: `.kiruna/scratch-api.sh`, re-analyse all albums with 1 track at once, and watch
   `GET /api/sound-analysis` give `secondsLeft` after about 2 minutes, then fall. Screenshots of both apps against it.

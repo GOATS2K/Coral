@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.Api;
 using Coral.Desktop.ViewModels;
+using Coral.Desktop.Views.Controls;
 using NSubstitute;
 
 namespace Coral.Desktop.Tests;
@@ -179,7 +180,7 @@ public class ScrollBarTests
             // Pages, the sidebar, Up next, the card rows: one theme for every bar (Quick search and dialogs too).
             var bars = window.GetVisualDescendants().OfType<ScrollBar>().ToList();
             Assert.True(bars.Count >= 6, $"{bars.Count} bars");
-            Assert.All(bars, b => Assert.True(Coral.Desktop.Views.Controls.ScrollBarReveal.GetIsEnabled(b)));
+            Assert.All(bars, b => Assert.True(ScrollBarReveal.GetIsEnabled(b)));
             Assert.Contains(window.GetVisualDescendants().OfType<ScrollViewer>(), s => s.FindAncestorOfType<Coral.Desktop.Views.NowPlayingPanel>() is not null);
 
             var sidebar = window.GetVisualDescendants().OfType<ScrollViewer>()
@@ -212,6 +213,51 @@ public class ScrollBarTests
             Assert.Equal(92, right.Y, 1);
         }
         finally { window.Close(); }
+    }
+
+    /// <summary>
+    /// The bar at rest, wide on hover and held, dark and light, on the real coral server's Albums page. Needs
+    /// KIRUNA_SERVICE_CORAL_URL and CORAL_VIEW_OUT; returns at once without them.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task BarStatesWithRealMusic()
+    {
+        var dir = Environment.GetEnvironmentVariable("CORAL_VIEW_OUT");
+        if (RealServer.Url is null || dir is not { Length: > 0 }) return;
+        var app = Application.Current!;
+        var ui = await ViewShell.Create(await RealServer.SignIn(), name: "scrollbar-real");
+        var window = ui.Window();
+        try
+        {
+            ui.Shell.GoAlbumsCommand.Execute(null);
+            var page = window.FindControl<ScrollViewer>("Scroller")!;
+            await Pump(TimeSpan.FromSeconds(20), () => ui.Shell.CurrentPage is AlbumsPageViewModel { IsLoading: false } && page.Extent.Height > page.Viewport.Height);
+            Directory.CreateDirectory(dir);
+            foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Dark, Avalonia.Styling.ThemeVariant.Light })
+            {
+                app.RequestedThemeVariant = theme;
+                var t = theme == Avalonia.Styling.ThemeVariant.Dark ? "dark" : "light";
+                page.Offset = default;
+                window.MouseMove(new Point(600, 500));
+                await Pump(ScrollBarReveal.HideDelay + TimeSpan.FromMilliseconds(500));
+                window.CaptureRenderedFrame()?.Save(Path.Combine(dir, $"scrollbar-{t}-rest.png"));
+                var bar = Bar(page);
+                var at = new Point(Left(bar, window) + 3, Thumb(bar, window).Center.Y);
+                window.MouseMove(at);
+                await Pump(TimeSpan.FromMilliseconds(400));
+                window.CaptureRenderedFrame()?.Save(Path.Combine(dir, $"scrollbar-{t}-hover.png"));
+                window.MouseDown(at, MouseButton.Left);
+                window.MouseMove(at + new Point(-200, 120));
+                await Pump(TimeSpan.FromMilliseconds(400));
+                window.CaptureRenderedFrame()?.Save(Path.Combine(dir, $"scrollbar-{t}-held.png"));
+                window.MouseUp(at + new Point(-200, 120), MouseButton.Left);
+            }
+        }
+        finally
+        {
+            window.Close();
+            app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Default;
+        }
     }
 
     private static async Task<(ViewShell Ui, Window Window, ScrollViewer Page)> TracksPage()

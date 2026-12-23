@@ -38,50 +38,44 @@ What I saw:
    2.5 s in my run (the thumb has the pointer captured). This must stay so; the test covers it.
 4. With the 2px line, a click "above or below the thumb" lands on the page buttons only after expansion.
 
-Not checked yet (needs the real windowing system):
+5. **After a drag that ends away from the bar, Fluent's bar stayed wide.** A press captures the pointer. While it
+   is captured, Avalonia clears the pointer-over state (`PointerOverPreProcessor.GetEffectivePointerOverElement`), and
+   after the release no exit reaches the bar, so `ScrollBar.IsExpanded` never turned off. Whether it collapsed during
+   the drag depended on timing.
+6. **Windows (from Avalonia's source, not run):** with the extended client area, `WM_NCCALCSIZE` makes the whole window
+   rect client, and `WindowImpl.HitTestNCA` answers `HTRIGHT` for its right `borderThickness` (8px at 100%, scaled
+   with DPI) before any control sees the mouse. Fluent's thin line sits 2 to 4px from the right edge, so on Windows
+   it is inside the resize zone. The pointer shows the resize arrow there and a press resizes the window.
 
-- **Windows**: whether the resize border of the extended client area (`ExtendClientAreaChromeHints.NoChrome` in
-  `MainWindow.ConfigureChrome`; Avalonia's `WindowImpl.HitTestNCA` returns `HTRIGHT` for the right `borderThickness`
-  of the window rect) lies on top of the bar's right pixels. Fluent puts the thin line at the bar's right edge, which
-  is the window's right edge when Up next is closed.
-- The real app on Linux X11 with a real mouse. During the build step I will run it under Xvfb and move the mouse with
-  XTest (python-xlib in /job/work), to check the same steps outside headless. libmpv is missing in the box, so
-  playback is off there.
+The real app on Linux X11 (Xvfb, a real XTest mouse, the coral service) showed the same: on main a press 3px into the
+bar at the thumb did nothing and the page stayed at the top.
 
 ## What changes
 
-All in `src/clients/Coral.Desktop`, mostly `Views/Styles.axaml`.
+All in `src/clients/Coral.Desktop`.
 
-1. **Coral's own ScrollBar theme** (a `ControlTheme` for `ScrollBar`, based on Fluent's, in `Views/Styles.axaml` or a
-   new `Views/ScrollBar.axaml` merged into the app styles). One theme for every `ScrollViewer`: pages, sidebar list,
-   Up next, Queue, search, Quick search, dialogs.
-   - The thumb is laid out across the whole bar width at all times, so the whole 16px column grabs it, at rest too. It
-     draws a thin line inside that area at rest (a child `Border` that changes width) in place of Fluent's
-     `RenderTransform` scale, which shrinks the hit area.
-   - The bar widens as soon as the pointer is on it: `ShowDelay` about 0.1 s (from 0.5 s). It keeps Fluent's
-     `HideDelay` (2 s) after the pointer leaves.
-   - While the thumb is pressed the bar stays expanded (`:pressed` on the thumb keeps the wide look, and the bar does
-     not collapse until it is let go). After release away from the bar it collapses after `HideDelay`.
-   - Page buttons above and below the thumb take clicks at rest too (transparent fill), so a click moves one page.
-   - Thumb minimum length 40px (Fluent: 16px), so a long list keeps a thumb you can hit.
-   - Colours stay Fluent's resources, so dark and light look as today.
-2. **The bar starts under the top bar.** On the page `Scroller` in `MainWindow`, the vertical bar gets a top margin of
-   the top bar's height (64, or 92 on Windows, set next to `PageColumn.Margin` in `ConfigureChrome`). The content still
-   scrolls under the frosted top bar; only the bar is shorter. Other scroll areas get the same if a header lies over
-   them (I check Up next, Queue and Quick search in the build step).
-3. **Window edge (Windows)**: if the right resize border overlaps the bar, the bar keeps a right inset equal to that
-   border so both work. This is decided on Windows (open question 1).
+1. **Coral's own ScrollBar theme** (`Views/ScrollBar.axaml`, merged into `App.axaml`), Fluent's parts, colours and
+   arrows, for every `ScrollViewer`: pages, sidebar list, Up next, Queue, search, Quick search, dialogs.
+   - The thumb is laid out across the whole bar width at all times, so the whole 16px column grabs it, at rest too. At
+     rest it draws the 2px line inside that area (its `Padding`), in place of Fluent's scale transform.
+   - Page buttons above and below the thumb take clicks at rest too, so a click moves one page.
+   - Thumb minimum length 40px (Fluent: 16px).
+2. **`Views/Controls/ScrollBarReveal.cs` owns when the bar is wide** (the `wide` class): 0.1 s after the pointer comes
+   on the bar, wide while the thumb is held (also when the pointer leaves sideways), back to the thin line 2 s after
+   the pointer has left and the thumb is let go. It runs on the UI thread with one `DispatcherTimer` per bar and no
+   locks.
+3. **The page bar starts under the top bar**: `ScrollViewer.page` gets a 64px top margin (92px on Windows).
+4. **Windows**: `MainWindow` adds the `win` class, and the bars at the window's right edge (the page and Up next,
+   `ScrollViewer.edge`) keep an 8px right inset, out of the resize border.
 
-No copy changes. No new screens. The look at rest and when expanded stays Fluent's overlay bar.
+No copy changes. No new screens. The look at rest and when wide stays Fluent's overlay bar.
 
 ## Files
 
-- `src/clients/Coral.Desktop/Views/Styles.axaml` (the `ScrollViewer` style, the new `ScrollBar` theme), or a new
-  `Views/ScrollBar.axaml` if the theme is long.
-- `src/clients/Coral.Desktop/Views/MainWindow.axaml` and `MainWindow.axaml.cs` (the bar's top margin on `Scroller`).
-- Maybe `Views/NowPlayingPanel.axaml`, `Views/QuickSearchView.axaml`, `Views/ModalLayer.axaml` if a header lies over
-  their bar.
-- `tests/clients/Coral.Desktop.Tests/ScrollBarTests.cs` (new).
+- `src/clients/Coral.Desktop/Views/ScrollBar.axaml` (new), `App.axaml`
+- `src/clients/Coral.Desktop/Views/Controls/ScrollBarReveal.cs` (new)
+- `src/clients/Coral.Desktop/Views/Styles.axaml`, `MainWindow.axaml`, `MainWindow.axaml.cs`, `NowPlayingPanel.axaml`
+- `tests/clients/Coral.Desktop.Tests/ScrollBarTests.cs` (new)
 
 ## How it is tested
 
@@ -96,8 +90,10 @@ New `ScrollBarTests` (`[AvaloniaFact]`, from `ViewShell.Create()`; fake API with
 - **Page click**: a click below the thumb moves the offset by one viewport.
 - **30,000 tracks**: the thumb is at least 40px; a drag in 20 steps moves the offset in 20 rising, even steps (no jump
   back).
-- **Everywhere**: each `ScrollViewer` kind (sidebar list, Up next, Quick search list, a dialog list) has Coral's bar
-  theme, and a press 3px into its bar grabs the thumb.
+- **Everywhere**: every bar in the window (pages, sidebar, Up next, card rows) has Coral's theme, and a press 3px into
+  the sidebar's bar grabs its thumb. Up next has at most 6 rows and doesn't scroll at the window's minimum size, so
+  it is checked for the theme only.
+- **Windows**: with the `win` class the page bar ends 8px from the window's right edge and starts at 92px.
 - **It still hides**: after hover and `HideDelay` with the mouse away, the thumb draws as the thin line.
 - Headless renders (`CORAL_VIEW_OUT`) of the bar at rest, on hover and while dragged, dark and light, with real music
   from `RealServer.SignIn()`, for the task.
@@ -106,9 +102,6 @@ New `ScrollBarTests` (`[AvaloniaFact]`, from `ViewShell.Create()`; fake API with
 
 ## Open questions
 
-1. Windows: does the right resize border overlap the bar? I can't run Windows here. I will check Avalonia's
-   `HitTestNCA` against the window and client rects and say what I found; a tester on Windows confirms it. If it
-   overlaps, the bar gets a right inset (change 3).
-2. Mac: not tried. Avalonia draws the same bar there; the macOS window border is outside the window, so I expect no
-   fight with resizing.
-3. The expanded width stays Fluent's 16px. Say if you want it wider.
+1. Windows and Mac were not run. The Windows resize border comes from reading Avalonia's source; a tester on Windows
+   confirms the 8px inset. On a Mac the window border is outside the window, so no inset there.
+2. The wide width stays Fluent's 16px.

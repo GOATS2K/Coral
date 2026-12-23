@@ -123,6 +123,6 @@ Home, option C:
 
 ## Open questions
 
-- Which Home option: A, B or C?
+- Which Home option: A, B or C? I recommend A: it has the scan card's look and place, so Home shows one kind of card from the first scan to the end of the analysis.
 - Admins only (as the endpoint is now), or should everyone see it? Everyone would need a new non-admin endpoint.
 - Is "closed on this device" enough, or should closing it count for the user on every device (a server setting)?

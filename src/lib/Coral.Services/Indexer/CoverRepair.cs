@@ -53,13 +53,24 @@ public class CoverRepair(CoralDbContext context, IArtworkService artworkService,
         logger.LogWarning("Can't check covers now. {Count} covers wait for a scan that can read images", waiting.Count);
     }
 
-    /// <summary>Checks the albums on the list, if there is one (the end of a scan).</summary>
+    /// <summary>
+    /// Checks the albums on the list, if there is one (the end of a scan). It never fails the scan: an error (the list
+    /// can't be read or written, the database) is logged, and the next scan tries again.
+    /// </summary>
     public async Task CheckPending(CancellationToken cancellationToken)
     {
-        var pending = ReadPending();
-        if (pending.Count == 0 || !artworkService.CanReadImages())
-            return;
-        await CheckAlbums(pending, cancellationToken);
+        try
+        {
+            var pending = ReadPending();
+            if (pending.Count == 0 || !artworkService.CanReadImages())
+                return;
+            await CheckAlbums(pending, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            context.ChangeTracker.Clear();
+            logger.LogWarning("Couldn't check the covers that wait: {Reason}", ex.Message);
+        }
     }
 
     /// <summary>Copies Coral made: pictures from music files, and folder images. A folder image used where it lies is left.</summary>

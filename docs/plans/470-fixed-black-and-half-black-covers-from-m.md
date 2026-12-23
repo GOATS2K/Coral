@@ -95,7 +95,8 @@ black, or black below the top.
   bottom get this far), `cover-checks.txt` in the data
   folder (one album id per line). At the end of every scan, `IndexerService.FinalizeIndexing` calls
   `CoverRepair.CheckPending`: it checks the albums on the list again, and keeps only those whose files are still
-  missing. The file is deleted when the list is empty.
+  missing. The file is deleted when the list is empty. This check never fails a scan: an error (the list can't be
+  read or written, the database) is logged, and the next scan tries again.
 - No image library (SkiaSharp can't load, e.g. a missing libfontconfig): nothing can be checked, so every cover from
   `ExtractedArtwork` goes on the same list. The migration is done, and the first scan that can read images checks
   them. Throwing instead would hold back every later migration on that server. Scans wait for the data migrations and run one at a time, so
@@ -126,6 +127,7 @@ black, or black below the top.
 | Migration description | — | `Fix covers that are black or cut off` |
 | Repair, one album skipped | — | `Couldn't check the cover of {Album}: {Reason}` |
 | Repair, one cover fixed | — | `Fixed the cover of {Album} from {File}` |
+| Repair at a scan's end, an error | — | `Couldn't check the covers that wait: {Reason}` |
 | Repair, no image library | — | `Can't check covers now. {Count} covers wait for a scan that can read images` |
 | Repair, the end | — | `Checked {Count} covers: {Fixed} fixed, {Skipped} skipped, {Missing} wait for their files. Read {Files} music files.` |
 

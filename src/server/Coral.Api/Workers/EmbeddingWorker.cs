@@ -255,6 +255,20 @@ public class EmbeddingWorker : BackgroundService
 
     private async Task DispatchLoopAsync(ChannelReader<EmbeddingJob> reader, CancellationToken stoppingToken)
     {
+        var running = new List<Task>();
+        try
+        {
+            await DispatchJobsAsync(reader, running, stoppingToken);
+        }
+        finally
+        {
+            // The host frees the models and closes the databases once this worker has ended, so it ends after its tracks.
+            await Task.WhenAll(running).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    private async Task DispatchJobsAsync(ChannelReader<EmbeddingJob> reader, List<Task> running, CancellationToken stoppingToken)
+    {
         await foreach (var job in reader.ReadAllAsync(stoppingToken))
         {
             var semaphore = _semaphore;
@@ -270,7 +284,8 @@ public class EmbeddingWorker : BackgroundService
                 throw;
             }
 
-            _ = Task.Run(() => RunJobAsync(stoppingToken, job, semaphore), stoppingToken);
+            running.RemoveAll(t => t.IsCompleted);
+            running.Add(Task.Run(() => RunJobAsync(stoppingToken, job, semaphore), CancellationToken.None));
         }
     }
 
@@ -318,18 +333,21 @@ public class EmbeddingWorker : BackgroundService
         try
         {
             var analysis = await _analyser.RunAnalysis(track.AudioFile.FilePath, track.DurationInSeconds, stoppingToken);
+            // From here on a stop waits: with the embedding stored and the rest not, the track would never get its key and BPM.
+            stoppingToken.ThrowIfCancellationRequested();
             await _embeddingService.InsertEmbeddingAsync(track.Id, analysis.Embedding);
             await using (var scope = _scopeFactory.CreateAsyncScope())
             {
                 var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
-                await TrackAnalysisStore.SaveAsync(context, track.Id, analysis, _logger, stoppingToken);
+                await TrackAnalysisStore.SaveAsync(context, track.Id, analysis, _logger, CancellationToken.None);
             }
 
             _logger.LogInformation("Stored embeddings for track {FilePath} in {Time:F2}s",
                 track.AudioFile.FilePath, sw.Elapsed.TotalSeconds);
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
+            // Cut short by a stop: not a failure, so the next start analyses the track.
         }
         catch (Exception ex)
         {

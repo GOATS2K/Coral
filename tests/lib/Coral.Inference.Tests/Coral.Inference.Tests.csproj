@@ -34,4 +34,8 @@
 		<ProjectReference Include="..\..\..\src\lib\Coral.Inference\Coral.Inference.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<!-- The slow test model, shared with the test that stops a whole server. -->
+		<Compile Include="..\Coral.Api.EmbeddedTests.Runner\SlowModel.cs" Link="SlowModel.cs" />
+	</ItemGroup>
 </Project>

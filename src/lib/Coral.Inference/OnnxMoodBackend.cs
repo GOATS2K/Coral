@@ -14,6 +14,8 @@ public sealed class OnnxMoodBackend : IMoodBackend
     private readonly bool _isGpu;
     private readonly bool _fixedShapes;
     private readonly OnnxSessions _sessions;
+    private readonly RunGate _gate = new();
+    private readonly CancellationTokenRegistration _stop;
 
     /// <param name="directory">The folder with <see cref="MoodModel"/>'s files.</param>
     /// <param name="memoryArena">ONNX Runtime's CPU arena (see <see cref="OnnxEmbeddingBackend"/>).</param>
@@ -35,11 +37,14 @@ public sealed class OnnxMoodBackend : IMoodBackend
             .ToArray();
         if (valenceEnergy)
             _deam = sessions.OpenOnCpu(Path.Combine(directory, DeamFileName));
+        _stop = sessions.Stopping.Register(() => _runOptions.Terminate = true);
     }
 
     public bool HasValenceEnergy => _deam != null;
 
-    public void Run(float[] patches, int count, float[] moods)
+    public void Run(float[] patches, int count, float[] moods) => _gate.Run(() => RunModels(patches, count, moods));
+
+    private void RunModels(float[] patches, int count, float[] moods)
     {
         // On a GPU, padded to a fixed size as in OnnxEmbeddingBackend: a short track has fewer patches.
         var rows = _isGpu ? GpuBatch.Rows(count, PatchesPerTrack, patches.Length / PatchSize, int.MaxValue, _fixedShapes) : count;
@@ -77,8 +82,12 @@ public sealed class OnnxMoodBackend : IMoodBackend
         }
     }
 
+    /// <summary>As <see cref="OnnxEmbeddingBackend.Dispose"/>.</summary>
     public void Dispose()
     {
+        _stop.Dispose();
+        _runOptions.Terminate = true;
+        _gate.Close();
         _runOptions.Dispose();
         _backbone.Dispose();
         foreach (var head in _heads) head.Dispose();

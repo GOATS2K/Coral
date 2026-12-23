@@ -70,6 +70,15 @@ internal static partial class MacApp
         Send(app, Sel("setMainMenu:"), _fullMenu);
     });
 
+    /// <summary>Ends the process at once: no destructors and no exit handlers, so call it when everything is saved.</summary>
+    public static void EndProcess(int exitCode)
+    {
+        if (OperatingSystem.IsMacOS()) _exit(exitCode);
+    }
+
+    [LibraryImport("/usr/lib/libSystem.B.dylib")]
+    private static partial void _exit(int exitCode);
+
     private static void OnApp(Action<IntPtr> action)
     {
         if (!OperatingSystem.IsMacOS()) return;

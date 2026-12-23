@@ -90,8 +90,9 @@ public sealed class OnnxSessions : IDisposable
     private readonly GpuRunner? _runner;
 
     private OnnxSessions(IProviderSource source, ExecutionProvider provider, bool memoryArena, string? fallbackReason,
-        bool chosen = false)
+        CancellationToken stopping, bool chosen = false)
     {
+        Stopping = stopping;
         _source = source;
         Provider = provider;
         _memoryArena = memoryArena;
@@ -101,19 +102,24 @@ public sealed class OnnxSessions : IDisposable
 
     public ExecutionProvider Provider { get; }
 
+    /// <summary>The server is stopping: models stop loading, and calls into them end early.</summary>
+    internal CancellationToken Stopping { get; }
+
     /// <summary>Why <see cref="Choose"/> fell back to the CPU, or null.</summary>
     public string? FallbackReason { get; }
 
     /// <summary>The CPU only.</summary>
-    public static OnnxSessions Cpu(bool memoryArena) =>
-        new(new OrtProviderSource(), ExecutionProvider.Cpu, memoryArena, null);
+    public static OnnxSessions Cpu(bool memoryArena, CancellationToken stopping = default) =>
+        new(new OrtProviderSource(), ExecutionProvider.Cpu, memoryArena, null, stopping);
 
     /// <summary>
     /// Picks the provider: the first GPU in <see cref="ExecutionProvider.Gpus"/> that the package has, that opens
     /// and that passes <paramref name="check"/>; else the CPU.
     /// </summary>
     /// <param name="check">Tries the models on the candidate: null when they work, else why not. Exceptions count as failures.</param>
-    public static OnnxSessions Choose(bool memoryArena, IProviderSource source, Func<OnnxSessions, string?> check)
+    /// <exception cref="OperationCanceledException"><paramref name="stopping"/> was cancelled during the check.</exception>
+    public static OnnxSessions Choose(bool memoryArena, IProviderSource source, Func<OnnxSessions, string?> check,
+        CancellationToken stopping = default)
     {
         IReadOnlyList<string> available;
         try
@@ -132,7 +138,7 @@ public sealed class OnnxSessions : IDisposable
         var reasons = new List<string>();
         foreach (var candidate in candidates)
         {
-            var sessions = new OnnxSessions(source, candidate, memoryArena, null);
+            var sessions = new OnnxSessions(source, candidate, memoryArena, null, stopping);
             string? failure;
             try
             {
@@ -140,16 +146,18 @@ public sealed class OnnxSessions : IDisposable
             }
             catch (Exception ex)
             {
+                // Not the GPU's fault: loading was cut short.
+                stopping.ThrowIfCancellationRequested();
                 failure = ex.Message;
             }
 
-            if (failure == null) return new OnnxSessions(source, candidate, memoryArena, null, chosen: true);
+            if (failure == null) return new OnnxSessions(source, candidate, memoryArena, null, stopping, chosen: true);
             reasons.Add($"{candidate.DisplayName}: {failure}");
         }
 
         return CpuBecause(string.Join("; ", reasons));
 
-        OnnxSessions CpuBecause(string reason) => new(source, ExecutionProvider.Cpu, memoryArena, reason);
+        OnnxSessions CpuBecause(string reason) => new(source, ExecutionProvider.Cpu, memoryArena, reason, stopping);
     }
 
     /// <summary>Runs a model call: on the GPU thread for a chosen GPU, else right here.</summary>
@@ -173,6 +181,7 @@ public sealed class OnnxSessions : IDisposable
 
     private InferenceSession Open(string modelPath, ExecutionProvider provider, int batch)
     {
+        Stopping.ThrowIfCancellationRequested();
         using var options = new SessionOptions
         {
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
@@ -182,6 +191,7 @@ public sealed class OnnxSessions : IDisposable
         };
         if (provider.FixedShapes) options.AddFreeDimensionOverrideByName("batch", batch);
         if (provider.IsGpu) _source.Append(options, provider);
+        using var stop = Stopping.Register(() => options.SetLoadCancellationFlag(true));
         return new InferenceSession(modelPath, options);
     }
 }

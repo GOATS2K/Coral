@@ -52,6 +52,11 @@ internal static class Program
         // All of the app's diagnostics (stderr) also go to a file: on Windows there's no console to see them in.
         using var log = LogFile.Open();
         Console.SetError(log.Writer);
+        App.CloseFiles = () =>
+        {
+            log.Dispose();
+            instance.Dispose();
+        };
         Console.Error.WriteLine($"[Coral] Coral Desktop starting ({Environment.OSVersion}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})");
         if (TryCopy.Task is { } task)
             Console.Error.WriteLine($"[Coral] try copy of task {task}: data in {AppData.Root}, server data in {Environment.GetEnvironmentVariable(TryCopy.ServerDataVariable)}");

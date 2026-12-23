@@ -27,7 +27,7 @@ public class ChromaTests
         extractor.Start(rate);
         for (var i = 0; i < samples.Length; i += chunk)
             extractor.PushNative(samples.AsSpan(i, Math.Min(chunk, samples.Length - i)));
-        return extractor.Complete();
+        return extractor.CompleteAsync().GetAwaiter().GetResult();
     }
 
     private static float[] MeanChroma(ChromaFingerprint fingerprint)

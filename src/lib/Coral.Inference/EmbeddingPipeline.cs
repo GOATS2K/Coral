@@ -12,11 +12,12 @@ public sealed record TrackAnalysis(float[] Embedding, KeyEstimate? Key, Mood? Mo
     ValenceEnergy? ValenceEnergy = null, ChromaFingerprint? Fingerprint = null);
 
 /// <summary>
-/// Computes a track's embedding, key, mood and tempo in one decode: ffmpeg → Essentia-identical mono 16 kHz conversion →
-/// mel frames → patches → model → mean (and the key estimator on the same 16 kHz samples, the mood model on
-/// some of the same mel frames, and the tempo estimator on all of them), streamed so memory does not grow with track length. Safe to call concurrently; the
-/// caller limits concurrency (EmbeddingWorker's MaxConcurrentInstances), and the pool keeps one worker state (about
-/// 2 MB) per concurrent call.
+/// Computes a track's embedding, key, mood, tempo and chroma fingerprint in one decode: ffmpeg → Essentia-identical mono
+/// 16 kHz conversion → mel frames → patches → model → mean (and the key estimator on the same 16 kHz samples, the mood
+/// model on some of the same mel frames, the tempo estimator on all of them, and the chroma on the mono audio at its
+/// own rate), streamed so memory grows with track length only by the chroma's 36 bins a frame (1.4 MB for 15 min).
+/// Safe to call concurrently; the caller limits concurrency (EmbeddingWorker's MaxConcurrentInstances), and the pool
+/// keeps one worker state (about 2 MB) per concurrent call.
 /// </summary>
 public sealed class EmbeddingPipeline : IDisposable
 {
@@ -72,11 +73,12 @@ public sealed class EmbeddingPipeline : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             var key = worker.Key.Complete();
             cancellationToken.ThrowIfCancellationRequested();
-            var fingerprint = Chroma.FromConstantQ(worker.Chroma.Complete());
+            var fingerprint = Chroma.FromConstantQ(await worker.Chroma.CompleteAsync());
             return new TrackAnalysis(embedding, key, mood?.Mood, worker.Bpm.Complete(), mood?.ValenceEnergy, fingerprint);
         }
         finally
         {
+            worker.Chroma.Abandon();
             _workers.Add(worker);
         }
     }

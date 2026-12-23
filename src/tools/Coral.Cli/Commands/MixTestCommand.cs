@@ -73,7 +73,7 @@ internal class MixTestCommand(IEmbeddingService store, IMixIdentifier identifier
             var mixPath = Path.IsPathRooted(truth.Mix) ? truth.Mix : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, truth.Mix);
             var notOwned = truth.Tunes.Where(t => !t.Owned && paths.ContainsKey(t.Path)).Select(t => paths[t.Path]).ToHashSet();
             var library = all.Where(f => !notOwned.Contains(f.TrackId)).ToList();
-            if (settings.Tracks > library.Count) library.AddRange(Decoys(library, settings.Tracks - library.Count));
+            if (settings.Tracks > library.Count) library.AddRange(Decoys(library, settings.Tracks - library.Count).ToList());
             var index = FingerprintIndex.Build(library);
 
             var result = await identifier.IdentifyAsync(mixPath, new MixSearchOptions(truth.Live, Threads: settings.Threads),

@@ -70,10 +70,17 @@ public static class Chroma
     private static async Task<float[]> ReadAsync(string path, string ffmpegPath, CancellationToken cancellationToken)
     {
         var extractor = new ChromaExtractor();
-        var converter = new SourceConverter(null, extractor);
-        await AudioDecoder.DecodeAsync(ffmpegPath, path, converter, AudioDecoder.CreateBuffer(), cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        return extractor.Complete();
+        try
+        {
+            var converter = new SourceConverter(null, extractor);
+            await AudioDecoder.DecodeAsync(ffmpegPath, path, converter, AudioDecoder.CreateBuffer(), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return await extractor.CompleteAsync();
+        }
+        finally
+        {
+            extractor.Abandon();
+        }
     }
 
     /// <summary>Every 4 full-rate frames averaged, scaled to length 1 and stored as bytes.</summary>

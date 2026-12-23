@@ -66,7 +66,16 @@ With a `cover.jpg` (yellow) in `Radio Mixes/`: the same three albums, and "Radio
 
 ## How it works
 
-### Builds on #470
+### Builds on #456 and #470
+
+User decision: this task is rebased on main once #456 and #470 are both merged, and goes to review only then. Neither
+was merged when the first version was built (on main, commit ce6a4573). After the rebase:
+
+- the parts below that say "fits #470" use #470's code directly (`AtlFile.Read`, the releasing `Picture`, its
+  `Decode`), and `ArtworkImage.DecodesCompletely` becomes a call to #470's check, or goes if #470 offers one;
+- the folder album's redirect comes from #456 (see "When the folder album goes" below).
+
+### #470
 
 #470 (black and half-black covers) is being built at the same time. It adds `AtlFile.Read` in place of every
 `new ATL.Track(path)`, makes `AlbumArtworkSource.Picture` release the file after it reads the pictures, makes
@@ -134,6 +143,16 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
   keeps its id. Only when every file of a folder album splits out, so the folder album is left empty, does its
   favourite follow its tracks by the existing rule (to the album most of them went to). Empty albums and their
   artwork are deleted by the existing cleanup.
+- **When the folder album goes** (user decision, with #456): its id goes into #456's redirect table
+  (`AlbumRedirects`), to the album its favourite follows (`MoveFavorites`' target: the album most of its files went
+  to, ties broken the same way). So a saved album or a download in an app opens that album. #456 writes this redirect
+  for every album a regroup leaves empty (`MoveFavorites(redirect: true)` at the end of the scan), and the folder
+  album is emptied through that same path (`_albumMoves`), so no second writer is added: the task checks that the
+  target is the favourite's album and adds the test below. The same holds for a loose file's own album left empty
+  when its file goes back to the folder album: it redirects to the folder album.
+- When the folder album is made again later (a file loses its picture), #456 gives it its old id back
+  (`AlbumRedirects.OldIds` in `GetAlbumBulk`) and drops the redirect. `InheritDate` then finds no older date to take,
+  which is right: the album has its old id and its own date.
 - `StoredSiblings`: a stored track with `OwnAlbumTagged == false` counts as untagged (its album may now be named after
   its title, so the "named after the folder" test alone is wrong for it).
 - `DeleteMissingTracks`: when a loose file goes, the folder's other loose files are marked to be read again
@@ -157,7 +176,9 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
 
 - `src/lib/Coral.Services/Indexer/LooseFiles.cs` (new)
 - `src/lib/Coral.Services/Indexer/IndexerService.cs`
-- `src/lib/Coral.Services/ArtworkImage.cs` (`DecodesCompletely`)
+- `src/lib/Coral.Services/ArtworkImage.cs` (`DecodesCompletely`, until #470's check replaces it)
+- After the rebase: `IndexerServiceTests.LooseFiles.cs` gains the redirect test; `MoveFavorites` and
+  `AlbumRedirects` from #456 are used as they are
 - Uses, without changing, `AlbumArtworkSource.Picture` and `ReadTracksInDirectory` (both changed by #470)
 - `src/lib/Coral.Database.Models/MusicLibrary.cs`, a new migration in `src/lib/Coral.Database/Migrations`
 - Tests in `tests/lib/Coral.Services.Tests`
@@ -187,6 +208,9 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
     retagged with its old write time keeps its old name, so it was not read). The same scan without the flag
     changes nothing. The split-out albums have the folder album's added date, the favourite stays on the folder
     album, and the flag is cleared.
+- After the rebase on #456, in `IndexerServiceTests.LooseFiles.cs`: every file of a folder album with a favourite
+  splits out. The folder album's id resolves (`AlbumRedirects.Resolve`) to the album the favourite moved to. A file
+  that loses its picture later makes the folder album again with its old id.
 - `LooseFilesMigrationTests`: existing libraries get `LooseFilesPending = true`, new ones `false`.
 - The whole `Coral.Services.Tests` suite, and a scan of `/music` with `.kiruna/scratch-api.sh` to check the albums
   and covers of a real library before and after.
@@ -195,7 +219,7 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
 
 - A loose file with a picture becomes a one-track album, so `AlbumTypes` will likely call it a single. I keep that.
 - The folder album of loose files still splits by year, as today. I keep that; the task does not ask to change it.
-- When every loose file of a folder has its own picture, the folder album is left empty and goes. Its favourite then
-  follows its tracks by the existing rule. I assume this, since the folder album no longer exists.
+- When every loose file of a folder has its own picture, the folder album is left empty and goes. Its favourite
+  follows its tracks by the existing rule, and its id redirects there (#456). Decided by the user.
 - A loose file whose picture other loose files share (two of four with the same picture) still becomes its own album,
   like any loose file with a picture.

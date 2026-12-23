@@ -20,7 +20,9 @@ public class FingerprintWorkerTests(DatabaseFixture fixture) : TransactionTestBa
 {
     private static readonly ChromaFingerprint Made = new(new byte[120], Chroma.Version);
 
-    private (FingerprintWorker Worker, IEmbeddingService Store, IChromaReader Reader) Worker()
+    private sealed record Setup(FingerprintWorker Worker, IEmbeddingService Store, IChromaReader Reader);
+
+    private Setup Worker()
     {
         var store = Substitute.For<IEmbeddingService>();
         var reader = Substitute.For<IChromaReader>();
@@ -32,7 +34,7 @@ public class FingerprintWorkerTests(DatabaseFixture fixture) : TransactionTestBa
             Options.Create(new ServerConfiguration()));
         var worker = new FingerprintWorker(store, reader, analysis, services.GetRequiredService<IServiceScopeFactory>(),
             TimeProvider.System, NullLogger<FingerprintWorker>.Instance);
-        return (worker, store, reader);
+        return new Setup(worker, store, reader);
     }
 
     [Fact]

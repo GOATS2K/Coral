@@ -68,12 +68,14 @@ public class MixMatcherTests
         return new MixChroma(shifted);
     }
 
-    private static (FingerprintIndex Index, float[][] Tracks) Library(int count, int seed = 1)
+    private sealed record TestLibrary(FingerprintIndex Index, float[][] Tracks);
+
+    private static TestLibrary Library(int count, int seed = 1)
     {
         var random = new Random(seed);
         var tracks = Enumerable.Range(0, count).Select(_ => Track(random, 300)).ToArray();
         var index = FingerprintIndex.Build(tracks.Select((t, i) => new StoredFingerprint(new Guid(i, 0, 0, new byte[8]), Bytes(t))).ToList());
-        return (index, tracks);
+        return new TestLibrary(index, tracks);
     }
 
     [Theory]

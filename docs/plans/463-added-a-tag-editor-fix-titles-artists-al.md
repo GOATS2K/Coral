@@ -251,7 +251,7 @@ scan. UpdateTrackBulk keeps track ids. Analysis isn't queued again for tag chang
 
 ## API (approved by the user)
 
-All admins only (`[AdminOnly]`), errors as APIError, a result per file.
+All admins only (`[AdminOnly]`), except `GET /api/tracks/ids`. Errors as APIError, a result per file.
 - `GET /api/tracks/{trackId}/tags`: the track's tags, its file name and folder, other apps' data (read-only), what
   can be written.
 - `PATCH /api/tracks/{trackId}/tags`: `{ "tags": { … }, "saveTo": "files" }`. A tag that isn't sent stays; null
@@ -266,7 +266,9 @@ All admins only (`[AdminOnly]`), errors as APIError, a result per file.
   `DELETE /api/tracks/cover`.
 - `POST /api/tracks/tags/undo`: undoes the user's last save.
 - `GET` and `PUT /api/tracks/tags/settings`: Save to and the recent templates.
-- `GET /api/tracks/ids`: see "Picking rows".
+- `GET /api/tracks/ids`: see "Picking rows". **Every signed-in user**, like `/api/tracks/page`: everyone can pick
+  rows, and the pick's Play next, Add to queue and Add to playlist need the ids of a Shift range on a paged list. It
+  gives ids only, no tags or paths.
 
 ## With other tasks
 
@@ -347,7 +349,8 @@ All new ("— →"), as the finished design code has them. No contractions, and 
 - **Year**: a PATCH with "2021-05-14" writes exactly that to every format (FLAC, MP3 TDRC, M4A ©day, Ogg, Opus), it
   reads back whole, and the album's year is 2021; a PATCH of another tag leaves a full date untouched; "Only in Coral"
   keeps the whole text. Web e2e: the Year field shows and keeps "2021-05-14".
-- **API**: PATCH keeps tags not sent and removes nulls; the batch PATCH gives one Undo; admins only.
+- **API**: PATCH keeps tags not sent and removes nulls; the batch PATCH gives one Undo; admins only, while `GET
+  /api/tracks/ids` answers a signed-in user who is not an admin.
 - **feat.** rules and the data migration (ids stay, no album splits or joins, a second run changes nothing).
 - **Web e2e** (mocked API, made-up data): open from the album menu, change a tag, Save on only when something
   changes, tag to filename preview, filename to tag, the cover by a click on the album page, the not-saved dialog, the

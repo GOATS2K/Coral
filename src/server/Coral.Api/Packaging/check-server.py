@@ -5,7 +5,7 @@
 1. Coral.Api, ffmpeg and ffprobe are executable (Linux, macOS), as the zip has them.
 2. Every ffmpeg and ffprobe command line of the server, with the zip's own programs, on each file of the test media
    (src/tools/libmpv-build/make-test-media.sh: one file of each type the indexer reads).
-3. The server on an empty data folder and a PATH with no ffmpeg: it uses its own programs, scans a copy of the test
+3. The server on an empty data folder and a PATH with no ffmpeg, so only its own programs can run: it scans a copy of the test
    music, serves the web app and a track, transcodes to AAC (HLS and a file), and analyses sound. With
    --analysis unavailable (osx-x64: ONNX Runtime has no library there), it says that sound analysis is not available.
 One line per step; exit code 0 when all pass. The server's log is printed when a step fails.
@@ -188,10 +188,6 @@ class Server:
                                         stdout=self.log, stderr=subprocess.STDOUT)
         self.token = None
 
-    def log_text(self):
-        self.log.flush()
-        return self.log_path.read_text(errors="replace")
-
     def request(self, method, path, body=None, raw=False):
         url = urllib.parse.urljoin(self.base, path)
         headers = {"Accept": "application/json"}
@@ -266,10 +262,8 @@ def check_server(folder, music, work, analysis):
     server = Server(folder, work)
     try:
         server.wait_started()
-        log = server.log_text()
-        if "Using ffmpeg and ffprobe in" not in log:
-            raise CheckFailed("The log does not say that the bundled ffmpeg and ffprobe are used.")
-        print("Server started with its own ffmpeg and ffprobe")
+        # PATH has no ffmpeg, so every transcode and analysis below runs the zip's own programs.
+        print("Server started")
 
         login = server.request("POST", "api/auth/register", {
             "username": "check", "password": "check-password-1",

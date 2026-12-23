@@ -1,7 +1,7 @@
 <Project>
 	<!-- Coral's own ffmpeg and ffprobe (build.sh's output/<rid>/programs/) next to the app, their licenses in
-	     licenses/ffmpeg. Coral.Desktop and Coral.Api's release zips import this; the server then puts its own folder
-	     first on PATH when the programs start (Coral.Encoders' BundledPrograms.UseOwn). Built locally into
+	     licenses/ffmpeg. Coral.Desktop and Coral.Api's release zips import this. The server runs them by name, and
+	     .NET looks in the app's folder before PATH, so these are used. Built locally into
 	     output/<rid>/, or point CoralLibmpvDir at a folder of the CI's libmpv-<rid> artifacts. Only when the folder
 	     has programs/: a folder with only libmpv (a try copy's) builds as before, and the server uses ffmpeg from
 	     PATH. -->

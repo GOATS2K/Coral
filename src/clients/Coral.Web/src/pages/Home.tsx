@@ -6,6 +6,7 @@ import { keys, usePlaylists } from '../api/queries'
 import { useServer } from '../lib/hooks'
 import { userAtom } from '../state/atoms'
 import { AlbumCard, PlaylistCard, Section } from '../ui/Cards'
+import * as I from '../ui/icons'
 import { Page } from '../ui/Shell'
 import { EmptyLine, LoadError, Loading } from '../ui/States'
 
@@ -39,6 +40,10 @@ export function Home() {
       )}
       {!!recent.data?.length && (
         <>
+          {/* Shuffle all: the whole library in a random order. Shown once Home knows there is music; it loads nothing itself. */}
+          <div className="home-shuffle">
+            <button className="pill accent"><I.Shuffle />Shuffle all</button>
+          </div>
           <Section title="Recently added" more={{ to: '/albums?sort=added' }}>
             <div className="cards one-row">{recent.data.slice(0, 12).map((a) => <AlbumCard key={a.id} album={a} />)}</div>
           </Section>

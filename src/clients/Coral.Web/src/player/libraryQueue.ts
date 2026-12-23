@@ -1,6 +1,6 @@
 import { api, get, type Schemas, type Track } from '../api/client'
 import { getDefaultStore } from 'jotai'
-import { contextAtom, indexAtom, queueAtom, type PlaybackContext } from '../state/atoms'
+import { contextAtom, indexAtom, queueAtom, shuffleAtom, type PlaybackContext } from '../state/atoms'
 import * as engine from './engine'
 
 /**
@@ -33,30 +33,50 @@ let source: Source | null = null
 let started = 0
 let filling = false
 
+/**
+ * The server's shuffle for a Find text (empty: the library without long and hidden tracks), from a new seed.
+ * `skip`: a track already playing, left out.
+ */
+function serverShuffle(q: string | undefined, skip?: string) {
+  let seed: string | undefined
+  let cursor: string | undefined
+  let done = false
+  return async (limit: number): Promise<Track[]> => {
+    while (!done) {
+      const r = await get(api.GET('/api/tracks/shuffle', { params: { query: { seed, after: cursor, find: q, limit } } }))
+      seed = r.seed
+      if (r.tracks.length) cursor = r.tracks[r.tracks.length - 1].id
+      done = r.tracks.length < limit
+      const tracks = r.tracks.filter((t) => t.id !== skip)
+      if (tracks.length) return tracks
+    }
+    return []
+  }
+}
+
 /** Shuffle: the library (no Find text), or exactly the tracks Find shows. A new order each time. */
 export async function shuffleTracks(find: string) {
-  const q = find.trim() || undefined
-  const start = await get(api.GET('/api/tracks/shuffle', { params: { query: { find: q, limit: first } } }))
-  if (!start.tracks.length) return
-  let cursor = start.tracks[start.tracks.length - 1].id
-  let done = start.tracks.length < first
-  begin(start.tracks, false, async (limit) => {
-    if (done) return []
-    const r = await get(api.GET('/api/tracks/shuffle', { params: { query: { seed: start.seed, after: cursor, find: q, limit } } }))
-    if (r.tracks.length) cursor = r.tracks[r.tracks.length - 1].id
-    done = r.tracks.length < limit
-    return r.tracks
-  })
+  // Another play while the first tracks load wins: this one doesn't start. A play replaces the whole queue, so its
+  // first entry is new; a track change or an added track keeps it.
+  source = null
+  const firstKey = () => store.get(queueAtom)[0]?.key
+  const before = firstKey()
+  const next = serverShuffle(find.trim() || undefined)
+  const tracks = await next(first)
+  if (!tracks.length || firstKey() !== before) return
+  begin(tracks, false, next)
 }
 
 /**
  * Plays the list from `index` on, in its sort and Find: the loaded rows first, then the next pages from the server.
- * `shuffle`: as playTracks (false for Play, unset for a row click).
+ * `shuffle`: as playTracks (false for Play, unset for a row click). With shuffle on, the clicked track plays first,
+ * then the server's shuffle for this Find text, through the whole list.
  */
 export function playTrackList(loaded: Track[], index: number, total: number, sort: TrackSort, find: string, shuffle?: boolean) {
   const tracks = loaded.slice(index, index + first)
   if (!tracks.length) return
   const q = find.trim() || undefined
+  if (shuffle ?? store.get(shuffleAtom)) return begin([tracks[0]], shuffle, serverShuffle(q, tracks[0].id))
   let offset = index + tracks.length
   begin(tracks, shuffle, async (limit) => {
     if (offset >= total) return []
@@ -77,22 +97,29 @@ function begin(tracks: Track[], shuffle: boolean | undefined, next: Next) {
   void fill()
 }
 
+/** The queue is still this source's: its last entry is there (another play replaces the queue). */
+const owns = (s: Source) => source === s && store.get(queueAtom).some((i) => i.key === s.lastKey)
+
 const left = () => store.get(queueAtom).length - 1 - store.get(indexAtom)
 
 /** Tops the queue up to 500 ahead, while this tab plays it. */
 async function fill() {
   const s = source
   if (!s || filling || !engine.isLocalPlayer()) return
-  if (!store.get(queueAtom).some((i) => i.key === s.lastKey)) {
+  if (!owns(s)) {
     source = null
     return
   }
   if (left() >= low) return
   filling = true
   try {
-    while (source === s && left() < ahead) {
+    while (left() < ahead) {
       const tracks = await s.next(Math.min(page, ahead - left()))
-      if (source !== s) return
+      // Checked after every answer: a play started while it loaded has its own queue.
+      if (!owns(s)) {
+        if (source === s) source = null
+        return
+      }
       if (!tracks.length) {
         source = null
         return
@@ -105,6 +132,8 @@ async function fill() {
     console.info('Tracks: could not load the next tracks', e)
   } finally {
     filling = false
+    // A new source began while this one loaded: fill it now.
+    if (source && source !== s) void fill()
   }
 }
 

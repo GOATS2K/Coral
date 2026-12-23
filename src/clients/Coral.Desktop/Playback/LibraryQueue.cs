@@ -39,35 +39,59 @@ public sealed class LibraryQueue
     /// <summary>LastId: the last entry this source added. When it leaves the queue, the queue isn't this source's any more.</summary>
     private sealed record Source(Next Next, Guid LastId);
 
+    /// <summary>
+    /// The server's shuffle for a Find text (empty: the library without long and hidden tracks), from a new seed.
+    /// <paramref name="skip"/>: a track already playing, left out.
+    /// </summary>
+    private Next ServerShuffle(string find, Guid? skip = null)
+    {
+        Guid? seed = null;
+        Guid? cursor = null;
+        var done = false;
+        return async limit =>
+        {
+            while (!done && _api() is { } a)
+            {
+                var r = await a.Shuffle(seed, cursor, find, limit);
+                seed = r.Seed;
+                if (r.Tracks.Count > 0) cursor = r.Tracks[^1].Id;
+                done = r.Tracks.Count < limit;
+                var tracks = r.Tracks.Where(t => t.Id != skip).ToList();
+                if (tracks.Count > 0) return tracks;
+            }
+            return [];
+        };
+    }
+
     /// <summary>Shuffle: the library (empty Find), or exactly the tracks Find shows. A new order each time.</summary>
     public async Task Shuffle(string find)
     {
-        if (_api() is not { } api) return;
-        var q = find.Trim();
-        var start = await api.Shuffle(null, null, q, First);
-        if (start.Tracks.Count == 0) return;
-        var cursor = start.Tracks[^1].Id;
-        var done = start.Tracks.Count < First;
+        // Another play while the first tracks load wins: this one doesn't start. A play replaces the whole queue,
+        // so its first entry is new; a track change or an added track keeps it.
+        _source = null;
+        var before = _player.Queue.FirstOrDefault()?.Id;
+        var next = ServerShuffle(find.Trim());
+        var tracks = await next(First);
+        if (tracks.Count == 0 || _player.Queue.FirstOrDefault()?.Id != before) return;
         _player.Shuffle = false;
-        Begin(start.Tracks, async limit =>
-        {
-            if (done || _api() is not { } a) return [];
-            var r = await a.Shuffle(start.Seed, cursor, q, limit);
-            if (r.Tracks.Count > 0) cursor = r.Tracks[^1].Id;
-            done = r.Tracks.Count < limit;
-            return r.Tracks;
-        });
+        Begin(tracks, next);
     }
 
     /// <summary>
     /// Plays the list from <paramref name="index"/> on, in its sort and Find: <paramref name="loaded"/> (the rows from
-    /// there that are loaded) first, then the next pages from the server.
+    /// there that are loaded) first, then the next pages from the server. With shuffle on, the clicked track plays
+    /// first, then the server's shuffle for this Find text, through the whole list.
     /// </summary>
     public void PlayList(IReadOnlyList<SimpleTrackDto> loaded, int index, int total, TrackSort sort, string find)
     {
         var tracks = loaded.Take(First).ToList();
         if (tracks.Count == 0) return;
         var q = find.Trim();
+        if (_player.Shuffle)
+        {
+            Begin([tracks[0]], ServerShuffle(q, tracks[0].Id));
+            return;
+        }
         var offset = index + tracks.Count;
         Begin(tracks, async limit =>
         {
@@ -96,11 +120,15 @@ public sealed class LibraryQueue
 
     private int Left() => _player.Index is { } i ? _player.Queue.Skip(i + 1).Count(q => !q.Auto) : 0;
 
+    /// <summary>The queue is still this source's: its last entry is there (another play replaces the queue).</summary>
+    private bool Owns(Next next) =>
+        _source is { } now && ReferenceEquals(now.Next, next) && _player.Queue.Any(q => q.Id == now.LastId);
+
     /// <summary>Tops the queue up to 500 ahead, while this computer plays it.</summary>
     private async Task Fill()
     {
         if (_source is not { } s || _filling || _player.Remote is not null) return;
-        if (_player.Queue.All(q => q.Id != s.LastId))
+        if (!Owns(s.Next))
         {
             _source = null;
             return;
@@ -109,17 +137,22 @@ public sealed class LibraryQueue
         _filling = true;
         try
         {
-            while (_source is not null && ReferenceEquals(_source.Next, s.Next) && Left() < Ahead)
+            while (Left() < Ahead)
             {
                 var tracks = await s.Next(Math.Min(Page, Ahead - Left()));
-                if (_source is null || !ReferenceEquals(_source.Next, s.Next)) return;
+                // Checked after every answer: a play started while it loaded has its own queue.
+                if (!Owns(s.Next))
+                {
+                    if (_source is { } now && ReferenceEquals(now.Next, s.Next)) _source = null;
+                    return;
+                }
                 if (tracks.Count == 0)
                 {
                     _source = null;
                     return;
                 }
                 var ids = _player.Enqueue(tracks.Select(t => new QueueItem(t, null)).ToList());
-                if (ids.Count > 0) _source = _source with { LastId = ids[^1] };
+                if (ids.Count > 0) _source = _source! with { LastId = ids[^1] };
             }
         }
         catch (CoralApiException e)
@@ -130,6 +163,8 @@ public sealed class LibraryQueue
         finally
         {
             _filling = false;
+            // A new source began while this one loaded: fill it now.
+            if (_source is { } next && !ReferenceEquals(next.Next, s.Next)) _ = Fill();
         }
     }
 

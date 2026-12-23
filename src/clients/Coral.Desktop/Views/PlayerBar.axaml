@@ -137,7 +137,7 @@
                 IsVisible="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.ShowsVolume}">
           <c:Icon Data="{x:Static t:Icons.Volume}" Size="20" />
         </Button>
-        <c:Bar Name="VolumeSlider" Width="96" Height="12" Margin="0,0,8,0" Value="{Binding Volume, Converter={x:Static c:Converters.Percent}}"
+        <c:Bar Name="VolumeSlider" FollowsDrag="True" Width="96" Height="12" Margin="0,0,8,0" Value="{Binding Volume, Converter={x:Static c:Converters.Percent}}"
                IsVisible="{Binding #MuteButton.IsVisible}"
                Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Text}" VerticalAlignment="Center" />
         <Button AutomationProperties.Name="Open mini player" Name="MiniButton" Classes="plain ib dim" ToolTip.Tip="Open mini player" IsEnabled="{Binding HasTrack}">

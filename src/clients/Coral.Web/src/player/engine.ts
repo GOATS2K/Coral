@@ -278,7 +278,28 @@ export function seek(seconds: number) {
   updatePosition()
 }
 
+/**
+ * Play on: a dragged slider changes the volume at every move. The playing device gets at most one SetVolume per
+ * 150 ms, and always the last value.
+ */
+const volumeSendGap = 150
 let volumeTimer = 0
+let volumeSentAt = -Infinity
+let volumeToSend: number | null = null
+function sendVolume(v: number) {
+  volumeToSend = v
+  if (volumeTimer) return
+  const send = () => {
+    volumeTimer = 0
+    if (volumeToSend === null) return
+    volumeSentAt = performance.now()
+    sendCommand({ kind: 'SetVolume', volume: volumeToSend })
+    volumeToSend = null
+  }
+  const wait = volumeSentAt + volumeSendGap - performance.now()
+  if (wait <= 0) send()
+  else volumeTimer = window.setTimeout(send, wait)
+}
 /**
  * Play on: a change on this slider holds it for 1 s after the last change. Reports that arrive in that time don't
  * move it (they may be from before the command landed). When the hold ends, the hub shows the latest report.
@@ -291,13 +312,15 @@ export function setVolumeHoldEndListener(f: typeof onVolumeHoldEnd) { onVolumeHo
 export function endVolumeHold() {
   window.clearTimeout(volumeHold)
   volumeHold = 0
+  window.clearTimeout(volumeTimer)
+  volumeTimer = 0
+  volumeToSend = null
 }
 
 export function setVolume(v: number) {
   if (isRemote()) {
     store.set(volumeAtom, v)
-    window.clearTimeout(volumeTimer)
-    volumeTimer = window.setTimeout(() => sendCommand({ kind: 'SetVolume', volume: v }), 150)
+    sendVolume(v)
     window.clearTimeout(volumeHold)
     volumeHold = window.setTimeout(() => {
       volumeHold = 0

@@ -473,6 +473,10 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => scanner.CountFiles(library));
         Assert.Single(_indexerLog.Warnings, w => w.Contains(folder) && w.Contains("Can't read"));
         _indexerLog.Warnings.Clear();
+        // The one listing ScanWorker counts and scans from
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => scanner.ListFiles(library, false, new ListingCount()));
+        Assert.Single(_indexerLog.Warnings, w => w.Contains(folder) && w.Contains("Can't read"));
+        _indexerLog.Warnings.Clear();
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Scan(library));
         Assert.Single(_indexerLog.Warnings, w => w.Contains(folder) && w.Contains("Can't read"));
         _indexerLog.Warnings.Clear();
@@ -481,5 +485,93 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
 
         await AssertKeptThenBack(library, before, folder, () =>
             File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute));
+    }
+
+    /// <summary>As ScanWorker scans: one listing, counted while it runs, then indexed from that list.</summary>
+    private async Task<List<FileInfo>> ScanFromList(MusicLibrary library, Action<List<FileInfo>>? beforeRead = null)
+    {
+        var context = TestDatabase.Context;
+        context.ChangeTracker.Clear();
+        library = await context.MusicLibraries.AsNoTracking().FirstAsync(l => l.Id == library.Id);
+        var found = new ListingCount();
+        var files = await new DirectoryScanner(context, _indexerLog).ListFiles(library, false, found);
+        Assert.Equal(files.Count, found.Value);
+        beforeRead?.Invoke(files);
+        var indexer = Indexer();
+        await foreach (var _ in indexer.IndexDirectoryGroups(DirectoryScanner.Group(files).ToAsyncEnumerable(), library,
+                           CancellationToken.None))
+        {
+        }
+        await indexer.FinalizeIndexing(library, CancellationToken.None);
+        context.ChangeTracker.Clear();
+        return files;
+    }
+
+    [Fact]
+    public async Task TheCountWhileListing_IsTheCountOfFilesTheScanReads()
+    {
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder);
+        var scanner = new DirectoryScanner(TestDatabase.Context, _indexerLog);
+        var expected = await scanner.CountFiles(library);
+        Assert.True(expected > 0);
+
+        var files = await ScanFromList(library);
+        Assert.Equal(expected, files.Count);
+        Assert.Equal(expected, await Ours(TestDatabase.Context.Tracks).CountAsync());
+
+        // A rescan with nothing new finds nothing to read
+        var again = new ListingCount();
+        Assert.Empty(await scanner.ListFiles(library, false, again));
+        Assert.Equal(0, again.Value);
+    }
+
+    [Fact]
+    public async Task ACancelledListing_Throws()
+    {
+        var library = await StoredLibrary(MusicFolder());
+        var scanner = new DirectoryScanner(TestDatabase.Context, _indexerLog);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            scanner.ListFiles(library, false, new ListingCount(), cancelled.Token));
+    }
+
+    [Fact]
+    public async Task AFolderThatCantBeReached_ListsNothing_AndTheScanDeletesNothing()
+    {
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder);
+        await ScanFromList(library);
+        var before = await LikeAndListEveryTrack();
+        var away = folder + "-away";
+        Directory.Move(folder, away);
+        _indexerLog.Warnings.Clear();
+
+        var files = await ScanFromList(library);
+
+        Assert.Empty(files);
+        Assert.Single(_indexerLog.Warnings, w => w.Contains(folder) && w.Contains("is unreachable"));
+        await AssertKeptThenBack(library, before, folder, () => Directory.Move(away, folder));
+    }
+
+    [Fact]
+    public async Task AFileGoneBetweenTheListingAndItsRead_IsSkipped_AndTheScanGoesOn()
+    {
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder);
+        string? gone = null;
+        var files = await ScanFromList(library, list =>
+        {
+            gone = list[0].FullName;
+            File.Delete(gone);
+        });
+
+        var paths = await Ours(TestDatabase.Context.Tracks).Select(t => t.AudioFile.FilePath).ToListAsync();
+        Assert.Equal(files.Count - 1, paths.Count);
+        Assert.DoesNotContain(gone, paths);
+        // ATL reads a missing file as a track without audio: one warning, no retries. It is stored as a skipped file,
+        // which the next scan's DeleteMissingTracks removes, as for any file gone from the folder.
+        Assert.Single(_indexerLog.Warnings, w => w.Contains(gone!) && w.Contains("no audio"));
     }
 }

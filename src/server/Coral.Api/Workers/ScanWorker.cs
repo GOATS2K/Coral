@@ -152,8 +152,8 @@ public class ScanWorker : BackgroundService
         await reporter.IndexingFinished(job.RequestId);
     }
 
-    /// <summary>How often clients hear how many files the listing found.</summary>
-    internal static TimeSpan FoundInterval { get; set; } = TimeSpan.FromMilliseconds(500);
+    /// <summary>How often clients hear how many files the listing found. Tests make it shorter.</summary>
+    public static TimeSpan FoundInterval { get; set; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
     /// Lists the files the scan reads, once (they are counted and indexed from this list). While the folder is listed,

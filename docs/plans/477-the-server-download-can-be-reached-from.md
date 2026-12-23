@@ -93,21 +93,25 @@ Copy, before → after:
 - — → `Coral answers only at http://192.168.1.20:5000.` (one given address, or `--urls` with one address)
 
 With `--urls` or `ASPNETCORE_URLS` Coral prints the same lines from the addresses Kestrel really uses. A wildcard
-(`+`, `*`, `0.0.0.0`, `[::]`) counts as `Network`. So Docker prints `http://localhost:5000` and the container's own
-address. In Docker that address is not the one other devices use, so in a container (`DOTNET_RUNNING_IN_CONTAINER`)
-the "other devices" line becomes:
+(`+`, `*`, `0.0.0.0`, `[::]`) counts as `Network`. In Coral's Docker image the container's own address is not the one
+other devices use. So in a container (`DOTNET_RUNNING_IN_CONTAINER`) whose address came from `ASPNETCORE_URLS` or
+`--urls`, the "other devices" line becomes the one below. The download run in some other container lists its addresses
+as usual.
 
 - — → `Open Coral on other devices with this computer's address and port 5000.`
 
 ### 4. Clear errors at the start (`Program.cs`)
 
-`app.Run()` becomes `await app.StartAsync()` in a `try`, then `await app.WaitForShutdownAsync()`. A bind error is
-caught (`IOException` with an inner `SocketException`/`AddressInUseException`, or a `SocketException`), printed as one
-or two lines, and Coral exits with code 1. No stack trace.
+Before the database and the workers start, Coral binds each address for a moment, the way Kestrel will
+(`ListenAddress.CheckBeforeStart`). That also covers `--urls` and `ASPNETCORE_URLS`. A failure prints two lines, and
+Coral exits with code 1, before it downloads models or scans. No stack trace. `app.Run()` becomes
+`await app.StartAsync()` in a `try`, then `await app.WaitForShutdownAsync()`: a program that takes the port in the
+moment between the check and the start gets the same lines.
 
 - — → `Coral can't use the address 10.9.9.9. This computer doesn't have it.` and `Change Address under Listen in config.json.` (`AddressNotAvailable`)
 - — → `Port 5000 is in use by another program.` and `Close that program or change Port under Listen in config.json.` (`AddressAlreadyInUse`)
-- — → `Coral can't use the port 80. Pick a port from 1024 up.` (`AccessDenied`, Linux and macOS)
+- — → `Coral can't use the port 80. Pick a port from 1024 up.` and `Change Port under Listen in config.json.` (`AccessDenied`, Linux and macOS)
+- — → `Coral can't use this address. This computer doesn't have it.` and `The port is in use by another program.` and `Coral can't use this port. Pick a port from 1024 up.` (with `--urls` when Coral can't tell which address failed)
 - — → `Address under Listen in config.json must be "Network", "ThisComputer" or an IP address of this computer.` (a typo)
 
 When the address came from `--urls` or `ASPNETCORE_URLS`, the second line says `Check --urls or ASPNETCORE_URLS.`
@@ -152,8 +156,9 @@ If the COM call fails, Coral prints nothing about the firewall. The docs still h
   macOS (System Settings › Network › Firewall, allow Coral.Api) and Linux (`sudo ufw allow 5000/tcp`,
   `sudo firewall-cmd --permanent --add-port=5000/tcp` then `sudo firewall-cmd --reload`).
 - A VPN on the phone or the computer can block the local network. Mullvad has a setting "Local network sharing".
-- The part about sign-in without a password stays next to it, with one more line about the first account (see open
-  question 1).
+- The part about sign-in without a password stays next to it, with two more lines about the first account:
+  `Before the first account exists, anyone on your network who opens Coral can create it.` and
+  `Create your account when you first start the server.`
 
 ### 7. Release notes
 
@@ -184,7 +189,9 @@ apply to it by default.
 
 ## Open questions
 
-1. **Protect the first-account moment?** Proposal, not built without an answer: while there are no accounts, only this
+The plan was approved without an answer to question 1, so it is not built. Question 2 is built as planned.
+
+1. **Protect the first-account moment?** (not built) Proposal, not built without an answer: while there are no accounts, only this
    computer (a loopback connection) may create the first account. The owner on the same computer has no extra step.
    For a server without a screen (a Raspberry Pi over SSH), the start lines print a setup link with a one-time code:
    `To set up Coral from another device, open http://192.168.1.20:5000/?setup=K7QM-2XPA`. The code changes at each
@@ -193,7 +200,7 @@ apply to it by default.
    requests there never come from loopback. This needs a small change in Coral.Web's setup screen (read `setup` from
    the address and send it with the register request), and `GET /api/auth/status` says whether a code is needed (a
    minor API version). Build it in this task, in a later task, or not at all?
-2. **Close connections from public addresses** when Coral picked `Network` (section 2)? I plan to do it. Its cost: a
+2. **Close connections from public addresses** when Coral picked `Network` (section 2)? Built. Its cost: a
    device that reaches the server by a global IPv6 address is refused, with a log line. The printed addresses are
    IPv4, so the normal case works.
 
@@ -204,8 +211,13 @@ apply to it by default.
 - `src/server/Coral.Api/ListenAddress.cs`: new, picks the endpoints and writes the start lines and errors
 - `src/server/Coral.Api/CoralServer.cs`: `ConfigureKestrel` when no `urls`, the local-network connection check
 - `src/server/Coral.Api/Program.cs`: start lines, bind errors, the firewall check
-- `src/server/Coral.Api/WindowsFirewall.cs`: new, the COM wrapper, reads only
+- `src/server/Coral.Api/WindowsFirewall.cs`: new, the COM wrapper (reads only) and `FirewallCheck`, the lines
+- `src/server/Coral.Api/openapi.json`, `src/clients/Coral.Web/src/api/schema.d.ts`,
+  `src/clients/Coral.Desktop/Api/Models.g.cs`: GET /api/configuration returns the whole `ServerConfiguration`, so
+  `ListenSettings` is new in the API (an addition; `VERSION` is 2.2.0, above the last tag v2.1.0-beta.2)
 - `docs/hosting.md`
+- `tests/lib/Coral.Api.EmbeddedTests/ChildProcesses.cs`: a standalone server can take its own variables, and remove
+  inherited ones
 - Tests: `tests/lib/Coral.Services.Tests/ConfigMigrationTests.cs`, new tests next to the Api tests, and
   `tests/lib/Coral.Api.EmbeddedTests` for a real standalone server
 

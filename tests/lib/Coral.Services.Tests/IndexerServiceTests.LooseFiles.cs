@@ -345,4 +345,57 @@ public partial class IndexerServiceTests
         Assert.False((await TestDatabase.Context.MusicLibraries.SingleAsync(l => l.Id == library.Id)).LooseFilesPending);
         await AssertNoOrphans();
     }
+
+    [Fact]
+    public async Task ScanLibrary_TheOneTimeCorrection_LeavesATaggedAlbumNamedLikeItsFolderAsItIs()
+    {
+        // QA: tracks stored before OwnAlbumTagged, in an album named like its folder, were read again, got a new album
+        // (the files say one disc, the album was stored with none), today's date and no cover
+        var services = CreateServices();
+        var root = NewLibraryFolder();
+        var folder = Path.Combine(root, "Tides");
+        var shore = CopyTestFile(folder, 0, "01.flac");
+        var reef = CopyTestFile(folder, 1, "02.flac");
+        await Tag(shore, "Tides", "Invented Band", "", "Shore");
+        await Tag(reef, "Tides", "Invented Band", "", "Reef");
+        await File.WriteAllBytesAsync(Path.Combine(folder, "cover.jpg"), SolidPng(SkiaSharp.SKColors.Yellow));
+        var night = await Mix(Path.Combine(root, "Radio Mixes"), 0, "night-drive.flac", "Night Drive Mix", SolidPng(SkiaSharp.SKColors.Blue));
+        var library = LibraryAt(root);
+        await ScanLibrary(services, library);
+        var album = await AlbumIdOf(shore);
+        Assert.Equal(album, await AlbumIdOf(reef));
+        Assert.True(IsYellow(await ArtworkColourOf(album)));
+
+        var added = new DateTime(2024, 3, 3, 0, 0, 0, DateTimeKind.Utc);
+        await TestDatabase.Context.Albums.Where(a => a.Id == album)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.CreatedAt, added).SetProperty(a => a.DiscTotal, 0));
+        foreach (var file in new[] { shore, reef })
+        {
+            var written = File.GetLastWriteTimeUtc(file);
+            var track = new ATL.Track(file) { DiscTotal = 1 };
+            await track.SaveAsync();
+            File.SetLastWriteTimeUtc(file, written);
+        }
+        await TestDatabase.Context.Tracks.ExecuteUpdateAsync(s => s.SetProperty(t => t.OwnAlbumTagged, (bool?)null));
+        var readTimes = await TestDatabase.Context.AudioFiles.AsNoTracking()
+            .Where(f => f.FilePath == shore || f.FilePath == reef).Select(f => f.UpdatedAt).ToListAsync();
+        await TestDatabase.Context.MusicLibraries.Where(l => l.Id == library.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(l => l.LooseFilesPending, true));
+        TestDatabase.Context.ChangeTracker.Clear();
+        await ScanLibrary(services, await TestDatabase.Context.MusicLibraries.SingleAsync(l => l.Id == library.Id));
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Equal(album, await AlbumIdOf(shore));
+        Assert.Equal(album, await AlbumIdOf(reef));
+        var stored = await TestDatabase.Context.Albums.AsNoTracking().SingleAsync(a => a.Id == album);
+        Assert.Equal(added, stored.CreatedAt);
+        Assert.Equal(0, stored.DiscTotal);
+        Assert.True(IsYellow(await ArtworkColourOf(album)));
+        Assert.Equal(readTimes, await TestDatabase.Context.AudioFiles.AsNoTracking()
+            .Where(f => f.FilePath == shore || f.FilePath == reef).Select(f => f.UpdatedAt).ToListAsync());
+        Assert.Equal(2, await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath.StartsWith(root))
+            .Select(t => t.AlbumId).Distinct().CountAsync());
+        Assert.False((await TestDatabase.Context.MusicLibraries.SingleAsync(l => l.Id == library.Id)).LooseFilesPending);
+        await AssertNoOrphans();
+    }
 }

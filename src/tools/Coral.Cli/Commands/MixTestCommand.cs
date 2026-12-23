@@ -46,6 +46,9 @@ internal class MixTestCommand(IEmbeddingService store, IMixIdentifier identifier
 
     private sealed record Tune(string Path, bool Owned, double Start, double End, double Offset, double Tempo, bool Keylock);
 
+    /// <summary>How a made-up track is made from a real one: played backwards, and moved this many semitones.</summary>
+    private sealed record DecoyVariant(bool Backwards, int Semitones);
+
     private sealed record Truth(string Mix, double Duration, bool Live, List<Tune> Tunes);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -145,13 +148,15 @@ internal class MixTestCommand(IEmbeddingService store, IMixIdentifier identifier
     /// </summary>
     private static IEnumerable<StoredFingerprint> Decoys(List<StoredFingerprint> real, int count)
     {
-        var variants = new List<(bool Backwards, int Semitones)>();
-        for (var s = 0; s < Chroma.Bins; s++) variants.Add((true, s));
-        for (var s = 3; s <= 9; s++) variants.Add((false, s));
+        var variants = new List<DecoyVariant>();
+        for (var s = 0; s < Chroma.Bins; s++) variants.Add(new DecoyVariant(true, s));
+        for (var s = 3; s <= 9; s++) variants.Add(new DecoyVariant(false, s));
         var made = 0;
         for (var round = 0; made < count; round++)
         {
-            var (backwards, semitones) = variants[round % variants.Count];
+            var variant = variants[round % variants.Count];
+            var backwards = variant.Backwards;
+            var semitones = variant.Semitones;
             // After every variant was used once, start later in the track, so each copy is new.
             var skip = round / variants.Count * 37;
             foreach (var source in real)

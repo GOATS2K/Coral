@@ -39,6 +39,9 @@ public static class MixNamer
 
     private const int MaxMergeGap = 2;
 
+    /// <summary>Named steps in a row, from <paramref name="First"/> to <paramref name="Last"/>.</summary>
+    private sealed record Run(int First, int Last);
+
     private sealed record Step(StepScores Scores, TrackScore[] Group, float Lead)
     {
         public TrackScore Top => Group[0];
@@ -64,32 +67,35 @@ public static class MixNamer
             }
 
         // Named steps in a row, while the group stays first
-        var runs = new List<(int First, int Last)>();
+        var runs = new List<Run>();
         for (var k = 0; k < summary.Length; k++)
         {
             if (!named[k]) continue;
             if (runs.Count > 0 && runs[^1].Last == k - 1 && Continues(summary[k - 1]!, summary[k]!))
-                runs[^1] = (runs[^1].First, k);
+                runs[^1] = runs[^1] with { Last = k };
             else
-                runs.Add((k, k));
+                runs.Add(new Run(k, k));
         }
 
         // The same track again after a short gap where nothing was named
         for (var i = runs.Count - 1; i > 0; i--)
         {
-            var (before, after) = (runs[i - 1], runs[i]);
+            var before = runs[i - 1];
+            var after = runs[i];
             if (after.First - before.Last - 1 > MaxMergeGap) continue;
             var a = summary[before.Last]!;
             var b = summary[after.First]!;
             if (a.Top.Track != b.Top.Track || !MovesOn(a, b, after.First - before.Last)) continue;
-            runs[i - 1] = (before.First, after.Last);
+            runs[i - 1] = before with { Last = after.Last };
             runs.RemoveAt(i);
         }
 
         var segments = new List<MixSegment>();
         var cursor = 0.0;
-        foreach (var (first, last) in runs)
+        foreach (var run in runs)
         {
+            var first = run.First;
+            var last = run.Last;
             var best = Enumerable.Range(first, last - first + 1).Select(k => summary[k]!).MaxBy(s => s.Top.Score)!;
             var start = steps[first].Start;
             if (start > cursor) segments.Add(new MixSegment(cursor, start, []));

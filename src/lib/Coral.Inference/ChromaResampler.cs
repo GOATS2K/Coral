@@ -221,6 +221,9 @@ internal sealed class ChromaResampler
     }
 }
 
+/// <summary>Two dot products of one span (<see cref="VectorMath.Dot2"/>). A struct: it is made for every constant-Q bin.</summary>
+internal readonly record struct DotPair(float B, float C);
+
 /// <summary>Float helpers with <see cref="Vector{T}"/>.</summary>
 internal static class VectorMath
 {
@@ -236,7 +239,7 @@ internal static class VectorMath
     }
 
     /// <summary>The dot products of <paramref name="a"/> with <paramref name="b"/> and with <paramref name="c"/>, reading <paramref name="a"/> once.</summary>
-    public static (float B, float C) Dot2(ReadOnlySpan<float> a, ReadOnlySpan<float> b, ReadOnlySpan<float> c)
+    public static DotPair Dot2(ReadOnlySpan<float> a, ReadOnlySpan<float> b, ReadOnlySpan<float> c)
     {
         var va = MemoryMarshal.Cast<float, Vector<float>>(a);
         var vb = MemoryMarshal.Cast<float, Vector<float>>(b[..a.Length]);
@@ -254,7 +257,7 @@ internal static class VectorMath
             sumB += a[i] * b[i];
             sumC += a[i] * c[i];
         }
-        return (sumB, sumC);
+        return new DotPair(sumB, sumC);
     }
 
     /// <summary><paramref name="target"/> += <paramref name="scale"/> · <paramref name="source"/>.</summary>

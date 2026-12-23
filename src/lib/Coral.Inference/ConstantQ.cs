@@ -158,8 +158,8 @@ internal sealed class ConstantQ
                 {
                     var start = (int)(centre - _half[j] - _bufferStart);
                     var window = _buffer.AsSpan(start, _real[j].Length);
-                    var (re, im) = VectorMath.Dot2(window, _real[j], _imaginary[j]);
-                    _bins[j] = MathF.Sqrt(re * re + im * im) * _scale[j];
+                    var dots = VectorMath.Dot2(window, _real[j], _imaginary[j]);
+                    _bins[j] = MathF.Sqrt(dots.B * dots.B + dots.C * dots.C) * _scale[j];
                 }
                 _sink(_next, _octave, _bins);
                 _next++;

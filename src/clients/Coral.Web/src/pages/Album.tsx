@@ -3,7 +3,7 @@ import { Fragment, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, art, get, type Album as AlbumDto } from '../api/client'
 import { remember, rememberAlbums } from '../lib/albums'
-import { isCompilation, plural, totalLength } from '../lib/format'
+import { andList, isCompilation, plural, totalLength } from '../lib/format'
 import { albumOrder, byDisc } from '../lib/tracks'
 import { useCoverStyle, useServer } from '../lib/hooks'
 import { keys, loadArtist } from '../api/queries'
@@ -33,7 +33,6 @@ function details(a: AlbumDto) {
 }
 
 /** "Lenzman & Children of Zeus", "A, B & C": the album's artist line. */
-const andList = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`
 
 export function Album() {
   const { id = '' } = useParams()

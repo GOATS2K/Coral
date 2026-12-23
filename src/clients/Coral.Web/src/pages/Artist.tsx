@@ -13,7 +13,7 @@ import * as engine from '../player/engine'
 import { artistViewAtom, contextAtom, currentAtom, discographySortAtom, pausedAtom } from '../state/atoms'
 import { AlbumCard, Section } from '../ui/Cards'
 import { HeroButtons } from '../ui/Hero'
-import * as I from '../ui/icons'
+import { plural } from '../lib/format'
 import { SortMenu, ViewSwitch } from '../ui/Library'
 import { ReleaseTracks } from '../ui/ReleaseTracks'
 import { Page } from '../ui/Shell'
@@ -102,19 +102,23 @@ export function Artist() {
   const sections = shownGroups.map((g) => view === 'list' ? (
     <div className="disco-type" key={g.id}>
       {filter === 'all' && <div className="h3"><h3>{g.title}</h3></div>}
-      {orderReleases(g.list, sort).map((r) => <ReleaseTracks key={r.id} release={r} variant="block" by={byLine(g, r)} />)}
+      {orderReleases(g.list, sort).map((r) => <ReleaseTracks artistId={a.id} key={r.id} release={r} variant="block" by={byLine(g, r)} />)}
     </div>
   ) : (
     <CoverSection key={g.id} group={g} sort={sort} narrow={narrow} picked={filter !== 'all'} capped={filter === 'all' && groups.length > 1}
       openId={openId} onOpen={toggle} onSeeAll={() => setFilter(g.id)} />
   ))
 
+  // "2 albums · 24 EPs · 19 singles": the artist's own releases.
+  const own = ([['albums', 'album'], ['eps', 'EP'], ['singles', 'single']] as const)
+    .map(([id, one]) => plural(groups.find((g) => g.id === id)?.list.length ?? 0, one)).filter((t) => !t.startsWith('0 ')).join(' · ')
+
   return (
     <Page title={a.name} narrowTitle="" wash="cover" washHeight={600} coverUrl={art(releases.find((r) => r.artworks)?.artworks, 'small')} style={style}>
-      <div className="hero">
-        <div className="art person" aria-hidden="true" style={{ background: 'var(--pill)', boxShadow: 'none' }}><I.Person size={96} /></div>
+      <div className="hero artist-hero">
         <div className="meta">
           <h1>{a.name}</h1>
+          <span className="details num">{own}</span>
           <HeroButtons menu={() => artistMenu(a)}
             playing={playingHere && !paused}
             onPlay={() => playingHere ? engine.toggle() : void play(false)}
@@ -141,13 +145,13 @@ export function Artist() {
           {side ? (
             <div className="disco-split">
               <div className="disco-main">{sections}</div>
-              <ReleaseTracks key={opened.id} release={opened} variant="side" onClose={() => setOpenId(null)} />
+              <ReleaseTracks artistId={a.id} key={opened.id} release={opened} variant="side" by={byLine(openedGroup, opened)} onClose={() => setOpenId(null)} />
             </div>
           ) : sections}
         </section>
       )}
       {narrow && opened && openedGroup && (
-        <ReleaseTracks key={opened.id} release={opened} variant="sheet" by={byLine(openedGroup, opened)} onClose={() => setOpenId(null)} />
+        <ReleaseTracks artistId={a.id} key={opened.id} release={opened} variant="sheet" by={byLine(openedGroup, opened)} onClose={() => setOpenId(null)} />
       )}
     </Page>
   )

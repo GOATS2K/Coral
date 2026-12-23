@@ -2,6 +2,10 @@
 
 Apps: Coral.Web and Coral.Desktop, and one server addition for speed (below).
 
+**Status:** the user finishes the design with the coordinating agent, in a local copy of this branch. The design
+below is the state before that. No more design changes or screenshots here. When the finished code arrives (a branch
+to take over), this plan is updated from it, and then the build starts.
+
 ## Goal
 
 - The artist page shows the whole discography, by type: Albums, EPs, Singles, Featured in, Remixer in, Appears in.

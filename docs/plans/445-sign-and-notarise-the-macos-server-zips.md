@@ -186,6 +186,14 @@ Log lines and the step summary:
 - On the pull request (macOS runners, no secrets): the two server check jobs sign ad hoc with the hardened runtime,
   verify, and run check-server.py on the signed folder (transcoding; sound analysis on osx-arm64). Desktop's
   `desktop.yml` checks run as before. I read the logs with `kiruna-ci`.
+- **Gatekeeper on a GitHub Mac (found out on the pull request):** the osx-arm64 check job, once, puts the quarantine
+  flag on a copy of the ad hoc signed folder and starts `Coral.Api` and `ffmpeg -version` from it. The step logs what
+  happens and does not fail the job either way. Ad hoc code with the quarantine flag should be blocked. If it is
+  blocked, the tag check's quarantine run is a real test of a browser download, and it stays. If it is not blocked,
+  the runner doesn't enforce Gatekeeper for scripts, so the tag check relies on `spctl --assess` (in `verify-folder`)
+  alone. The quarantine run then stays only as a run of the server with the flag set, and the plan and the pull
+  request say so. The test step is removed again before the pull request is ready, and its result goes in the pull
+  request.
 - **Not tested before a tag:** the Developer ID signature, library validation with a real team id, notarising, the
   split submit and wait, the timeout line, Gatekeeper with the quarantine flag, `pack-macos.sh` without vpk's
   notarising, and the no-secrets and some-secrets paths of `macos-sign`. The pull request says so.
@@ -196,5 +204,3 @@ Log lines and the step summary:
 1. Is a test of the real signing wanted before v2.1.0-beta.1? The `release` environment takes only v* tags, so the
    first real run is a tag. A throwaway tag would publish a release. My assumption: no, the beta tag is the test,
    and a failure there publishes nothing.
-2. Does Gatekeeper on a GitHub Mac block a quarantined, unsigned binary started from a script? If it doesn't, the
-   quarantine part of the tag check proves less. `spctl --assess` is the hard check either way.

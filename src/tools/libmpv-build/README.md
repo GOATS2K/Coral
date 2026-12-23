@@ -75,9 +75,9 @@ set `MACOS_MIN` to change that.
 
 ## Programs
 
-Coral's server runs `ffmpeg` (transcoding, HLS, decoding for sound analysis) and `ffprobe` (codecs) from PATH. A
+Coral's server runs `ffmpeg` (transcoding, HLS, decoding for sound analysis) and `ffprobe` (codecs) by name. A
 Mac app opened from Finder has no Homebrew on PATH, and Windows has no ffmpeg, so Desktop's packages and the server
-zips bring their own. `build.sh` makes them from the same FFmpeg source as the library, in a build of their own
+zips bring their own, next to the app. `build.sh` makes them from the same FFmpeg source as the library, in a build of their own
 (`src/ffmpeg/build-programs-<rid>`), and writes them to `output/<rid>/programs/` with `licenses/` (the LGPL and a
 `BUILDINFO.txt`).
 

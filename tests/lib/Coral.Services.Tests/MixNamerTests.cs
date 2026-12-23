@@ -1,0 +1,128 @@
+using Coral.Services.Mixes;
+using Xunit;
+
+namespace Coral.Services.Tests;
+
+public class MixNamerTests
+{
+    private static readonly Guid[] Ids = Enumerable.Range(0, 10).Select(i => new Guid(i + 1, 0, 0, new byte[8])).ToArray();
+
+    /// <summary>One step: track scores, best first. The position moves on 15 s a step unless given.</summary>
+    private sealed record S(params (int Track, float Score)[] Scores)
+    {
+        public float? Position { get; init; }
+    }
+
+    private static List<StepScores> Steps(params S[] steps) => steps.Select((s, k) => new StepScores(k, k * 15.0, k * 15.0 + 20,
+        s.Scores.Select(x => new TrackScore(x.Track, x.Score, 1f, false, s.Position ?? 30 + 15f * k)).ToList())).ToList();
+
+    private static IReadOnlyList<MixSegment> Name(params S[] steps) => MixNamer.Name(Steps(steps), Ids, 15 * steps.Length + 5);
+
+    private static MixSegment[] Known(IReadOnlyList<MixSegment> segments) => segments.Where(s => s.Known).ToArray();
+
+    [Fact]
+    public void ThreeSteps_At0Point985_WithALeadOf0Point015_AreNamed()
+    {
+        var segments = Name(new S((1, 0.986f), (2, 0.97f)), new S((1, 0.99f), (2, 0.97f)), new S((1, 0.986f), (2, 0.97f)));
+        var named = Assert.Single(Known(segments));
+        Assert.Equal(Ids[1], named.Candidates.Single().TrackId);
+        Assert.Equal((0, 50), (named.Start, named.End));
+    }
+
+    [Fact]
+    public void ThreeSteps_At0Point97_WithALeadOf0Point03_AreNamed()
+    {
+        var segments = Name(new S((1, 0.975f), (2, 0.94f)), new S((1, 0.972f), (2, 0.94f)), new S((1, 0.971f), (2, 0.94f)));
+        Assert.Single(Known(segments));
+    }
+
+    [Fact]
+    public void TwoSteps_AreNotEnough()
+    {
+        var segments = Name(new S((1, 0.995f), (2, 0.9f)), new S((1, 0.995f), (2, 0.9f)), new S((3, 0.995f), (2, 0.9f)));
+        Assert.Empty(Known(segments));
+    }
+
+    [Fact]
+    public void ASmallLead_IsUnknown()
+    {
+        // 0.985 needs a lead of 0.015; 0.98 needs 0.03 at 0.97
+        Assert.Empty(Known(Name(new S((1, 0.986f), (2, 0.975f)), new S((1, 0.986f), (2, 0.975f)), new S((1, 0.986f), (2, 0.975f)))));
+        Assert.Empty(Known(Name(new S((1, 0.98f), (2, 0.955f)), new S((1, 0.98f), (2, 0.955f)), new S((1, 0.98f), (2, 0.955f)))));
+    }
+
+    [Fact]
+    public void FourSteps_At0Point99_WithAnyLead_AreNamed_WhenThePositionMovesOn()
+    {
+        var steps = Enumerable.Range(0, 4).Select(_ => new S((1, 0.992f), (2, 0.985f))).ToArray();
+        Assert.Single(Known(Name(steps)));
+    }
+
+    [Fact]
+    public void FourSteps_At0Point99_AreUnknown_WhenThePositionStandsStill()
+    {
+        // A part with little harmony matches anywhere: the best position stays put while the mix moves on
+        var steps = Enumerable.Range(0, 4).Select(_ => new S((1, 0.992f), (2, 0.985f)) { Position = 100 }).ToArray();
+        Assert.Empty(Known(Name(steps)));
+    }
+
+    [Fact]
+    public void ThreeSteps_At0Point99_WithASmallLead_AreUnknown()
+    {
+        var steps = Enumerable.Range(0, 3).Select(_ => new S((1, 0.995f), (2, 0.988f))).ToArray();
+        Assert.Empty(Known(Name(steps)));
+    }
+
+    [Fact]
+    public void TitlesWithin0Point005_AreCandidatesTogether_WithTheGroupsLead()
+    {
+        // The same tune on an album and a compilation: 1 and 4 are within 0.005, and the lead is over 2
+        var segments = Name(new S((1, 0.99f), (4, 0.988f), (2, 0.97f)), new S((4, 0.991f), (1, 0.99f), (2, 0.97f)),
+            new S((1, 0.99f), (4, 0.987f), (2, 0.97f)));
+        var named = Assert.Single(Known(segments));
+        Assert.Equal(new[] { Ids[4], Ids[1] }, named.Candidates.Select(c => c.TrackId));
+    }
+
+    [Fact]
+    public void AChangeOfFirstTrack_EndsTheRun()
+    {
+        var segments = Name(new S((1, 0.99f), (2, 0.9f)), new S((1, 0.99f), (2, 0.9f)), new S((2, 0.99f), (1, 0.9f)),
+            new S((2, 0.99f), (1, 0.9f)));
+        Assert.Empty(Known(segments));
+    }
+
+    [Fact]
+    public void TwoTunes_GiveTwoSegments_AndUnknownBeforeBetweenAndAfter()
+    {
+        var weak = new S((5, 0.9f), (6, 0.89f));
+        var a = new S((1, 0.995f), (2, 0.95f));
+        var b = new S((2, 0.995f), (1, 0.95f));
+        var segments = Name(weak, a, a, a, weak, weak, b, b, b, weak);
+
+        Assert.Equal([false, true, false, true, false], segments.Select(s => s.Known));
+        Assert.Equal((0, 15), (segments[0].Start, segments[0].End));
+        Assert.Equal((15, 65), (segments[1].Start, segments[1].End));
+        Assert.Equal((65, 90), (segments[2].Start, segments[2].End));
+        Assert.Equal((90, 140), (segments[3].Start, segments[3].End));
+        Assert.Equal((140, 155), (segments[4].Start, segments[4].End));
+    }
+
+    [Fact]
+    public void TheSameTrackAfterAShortGap_IsOneSegment()
+    {
+        var a = new S((1, 0.995f), (2, 0.95f));
+        var gap = new S((1, 0.95f), (2, 0.945f));
+        var segments = Known(Name(a, a, a, gap, a, a, a));
+        var named = Assert.Single(segments);
+        Assert.Equal((0, 110), (named.Start, named.End));
+    }
+
+    [Fact]
+    public void NoSteps_IsOneUnknownSegment()
+    {
+        var segments = MixNamer.Name([], Ids, 12);
+        var unknown = Assert.Single(segments);
+        Assert.False(unknown.Known);
+        Assert.Equal((0, 12), (unknown.Start, unknown.End));
+    }
+}

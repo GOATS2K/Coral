@@ -630,16 +630,32 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         return Convert.ToInt64(command.ExecuteScalar());
     }
 
+    /// <summary>Writes that meet another write of the same track are tried again this many times.</summary>
+    private const int FingerprintWriteAttempts = 5;
+
     public async Task InsertFingerprintAsync(Guid trackId, Coral.Inference.ChromaFingerprint fingerprint)
     {
-        using var connection = Connection();
-        await connection.OpenAsync();
-        using var command = connection.CreateCommand();
-        command.CommandText = "INSERT OR REPLACE INTO track_fingerprints (track_id, version, frames) VALUES ($1, $2, $3)";
-        command.Parameters.Add(new DuckDBParameter(trackId.ToString()));
-        command.Parameters.Add(new DuckDBParameter(fingerprint.Version));
-        command.Parameters.Add(new DuckDBParameter(fingerprint.Frames));
-        await command.ExecuteNonQueryAsync();
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using var connection = Connection();
+                await connection.OpenAsync();
+                using var command = connection.CreateCommand();
+                command.CommandText = "INSERT OR REPLACE INTO track_fingerprints (track_id, version, frames) VALUES ($1, $2, $3)";
+                command.Parameters.Add(new DuckDBParameter(trackId.ToString()));
+                command.Parameters.Add(new DuckDBParameter(fingerprint.Version));
+                command.Parameters.Add(new DuckDBParameter(fingerprint.Frames));
+                await command.ExecuteNonQueryAsync();
+                return;
+            }
+            // Two writes of the same new track at once: one commits, the other fails on the key. Once the first has
+            // committed, the second replaces its row.
+            catch (DuckDBException ex) when (attempt < FingerprintWriteAttempts && ex.Message.Contains("constraint violated"))
+            {
+                await Task.Delay(10 * attempt);
+            }
+        }
     }
 
     public Task<List<Guid>> GetTrackIdsWithoutFingerprintAsync(int version) => OnOwnThread(() =>

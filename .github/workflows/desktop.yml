@@ -197,10 +197,11 @@ jobs:
             osx-*) ditto -x -k coral-desktop-*.zip . ;;
           esac
           ls
-      # macOS: the ad hoc signature (what a release without keys publishes) after the zip, as a download has it.
+      # macOS: the ad hoc signature with the hardened runtime (what a release without keys publishes) after the zip,
+      # as a download has it, and only Mach-O files and links in Contents/MacOS.
       - name: Verify the signature after the zip
         if: inputs.rid == 'osx-arm64'
-        run: src/clients/Coral.Desktop/Packaging/sign-macos.sh verify "$GITHUB_WORKSPACE/package/Coral.app" adhoc
+        run: src/clients/Coral.Desktop/Packaging/sign-macos.sh verify "$GITHUB_WORKSPACE/package/Coral.app" adhoc-hardened
       - name: Check the package
         run: |
           app="$GITHUB_WORKSPACE/package/Coral"
@@ -212,23 +213,6 @@ jobs:
           src/clients/Coral.Desktop/Packaging/check-package.sh "$app" tests/Content | tee "$RUNNER_TEMP/check.txt"
           # The AppImage really ran from its extract folder, with its own ffmpeg for the server's child processes.
           if [ "${{ inputs.rid }}" = linux-x64 ]; then grep -q '^ffmpeg: /tmp/appimage_extracted_' "$RUNNER_TEMP/check.txt"; fi
-      # The same signing as a tag's, ad hoc (no secrets): every file, the hardened runtime and the entitlements, then
-      # a zip and unzip with ditto, codesign --verify --strict and the package check again. Library validation is off
-      # for this ad hoc build only (Coral.adhoc.entitlements).
-      - name: Sign ad hoc with the hardened runtime
-        if: inputs.rid == 'osx-arm64'
-        run: |
-          sign=src/clients/Coral.Desktop/Packaging/sign-macos.sh
-          hardened="$RUNNER_TEMP/hardened"
-          mkdir -p "$hardened"
-          ditto "$GITHUB_WORKSPACE/package/Coral.app" "$RUNNER_TEMP/signing/Coral.app"
-          "$sign" sign "$RUNNER_TEMP/signing/Coral.app" adhoc-hardened
-          ditto -c -k --keepParent "$RUNNER_TEMP/signing/Coral.app" "$RUNNER_TEMP/hardened.zip"
-          ditto -x -k "$RUNNER_TEMP/hardened.zip" "$hardened"
-          "$sign" verify "$hardened/Coral.app" adhoc-hardened
-      - name: Check the hardened app
-        if: inputs.rid == 'osx-arm64'
-        run: src/clients/Coral.Desktop/Packaging/check-package.sh "$RUNNER_TEMP/hardened/Coral.app" tests/Content
 
   # The AppImage mounted with FUSE, as a desktop runs it: on the runner itself (it has /dev/fuse), with fuse3 for
   # fusermount3 when the image has neither fusermount. The app folder is then a read-only mount with a new path at

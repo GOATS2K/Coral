@@ -159,7 +159,7 @@ jobs:
   # Tags only, in the "release" environment (limited to v* tags) on a new GitHub-hosted Mac. With the five secrets it
   # signs every file with the Developer ID and the hardened runtime, then vpk adds UpdateMac, signs it and the bundle,
   # notarises, staples and makes the update package from the signed app (pack-macos.sh); with none it keeps the ad hoc
-  # signed app and its update package, which desktop.yml checked; with only some it fails. A failure here stops the
+  # signed app (hardened runtime) and its update package, which desktop.yml checked and updated; with only some it fails. A failure here stops the
   # release: an unsigned app is never published because signing broke.
   macos-sign:
     name: Sign macOS

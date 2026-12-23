@@ -269,29 +269,38 @@ Per RID (names change; the `coral-desktop-<version>-` prefix stays on what peopl
   - Setup.exe and Update.exe are Velopack's unsigned binaries. SmartScreen warns, as it does for today's zip.
 - **macOS.** `vpk pack` needs a Mac, and it adds `UpdateMac` and `Contents/Resources/sq.version` (with a link in
   `Contents/MacOS`). Any signature made before it is then broken. So:
-  As built (the plan's fallback path, since vpk can't pack a ready bundle without changing it):
-  - `desktop.yml` › `package` (osx-arm64, on the Mac): build the bundle as today, `vpk pack --packDir Coral.app`
-    with no identity, then take the app out of vpk's portable zip and sign it ad hoc, every file
-    (`sign-macos.sh sign adhoc`), and zip it with ditto: that is `coral-desktop-<v>-macos-arm64.zip`, checked as
-    420 checks it. The update package is vpk's, from the app before that signing. `unsigned-Coral.app.zip` (the
-    app before vpk) goes to `macos-sign`.
-  - `macos-sign` (tags, `release` environment, the same five secrets, `Packaging/pack-macos.sh`): signs every
-    file with the Developer ID and the hardened runtime (`sign-macos.sh sign`), then `vpk pack --signAppIdentity
-    <id> --signDisableDeep --signEntitlements Coral.entitlements --keychain <ours> --notaryProfile coral-notary`
-    (a notarytool profile `sign-macos.sh profile` stores from the notary key). vpk signs only `UpdateMac` and the
-    bundle, notarises and staples. Its portable zip is the release's macOS zip, checked with `sign-macos.sh
-    verify` and the package check.
-  - **Open risk, not solvable in the box (no Mac):** codesign keeps the signatures of non-Mach-O files in
-    `Contents/MacOS` (the `.dll` and `.json` files) in extended attributes. Velopack's own source says its `.nupkg`
-    doesn't keep extended attributes (that is why it puts `sq.version` in Resources with a link). So an app
-    updated from the `.nupkg` may lose those signatures. Ad hoc apps still run (macOS doesn't assess an app that
-    has no quarantine flag, and Mach-O signatures are embedded), and Coral skips the codesign check for them. A
-    Developer ID app would fail Coral's `--strict` team check, show "The files were damaged. Try again." and stay
-    on the old version. On a tag, `macos-sign` signs the older test package with the Developer ID too and runs
-    `check-update.sh` on the two signed packages (code review: desktop.yml's update test only had the ad hoc app).
-    It is strict, so a signed release whose macOS update fails is never published; it doesn't run on a pull
-    request, which has no keys. The likely fix is to keep only Mach-O files in `Contents/MacOS` and the rest in
-    `Contents/Resources` with links, which needs a Mac to prove.
+  As built, after a real update on a Mac (the operator, 2026-12-22, at 56d2f340): the update worked, but the
+  updated Coral.app had no valid signature. codesign keeps the signature of a file that isn't Mach-O in extended
+  attributes, and Velopack's `.nupkg` drops them (its own source says so, and puts `sq.version` in Resources with a
+  link for that reason). Every `.dll` and `.json` in `Contents/MacOS` lost its signature, and `codesign --verify
+  --deep --strict` failed; with a Developer ID every update would have ended in "The files were damaged". So:
+  - **Only Mach-O files and links in `Contents/MacOS`.** The macOS app is published as a single file
+    (`PublishSingleFile=true`, native libraries loose, no trimming): the managed code is inside the signed
+    executable. The standalone server is published the same way with the same plugins, EF Core and native libraries,
+    and the single-file Desktop passed the package check in the box (linux-arm64: server, scan, artwork,
+    transcoding, sound analysis; libmpv isn't in the box). What is left (appsettings, `openapi.json`, `licenses/`)
+    moves to `Contents/Resources/app` with a link in its place (`sign-macos.sh layout`), Velopack's own way; the app
+    still reads them from `AppContext.BaseDirectory`. Windows and Linux stay as they are.
+  - `sign-macos.sh check-layout` fails when `Contents/MacOS` holds a file that is neither Mach-O nor a link (or a
+    folder); `verify` and `sign` run it.
+  - `sign-macos.sh sign` signs the Mach-O files, the executable with the entitlements, then the bundle. No file is
+    signed one by one for its extended attributes any more.
+  - `desktop.yml` › `package` (osx-arm64, on the Mac): `layout`, `unsigned-Coral.app.zip` for `macos-sign`, `sign
+    adhoc-hardened`, then `vpk pack --signAppIdentity - --signEntitlements Coral.adhoc.entitlements
+    --signDisableDeep`: vpk adds `UpdateMac` and `sq.version`, signs them and the bundle again (ad hoc), and makes
+    the `.nupkg` from the signed app. vpk's portable zip is `coral-desktop-<v>-macos-arm64.zip`. A release without
+    the macOS keys now ships the ad hoc app with the hardened runtime (library validation off, as 420's pull request
+    test had it); `check` verifies it as `adhoc-hardened`, and 420's separate re-signing steps go.
+  - `macos-sign` (tags, `pack-macos.sh`): the same with the Developer ID: `sign <identity>`, then `vpk pack
+    --signAppIdentity <id> --signDisableDeep --signEntitlements Coral.entitlements --keychain <ours>
+    --notaryProfile coral-notary`; notarised and stapled. It also signs the older test package and runs
+    `check-update.sh` on the two signed apps, strict, before anything is published.
+  - `check-update.sh` runs `check-layout` and `codesign --verify --deep --strict` on the installed app before and
+    after the update, also for ad hoc packages, so the loss shows on a pull request without a Developer ID.
+  - **To prove on a Mac** (the operator's session, not GitHub's): whether vpk accepts `--signAppIdentity -` (it
+    passes `--timestamp` and `--options runtime` to codesign), and that the updated app keeps a valid signature.
+    If codesign refuses `-` with `--timestamp`, the fallback is to sign the bundle after vpk and rebuild the
+    `.nupkg` and its feed entry from it.
 - **Linux.**
   - vpk builds the AppImage itself, from an AppDir that `package.sh` makes (`--packDir <dir>.AppDir`, kept as
     it is). The app moves from `usr/lib/coral` to `usr/bin` (Velopack's place), and `AppRun` and

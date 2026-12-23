@@ -10,11 +10,11 @@
 # Writes to the output folder:
 #   win-x64    coral-desktop-<version>-windows-x64-setup.exe and -portable.zip
 #   linux-x64  coral-desktop-<version>-linux-x64.AppImage
-#   osx-arm64  coral-desktop-<version>-macos-arm64.zip (Coral.app, ad hoc signed with no hardened runtime: what a
-#              release without keys publishes; sign-macos.sh signs it again for the pull request test and with a
-#              Developer ID)
+#   osx-arm64  coral-desktop-<version>-macos-arm64.zip (Coral.app, ad hoc signed with the hardened runtime: what a
+#              release without keys publishes; macos-sign signs it with a Developer ID)
 #   and the update feed: CoralDesktop-<version>-desktop-<rid>-full.nupkg and releases.desktop-<rid>.json (signed
-#   later, by sign-feed.sh). macOS also writes unsigned-Coral.app.zip, the app before vpk, for macos-sign.
+#   later, by sign-feed.sh). macOS also writes unsigned-Coral.app.zip, the laid out app before signing and vpk,
+#   for macos-sign.
 set -euo pipefail
 
 # The AppImage runtime, pinned and checked like oasdiff in dotnet.yml: the static type 2 runtime (libfuse is linked
@@ -67,10 +67,15 @@ velopack=$work/velopack
 channel=desktop-$rid
 
 stage=$work/Coral
-# Single-file and trimming stay off: the server loads its plugins, EF Core models and native libraries by reflection.
+# No trimming: the server loads its plugins and EF Core models by reflection. macOS is one file (the managed code
+# inside the signed executable, native libraries loose): codesign keeps the signatures of files that aren't Mach-O in
+# extended attributes, and Velopack's update package drops those (task 438). The standalone server is published as
+# a single file too, with the same plugins, EF Core and native libraries. Windows and Linux stay as they are.
+single=()
+[ "$rid" = osx-arm64 ] && single=(-p:PublishSingleFile=true -p:DebugType=none)
 dotnet publish "$repo/src/clients/Coral.Desktop/Coral.Desktop.csproj" -c Release -r "$rid" --self-contained \
     -o "$stage" -p:Version="$version" -p:CoralLibmpvDir="$libmpv/" ${icon[@]+"${icon[@]}"} ${key[@]+"${key[@]}"} \
-    -p:SkipSwaggerGen=true -p:SkipFrontendBuild=true -p:SkipEssentiaBuild=true
+    ${single[@]+"${single[@]}"} -p:SkipSwaggerGen=true -p:SkipFrontendBuild=true -p:SkipEssentiaBuild=true
 for file in "$library" ffmpeg$exe ffprobe$exe licenses/libmpv/BUILDINFO.txt licenses/ffmpeg/BUILDINFO.txt; do
     [ -f "$stage/$file" ] || { echo "The publish has no $file." >&2; exit 1; }
 done
@@ -160,20 +165,20 @@ case "$rid" in
         cp "$work/icons/Coral.icns" "$app/Contents/Resources/"
         # CFBundleVersion is numbers only: 2.0.0-beta.1 is 2.0.0 there. About shows the full version.
         sed "s/@VERSION@/${version%%-*}/g" "$here/Info.plist" >"$app/Contents/Info.plist"
-        # Velopack adds UpdateMac and sq.version (a link in Contents/MacOS), so it packs first and the app is signed
-        # after it, every file (sign-macos.sh). macos-sign signs the bundle again with a Developer ID and packs it
-        # with vpk again (--signDisableDeep), so its update package has the signed app.
-        vpk pack --packDir "$app" --icon "$work/icons/Coral.icns" "${pack[@]}"
+        # Only Mach-O files in Contents/MacOS: the rest (appsettings, licenses) goes to Contents/Resources/app with a
+        # link in its place. Then every Mach-O file is signed ad hoc with the hardened runtime, and vpk adds UpdateMac
+        # and sq.version (a link), signs them and the bundle (--signDisableDeep) and makes the update package from the
+        # signed app, so an updated app keeps a valid signature. macos-sign does the same with the Developer ID.
+        "$here/sign-macos.sh" layout "$app"
+        ditto -c -k --keepParent "$app" "$out/unsigned-Coral.app.zip"
+        "$here/sign-macos.sh" sign "$app" adhoc-hardened
+        vpk pack --packDir "$app" --icon "$work/icons/Coral.icns" --signAppIdentity - \
+            --signEntitlements "$here/Coral.adhoc.entitlements" --signDisableDeep "${pack[@]}"
         mkdir -p "$work/portable"
         ditto -x -k "$velopack/CoralDesktop-$channel-Portable.zip" "$work/portable"
-        app=$work/portable/Coral.app
-        "$here/sign-macos.sh" sign "$app" adhoc
-        "$here/sign-macos.sh" verify "$app" adhoc
+        "$here/sign-macos.sh" verify "$work/portable/Coral.app" adhoc-hardened
         package=$out/coral-desktop-$version-$name.zip
-        rm -f "$package"
-        ditto -c -k --keepParent "$app" "$package"
-        # The app before vpk, for macos-sign (pack-macos.sh signs it with a Developer ID and packs it again).
-        ditto -c -k --keepParent "$work/app/Coral.app" "$out/unsigned-Coral.app.zip"
+        mv "$velopack/CoralDesktop-$channel-Portable.zip" "$package"
         ;;
 esac
 # The update feed: the full package and releases.<channel>.json (sign-feed.sh signs it on a tag).

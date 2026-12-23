@@ -2,8 +2,11 @@
 # Signs and notarises Coral.app with Apple's own tools (security, codesign, notarytool, stapler, spctl).
 #   sign-macos.sh keys                 which of the five release secrets are set: "none" or "all"; fails on some
 #   sign-macos.sh keychain             a temporary keychain with the Developer ID certificate; writes its identity
-#   sign-macos.sh sign <app> <mode>    every file in Contents/MacOS, then the app. mode: adhoc, adhoc-hardened, or a
-#                                      Developer ID identity (hardened runtime, secure timestamp). See options_for.
+#   sign-macos.sh layout <app>         moves every file in Contents/MacOS that isn't Mach-O (and every folder) to
+#                                      Contents/Resources/app, with a link in its place
+#   sign-macos.sh check-layout <app>   fails when Contents/MacOS holds a file that is neither Mach-O nor a link
+#   sign-macos.sh sign <app> <mode>    the Mach-O files in Contents/MacOS, then the app. mode: adhoc, adhoc-hardened, or
+#                                      a Developer ID identity (hardened runtime, secure timestamp). See options_for.
 #   sign-macos.sh notarise <app>       submits the app, waits, staples the ticket
 #   sign-macos.sh verify <app> <mode>  codesign --verify --strict and the hardened runtime; spctl and stapler for a
 #                                      Developer ID
@@ -77,29 +80,63 @@ options_for() {
     esac
 }
 
+is_macho() { file -b "$1" | grep -q 'Mach-O'; }
+
+# codesign keeps the signature of a file that isn't Mach-O in extended attributes, and Velopack's update package
+# drops them: an updated app would have no valid signature (task 438). So Contents/MacOS holds only Mach-O files
+# (the app is published as a single file) and links; the rest lives in Contents/Resources/app, which the bundle's
+# signature seals as plain resources. The links keep the paths the app reads (AppContext.BaseDirectory).
+layout() {
+    local app=${1:?app}
+    local macos=$app/Contents/MacOS resources=$app/Contents/Resources/app entry name
+    mkdir -p "$resources"
+    for entry in "$macos"/* "$macos"/.[!.]*; do
+        [ -e "$entry" ] || [ -L "$entry" ] || continue
+        [ -L "$entry" ] && continue
+        if [ -f "$entry" ] && is_macho "$entry"; then continue; fi
+        name=$(basename "$entry")
+        mv "$entry" "$resources/$name"
+        ln -s "../Resources/app/$name" "$macos/$name"
+    done
+    check_layout "$app"
+}
+
+check_layout() {
+    local app=${1:?app} file bad=0
+    while IFS= read -r -d '' file; do
+        if ! is_macho "$file"; then
+            echo "Contents/MacOS has a file that is neither Mach-O nor a link: ${file#"$app"/}" >&2
+            bad=1
+        fi
+    done < <(find "$app/Contents/MacOS" -type f -print0)
+    while IFS= read -r -d '' file; do
+        echo "Contents/MacOS has a folder: ${file#"$app"/}" >&2
+        bad=1
+    done < <(find "$app/Contents/MacOS" -mindepth 1 -type d -print0)
+    [ "$bad" -eq 0 ] || exit 1
+    echo "Contents/MacOS holds only Mach-O files and links"
+}
+
 sign() {
     local app=${1:?app} mode=${2:?adhoc, adhoc-hardened or an identity}
     local options entitlements
     options_for "$mode"
+    check_layout "$app" >/dev/null
     local main=$app/Contents/MacOS/Coral.Desktop
-    # codesign counts every file in Contents/MacOS as code, also the .dll, .json and license files of the .NET
-    # publish: a file left unsigned there fails codesign --verify --strict ("code object is not signed at all").
-    # So every file is signed (a file that isn't Mach-O keeps its signature in extended attributes, which ditto keeps).
-    # Inside out: those files, then the executable with the entitlements, then the bundle. No --deep: it would give
-    # every file the app's entitlements.
-    local files=() machos=()
+    # Inside out: the libraries and programs, then the executable with the entitlements, then the bundle (which seals
+    # Contents/Resources and the links). No --deep: it would give every file the app's entitlements.
+    local others=()
     while IFS= read -r -d '' file; do
-        [ "$file" = "$main" ] || files+=("$file")
-        if file -b "$file" | grep -q 'Mach-O'; then machos+=("$file"); fi
+        [ "$file" = "$main" ] || others+=("$file")
     done < <(find "$app/Contents/MacOS" -type f -print0)
     # The old signatures go first. codesign reads a signature it replaces, and refuses one whose signing time and
     # secure timestamp differ by minutes: ONNX Runtime 1.32.0's libonnxruntime.dylib (signing time 07:27:15, its
     # timestamp 07:24:14) failed with "timestamps differ by 181 seconds - check your system clock".
-    printf '%s\0' "${machos[@]}" | xargs -0 -n 50 codesign --remove-signature
-    printf '%s\0' "${files[@]}" | xargs -0 -n 50 codesign "${options[@]}"
+    printf '%s\0' "${others[@]}" "$main" | xargs -0 -n 50 codesign --remove-signature
+    printf '%s\0' "${others[@]}" | xargs -0 -n 50 codesign "${options[@]}"
     codesign "${options[@]}" ${entitlements[@]+"${entitlements[@]}"} "$main"
     codesign "${options[@]}" ${entitlements[@]+"${entitlements[@]}"} "$app"
-    echo "Signed $mode: ${#files[@]} files, the app and its bundle"
+    echo "Signed $mode: ${#others[@]} libraries and programs, the app and its bundle"
 }
 
 notarise() {
@@ -126,6 +163,7 @@ notarise() {
 
 verify() {
     local app=${1:?app} mode=${2:?adhoc, adhoc-hardened or an identity}
+    check_layout "$app"
     codesign --verify --deep --strict --verbose=2 "$app"
     local details
     details=$(codesign --display --verbose=2 "$app" 2>&1)
@@ -160,10 +198,11 @@ cleanup() {
     rm -rf "$secrets_dir"
 }
 
-command=${1:?Usage: sign-macos.sh keys | keychain | sign <app> <mode> | notarise <app> | verify <app> <mode> | profile | keychain-path | cleanup}
+command=${1:?Usage: sign-macos.sh keys | keychain | layout <app> | check-layout <app> | sign <app> <mode> | notarise <app> | verify <app> <mode> | profile | keychain-path | cleanup}
 shift
 case "$command" in
-    keys | keychain | sign | notarise | verify | profile | cleanup) "$command" "$@" ;;
+    keys | keychain | layout | sign | notarise | verify | profile | cleanup) "$command" "$@" ;;
+    check-layout) check_layout "$@" ;;
     keychain-path) keychain_path ;;
     *) echo "Unknown command $command" >&2; exit 1 ;;
 esac

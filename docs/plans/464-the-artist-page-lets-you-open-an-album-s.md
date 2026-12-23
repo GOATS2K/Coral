@@ -141,8 +141,8 @@ Desktop (`tests/clients/Coral.Desktop.Tests`):
 
 ## Open questions
 
-1. Option A (under the row) or option B (beside the cards)?
+1. Option A (under the row) or option B (beside the cards)? Default without an answer: A. It works at every width and with Up next open.
 2. Your most played before the discography (as drawn) or after it?
 3. In All, two rows per type and See all (as drawn), or every release?
-4. Keep the grid/list switch on the artist page? The list view is the narrow release rows.
+4. Keep the grid/list switch on the artist page? The list view is the narrow release rows. Default without an answer: keep the switch, as drawn.
 5. The artist menu's "Discography" item goes (as planned), or becomes something else?

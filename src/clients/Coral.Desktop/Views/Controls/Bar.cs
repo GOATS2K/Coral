@@ -9,6 +9,8 @@ namespace Coral.Desktop.Views.Controls;
 /// <summary>
 /// The 4px seek and volume bars: a rounded track with a filled part. Click or drag sets <see cref="Value"/>
 /// (0...1); while dragging, <see cref="IsDragging"/> is set so the bound value can hold off live updates.
+/// A position bar sets <see cref="Value"/> once, when the user lets go. A <see cref="FollowsDrag"/> bar (volume) sets it
+/// on every move, and the mouse wheel moves it.
 /// </summary>
 public sealed class Bar : Control
 {
@@ -17,6 +19,7 @@ public sealed class Bar : Control
     public static readonly StyledProperty<IBrush?> TrackProperty = AvaloniaProperty.Register<Bar, IBrush?>(nameof(Track));
     public static readonly StyledProperty<IBrush?> FillProperty = AvaloniaProperty.Register<Bar, IBrush?>(nameof(Fill));
     public static readonly StyledProperty<double> ThicknessProperty = AvaloniaProperty.Register<Bar, double>(nameof(Thickness), 4);
+    public static readonly StyledProperty<bool> FollowsDragProperty = AvaloniaProperty.Register<Bar, bool>(nameof(FollowsDrag));
     public static readonly DirectProperty<Bar, bool> IsDraggingProperty =
         AvaloniaProperty.RegisterDirect<Bar, bool>(nameof(IsDragging), b => b.IsDragging, (b, v) => b.IsDragging = v, defaultBindingMode: BindingMode.OneWayToSource);
 
@@ -38,6 +41,7 @@ public sealed class Bar : Control
     public IBrush? Track { get => GetValue(TrackProperty); set => SetValue(TrackProperty, value); }
     public IBrush? Fill { get => GetValue(FillProperty); set => SetValue(FillProperty, value); }
     public double Thickness { get => GetValue(ThicknessProperty); set => SetValue(ThicknessProperty, value); }
+    public bool FollowsDrag { get => GetValue(FollowsDragProperty); set => SetValue(FollowsDragProperty, value); }
     public bool IsDragging { get => _dragging; set => SetAndRaise(IsDraggingProperty, ref _dragging, value); }
 
     /// <summary>Raised when the user lets go, with the chosen value.</summary>
@@ -91,9 +95,21 @@ public sealed class Bar : Control
         e.Handled = true;
     }
 
+    /// <summary>One wheel notch moves a <see cref="FollowsDrag"/> bar as far as an arrow key.</summary>
+    private const double WheelStep = 0.05;
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (!FollowsDrag || IsDragging || e.Delta.Y == 0) return;
+        Value = Math.Clamp(Value + WheelStep * e.Delta.Y, 0, 1);
+        e.Handled = true;
+    }
+
     private void Follow(PointerEventArgs e)
     {
         _dragValue = Bounds.Width > 0 ? Math.Clamp(e.GetPosition(this).X / Bounds.Width, 0, 1) : 0;
+        if (FollowsDrag) Value = _dragValue;
         InvalidateVisual();
     }
 }

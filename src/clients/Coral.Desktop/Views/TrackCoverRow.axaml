@@ -7,7 +7,7 @@
              x:Class="Coral.Desktop.Views.TrackCoverRow"
              x:DataType="vm:TrackRowViewModel">
   <!-- A 52px row with 40px art (Artist's most played, Search, Queue); the playing one shows bars over its art. -->
-  <Button Classes="plain tr" Classes.dragging="{Binding Dragging}" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
+  <Button AutomationProperties.Name="{Binding Title}" Classes="plain tr" Classes.dragging="{Binding Dragging}" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
     <AutomationProperties.HelpText>
       <MultiBinding Converter="{x:Static c:Converters.RowDescription}">
         <Binding Path="Track" />

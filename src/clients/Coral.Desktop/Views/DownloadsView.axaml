@@ -189,7 +189,7 @@
     <!-- Settings: New downloads (menu) and Location (Change… opens the folder picker), then the footnote. -->
     <Border Classes="setCard" Margin="0,0,0,8">
       <StackPanel>
-        <Button Name="NewDownloadsButton" Classes="plain setRow" Click="OnNewDownloads">
+        <Button AutomationProperties.Name="New downloads" AutomationProperties.HelpText="{Binding NewDownloads}" Name="NewDownloadsButton" Classes="plain setRow" Click="OnNewDownloads">
           <DockPanel>
             <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.ChevronDown}" Size="14" StrokeWidth="2" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
             <TextBlock DockPanel.Dock="Right" Classes="setValue" Text="{Binding NewDownloads}" />

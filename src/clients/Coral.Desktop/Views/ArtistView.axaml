@@ -16,25 +16,25 @@
       <StackPanel Classes="headName" VerticalAlignment="Bottom" Spacing="2">
         <TextBlock Classes="hero" Text="{Binding Name}" />
         <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,24,0,0">
-          <Button Classes="plain pill accent" Command="{Binding PlayCommand}">
+          <Button AutomationProperties.Name="Play" Classes="plain pill accent" Command="{Binding PlayCommand}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
               <TextBlock Text="Play" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Classes="plain pill" Command="{Binding ShufflePlayCommand}">
+          <Button AutomationProperties.Name="Shuffle" Classes="plain pill" Command="{Binding ShufflePlayCommand}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
               <TextBlock Text="Shuffle" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Classes="plain ib glass circle40" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Add to favourites">
+          <Button AutomationProperties.Name="Add to favourites" Classes="plain ib glass circle40" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Add to favourites">
             <Panel>
               <c:Icon Data="{x:Static t:Icons.Heart}" Size="18" IsVisible="{Binding !Favorited}" />
               <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" Foreground="{DynamicResource Page.AccentText}" />
             </Panel>
           </Button>
-          <Button Classes="plain ib glass circle40 more" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
+          <Button AutomationProperties.Name="More" Classes="plain ib glass circle40 more" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
         </StackPanel>
       </StackPanel>
     </DockPanel>

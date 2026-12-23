@@ -19,7 +19,7 @@
         <!-- The two choices: 72px rows, a 22px icon, the title 17/600 and one 13/18 line, a chevron. -->
         <Border Classes="authGroup" ClipToBounds="True" IsVisible="{Binding Choosing}">
           <StackPanel>
-            <Button Name="UseThisComputer" Classes="plain welcomeRow" Command="{Binding UseThisComputerCommand}" IsEnabled="{Binding !Starting}">
+            <Button AutomationProperties.Name="Use this computer" Name="UseThisComputer" Classes="plain welcomeRow" Command="{Binding UseThisComputerCommand}" IsEnabled="{Binding !Starting}">
               <DockPanel>
                 <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.DeviceComputer}" Margin="0,0,16,0" />
                 <Panel DockPanel.Dock="Right" Width="18" Margin="12,0,0,0">
@@ -35,7 +35,7 @@
               </DockPanel>
             </Button>
             <Border Height="1" Background="{DynamicResource Hairline}" />
-            <Button Classes="plain welcomeRow" Command="{Binding ConnectToServerCommand}" IsEnabled="{Binding !Starting}">
+            <Button AutomationProperties.Name="Connect to a server" Classes="plain welcomeRow" Command="{Binding ConnectToServerCommand}" IsEnabled="{Binding !Starting}">
               <DockPanel>
                 <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Server}" Margin="0,0,16,0" />
                 <Panel DockPanel.Dock="Right" Width="18" Margin="12,0,0,0">
@@ -55,7 +55,7 @@
           <TextBlock Text="{Binding ProblemTitle}" FontSize="22" LineHeight="28" FontWeight="Bold" HorizontalAlignment="Center" />
           <TextBlock Text="{Binding ProblemLine}" FontSize="15" LineHeight="20" TextWrapping="Wrap"
                      TextAlignment="Center" Foreground="{DynamicResource SignIn.Secondary}" Margin="0,8,0,0" />
-          <Button Classes="authButton" Margin="0,24,0,0" Command="{Binding TryAgainCommand}">
+          <Button AutomationProperties.Name="Try again" Classes="authButton" Margin="0,24,0,0" Command="{Binding TryAgainCommand}">
             <Panel>
               <TextBlock Text="Try again" IsVisible="{Binding !TryAgainCommand.IsRunning}" />
               <TextBlock Text="Trying…" IsVisible="{Binding TryAgainCommand.IsRunning}" />

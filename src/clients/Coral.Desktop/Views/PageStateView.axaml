@@ -18,7 +18,7 @@
         <TextBlock Text="{Binding Error}" FontSize="15" LineHeight="22" Foreground="{DynamicResource Page.Secondary}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
         <StackPanel Orientation="Horizontal" Spacing="12">
           <Button Classes="plain dlgButton" Content="Downloads" Command="{Binding OpenDownloadsCommand}" IsVisible="{Binding ShowDownloadsButton}" />
-          <Button Classes="plain dlgButton" HorizontalAlignment="Left" Command="{Binding TryAgainCommand}">
+          <Button AutomationProperties.Name="Try again" Classes="plain dlgButton" HorizontalAlignment="Left" Command="{Binding TryAgainCommand}">
             <Panel>
               <TextBlock Text="Try again" IsVisible="{Binding !Retrying}" />
               <TextBlock Text="Trying…" IsVisible="{Binding Retrying}" />

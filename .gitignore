@@ -585,8 +585,4 @@ src/Coral.Essentia.Bindings/wrapper/bin/
 src/Coral.Essentia.Bindings/wrapper/lib/
 src/Coral.Essentia.Bindings/wrapper/build/
 src/Coral.Essentia.Bindings/wrapper/Coral.Es.*/
-src/inference/Coral.Essentia.Cli/lib
-src/inference/Coral.Essentia.Cli/include
-src/inference/Coral.Essentia.Cli/bin
-src/inference/Coral.Essentia.Cli/Coral.Es.*/
 .claude/settings.local.json

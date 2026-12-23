@@ -28,11 +28,4 @@
       <ProjectReference Include="..\..\lib\Coral.Services\Coral.Services.csproj" />
     </ItemGroup>
 
-    <Target Name="CopyBindingLibraries" AfterTargets="AfterBuild" Condition="'$(SkipEssentiaBuild)' != 'true'">
-        <ItemGroup>
-            <BindingLibraries Include="..\..\inference\Coral.Essentia.Cli\build\Debug\**" />
-        </ItemGroup>
-        <Copy SourceFiles="@(BindingLibraries)" DestinationFolder="$(OutDir)\%(RecursiveDir)" SkipUnchangedFiles="false" />
-    </Target>
-
 </Project>

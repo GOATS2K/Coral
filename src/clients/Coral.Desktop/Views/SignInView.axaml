@@ -59,8 +59,8 @@
                 IsDefault="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ShowsSignIn}">
           <Panel>
             <TextBlock Text="{Binding SubmitLabel}" IsVisible="{Binding !SubmitCommand.IsRunning}" />
-            <Path Classes="spinner" Width="18" Height="18" Stretch="Uniform" Data="M11,1.25 A9.75,9.75 0 0 1 20.75,11"
-                  Stroke="{DynamicResource BrandNav}" StrokeThickness="2" StrokeLineCap="Round" IsVisible="{Binding SubmitCommand.IsRunning}"
+            <Arc Classes="spinner" Width="18" Height="18"
+                  Stroke="{DynamicResource BrandNav}" StrokeThickness="2" IsVisible="{Binding SubmitCommand.IsRunning}"
                   AutomationProperties.Name="Signing in" />
           </Panel>
         </Button>

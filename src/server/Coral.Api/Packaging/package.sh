@@ -35,7 +35,7 @@ stage=$work/$folder
 # CoralBundlePrograms: Coral.Api imports src/tools/libmpv-build/Programs.targets, which copies ffmpeg, ffprobe and
 # licenses/ffmpeg next to it. The publish also builds the web app (bun install, bun run build).
 dotnet publish "$repo/src/server/Coral.Api/Coral.Api.csproj" -c Release -r "$rid" --self-contained -o "$stage" \
-    -p:Version="$version" -p:EnableCompressionInSingleFile=true -p:CoralBundlePrograms=true \
+    -p:Version="$version" -p:CoralBundlePrograms=true \
     -p:CoralLibmpvDir="$libmpv/" -p:SkipSwaggerGen=true -p:SkipEssentiaBuild=true
 for file in Coral.Api$exe ffmpeg$exe ffprobe$exe licenses/ffmpeg/BUILDINFO.txt wwwroot/index.html; do
     [ -f "$stage/$file" ] || { echo "The publish has no $file." >&2; exit 1; }

@@ -50,7 +50,7 @@
         </Panel>
 
           <!-- More like this, with the ∞ autoplay toggle. -->
-          <DockPanel Name="MoreLikeThisHead" Margin="12,16,12,4" IsVisible="{Binding HasTrack}">
+          <DockPanel Margin="12,16,12,4" IsVisible="{Binding HasTrack}">
             <!-- Off: the text colour on the pill; on: the accent fill with its ink (Styles.axaml, Button.autoplay). -->
             <Button DockPanel.Dock="Right" Classes="plain autoplay" Width="32" Height="32" CornerRadius="16" HorizontalContentAlignment="Center"
                     Command="{Binding ToggleAutoplayCommand}" ToolTip.Tip="Autoplay"

@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223202121_TrackListVersion";
+    public override string LastMigrationId => "20261223211941_TrackListVersion";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -102,6 +102,41 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ArtistsId");
 
                 b.ToTable("AlbumArtistWithRole");
+            });
+
+        modelBuilder.Entity("Coral.Database.Models.AlbumRedirect", b =>
+            {
+                b.Property<Guid>("FromAlbumId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("DiscTotal")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("GroupKey")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("ReleaseYear")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("ToAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("TrackTotal")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("FromAlbumId");
+
+                b.HasIndex("ToAlbumId");
+
+                b.ToTable("AlbumRedirects");
             });
 
         modelBuilder.Entity("Coral.Database.Models.Artist", b =>

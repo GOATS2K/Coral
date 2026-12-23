@@ -397,6 +397,8 @@ public partial class MainWindow : Window
             SidebarPanel.Margin = new Thickness(12, 44, 12, 16);
             RailPanel.Margin = new Thickness(8, 44, 8, 16);
             CaptionButtons.IsVisible = true;
+            // Styles.axaml keeps the scroll bars out of the resize border and the taller top bar.
+            Classes.Add("win");
             // The top bar moves below the 32px caption strip, its back/forward row centred at y=60
             // (with the Up next header). The strip above is part of the bar: page background, draggable.
             TopBar.Height = 92;

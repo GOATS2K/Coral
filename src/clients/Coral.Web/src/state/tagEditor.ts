@@ -1,0 +1,35 @@
+import { atom, getDefaultStore } from 'jotai'
+import type { Artwork } from '../api/client'
+import type { TagFile } from '../ui/tagPattern'
+
+/** DESIGN ONLY (task 463): what the tag editor shows. */
+export type TagTab = 'tags' | 'rename' | 'names' | 'cover'
+export type TagEditorRequest = {
+  option: 'dialog' | 'page'
+  title: string
+  artwork?: Artwork | null
+  files: TagFile[]
+  tab?: TagTab
+  /** The pattern the Rename or From names tab starts with. */
+  pattern?: string
+  /** The patterns menu is open. */
+  patternsOpen?: boolean
+  /** The files ticked on the page option (indexes); every file when left out. */
+  checked?: number[]
+  /** A tag added in the Tags list (the design shows one). */
+  added?: { key: string; value: string }
+  /** Tags whose value is only in Coral: tag → the file's own value. */
+  coralOnly?: Record<string, string>
+  /** Where changes go: into the files, or only in Coral. Remembered per user. */
+  saveTo?: 'files' | 'coral'
+  /** Files Coral can't write (read-only, a format it can't write safely). */
+  unwritable?: number
+  /** The tracks are one album, alone in their folder: the cover can be saved as an image there. */
+  folderCover?: boolean
+  /** After saving: the files that failed and why. */
+  failed?: { name: string; reason: string }[]
+}
+
+export const tagEditorAtom = atom<TagEditorRequest | null>(null)
+export function openTagEditor(r: TagEditorRequest | null) { getDefaultStore().set(tagEditorAtom, r) }
+

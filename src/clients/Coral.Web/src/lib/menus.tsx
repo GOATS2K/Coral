@@ -142,7 +142,7 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
       artistItem(mainArtists(t)),
     ]),
   ]
-  groups.push(compact([trackDetailsItem(t), analyseTrackItem(t)]))
+  groups.push(compact([trackDetailsItem(t), editTagsItem(), analyseTrackItem(t)]))
   groups.push([recommendItem(t)])
   if (opts.playlist) {
     const { id, entryId } = opts.playlist
@@ -165,6 +165,11 @@ function recommendItem(t: Track): MenuItem {
 
 function trackDetailsItem(t: Track): MenuItem {
   return { label: 'Track details', icon: <I.PianoKeys />, onSelect: () => openTrackDetails(t) }
+}
+
+/** Admins: the tag editor (task 463, design only: it opens nothing yet). */
+function editTagsItem(): MenuItem | false {
+  return store.get(userAtom)?.role === 'Admin' && { label: 'Edit tags', icon: <I.Pencil />, onSelect: () => undefined }
 }
 
 /** Admins: key, BPM and mood again for this track. */
@@ -242,7 +247,7 @@ export function albumMenu(a: SimpleAlbum): MenuSpec {
         favouriteItem('album', a.id, a.favorited),
       ],
       compact([!isCompilation(a) && artistItem(a.artists)]),
-      compact([canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
+      compact([editTagsItem(), canAnalyseAlbum() && { label: 'Analyse again', icon: <I.Waveform />, onSelect: () => void analyseAlbum(a) }]),
     ],
   }
 }

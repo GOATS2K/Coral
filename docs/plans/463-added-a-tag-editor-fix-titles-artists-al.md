@@ -1,0 +1,203 @@
+# 463: Tag editor in Coral
+
+## Goal
+
+Admins fix tags, file names and covers in Coral.Web and Coral.Desktop, without Mp3tag or foobar2000. The design
+starts from the user's three most common jobs:
+
+1. **Custom tags**: add, change and remove any tag, also ones Coral has no field for (LABEL, CATALOGNUMBER, EDITION).
+2. **File names from tags**: rename (and move) the selected files after a pattern.
+3. **Tags from file names**: read tags out of the names with a pattern.
+
+Plus the album **cover** (add, replace, remove) and **Undo** for the last change. Every change goes either **into the
+files** or **only into Coral** (the database). The user picks; Coral remembers the pick.
+
+Never: damage a file, lose a tag Coral doesn't know, overwrite another file, leave the music folder, or lose a track's
+plays, favourites, playlists and analysis.
+
+## The two design options
+
+Screenshots are on the task (real files and tags of the test library: Travel Light, Pivot / Sinkhole, Sublimation,
+Untrue). Both options share the four panes, the patterns, the "Save to" choice and the "not saved" dialog.
+
+- **A. One dialog with four tabs**: Tags · Rename · From names · Cover. "Edit tags" in the track menu edits that track,
+  in the album menu (card and page ···) the album's tracks. Small and in place. The files are the ones it was opened
+  from: it has no file picker of its own.
+- **B. An Edit tags page**: the files with check boxes on the left, the tags of the ticked files on the right, and
+  Rename, From names and Cover as buttons that open the same panes as dialogs. Any set of files, closest to Mp3tag.
+  Opened from the same menu items. On a phone the tags list follows the file list.
+
+My pick is **A**: it covers the three jobs where people already are (album page, track rows), and "any selected
+tracks" comes from where it is opened. B is the better choice if picking files by hand inside one album matters more.
+
+## Where a change goes: files or only Coral
+
+- "Save to: Files | Only Coral" sits left of the buttons (Tags and From names), and in the cover's choices.
+- **First time: Files.** The point of the task is to stop using Mp3tag: a fixed tag must reach every app that reads
+  the files (Rekordbox, phones, other players), and the write is made safe below. The pick is kept per user on the
+  server, so Web and Desktop share it.
+- A file Coral can't write (read-only, a format left out below, a drive that is gone) gets "only in Coral" for its
+  changes: the Tags pane says "2 files are read-only. Their changes stay in Coral.", and the "not saved" dialog's
+  button is "Save in Coral".
+- **Only in Coral** survives every rescan, also when the file's other tags change later. Coral keeps the file's own
+  value next to it, so the row shows "Only in Coral. The file has “…”." Saving with "Files" writes it into the file
+  and drops the Coral-only value; "Use the file's value" (on that line) drops it without writing.
+- **Albums are grouped by the values Coral shows**, wherever they are stored: the indexer applies Coral-only values to
+  what it read from the file before it groups (AlbumIdentity), so an album name fixed only in Coral regroups the same
+  as one fixed in the file.
+- Renaming always changes files. A cover can be "Only Coral" too.
+
+## Formats
+
+Coral scans flac, mp3, mp2, wav, m4a, ogg, alac, aif, opus, aiff, wv, ape, wma, dsf, dff (DirectoryScanner). The first
+version **writes**:
+
+| Format | Tags | Why it is safe |
+|---|---|---|
+| FLAC (.flac) | Vorbis comments, PICTURE blocks | ATL rewrites metadata blocks only; STREAMINFO MD5 and the audio packet hash check it |
+| MP3 (.mp3) | ID3v2 (version kept as found), ID3v1 left as found | tag at the front, audio frames untouched |
+| M4A (.m4a: AAC and ALAC) | iTunes atoms, ----:com.apple.iTunes freeform | ATL moves `moov` and fixes chunk offsets; the packet hash proves the audio still reads the same |
+| Ogg Vorbis (.ogg), Opus (.opus) | Vorbis comments, METADATA_BLOCK_PICTURE | ATL rewrites the comment header pages and renumbers pages; checked by the packet hash |
+
+The test library holds 536 m4a, 33 flac and 27 mp3 files, so the big three get real-file tests.
+
+**Left out** (they get "Only in Coral"): wav and aif/aiff (tags live in RIFF/AIFF chunks that players read
+differently), wma (ASF), ape and wv (APEv2: no test files yet), dsf and dff (DSD; ATL can't write DFF), mp2 and raw
+.alac (rare, untested). The safety steps below don't depend on the format, so adding one later is a test matrix entry.
+
+## Safe writing (TagWriter)
+
+For each file, alone, so one failure never stops the others:
+
+1. **Checks** with a clear reason each: "This file is playing." (any device of any user plays it, from
+   PlaybackSessions, or the embedded Desktop player has it open), "This file is read-only.", "Coral can't reach this
+   file's drive.", "Coral can't write this type of file.", "This file changed since you opened it." (size or write
+   time differ from what the editor showed).
+2. **Copy** it to `.<name>.<random>.coral-tmp` in the same folder (same drive, so the swap is one rename). The name is
+   hidden and not an audio extension, so the scanner and the file watcher skip it.
+3. **Write** the tags to the copy with ATL. Only the changed fields are set; every other field (AdditionalFields,
+   pictures, chapters, lyrics, ReplayGain, Serato data) stays as ATL read it.
+4. **Verify** the copy: ATL reads it again; the changed fields have the new values; every other field and picture is
+   byte for byte as before; ffmpeg's hash of the audio packets (`-map 0:a -c copy -f md5`) and the duration equal the
+   original's. Any difference: delete the copy, report "Coral couldn't save this file safely.", leave the original.
+5. **Swap**: check the original is still unchanged, then `File.Move(copy, original, overwrite: true)`. Permissions are
+   copied from the original first.
+6. **Show it at once**: the changed files are indexed again right away (see "Library"), with no rescan.
+
+ATL settings: keep each file's ID3v2 version, never add a tag type the file didn't have (no new ID3v1 or APE tags).
+
+## Patterns (Mp3tag's language)
+
+One engine, `TagPattern` in Coral.Services, serves Web and Desktop through preview endpoints, so both show the same
+results. Same results as Mp3tag for what it supports, a clear message for the rest.
+
+- `%tag%` for any tag, any case (`%ALBUMARTIST%` = `%albumartist%`), with Mp3tag's names: ALBUMARTIST, YEAR, TRACK
+  (the number without "/13"), DISCNUMBER, and any custom tag. `%_extension%`, `%_filename%`, `%_folder%`.
+- `'text'` is literal, `''` is a quote. `\` starts a folder (rename only).
+- First functions: `$upper`, `$lower`, `$caps`, `$num(x,n)`, `$left(x,n)`, `$right(x,n)`, `$replace(x,a,b)`,
+  `$trim`, `$if(x,a,b)`, `$if2(a,b)`. Anything else: "Coral can't use $regexp." under the field, and nothing is
+  changed. Unclosed `%`, `'` or `(`: "A % has no end." and the like.
+- **Tags from names**: each `%tag%` takes the text up to the next literal, as Mp3tag's "Filename - Tag" does. A name
+  that doesn't fit keeps its tags and its row says "Doesn't fit".
+- **A way in**: the Patterns menu lists the user's recent patterns (kept per user on the server, 10 per kind) and
+  ready-made ones with a plain name ("Album folder, numbered", "Number, artist, title", "Number and title"). Under
+  the field, "Example:" shows the first selected file's result, live while typing.
+- **Preview before anything changes**: every file's new folder and name (folders grouped, with the current name under
+  it), or every file's values in a table. Characters a name can't have (`\ / : * ? " < > |`) become "-" and are
+  marked in the name. An empty tag shows as ∅ where it was left out, with "CATALOGNUMBER is empty in 2 files."
+  (Pivot / Sinkhole has no catalogue number and a "/" in its album name.)
+
+## Renaming and moving
+
+- A pattern with `\` creates folders, so renaming also moves files. The target must stay inside the track's music
+  folder (resolved full paths, no `..`, no links out). Name parts are trimmed, trailing dots dropped (Windows) and kept
+  under 255 bytes.
+- Never overwrite: a name another file already has, or two files getting one name (compared ignoring case on Windows
+  and macOS), stops that file with "Another file has this name."
+- The track keeps its id: the AudioFile row's path changes in the same step as the move (as HandleRename does), so
+  plays, favourites, playlists, embeddings, key, BPM and mood stay.
+- A cover image in the folder (cover.jpg and the like) moves along when every audio file of the folder moves to the
+  same new folder. A folder Coral emptied is removed; one with anything left stays.
+- The dialog says: "Other apps, such as Rekordbox, lose renamed files."
+- The file watcher ignores paths Coral itself just changed (a short-lived set of own changes), so it doesn't queue a
+  rename scan for them.
+
+## Cover
+
+Add, replace, remove. "Save to": **Each file** (embedded front cover; other pictures stay), **Album folder** (an image
+next to the music), **Only Coral** (Coral's artwork only). Album folder is offered only when it can't end up on other
+music: the tracks are one album and their folder (disc folders count as one) holds no other audio. Coral already
+prefers a folder image (IndexerService.PickArtwork), so writing into the files when a folder image exists also says
+so: "This folder has a cover image. Coral shows that one." Remove with "Album folder" moves the image to the undo
+store, never deletes it outright.
+
+## Undo
+
+The last change per user (tags, renames, cover) can be undone from its toast ("Saved 13 files." / "Renamed 13 files."
+with Undo, the existing toast) and from the editor. Coral stores the old values, Coral-only rows, paths and the old
+cover image under the data folder, and undoes through the same safe write and rename steps. A file changed since is
+skipped with "This file changed since." Undo of a rename brings the old names and folders back.
+
+## Library at once
+
+`ScanJob` gets a new type, `Files`: a list of audio file paths and a completion the API awaits. ScanWorker stays the
+one owner of indexing (no locks): it reads the files again, applies Coral-only values and saves, through the existing
+`IndexDirectoryGroups` path, which updates rows in place (UpdateTrackBulk keeps track ids) and regroups albums,
+credits and covers. Clients get the existing library hub refresh. Analysis isn't queued again for tag changes.
+
+## What changes (files)
+
+Server and libraries:
+- `src/lib/Coral.Database.Models/TagOverride.cs` (new): AudioFileId, Key, Value (null = removed), FileValue.
+  `UserTagSettings` (new, or columns on User): SaveTo, recent patterns. Cover override: a flag on `Artwork`.
+- `src/lib/Coral.Database/CoralDbContext.cs`, a migration.
+- `src/lib/Coral.Services/Tagging/` (new): `TagPattern.cs` (engine), `TagKeys.cs` (names per format to one name),
+  `TagWriter.cs` (copy, write, verify, swap), `AudioHash.cs` (ffmpeg packet hash), `FileRenamer.cs`, `CoverWriter.cs`,
+  `TagEditService.cs` (load, preview, save, undo), `TagUndoStore.cs`.
+- `src/lib/Coral.Services/Indexer/IndexerService.cs`: apply TagOverrides after ATL reads a folder, before grouping;
+  refresh `FileValue`.
+- `src/lib/Coral.Services/ChannelWrappers/ScanChannel.cs`, `src/server/Coral.Api/Workers/ScanWorker.cs`: `Files` jobs.
+- `src/server/Coral.Api/Workers/FileSystemWatcherWorker.cs`: skip Coral's own changes and `.coral-tmp` files.
+- `src/server/Coral.Api/Controllers/TagsController.cs` (new, `[AdminOnly]`): `GET /api/tags?trackIds=`,
+  `POST /api/tags/preview/rename`, `POST /api/tags/preview/from-names`, `POST /api/tags` (tags, saveTo),
+  `POST /api/tags/rename`, `POST /api/tags/from-names`, `PUT`/`DELETE /api/tags/cover`, `POST /api/tags/undo`,
+  `GET`/`PUT /api/tags/settings` (saveTo, recent patterns). Results list each file's outcome; errors use APIError.
+- `src/lib/Coral.Dto`: the DTOs. `openapi.json` from the build; `VERSION` minor up.
+
+Clients:
+- Coral.Web: `src/ui/TagEditor.tsx`, `src/state/tagEditor.ts`, styles in `src/index.css`, "Edit tags" in
+  `src/lib/menus.tsx` (already in this commit as design), `src/api/schema.d.ts`. `src/ui/tagPattern.ts` is a
+  design stand-in and goes: previews come from the server.
+- Coral.Desktop: the same editor in Avalonia (`Views/TagEditorView.axaml`, a view model, `Api/Models.g.cs`), "Edit
+  tags" in `ViewModels/Menus.cs`. Designed from the approved web option with headless renders before it's built.
+- `docs/design/web/README.md`: the editor's rules once approved.
+
+## How it will be tested
+
+- **Per format, on real files** (copies of test-library files and small fixtures made with ffmpeg for flac, mp3,
+  m4a AAC/ALAC, ogg, opus): write a changed title, a custom tag, a removed tag, a new cover; then the audio packet hash
+  and duration are equal, every other tag and picture is equal, and the file still reads in ffprobe and ATL.
+- **Never damage**: the verify step fails (a faked ATL write that changes audio) → the original is byte for byte the
+  same and no `.coral-tmp` is left. A crash between copy and swap leaves only a temp file, which startup removes.
+- **Clear messages**: read-only file, missing drive (folder removed), playing track, unknown format, file changed
+  since: each fails alone, the others save.
+- **Coral-only**: survives a rescan, also after the file's other tags change; FileValue follows the file; albums
+  regroup by the shown name; "use the file's value" and writing to the file both clear it.
+- **Patterns**: a table of Mp3tag results for the user's two patterns and every function, quotes, `\`, empty tags,
+  bad characters, unknown functions. From names: matches, misses, custom tags.
+- **Renaming**: never overwrites, never leaves the music folder (`..`, absolute parts, links), keeps track ids,
+  plays, favourites, playlist entries and analysis; the cover image moves with a whole album; undo restores names and
+  folders; the watcher queues nothing.
+- **Library at once**: after a save the API returns the new title and album without a scan.
+- **Web e2e** (mocked API): open from the album menu, change a tag, preview a rename, the not-saved dialog, Undo toast.
+  **Desktop view tests** for the editor's states.
+- Manual check against `.kiruna/scratch-api.sh` with real files of the test library.
+
+## Open questions
+
+1. Option A or B?
+2. Replacement for characters a name can't have: "-" everywhere (as "Hospital- We Are 21" in the test library), or
+   per character like Mp3tag's settings?
+3. A long full scan is running: tag saves wait for it, or Coral runs `Files` jobs between the scan's folders?
+4. Should "Save to: Files" also write the tags of Coral-only rows the user didn't touch, or only the edited ones?
+5. Number tracks (auto-numbering) and case conversion as their own tools in a later task?

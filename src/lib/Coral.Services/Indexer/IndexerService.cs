@@ -1003,12 +1003,37 @@ public class IndexerService : IIndexerService
         // Paths as they are spelled on disk. File.Exists ignores case on Windows and macOS, so a file renamed only in
         // case ("remix" -> "Remix") kept its old row, and the scan added a second track for the new spelling.
         // An unreachable library (a drive not mounted) has lost nothing: delete no tracks for it.
-        if (!Directory.Exists(library.LibraryPath))
+        var root = new DirectoryInfo(library.LibraryPath);
+        if (!root.Exists)
         {
             return [];   // DirectoryScanner has logged it
         }
-        var onDisk = Directory.EnumerateFiles(library.LibraryPath, "*", SearchOption.AllDirectories)
-            .ToHashSet(StringComparer.Ordinal);
+        // Spelled as DirectoryScanner spells them (FileInfo.FullName under the same DirectoryInfo): a library stored
+        // as "C:/Music" or "/music//x" once matched none of its files, and every track was deleted. A folder that
+        // can't be read throws (UnauthorizedAccessException, IOException), and the scan stops before it deletes:
+        // keep SearchOption.AllDirectories. EnumerationOptions' default skips what can't be read (IgnoreInaccessible),
+        // and its tracks would look missing.
+        HashSet<string> onDisk;
+        try
+        {
+            onDisk = root.EnumerateFiles("*", SearchOption.AllDirectories).Select(f => f.FullName).ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("Can't read library {Directory}. No tracks deleted. {Reason}", library.LibraryPath, e.Message);
+            throw;
+        }
+
+        // A drive not mounted leaves its empty mount folder on Linux: not one audio file where there were tracks.
+        // A user empties a library by removing its folder in Settings.
+        if (!onDisk.Any(DirectoryScanner.IsAudioPath)
+            && await _context.AudioFiles.AnyAsync(f => f.LibraryId == library.Id))
+        {
+            _logger.LogWarning("Library {Directory} has no audio files. No tracks deleted.",
+                library.LibraryPath);
+            return [];
+        }
+
         var goneSkipped = (await _context.SkippedFiles.Where(f => f.LibraryId == library.Id)
                 .Select(f => new { f.Id, f.FilePath }).ToListAsync())
             .Where(f => !onDisk.Contains(f.FilePath)).Select(f => f.Id).ToList();

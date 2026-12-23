@@ -4,6 +4,7 @@ using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.Services.ChannelWrappers;
 using Coral.Services.Helpers;
+using Coral.Services.Indexer;
 using Coral.Services.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -730,15 +731,19 @@ namespace Coral.Services
                     throw new ApplicationException("Content directory does not exist.");
                 }
 
-                var library = await _context.MusicLibraries.FirstOrDefaultAsync(m => m.LibraryPath == path)
-                              ?? new MusicLibrary()
-                              {
-                                  LibraryPath = path,
-                                  AudioFiles = new List<AudioFile>()
-                              };
+                path = LibraryPaths.Normalize(path);
+                var library = await _context.FindLibrary(path);
+                if (library == null)
+                {
+                    library = new MusicLibrary
+                    {
+                        LibraryPath = path,
+                        AudioFiles = new List<AudioFile>()
+                    };
+                    _context.MusicLibraries.Add(library);
+                }
 
                 library.ScanHeld = holdScan;
-                _context.MusicLibraries.Add(library);
                 await _context.SaveChangesAsync();
                 if (holdScan)
                 {

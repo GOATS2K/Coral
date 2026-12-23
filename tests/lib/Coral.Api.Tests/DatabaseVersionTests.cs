@@ -70,6 +70,35 @@ public class DatabaseVersionTests : IDisposable
     }
 
     [Fact]
+    public async Task ADataMigrationNotRunYetIsCopiedBeforeToo()
+    {
+        await using var db = Open();
+        await db.Database.MigrateAsync();
+        string[] build = ["2026_01_01_01_Older", "2026_02_01_01_Newer"];
+        // A new database (no tracks, nothing recorded): nothing to keep
+        await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, dataMigrations: build);
+        Assert.False(Directory.Exists(Path.Combine(_dir, "backups")));
+
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO DataMigrations (Id, AppliedAt, DurationMs, AppVersion) VALUES ('2026_01_01_01_Older', '2026-01-01', 0, '1')");
+        await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, dataMigrations: build);
+        var backup = Path.Combine(_dir, "backups", "coral-before-2026_02_01_01_Newer.db");
+        Assert.Equal([Path.GetFileName(backup)], Directory.GetFiles(Path.Combine(_dir, "backups")).Select(Path.GetFileName));
+
+        // All of them had: no copy
+        File.Delete(backup);
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO DataMigrations (Id, AppliedAt, DurationMs, AppVersion) VALUES ('2026_02_01_01_Newer', '2026-01-01', 0, '1')");
+        await CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, dataMigrations: build);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "backups")));
+
+        // No space: it stops, as before a schema migration
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM DataMigrations WHERE Id = '2026_02_01_01_Newer'");
+        await Assert.ThrowsAsync<DatabaseBackupException>(() =>
+            CoralServer.BackUpBeforeMigrating(db, NullLogger.Instance, _ => 1000, build));
+    }
+
+    [Fact]
     public async Task NoSpaceForTheCopyStopsBeforeTheMigration()
     {
         await using var db = Open();

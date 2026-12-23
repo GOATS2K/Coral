@@ -133,6 +133,9 @@ public class IndexerService : IIndexerService
         await _context.MusicLibraries.Where(l => l.Id == library.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, true));
     }
+    // Ids of emptied albums by their key, for a new album of that key (AlbumRedirects). Loaded once per scan.
+    private Dictionary<AlbumRedirects.Key, Guid>? _oldAlbumIds;
+
     // A folder's first scan (it has never finished one): its new albums get the oldest date of their files
     private bool _firstScan;
 
@@ -1005,6 +1008,9 @@ public class IndexerService : IIndexerService
 
         // The same album: name, year and totals as tagged, plus its album artist or folder (AlbumIdentity)
         var groupKey = AlbumIdentity.GroupKey(atlTrack);
+        // An album of this key that a join or regroup emptied before gets its old id back: apps keep album ids
+        _oldAlbumIds ??= await AlbumRedirects.OldIds(_context);
+        var key = new AlbumRedirects.Key(sanitizedAlbumName, atlTrack.Year, atlTrack.DiscTotal, atlTrack.TrackTotal, groupKey);
         var album = await _context.Albums.GetOrAddBulk(
             keySelector: a => new
             {
@@ -1016,7 +1022,7 @@ public class IndexerService : IIndexerService
             },
             createFunc: () => NewAlbum(new Album
             {
-                Id = Guid.NewGuid(),
+                Id = _oldAlbumIds.Remove(key, out var oldId) ? oldId : Guid.NewGuid(),
                 Name = sanitizedAlbumName,
                 ReleaseYear = atlTrack.Year,
                 DiscTotal = atlTrack.DiscTotal,
@@ -1308,6 +1314,8 @@ public class IndexerService : IIndexerService
             if (await _context.Tracks.AnyAsync(t => t.AlbumId == oldAlbumId))
                 continue;
             var target = targets.MaxBy(t => t.Value).Key;
+            // Apps keep album ids (downloads): the old id opens the album most of its tracks went to
+            await AlbumRedirects.Add(_context, oldAlbumId, target);
             // Every user's (the scan has no signed-in user), except users who have the target already
             var moved = await _context.FavoriteAlbums.IgnoreQueryFilters()
                 .Where(f => f.AlbumId == oldAlbumId
@@ -1610,6 +1618,9 @@ public class IndexerService : IIndexerService
             if (await RefreshAlbums(null, cancellationToken))
                 await DeleteEmptyArtistsAndAlbums();
         }
+
+        await AlbumRedirects.DeleteGivenBack(_context);
+        _oldAlbumIds = null;
 
         _logger.LogInformation("Finalized indexing for {Directory}", library.LibraryPath);
 

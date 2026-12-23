@@ -115,12 +115,17 @@ sets 2.3.0. The branch re-checks `VERSION` after each merge of main.
 - Web: `player/libraryQueue.ts` (new) holds the source (the next tracks of the shuffle or of the list) and the
   top-up, and runs after each track change (it subscribes to the playing index; `engine.ts` doesn't change). Desktop:
   the same in `Playback/LibraryQueue.cs` (new), on the Player's `QueueChanged`.
-- A source ends when another play replaces the queue (its last entry leaves the queue).
+- **A click on a row with the shuffle button on:** the clicked track plays first, then the server's shuffle for this
+  Find text (a new seed, the clicked track left out), so the whole list plays in random order. With an empty field
+  that shuffle follows the Shuffle rule (no tracks over 20 minutes, no hidden tracks).
+- A source ends when another play replaces the queue (its last entry leaves the queue). The top-up checks this after
+  every answer, before it adds anything, so an album started while the next tracks load keeps only its own tracks.
+  Shuffle also doesn't start when another play began while its first tracks loaded.
 - Started while this device controls another one with Play on: the next 450 go there once, as Add to queue, so that
   device also has 500.
 - Desktop doesn't keep page and shuffle answers in its offline cache (each seed and Find text is a new address).
-- Turning the shuffle button on during a list source shuffles the queued tracks, as today, and the top-up goes on in
-  list order after them.
+- Turning the shuffle button on while a list already plays shuffles the queued tracks, as today, and the top-up goes
+  on in list order after them.
 
 ### 5. Play on
 
@@ -200,6 +205,8 @@ No time limits in tests. Speed is measured by hand (below).
   Playlists card is hidden at desktop width and shown on the phone; Shuffle plays at once, fills to 500 ahead and tops up; Shuffle
   with Find text plays exactly the matches; a row click plays from that row and fills past the loaded rows;
   scrolling loads the next page.
+- Web e2e and Coral.Desktop.Tests: an album started while the next page is held, or while Shuffle's first tracks are
+  held, keeps only its own tracks; with shuffle on, a row click plays that track first and then the list out of order.
 - Coral.Desktop.Tests: the sidebar row lights on Tracks; the Playlists card shows only in the tablet window; Player
   fills to 500 ahead and tops up, for shuffle and list; offline Shuffle with an empty field leaves out long and hidden downloads, with Find
   text it plays what is shown.

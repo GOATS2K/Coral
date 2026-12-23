@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, libraryTracks, real, shuffleList, test, trackList } from './mock-api.ts'
+import { albums, expect, libraryTracks, real, shuffleList, test, trackList } from './mock-api.ts'
 
 // Task 466: Tracks in the sidebar, a paged Tracks page, and Shuffle and rows that go on past what is loaded.
 test.skip(real, 'needs the mocked 1,210-track library')
@@ -96,5 +96,67 @@ test('a row plays from there on through the whole list, past the loaded rows', a
   const list = trackList().map((t) => t.id)
   await expect.poll(async () => (await queue(page)).ids.length).toBe(501)
   expect((await queue(page)).ids).toEqual(list.slice(2, 503))
+  expect(errors).toEqual([])
+})
+
+/** Plays an album's tracks through the engine, as an album page does. */
+async function playAlbum(page: Page, tracks: unknown[]) {
+  await page.evaluate(async (t) => {
+    const m = await import('/src/player/engine.ts') as unknown as { playTracks: (t: unknown[], i: number, c: unknown) => void }
+    m.playTracks(t, 0, { kind: 'album', id: 'album' })
+  }, tracks)
+}
+
+/** Lets the page run the answers it already has (two frames), before the queue is read. */
+const settle = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+
+test('an album started while the next page loads keeps its own queue', async ({ page, server, errors }) => {
+  await page.goto('/tracks')
+  const rows = page.locator('.tracks .tr')
+  await expect(rows).toHaveCount(200)
+  const next = server.hold(/^\/api\/tracks\/page$/)
+  await rows.nth(0).getByRole('button', { name: `Play ${trackList()[0].title}` }).click()
+  await expect.poll(() => next.requests()).toBe(1)
+  const album = albums[1].tracks
+  await playAlbum(page, album)
+  const answer = page.waitForResponse((r) => r.url().includes('/api/tracks/page'))
+  next.release()
+  await answer
+  await settle(page)
+  expect((await queue(page)).ids).toEqual(album.map((t) => t.id))
+  expect(errors).toEqual([])
+})
+
+test('an album started while Shuffle starts wins', async ({ page, server, errors }) => {
+  await page.goto('/tracks')
+  await expect(page.locator('.tracks .tr')).toHaveCount(200)
+  const first = server.hold(/^\/api\/tracks\/shuffle$/)
+  await page.locator('.play-shuffle').getByRole('button', { name: 'Shuffle' }).click()
+  await expect.poll(() => first.requests()).toBe(1)
+  const album = albums[2].tracks
+  await playAlbum(page, album)
+  const answer = page.waitForResponse((r) => r.url().includes('/api/tracks/shuffle'))
+  first.release()
+  await answer
+  await settle(page)
+  expect((await queue(page)).ids).toEqual(album.map((t) => t.id))
+  expect(errors).toEqual([])
+})
+
+test('with shuffle on, a row plays first and then the whole list in random order', async ({ page, errors }) => {
+  await page.goto('/tracks')
+  const rows = page.locator('.tracks .tr')
+  await expect(rows).toHaveCount(200)
+  await page.evaluate(async () => (await import('/src/player/engine.ts') as unknown as { setShuffle: (on: boolean) => void }).setShuffle(true))
+  await rows.nth(2).getByRole('button', { name: `Play ${trackList()[2].title}` }).click()
+  await expect.poll(async () => (await queue(page)).ids.length).toBe(501)
+  const ids = (await queue(page)).ids
+  const clicked = trackList()[2].id
+  expect(ids[0]).toBe(clicked)
+  expect(new Set(ids).size).toBe(501)
+  // Past the first 50 too: their places in the list go up and down (in list order they would only go up).
+  const place = new Map(trackList().map((t, i) => [t.id, i]))
+  const later = ids.slice(51, 251).map((id) => place.get(id)!)
+  expect(later.filter((p, i) => i > 0 && p < later[i - 1]).length).toBeGreaterThan(50)
   expect(errors).toEqual([])
 })

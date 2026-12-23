@@ -309,7 +309,7 @@ public class ArtistNamesService : IArtistNamesService
 
         var items = releases
             // Newest first: by year (the date's, which a date that can't exist still has), the full dates first
-            .OrderByDescending(r => r.ReleaseDate?[..4], StringComparer.Ordinal)
+            .OrderByDescending(r => r.ReleaseYear > 0 ? r.ReleaseYear : r.ReleaseDate != null ? int.Parse(r.ReleaseDate[..4]) : null)
             .ThenByDescending(r => r.ReleaseDate?.Length)
             .ThenByDescending(r => r.ReleaseDate, StringComparer.Ordinal)
             .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)

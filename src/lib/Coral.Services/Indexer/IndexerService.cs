@@ -1484,7 +1484,6 @@ public class IndexerService : IIndexerService
             _logger.LogInformation("Deleted {DeletedArtists} orphaned artists", deletedArtists);
         }
 
-        await UnusedLabels.Delete(_context);
         var deletedGenres = await UnusedGenres.Delete(_context);
         if (deletedGenres > 0)
         {
@@ -1743,6 +1742,8 @@ public class IndexerService : IIndexerService
             _logger.LogInformation("Updated the label, catalogue number, UPC or date of {Count} albums", described.Count);
         // Their credits and values are in: what search finds them by follows
         await AlbumSearchText.Refresh(_context, albumIds, cancellationToken);
+        if (albumIds == null)
+            await UnusedLabels.Delete(_context, cancellationToken);
         return credited > 0;
     }
 

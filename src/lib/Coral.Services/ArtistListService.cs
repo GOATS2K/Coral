@@ -97,7 +97,8 @@ public class ArtistListService : IArtistListService
             ReleaseCount = a.Roles.SelectMany(r => r.Albums).Select(al => al.Id).Distinct().Count(),
             ArtworkId = a.Roles.SelectMany(r => r.Albums)
                 .Where(al => al.Artwork != null)
-                .OrderByDescending(al => al.ReleaseDate!.Substring(0, 4))
+                // By the date's year: a date that can't exist leaves ReleaseYear empty, and the date has the year
+                .OrderByDescending(al => al.ReleaseDate != null ? al.ReleaseDate.Substring(0, 4) : al.ReleaseYear.ToString())
                 .ThenByDescending(al => al.ReleaseDate!.Length)
                 .ThenByDescending(al => al.ReleaseDate)
                 .ThenByDescending(al => al.CreatedAt)

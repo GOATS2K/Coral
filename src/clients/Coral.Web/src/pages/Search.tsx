@@ -129,7 +129,7 @@ function TopResult({ top, q }: { top: Schemas['SearchTopResult'], q: string }) {
     return (
       <Link to={`/albums/${top.album.id}`} className="top-result">
         <Cover artwork={top.album.artworks} alt={`Cover of ${top.album.name}`} className="tile" size="small" />
-        <span><b className="ell">{top.album.name}</b><i className="ell">Album · {artistLine(top.album.artists, top.album.type)}</i></span>
+        <span><b className="ell">{top.album.name}</b><i className="ell">{['Album', artistLine(top.album.artists, top.album.type)].filter(Boolean).join(' · ')}</i></span>
       </Link>
     )
   }

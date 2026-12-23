@@ -3,10 +3,9 @@ import { Fragment, useState } from 'react'
 import { plural } from '../lib/format'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
-import { Page } from './Shell'
 import * as I from './icons'
 import { tagEditorAtom, type TagEditorRequest, type TagTab } from '../state/tagEditor'
-import { artistCredits, baseName, creditLine, folderOf, formatPattern, patterns, readPattern, titleCredits, type TagFile } from './tagPattern'
+import { artistCredits, baseName, type Piece, creditLine, folderOf, formatPattern, patterns, readPattern, titleCredits, type TagFile } from './tagPattern'
 
 /*
  * DESIGN ONLY (task 463): the tag editor's screens, drawn from files given to openTagEditor (real files of the test
@@ -20,7 +19,6 @@ const known: [string, string][] = [
   ['track', 'Track'], ['disc', 'Disc'], ['genre', 'Genre'], ['label', 'Label'], ['comment', 'Comment'],
 ]
 const tagName = (key: string) => known.find(([k]) => k === key)?.[1] ?? key.toUpperCase()
-const fileTitle = (f: TagFile) => f.tags.title ?? baseName(f.path)
 
 /** The tags of the files: one row per name, with the value they share, or null when they differ. */
 function rows(files: TagFile[]) {
@@ -119,16 +117,26 @@ function PatternField({ kind, value, onChange, open, example }: {
           ))}
         </div>
       )}
-      <p className="tag-example">{example}</p>
+      <div className="tag-example">{example}</div>
     </div>
   )
 }
 
-/** Draws a new name: folders secondary, replaced characters and empty tags marked. */
-function Pieces({ text }: { text: ReturnType<typeof formatPattern> }) {
-  const all = text.pieces
-  return <>{all.map((p, i) => p.kind === 'empty' ? <span key={i} className="tag-mark empty" title={`${p.tag} is empty`}>∅</span>
+/** Draws a new name: replaced characters and empty tags marked. */
+function Pieces({ pieces }: { pieces: Piece[] }) {
+  return <>{pieces.map((p, i) => p.kind === 'empty' ? <span key={i} className="tag-mark empty" title={`${p.tag} is empty`}>∅</span>
     : p.kind === 'replaced' ? <span key={i} className="tag-mark">{p.text}</span> : <Fragment key={i}>{p.text}</Fragment>)}</>
+}
+
+/** A result's folder and file name, split at the pattern's last "/". */
+function splitPath(pieces: Piece[]) {
+  const at = pieces.findLastIndex((p) => !p.kind && p.text.includes('/'))
+  if (at < 0) return { folder: [] as Piece[], file: pieces }
+  const cut = pieces[at].text.lastIndexOf('/')
+  return {
+    folder: [...pieces.slice(0, at), { text: pieces[at].text.slice(0, cut) }],
+    file: [{ text: pieces[at].text.slice(cut + 1) }, ...pieces.slice(at + 1)],
+  }
 }
 
 /** File names from tags: every new name, and its folder, before anything changes. */
@@ -137,8 +145,9 @@ function RenamePane({ r, files }: { r: TagEditorRequest; files: TagFile[] }) {
   const results = files.map((f) => {
     const out = formatPattern(pattern, f)
     const ext = baseName(f.path).slice(baseName(f.path).lastIndexOf('.'))
-    const name = out.pieces.map((p) => p.text).join('') + ext
-    return { f, out, path: name, folder: folderOf(name), file: baseName(name) }
+    const parts = splitPath(out.pieces)
+    const folder = parts.folder.map((p) => p.text).join('')
+    return { f, out, ext, parts, folder }
   })
   const error = results.find((x) => x.out.error)?.out.error
   const first = results[0]
@@ -148,7 +157,13 @@ function RenamePane({ r, files }: { r: TagEditorRequest; files: TagFile[] }) {
   return (
     <>
       <PatternField kind="rename" value={pattern} onChange={setPattern} open={r.patternsOpen}
-        example={error ? <span className="error">{error}</span> : first && <>Example: {first.path}</>} />
+        example={error ? <span className="error">{error}</span> : first && (
+          <>
+            <span className="tag-example-label">Example</span>
+            {first.folder && <span className="tag-example-line"><I.Folder size={14} /><span><Pieces pieces={first.parts.folder} /></span></span>}
+            <span className="tag-example-line"><I.Note size={14} /><span><Pieces pieces={first.parts.file} />{first.ext}</span></span>
+          </>
+        )} />
       {!error && (
         <>
           {(moves > 0 || empties.length > 0 || replaced) && (
@@ -156,19 +171,19 @@ function RenamePane({ r, files }: { r: TagEditorRequest; files: TagFile[] }) {
               {moves > 0 && <li><I.Folder size={16} />{moves === files.length ? `All files move to a new folder. The cover image moves too.` : `${plural(moves, 'file')} move to a new folder.`}</li>}
               {empties.map((t) => {
                 const n = results.filter((x) => x.out.empty.includes(t)).length
-                return <li key={t} className="warn"><I.Warning size={16} />{t} is empty in {plural(n, 'file')}. ∅ marks where.</li>
+                return <li key={t} className="warn"><I.Warning size={16} />{t} is empty in {plural(n, 'file')}. It is left out.</li>
               })}
               {replaced && <li className="warn"><I.Warning size={16} />Some tags have characters a name can’t have. They become “-”.</li>}
             </ul>
           )}
           <ul className="dlg-files tag-preview" aria-label="New names">
-            {results.map(({ f, out, folder }, i) => (
+            {results.map(({ f, parts, folder, ext }, i) => (
               <Fragment key={f.path}>
                 {folder !== results[i - 1]?.folder && (
-                  <li className="tag-folder"><I.Folder size={16} /><span className="ell">{folder ? <Pieces text={{ ...out, pieces: out.pieces.slice(0, out.pieces.findLastIndex((p) => p.text.includes('/'))) }} /> : 'Music folder'}</span></li>
+                  <li className="tag-folder"><I.Folder size={16} /><span className="ell">{folder ? <Pieces pieces={parts.folder} /> : 'Music folder'}</span></li>
                 )}
                 <li>
-                  <span className="head"><span className="ell"><Pieces text={{ ...out, pieces: out.pieces.slice(out.pieces.findLastIndex((p) => p.text.includes('/')) + 1) }} />{baseName(f.path).slice(baseName(f.path).lastIndexOf('.'))}</span></span>
+                  <span className="head"><span className="ell"><Pieces pieces={parts.file} />{ext}</span></span>
                   <span className="from ell">Now: {baseName(f.path)}</span>
                 </li>
               </Fragment>
@@ -191,7 +206,15 @@ function NamesPane({ r, files }: { r: TagEditorRequest; files: TagFile[] }) {
   return (
     <>
       <PatternField kind="names" value={pattern} onChange={setPattern} open={r.patternsOpen}
-        example={first && (first.values ? <>Example: {names.map((n, i) => `${tagName(n.toLowerCase())} “${first.values![i]}”`).join(' · ')}</> : <>Example: {baseName(first.f.path)} doesn’t fit.</>)} />
+        example={first && (
+          <>
+            <span className="tag-example-label">Example</span>
+            <span className="tag-example-line"><I.Note size={14} /><span>{baseName(first.f.path)}</span></span>
+            {first.values
+              ? <dl className="tag-example-tags">{names.map((n, i) => <Fragment key={n}><dt>{tagName(n.toLowerCase())}</dt><dd>{first.values![i]}</dd></Fragment>)}</dl>
+              : <span className="tag-example-line">It doesn’t fit.</span>}
+          </>
+        )} />
       {misses > 0 && <ul className="tag-notes"><li className="warn"><I.Warning size={16} />{misses === 1 ? '1 file doesn’t fit. It keeps its tags.' : `${misses} files don’t fit. They keep their tags.`}</li></ul>}
       <div className="tag-table-wrap">
         <table className="tag-table">
@@ -216,14 +239,14 @@ function CoverPane({ r }: { r: TagEditorRequest }) {
   return (
     <>
       <div className="tag-cover">
-        <Cover artwork={r.artwork} alt="Cover" className="tag-cover-art" />
+        <Cover artwork={r.artwork} alt="Cover" size="original" className="tag-cover-art" />
         <div className="tag-cover-buttons">
           {r.artwork ? <><button type="button" className="pill small">Replace</button><button type="button" className="pill small">Remove</button></>
             : <button type="button" className="pill small">Add cover</button>}
         </div>
       </div>
       <p className="dlg-label" id="cover-where">Save to</p>
-      <div role="radiogroup" aria-labelledby="cover-where" className="dlg-choices">
+      <div role="radiogroup" aria-labelledby="cover-where" className="dlg-choices tag-cover-where">
         {choices.map(([k, label]) => (
           <label key={k} className={`dlg-choice${where === k ? ' on' : ''}`}>
             <input type="radio" name="cover-where" checked={where === k} onChange={() => setWhere(k)} />
@@ -262,7 +285,7 @@ function Pane({ tab, r, files }: { tab: TagTab; r: TagEditorRequest; files: TagF
   return <TagList r={r} files={files} />
 }
 
-/** Option A: one dialog, the four jobs as tabs. */
+/** The editor: one dialog, the four jobs as tabs. */
 function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   const [tab, setTab] = useState<TagTab>(r.tab ?? 'tags')
   return (
@@ -277,69 +300,26 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   )
 }
 
-/** Option B: a page with the files and their tags side by side. Rename, From names and Cover open as dialogs. */
-function TagPage({ r, close }: { r: TagEditorRequest; close: () => void }) {
-  const checked = r.checked ?? r.files.map((_, i) => i)
-  const picked = r.files.filter((_, i) => checked.includes(i))
-  const tool = r.tab && r.tab !== 'tags' ? r.tab : null
-  const toolTitle = tool === 'rename' ? 'Rename files' : tool === 'names' ? 'Tags from file names' : 'Cover'
-  return (
-    <Page title="Edit tags">
-      <h1 className="page-title">Edit tags</h1>
-      <header className="tag-page-head">
-        <Head r={r} n={r.files.length} />
-        <div className="tag-page-buttons">
-          <button type="button" className="pill small">Rename</button>
-          <button type="button" className="pill small">From names</button>
-          <button type="button" className="pill small">Cover</button>
-        </div>
-      </header>
-      <div className="tag-page-cols">
-        <div className="tag-files" role="group" aria-label="Files">
-          <label className="dlg-choice tag-all">
-            <input type="checkbox" checked={checked.length === r.files.length} readOnly />
-            <span className="ell">{checked.length === r.files.length ? 'All files' : `${checked.length} of ${r.files.length} files`}</span>
-          </label>
-          {r.files.map((f, i) => (
-            <label key={f.path} className={`dlg-choice tag-file${checked.includes(i) ? ' on' : ''}`}>
-              <input type="checkbox" checked={checked.includes(i)} readOnly />
-              <span className="tag-file-t"><span className="ell">{fileTitle(f)}</span><small className="ell">{baseName(f.path)}</small></span>
-            </label>
-          ))}
-        </div>
-        <div className="tag-side">
-          <h2 className="td-label">{picked.length === 1 ? fileTitle(picked[0]) : `Tags of ${plural(picked.length, 'file')}`}</h2>
-          <TagList r={r} files={picked} />
-          <div className="tag-side-buttons">
-            <SaveTo value={r.saveTo ?? 'files'} />
-            <button type="button" className="pill text" onClick={close}>Cancel</button>
-            <button type="button" className="pill text accent">Save</button>
-          </div>
-        </div>
-      </div>
-      {tool && (
-        <Dialog title={toolTitle} onCancel={close} onConfirm={close} confirm={confirmLabel(tool, picked.length)} className="tag-editor"
-          aside={tool === 'names' && <SaveTo value={r.saveTo ?? 'files'} />}>
-          <Head r={r} n={picked.length} />
-          <div className="tag-body"><Pane tab={tool} r={r} files={picked} /></div>
-        </Dialog>
-      )}
-    </Page>
-  )
-}
-
-/** After saving, when some files failed: each with its reason. The others are saved. */
+/**
+ * After saving, when some files failed: each with its reason and what can be done. A file that is in use can be saved
+ * later, when Coral can write it; one Coral can't write keeps the change in Coral.
+ */
 function Failed({ r, close }: { r: TagEditorRequest; close: () => void }) {
   const failed = r.failed ?? []
   const saved = r.files.length - failed.length
   return (
-    <Dialog title={`${plural(failed.length, 'file')} not saved`} onCancel={close} onConfirm={close} confirm="Save in Coral" cancelLabel="Close" className="files">
+    <Dialog title={`${plural(failed.length, 'file')} not saved`} onCancel={close} onConfirm={close} confirm="Done" single="confirm" className="files">
       <p className="dlg-body">{plural(saved, 'file')} saved.</p>
-      <ul className="dlg-files">
+      <ul className="dlg-files tag-failed">
         {failed.map((f) => (
           <li key={f.name}>
-            <span className="head"><span className="ell">{f.name}</span></span>
-            <span className="does">{f.reason}</span>
+            <span className="tag-failed-t">
+              <span className="head"><span className="ell">{f.name}</span></span>
+              <span className="does">{f.later ? 'Saves when this file is free.' : f.reason}</span>
+            </span>
+            {!f.later && (f.busy
+              ? <button type="button" className="pill small">Save later</button>
+              : <button type="button" className="pill small">Save in Coral</button>)}
           </li>
         ))}
       </ul>
@@ -347,18 +327,11 @@ function Failed({ r, close }: { r: TagEditorRequest; close: () => void }) {
   )
 }
 
-/** The dialog option and the "not saved" dialog, over any page. */
+/** The editor and the "not saved" dialog, over any page. */
 export function TagEditor() {
   const [r, setR] = useAtom(tagEditorAtom)
   if (!r) return null
   const close = () => setR(null)
   if (r.failed) return <Failed r={r} close={close} />
-  return r.option === 'dialog' ? <TagDialog r={r} close={close} /> : null
-}
-
-/** The page option, at /edit-tags. */
-export function TagEditorPage() {
-  const [r, setR] = useAtom(tagEditorAtom)
-  if (!r || r.option !== 'page' || r.failed) return <Page title="Edit tags"><h1 className="page-title">Edit tags</h1></Page>
-  return <TagPage r={r} close={() => setR(null)} />
+  return <TagDialog r={r} close={close} />
 }

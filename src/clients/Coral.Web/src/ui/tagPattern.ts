@@ -1,6 +1,7 @@
 /*
  * DESIGN ONLY (task 463): a stand-in for the server's pattern engine, so the tag editor's design shows real results.
- * Mp3tag's language: %tag%, 'text', $function(…), and \ for a folder. The server owns the real one.
+ * Patterns use curly braces: {albumartist} - {album} ({year}) [{catalognumber}]/{track} - {title}. Any tag by its
+ * name, / starts a folder, and everything else is text. The server owns the real one.
  */
 
 /** One file: its place in the music folder ("2018 - Travel Light/01 - ….m4a") and its tags, keyed as the file stores them. */
@@ -10,11 +11,11 @@ export type TagFile = { path: string; tags: Record<string, string> }
 export type Piece = { text: string; kind?: 'replaced' | 'empty'; tag?: string }
 export type Formatted = { pieces: Piece[]; empty: string[]; replaced: boolean; error?: string }
 
-/** Mp3tag's names for the fields a file stores under another key. */
+/** Names people use for the fields a file stores under another key. */
 const aliases: Record<string, string> = { albumartist: 'album_artist', year: 'date', tracknumber: 'track', discnumber: 'disc' }
 
-/** The functions of the first version. */
-export const functions = ['upper', 'lower', 'caps', 'num', 'left', 'right', 'replace', 'trim', 'if', 'if2']
+/** What may follow a tag after a colon: {title:upper}, {track:3}. */
+const modifiers = ['upper', 'lower', 'caps']
 
 /** What a file or folder name can't hold on Windows, macOS or Linux. Each becomes "-". */
 const badChars = /[\\/:*?"<>|]/g
@@ -23,96 +24,77 @@ export const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 export const folderOf = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf('/')))
 const stem = (p: string) => baseName(p).replace(/\.[^.]+$/, '')
 
-function tagValue(f: TagFile, name: string) {
-  const n = name.toLowerCase()
-  if (n === '_extension') return baseName(f.path).split('.').pop() ?? ''
-  if (n === '_filename') return stem(f.path)
-  const key = aliases[n] ?? n
+/** A tag's value for a name: {format} is the file type in capitals, {track} has two digits unless a width is given. */
+function tagValue(f: TagFile, name: string, width?: number) {
+  if (name === 'format') return (baseName(f.path).split('.').pop() ?? '').toUpperCase()
+  if (name === 'filename') return stem(f.path)
+  const key = aliases[name] ?? name
   const v = f.tags[key] ?? ''
-  return key === 'track' || key === 'disc' ? v.split('/')[0] : v
-}
-
-const join = (ps: Piece[] | undefined) => (ps ?? []).map((p) => p.text).join('')
-
-function call(name: string, args: Piece[][]) {
-  const a = join(args[0])
-  const n = Number(join(args[1]))
-  switch (name) {
-    case 'upper': return a.toUpperCase()
-    case 'lower': return a.toLowerCase()
-    case 'caps': return a.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase())
-    case 'num': return a ? a.padStart(n, '0') : ''
-    case 'left': return a.slice(0, n)
-    case 'right': return a.slice(-n)
-    case 'replace': return a.split(join(args[1])).join(join(args[2]))
-    case 'trim': return a.trim()
-    case 'if': return a ? join(args[1]) : join(args[2])
-    default: return a || join(args[1])
-  }
+  if (key !== 'track' && key !== 'disc') return v
+  const n = v.split('/')[0]
+  return n ? n.padStart(width ?? (key === 'track' ? 2 : 1), '0') : ''
 }
 
 /** A file's new name from a pattern: the pieces to draw, the tags that were empty, and an error for what Coral can't do. */
 export function formatPattern(pattern: string, f: TagFile): Formatted {
   const empty: string[] = []
-  let replaced = false
-  let i = 0
-  const read = (stops: string): Piece[] | string => {
-    const out: Piece[] = []
-    while (i < pattern.length && !stops.includes(pattern[i])) {
-      const c = pattern[i]
-      if (c === "'") {
-        const end = pattern.indexOf("'", i + 1)
-        if (end < 0) return 'A quote has no end.'
-        out.push({ text: end === i + 1 ? "'" : pattern.slice(i + 1, end) })
-        i = end + 1
-      } else if (c === '%') {
-        const end = pattern.indexOf('%', i + 1)
-        if (end < 0) return 'A % has no end.'
-        const name = pattern.slice(i + 1, end)
-        i = end + 1
-        const raw = tagValue(f, name)
-        if (!raw) {
-          empty.push(name.toUpperCase())
-          out.push({ text: '', kind: 'empty', tag: name.toUpperCase() })
-          continue
-        }
-        const clean = raw.replace(badChars, '-')
-        if (clean !== raw) replaced = true
-        out.push({ text: clean, kind: clean === raw ? undefined : 'replaced' })
-      } else if (c === '$') {
-        const open = pattern.indexOf('(', i)
-        const name = open < 0 ? '' : pattern.slice(i + 1, open)
-        if (!/^[a-z0-9_]+$/i.test(name)) return 'A function needs a name and ( ).'
-        if (!functions.includes(name.toLowerCase())) return `Coral can’t use $${name}.`
-        i = open + 1
-        const args: Piece[][] = []
-        for (;;) {
-          const arg = read(',)')
-          if (typeof arg === 'string') return arg
-          args.push(arg)
-          if (pattern[i] === ',') { i++; continue }
-          if (pattern[i] === ')') { i++; break }
-          return `$${name} has no ).`
-        }
-        out.push({ text: call(name.toLowerCase(), args), kind: args.flat().some((p) => p.kind === 'replaced') ? 'replaced' : undefined })
-      } else {
-        out.push({ text: c === '\\' ? '/' : c })
-        i++
-      }
+  const state = { replaced: false }
+  const out: Piece[] = []
+  // A (…) or […] group with tags in it: when all of its tags are empty, it goes with the space before it.
+  const groups = /[[(][^[\]()]*\{[^{}]*\}[^[\]()]*[\])]/g
+  let last = 0
+  for (const g of pattern.matchAll(groups)) {
+    const plain = formatPlain(pattern.slice(last, g.index), f, empty, state)
+    if (typeof plain === 'string') return { pieces: [], empty, replaced: state.replaced, error: plain }
+    out.push(...plain)
+    const inner = formatPlain(g[0].slice(1, -1), f, empty, state)
+    if (typeof inner === 'string') return { pieces: [], empty, replaced: state.replaced, error: inner }
+    if (inner.some((p) => p.kind === 'empty') && inner.every((p) => p.kind === 'empty' || !p.text.trim())) {
+      const prev = out.at(-1)
+      if (prev) prev.text = prev.text.replace(/ $/, '')
+    } else {
+      // Spaces left by an empty tag go: "[{source} {format}]" without a source is "[FLAC]".
+      const kept = inner.filter((p, i) => p.kind !== 'empty' && !(!p.text.trim() && (inner[i - 1]?.kind === 'empty' || inner[i + 1]?.kind === 'empty' || i === 0 || i === inner.length - 1)))
+      out.push({ text: g[0][0] }, ...kept, { text: g[0].at(-1)! })
     }
-    return out
+    last = g.index + g[0].length
   }
-  const pieces = read('')
-  if (typeof pieces === 'string') return { pieces: [], empty, replaced, error: pieces }
-  return { pieces, empty, replaced }
+  const rest = formatPlain(pattern.slice(last), f, empty, state)
+  if (typeof rest === 'string') return { pieces: [], empty, replaced: state.replaced, error: rest }
+  return { pieces: [...out, ...rest], empty, replaced: state.replaced }
 }
 
-/** Tags from a file name: the pattern's %tags% are the parts between its text. Values are null when the name doesn't fit. */
+/** Text and {tags}, without groups. Returns an error line for a pattern Coral can't use. */
+function formatPlain(pattern: string, f: TagFile, empty: string[], state: { replaced: boolean }): Piece[] | string {
+  const pieces: Piece[] = []
+  for (const m of pattern.matchAll(/\{\{|\}\}|\{([^{}]*)\}|[{}]|[^{}]+/g)) {
+    const t = m[0]
+    if (t === '{{' || t === '}}') { pieces.push({ text: t[0] }); continue }
+    if (t === '{') return 'A { has no }.'
+    if (t === '}') return 'A } has no {.'
+    if (m[1] === undefined) { pieces.push({ text: t }); continue }
+    const [name, mod] = m[1].split(':').map((x) => x.trim().toLowerCase())
+    if (!name) return 'A {} has no tag name.'
+    const width = mod && /^\d+$/.test(mod) ? Number(mod) : undefined
+    if (mod && width === undefined && !modifiers.includes(mod)) return `Coral doesn’t know {${m[1]}}.`
+    let v = tagValue(f, name, width)
+    if (!v) { if (!empty.includes(name.toUpperCase())) empty.push(name.toUpperCase()); pieces.push({ text: '', kind: 'empty', tag: name.toUpperCase() }); continue }
+    if (mod === 'upper') v = v.toUpperCase()
+    else if (mod === 'lower') v = v.toLowerCase()
+    else if (mod === 'caps') v = v.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase())
+    const clean = v.replace(badChars, '-')
+    if (clean !== v) state.replaced = true
+    pieces.push({ text: clean, kind: clean === v ? undefined : 'replaced' })
+  }
+  return pieces
+}
+
+/** Tags from a file name: the pattern's {tags} are the parts between its text. Values are null when the name doesn't fit. */
 export function readPattern(pattern: string, f: TagFile): { names: string[]; values: string[] | null } {
   const names: string[] = []
-  const rx = pattern.split(/(%[^%]+%)/).map((part) => {
-    if (/^%[^%]+%$/.test(part)) { names.push(part.slice(1, -1).toUpperCase()); return '(.+?)' }
-    return part.replace(/'/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const rx = pattern.split(/(\{[^{}]+\})/).map((part) => {
+    if (/^\{[^{}]+\}$/.test(part)) { names.push(part.slice(1, -1).toUpperCase()); return '(.+?)' }
+    return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   }).join('')
   const m = new RegExp(`^${rx}$`).exec(stem(f.path))
   return { names, values: m ? m.slice(1).map((v) => v.trim()) : null }
@@ -121,19 +103,19 @@ export function readPattern(pattern: string, f: TagFile): { names: string[]; val
 /** Ready-made patterns, and the user's recent ones (the server keeps those per user). */
 export const patterns = {
   rename: {
-    recent: ["%ALBUMARTIST% - %ALBUM% (%YEAR%) '['%CATALOGNUMBER%']' '['WEB $upper(%_extension%)']'\\$num(%track%, 2) - %artist% - %title%"],
+    recent: ['{albumartist} - {album} ({year}) [{catalognumber}] [{source} {format}]/{track} - {artist} - {title}'],
     ready: [
-      ['Album folder, numbered', '%albumartist% - %album% (%year%)\\$num(%track%,2) - %title%'],
-      ['Number, artist, title', '$num(%track%,2) - %artist% - %title%'],
-      ['Number and title', '$num(%track%,2) - %title%'],
+      ['Album folder, numbered', '{albumartist} - {album} ({year})/{track} - {title}'],
+      ['Number, artist, title', '{track} - {artist} - {title}'],
+      ['Number and title', '{track} - {title}'],
     ],
   },
   names: {
-    recent: ['%artist% - %title% [%edition%]'],
+    recent: ['{artist} - {title} [{edition}]'],
     ready: [
-      ['Number, artist, title', '%track% - %artist% - %title%'],
-      ['Artist and title', '%artist% - %title%'],
-      ['Number and title', '%track% - %title%'],
+      ['Number, artist, title', '{track} - {artist} - {title}'],
+      ['Artist and title', '{artist} - {title}'],
+      ['Number and title', '{track} - {title}'],
     ],
   },
 }

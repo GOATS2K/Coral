@@ -28,6 +28,12 @@ public interface IMediaSession : IDisposable
     /// track to go to.
     /// </summary>
     void SetState(bool playing, double position, double duration, bool canNext);
+
+    /// <summary>
+    /// The system keeps the last position it was told while the track plays on, so it is told again now and then.
+    /// macOS and Linux count on by themselves.
+    /// </summary>
+    bool NeedsPosition => false;
 }
 
 public sealed class NoMediaSession : IMediaSession
@@ -53,6 +59,10 @@ public sealed class MediaSessionBridge : IDisposable
     private Guid? _shown;
     private bool? _playing;
     private bool? _canNext;
+    private double _told;
+
+    /// <summary>How far the playhead moves before a system that needs it hears the position again.</summary>
+    private const double TellEvery = 5;
 
     /// <param name="art">The cover for a track, as the player bar shows it (queue entries mostly carry no artwork).</param>
     /// <param name="albumArtist">An album's artist line (tracks don't carry it); asked once per album.</param>
@@ -92,6 +102,9 @@ public sealed class MediaSessionBridge : IDisposable
             case nameof(Player.Index): Refresh(); break;
             case nameof(Player.Paused) or nameof(Player.Starting) or nameof(Player.Repeat): PushState(force: false); break;
             case nameof(Player.Duration): PushState(force: true); break;
+            case nameof(Player.Position) when _session.NeedsPosition && Playing && Math.Abs(_player.Position - _told) >= TellEvery:
+                PushState(force: true);
+                break;
         }
     }
 
@@ -113,6 +126,7 @@ public sealed class MediaSessionBridge : IDisposable
         if (!force && _playing == playing && _canNext == canNext) return;
         _playing = playing;
         _canNext = canNext;
+        _told = _player.Position;
         _session.SetState(playing, _player.Position, _player.Duration > 0 ? _player.Duration : _player.Current?.Track.DurationInSeconds ?? 0, canNext);
     }
 

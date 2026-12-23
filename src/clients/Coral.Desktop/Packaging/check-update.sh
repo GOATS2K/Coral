@@ -79,6 +79,14 @@ version_of_app() {
     sed -nE 's/^update: this is ([^,]+),.*/\1/p' "$work/update.log" | head -1
 }
 
+# macOS: the installed app's signature, before and after the update, also for ad hoc packages: an update package
+# that loses signatures (extended attributes on files that aren't Mach-O) shows here without a Developer ID.
+mac_signature() {
+    [ "$rid" = osx-arm64 ] || return 0
+    "$here/sign-macos.sh" check-layout "$installed"
+    codesign --verify --deep --strict --verbose=2 "$installed" || fail "the installed app's signature is not valid ($1)"
+}
+
 no_partial() {
     if ls "$packages"/*.partial >/dev/null 2>&1; then fail "a partial download was left in $packages"; fi
 }
@@ -120,6 +128,7 @@ case "$rid" in
         ;;
 esac
 [ "$(version_of_app)" = "$old_version" ] || fail "the installed app is not $old_version"
+mac_signature "before the update"
 grep -q "key $test_fp" "$work/update.log" || fail "the old package doesn't have the test key"
 echo "::endgroup::"
 
@@ -161,6 +170,7 @@ for _ in $(seq 60); do
     [ "$version" = "$new_version" ] && break
 done
 [ "$version" = "$new_version" ] || fail "after the update the app is ${version:-not running}, not $new_version"
+mac_signature "after the update"
 echo "::endgroup::"
 
 echo "::group::$new_version: the package check on the same data"

@@ -12,7 +12,15 @@ namespace Coral.Desktop.ViewModels;
 /// </summary>
 public sealed partial class LibraryScans : ObservableObject
 {
+    /// <summary>The scans the hub told of.</summary>
     private readonly Dictionary<Guid, ScanProgress> _scans = [];
+    /// <summary>
+    /// Scans only Home's last folder read listed (the hub hasn't told of them). Each read replaces them all, so one the
+    /// server no longer lists goes with the next read.
+    /// </summary>
+    private Dictionary<Guid, ScanProgress> _fromFolders = [];
+    /// <summary>Scans the hub said ended: a folder read from just before the end doesn't bring them back.</summary>
+    private readonly HashSet<Guid> _ended = [];
     /// <summary>Folders whose scan waits for the GPU answer: no hub event tells of them, Home's folder reads do.</summary>
     private readonly HashSet<Guid> _held = [];
     private int _hiding;
@@ -54,6 +62,8 @@ public sealed partial class LibraryScans : ObservableObject
 
     public void Ended(Guid requestId)
     {
+        _ended.Add(requestId);
+        if (_fromFolders.Remove(requestId)) Update();
         if (!_scans.TryGetValue(requestId, out var scan) || scan.IndexingDone) return;
         _scans[requestId] = scan with { IndexingDone = true };
         Update();
@@ -61,34 +71,39 @@ public sealed partial class LibraryScans : ObservableObject
 
     /// <summary>
     /// The folders as Home read them: held scans show as waiting, and a scan the hub hasn't told of yet (Home loaded
-    /// first, or the hub is still connecting) shows from here. The hub's newer news is never replaced.
+    /// first, or the hub isn't connected) shows from here, until a read no longer lists it. The hub's news wins.
     /// </summary>
     public void Folders(IReadOnlyList<MusicFolderDto> folders)
     {
         _held.Clear();
         foreach (var f in folders.Where(f => f.ScanHeld == true)) _held.Add(f.Id);
-        foreach (var scan in folders.Select(FolderScans.Shown).OfType<ScanJobProgress>())
-        {
-            var s = ScanProgress.From(scan);
-            if (!_scans.ContainsKey(s.RequestId) && Shows(s)) _scans[s.RequestId] = s;
-        }
+        _fromFolders = folders.Select(FolderScans.Shown).OfType<ScanJobProgress>()
+            .Select(ScanProgress.From)
+            .Where(s => !_scans.ContainsKey(s.RequestId) && !_ended.Contains(s.RequestId) && Shows(s))
+            .ToDictionary(s => s.RequestId);
         Update();
     }
 
-    /// <summary>Home has music and no longer reads the folders: no held folder stays on the card.</summary>
+    /// <summary>Home has music and no longer reads the folders: nothing it read stays on the card.</summary>
     public void ForgetFolders()
     {
-        if (_held.Count == 0) return;
+        if (_held.Count == 0 && _fromFolders.Count == 0) return;
         _held.Clear();
+        _fromFolders = [];
         Update();
     }
 
     public void Clear()
     {
         _scans.Clear();
+        _fromFolders = [];
         _held.Clear();
         Hide();
     }
+
+    /// <summary>The hub's scans, and those only the folders listed.</summary>
+    private IEnumerable<ScanProgress> All =>
+        _scans.Values.Concat(_fromFolders.Values.Where(s => !_scans.ContainsKey(s.RequestId)));
 
     private static bool Shows(ScanProgress s) =>
         !s.FromFileWatcher && !s.IndexingDone
@@ -97,17 +112,18 @@ public sealed partial class LibraryScans : ObservableObject
     private void Update()
     {
         // Counted, with nothing new: no card for it.
-        if (_held.Count == 0 && !_scans.Values.Any(s => !s.IndexingDone && !(s.Counted && s.ExpectedTracks == 0)))
+        var scans = All.ToList();
+        if (_held.Count == 0 && !scans.Any(s => !s.IndexingDone && !(s.Counted && s.ExpectedTracks == 0)))
         {
             _ = HideSoon(++_hiding);
             if (Line is null) return;
         }
         else _hiding++;
-        var total = _scans.Values.Sum(s => s.ExpectedTracks);
-        var done = Math.Min(total, _scans.Values.Sum(s => s.TracksAdded + s.TracksUpdated));
-        var found = _scans.Values.Where(s => !s.Counted).Sum(s => s.FilesFound);
-        var listing = _scans.Values.Any(s => s is { Counted: false, IndexingDone: false } && s.Phase != ScanPhase.Waiting);
-        var waiting = _held.Count > 0 || _scans.Values.Any(s => s is { Phase: ScanPhase.Waiting, IndexingDone: false });
+        var total = scans.Sum(s => s.ExpectedTracks);
+        var done = Math.Min(total, scans.Sum(s => s.TracksAdded + s.TracksUpdated));
+        var found = scans.Where(s => !s.Counted).Sum(s => s.FilesFound);
+        var listing = scans.Any(s => s is { Counted: false, IndexingDone: false } && s.Phase != ScanPhase.Waiting);
+        var waiting = _held.Count > 0 || scans.Any(s => s is { Phase: ScanPhase.Waiting, IndexingDone: false });
         Line = total > 0 ? $"Scanning · {done:N0} of {total:N0} tracks"
             : found > 0 ? $"Scanning · {found:N0} files found"
             : waiting && !listing ? "Waiting to scan"

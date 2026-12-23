@@ -440,6 +440,54 @@ public class FolderScanViewTests
         Assert.Null(scans.Line);
     }
 
+    private static MusicFolderDto Listed(ScanJobProgress? pending) => new()
+    {
+        Id = pending?.LibraryId ?? Guid.NewGuid(), Path = "/srv/music", TrackCount = 0, LastScan = DateTimeOffset.UnixEpoch,
+        ScanHeld = false, PendingScan = pending,
+    };
+
+    private static async Task Gone(LibraryScans scans)
+    {
+        for (var i = 0; i < 100 && scans.Line is not null; i++) await Task.Delay(20);
+        Assert.Null(scans.Line);
+    }
+
+    [Fact]
+    public async Task AScanTheHubEnded_IsNotBroughtBackByAnOlderFolderRead()
+    {
+        var scans = new LibraryScans { Linger = TimeSpan.FromMilliseconds(10) };
+        var server = new Server();
+        var waiting = server.Scan(ScanPhase.Waiting);
+        scans.Moved(server.Event(ScanPhase.Waiting));
+        Assert.Equal("Waiting to scan", scans.Line);
+
+        // A short scan (an empty folder): its end comes first, then a folder read made just before it
+        scans.Ended(server.RequestId);
+        scans.Folders([Listed(waiting)]);
+        await Gone(scans);
+        scans.Folders([Listed(waiting)]);
+        Assert.Null(scans.Line);
+    }
+
+    [Fact]
+    public async Task AScanOnlyTheFoldersListed_GoesWhenTheyNoLongerListIt()
+    {
+        // No hub: Home's folder reads are all the card knows
+        var scans = new LibraryScans { Linger = TimeSpan.FromMilliseconds(10) };
+        var server = new Server();
+        scans.Folders([Listed(server.Scan(ScanPhase.Waiting))]);
+        Assert.Equal("Waiting to scan", scans.Line);
+
+        // Removed while it waited, or failed: the next read lists no scan
+        scans.Folders([Listed(null)]);
+        await Gone(scans);
+
+        scans.Folders([Listed(server.Scan(ScanPhase.Listing, found: 5))]);
+        Assert.Equal("Scanning · 5 files found", scans.Line);
+        scans.ForgetFolders();
+        await Gone(scans);
+    }
+
     [Fact]
     public void TheFileWatchersScansShowNoCard()
     {

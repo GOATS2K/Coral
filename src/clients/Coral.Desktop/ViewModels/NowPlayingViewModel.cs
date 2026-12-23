@@ -124,7 +124,16 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     /// <summary>Both read h:mm:ss for a track an hour or longer ("0:05:12" then), so the bar stays still.</summary>
     public string Elapsed => ModelExtensions.Time(Player.Position, Long);
     private bool Long => Player.Duration >= 3600;
-    public double TimeWidth => Long ? 52 : 36;
+
+    /// <summary>Room for the longest time of this track, with its minus: -9:59, -59:59, -9:59:59 or -99:59:59.</summary>
+    public double TimeWidth => Player.Duration switch
+    {
+        >= 10 * 3600 => 60,
+        >= 3600 => 52,
+        >= 10 * 60 => 44,
+        _ => 36,
+    };
+
     public string Remaining => "-" + ModelExtensions.Time(Math.Max(0, Player.Duration - Player.Position), Long);
 
     public bool Shuffle => Player.Shuffle;

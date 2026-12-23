@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.ReleaseTracksView"
+             x:DataType="vm:ReleaseTracksViewModel"
+             ClipToBounds="False">
+  <!-- A release's tracklist on the artist page, in the Settings card fill, r12.
+       Option A (Below): under the card's row, a 24 x 12 notch under the open card, tracks in two columns.
+       Option B (Side): the 400 column beside the cards, a 72px cover, tracks in one column. -->
+  <UserControl.Styles>
+    <!-- Option B: the three pills fit the 400 column. -->
+    <Style Selector="StackPanel.side Button.pill">
+      <Setter Property="Padding" Value="12,0,16,0" />
+    </Style>
+    <Style Selector="StackPanel.side Button.pill.text">
+      <Setter Property="Padding" Value="16,0" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Margin="0,0,0,24">
+    <ItemsControl ItemsSource="{Binding Notch}" IsVisible="{Binding Below}" Margin="0,-12,-24,0" Height="12">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><UniformGrid Rows="1" Columns="{Binding Columns}" /></ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:NotchCell">
+          <Path Margin="0,0,24,0" Data="M0,12 L12,0 L24,12 Z" Fill="{DynamicResource FieldGroup}" HorizontalAlignment="Center" IsVisible="{Binding Show}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Border Background="{DynamicResource FieldGroup}" BorderBrush="{DynamicResource SettingsGroupEdge}" BorderThickness="1" CornerRadius="12"
+            Padding="{Binding Side, Converter={x:Static c:Converters.SidePadding}}">
+      <StackPanel>
+        <DockPanel>
+          <Button DockPanel.Dock="Right" AutomationProperties.Name="Close" ToolTip.Tip="Close" Classes="plain ib glass" Command="{Binding CloseCommand}" VerticalAlignment="Center">
+            <c:Icon Data="{x:Static t:Icons.Close}" Size="18" />
+          </Button>
+          <Border DockPanel.Dock="Left" Width="72" Height="72" Margin="0,0,16,0" IsVisible="{Binding Side}">
+            <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" />
+          </Border>
+          <StackPanel VerticalAlignment="Center" Spacing="4" Margin="0,0,16,0">
+            <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="t13 dim" Text="{Binding Details}" TextWrapping="Wrap" />
+          </StackPanel>
+        </DockPanel>
+        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,16,0,8" Classes.side="{Binding Side}">
+          <Button AutomationProperties.Name="Play" Classes="plain pill accent" Command="{Binding PlayCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
+              <TextBlock Text="Play" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button AutomationProperties.Name="Shuffle" Classes="plain pill" Command="{Binding ShufflePlayCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
+              <TextBlock Text="Shuffle" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="plain pill text" Content="Go to album" Command="{Binding GoToAlbumCommand}" />
+        </StackPanel>
+        <Grid ColumnDefinitions="*,48,*" Margin="-12,0">
+          <ItemsControl Grid.Column="0" Grid.ColumnSpan="{Binding Side, Converter={x:Static c:Converters.SideSpan}}" ItemsSource="{Binding Left}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackNumberRow /></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ItemsControl Grid.Column="2" ItemsSource="{Binding Right}" IsVisible="{Binding Below}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackNumberRow /></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Grid>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

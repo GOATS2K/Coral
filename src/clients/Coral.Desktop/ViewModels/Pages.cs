@@ -441,15 +441,28 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     [ObservableProperty] private string _name = name;
     [ObservableProperty] private bool _favorited;
     private PlaybackContext Ctx => new(PlaybackContextKind.Artist, Id, Name);
-    public ObservableCollection<CardSection> Releases { get; } = [];
-    public ObservableCollection<CardSection> AppearsOn { get; } = [];
+    /// <summary>DESIGN REVIEW ONLY: "below" (option A) or "side" (option B). The chosen one stays after approval.</summary>
+    public static string Design { get; set; } = "below";
+    /// <summary>The discography: every type of release under its heading (All), or one type.</summary>
+    public ObservableCollection<ArtistReleaseSection> Releases { get; } = [];
+    public ObservableCollection<DiscographyFilter> Filters { get; } = [];
+    public bool HasFilters => Filters.Count > 0;
+    public bool HasReleases => Releases.Count > 0;
+    /// <summary>Option B: the open release's tracklist in the column beside the cards.</summary>
+    [ObservableProperty] private ReleaseTracksViewModel? _side;
+    /// <summary>Card columns: the shell's, two fewer while option B's column is open.</summary>
+    [ObservableProperty] private int _gridColumns = 6;
     public ObservableCollection<TrackRowViewModel> MostPlayedLeft { get; } = [];
     public ObservableCollection<TrackRowViewModel> MostPlayedRight { get; } = [];
     public bool HasMostPlayed => MostPlayedLeft.Count > 0;
     private List<SimpleTrackDto> _mostPlayed = [];
     private ArtistDto? _artist;
+    private string? _filter;
+    private ReleaseTracksViewModel? _open;
 
     public override bool ShowsLibrary => true;
+    public override IReadOnlyList<string> SortOrders => ["Newest", "Oldest", "Title"];
+    public override bool HasViewSwitch => true;
 
     protected override async Task Load()
     {
@@ -457,11 +470,12 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         _artist = artist;
         Name = artist.Name;
         Favorited = Shell.IsFavourite(Id, artist.Favorited);
-        var releases = artist.Releases.OrderByDescending(r => r.ReleaseYear).Take(6).Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
-        Releases.ShowInstead(releases.Count > 0 ? [new CardSection("Releases", releases, "See discography", () => Shell.OpenDiscography(Id, Name))] : []);
-        var appears = artist.FeaturedIn.Concat(artist.RemixerIn).Concat(artist.InCompilation)
-            .DistinctBy(a => a.Id).Take(6).Select(a => Shell.AlbumCard(a)).ToList();
-        AppearsOn.ShowInstead(appears.Count > 0 ? [new CardSection("Appears on", appears)] : []);
+        var types = DiscographyPageViewModel.Groups(artist).Select(g => g.Title).ToList();
+        Filters.Clear();
+        if (types.Count >= 2)
+            foreach (var title in types.Prepend("All")) Filters.Add(new DiscographyFilter(title, Pick) { IsSelected = title == (_filter ?? "All") });
+        OnPropertyChanged(nameof(HasFilters));
+        Resort();
         try
         {
             var most = await Api.MostPlayedArtistTracks(Id, 10);
@@ -478,6 +492,92 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
             Console.Error.WriteLine($"[Coral] most played: {e.Message}");
         }
     }
+
+    private void Pick(DiscographyFilter f)
+    {
+        var filter = f.Title == "All" ? null : f.Title;
+        if (filter == _filter) return;
+        _filter = filter;
+        foreach (var x in Filters) x.IsSelected = x == f;
+        Resort();
+    }
+
+    /// <summary>Opens a release's tracklist on the page, or closes it when it is open.</summary>
+    private void Toggle(SimpleAlbumDto a)
+    {
+        if (_open?.Id == a.Id) { _open = null; Resort(); return; }
+        _open = new ReleaseTracksViewModel(Shell, a, Design == "side", Close);
+        Resort();
+        _ = LoadOpen(_open);
+    }
+
+    private async Task LoadOpen(ReleaseTracksViewModel open)
+    {
+        try { await open.Load(); }
+        catch (CoralApiException e) { Shell.Failed(e); }
+    }
+
+    private void Close()
+    {
+        _open = null;
+        Resort();
+    }
+
+    public override void Resort()
+    {
+        if (_artist is null) return;
+        var groups = DiscographyPageViewModel.Groups(_artist);
+        var side = Design == "side" && _open is not null;
+        // Option B: the column beside the cards takes about two card columns.
+        var columns = Math.Max(2, Shell.CardColumns - (side ? 2 : 0));
+        List<ArtistReleaseSection> sections = [];
+        foreach (var group in groups.Where(g => _filter is null || g.Title == _filter))
+        {
+            var sorted = Ordered(group.Albums).ToList();
+            // In All, a long type shows its first two rows, then See all.
+            var cut = _filter is null && groups.Count > 1 && sorted.Count > columns * 2;
+            var shown = cut ? sorted.Take(columns * 2).ToList() : sorted;
+            var cards = shown.Select(a =>
+            {
+                var own = group.Title is "Albums" or "EPs" or "Singles" || a.Type == AlbumType.Compilation;
+                var card = Shell.AlbumCard(a, own ? a.TypeAndYear() : null, () => Toggle(a));
+                card.IsOpen = _open?.Id == a.Id;
+                return card;
+            }).ToList();
+            List<object> rows = [];
+            var title = group.Title;
+            for (var i = 0; i < cards.Count; i += columns)
+            {
+                var row = cards.Skip(i).Take(columns).ToList();
+                rows.Add(new CardGridRow(row));
+                var at = shown.Skip(i).Take(columns).ToList().FindIndex(a => a.Id == _open?.Id);
+                if (!side && _open is not null && at >= 0)
+                {
+                    var panel = new ReleaseTracksViewModel(Shell, shown[i + at], false, Close)
+                    {
+                        Columns = columns,
+                        Notch = Enumerable.Range(0, columns).Select(c => new NotchCell(c == at)).ToList(),
+                    };
+                    _open = panel;
+                    _ = LoadOpen(panel);
+                    rows.Add(panel);
+                }
+            }
+            sections.Add(new ArtistReleaseSection(title, _filter is null, cut, rows, () => Pick(Filters.First(f => f.Title == title))));
+        }
+        Releases.Clear();
+        foreach (var s in sections) Releases.Add(s);
+        OnPropertyChanged(nameof(HasReleases));
+        Side = side ? _open : null;
+        GridColumns = columns;
+    }
+
+    private IEnumerable<SimpleAlbumDto> Ordered(IEnumerable<SimpleAlbumDto> r) => CurrentSort switch
+    {
+        "Oldest" => r.OrderBy(a => a.ReleaseYear).ThenBy(a => a.Name, Grid.Text),
+        "Title" => r.OrderBy(a => a.Name, Grid.Text),
+        _ => DiscographyPageViewModel.Newest(r),
+    };
 
     /// <summary>Every track of the artist's releases, newest release first.</summary>
     private async Task<List<SimpleTrackDto>> AllTracks()

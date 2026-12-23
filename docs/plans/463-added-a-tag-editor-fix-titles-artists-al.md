@@ -59,7 +59,8 @@ Mouse layouts only (web ≥ 768 and Desktop), as on Finder and Explorer:
   The field only shows on hover (a hairline) and focus (the 2 px accent ring); the − button shows on row hover and
   keyboard focus (always on touch). The dialog's 44 px text field rule doesn't apply to this list. The pattern field
   is 36 tall with 13 px text.
-- **How Coral reads the names**: under Title and under Artist, one 13/16 secondary line with the credits Coral will
+- **How Coral reads the names**: under Title and under Artist, 6 below the field (so the 2 px focus ring never touches
+  it), one 13/16 secondary line with the credits Coral will
   store, updated while typing: "Main: Blackstar · Guest: Top Cat" under Artist, "Guest: Top Cat · Remixer: Shy FX"
   under Title. It comes from the server (`POST /api/tags/preview/credits`, debounced), which runs the indexer's own
   `ArtistCredits.Parse` with the admin's never-split names and merges, so it shows what Save gives. With several files
@@ -123,17 +124,20 @@ artist page a track counts as a main release on.
   and a split-back keeps it. If #455 changes shape before this is built, this section follows its final columns.
 - Renaming always changes files. A cover can be "Only Coral" too.
 
-## Files in use: save later
+## Files in use: saved when free
 
-A file that is playing (or that another app holds open, on Windows) isn't written over. The "not saved" dialog lists
-each file with its reason and what can be done:
-- **"Save later"** on a file that is in use. The row then reads "Saves when this file is free." The change shows in
-  Coral at once (as a Coral-only value marked as waiting), and TagWriteWorker writes the file when it is free: when
-  PlaybackSessions says no device plays it any more, and on a check every 5 minutes and at startup. The waiting
-  writes are kept in the data folder (`tag-pending/`), so a restart doesn't lose them. Once written, the Coral-only
-  value goes. If the file changed meanwhile, the write is skipped and the value stays only in Coral.
-- **"Save in Coral"** on a file Coral can't write (read-only, a format left out, a drive that is gone).
-- **"Done"** closes the dialog.
+A file that is playing (or that another app holds open, on Windows) isn't written over, and Coral asks nothing about
+it: **it saves the file's tags by itself as soon as the file is free.**
+- The change shows in Coral at once (as a Coral-only value marked as waiting). TagWriteWorker writes the file when it
+  is free: when PlaybackSessions says no device plays it any more, on a check every 5 minutes, and at startup.
+- Waiting writes are kept in the data folder (`tag-pending/`), so they survive a restart of Coral. Once written, the
+  Coral-only value goes. If the file changed meanwhile, the write is skipped and the value stays only in Coral.
+- **When the only unsaved files are waiting ones, no dialog opens**: the toast says so, "Saved 12 files. 1 saves when
+  free." with Undo.
+- **The "not saved" dialog opens only for files that really can't be saved** (read-only, a format left out, a drive
+  that is gone). Its title counts those ("1 file not saved"), the body says "11 files saved. 1 file saves when free.",
+  each of those rows has "Save in Coral", and a waiting file's row only says "Saves when this file is free." "Done"
+  closes it.
 
 ## Formats
 
@@ -160,7 +164,8 @@ For each file, alone, so one failure never stops the others:
 1. **Checks** with a clear reason each: "This file is playing." (any device of any user plays it, from
    PlaybackSessions, or the embedded Desktop player has it open), "This file is read-only.", "Coral can't reach this
    file's drive.", "Coral can't write this type of file.", "This file changed since you opened it." (size or write
-   time differ from what the editor showed). A file that is playing can be saved later (see "Files in use").
+   time differ from what the editor showed). A file that is playing is saved by itself when it is free (see "Files in
+   use").
 2. **Copy** it to `.<name>.<random>.coral-tmp` in the same folder (same drive, so the swap is one rename). The name is
    hidden and not an audio extension, so the scanner and the file watcher skip it.
    Every ATL read in this task goes through `AtlFile.Read` from #470 (never `new ATL.Track(path)`), so drives that
@@ -268,7 +273,7 @@ The user's rule: no `lock`, Monitor or mutex SemaphoreSlim in async code. Each p
 - **OwnChanges** (paths Coral just wrote, moved or renamed): a singleton `ConcurrentDictionary<string, DateTime>`
   (path → until when to ignore, 30 s). TagWriteWorker adds; the watcher reads and removes expired entries. No other
   state.
-- **Waiting writes** ("Save later"): TagWriteWorker owns them, in `tag-pending/` in the data folder. Playback stop
+- **Waiting writes** (files in use): TagWriteWorker owns them, in `tag-pending/` in the data folder. Playback stop
   events and the 5-minute check are jobs on its channel, so nothing else touches the list.
 - **Undo**: TagWriteWorker owns it too: it writes the last change's undo record per user (an immutable record) to
   `tag-undo/<userId>.json` in the data folder, written to a temp file and moved in one step. An Undo request is just
@@ -311,7 +316,8 @@ Every new line a user reads. All are new ("— →").
 | From names | — → "Doesn't fit", "1 file doesn't fit. It keeps its tags." / "5 files don't fit. They keep their tags." |
 | Cover | — → "Replace", "Remove", "Add cover", choices "Each file", "Album folder", "Only Coral" |
 | Cover, folder image | — → "This folder has a cover image. Coral shows that one." |
-| Not saved dialog | — → title "3 files not saved", body "10 files saved.", row buttons "Save later", "Save in Coral", row line "Saves when this file is free.", button "Done" |
+| Not saved dialog | — → title "1 file not saved", body "11 files saved. 1 file saves when free.", row button "Save in Coral", waiting row "Saves when this file is free.", button "Done" |
+| Toast, files in use | — → "Saved 12 files. 1 saves when free." with "Undo" |
 | Reasons | — → "This file is playing.", "This file is read-only.", "Coral can't reach this file's drive.", "Coral can't write this type of file.", "This file changed since you opened it.", "Another file has this name.", "The check failed. The file is not changed.", "This file changed since." (Undo) |
 | Toasts | — → "Saved 13 files." / "Renamed 13 files." / "Saved the cover." with "Undo" |
 
@@ -375,7 +381,8 @@ Clients:
   [{source} {format}]/{track} - {artist} - {title}` and `{artist} - {title} [{edition}]`), every modifier, `/`,
   `{{ }}`, empty tags inside and outside groups, bad characters, unknown modifiers, unclosed braces. From names:
   matches, misses, custom tags.
-- **Save later**: a file that is playing is written when playback stops, after a restart too, and skipped when it
+- **Saved when free**: a file that is playing opens no dialog (a toast only), is written when playback stops, after
+  a restart too, and is skipped when it
   changed meanwhile; Coral shows the change at once.
 - **Renaming**: never overwrites, never leaves the music folder (`..`, absolute parts, links), keeps track ids,
   plays, favourites, playlist entries and analysis; the cover image moves with a whole album; undo restores names and

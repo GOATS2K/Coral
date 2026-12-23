@@ -1055,7 +1055,7 @@ dialog.dlg.tag-editor { width: 640px; margin-top: 120px; }
 .tag-editor .td-title span { font-size: 13px; line-height: 18px; color: var(--secondary); }
 .tag-cell .field { flex: none; }
 .tag-cell { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0; padding: 4px 0; margin-left: -8px; }
-.tag-where { padding: 0 8px 2px; }
+.tag-where { margin-top: 6px; padding: 0 8px 2px; }
 .tag-where { font-size: 13px; line-height: 18px; color: var(--accent-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dlg-note .icon, .dlg-note svg { vertical-align: -2px; }
 .tag-saveto { display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 18px; color: var(--secondary); }
@@ -1111,6 +1111,7 @@ dialog.dlg.tag-editor { width: 640px; margin-top: 120px; }
   .ctx-menu.tag-patterns { top: auto; left: 0; right: 0; width: auto; }
 }
 /* How Coral reads Title and Artist: one small line under the field. */
-.tag-reads { padding: 0 8px 2px; font-size: 13px; line-height: 16px; color: var(--secondary); }
+/* 6 px below the field, so the 2 px focus ring never touches the line. */
+.tag-reads { margin-top: 6px; padding: 0 8px 2px; font-size: 13px; line-height: 16px; color: var(--secondary); }
 /* Picked rows (task 463 design): Ctrl/⌘-click and Shift-click, mouse layouts only. */
 .tr.selected, .tr.selected:hover { background: var(--pill); }

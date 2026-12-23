@@ -161,6 +161,7 @@ Log lines only, no UI text.
 |---|---|
 | — | `Joined {Joined} and split {Split} albums in {Path}` |
 | — | Data migration description: `Join albums that a scan split` |
+| — | `Kept the database copy {Backup}` (a start that keeps the copy from before a data migration that runs again) |
 
 ## Tests
 

@@ -6034,6 +6034,22 @@
           }
         }
       },
+      "ListenSettings": {
+        "required": [
+          "address",
+          "port"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "LocalLoginRequest": {
         "required": [
           "device"
@@ -7437,6 +7453,7 @@
           "fileWatcher",
           "inference",
           "jwt",
+          "listen",
           "paths",
           "scheduledTasks",
           "transcoding",
@@ -7471,6 +7488,9 @@
           },
           "updateCheck": {
             "$ref": "#/components/schemas/UpdateCheckSettings"
+          },
+          "listen": {
+            "$ref": "#/components/schemas/ListenSettings"
           }
         }
       },

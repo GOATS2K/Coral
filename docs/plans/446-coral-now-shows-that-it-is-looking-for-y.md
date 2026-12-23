@@ -1,0 +1,178 @@
+# 446: Coral shows that it is looking for your music right after you add a folder
+
+## Goal
+
+Right after a folder is added, its row (Settings › Music folders, the setup step in Coral.Web and Coral.Desktop) and
+Home's scan card in Coral.Desktop show what the scan does: it waits, it lists files, or it reads tracks. Today a
+new folder reads "0 tracks" until its files are counted, and a large drive gives no number that moves for minutes.
+
+The texts (approved, exact words):
+
+| State | Row | Desktop Home card |
+|---|---|---|
+| Queued, not started | Waiting to scan | Waiting to scan |
+| Listing, nothing found yet | Scanning | Scanning |
+| Listing | Scanning · 12,400 files found | Scanning · 12,400 files found |
+| Reading | Scanning · 3,240 of 8,300 | Scanning · 3,240 of 8,300 tracks |
+
+Layout stays the same. The card's ring stays empty until the files are counted.
+
+## What the code does today (read on main)
+
+- Every scan goes through `IScanChannel` (Coral.Services). Seven places write to it: `LibraryService.AddMusicLibrary`,
+  `GpuRuntimeService.ReleaseHeldScans`, `ScanController.RunIndexer`, `ScheduledTasksWorker`, `DirectoryEventTracker`
+  (index and rename jobs), and a test runner. `ScanReporter` (Coral.Api) first hears of a scan in
+  `ScanWorker` → `ScanStarted`. A queued scan is invisible to the API and the hub.
+- `MusicFoldersController.LoadFolders` only lists scans with `Counted && !IndexingDone`. So while a scan counts files,
+  the row reads "0 tracks" too.
+- `ScanWorker` calls `DirectoryScanner.CountFiles` (lists the whole folder into a list, then counts), then
+  `ScanLibrary`, which **lists the whole folder a second time**. On a slow drive the row then sits at
+  "Scanning · 0 of 8,300" for the length of a second listing.
+- `ScanWorker` returns without telling the reporter when the library is gone or `ScanHeld` is set.
+- Desktop: `MusicFoldersPageViewModel.Load` starts `Watch()` only for a running scan; `AddFolderOnThisComputer` sets
+  `ScanExpectedUntil` (30 s) so Home waits for a scan it can't see yet. Web: `useMusicFolders().watch()` refreshes for
+  6 s after an add for the same reason.
+- `LibraryService.RemoveMusicLibrary` has no caller in the API. A folder can only disappear under a queued scan by other
+  means (the CLI, the database), so "removed while waiting" is handled where the scan is dequeued.
+
+## What changes
+
+### Server
+
+1. **Queue through one method.** `IScanChannel` gets `ValueTask Queue(ScanJob job, CancellationToken ct = default)`
+   and loses `GetWriter()`, so nothing can skip it. `ScanChannel` takes an optional `IScanQueueListener` (new interface
+   in Coral.Services: `Task Queued(ScanJob job)`). `Queue` awaits the listener first, then writes to the channel, so the
+   "waiting" event always goes out before the worker can report the start. The CLI registers no listener. All seven
+   writers call `Queue`.
+2. **ScanReporter knows queued scans.** It implements `IScanQueueListener`. For an `Index` job with a RequestId it adds
+   a `ScanJobProgress` with `Phase = Waiting` (one `TryAdd`, as today; no lock). Index jobs from `Manual` and
+   `LibraryAdded` send a `LibraryScanProgress` event at once. `Scheduled` and `FileSystemEvent` scans stay quiet as now:
+   no event and no row until their files are counted. Rename jobs are not tracked (as now).
+3. **New fields (additions only)** on `ScanJobProgress` and `ScanProgressDto`:
+   - `phase`: `ScanPhase` enum `Waiting | Listing | Reading | Analysing` (string in JSON, like the other enums).
+     Derived from the state the reporter already keeps (`Started`, `Counted`, `IndexingDone`).
+   - `filesFound`: files found so far while listing.
+   - `trigger`: the `ScanTrigger` (Manual, FileSystemEvent, LibraryAdded, Scheduled), for Home's card rule below.
+   Existing fields keep their meaning. `Counted` stays.
+4. **Listing reports a count.** `DirectoryScanner` gets `ListFiles(library, incremental, ListingCount count, ct)`. It
+   reads the folder once with the same filter `CountFiles` uses (audio, not yet indexed or changed since the last scan),
+   so the number found is the number `ExpectedTracks` gets and doesn't jump at the end. Each kept file does one
+   `Interlocked.Increment` on `ListingCount` (a tiny class with an `int`). It still runs in `SlowDisk.Read`, still
+   throws when a part can't be read and on cancellation (`ReadFolder`/`ListFiles` stay as they are).
+5. **One owner sends the ticks.** While listing, `ScanWorker` runs a loop with a 500 ms `PeriodicTimer` that reads the
+   count and calls `reporter.FilesFound(requestId, n)` when it changed (state swap + event; quiet triggers get the swap
+   only). The worker stops that loop and waits for it before it calls `FilesCounted`, so a late tick never follows the
+   final count. The loop uses the scan's token, so quitting stays as quick as now.
+6. **List once.** `ScanLibrary` gets an overload that groups an already-listed file list. `ScanWorker` uses the list
+   from step 4 for counting and for indexing, so the folder is read once per scan. `CountFiles` and the old
+   `ScanLibrary(library, incremental, ct)` stay (the CLI and tests use them) and call the same code.
+7. **No stale "Waiting".** In `ScanWorker`, a dequeued scan whose library is gone, or whose library has `ScanHeld`,
+   ends in the reporter (`FailScan(requestId, "The folder was removed")` / `CompleteScan`, both send their end event).
+   A failed scan already ends with `FailScan`; a scan stopped by shutdown dies with the process, and the reporter is in
+   memory only, so a restart starts clean. Held scans in the database are released at start, as now.
+8. **Rows.** `LoadFolders` lists a folder's newest scan that is not `Analysing`, and drops quiet scans that are not yet
+   counted (so scheduled and file watcher scans look as they do now).
+
+GPU question (`ScanHeld`): a held folder is never queued, so it has no scan in the reporter. While the question is
+open, its row keeps its track count ("0 tracks"). After "No" (`Decline` → `ReleaseHeldScans` → `Queue`) it reads
+"Waiting to scan" and then "Scanning". After "Yes" and the download it keeps "0 tracks" until the restart, which
+releases it. So "Waiting to scan" is only shown for a scan that is really in the queue. See open question 1.
+
+### Coral.Web
+
+- `folderStatus` (`src/lib/folders.ts`): `waiting` → "Waiting to scan"; `listing` → "Scanning" or
+  "Scanning · 12,400 files found"; else as now. A server without `phase` falls back to today's "Scanning".
+- `useMusicFolders`: remove `watch()` and its timer. Busy is "any folder has a scan". Settings and setup call `reload()`
+  after add, scan now and the GPU offer closing. The 2 s refetch and the hub reload stay.
+- Regenerate `src/api/schema.d.ts` (`bun generate-client`).
+
+### Coral.Desktop
+
+- `MusicFoldersPageViewModel.Detail`: same texts as the web rows. `Load` starts `Watch()` when any folder has a scan,
+  including a waiting one; `Watch` ends when none has one. The setup step (`SetupViewModel`) uses the same `Detail` and
+  watch rule.
+- `ScanProgress` (Playback/LibraryHub.cs) gets `Phase`, `FilesFound` and `Trigger`. `LibraryScans` (Home card):
+  - Shows a `LibraryAdded` scan from `Waiting` on. Shows a `Manual` or `Scheduled` scan only once it found files to
+    read (`FilesFound > 0` or counted with `ExpectedTracks > 0`). File watcher scans never show (as now). So a rescan
+    with nothing new never shows a card.
+  - Text: any scan reading → summed "n of m tracks" (as now, ring fills); else any listing with files → summed
+    "files found" (empty ring); else any listing → "Scanning"; else "Waiting to scan".
+  - From a server without `phase`: today's rule.
+- Remove `ShellViewModel.ScanExpectedUntil`: Home's `Scanning()` becomes "a folder has a scan", which now includes a
+  waiting one.
+- Regenerate `Api/Models.g.cs` with `generate-models.py`.
+
+### Docs
+
+`docs/design/web/README.md` lines on the folder rows (setup step 2, desktop setup, Music folders page) and Home's scan
+card get the four texts.
+
+### Copy (before → after)
+
+- Folder row, scan queued: "0 tracks" → "Waiting to scan"
+- Folder row, listing: "0 tracks" → "Scanning", then "Scanning · 12,400 files found"
+- Folder row, reading: "Scanning · 3,240 of 8,300" → unchanged
+- Home card (desktop), scan queued: "Scanning" or no card → "Waiting to scan"
+- Home card (desktop), listing: "Scanning" → "Scanning", then "Scanning · 12,400 files found"
+- Home card (desktop), reading: "Scanning · 3,240 of 8,300 tracks" → unchanged
+- Server end message for a removed folder (log and `LibraryScanFailed.errorMessage`, not shown in the apps): — → "The folder was removed"
+
+## Files
+
+- `src/lib/Coral.Services/ChannelWrappers/ScanChannel.cs` (Queue, IScanQueueListener)
+- `src/lib/Coral.Services/Indexer/DirectoryScanner.cs` (ListFiles with count, ScanLibrary over a list)
+- `src/lib/Coral.Services/LibraryService.cs`, `GpuRuntimeService.cs` (call Queue)
+- `src/server/Coral.Api/ScanReporter.cs`, `ScanModels.cs` (phase, filesFound, trigger, Queued, FilesFound)
+- `src/server/Coral.Api/Workers/ScanWorker.cs`, `ScheduledTasksWorker.cs`, `DirectoryEventTracker.cs`,
+  `Controllers/ScanController.cs`, `Controllers/MusicFoldersController.cs`, `ServiceCollectionExtensions.cs`
+- `src/tools/Coral.Cli` (list once if it is simple, else unchanged)
+- `src/server/Coral.Api/openapi.json` (build output)
+- `src/clients/Coral.Web/src/lib/folders.ts`, `src/pages/Settings.tsx`, `src/pages/Auth.tsx`, `src/api/schema.d.ts`,
+  `e2e/mock-api.ts`, a new `e2e/folder-scan.spec.ts`
+- `src/clients/Coral.Desktop/ViewModels/Settings.cs`, `SetupViewModel.cs`, `LibraryScans.cs`, `Pages.cs`,
+  `ThisComputerShell.cs`, `Playback/LibraryHub.cs`, `Api/Models.g.cs`
+- `docs/design/web/README.md`
+- Tests below
+
+## Tests
+
+Server (`tests/lib/Coral.Api.Tests`, `tests/lib/Coral.Services.Tests`):
+- ScanReporterTests: queued → Waiting with an event; Listing with growing `filesFound`; Reading; done. A quiet
+  (scheduled) scan sends nothing before it is counted.
+- ScanWorker with a real channel and test folders: two folders added at once, the second reads Waiting while the
+  first scans; `GET music-folders` shows both rows right after add.
+- Failed scan (unreadable folder), library removed while waiting, `ScanHeld` at dequeue: none leaves a scan in
+  `GetActiveScans`, and each sends one end event.
+- DirectoryScanner: the count during listing ends at the number `CountFiles` gives; a folder that can't be read still
+  throws; a cancelled listing still throws.
+- The existing quit test (`Coral.Api.EmbeddedTests`, StopWhileScanning) still passes.
+
+Desktop (`tests/clients/Coral.Desktop.Tests`):
+- First the repro on main: Add with a fake API whose add answers before the scan starts; the row must leave "0 tracks"
+  without opening the page again. It fails on main (no Watch).
+- Then each state on the row: Waiting to scan, Scanning, files found, n of m, track count.
+- Home card (HomeScanViewTests): Waiting → files found → n of m tracks → gone; a manual rescan with nothing new shows no
+  card; a file watcher scan shows none.
+- View renders (CORAL_VIEW_OUT) of each state for the screenshots on the task.
+
+Web e2e (`bun run e2e`, phone and desktop): each state in the Settings folder list and the setup step, from the mock
+API's `music-folders` answers.
+
+By hand: `.kiruna/scratch-api.sh` plus a generated folder of 50,000+ small audio files in /job/work. Add it, watch
+the rows in the web app and the desktop render, and take screenshots of each state for the task.
+
+Speed: time the listing of that folder with and without the counter (and the old two listings against the new one) in
+a small timing program in /job/work. Numbers go in the pull request.
+
+## Open questions
+
+1. GPU question: I plan to keep "0 tracks" on a held folder while the question is open, and "Waiting to scan" only for
+   queued scans. The other choice is "Waiting to scan" while held, but a closed browser leaves it held until the server
+   restarts, so it could stay for days.
+2. Listing once (step 6) changes the scan more than the task asks. It halves the reading of a slow drive and removes a
+   long "0 of 8,300". I plan to do it. Without it, the second listing still has no number that moves.
+3. With an older server, the new desktop app no longer waits 30 s for a scan it can't see (`ScanExpectedUntil` goes).
+   Home can then show the empty library until the scan is counted. I think that is fine: the built-in server always
+   matches the app.
+4. The file watcher's `SpecificDirectory` is never used by `ScanWorker`: its "small" scans list the whole library. Out of
+   scope here. They stay quiet.

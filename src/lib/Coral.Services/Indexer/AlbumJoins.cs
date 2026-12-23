@@ -88,14 +88,15 @@ public static class AlbumJoins
         // 2. iTunes
         var root = libraryRoot.TrimEnd(Path.DirectorySeparatorChar);
         var itunesGroups = folders
-            .Where(f => f.All(t => string.IsNullOrWhiteSpace(t.AlbumArtistTag)) && !AlbumIdentity.IsIpodFolder(f.Key))
+            .Where(f => !AlbumIdentity.IsIpodFolder(f.Key))
             .Select(f => new { Folder = f, Root = Path.GetDirectoryName(Path.GetDirectoryName(f.Key) ?? "") })
             .Where(f => f.Root != null && IsWithin(f.Root, root))
             .GroupBy(f => new { f.Root, f.Folder.First().AlbumName });
         foreach (var group in itunesGroups)
         {
+            // An album artist tag in any of them: they may be different albums
             var members = group.SelectMany(f => f.Folder).ToList();
-            if (group.Count() < 2 || members.Select(PieceOf).Distinct().Count() < 2 || !Consistent(members))
+            if (group.Count() < 2 || members.Any(t => !string.IsNullOrWhiteSpace(t.AlbumArtistTag)) || members.Select(PieceOf).Distinct().Count() < 2 || !Consistent(members))
                 continue;
             Add($"join:itunes:{AlbumIdentity.Normalize(group.Key.Root)}", members);
         }

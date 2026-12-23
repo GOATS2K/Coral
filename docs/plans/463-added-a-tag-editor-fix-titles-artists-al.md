@@ -111,7 +111,7 @@ artist page a track counts as a main release on.
   the files (Rekordbox, phones, other players), and the write is made safe below. The pick is kept per user on the
   server, so Web and Desktop share it.
 - A file Coral can't write (read-only, a format left out below, a drive that is gone) is **offered** "only in Coral",
-  never moved there without asking. Before saving, the Tags pane only warns: "2 files are read-only. Coral can't save
+  never moved there without asking. Before saving, the Tags pane only warns: "2 files are read-only. Coral cannot save
   them." After Save, those files open the "not saved" dialog, where "Save in Coral" puts their changes in Coral. With
   "Save to: Only Coral" picked, they are saved in Coral like every other file and nothing asks.
 - **Only in Coral** survives every rescan, also when the file's other tags change later. Coral keeps the file's own
@@ -167,8 +167,8 @@ differently), wma (ASF), ape and wv (APEv2: no test files yet), dsf and dff (DSD
 For each file, alone, so one failure never stops the others:
 
 1. **Checks** with a clear reason each: "This file is playing." (any device of any user plays it, from
-   PlaybackSessions, or the embedded Desktop player has it open), "This file is read-only.", "Coral can't reach this
-   file's drive.", "Coral can't write this type of file.", "This file changed since you opened it." (size or write
+   PlaybackSessions, or the embedded Desktop player has it open), "This file is read-only.", "Coral cannot reach this
+   file's drive.", "Coral cannot write this type of file.", "This file changed since you opened it." (size or write
    time differ from what the editor showed). A file that is playing is saved by itself when it is free (see "Files in
    use").
 2. **Copy** it to `.<name>.<random>.coral-tmp` in the same folder (same drive, so the swap is one rename). The name is
@@ -208,10 +208,11 @@ results.
 - **Empty tags**: a group in `[…]` or `(…)` whose tags are all empty is left out with the space before it:
   "[{catalognumber}]" without a catalogue number leaves nothing, and "[{source} {format}]" without a source gives
   "[FLAC]". An empty tag outside a group is left out and marked ∅ in the preview.
-- **Errors** under the field, and nothing changes: "Coral doesn't know {title:foo}.", "A { has no }.", "A } has no {.",
+- **Errors** under the field, and nothing changes: "Coral does not know {title:foo}.", "A { has no }.", "A } has no {.",
   "A {} has no tag name."
 - **Tags from names**: each `{tag}` takes the text up to the next piece of text: `{artist} - {title} [{edition}]`. A
-  name that doesn't fit keeps its tags and its row says "Doesn't fit".
+  name that does not match keeps its tags, its row says "No match", and the note above the table says "Template cannot
+  be applied to 5 files, they do not match".
 - **A way in**: the Patterns menu lists the user's recent patterns (kept per user on the server, 10 per kind) and
   ready-made ones with a plain name ("Album folder, numbered", "Number, artist, title", "Number and title"). Under
   the field, "Example" shows the first selected file's result, live while typing, **one part per line** so it reads
@@ -288,7 +289,9 @@ The user's rule: no `lock`, Monitor or mutex SemaphoreSlim in async code. Each p
 
 ## Copy (before → after)
 
-Every new line a user reads. All are new ("— →").
+Every new line a user reads. All are new ("— →"). The user's copy rules, as they apply here: no contractions
+("cannot", "does not", for readers whose first language is not English), and the user's name for it: **template**
+in the UI for what this plan calls a pattern.
 
 | Where | Line |
 |---|---|
@@ -305,25 +308,25 @@ Every new line a user reads. All are new ("— →").
 | How Coral reads names | — → "Main: Blackstar · Guest: Top Cat", "Guest: Top Cat · Remixer: Shy FX" |
 | Value only in Coral | — → "Only in Coral. The file has “Dancehall; Disco”." / "Only in Coral. The file has none." |
 | Its action | — → "Use file value" |
-| Read-only files | — → "1 file is read-only. Coral can't save it." / "2 files are read-only. Coral can't save them." |
+| Read-only files | — → "1 file is read-only. Coral cannot save it." / "2 files are read-only. Coral cannot save them." |
 | Save to | — → "Save to", "Files", "Only Coral" |
 | Buttons | — → "Save", "Cancel", "Rename 13 files", "Save cover" |
-| Pattern field | — → "Patterns", menu headers "Recent", "Ready-made" |
+| Template field | — → "Templates" (button and menu), field name "Template", menu headers "Recent", "Ready-made" |
 | Ready-made names | — → "Album folder, numbered", "Number, artist, title", "Number and title", "Artist and title" |
 | Example | — → "Example", then lines: "Children of Zeus - Travel Light (2018) [FW176] [M4A]", "01 - Children of Zeus - The Story So Far....m4a" |
-| Example, from names | — → "Example", the file name, then "Track 03", "Artist Riya & Total Science", … / "It doesn't fit." |
-| Pattern errors | — → "Coral doesn't know {title:foo}.", "A { has no }.", "A } has no {.", "A {} has no tag name." |
+| Example, from names | — → "Example", the file name, then "Track 03", "Artist Riya & Total Science", … / "It does not match." |
+| Template errors | — → "Coral does not know {title:foo}.", "A { has no }.", "A } has no {.", "A {} has no tag name." |
 | Rename notes | — → "All files move to a new folder. The cover image moves too." / "3 files move to a new folder." |
 | Empty tag | — → "CATALOGNUMBER is empty in 2 files. It is left out." |
-| Bad characters | — → "Some tags have characters a name can't have. They become “-”." |
+| Bad characters | — → "Some tags have characters a file name cannot have. They become “-”." |
 | Rename warning | — → "Other apps, such as Rekordbox, lose renamed files." |
 | Preview | — → "Now: 01 - Children of Zeus - The Story So Far....m4a", folder row "Music folder" |
-| From names | — → "Doesn't fit", "1 file doesn't fit. It keeps its tags." / "5 files don't fit. They keep their tags." |
+| From names | — → row "No match"; note "Template cannot be applied to 1 file, it does not match" / "Template cannot be applied to 5 files, they do not match" (the user's wording) |
 | Cover | — → "Replace", "Remove", "Add cover", choices "Each file", "Album folder", "Only Coral" |
 | Cover, folder image | — → "This folder has a cover image. Coral shows that one." |
 | Not saved dialog | — → title "1 file not saved", body "11 files saved. 1 file saves when free.", row button "Save in Coral", waiting row "Saves when this file is free.", button "Done" |
 | Toast, files in use | — → "Saved 12 files. 1 saves when free." with "Undo" |
-| Reasons | — → "This file is playing.", "This file is read-only.", "Coral can't reach this file's drive.", "Coral can't write this type of file.", "This file changed since you opened it.", "Another file has this name.", "The check failed. The file is not changed.", "This file changed since." (Undo) |
+| Reasons | — → "This file is playing.", "This file is read-only.", "Coral cannot reach this file's drive.", "Coral cannot write this type of file.", "This file changed since you opened it.", "Another file has this name.", "The check failed. The file is not changed.", "This file changed since." (Undo) |
 | Toasts | — → "Saved 13 files." / "Renamed 13 files." / "Saved the cover." with "Undo" |
 
 ## What changes (files)

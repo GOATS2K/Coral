@@ -127,4 +127,165 @@ public class ArtworkImageTests
             ArtworkImage.UnavailableReason(
                 "Unable to load shared library 'libSkiaSharp' or one of its dependencies. libfontconfig.so.1: cannot open shared object file"));
     }
+
+    // ---- Pictures read only in part (a drive that gives files in portions)
+
+    /// <summary>A cover with something in every part: a gradient with shapes, optionally inside a black border.</summary>
+    private static byte[] Cover(int border = 0, bool blackBelowMiddle = false)
+    {
+        using var bitmap = new SKBitmap(600, 600);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            using var gradient = new SKPaint
+            {
+                Shader = SKShader.CreateLinearGradient(new SKPoint(0, 0), new SKPoint(600, 600),
+                    [SKColors.OrangeRed, SKColors.Gold, SKColors.SkyBlue], SKShaderTileMode.Clamp),
+            };
+            canvas.DrawRect(0, 0, 600, 600, gradient);
+            for (var i = 0; i < 6; i++)
+                canvas.DrawCircle(60 + i * 95, 80 + i * 90, 40, new SKPaint { Color = SKColors.White });
+            if (blackBelowMiddle)
+                canvas.DrawRect(0, 300, 600, 300, new SKPaint { Color = SKColors.Black });
+            if (border > 0)
+            {
+                var black = new SKPaint { Color = SKColors.Black };
+                canvas.DrawRect(0, 0, 600, border, black);
+                canvas.DrawRect(0, 600 - border, 600, border, black);
+                canvas.DrawRect(0, 0, border, 600, black);
+                canvas.DrawRect(600 - border, 0, border, 600, black);
+            }
+        }
+        using var data = bitmap.Encode(SKEncodedImageFormat.Jpeg, 95);
+        return data.ToArray();
+    }
+
+    /// <summary>
+    /// What Coral saved before from a picture ATL read only in part: Skia's decode of the first bytes (black where the
+    /// rest should be), written as a JPEG at quality 75.
+    /// </summary>
+    private static string SavedAsBefore(byte[] picture, double part)
+    {
+        var start = picture[..(int)(picture.Length * part)];
+        using var data = SKData.CreateCopy(start);
+        using var codec = SKCodec.Create(data);
+        using var bitmap = SKBitmap.Decode(codec);
+        return SavedJpeg(bitmap);
+    }
+
+    private static string SavedJpeg(SKBitmap bitmap)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.jpg");
+        using var encoded = bitmap.Encode(SKEncodedImageFormat.Jpeg, 75);
+        File.WriteAllBytes(path, encoded.ToArray());
+        return path;
+    }
+
+    private static string SavedWhole(byte[] picture)
+    {
+        using var bitmap = SKBitmap.Decode(picture);
+        return SavedJpeg(bitmap);
+    }
+
+    [SkippableFact]
+    public void SaveAsJpeg_PartOfThePicture_IsRefused()
+    {
+        SkipUnlessSkiaLoads();
+        var picture = Cover();
+        var target = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.jpg");
+
+        var ex = Assert.Throws<InvalidDataException>(() => ArtworkImage.SaveAsJpeg(picture[..(picture.Length / 2)], target));
+
+        Assert.Equal("Part of the embedded picture is missing", ex.Message);
+        Assert.False(File.Exists(target));
+        ArtworkImage.SaveAsJpeg(picture, target);
+        Assert.True(File.Exists(target));
+    }
+
+    [SkippableFact]
+    public void ProminentColors_ImageFileCutShort_IsRefused()
+    {
+        SkipUnlessSkiaLoads();
+        var picture = Cover();
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.jpg");
+        File.WriteAllBytes(path, picture[..(picture.Length / 2)]);
+
+        Assert.Throws<InvalidDataException>(() => ArtworkImage.ProminentColors(path));
+    }
+
+    [SkippableTheory]
+    [InlineData(0.5)]
+    [InlineData(0.15)]
+    [InlineData(0.85)]
+    public void LooksCut_SavedFromPartOfThePicture_True(double part)
+    {
+        SkipUnlessSkiaLoads();
+        var picture = Cover();
+        Assert.True(ArtworkImage.LooksCut(SavedAsBefore(picture, part), picture));
+    }
+
+    [SkippableFact]
+    public void LooksCut_AllBlack_True()
+    {
+        SkipUnlessSkiaLoads();
+        using var black = new SKBitmap(600, 600);
+        black.Erase(SKColors.Black);
+        Assert.True(ArtworkImage.LooksCut(SavedJpeg(black), Cover()));
+    }
+
+    [SkippableFact]
+    public void LooksCut_WholePictureSavedAgain_False()
+    {
+        SkipUnlessSkiaLoads();
+        var picture = Cover();
+        Assert.False(ArtworkImage.LooksCut(SavedWhole(picture), picture));
+    }
+
+    [SkippableFact]
+    public void LooksCut_AnotherPicture_False()
+    {
+        SkipUnlessSkiaLoads();
+        // Another cover of the same size, black below its top (a folder image, say): its top isn't this picture's
+        using var other = new SKBitmap(600, 600);
+        other.Erase(SKColors.Black);
+        using (var canvas = new SKCanvas(other))
+            canvas.DrawRect(0, 0, 600, 200, new SKPaint { Color = SKColors.Teal });
+        Assert.False(ArtworkImage.LooksCut(SavedJpeg(other), Cover()));
+    }
+
+    [SkippableFact]
+    public void LooksCut_OtherSize_False()
+    {
+        SkipUnlessSkiaLoads();
+        using var small = new SKBitmap(300, 300);
+        small.Erase(SKColors.Black);
+        Assert.False(ArtworkImage.LooksCut(SavedJpeg(small), Cover()));
+    }
+
+    [SkippableFact]
+    public void LooksCut_BlackBorder_CutIsFound_WholeIsKept()
+    {
+        SkipUnlessSkiaLoads();
+        var picture = Cover(border: 40);
+        Assert.True(ArtworkImage.LooksCut(SavedAsBefore(picture, 0.5), picture));
+        Assert.False(ArtworkImage.LooksCut(SavedWhole(picture), picture));
+    }
+
+    [SkippableFact]
+    public void LooksCut_CoverReallyBlackBelow_Kept()
+    {
+        SkipUnlessSkiaLoads();
+        var picture = Cover(blackBelowMiddle: true);
+        Assert.False(ArtworkImage.LooksCut(SavedWhole(picture), picture));
+    }
+
+    [SkippableFact]
+    public void BlackAtBottom_CutOrBorder_True_WholeVisible_False()
+    {
+        SkipUnlessSkiaLoads();
+        var picture = Cover();
+        Assert.True(ArtworkImage.BlackAtBottom(SavedAsBefore(picture, 0.5)));
+        Assert.False(ArtworkImage.BlackAtBottom(SavedWhole(picture)));
+        // A black border makes the check read the music file; LooksCut then keeps the cover
+        Assert.True(ArtworkImage.BlackAtBottom(SavedWhole(Cover(border: 40))));
+    }
 }

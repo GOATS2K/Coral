@@ -16,8 +16,9 @@ any of these get their own album:
 
 After this task they become one album. It is by "Various Artists" when the track artists differ:
 
-1. **One folder**: all tagged tracks in one album folder (disc folders like `CD2` count as their parent) have the same
-   album name (`IndexerService.OneRelease`).
+1. **One folder**: all tracks in one album folder (disc folders like `CD2` count as their parent) have the same
+   album name. When their album artists differ, the folder's name must also hold the album name
+   ("VA - Summer Hits (2004)" for "Summer Hits"). A Downloads folder with two artists' "Greatest Hits" stays split.
 2. **iTunes**: album folders `<root>/<artist>/<album>/` with the same `<root>`, the same album name and no album artist
    tag on any track.
 3. **iPod**: folders named `F00`..`F49` under one parent, the same album name and the same album artist tag.
@@ -39,48 +40,54 @@ the same result in any scan order because it looks at the whole set of stored tr
 
 A static class like `AlbumCredits` and `AlbumTypes`.
 
-- `record JoinTrack(Guid TrackId, Guid AlbumId, string Path, string? AlbumName, string? AlbumArtistTag,
-  string? ArtistTag, int? Year, int? DiscTotal, int? TrackTotal, int? DiscNumber, int? TrackNumber, string OwnGroupKey)`,
-  read from the track's own release fields (below), `Tracks` and `AudioFile`. The album's fields can't be used: a
-  joined album holds one year and key for all its tracks. A name that is the folder's, with no album artist tag,
-  counts as untagged (as `StoredSiblings` does).
-- `static List<AlbumJoin> Plan(IReadOnlyList<JoinTrack> tracks)`: pure, no database. Returns
+- `record JoinTrack(TrackId, AlbumId, Path, AlbumName, Year, DiscTotal, TrackTotal, GroupKey, AlbumArtistTag,
+  IsCompilation, ArtistTag, DiscNumber, TrackNumber)`, read from the track's own release fields (below), `Tracks` and
+  `AudioFile`. The album's fields can't be used: a joined album holds one year and key for all its tracks. The name is
+  the one `GetAlbumBulk` used (the folder's for an untagged file). Untagged files have no track number, so rules 2 and
+  3 never join them.
+- `static List<AlbumJoin> Plan(IReadOnlyList<JoinTrack> tracks, string libraryRoot)`: pure, no database. Returns
   `record AlbumJoin(string Name, string GroupKey, int? Year, int? DiscTotal, int? TrackTotal, string? AlbumArtistTag,
   bool IsCompilation, List<Guid> TrackIds)` for each group that spans more than one album. Steps:
-  1. **One folder**: group by `AlbumIdentity.AlbumDirectory(path)`. If `OneRelease` holds, the tagged tracks (and
-     untagged ones, which `AdoptUntaggedFiles` already named) are one group. Guard for "two Greatest Hits in one
-     folder": if two tracks in *different* albums have the same (disc, track) number, the folder stays split. Year and
-     totals: the most common value, a tie goes to the highest. Key `join:dir:<album folder>`.
-  2. **iTunes**: take the one-folder groups (and single-album folders) with no album artist tag at all. Group them by
-     the album folder's grandparent and album name. Join when there are 2+ folders and the number checks pass. Key
-     `join:itunes:<root>`.
+  1. **One folder**: group by `AlbumIdentity.AlbumDirectory(path)`. If all tracks have one name, they are one group.
+     Guards for "two Greatest Hits in one folder": if two tracks in *different* albums have the same (disc, track)
+     number, the folder stays split. If their group keys differ (different album artists), the folder's name must
+     hold the album name (letters and digits, any case). Year and totals: the most common value, a tie goes to the
+     highest. Key `join:dir:<album folder>`.
+  2. **iTunes**: take the folders with one album name, outside `F00`..`F49`. Group them by the album folder's
+     grandparent (inside the library) and album name. Join when there are 2+ folders, no track in any of them has an
+     album artist tag, and the number checks pass. Key `join:itunes:<root>`.
   3. **iPod**: tracks whose folder matches `^F\d{2}$` (any case). Group by parent folder, album name and album
      artist tag (present and equal). Join when the number checks pass. Key `join:ipod:<parent>|<album artist>`.
   - Album artist and compilation of a joined album: one album artist tag on all tracks keeps it. Otherwise the tag is
     null, and `IsCompilation` is true when the track artist tags differ, so `AlbumCredits` gives "Various Artists". If
     all tracks have one artist, that artist is the album's.
   - The name: the most common spelling (trimmed), ordinal tie break. Names compare exactly after trimming.
-- `static Task<int> Apply(CoralDbContext context, Guid libraryId, IReadOnlyCollection<string>? names, ct)`: loads the
-  library's tracks (only albums with these names when `names` is given, all when null), runs `Plan`, and for each join:
+- `static Task<AlbumJoinResult> Apply(CoralDbContext context, MusicLibrary library, ILogger logger, ct)`: loads all of
+  the library's tracks (rule 1 needs whole folders, and rule 2 a whole root), runs `Plan`, and for each join:
   - Target album: one that already has this `GroupKey` and name (so a rescan returns tracks to the same album and its
     favourites stay). Else the group album whose tracks are all in the group and that has the most of them (tie: oldest
     `CreatedAt`, then id). Else a new album.
-  - Sets the target's name, `GroupKey`, year, totals, `AlbumArtistTag` and `IsCompilation`, and moves the tracks with
+  - Sets the target's name, `GroupKey`, year, totals, `AlbumArtistTag`, `IsCompilation` and `CreatedAt`: the joined
+    album keeps the oldest added date of its pieces (#453 also sets the added date: whoever merges second checks both
+    still hold). Moves the tracks with
     `ExecuteUpdate` on `Tracks.AlbumId`. Track ids do not change, so plays, playlists, hidden tracks, track
     favourites and embeddings stay.
   - An album left empty gives its favourites to the target, unless the user has the target already (the same query as
-    `MoveFavorites`). If the target has no artwork, it takes the first piece's artwork row (in album order). Then the
-    empty albums are deleted by the existing `DeleteEmptyArtistsAndAlbums`.
+    `MoveFavorites`). If the target has no artwork, it takes the artwork of an album left empty. Then the empty albums
+    are deleted by the existing `DeleteEmptyArtistsAndAlbums`. All of `Apply`'s writes are one transaction.
   - **Split back**: a track now in a `join:` album that `Plan` puts in no join (a new file added a duplicate number, a
     second year or total, or an album artist tag in an iTunes folder) goes back to its own album: the album with its
     own name, year, totals and `OwnGroupKey`, found or created as `GetAlbumBulk` would. So `Apply` sets every
     considered track to the album `Plan` gives it, joined or its own, and the result equals one scan of the same
     files. Favourites of a `join:` album left empty go to the piece that got most of its tracks (as `MoveFavorites`).
+    A piece made again keeps the joined album's added date. One with no artwork has its files read again on the next
+    scan (`UpdatedAt` reset), which picks its artwork.
   - **SearchText**: after the tracks move and `RefreshAlbums` set the credits, every album `Apply` changed gets its
     `SearchText` again from its name, its credited artists (so "Various Artists" and every track artist find it), year,
     genre, label and catalog number. `BuildAlbumSearchText` moves to a shared static (`AlbumSearchText.Build`) that
-    `GetAlbumBulk` and `Apply` both use. `Apply` returns the changed album ids for this.
-  - Returns the ids of the albums it changed (joined, split back, or new).
+    `GetAlbumBulk` and `Apply` both use. `Apply` returns the changed album ids for this, and
+    `AlbumSearchText.Refresh` writes them.
+  - Returns the ids of the albums it changed (joined, split back, or new), and how many it joined and split.
 
 ### Schema: each track keeps its own release fields
 
@@ -92,12 +99,12 @@ album, which is right for every library scanned before this change (no `join:` a
 
 ### `IndexerService.cs`
 
-- Keep a set of album names touched in this scan (from `GetAlbumBulk`).
-- `FinalizeIndexing`: after `MarkFilesRead` and `ChangeTracker.Clear()`, before `MoveFavorites`, call
-  `AlbumJoins.Apply(context, library.Id, names)`. A first scan (no `LastScan`) passes null: all tracks. The names
-  also take in the names of `join:` albums whose tracks changed, so a split back is never missed. Then the existing
-  `MoveFavorites`, `DeleteEmptyArtistsAndAlbums` and `RefreshAlbums(null)` set order, credits and type, and then the
-  changed albums get their `SearchText` (`AlbumJoins.RefreshSearchText`).
+- Remember whether the scan wrote or deleted a track. A scan that changed nothing skips the join step.
+- `FinalizeIndexing`: after `MoveFavorites`, call `AlbumJoins.Apply(context, library, logger)`. After it,
+  `MoveFavorites` would move a favourite to a piece `Apply` already emptied. Before it, a favourite on a joined album
+  that indexing emptied moves to a piece, and `Apply` moves it back. Then the existing `DeleteEmptyArtistsAndAlbums`
+  and `RefreshAlbums(null)` set order, credits and type, and then the changed albums get their `SearchText`
+  (`AlbumSearchText.Refresh`).
 - A rescan of a changed file: `GetAlbumBulk` writes it to a new piece album, as today. `Apply` finds the joined album
   by its key and moves the track back. The old piece is deleted.
 - During a long first scan, batches still show the pieces until the scan ends. After it, they are one album.
@@ -113,6 +120,7 @@ One log line, no UI text.
 | Before | After |
 |---|---|
 | — | `Joined {Count} albums into {Album}` |
+| — | `Split {Album} into {Count} albums` |
 
 ## Files
 
@@ -123,7 +131,8 @@ One log line, no UI text.
 - `src/lib/Coral.Database/Migrations/…_TrackOwnReleaseFields.cs` (new, with its fill from the album)
 - `src/lib/Coral.Services/Indexer/AlbumSearchText.cs` (new, moved from `IndexerService.BuildAlbumSearchText`)
 - `tests/lib/Coral.Services.Tests/AlbumJoinsTests.cs` (new)
-- `tests/lib/Coral.Services.Tests/IndexerServiceTests.cs`
+- `tests/lib/Coral.Services.Tests/IndexerServiceTests.cs` (now `partial`), `IndexerServiceTests.Joins.cs` (new)
+- `tests/lib/Coral.Services.Tests/TrackOwnReleaseMigrationTests.cs` (new)
 
 No API, DTO, `openapi.json` or client changes. The migration is the only schema change.
 
@@ -150,11 +159,15 @@ No API, DTO, `openapi.json` or client changes. The migration is the only schema 
   file changes keeps the joined album's id and favourite.
 - Split back: scan iTunes pieces A+B (joined), add C with a duplicate track number (and, a second case, a second
   year), scan again. The albums equal one scan of A+B+C in a fresh database: split, each piece its own album. The
-  same for an iPod join that gets a second track total.
+  same for an iPod join that gets a second year.
 - SearchText: after a join, searching for each track artist and for "Various Artists" finds the joined album.
-- The migration fills the `Own…` columns from the album (a test on a database with one scanned album).
-- Update `ScanLibrary_OneReleaseSplitByAlbumArtist_EveryPieceGetsTheFolderImage`: "Integral / Guest Mix" by A and B
-  was two albums. By rule 1 it is now one album, with the folder image.
+- The migration fills the `Own…` columns from the album (`TrackOwnReleaseMigrationTests`: a database at the
+  migration before, one album and track, then migrated).
+- These tests use the default scan (it reads new and changed files). With `incremental: true` a file written a few ms
+  after `LastScan` can get an older write time from the file system's coarse clock, and the scan misses it.
+- Existing tests stay as they are. `ScanLibrary_SameAlbumName_DifferentAlbumArtists_AreTwoAlbums` (two "Greatest Hits" in
+  Downloads) is why rule 1 has the folder name guard. `ScanLibrary_OneReleaseSplitByAlbumArtist_EveryPieceGetsTheFolderImage`
+  stays two albums: its pieces share a track number, and the folder "Integral" does not hold "Integral / Guest Mix".
 
 Run: `dotnet test tests/lib/Coral.Services.Tests` (the box's known artwork test failures are noted, if they show up).
 Then a check on the coral-lib copy with `.kiruna/scratch-api.sh`: album count before and after, and no album of the
@@ -166,8 +179,9 @@ by the scratch API, to see the album list in the web app.
 - **iPod tracks with no album artist tag.** Rule 3 asks for the same album artist tag, so I require one. An iPod
   album of one artist with no album artist tag stays split by `F` folder. I could also join those when every track
   has the same artist tag. Not planned unless you want it.
-- **Rule 1 has no year check**, as the task says. A folder where two tracks share a number across different album
-  artists stays split, as a guard against two albums in one folder.
+- **Rule 1 has no year check**, as the task says. Two guards against two albums in one folder: a track number that two
+  of its albums share, and (when album artists differ) a folder name that doesn't hold the album name. The second one
+  came from an existing test (two "Greatest Hits" in Downloads).
 - **iTunes root.** I take "one root" to mean the same grandparent of the album folder (`<root>/<artist>/<album>`).
-- The next task (migration) can call `AlbumJoins.Apply(context, libraryId, null)` for each library. This task's EF
+- The next task (migration) can call `AlbumJoins.Apply(context, library, logger, ct)` for each library. This task's EF
   migration only adds and fills the `Own…` columns. It joins nothing, so the two tasks don't overlap.

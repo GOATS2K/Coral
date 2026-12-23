@@ -358,6 +358,20 @@ public class FolderScanViewTests
     }
 
     [Fact]
+    public async Task AHeldFolderLeavesTheCard_WhenHomeNoLongerReadsTheFolders()
+    {
+        var scans = new LibraryScans { Linger = TimeSpan.FromMilliseconds(10) };
+        scans.Folders([new MusicFolderDto
+        {
+            Id = Guid.NewGuid(), Path = "/srv/music", TrackCount = 0, LastScan = DateTimeOffset.UnixEpoch, ScanHeld = true,
+        }]);
+        Assert.Equal("Waiting to scan", scans.Line);
+        scans.ForgetFolders();
+        for (var i = 0; i < 100 && scans.Line is not null; i++) await Task.Delay(20);
+        Assert.Null(scans.Line);
+    }
+
+    [Fact]
     public void TheFileWatchersScansShowNoCard()
     {
         var scans = new LibraryScans();

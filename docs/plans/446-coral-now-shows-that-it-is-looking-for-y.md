@@ -280,3 +280,16 @@ a scan it can't see; Home follows the scan when its hub event comes. The file wa
    removes. Kept as it is (step 6).
 3. Coral.Web's Home has no scan card and shows "Add your music" as soon as the library is empty, also while a first
    scan runs. The task's Home card is the desktop app's, so it is not changed here.
+
+## Measured (for the pull request)
+
+60,001 FLAC files in 1,201 folders, warm page cache, 8 cores (`/job/work`, not in the repo):
+- Listings before reading tracks: main (count, then list again) 383–393 ms; branch (one listing, counted) 199–247 ms.
+  The delete check's own listing is the same on both: 135–148 ms.
+- The counter alone, the same listing without and with it: 171–191 ms against 176–194 ms (noise).
+- Add to first track, scratch server with an empty data folder: main 23.7 s, branch 24.4 s. Both wait for the first
+  batch of 2,450 tracks to be read; listing is about 0.2 s warm, so the saved listing doesn't show here. On a cold or
+  network drive each listing costs far more, and the branch makes one fewer.
+- By hand on the branch, 480,008 files plus a second folder added at once: the second folder read "Waiting to scan";
+  the first read "Scanning · 119,995 files found", then 258,695, then 407,442 (one step every 0.5 s), then
+  "Scanning · 0 of 480,008" and the count went up.

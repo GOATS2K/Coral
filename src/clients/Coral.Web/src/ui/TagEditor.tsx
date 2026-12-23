@@ -85,7 +85,7 @@ function TagList({ r, files }: { r: TagEditorRequest; files: TagFile[] }) {
         )}
         <button type="button" className="tag-add"><I.Plus size={18} />Add tag</button>
       </div>
-      {!!r.unwritable && <p className="dlg-note"><I.Warning size={14} /> {r.unwritable === 1 ? '1 file is read-only. Coral can’t save it.' : `${r.unwritable} files are read-only. Coral can’t save them.`}</p>}
+      {!!r.unwritable && <p className="dlg-note"><I.Warning size={14} /> {r.unwritable === 1 ? '1 file is read-only. Coral cannot save it.' : `${r.unwritable} files are read-only. Coral cannot save them.`}</p>}
     </>
   )
 }
@@ -114,11 +114,11 @@ function PatternField({ kind, value, onChange, open, example }: {
   return (
     <div className="tag-pattern-wrap">
       <div className="tag-pattern">
-        <textarea className="field tag-pattern-field" aria-label="Pattern" value={value} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
-        <button type="button" className="pill small" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>Patterns<I.ChevronDown size={16} /></button>
+        <textarea className="field tag-pattern-field" aria-label="Template" value={value} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
+        <button type="button" className="pill small" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>Templates<I.ChevronDown size={16} /></button>
       </div>
       {menu && (
-        <div className="ctx-menu tag-patterns" role="menu" aria-label="Patterns">
+        <div className="ctx-menu tag-patterns" role="menu" aria-label="Templates">
           <div className="hdr">Recent</div>
           {list.recent.map((p) => <button key={p} type="button" role="menuitem" onClick={() => pick(p)}><span className="label">{p}</span></button>)}
           <div className="sep" />
@@ -186,7 +186,7 @@ function RenamePane({ r, files }: { r: TagEditorRequest; files: TagFile[] }) {
                 const n = results.filter((x) => x.out.empty.includes(t)).length
                 return <li key={t} className="warn"><I.Warning size={16} />{t} is empty in {plural(n, 'file')}. It is left out.</li>
               })}
-              {replaced && <li className="warn"><I.Warning size={16} />Some tags have characters a name can’t have. They become “-”.</li>}
+              {replaced && <li className="warn"><I.Warning size={16} />Some tags have characters a file name cannot have. They become “-”.</li>}
             </ul>
           )}
           <ul className="dlg-files tag-preview" aria-label="New names">
@@ -225,10 +225,10 @@ function NamesPane({ r, files }: { r: TagEditorRequest; files: TagFile[] }) {
             <span className="tag-example-line"><I.Note size={14} /><span>{baseName(first.f.path)}</span></span>
             {first.values
               ? <dl className="tag-example-tags">{names.map((n, i) => <Fragment key={n}><dt>{tagName(n.toLowerCase())}</dt><dd>{first.values![i]}</dd></Fragment>)}</dl>
-              : <span className="tag-example-line">It doesn’t fit.</span>}
+              : <span className="tag-example-line">It does not match.</span>}
           </>
         )} />
-      {misses > 0 && <ul className="tag-notes"><li className="warn"><I.Warning size={16} />{misses === 1 ? '1 file doesn’t fit. It keeps its tags.' : `${misses} files don’t fit. They keep their tags.`}</li></ul>}
+      {misses > 0 && <ul className="tag-notes"><li className="warn"><I.Warning size={16} />{misses === 1 ? 'Template cannot be applied to 1 file, it does not match' : `Template cannot be applied to ${misses} files, they do not match`}</li></ul>}
       <div className="tag-table-wrap">
         <table className="tag-table">
           <thead><tr>{names.map((n) => <th key={n}>{tagName(n.toLowerCase())}</th>)}</tr></thead>
@@ -236,7 +236,7 @@ function NamesPane({ r, files }: { r: TagEditorRequest; files: TagFile[] }) {
             {read.map(({ f, values }) => (
               <tr key={f.path}>
                 {values ? values.map((v, i) => <td key={i} className="ell">{v}</td>)
-                  : <td colSpan={names.length} className="miss"><span className="ell">{baseName(f.path)}</span><span className="tag-nofit">Doesn’t fit</span></td>}
+                  : <td colSpan={names.length} className="miss"><span className="ell">{baseName(f.path)}</span><span className="tag-nofit">No match</span></td>}
               </tr>
             ))}
           </tbody>

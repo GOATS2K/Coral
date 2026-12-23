@@ -76,7 +76,7 @@ function formatPlain(pattern: string, f: TagFile, empty: string[], state: { repl
     const [name, mod] = m[1].split(':').map((x) => x.trim().toLowerCase())
     if (!name) return 'A {} has no tag name.'
     const width = mod && /^\d+$/.test(mod) ? Number(mod) : undefined
-    if (mod && width === undefined && !modifiers.includes(mod)) return `Coral doesn’t know {${m[1]}}.`
+    if (mod && width === undefined && !modifiers.includes(mod)) return `Coral does not know {${m[1]}}.`
     let v = tagValue(f, name, width)
     if (!v) { if (!empty.includes(name.toUpperCase())) empty.push(name.toUpperCase()); pieces.push({ text: '', kind: 'empty', tag: name.toUpperCase() }); continue }
     if (mod === 'upper') v = v.toUpperCase()

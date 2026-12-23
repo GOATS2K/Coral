@@ -28,7 +28,6 @@
 		  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
 		<PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.4" />
-		<PackageReference Include="System.Runtime.Caching" Version="11.0.1" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -44,6 +43,10 @@
 	<ItemGroup>
 	  <Folder Include="Properties\PublishProfiles\" />
 	</ItemGroup>
+
+	<!-- A release zip (Packaging/package.sh sets CoralBundlePrograms): Coral's own ffmpeg and ffprobe next to
+	     Coral.Api. Off for every other build: Coral.Desktop imports the same file itself, and Docker uses Ubuntu's. -->
+	<Import Project="..\..\tools\libmpv-build\Programs.targets" Condition="'$(CoralBundlePrograms)' == 'true'" />
 
     <Target Name="CopyBindingLibraries" AfterTargets="AfterBuild" Condition="'$(SkipEssentiaBuild)' != 'true'">
         <ItemGroup>

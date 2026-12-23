@@ -886,7 +886,7 @@ The Mac's own menu bar, with every menu also while the window is closed. Only ma
 
 | Menu | Items |
 |---|---|
-| Coral | About Coral (the system's About window), Check for Updates…, Settings… ⌘,, Services, Hide Coral ⌘H, Hide Others ⌥⌘H, Show All, Quit Coral ⌘Q |
+| Coral | About Coral (the system's About window, with the full version: 2.1.0-beta.2), Check for Updates…, Settings… ⌘,, Services, Hide Coral ⌘H, Hide Others ⌥⌘H, Show All, Quit Coral ⌘Q |
 | File | New Playlist ⌘N, Add Music Folder…, Downloads (only with a server on another machine), Close Window ⌘W |
 | Edit | Undo ⌘Z, Redo ⇧⌘Z, Cut ⌘X, Copy ⌘C, Paste ⌘V, Select All ⌘A, Find ⌘F (the search field, its text selected), Quick Search ⌘K |
 | View | Home ⌘1, Artists ⌘2, Albums ⌘3, Playlists ⌘4, Up Next ⌥⌘U (✓ while open), Enter or Exit Full Screen ⌃⌘F |

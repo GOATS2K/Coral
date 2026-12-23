@@ -130,14 +130,6 @@ public class TabletPagesViewTests
                 await Save(window, $"{at}-rail-menu.png");
                 window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
                 await Pump(() => false, TimeSpan.FromMilliseconds(300));
-                var bar = window.GetVisualDescendants().OfType<PlayerBar>().First();
-                if (bar.FindControl<Button>("VolumeButton") is { IsEffectivelyVisible: true } volume)
-                {
-                    volume.Flyout!.ShowAt(volume);
-                    await Pump(() => false, TimeSpan.FromMilliseconds(600));
-                    await Save(window, $"{at}-volume.png");
-                    volume.Flyout.Hide();
-                }
                 shell.NewPlaylistCommand.Execute(null);
                 await Pump(() => false, TimeSpan.FromMilliseconds(600));
                 await Save(window, $"{at}-dialog-new-playlist.png");

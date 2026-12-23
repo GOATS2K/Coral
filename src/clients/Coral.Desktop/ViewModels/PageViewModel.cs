@@ -205,20 +205,23 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
             _loaded = false;
             // A page that's showing keeps what it has; the failure goes to the shell (the offline card).
             if (_everLoaded) Shell.Failed(e);
-            else
-            {
-                // The library on this computer: its server stopped (a Coral server on the same data folder). The
-                // shell's watch starts the built-in one, then reloads this page.
-                if (e.Unreachable && Shell.UsesThisComputer) Shell.GoOffline();
-                Error = e.Unreachable ? "Couldn’t reach the server." : e.Message;
-                ShowDownloadsButton = e.Unreachable && Shell.HasDownloads;
-            }
+            else ShowError(e);
         }
         finally
         {
             IsLoading = false;
             ShowLoading = false;
         }
+    }
+
+    /// <summary>The page has nothing to show: the error takes its place, with Try again.</summary>
+    protected void ShowError(CoralApiException e)
+    {
+        // The library on this computer: its server stopped (a Coral server on the same data folder). The shell's
+        // watch starts the built-in one, then reloads this page.
+        if (e.Unreachable && Shell.UsesThisComputer) Shell.GoOffline();
+        Error = e.Unreachable ? "Couldn’t reach the server." : e.Message;
+        ShowDownloadsButton = e.Unreachable && Shell.HasDownloads;
     }
 
     private async Task RevealLoading()

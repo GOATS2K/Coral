@@ -139,8 +139,8 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     }
 
     /// <summary>
-    /// Reads the status again every 10 s while Home is the page, so an analysis that starts after Home opened (a folder
-    /// was just added) brings the card.
+    /// Reads the status again every 10 s while Home is the page and tracks wait or analysis runs. An idle Home asks
+    /// nothing more: a scan that saves tracks starts it again (<see cref="ScanSaved"/>).
     /// </summary>
     private async Task WatchAnalysis()
     {
@@ -148,7 +148,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         _watchingAnalysis = true;
         try
         {
-            while (Shell.CurrentPage == this && !NoticeState.Closed)
+            while (Shell.CurrentPage == this && !NoticeState.Closed && Analysis is { Analysing: true } or { RemainingTracks: > 0 })
             {
                 await Task.Delay(AnalysisPoll);
                 if (Shell.CurrentPage != this) return;
@@ -166,6 +166,16 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         if (!IsAdmin || NoticeState.Closed) return;
         await ReadAnalysis();
         _ = WatchAnalysis();
+    }
+
+    /// <summary>
+    /// A scan saved tracks, or all of them: tracks may wait for analysis now. An idle Home reads the status again and
+    /// watches it while they wait.
+    /// </summary>
+    internal void ScanSaved()
+    {
+        if (_watchingAnalysis || Shell.CurrentPage != this) return;
+        _ = LoadAnalysis();
     }
 
     /// <summary>One read of the status. The card is extra: Home goes on without it whatever went wrong.</summary>

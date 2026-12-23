@@ -69,9 +69,10 @@ The time left is written with the apps' total length format ("24 sec", "39 min",
   `SoundAnalysisPageViewModel`): one 15px secondary line under the bar, 8 below it, only while `secondsLeft` is set.
 - **Home** (web `pages/Home.tsx` with a new `ui/AnalysisNotice.tsx`; desktop `HomeView.axaml` and
   `HomePageViewModel`): the approved card (below). It reads `GET /api/sound-analysis` on load, beside the rows (it never holds them up), and every 10 s while Home
-  is open (admins, not closed), also when the first answer says nothing is analysed: a folder added just before Home
-  opened starts its analysis later, and the next read brings the card. Desktop stops while Home isn't the page, as
-  Settings does now, and a failed read doesn't stop the next one. Hide closes it for good and stops the reads.
+  is open (admins, not closed) and the last answer says tracks remain or analysis runs. An idle Home asks nothing more:
+  when the library hub says a scan saved a batch or all its tracks, Home reads the status again, and the 10 s reads
+  start if tracks wait (web `scanMoved`, desktop `HomePageViewModel.ScanSaved`). Desktop stops while Home isn't the
+  page, as Settings does now, and a failed read doesn't stop the next one. Hide closes it for good and stops the reads.
 - **Web: Home learns of new music during a scan.** The card shows only with albums on Home, and a first scan ends
   (LibraryScanComplete) only when every track is analysed, hours later. So Coral.Web reads `LibraryScanProgress` as
   desktop does (`LibraryUpdates.ScanMoved`): a new `BatchesSaved` reloads Home's Recently added, at most every 3 s, and
@@ -134,13 +135,14 @@ Home:
 - **`SoundAnalysisProgressTests`**: `secondsLeft` is null while idle and at the start of a run.
 - **Notice rules** (web e2e and desktop): no notice while `analysing` is false with every track waiting (analysis
   unavailable); a shown notice stays through a short `analysing: false` and goes after 1 minute of it.
-- **Web e2e** (`mock-api.ts` gets `/api/sound-analysis` states): Home shows the notice for a first analysis, also one that starts after Home opened, and for a new
+- **Web e2e** (`mock-api.ts` gets `/api/sound-analysis` states): Home shows the notice for a first analysis; an idle Home (nothing remains) reads the status once and not in the
+  next minute, then a saved batch from the hub brings the card and the 10 s reads; the notice also shows for a new
   user: Home opens with an empty library, the fake library hub sends a saved batch, and the albums and the card come;
   saved batches reload Home at most every 3 s and `IndexingDone` refreshes every list once; not for 40
   new tracks, not for non-admins; Hide keeps it closed after a reload;
   once shown, it still shows after a reload past the halfway point, and the flag clears when the run ends; Settings shows "About 2 h 45 min left" only with
   `secondsLeft`. Phone and desktop sizes.
-- **Desktop** with `Make.Api()`: the same rules (also: Home opens first and the analysis starts later), never together with the scan card, shown and closed both survive a new
+- **Desktop** with `Make.Api()`: the same rules (also: an idle Home reads once, and a scan that saves tracks brings the card), never together with the scan card, shown and closed both survive a new
   shell; the view test draws Home and Settings.
 - **Real check**: `.kiruna/scratch-api.sh`, re-analyse all albums with 1 track at once, and watch
   `GET /api/sound-analysis` give `secondsLeft` after about 2 minutes, then fall. Screenshots of both apps against it.

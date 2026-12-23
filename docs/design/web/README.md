@@ -337,7 +337,6 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - **Title tooltip:** names the place, for example "Playing from Late night rollers". An album, playlist or artist context uses its name. Favourites, Tracks, Search and Discography use those words. A radio reads "Playing from <track title> radio". Screen readers get "Playing from …" as the link's description.
   - Look: padding 8 12, r8, 13/18 in the text colour, the Menu glass with its .5px edge and the level 2 shadow. It sits 8 above the title, its left edge on the title's left edge.
 - **The ··· menu** ("More options for <title>"): 300px, right-aligned to the ···, anchored above it and kept 8px from the window edge. The ··· is a 36px button with the glyph in the secondary colour. Right-click on the player bar's track opens the same menu. Rows:
-  - Find similar tracks (sparkle glyph). It opens the Up next panel and scrolls to More like this.
   - Add to queue
   - Add to playlist (opens the playlist submenu)
   - Download (desktop only, when the server is on another machine). It downloads the playing track alone, and reads "Remove download" once that track is on this computer.
@@ -347,7 +346,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
   - separator
   - an "Artists" header, then each artist with their role as detail: Main, then Featured (the API's Guest), then Remixer.
   - Detail text sits at the row's right end: 13px secondary, 12 from the label, one line with "…". The label never shrinks. The "Artists" header is 13/18 secondary with padding 8 12 2.
-  - The menu has no Play next (the track is already playing), no Equalizer, no Start radio and no "Don’t recommend this track".
+  - The menu has no Play next (the track is already playing), no Equalizer, no Start radio, no "Don’t recommend this track" and no Find similar tracks (More like this is in the Up next panel).
 
 ### Up next panel
 

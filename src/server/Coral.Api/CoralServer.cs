@@ -41,6 +41,7 @@ public static class CoralServer
     /// <exception cref="DataFolderInUseException">
     /// Another Coral process has the data folder open. Nothing in it was written.
     /// </exception>
+    /// <exception cref="ListenException">Listen in config.json has an address Coral can't use.</exception>
     public static WebApplication Build(CoralServerOptions options)
     {
         // One process per data folder. A folder given with CORAL_Paths__Data (StartEmbedded sets it) is locked before
@@ -77,6 +78,14 @@ public static class CoralServer
         if (options.Embedded)
         {
             builder.WebHost.UseTestServer();
+        }
+        else
+        {
+            // --urls and ASPNETCORE_URLS win; else Listen in config.json says where the server answers
+            var listen = ListenAddress.Decide(builder.Configuration,
+                coralConfig.GetSection("Listen").Get<ListenSettings>() ?? new ListenSettings());
+            builder.Services.AddSingleton(listen);
+            builder.WebHost.ConfigureKestrel(listen.Configure);
         }
 
         // Configure IOptions for ServerConfiguration

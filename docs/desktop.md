@@ -28,6 +28,11 @@ chmod +x coral-desktop-*-linux-x64.AppImage
 ./coral-desktop-*-linux-x64.AppImage
 ```
 
+The first time it opens, Coral adds itself to your app list, with its icon. To hide it, delete
+`~/.local/share/applications/coral.desktop`: Coral doesn't add it again. To get it back, also delete
+`~/.config/Coral Desktop/linux-app-entry` and open the AppImage. If you move the AppImage, open it once from its new
+place.
+
 Coral uses these system libraries. Most desktops already have them.
 
 | Library | Debian, Ubuntu | Fedora |

@@ -140,7 +140,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
     private async Task<IReadOnlyList<MusicFolderDto>> ReadMusic(ICoralApi api)
     {
         CanPickFolder = await LocalServer.IsLocalAsync(api.Base);
-        FolderPlaceholder = MusicFoldersPageViewModel.PlaceholderFor(await MusicFoldersPageViewModel.ServerOs(api));
+        FolderPlaceholder = MusicFoldersPageViewModel.PlaceholderFor(await MusicFoldersPageViewModel.ServerOs(api), CanPickFolder);
         return await api.MusicFolders();
     }
 
@@ -179,7 +179,9 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
     }
 
     [RelayCommand(CanExecute = nameof(CanAdd))]
-    private Task Add() => AddFolder(NewPath.Trim());
+    private Task Add() => AddFolder(Typed);
+
+    private string Typed => MusicFoldersPageViewModel.TypedPath(NewPath, CanPickFolder);
 
     /// <summary>The folder from the system's folder picker (a server on this computer): it is added at once.</summary>
     public Task AddPicked(string path) => AddFolder(path);
@@ -191,7 +193,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
         try
         {
             var folder = await api.AddMusicFolder(path);
-            if (NewPath.Trim() == path) NewPath = "";
+            if (Typed == path) NewPath = "";
             await Reload(api);
             // A large folder: the GPU offer opens over this step; its scan starts once the offer closes.
             if (folder is { GpuOffer: { } offer } && IsOpen)

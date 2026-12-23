@@ -11,8 +11,8 @@
        (13/18, other artists as links) under it, and at the cover's bottom edge the icons Play (a glass circle), Shuffle,
        heart and ···. A hairline 16 below, the numbered rows 16 below that. The rows' hover reaches 12 past the cover's
        edge and the times.
-       Side (the grid view): the 400 column beside the covers, in the Settings card fill, r12. Long titles wrap; no key
-       or BPM. -->
+       Side (the grid view): the 400 column beside the covers, in the Settings card fill, r12. Long track titles wrap;
+       no key or BPM. -->
   <UserControl.Styles>
     <Style Selector="StackPanel.side Button.pill">
       <Setter Property="Padding" Value="12,0,16,0" />
@@ -107,7 +107,7 @@
             <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" />
           </Border>
           <StackPanel VerticalAlignment="Center" Spacing="4" Margin="0,0,16,0">
-            <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
             <!-- The line: "with " and the other artists as links, then the year, tracks and length (ReleaseTracksView.axaml.cs). -->
               <TextBlock Classes="t13 dim line" TextWrapping="Wrap" />
           </StackPanel>

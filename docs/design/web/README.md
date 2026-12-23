@@ -663,7 +663,7 @@ The whole discography is on the artist page. Web and desktop draw it the same wa
   - Other artists by name, each a link in the text colour: an own release with others reads "with SpectraSoul · 2021 · …". A release by other artists names them ("Riya · 2016 · …"); a compilation reads "Compilation · …".
   - The tracks: the album page's numbered 52px rows, 16 below the hairline. A row names its artists, as links, when they are not the page's artist alone (for someone else's release: not that release's artists). The hover reaches 12 past the cover's edge and past the times, r8, and nothing cuts it off.
   - **Small bar:** while a release's tracks scroll under the top bar, a 64px bar on the ground with a hairline shows its 44px cover (r4), the title (17/22 600) and a 40px glass Play. The next release's bar takes its place.
-- **Grid (the compact view):** covers, 180px minimum, rows 40 apart, types 48 apart. Own releases show the year under the title. A click opens the release in a 400px panel beside the covers (phones: a sheet from below). The panel's long titles wrap to two lines, its track titles wrap, and it leaves out key and BPM. The sheet's whole top (cover, title, line) opens the album.
+- **Grid (the compact view):** covers, 180px minimum, rows 40 apart, types 48 apart. Own releases show the year under the title. A click opens the release in a 400px panel beside the covers (phones: a sheet from below). Long track titles in the panel wrap, and it leaves out key and BPM. The sheet's whole top (cover, title, line) opens the album.
 
 ### Playlist page
 

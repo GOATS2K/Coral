@@ -15,7 +15,8 @@ The texts (approved, exact words):
 | Listing | Scanning · 12,400 files found | Scanning · 12,400 files found |
 | Reading | Scanning · 3,240 of 8,300 | Scanning · 3,240 of 8,300 tracks |
 
-Layout stays the same. The card's ring stays empty until the files are counted.
+Layout stays the same. Until the files are counted, the card shows the app's existing spinner in the ring's place (see
+Coral.Desktop below).
 
 ## What the code does today (read on main)
 
@@ -66,12 +67,18 @@ Layout stays the same. The card's ring stays empty until the files are counted.
    count and calls `reporter.FilesFound(requestId, n)` when it changed (state swap + event; quiet triggers get the swap
    only). The worker stops that loop and waits for it before it calls `FilesCounted`, so a late tick never follows the
    final count. The loop uses the scan's token, so quitting stays as quick as now.
-6. **One listing fewer.** A scan lists the folder three times today: `CountFiles`, then `IndexDirectoryGroups` →
+6. **Fewer listings.** A scan lists the folder three times today: `CountFiles`, then `IndexDirectoryGroups` →
    `DeleteMissingTracks` (every file, to delete tracks whose files are gone), then `ScanLibrary`. `ScanLibrary` gets
    an overload that groups an already-listed file list, and `ScanWorker` uses the list from step 4 for counting and
-   for indexing. So the count and the scan share one listing, and a scan lists the folder twice.
-   `DeleteMissingTracks` keeps its own listing: #444's path spelling and its "can't read, delete nothing" safety
-   depend on it, and it is not changed here. While it lists, the row reads "Scanning · 0 of 8,300" as today. `CountFiles` and the old
+   for indexing. So the count and the scan share one listing.
+   - A folder with no indexed files and no skipped files in the database (its first scan, or a first scan stopped
+     before it saved anything) skips `DeleteMissingTracks`' listing: there is nothing to delete. Decided by asking
+     the database for a file of this library, never by `LastScan`. A first scan lists the folder exactly once, and
+     the first track comes right after the count.
+   - A folder with only skipped files keeps the check, so a skipped file that is gone is still removed.
+   - Every other scan keeps `DeleteMissingTracks` and its own listing as they are: #444's path spelling and its
+     "can't read, delete nothing" safety depend on it. A rescan lists twice. The two lists are not merged here.
+     While it lists, the row reads "Scanning · 0 of 8,300" as today. `CountFiles` and the old
    `ScanLibrary(library, incremental, ct)` stay (the CLI and tests use them) and call the same code.
    Approved by the user. The list can be older when a file is read: a file deleted or moved after the listing is
    handled as today (`IndexerService.ReadTracksInDirectory`: skipped with a log line, and the scan goes on). Before
@@ -226,6 +233,9 @@ Server (`tests/lib/Coral.Api.Tests`, `tests/lib/Coral.Services.Tests`):
   `music-folders` shows it held or waiting, never neither (`ReleaseHeldScans` queues before it clears the flag). A
   held folder at start is released and reads Waiting. The `ReleasedFromHold` job runs even if dequeued before the
   flag is cleared.
+- A first scan lists the folder once (a subfolder locked after the scanner's listing doesn't stop it); a first scan
+  stopped after saving some files runs the delete check on the next scan; a rescan deletes a removed file; a folder
+  with only skipped files still has them checked. The unreachable and unreadable tests still delete nothing.
 - A file deleted between the listing and its read: the scan goes on, the file is skipped with a log line, the other
   tracks are in (a new test in `IndexerServiceTests` if none covers it).
 - DirectoryScanner: the count during listing ends at the number `CountFiles` gives; a folder that can't be read still
@@ -284,11 +294,13 @@ a scan it can't see; Home follows the scan when its hub event comes. The file wa
 ## Measured (for the pull request)
 
 60,001 FLAC files in 1,201 folders, warm page cache, 8 cores (`/job/work`, not in the repo):
-- Listings before reading tracks: main (count, then list again) 383–393 ms; branch (one listing, counted) 199–247 ms.
-  The delete check's own listing is the same on both: 135–148 ms.
+- Listings: three before (count, delete check, scan), one on a first scan, two on a rescan.
+  - main, three listings: 383–393 ms (count and scan) + 135–148 ms (delete check), about 530 ms.
+  - branch, first scan, one listing: 199–247 ms.
+  - branch, rescan, two listings: 199–247 ms + 135–148 ms, about 350 ms.
 - The counter alone, the same listing without and with it: 171–191 ms against 176–194 ms (noise).
-- Add to first track, scratch server with an empty data folder: main 23.7 s, branch 24.4 s. Both wait for the first
-  batch of 2,450 tracks to be read; listing is about 0.2 s warm, so the saved listing doesn't show here. On a cold or
+- Add to first track, scratch server with an empty data folder: main 23.7 s, branch 23.0 s (one listing). Both wait
+  for the first batch of 2,450 tracks to be read; listing is about 0.2 s warm, so the saved listings hardly show here. On a cold or
   network drive each listing costs far more, and the branch makes one fewer.
 - By hand on the branch, 480,008 files plus a second folder added at once: the second folder read "Waiting to scan";
   the first read "Scanning · 119,995 files found", then 258,695, then 407,442 (one step every 0.5 s), then

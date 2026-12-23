@@ -85,11 +85,14 @@ export function ReleaseTracks({ release, variant, by, onClose }: {
       <section ref={ref} className="release-block" aria-label={release.name}>
         <div ref={headMark} className="stuck-mark" />
         <div className={`rb-head${headStuck ? ' stuck' : ''}`}>
-          <Link to={`/albums/${release.id}`} className="rb-art" tabIndex={-1} aria-hidden="true"><Cover artwork={release.artworks} alt="" /></Link>
-          <div className="rt-title">
-            <h3 className="ell"><Link to={`/albums/${release.id}`}>{release.name}</Link></h3>
-            <span className="details num ell">{details}</span>
-          </div>
+          {/* The row (cover, title, line) is one link to the album page, so a tap anywhere on it opens the album. */}
+          <Link to={`/albums/${release.id}`} className="rb-link" aria-label={`${release.name}, ${details}`}>
+            <span className="rb-art"><Cover artwork={release.artworks} alt="" /></span>
+            <span className="rt-title">
+              <h3 className="ell">{release.name}</h3>
+              <span className="details num ell">{details}</span>
+            </span>
+          </Link>
           {/* A glass circle: the header's Play is the one accent Play on the page. */}
           <button className="ib lg glass" aria-label={playing ? `Pause ${release.name}` : `Play ${release.name}`} onClick={play} disabled={!a}>
             {playing ? <I.Pause /> : <I.Play />}

@@ -1030,7 +1030,7 @@ dialog.qs::backdrop { background: var(--scrim); }
 .h3 button.link { font-size: 15px; font-weight: 600; flex: none; }
 .rt-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .rt-title h3 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; }
-.rt-title h3 a:hover { text-decoration: underline; }
+.rt-title h3 a:hover, .rb-link:hover h3 { text-decoration: underline; }
 .rt-title .details, .release-sheet .details { font-size: 13px; line-height: 18px; color: var(--secondary); }
 .rt-list .disc { height: 32px; padding: 7px 12px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
 .rt-skeleton { height: 52px; margin: 0 12px; border-radius: 4px; background: linear-gradient(var(--skeleton, rgba(255, 255, 255, .06)) 0 0) 52px 19px / 200px 14px no-repeat; }
@@ -1039,6 +1039,10 @@ dialog.qs::backdrop { background: var(--scrim); }
 .rb-head { position: sticky; top: 120px; z-index: 1; display: flex; align-items: center; gap: 16px; padding: 12px 0; margin: 0 calc(-1 * var(--gutter)); padding-inline: var(--gutter);
   box-shadow: inset 0 -1px 0 var(--hairline); }
 .rb-head.stuck { background: var(--ground); }
+.rb-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: inherit; color: inherit; text-decoration: none; border-radius: 8px;
+  -webkit-tap-highlight-color: transparent; }
+.rb-link:active { opacity: .6; }
+.rb-link:focus-visible { outline: 2px solid var(--accent, var(--text)); outline-offset: 4px; }
 .rb-art { flex: none; display: block; }
 .rb-art :is(img, .cover) { width: 96px; height: 96px; border-radius: 8px; outline: .5px solid var(--edge); outline-offset: -.5px; object-fit: cover; }
 /* The no-cover tile keeps its own grid, so its note stays centred. */

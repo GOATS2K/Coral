@@ -432,11 +432,23 @@ public partial class MainWindow : Window
         if (key == "SidebarSolid") this[!BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Ground");
     }
 
+    private bool _solidTopBar;
+
+    /// <summary>A bar the page keeps under the top bar (the artist page's small bar): the top bar turns solid above it,
+    /// so no track shows through between the two.</summary>
+    internal void SolidTopBar(bool solid)
+    {
+        if (_solidTopBar == solid) return;
+        _solidTopBar = solid;
+        UpdateTopBar();
+    }
+
     /// <summary>The top bar is transparent at rest and frosted with a hairline once content scrolls under it.</summary>
     private void UpdateTopBar()
     {
         var scrolled = Scroller.Offset.Y > 2;
-        if (scrolled) TopBar[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Glass");
+        if (_solidTopBar) TopBar[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Ground");
+        else if (scrolled) TopBar[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Glass");
         else TopBar.Background = Avalonia.Media.Brushes.Transparent;
         TopBar.BorderThickness = new Thickness(0, 0, 0, scrolled ? 1 : 0);
     }

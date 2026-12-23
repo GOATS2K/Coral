@@ -5,11 +5,14 @@
              xmlns:c="using:Coral.Desktop.Views.Controls"
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.ReleaseTracksView"
-             x:DataType="vm:ReleaseTracksViewModel">
-  <!-- A release and its tracks on the artist page.
-       Block (the list view): a head with the 96px cover, the title (a link to the album), the line and a 48px glass
-       Play circle, a hairline, then the numbered rows. The head stays in view while its tracks scroll (built later).
-       Side (the grid view): the 400 column beside the covers, in the Settings card fill, r12. -->
+             x:DataType="vm:ReleaseTracksViewModel" ClipToBounds="False">
+  <!-- A release and its tracks on the artist page, as on the web.
+       Block (the list view): one line with the 128px cover, the title (28/36 Bold) at the cover's top edge, the line
+       (13/18, other artists as links) under it, and at the cover's bottom edge the icons Play (a glass circle), Shuffle,
+       heart and ···. A hairline 16 below, the numbered rows 16 below that. The rows' hover reaches 12 past the cover's
+       edge and the times.
+       Side (the grid view): the 400 column beside the covers, in the Settings card fill, r12. Long titles wrap; no key
+       or BPM. -->
   <UserControl.Styles>
     <Style Selector="StackPanel.side Button.pill">
       <Setter Property="Padding" Value="12,0,16,0" />
@@ -17,46 +20,96 @@
     <Style Selector="StackPanel.side Button.pill.text">
       <Setter Property="Padding" Value="16,0" />
     </Style>
+    <!-- The column is narrow: a long title takes two lines, and key and BPM stay in the list view. -->
+    <Style Selector="Border.side Button.tr">
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Padding" Value="12,4" />
+    </Style>
+    <Style Selector="Border.side TextBlock.title">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Border.side Panel.cells">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <!-- An artist's name in the line: the text colour, underlined under the mouse. -->
+    <Style Selector="Button.lineLink">
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.lineLink:pointerover TextBlock">
+      <Setter Property="TextDecorations" Value="Underline" />
+    </Style>
+    <Style Selector="Button.lineLink:pressed">
+      <Setter Property="RenderTransform" Value="none" />
+    </Style>
+    <Style Selector="StackPanel.icons Button.ib.dim:pointerover">
+      <Setter Property="Background" Value="{DynamicResource RowHover}" />
+    </Style>
   </UserControl.Styles>
   <Panel>
-    <StackPanel IsVisible="{Binding Block}" Margin="0,0,0,24">
-      <Border BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" Padding="0,12">
-        <DockPanel>
-          <Button DockPanel.Dock="Right" AutomationProperties.Name="Play" ToolTip.Tip="Play" Classes="plain ib glass" Width="48" Height="48" CornerRadius="24"
-                  Command="{Binding PlayCommand}" VerticalAlignment="Center">
-            <c:Icon Data="{x:Static t:Icons.Play}" Size="20" />
+    <StackPanel IsVisible="{Binding Block}">
+      <Border Name="Line" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" Padding="0,0,0,16">
+        <Grid ColumnDefinitions="128,*" ColumnSpacing="20">
+          <Button Classes="plain coverLink" Width="128" Height="128" Padding="0" CornerRadius="8" Command="{Binding GoToAlbumCommand}"
+                  AutomationProperties.Name="{Binding Title}" Focusable="False" VerticalAlignment="Top">
+            <Border Width="128" Height="128"><c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" /></Border>
           </Button>
-          <Border DockPanel.Dock="Left" Width="96" Height="96" Margin="0,0,16,0">
-            <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" />
-          </Border>
-          <StackPanel VerticalAlignment="Center" Spacing="4" Margin="0,0,16,0">
-            <Button Classes="plain textLink" HorizontalAlignment="Left" Padding="0" Command="{Binding GoToAlbumCommand}" AutomationProperties.Name="{Binding Title}">
-              <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-            </Button>
-            <TextBlock Classes="t13 dim" Text="{Binding Details}" TextTrimming="CharacterEllipsis" />
-          </StackPanel>
-        </DockPanel>
+          <DockPanel Grid.Column="1">
+            <StackPanel DockPanel.Dock="Bottom" Classes="icons" Orientation="Horizontal" Spacing="4">
+              <Button AutomationProperties.Name="{Binding Title, StringFormat='Play {0}'}" ToolTip.Tip="Play" Classes="plain ib glass" Margin="0,0,4,0"
+                      Command="{Binding PlayCommand}">
+                <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
+              </Button>
+              <Button AutomationProperties.Name="{Binding Title, StringFormat='Shuffle {0}'}" ToolTip.Tip="Shuffle" Classes="plain ib dim"
+                      Command="{Binding ShufflePlayCommand}">
+                <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
+              </Button>
+              <Button Classes="plain ib dim" Command="{Binding ToggleFavoriteCommand}"
+                      AutomationProperties.Name="{Binding Favorited, Converter={x:Static c:Converters.FavouriteName}}"
+                      ToolTip.Tip="{Binding Favorited, Converter={x:Static c:Converters.FavouriteName}}">
+                <Panel>
+                  <c:Icon Data="{x:Static t:Icons.Heart}" Size="18" IsVisible="{Binding !Favorited}" />
+                  <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" Foreground="{DynamicResource Page.AccentText}" />
+                </Panel>
+              </Button>
+              <Button AutomationProperties.Name="{Binding Title, StringFormat='More options for {0}'}" ToolTip.Tip="More" Classes="plain ib dim more"
+                      Tag="{Binding Target}">
+                <c:Icon Data="{x:Static t:Icons.More}" Size="18" />
+              </Button>
+            </StackPanel>
+            <!-- The title's box starts 3 above the cover, so its capitals line up with the cover's top edge. -->
+            <StackPanel Spacing="4" Margin="0,-3,0,8">
+              <Button Classes="plain textLink" HorizontalAlignment="Left" Padding="0" Command="{Binding GoToAlbumCommand}" AutomationProperties.Name="{Binding Title}">
+                <TextBlock Text="{Binding Title}" FontSize="28" LineHeight="36" FontWeight="Bold" LetterSpacing="-0.56" TextWrapping="Wrap" />
+              </Button>
+              <!-- The line: "with " and the other artists as links, then the year, tracks and length (ReleaseTracksView.axaml.cs). -->
+              <TextBlock Classes="t13 dim line" TextWrapping="Wrap" />
+            </StackPanel>
+          </DockPanel>
+        </Grid>
       </Border>
-      <ItemsControl ItemsSource="{Binding Rows}" Margin="-12,8,-12,0">
+      <ItemsControl ItemsSource="{Binding Rows}" Margin="-12,16,-12,0" ClipToBounds="False">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackNumberRow /></DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </StackPanel>
 
-    <Border IsVisible="{Binding Side}" Background="{DynamicResource FieldGroup}" BorderBrush="{DynamicResource SettingsGroupEdge}" BorderThickness="1"
+    <Border Classes="side" IsVisible="{Binding Side}" Background="{DynamicResource FieldGroup}" BorderBrush="{DynamicResource SettingsGroupEdge}" BorderThickness="1"
             CornerRadius="12" Padding="16,16,16,8">
       <StackPanel>
         <DockPanel>
           <Button DockPanel.Dock="Right" AutomationProperties.Name="Close" ToolTip.Tip="Close" Classes="plain ib glass" Command="{Binding CloseCommand}" VerticalAlignment="Center">
             <c:Icon Data="{x:Static t:Icons.Close}" Size="18" />
           </Button>
-          <Border DockPanel.Dock="Left" Width="72" Height="72" Margin="0,0,16,0">
+          <Border DockPanel.Dock="Left" Width="72" Height="72" Margin="0,0,16,0" VerticalAlignment="Top">
             <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" />
           </Border>
           <StackPanel VerticalAlignment="Center" Spacing="4" Margin="0,0,16,0">
-            <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-            <TextBlock Classes="t13 dim" Text="{Binding Details}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" TextWrapping="Wrap" />
+            <!-- The line: "with " and the other artists as links, then the year, tracks and length (ReleaseTracksView.axaml.cs). -->
+              <TextBlock Classes="t13 dim line" TextWrapping="Wrap" />
           </StackPanel>
         </DockPanel>
         <StackPanel Classes="side" Orientation="Horizontal" Spacing="12" Margin="0,16,0,8">
@@ -74,7 +127,7 @@
           </Button>
           <Button Classes="plain pill text" Content="Go to album" Command="{Binding GoToAlbumCommand}" />
         </StackPanel>
-        <ItemsControl ItemsSource="{Binding Rows}" Margin="-8,0">
+        <ItemsControl ItemsSource="{Binding Rows}" Margin="-8,0" ClipToBounds="False">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackNumberRow /></DataTemplate>
           </ItemsControl.ItemTemplate>

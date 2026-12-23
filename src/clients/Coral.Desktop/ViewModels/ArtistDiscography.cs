@@ -15,28 +15,39 @@ public sealed record ArtistReleaseSection(string Title, bool ShowTitle, bool Has
 }
 
 /// <summary>
-/// A release and its tracks on the artist page. <see cref="Side"/> false: a block in the list view, every release open,
-/// its head with the cover, title, line and a Play circle. True: the grid view's column beside the covers, with Play,
-/// Shuffle, Go to album and ×.
+/// A release and its tracks on the artist page. <see cref="Side"/> false: a block in the list view, every release open:
+/// one line with the 128px cover, the title, the line and the icons (Play, Shuffle, heart, ···), then the tracks. True:
+/// the grid view's column beside the covers, with Play, Shuffle, Go to album and ×.
 /// </summary>
 public sealed partial class ReleaseTracksViewModel : ObservableObject
 {
     private readonly ShellViewModel _shell;
     private readonly SimpleAlbumDto _release;
+    private readonly Guid _artistId;
     private readonly Action _close;
     private readonly string? _by;
     private List<SimpleTrackDto> _tracks = [];
     private Task? _load;
 
-    /// <param name="by">The line's first part for other artists' releases; own releases start with the year.</param>
-    public ReleaseTracksViewModel(ShellViewModel shell, SimpleAlbumDto release, bool side, Action close, string? by = null)
+    /// <param name="artistId">The page's artist: other artists are named, the page's artist is not.</param>
+    /// <param name="by">The line's first part for other artists' releases ("Riya", "Compilation"); own releases start
+    /// with the year, or "with" and the other artists.</param>
+    public ReleaseTracksViewModel(ShellViewModel shell, SimpleAlbumDto release, Guid artistId, bool side, Action close, string? by = null)
     {
         _shell = shell;
         _release = release;
+        _artistId = artistId;
         _close = close;
-        _by = side ? by ?? release.ArtistLine() : by;
+        _by = by;
         Side = side;
         Cover = shell.Art(release.Artworks);
+        Favorited = shell.IsFavourite(release.Id, release.Favorited);
+        // The names in the line, each a link: other artists of an own release ("with SpectraSoul"), or the artists of
+        // someone else's release. A compilation says "Compilation".
+        var named = by is null ? release.Artists.Where(a => a.Id != artistId).ToList()
+            : release.IsCompilation() ? [] : release.Artists.Where(a => a.Id != artistId).ToList();
+        Links = named.Select((a, i) => new ArtistLink(a.Name, i == 0 ? "" : i == named.Count - 1 ? " & " : ", ", () => shell.OpenArtist(a.Id, a.Name))).ToList();
+        LinesBefore = by is null && named.Count > 0 ? "with " : "";
         Details = Line(null);
     }
 
@@ -45,14 +56,25 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
     public Uri? Cover { get; }
     public bool Side { get; }
     public bool Block => !Side;
-    [ObservableProperty] private string _details;
+    /// <summary>The artists named in the line, each a link, after <see cref="LinesBefore"/> ("with ").</summary>
+    public IReadOnlyList<ArtistLink> Links { get; }
+    public bool HasLinks => Links.Count > 0;
+    public string LinesBefore { get; }
+    public bool HasLinesBefore => LinesBefore.Length > 0;
+    /// <summary>The line after the names: "2015 · 26 tracks · 2 h 12 min", or "Compilation · 2019 · …".</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(LineRest))] private string _details;
+    /// <summary>What follows the names in the line: " · 2015 · 26 tracks · 2 h 12 min", or the whole line without names.</summary>
+    public string LineRest => HasLinks && Details.Length > 0 ? $" · {Details}" : Details;
+    [ObservableProperty] private bool _favorited;
     [ObservableProperty] private IReadOnlyList<TrackRowViewModel> _rows = [];
+    /// <summary>For the ··· menu (the album's menu).</summary>
+    public AlbumTarget Target => new(_release.Id, _release.Name, _release.Artists, _release.Artworks, Favorited, _release.Type);
 
     private PlaybackContext Ctx => new(PlaybackContextKind.Album, _release.Id, _release.Name);
 
     private string Line(int? length) => string.Join(" · ", new[]
     {
-        _by ?? "", _release.ReleaseYear > 0 ? $"{_release.ReleaseYear}" : "",
+        HasLinks ? "" : _by ?? "", _release.ReleaseYear > 0 ? $"{_release.ReleaseYear}" : "",
         length is null ? "" : _tracks.Count == 1 ? "1 track" : $"{_tracks.Count} tracks",
         length is { } l ? ModelExtensions.Length(l) : "",
     }.Where(x => x.Length > 0));
@@ -67,15 +89,23 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
         static int Disc(SimpleTrackDto t) => Math.Max(t.DiscNumber, 1);
         var discs = _tracks.Select(Disc).Distinct().Count() > 1;
         var compilation = album.IsCompilation();
+        // Whose tracks need no names: the page's artist alone, or for someone else's release its own artists (the line
+        // names them).
+        var implied = _by is null ? [_artistId] : album.Artists.Select(a => a.Id).ToList();
         List<TrackRowViewModel> rows = [];
         for (var i = 0; i < _tracks.Count; i++)
         {
             var index = i;
-            var newDisc = discs && (i == 0 || Disc(_tracks[i]) != Disc(_tracks[i - 1]));
-            rows.Add(new TrackRowViewModel(_tracks[i], i, compilation ? _tracks[i].ArtistLine() : null, null, () => _shell.Play(_tracks, index, Ctx))
+            var track = _tracks[i];
+            var newDisc = discs && (i == 0 || Disc(track) != Disc(_tracks[i - 1]));
+            var main = track.Artists.Where(a => a.Role == ArtistRole.Main).ToList();
+            var same = main.Count == implied.Count && main.All(a => implied.Contains(a.Id));
+            var named = compilation || !same ? (main.Count > 0 ? main : track.Artists.ToList()) : [];
+            rows.Add(new TrackRowViewModel(track, i, null, null, () => _shell.Play(_tracks, index, Ctx))
             {
-                Number = _tracks[i].TrackNumber > 0 ? _tracks[i].TrackNumber.ToString() : "",
-                DiscHeader = newDisc ? $"Disc {Disc(_tracks[i])}" : null,
+                Number = track.TrackNumber > 0 ? track.TrackNumber.ToString() : "",
+                DiscHeader = newDisc ? $"Disc {Disc(track)}" : null,
+                SubtitleLinks = named.Select((a, n) => new ArtistLink(a.Name, n == 0 ? "" : ", ", () => _shell.OpenArtist(a.Id, a.Name))).ToList(),
             });
         }
         Rows = rows;
@@ -91,7 +121,21 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ShufflePlay() => _shell.Player.ShufflePlay(_tracks.Select(t => new QueueItem(t, null)).ToList(), Ctx);
+    private async Task ShufflePlay()
+    {
+        await Load();
+        _shell.Player.ShufflePlay(_tracks.Select(t => new QueueItem(t, null)).ToList(), Ctx);
+    }
+
+    [RelayCommand]
+    private async Task ToggleFavorite()
+    {
+        var want = !Favorited;
+        Favorited = want;
+        _shell.NoteFavourite(_release.Id, want);
+        try { await _shell.Api!.SetFavoriteAlbum(_release.Id, want); }
+        catch (CoralApiException e) { Favorited = !want; _shell.NoteFavourite(_release.Id, !want); _shell.Failed(e); }
+    }
 
     [RelayCommand]
     private void GoToAlbum() => _shell.OpenAlbum(_release.Id);

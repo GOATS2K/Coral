@@ -31,9 +31,27 @@
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                   <TextBlock Classes="t15 title" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}" />
                   <TextBlock Classes="t13 pageDim" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" />
+                  <!-- The artist page: the track's artists as links. -->
+                  <ItemsControl ItemsSource="{Binding SubtitleLinks}" IsVisible="{Binding HasSubtitleLinks}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><c:TrimRow /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:ArtistLink">
+                        <DockPanel>
+                          <TextBlock DockPanel.Dock="Left" Classes="t13 pageDim" Text="{Binding Before}" IsVisible="{Binding HasBefore}" xml:space="preserve" />
+                          <Button AutomationProperties.Name="{Binding Name}" Classes="plain textLink" Command="{Binding OpenCommand}" HorizontalAlignment="Left">
+                            <TextBlock Classes="t13 pageDim" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                          </Button>
+                        </DockPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
-                  <v:TrackCells Margin="0,0,4,0" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Any, FallbackValue=False}" />
+                  <Panel Classes="cells">
+                    <v:TrackCells Margin="0,0,4,0" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Any, FallbackValue=False}" />
+                  </Panel>
                   <c:DownloadMark TrackId="{Binding Track.Id}" Foreground="{DynamicResource Page.Secondary}" />
                   <TextBlock Classes="num t13 pageDim" Text="{Binding Duration}" VerticalAlignment="Center" />
                 </StackPanel>

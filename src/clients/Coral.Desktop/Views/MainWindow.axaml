@@ -190,7 +190,8 @@
       <!-- Content: ground, Wash, dot grid, the page, the top bar. -->
       <Panel Name="ContentArea" Grid.Row="0" Grid.Column="1" Background="{DynamicResource Ground}" ClipToBounds="True">
         <Panel Name="WashLayer" VerticalAlignment="Top" IsVisible="{Binding CurrentPage.HasWash, FallbackValue=False}">
-          <c:Wash Height="{Binding CurrentPage.WashHeight, FallbackValue=640}" Brush="{DynamicResource Page.Wash}" />
+          <c:Wash Height="{Binding CurrentPage.WashHeight, FallbackValue=640}" Brush="{DynamicResource Page.Wash}" IsVisible="{Binding !CurrentPage.EvenWash, FallbackValue=True}" />
+          <c:Wash Height="{Binding CurrentPage.WashHeight, FallbackValue=640}" Brush="{DynamicResource Page.EvenWash}" IsVisible="{Binding CurrentPage.EvenWash, FallbackValue=False}" />
         </Panel>
         <c:DotGrid DotA="{DynamicResource DotA}" DotB="{DynamicResource DotB}" Opacity="{DynamicResource DotOpacity}" />
         <ScrollViewer Name="Scroller" Classes="page edge" HorizontalScrollBarVisibility="Disabled">

@@ -1,80 +1,88 @@
-using System.Reflection;
-using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Styling;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.Api;
 using Coral.Desktop.Theme;
 using Coral.Desktop.ViewModels;
+using Coral.Desktop.Views;
 
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// DESIGN REVIEW: the artist page's discography, the list view (every release with its tracks) and the grid with a
-/// release open beside the covers, on
-/// the kiruna coral server. An artist with 4 releases (Hybrid Minds), and one with 300: CORAL_BIG_ARTIST names a JSON
-/// artist built from the server's real albums, and CORAL_BIG_MAP maps its release ids to real albums. Saves PNGs to
-/// CORAL_VIEW_OUT; returns at once without the server.
+/// Renders the artist page on the kiruna coral server, as the web draws it: Nujabes (2 albums, one with Force Of
+/// Nature) and Riya (an album whose tracks name other artists). The list in a wide window and a tablet-sized one,
+/// scrolled so the small bar shows, a row under the mouse, and the grid with a release open beside the covers. Saves
+/// PNGs to CORAL_VIEW_OUT; returns at once without the server.
 /// </summary>
 [Collection(nameof(Snapshots))]
 public class ArtistDiscographyViewTests
 {
-    private static readonly Guid Small = Guid.Parse("12176244-db64-4a14-bfef-ca02768c682f");
-
     [AvaloniaFact]
-    public async Task DrawTheOptions()
+    public async Task DrawTheArtistPage()
     {
         var dir = Environment.GetEnvironmentVariable("CORAL_VIEW_OUT");
-        var bigPath = Environment.GetEnvironmentVariable("CORAL_BIG_ARTIST");
-        var mapPath = Environment.GetEnvironmentVariable("CORAL_BIG_MAP");
-        if (RealServer.Url is null || dir is null || bigPath is null || mapPath is null) return;
-        var big = JsonSerializer.Deserialize<ArtistDto>(File.ReadAllText(bigPath), CoralApi.Json)!;
-        var map = JsonSerializer.Deserialize<Dictionary<Guid, Guid>>(File.ReadAllText(mapPath))!;
-        var api = BigArtistApi.Wrap(await RealServer.SignIn(), big, map);
+        if (RealServer.Url is null || dir is null) return;
+        var api = await RealServer.SignIn();
+        var albums = await api.AllAlbums();
+        SimpleArtistDto ArtistOf(string album) => albums.First(a => a.Name == album).Artists[0];
+        var nujabes = ArtistOf("Luv(sic) Hexalogy");
+        var riya = ArtistOf("Sublimation (Deluxe Edition)");
         Motion.Override = true;
-        var ui = await ViewShell.Create(api, name: "artist-disco");
+        var ui = await ViewShell.Create(api, name: "artist-page");
         var shell = ui.Shell;
-        var window = ui.Window(1440, 1300);
         try
         {
-            Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
-            shell.OpenArtist(Small, "Hybrid Minds");
-            await Settle(shell);
-            await Save(window, dir, "list-small-light.png");
-            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
-            await Save(window, dir, "list-small.png");
-            shell.OpenArtist(big.Id, big.Name);
-            await Settle(shell);
-            await Save(window, dir, "list-big.png");
-            Scroll(window, 1500);
-            await Save(window, dir, "list-big-scrolled.png");
-
-            shell.OpenArtist(Small, "Hybrid Minds");
-            await Settle(shell);
-            shell.CurrentPage!.ListView = false;
-            OpenCard(shell, 0, 0);
-            await Settle(shell);
-            await Save(window, dir, "grid-small-open.png");
-            Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
-            await Save(window, dir, "grid-small-open-light.png");
-            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
-            shell.OpenArtist(big.Id, big.Name);
-            await Settle(shell);
-            shell.CurrentPage!.ListView = false;
-            OpenCard(shell, 1, 4);
-            await Settle(shell);
-            await Save(window, dir, "grid-big-open.png");
+            foreach (var (width, height, size) in new[] { (1440, 900, "wide"), (900, 1100, "tablet") })
+            {
+                var window = ui.Window(width, height);
+                try
+                {
+                    Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+                    await Open(shell, nujabes, list: true);
+                    await Save(window, dir, $"{size}-nujabes-list.png");
+                    Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+                    await Save(window, dir, $"{size}-nujabes-list-light.png");
+                    Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+                    await Open(shell, riya, list: true);
+                    await Save(window, dir, $"{size}-riya-list.png");
+                    Scroll(window, 900);
+                    // The mouse on a row in the scrolled list: its highlight reaches past the cover's edge and the times.
+                    var row = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tr") && b.IsEffectivelyVisible)
+                        .First(b => b.TranslatePoint(new Point(0, 0), window) is { Y: > 400 });
+                    var at = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), window)!.Value;
+                    window.MouseMove(at, RawInputModifiers.None);
+                    await Save(window, dir, $"{size}-riya-scrolled-hover.png");
+                    window.MouseMove(new Point(1, 1), RawInputModifiers.None);
+                    await Open(shell, nujabes, list: false);
+                    OpenCard(shell, 0, 1);
+                    await Settle(shell);
+                    await Save(window, dir, $"{size}-nujabes-grid-open.png");
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
         }
         finally
         {
             Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
-            window.Close();
             Motion.Override = null;
         }
+    }
+
+    private static async Task Open(ShellViewModel shell, SimpleArtistDto artist, bool list)
+    {
+        shell.OpenArtist(artist.Id, artist.Name);
+        await Settle(shell);
+        if (shell.CurrentPage!.ListView == list) return;
+        shell.CurrentPage!.ListView = list;
+        await Settle(shell);
     }
 
     private static void OpenCard(ShellViewModel shell, int section, int card)
@@ -86,7 +94,7 @@ public class ArtistDiscographyViewTests
     private static void Scroll(Window window, double y)
     {
         var scroller = window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "Scroller");
-        scroller.Offset = new Avalonia.Vector(0, y);
+        scroller.Offset = new Vector(0, y);
     }
 
     private static async Task Settle(ShellViewModel shell)
@@ -98,7 +106,7 @@ public class ArtistDiscographyViewTests
     private static async Task Save(Window window, string dir, string name)
     {
         Directory.CreateDirectory(dir);
-        await Pump(() => false, TimeSpan.FromMilliseconds(400));
+        await Pump(() => false, TimeSpan.FromMilliseconds(600));
         window.CaptureRenderedFrame()?.Save(Path.Combine(dir, name));
     }
 
@@ -112,31 +120,5 @@ public class ArtistDiscographyViewTests
             if (until()) return;
             await Task.Delay(20);
         }
-    }
-}
-
-/// <summary>The real API, except one artist with a made-up discography of real albums.</summary>
-public class BigArtistApi : DispatchProxy
-{
-    private ICoralApi _real = null!;
-    private ArtistDto _big = null!;
-    private Dictionary<Guid, Guid> _map = null!;
-
-    internal static ICoralApi Wrap(ICoralApi real, ArtistDto big, Dictionary<Guid, Guid> map)
-    {
-        var proxy = Create<ICoralApi, BigArtistApi>();
-        var me = (BigArtistApi)(object)proxy;
-        me._real = real;
-        me._big = big;
-        me._map = map;
-        return proxy;
-    }
-
-    protected override object? Invoke(MethodInfo? method, object?[]? args)
-    {
-        if (method!.Name == nameof(ICoralApi.Artist) && args![0] is Guid id && id == _big.Id) return Task.FromResult(_big);
-        if (method.Name == nameof(ICoralApi.Album) && args![0] is Guid album && _map.TryGetValue(album, out var real))
-            return _real.Album(real).ContinueWith(t => t.Result with { Id = album }, TaskScheduler.Default);
-        return method.Invoke(_real, args);
     }
 }

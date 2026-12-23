@@ -30,6 +30,8 @@ test('a More like this play sends its seed track; the album play sends none', as
   await page.locator('.hero').getByRole('button', { name: 'Play', exact: true }).click()
   const player = page.getByRole('region', { name: 'Player' }).filter({ visible: true })
   await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible()
+  // Logged once its audio starts, after Pause shows. A track left before that is no play.
+  await expect.poll(() => posts.length).toBe(1)
   if (isMobile) {
     await player.getByRole('link', { name: /Low Tide 1/ }).click()
     await expect(page.locator('.npp')).toBeVisible()

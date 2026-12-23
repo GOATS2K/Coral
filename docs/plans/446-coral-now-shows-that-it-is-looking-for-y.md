@@ -58,13 +58,20 @@ Layout stays the same. The card's ring stays empty until the files are counted.
    reads the folder once with the same filter `CountFiles` uses (audio, not yet indexed or changed since the last scan),
    so the number found is the number `ExpectedTracks` gets and doesn't jump at the end. Each kept file does one
    `Interlocked.Increment` on `ListingCount` (a tiny class with an `int`). It still runs in `SlowDisk.Read`, still
-   throws when a part can't be read and on cancellation (`ReadFolder`/`ListFiles` stay as they are).
+   throws when a part can't be read and on cancellation (`ReadFolder`/`ListFiles` stay as they are). A folder that
+   can't be reached (the drive is not mounted) keeps today's result: an empty list with no error, the log line
+   "Library … is unreachable. Kept its tracks." once, and no tracks deleted (`DeleteMissingTracks` returns early for
+   it, as now).
 5. **One owner sends the ticks.** While listing, `ScanWorker` runs a loop with a 500 ms `PeriodicTimer` that reads the
    count and calls `reporter.FilesFound(requestId, n)` when it changed (state swap + event; quiet triggers get the swap
    only). The worker stops that loop and waits for it before it calls `FilesCounted`, so a late tick never follows the
    final count. The loop uses the scan's token, so quitting stays as quick as now.
-6. **List once.** `ScanLibrary` gets an overload that groups an already-listed file list. `ScanWorker` uses the list
-   from step 4 for counting and for indexing, so the folder is read once per scan. `CountFiles` and the old
+6. **One listing fewer.** A scan lists the folder three times today: `CountFiles`, then `IndexDirectoryGroups` →
+   `DeleteMissingTracks` (every file, to delete tracks whose files are gone), then `ScanLibrary`. `ScanLibrary` gets
+   an overload that groups an already-listed file list, and `ScanWorker` uses the list from step 4 for counting and
+   for indexing. So the count and the scan share one listing, and a scan lists the folder twice.
+   `DeleteMissingTracks` keeps its own listing: #444's path spelling and its "can't read, delete nothing" safety
+   depend on it, and it is not changed here. While it lists, the row reads "Scanning · 0 of 8,300" as today. `CountFiles` and the old
    `ScanLibrary(library, incremental, ct)` stay (the CLI and tests use them) and call the same code.
    Approved by the user. The list can be older when a file is read: a file deleted or moved after the listing is
    handled as today (`IndexerService.ReadTracksInDirectory`: skipped with a log line, and the scan goes on). Before
@@ -154,6 +161,12 @@ then "Scanning".
   files are counted, the card shows the app's existing spinner (`Arc.spinner` in Views/Styles.axaml, 22 px, as in
   PageStateView) in the ring's place, in the ring's foreground colour. Once there is a total, the ring shows and
   fills as now. No new design. The screenshots show both.
+- **Older server fallback for the rows.** An older server has no `pendingScan` and no `scanHeld`, and lists a scan
+  only once it is counted. So Settings › Music folders and the setup step also reload their folders on the hub's
+  scan events (`ScanMoved`, `ScansRunning`, `ScanEnded`, at most once a second), when that page is open. With an
+  older server the row then reads "0 tracks" until the files are counted, and "Scanning · n of m" from the count on
+  (the count sends an event), with `Watch()` from there. With a new server the same reload makes the rows follow
+  scans started from another client.
 - Regenerate `Api/Models.g.cs` with `generate-models.py`.
 
 ### Docs
@@ -207,12 +220,16 @@ Server (`tests/lib/Coral.Api.Tests`, `tests/lib/Coral.Services.Tests`):
 - A file deleted between the listing and its read: the scan goes on, the file is skipped with a log line, the other
   tracks are in (a new test in `IndexerServiceTests` if none covers it).
 - DirectoryScanner: the count during listing ends at the number `CountFiles` gives; a folder that can't be read still
-  throws; a cancelled listing still throws.
+  throws; a cancelled listing still throws; a folder that can't be reached gives an empty list, logs "is
+  unreachable", and the scan deletes no tracks.
 - The existing quit test (`Coral.Api.EmbeddedTests`, StopWhileScanning) still passes.
 
 Desktop (`tests/clients/Coral.Desktop.Tests`):
 - First the repro on main: Add with a fake API whose add answers before the scan starts; the row must leave "0 tracks"
   without opening the page again. It fails on main (no Watch).
+- Older server: a fake API whose folders have no `phase`, `pendingScan` or `scanHeld`. After Add the row reads
+  "0 tracks"; a hub scan event with the count comes and the folders answer the counted scan; the row reads
+  "Scanning · 0 of 120" without opening the page again. Same for the setup step.
 - Then each state on the row: Waiting to scan, Scanning, files found, n of m, track count.
 - Home card (HomeScanViewTests): Waiting → files found → n of m tracks → gone; a manual rescan with nothing new shows no
   card; a file watcher scan shows none.
@@ -236,7 +253,8 @@ API's `music-folders` answers.
 By hand: `.kiruna/scratch-api.sh` plus a generated folder of 50,000+ small audio files in /job/work. Add it, watch
 the rows in the web app and the desktop render, and take screenshots of each state for the task.
 
-Speed: time the listing of that folder with and without the counter (and the old two listings against the new one) in
+Speed: time the listing of that folder with and without the counter, and a whole scan's listings on main (three)
+against the branch (two), in
 a small timing program in /job/work. Also the time from adding the 50,000-file folder to its first track in the
 library (`GET /api/albums/recently-added` or the track count), on main and on the branch, on the same box. All
 numbers go in the pull request.

@@ -106,6 +106,9 @@ public class IndexerService : IIndexerService
     // Albums with tracks indexed since the last batch was saved: they get their credits, order and type with it
     private readonly HashSet<Guid> _albumsInBatch = new();
 
+    // Files indexed since the last batch was saved: id -> write time on disk (see UntilSaved)
+    private readonly Dictionary<Guid, DateTime> _filesInBatch = new();
+
     // Tracks moved to another album during this scan (regrouping): old album -> new album -> track count. A favourite
     // on an album left empty follows most of its tracks.
     private readonly Dictionary<Guid, Dictionary<Guid, int>> _albumMoves = new();
@@ -466,6 +469,35 @@ public class IndexerService : IIndexerService
             .ToList();
     }
 
+    /// <summary>
+    /// The write time to store with a file for now: one that can't match the file. The next scan skips the files whose
+    /// stored time matches, but a track is saved before the rest of its batch (its album's cover, or its artists), and a
+    /// stop or a crash can come in between. So a file counts as read only once <see cref="MarkFilesRead"/> has run, and the
+    /// next scan reads the files of an unfinished batch again.
+    /// </summary>
+    private DateTime UntilSaved(AudioFile file, DateTime writtenAt)
+    {
+        _filesInBatch[file.Id] = writtenAt;
+        return writtenAt.AddSeconds(-1);
+    }
+
+    /// <summary>After a batch is saved: its files get their real write time, all of them or none.</summary>
+    private async Task MarkFilesRead()
+    {
+        if (_filesInBatch.Count == 0) return;
+        // A test's own transaction does the same
+        await using var transaction = _context.Database.CurrentTransaction == null
+            ? await _context.Database.BeginTransactionAsync()
+            : null;
+        foreach (var (id, writtenAt) in _filesInBatch)
+        {
+            await _context.AudioFiles.Where(f => f.Id == id)
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, writtenAt));
+        }
+        if (transaction != null) await transaction.CommitAsync();
+        _filesInBatch.Clear();
+    }
+
     private bool ReceivedTracks(Guid albumId) => _albumMoves.Values.Any(targets => targets.ContainsKey(albumId));
 
     /// <summary>The image in a track's folder, else in its album folder (the parent of CD1, Disc 2).</summary>
@@ -515,7 +547,6 @@ public class IndexerService : IIndexerService
             {
                 Id = Guid.NewGuid(),
                 FilePath = atlTrack.Path,
-                UpdatedAt = File.GetLastWriteTimeUtc(atlTrack.Path),
                 FileSizeInBytes = new FileInfo(atlTrack.Path).Length,
                 Codec = AtlCodec.From(atlTrack),
                 AudioMetadata = audioMetadata,
@@ -524,6 +555,8 @@ public class IndexerService : IIndexerService
                 LibraryId = library.Id,
                 CreatedAt = DateTime.UtcNow
             });
+
+        audioFile.UpdatedAt = UntilSaved(audioFile, File.GetLastWriteTimeUtc(atlTrack.Path));
 
         // Build SearchText for track
         var trackTitle = TextSanitizer.SanitizeForUtf8(!string.IsNullOrEmpty(atlTrack.Title)
@@ -651,7 +684,7 @@ public class IndexerService : IIndexerService
         // ffprobe found. One of another size may hold other audio: null, probed again on its next delivery or at startup.
         var sameSize = audioFile.FileSizeInBytes == currentFileInfo.Length;
         audioFile.Codec = AtlCodec.From(atlTrack) ?? (sameSize ? audioFile.Codec : null);
-        audioFile.UpdatedAt = currentFileInfo.LastWriteTimeUtc;
+        audioFile.UpdatedAt = UntilSaved(audioFile, currentFileInfo.LastWriteTimeUtc);
         audioFile.FileSizeInBytes = currentFileInfo.Length;
         // By key only, as the album below: the format row may be the bulk cache's (saved above).
         if (formatChanged)
@@ -1326,8 +1359,8 @@ public class IndexerService : IIndexerService
             if (directoryCount % DirectoriesPerBatch == 0)
             {
                 await ProcessPendingArtworksAsync(cancellationToken);
-                // From here on a stop waits for the batch: it is saved in several transactions, and the next scan takes a
-                // saved file as done, with or without its artists.
+                // From here on a stop waits for the batch, which is saved in several transactions. After a crash in
+                // between, the next scan reads its files again (UntilSaved).
                 var stats = await _context.SaveBulkChangesAsync(
                     new BulkInsertOptions { Logger = _logger },
                     retainCache: true,
@@ -1338,6 +1371,8 @@ public class IndexerService : IIndexerService
                     stats.TotalEntitiesInserted,
                     stats.TotalRelationshipsInserted,
                     directoryCount);
+
+                await MarkFilesRead();
 
                 // A first scan can run for hours: its albums show their artists meanwhile. FinalizeIndexing does this
                 // again for every album, when all of their tracks are in.
@@ -1441,6 +1476,8 @@ public class IndexerService : IIndexerService
             stats.TotalRelationshipsInserted,
             stats.TotalTime.TotalSeconds,
             stats.TotalEntitiesInserted / stats.TotalTime.TotalSeconds);
+
+        await MarkFilesRead();
 
         // Clear change tracker before cleanup to ensure fresh queries
         _context.ChangeTracker.Clear();

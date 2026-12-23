@@ -294,10 +294,8 @@ public sealed partial class Player : ObservableObject
     /// <summary>A downloaded track's file, played instead of streaming (null: stream it).</summary>
     public Func<Guid, string?>? LocalFile { get; set; }
 
-    /// <summary>
-    /// The library on this computer: the track's own file, which mpv opens (null: ask the server for a stream).
-    /// </summary>
-    public Func<Guid, Task<string?>>? FileOnThisComputer { get; set; }
+    /// <summary>The library on this computer, while it is the one in use: a track's own file, or its server's address.</summary>
+    public Services.ThisComputer? ThisComputer { get; set; }
 
     /// <summary>Offline: the server can't be reached, so only downloaded tracks play.</summary>
     public Func<bool>? IsOffline { get; set; }
@@ -741,11 +739,11 @@ public sealed partial class Player : ObservableObject
     private async Task<Uri?> StreamUrl(SimpleTrackDto track)
     {
         if (LocalFile?.Invoke(track.Id) is { } file) return new Uri(file);
-        if (FileOnThisComputer is { } onThisComputer)
+        if (ThisComputer is { } onThisComputer)
         {
             try
             {
-                if (await onThisComputer(track.Id) is { } path && File.Exists(path)) return new Uri(path);
+                if (await onThisComputer.FileOf(track.Id) is { } path && File.Exists(path)) return new Uri(path);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -760,7 +758,7 @@ public sealed partial class Player : ObservableObject
             var stream = Bitrate is { } br
                 ? await api.Stream(track.Id, "hls:fmp4", $"aac:{br}")
                 : await api.Stream(track.Id, "original", "original");
-            return Rebase(api.Base, stream.Link);
+            return Rebase(ThisComputer?.RunningServer ?? api.Base, stream.Link);
         }
         catch (CoralApiException e)
         {

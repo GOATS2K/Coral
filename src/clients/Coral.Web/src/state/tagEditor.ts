@@ -18,6 +18,8 @@ export type TagEditorRequest = {
   checked?: number[]
   /** A tag added in the Tags list (the design shows one). */
   added?: { key: string; value: string }
+  /** Values typed in the Tags list (the design shows some). */
+  edits?: Record<string, string>
   /** Tags whose value is only in Coral: tag → the file's own value. */
   coralOnly?: Record<string, string>
   /** Where changes go: into the files, or only in Coral. Remembered per user. */

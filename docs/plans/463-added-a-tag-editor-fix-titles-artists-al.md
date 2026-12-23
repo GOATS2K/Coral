@@ -47,6 +47,49 @@ that matters more.
 - Tags that hold data other apps keep (Serato markers, anything over 256 characters, binary values) are kept as they
   are and not listed.
 - Track and Disc show the number as stored ("1/13"); a plain number keeps the total that was there.
+- **Dense, as asked**: rows are 40 tall, the tag name is 13 secondary in a 120 column, and the value reads as text.
+  The field only shows on hover (a hairline) and focus (the 2 px accent ring); the − button shows on row hover and
+  keyboard focus (always on touch). The dialog's 44 px text field rule doesn't apply to this list. The pattern field
+  is 36 tall with 13 px text.
+- **How Coral reads the names**: under Title and under Artist, one 13/16 secondary line with the credits Coral will
+  store, updated while typing: "Main: Blackstar · Guest: Top Cat" under Artist, "Guest: Top Cat · Remixer: Shy FX"
+  under Title. It comes from the server (`POST /api/tags/preview/credits`, debounced), which runs the indexer's own
+  `ArtistCredits.Parse` with the admin's never-split names and merges, so it shows what Save gives. With several files
+  it shows only when it is the same for all of them; a title with no credits shows no line. The field's
+  `aria-describedby` points at it.
+
+## "feat." always means a guest
+
+Today only `(feat. X)`, `(ft. X)` and `(featuring X)` in the title make a guest, and `A feat. B` in the artist tag
+makes both main. After this task (`ArtistCredits` and `RegexPatterns.FeaturingArtistParsing`):
+- Title: `(feat. X)`, `[feat. X]`, and `feat. X` without brackets (also `ft.` and `featuring`). A remix part after it
+  isn't part of the name: `Song feat. X (Y Remix)` gives guest X and remixer Y. Brackets inside a guest's name stay
+  (`(feat. DRS & [ K S R ])` gives DRS and "[ K S R ]", as today).
+- Artist tag: `A feat. B` makes A main and B a guest. `A & B feat. C` makes A and B main, C a guest.
+- Never-split names stay whole, also when they hold "feat" or "ft". Words that only contain "feat" or "ft" are left
+  alone ("Defeated", "Left", "Swift", "Soft"): a bare form needs a space before it and the dot ("feat.", "ft.") or the
+  whole word "featuring". Bare "ft" without a dot stays text outside brackets ("Ft Lauderdale").
+- Tests (ArtistCreditsTests), one each: `[feat. X]`; bare `feat. X`; `Song feat. X (Y Remix)`; `A feat. B` in the
+  artist tag; `A & B feat. C`; a never-split name with "feat" in it; "Defeated", "Left Right", "Swift" untouched;
+  "(feat. DRS & [ K S R ])" unchanged; "featuring" and "ft." in both places.
+
+**Tracks already in a library.** The indexer only reads a file again when it changed, so existing tracks would keep
+the old credits. A data migration (`DataMigrations/ReadFeaturedArtists`, run once by the DataMigrationWorker at the
+first start after the update, before any scan, as the existing migrations do) parses every track again from its stored
+`ArtistTag` and `Title` with the new rules (no file is read), updates its artist links, then refreshes album credits
+(`AlbumCredits.Refresh`) and removes artists left with nothing. It is idempotent: a run that is cut short starts again.
+**Albums don't split or join**: grouping uses the album name, the album artist tag or the folder (AlbumIdentity),
+never the track credits. What can change is an album's credited artists when it has no album artist tag, and which
+artist page a track counts as a main release on.
+
+**On the test library** (596 tracks, 31 albums; counted with the old and new rules on every file's tags):
+- **3 tracks change**, all on Drum & Bass Sessions 2 (CD 2): "Roni Size feat. Beverly Knight & MC Dynamite",
+  "Blackstar feat. Top Cat" (on "Champion DJ (Shy FX Remix)") and "DJ Marky & XRS feat. MC Stamina". Their artists
+  after feat. go from main to guest.
+- **1 album** has changed tracks. Its album artist tag is Various Artists, so its credit line doesn't change. **0
+  albums** split, join or change their artists.
+- 4 artists lose their only main credits and stay as guests: Beverly Knight, MC Dynamite, MC Stamina, Top Cat.
+- No title in the library has a bare or square-bracket "feat."; all of them already use "(feat. …)".
 
 ## Where a change goes: files or only Coral
 
@@ -207,6 +250,7 @@ Every new line a user reads. All are new ("— →").
 | Field that differs | — → placeholder "Different values" |
 | Add a tag | — → "Add tag"; placeholders "Name", "Value" |
 | Remove button (screen readers) | — → "Remove Label" |
+| How Coral reads names | — → "Main: Blackstar · Guest: Top Cat", "Guest: Top Cat · Remixer: Shy FX" |
 | Value only in Coral | — → "Only in Coral. The file has “Dancehall; Disco”." / "Only in Coral. The file has none." |
 | Its action | — → "Use the file's value" |
 | Read-only files | — → "1 file is read-only. Its changes stay in Coral." / "2 files are read-only. Their changes stay in Coral." |
@@ -239,12 +283,15 @@ Server and libraries:
   `TagWriter.cs` (copy, write, verify, swap), `AudioHash.cs` (ffmpeg packet hash), `FileRenamer.cs`, `CoverWriter.cs`,
   `TagEditService.cs` (load, preview, save, undo), `TagUndoStore.cs`, `OwnChanges.cs`.
 - `src/server/Coral.Api/Workers/TagWriteWorker.cs` (new): the one owner of file writes, renames, covers and undo.
+- `src/lib/Coral.Services/Indexer/ArtistCredits.cs`, `src/lib/Coral.Services/RegexPatterns.cs`: "feat." rules.
+  `src/lib/Coral.Services/DataMigrations/ReadFeaturedArtists.cs` (new): the existing tracks, once.
+  `tests/lib/Coral.Services.Tests/ArtistCreditsTests.cs`: the cases above.
 - `src/lib/Coral.Services/Indexer/IndexerService.cs`: apply TagOverrides after ATL reads a folder, before grouping;
   refresh `FileValue`.
 - `src/lib/Coral.Services/ChannelWrappers/ScanChannel.cs`, `src/server/Coral.Api/Workers/ScanWorker.cs`: `Files` jobs.
 - `src/server/Coral.Api/Workers/FileSystemWatcherWorker.cs`: skip Coral's own changes and `.coral-tmp` files.
 - `src/server/Coral.Api/Controllers/TagsController.cs` (new, `[AdminOnly]`): `GET /api/tags?trackIds=`,
-  `POST /api/tags/preview/rename`, `POST /api/tags/preview/from-names`, `POST /api/tags` (tags, saveTo),
+  `POST /api/tags/preview/rename`, `POST /api/tags/preview/from-names`, `POST /api/tags/preview/credits`, `POST /api/tags` (tags, saveTo),
   `POST /api/tags/rename`, `POST /api/tags/from-names`, `PUT`/`DELETE /api/tags/cover`, `POST /api/tags/undo`,
   `GET`/`PUT /api/tags/settings` (saveTo, recent patterns). Results list each file's outcome; errors use APIError.
 - `src/lib/Coral.Dto`: the DTOs. `openapi.json` from the build; `VERSION` minor up.
@@ -260,6 +307,9 @@ Clients:
 
 ## How it will be tested
 
+- **feat. rules**: the ArtistCreditsTests cases above. The data migration on a database with the 3 Drum & Bass
+  Sessions tracks: their guests change, track and album ids stay, no album splits or joins, and a second run changes
+  nothing. The credits preview returns the same credits the indexer stores for the same tags and rules.
 - **Per format, on real files** (copies of test-library files and small fixtures made with ffmpeg for flac, mp3,
   m4a AAC/ALAC, ogg, opus): write a changed title, a custom tag, a removed tag, a new cover; then the audio packet hash
   and duration are equal, every other tag and picture is equal, and the file still reads in ffprobe and ATL.

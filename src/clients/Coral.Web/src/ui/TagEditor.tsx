@@ -6,7 +6,7 @@ import { Dialog } from './Dialog'
 import { Page } from './Shell'
 import * as I from './icons'
 import { tagEditorAtom, type TagEditorRequest, type TagTab } from '../state/tagEditor'
-import { baseName, folderOf, formatPattern, patterns, readPattern, type TagFile } from './tagPattern'
+import { artistCredits, baseName, creditLine, folderOf, formatPattern, patterns, readPattern, titleCredits, type TagFile } from './tagPattern'
 
 /*
  * DESIGN ONLY (task 463): the tag editor's screens, drawn from files given to openTagEditor (real files of the test
@@ -26,7 +26,7 @@ const fileTitle = (f: TagFile) => f.tags.title ?? baseName(f.path)
 function rows(files: TagFile[]) {
   // Data other apps keep in tags (Serato's markers and the like) is kept as it is and not shown.
   // Coral's own fields always show, also when empty; then every other tag the files have.
-  const keys = [...new Set([...known.map(([k]) => k), ...files.flatMap((f) => Object.keys(f.tags))])].filter((k) => files.every((f) => (f.tags[k] ?? '').length <= 256) && !k.startsWith('serato_'))
+  const keys = [...new Set([...known.map(([k]) => k), ...files.flatMap((f) => Object.keys(f.tags))])].filter((k) => known.some(([x]) => x === k) || files.every((f) => (f.tags[k] ?? '').length <= 256) && !k.startsWith('serato_'))
   const order = (k: string) => { const i = known.findIndex(([x]) => x === k); return i < 0 ? known.length : i }
   keys.sort((a, b) => order(a) - order(b) || a.localeCompare(b))
   return keys.map((key) => {
@@ -37,16 +37,28 @@ function rows(files: TagFile[]) {
 
 function TagList({ r, files }: { r: TagEditorRequest; files: TagFile[] }) {
   const coral = r.coralOnly ?? {}
+  const [edits, setEdits] = useState<Record<string, string>>(r.edits ?? {})
+  // How Coral reads the names in Title and Artist: shown only when it is the same for every file.
+  const reads = (key: string) => {
+    if (key !== 'title' && key !== 'artist') return null
+    const parse = key === 'title' ? titleCredits : artistCredits
+    const lines = new Set(files.map((f) => creditLine(parse(edits[key] ?? f.tags[key] ?? ''))))
+    const line = lines.size === 1 ? [...lines][0] : ''
+    return line || null
+  }
   return (
     <>
       <div className="tag-list" role="list" aria-label="Tags">
         {rows(files).map(({ key, value }) => {
-          const shown = value
+          const shown = edits[key] ?? value
+          const line = reads(key)
           return (
             <div key={key} className="tag-row" role="listitem">
               <label className="tag-key ell" htmlFor={`tag-${key}`}>{tagName(key)}</label>
               <span className="tag-cell">
-                <input id={`tag-${key}`} className="field tag-value" defaultValue={shown ?? ''} placeholder={shown === null ? 'Different values' : ''} />
+                <input id={`tag-${key}`} className="field tag-value" value={shown ?? ''} placeholder={shown === null ? 'Different values' : ''}
+                  onChange={(e) => setEdits({ ...edits, [key]: e.target.value })} aria-describedby={line ? `reads-${key}` : undefined} />
+                {line && <span className="tag-reads ell" id={`reads-${key}`}>{line}</span>}
                 {coral[key] !== undefined && <span className="tag-where">Only in Coral. The file has {coral[key] ? `“${coral[key]}”` : 'none'}.</span>}
               </span>
               <button type="button" className="ib tag-remove" aria-label={`Remove ${tagName(key)}`}><I.Minus size={18} /></button>
@@ -54,7 +66,7 @@ function TagList({ r, files }: { r: TagEditorRequest; files: TagFile[] }) {
           )
         })}
         {r.added && (
-          <div className="tag-row" role="listitem">
+          <div className="tag-row new" role="listitem">
             <input className="field tag-key-field" aria-label="Tag name" defaultValue={r.added.key} placeholder="Name" />
             <span className="tag-cell"><input className="field tag-value" aria-label="Value" defaultValue={r.added.value} placeholder="Value" /></span>
             <button type="button" className="ib tag-remove" aria-label="Remove tag"><I.Minus size={18} /></button>

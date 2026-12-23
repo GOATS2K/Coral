@@ -167,6 +167,29 @@ public static class ArtworkImage
     }
 
     /// <summary>
+    /// Whether the saved cover shows <paramref name="picture"/>: the same size, and every row matches, as LooksCut
+    /// compares them. A picture that can't be read never matches.
+    /// </summary>
+    public static bool SamePicture(string savedPath, byte[] picture)
+    {
+        try
+        {
+            using var data = SKData.CreateCopy(picture);
+            using var whole = Decode(SKCodec.Create(data), "the embedded picture");
+            using var saved = Load(savedPath);
+            if (saved.Width != whole.Width || saved.Height != whole.Height)
+                return false;
+            var savedRows = Rows(saved, savedPath);
+            var wholeRows = Rows(whole, "the embedded picture");
+            return Enumerable.Range(0, CompareSize).All(row => Difference(savedRows[row], wholeRows[row]) <= RowMatches);
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Whether the saved cover's last row is black. A cover cut by a short read always is (see <see cref="LooksCut"/>),
     /// so a cover that isn't needs no other check. Reads only the saved cover.
     /// </summary>

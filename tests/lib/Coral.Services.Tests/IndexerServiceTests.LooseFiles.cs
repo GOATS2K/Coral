@@ -436,4 +436,58 @@ public partial class IndexerServiceTests
         Assert.Equal(folderAlbum, await AlbumRedirects.Resolve(TestDatabase.Context, folderAlbum));
         await AssertNoOrphans();
     }
+
+    [Fact]
+    public async Task ScanLibrary_TheOneTimeCorrection_RemovesAPictureThatLeft_AlsoBesideAFileThatCantBeRead()
+    {
+        // QA: a folder album kept the picture of a mix that left for its own album, since one of its files couldn't be
+        // read any more (stored before OwnAlbumTagged, it stays null)
+        var services = CreateServices();
+        var root = NewLibraryFolder();
+        var folder = Path.Combine(root, "Radio Mixes");
+        var night = await Mix(folder, 0, "night-drive.flac", "Night Drive Mix", SolidPng(SkiaSharp.SKColors.Blue));
+        var rooftop = await Mix(folder, 1, "rooftop.flac", "Rooftop Set", SolidPng(SkiaSharp.SKColors.Blue));
+        var dub = await Mix(folder, 0, "dub-01.flac", "Untitled Dub", SolidPng(SkiaSharp.SKColors.Blue));
+        var library = LibraryAt(root);
+        await ScanLibrary(services, library);
+        var folderAlbum = await AlbumIdOf(night);
+        Assert.Equal(folderAlbum, await AlbumIdOf(dub));
+        Assert.True(IsBlue(await ArtworkColourOf(folderAlbum)));
+
+        // As an older Coral left it: Rooftop Set has no picture by now, and Untitled Dub no longer reads
+        async Task KeepingTheWriteTime(string file, Func<Task> change)
+        {
+            var written = File.GetLastWriteTimeUtc(file);
+            await change();
+            File.SetLastWriteTimeUtc(file, written);
+        }
+        await KeepingTheWriteTime(rooftop, () => Tag(rooftop, "", "Invented DJ", "", "Rooftop Set", null));
+        await KeepingTheWriteTime(dub, () => File.WriteAllBytesAsync(dub, new byte[4096]));
+        await TestDatabase.Context.Tracks.ExecuteUpdateAsync(s => s.SetProperty(t => t.OwnAlbumTagged, (bool?)null));
+        await TestDatabase.Context.MusicLibraries.Where(l => l.Id == library.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(l => l.LooseFilesPending, true));
+        TestDatabase.Context.ChangeTracker.Clear();
+        await ScanLibrary(services, await TestDatabase.Context.MusicLibraries.SingleAsync(l => l.Id == library.Id));
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.Equal("Night Drive Mix", await AlbumNameOf(night));
+        Assert.True(IsBlue(await ArtworkColourOf(await AlbumIdOf(night))));
+        Assert.Equal(folderAlbum, await AlbumIdOf(rooftop));
+        Assert.Null(await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath == dub).Select(t => t.OwnAlbumTagged).SingleAsync());
+        Assert.Equal(folderAlbum, await AlbumIdOf(dub));
+        Assert.Null(await ArtworkColourOf(folderAlbum));
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public void SamePicture_MatchesTheSavedCopy_NotAnotherPicture()
+    {
+        var saved = Path.Combine(NewLibraryFolder(), "saved.jpg");
+        Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
+        var blue = SolidPng(SkiaSharp.SKColors.Blue);
+        ArtworkImage.SaveAsJpeg(blue, saved);
+        Assert.True(ArtworkImage.SamePicture(saved, blue));
+        Assert.False(ArtworkImage.SamePicture(saved, SolidPng(SkiaSharp.SKColors.Lime)));
+        Assert.False(ArtworkImage.SamePicture(saved, CutPicture()));
+    }
 }

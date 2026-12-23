@@ -138,10 +138,15 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
   (`OwnAlbumTagged` is false: no rule joins it).
 - `IndexSingleFilesBulk` / `IndexAlbumBulk`: a loose file's own album picks its art from that file (as
   `PickArtwork(folderIsAlbum: false)` does). The folder album of loose files picks art only when
-  `FolderAlbumKeepsPicture`, or the folder's image as above; else, when it has artwork and every track on it is loose
-  and it is not a joined album, its artwork is removed (a new `_albumsWithoutArtwork` set, handled next to `ProcessPendingArtworksAsync`). "Every track
-  is loose" means `OwnAlbumTagged == false` for all of them, so an album with a track that is tagged, or that was not
-  read since the field was kept (null), keeps its cover.
+  `FolderAlbumKeepsPicture`, or the folder's image as above. Else, when it has artwork and is not a joined album, its
+  artwork is removed (a new `_albumsWithoutArtwork` set, handled next to `ProcessPendingArtworksAsync`) in two cases:
+  - its cover is the picture of a loose file of the folder that left for an album of its own
+    (`CoverIsAPictureThatLeft`: the saved original against each such file's picture with a new
+    `ArtworkImage.SamePicture`, the same size and every row matching as #470's `LooksCut` compares them). Other
+    tracks on the album don't matter here: a file that can't be read any more, or one stored as tagged, doesn't keep
+    another file's picture. A real album's cover is never a loose file's picture, so it never matches;
+  - every track on it is stored as loose (`OwnAlbumTagged == false`). An album with a track that is tagged, or that
+    was not read since the field was kept (null), keeps a cover that is no such picture.
 - Added date: when a file moves to a new own album, that album gets the `CreatedAt` of the album the track was on
   (the folder album). In a first scan there is no old album, so it gets its file's date as every new album does
   (#453, `NewAlbum` and `_albumDates`). A file that goes back to the folder album leaves the folder album's date as it
@@ -222,6 +227,9 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
     retagged with its old write time keeps its old name, so it was not read). The same scan without the flag
     changes nothing. The split-out albums have the folder album's added date, the favourite stays on the folder
     album, and the flag is cleared.
+  - The one-time correction of a folder album that holds a file that can't be read any more (`OwnAlbumTagged`
+    stays null): the cover, the picture of the mix that left, goes. `SamePicture` matches a saved copy of a picture,
+    and not another picture or a cut one.
   - The one-time correction beside a tagged album named like its folder, stored with `OwnAlbumTagged = null` and
     `DiscTotal = 0` (its files say 1 disc): the album keeps its id, added date, `DiscTotal` and cover, and its files'
     read times stay.

@@ -16,7 +16,7 @@ public class ShowInExplorerTests(FirstStart first)
         FileReveal.Override = path =>
         {
             shown.Add(path);
-            return Task.FromResult(true);
+            return true;
         };
         try
         {

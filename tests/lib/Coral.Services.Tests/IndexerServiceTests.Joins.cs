@@ -337,6 +337,82 @@ public partial class IndexerServiceTests
         await AssertNoOrphans();
     }
 
+    /// <summary>The album's credits and whether it reads as a compilation.</summary>
+    private async Task AssertByOneArtist(string trackPath, string artist)
+    {
+        TestDatabase.Context.ChangeTracker.Clear();
+        var credits = await AlbumCreditsOf(trackPath);
+        Assert.Equal(new AlbumCredit(artist, ArtistRole.Main), credits[0]);
+        Assert.DoesNotContain(credits, c => c.Name == "Various Artists");
+        var album = await TestDatabase.Context.Albums.SingleAsync(a => a.Id == AlbumIdOfSync(trackPath));
+        Assert.False(album.IsCompilation);
+        Assert.NotEqual(AlbumType.Compilation, album.Type);
+    }
+
+    [Fact]
+    public async Task ScanLibrary_IpodAlbumWithAFeaturedGuest_StaysByItsArtist()
+    {
+        // QA: "Road Songs" on an iPod, Eve on four tracks and "Eve Featuring Gus" on one, no album artist tag
+        var services = CreateServices();
+        var library = NewLibraryFolder();
+        var music = Path.Combine(library, "iPod_Control", "Music");
+        var files = new List<string>();
+        foreach (var (folder, i) in new[] { "F00", "F07", "F21", "F33", "F49" }.Select((f, i) => (f, i + 1)))
+        {
+            var file = CopyTestFile(Path.Combine(music, folder), i, $"GHJK{i}.flac");
+            await TagRelease(file, "Road Songs", i == 3 ? "Eve Featuring Gus" : "Eve", "", i, year: i == 5 ? null : 2009);
+            files.Add(file);
+        }
+
+        await ScanLibrary(services, LibraryAt(library));
+
+        Assert.Single(await AlbumsOf(library));
+        await AssertByOneArtist(files[0], "Eve");
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task ScanLibrary_OneFolder_AlbumArtistsAAndAFeatB_IsByA()
+    {
+        var services = CreateServices();
+        var library = NewLibraryFolder();
+        var folder = Path.Combine(library, "Ana - Night Drive");
+        var files = new List<string>();
+        foreach (var (albumArtist, i) in new[] { "Ana", "Ana feat. Bo", "Ana", "Ana" }.Select((a, i) => (a, i + 1)))
+        {
+            var file = CopyTestFile(folder, i, $"{i:00}.flac");
+            await TagRelease(file, "Night Drive", albumArtist, albumArtist, i, 2003);
+            files.Add(file);
+        }
+
+        await ScanLibrary(services, LibraryAt(library));
+
+        Assert.Single(await AlbumsOf(library));
+        await AssertByOneArtist(files[0], "Ana");
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task ScanLibrary_OneFolder_OneTrackOfFourTaggedVariousArtists_IsByTheArtist()
+    {
+        var services = CreateServices();
+        var library = NewLibraryFolder();
+        var folder = Path.Combine(library, "Ana - Night Drive");
+        var files = new List<string>();
+        foreach (var (albumArtist, i) in new[] { "Ana", "Ana", "Various Artists", "Ana" }.Select((a, i) => (a, i + 1)))
+        {
+            var file = CopyTestFile(folder, i, $"{i:00}.flac");
+            await TagRelease(file, "Night Drive", "Ana", albumArtist, i, 2003);
+            files.Add(file);
+        }
+
+        await ScanLibrary(services, LibraryAt(library));
+
+        Assert.Single(await AlbumsOf(library));
+        await AssertByOneArtist(files[0], "Ana");
+        await AssertNoOrphans();
+    }
+
     [Fact]
     public async Task ScanLibrary_StoppedAfterItsLastBatch_TheNextScanJoins()
     {

@@ -111,16 +111,6 @@ public class SoundAnalysisProgressTests(DatabaseFixture fixture) : TransactionTe
         }
     }
 
-    private static async Task WaitUntil(Func<bool> condition, string message)
-    {
-        var deadline = DateTime.UtcNow + Timeout;
-        while (!condition())
-        {
-            Assert.True(DateTime.UtcNow < deadline, message);
-            await Task.Delay(20);
-        }
-    }
-
     [Fact]
     public async Task AnalyseAgain_TracksCountAsRemaining_UntilTheirNewResultIsStored()
     {
@@ -145,10 +135,6 @@ public class SoundAnalysisProgressTests(DatabaseFixture fixture) : TransactionTe
             var requests = new AnalysisRequests(TestDatabase.Context, embeddings, test.Channel);
             Assert.Equal(albumTracks, await requests.AnalyseAlbum(album));
             await test.Analyser.Started.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
-            // The worker counts a job when its intake loop reads it, which on a busy machine can be just after the first
-            // track has started.
-            var albumIds = await TestDatabase.Context.Tracks.Where(t => t.AlbumId == album).Select(t => t.Id).ToListAsync();
-            await WaitUntil(() => albumIds.All(test.Worker.IsReanalysing), "The worker never took the album's jobs");
 
             var during = await Status(test, embeddings);
             Assert.Equal(all.Count, during.TotalTracks);

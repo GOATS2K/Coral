@@ -15,16 +15,27 @@ test('Home shows the first analysis with the time left', async ({ page, server }
   await expect(card(page)).toContainText('Coral is finding music that sounds alike · About 2 h 45 min left')
 })
 
-test('an analysis that starts after Home opened brings the card', async ({ page, server }) => {
+test('an idle Home asks nothing, and a scan that saves tracks brings the card', async ({ page, server }) => {
   await page.clock.install()
-  // A folder was just added: Home opens before any track waits for analysis.
-  server.analysis = analysisStatus(9, 0)
+  const hub = await fakeLibraryHub(page)
+  const reads = server.count(/^\/api\/sound-analysis$/)
+  // Every track is analysed: one read on load, then none in the next minute.
+  server.analysis = analysisStatus(9, 0, { analysing: false })
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Recently added' })).toBeVisible()
+  await expect.poll(() => hub.connections).toBe(1)
+  await expect.poll(reads).toBe(1)
+  await page.clock.runFor(60_000)
+  expect(reads()).toBe(1)
   await expect(card(page)).toHaveCount(0)
+  // A folder was added: its scan saves tracks, and Home reads the status again.
   server.analysis = analysisStatus(110, 490)
-  await page.clock.fastForward(11_000)
+  hub.send('LibraryScanProgress', scanProgress(1))
   await expect(card(page)).toContainText('110 of 600')
+  // Tracks wait: the 10 s reads run.
+  server.analysis = analysisStatus(150, 450)
+  await page.clock.runFor(10_000)
+  await expect(card(page)).toContainText('150 of 600')
 })
 
 test('a new user’s first scan brings the albums and the card to Home', async ({ page, server }) => {

@@ -107,21 +107,33 @@ public class HomeAnalysisTests
     }
 
     [AvaloniaFact]
-    public async Task AnAnalysisThatStartsAfterHomeOpenedBringsTheCard()
+    public async Task AnIdleHomeAsksNothingAndAScanThatSavesTracksBringsTheCard()
     {
         HomePageViewModel.AnalysisPoll = TimeSpan.FromMilliseconds(20);
         try
         {
-            // A folder was just added: Home opens before any track waits for analysis.
+            // Every track is analysed: one read on load, then none while Home stays open.
+            var reads = 0;
             var status = Status(9, 0);
-            var ui = await ViewShell.Create(Api(() => status), name: "home-analysis", preferences: Prefs());
+            var ui = await ViewShell.Create(Api(() => { reads++; return status; }), name: "home-analysis", preferences: Prefs());
             var home = await Home(ui);
+            await ServerModeViewTests.Pump(() => reads > 1, TimeSpan.FromMilliseconds(300));
+            Assert.Equal(1, reads);
             Assert.False(home.ShowAnalysisCard);
 
+            // A folder was added: its scan saves tracks, and Home reads the status again.
             status = Status(110, 490);
+            var scan = new ScanProgress(Guid.NewGuid()) { Counted = true, ExpectedTracks = 600, TracksAdded = 50, BatchesSaved = 1 };
+            ui.Shell.ScanMoved(scan);
+            await Until(() => home.Analysis?.AnalysedTracks == 110);
+            // Every track is saved: the scan card goes and the analysis card comes.
+            ui.Shell.ScanMoved(scan with { IndexingDone = true, TracksAdded = 600 });
             await Until(() => home.ShowAnalysisCard);
-            Assert.True(home.ShowAnalysisCard);
             Assert.Equal("Coral is finding music that sounds alike · 110 of 600", home.AnalysisCardLine);
+            // Tracks wait: the reads go on.
+            status = Status(150, 450);
+            await Until(() => home.Analysis?.AnalysedTracks == 150);
+            Assert.Equal("Coral is finding music that sounds alike · 150 of 600", home.AnalysisCardLine);
             ui.Shell.GoAlbumsCommand.Execute(null);
         }
         finally

@@ -6,6 +6,10 @@
 
   <!-- No tooltip ever takes a click: overlay popups put a bottom-row tooltip over the cursor, and the press
        went to the tooltip, not the Play on or Up next button under it. -->
+  <!-- Zoom: menus, flyouts and tooltips take the scale of what they open from (Zoom.cs). -->
+  <Style Selector="Popup">
+    <Setter Property="InheritsTransform" Value="True" />
+  </Style>
   <Style Selector="ToolTip">
     <Setter Property="IsHitTestVisible" Value="False" />
     <!-- Every tooltip has the title tooltip's look: the menu surface and edge, r8, padding 8 12, 13/18 in the text colour. -->

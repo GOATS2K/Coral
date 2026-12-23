@@ -2321,13 +2321,13 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
 
     // ---- RepairCutCovers: covers saved black below the top before Coral read files whole
 
-    private async Task<List<string>> RunRepairCutCovers()
+    private async Task<List<string>> RunRepairCutCovers(IArtworkService? artworkService = null)
     {
         TestDatabase.Context.ChangeTracker.Clear();
         var logger = new LinesLogger<Coral.Services.DataMigrations.RepairCutCovers>();
         var provider = new ServiceCollection()
             .AddSingleton(TestDatabase.Context)
-            .AddSingleton<IArtworkService>(new ArtworkService(TestDatabase.Context, Substitute.For<ILogger<ArtworkService>>()))
+            .AddSingleton(artworkService ?? new ArtworkService(TestDatabase.Context, Substitute.For<ILogger<ArtworkService>>()))
             .AddSingleton<ILogger<Coral.Services.DataMigrations.RepairCutCovers>>(logger)
             .BuildServiceProvider();
         await new Coral.Services.DataMigrations.RepairCutCovers().Run(provider, CancellationToken.None);
@@ -2445,6 +2445,30 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         {
             Directory.Move(away, folder);
         }
+
+        await ScanLibrary(CreateServices(), library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.NotEqual(before.Id, (await CoverOf(track)).Id);
+        var bottom = await BottomColour(track);
+        Assert.True(bottom is { R: > 200, G: < 50, B: < 50 }, $"bottom: {bottom}");
+        Assert.False(File.Exists(CoverRepair.PendingFile));
+    }
+
+    [Fact]
+    public async Task RepairCutCovers_NoImageLibrary_EveryCoverWaits_AndTheNextScanFixesIt()
+    {
+        var (library, _, track) = await RedAlbum("No Skia");
+        await CutSavedCover(track);
+        var before = await CoverOf(track);
+        var noImages = Substitute.For<IArtworkService>();
+        noImages.CanReadImages().Returns(false);
+
+        var lines = await RunRepairCutCovers(noImages);
+
+        Assert.Equal(before.Id, (await CoverOf(track)).Id);
+        Assert.Contains(before.AlbumId.ToString(), await File.ReadAllLinesAsync(CoverRepair.PendingFile));
+        Assert.Contains(lines, l => l.StartsWith("Can't check covers now."));
 
         await ScanLibrary(CreateServices(), library);
         TestDatabase.Context.ChangeTracker.Clear();

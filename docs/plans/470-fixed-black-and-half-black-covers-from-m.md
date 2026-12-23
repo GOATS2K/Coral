@@ -90,7 +90,10 @@ black, or black below the top.
 - No file there (a drive that is off): the album keeps its cover and goes on a list, `cover-checks.txt` in the data
   folder (one album id per line). At the end of every scan, `IndexerService.FinalizeIndexing` calls
   `CoverRepair.CheckPending`: it checks the albums on the list again, and keeps only those whose files are still
-  missing. The file is deleted when the list is empty. Scans wait for the data migrations and run one at a time, so
+  missing. The file is deleted when the list is empty.
+- No image library (SkiaSharp can't load, e.g. a missing libfontconfig): nothing can be checked, so every cover from
+  `ExtractedArtwork` goes on the same list. The migration is done, and the first scan that can read images checks
+  them. Throwing instead would hold back every later migration on that server. Scans wait for the data migrations and run one at a time, so
   the list has one owner (no lock).
 - The first track whose picture (read with `AtlFile`) decodes completely is the reference. With none, keep the cover.
 - New `ArtworkImage.LooksCut(string savedPath, byte[] picture)`. Both must have the same size. Both are decoded and
@@ -118,6 +121,7 @@ black, or black below the top.
 | Migration description | — | `Fix covers that are black or cut off` |
 | Repair, one album skipped | — | `Couldn't check the cover of {Album}: {Reason}` |
 | Repair, one cover fixed | — | `Fixed the cover of {Album} from {File}` |
+| Repair, no image library | — | `Can't check covers now. {Count} covers wait for a scan that can read images` |
 | Repair, the end | — | `Checked {Count} covers: {Fixed} fixed, {Skipped} skipped, {Missing} wait for their files` |
 
 `{what}` is "the embedded picture" or the image's path, as in the messages of today. The existing warning
@@ -163,7 +167,8 @@ an embedded noise JPEG of about 300 KB. Test copies only; nothing in tests/Conte
 - `IndexerServiceTests.RepairCutCovers_*`: a black-bottomed cover is replaced with the whole one, and a second run
   keeps it. A good cover stays (same Artwork id). A cover from a folder image stays, also when the folder image has
   been deleted. An album whose files are missing keeps its cover and goes on the list; once the files are back, the
-  next scan fixes it and the list is gone.
+  next scan fixes it and the list is gone. Without the image library, every cover waits on the list, and the next
+  scan with it fixes the cut one.
 
 Checks outside the tests:
 - Speed: time `new ATL.Track(path)` and `AtlFile.Read(path)` over every file in /music (two runs each, the order

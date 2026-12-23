@@ -217,7 +217,7 @@ public class ListenException(params string[] lines) : Exception(string.Join(" ",
 /// With Listen's Address "Network", only devices on a local network or Tailscale may connect (the same addresses
 /// that may sign in without a password). Others are closed, and the first one is logged.
 /// </summary>
-internal sealed class LocalNetworkOnly(int port, ILogger logger)
+public sealed class LocalNetworkOnly(int port, ILogger logger)
 {
     private int _logged;
 

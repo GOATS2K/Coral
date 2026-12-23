@@ -75,8 +75,9 @@ Layout stays the same. The card's ring stays empty until the files are counted.
    `ScanLibrary(library, incremental, ct)` stay (the CLI and tests use them) and call the same code.
    Approved by the user. The list can be older when a file is read: a file deleted or moved after the listing is
    handled as today (`IndexerService.ReadTracksInDirectory`: skipped with a log line, and the scan goes on). Before
-   building I read ATL's source to see what a missing file gives there (an exception or an empty track) and pin it
-   in a test. Moving to one listing does not change that code.
+   building I checked what a missing file gives: ATL reads it as a track without audio, so it is skipped with one
+   warning ("no audio could be read from it"), with no retries, and stored as a skipped file that the next scan's
+   `DeleteMissingTracks` removes. A test pins it. Moving to one listing does not change that code.
 7. **No stale "Waiting".** In `ScanWorker`, a dequeued scan whose library is gone, or whose library has `ScanHeld`,
    ends in the reporter (`FailScan(requestId, "The folder was removed")` / `CompleteScan`, both send their end event).
    A failed scan already ends with `FailScan`; a scan stopped by shutdown dies with the process, and the reporter is in
@@ -108,8 +109,8 @@ Home says what the folder rows say. So a held folder reads "Waiting to scan" too
 10. **No gap when a hold ends.** `ReleaseHeldScans` today clears the flag, then queues. Between the two the folder has
    neither a hold nor a scan, and a Home poll in that moment would see an empty library. It now queues first (the
    reporter has the Waiting scan), then clears the flag. The job is marked `ReleasedFromHold`, so `ScanWorker`'s
-   ScanHeld drop (step 7) skips it when it is dequeued before the flag is cleared. When the flag was already cleared
-   by another release (update count 0), the extra queued scan is ended at once.
+   ScanHeld drop (step 7) skips it when it is dequeued before the flag is cleared. Only the GPU loop clears the flag,
+   so an update that finds nothing means the folder was removed: the worker ends that scan as for any removed folder.
 11. **After the restart.** At start the folder is still held until `RunAsync` releases it, then it is a queued scan.
    Both read "Waiting to scan", and `scanHeld` comes from the database, so the first `music-folders` read after a
    start already has it. Home does not rely on `RestartEnded(back: true)`: the branch
@@ -142,8 +143,12 @@ then "Scanning".
     "files found" (empty ring); else any listing → "Scanning"; else "Waiting to scan".
   - From a server without `phase`: today's rule.
 - Remove `ShellViewModel.ScanExpectedUntil`: Home's `Scanning()` becomes "a folder has `Scan`, `PendingScan` or
-  `ScanHeld`". With no time limit, Home stays on its loading and scan card for as long as the hold lasts, and never
-  sets `NoMusic` then.
+  `ScanHeld`", with no time limit.
+- Found while building: Home stayed in its loading state ("Loading your library…") while it waited for a first
+  scan's albums, and the loading state hides the card. So Home now shows its content during a first scan: the card
+  with what the rows say, and no "Add your music" beside it. It reads the folders and albums every 2 s in the
+  background and loads again once albums are in. The design rule "stays in its loading state until the first albums
+  are in" changes to this.
 - Home's card also shows "Waiting to scan" when the hub has no scan to show but the folders Home polls have a held or
   pending one (a held scan sends no hub events). The poll (`ScanPoll`, 2 s) runs while any folder is held or scans.
 - **Home follows a scan that starts after it loaded.** Seen on 2.1.0-beta.2 (Windows, built-in server, busy hard
@@ -166,7 +171,11 @@ then "Scanning".
   scan events (`ScanMoved`, `ScansRunning`, `ScanEnded`, at most once a second), when that page is open. With an
   older server the row then reads "0 tracks" until the files are counted, and "Scanning · n of m" from the count on
   (the count sends an event), with `Watch()` from there. With a new server the same reload makes the rows follow
-  scans started from another client.
+  scans started from another client. The setup step has no hub connection, so both pages also read the folders
+  again for 30 s after an add whose answer has no `scanHeld` (an older server).
+- Found while building: `Models.g.cs` makes every field the spec requires `required`, and an older server's answer
+  without `phase`, `filesFound`, `trigger` or `scanHeld` would then fail to decode. They go into the generator's
+  `OPTIONAL` list, as earlier additions did, so they are nullable.
 - Regenerate `Api/Models.g.cs` with `generate-models.py`.
 
 ### Docs
@@ -267,5 +276,7 @@ Settled by the user: listing once (step 6) is in. With an older server, the new 
 a scan it can't see; Home follows the scan when its hub event comes. The file watcher's `SpecificDirectory`, which
 `ScanWorker` never uses, stays out of scope and its scans stay quiet.
 
-2. A file gone between the listing and its read: if today's code retries it 10 times (about 4.5 s) or stores it as a
-   skipped file, I keep that as it is and say so in the pull request, as asked.
+2. A file gone between the listing and its read: no retries, one warning, and a skipped-file row the next scan
+   removes. Kept as it is (step 6).
+3. Coral.Web's Home has no scan card and shows "Add your music" as soon as the library is empty, also while a first
+   scan runs. The task's Home card is the desktop app's, so it is not changed here.

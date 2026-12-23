@@ -268,6 +268,22 @@ public static class AlbumJoins
                 .ToListAsync(cancellationToken))
             .ToDictionary(a => a.Id);
         var tracksPerAlbum = tracks.GroupBy(t => t.AlbumId).ToDictionary(g => g.Key, g => g.Count());
+        // Old ids of albums a join or split emptied: an album made again with the same key gets its old id back
+        // Not one that is an album again, in any library: a scan stopped before DeleteGivenBack leaves its redirect
+        var redirects = await context.AlbumRedirects.AsNoTracking()
+            .Where(r => !context.Albums.Any(a => a.Id == r.FromAlbumId))
+            .OrderBy(r => r.CreatedAt).ThenBy(r => r.FromAlbumId)
+            .ToListAsync(cancellationToken);
+        var reused = new HashSet<Guid>();
+        Guid OldIdOr(Func<AlbumRedirect, bool> sameKey)
+        {
+            var old = redirects.FirstOrDefault(r => !reused.Contains(r.FromAlbumId) && sameKey(r));
+            if (old == null)
+                return Guid.NewGuid();
+            reused.Add(old.FromAlbumId);
+            return old.FromAlbumId;
+        }
+        var repointed = new Dictionary<OwnKey, Guid>();
         var byId = tracks.ToDictionary(t => t.TrackId);
         var joinedAlbums = albums.Values.Where(a => IsJoined(a.GroupKey))
             .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)
@@ -302,7 +318,8 @@ public static class AlbumJoins
             else
             {
                 var source = albums[current.OrderByDescending(id => members.Count(t => t.AlbumId == id)).ThenBy(id => id).First()];
-                var album = NewAlbum(join.Name, join.Year, join.DiscTotal, join.TrackTotal, join.GroupKey,
+                var oldId = OldIdOr(r => r.GroupKey == join.GroupKey && r.Name == join.Name);
+                var album = NewAlbum(oldId, join.Name, join.Year, join.DiscTotal, join.TrackTotal, join.GroupKey,
                     join.AlbumArtistTag, join.IsCompilation, source, oldest);
                 newAlbums.Add(album);
                 albumId = album.Id;
@@ -337,10 +354,16 @@ public static class AlbumJoins
                     .Select(a => a.Id).FirstOrDefaultAsync(cancellationToken);
                 if (albumId == Guid.Empty)
                 {
-                    var album = NewAlbum(key.Name, key.Year, key.DiscTotal, key.TrackTotal, key.GroupKey,
+                    var oldId = OldIdOr(r => new OwnKey(r.Name, r.ReleaseYear, r.DiscTotal, r.TrackTotal, r.GroupKey) == key);
+                    var album = NewAlbum(oldId, key.Name, key.Year, key.DiscTotal, key.TrackTotal, key.GroupKey,
                         track.AlbumArtistTag, track.IsCompilation, now, now.CreatedAt);
                     newAlbums.Add(album);
                     albumId = album.Id;
+                }
+                else
+                {
+                    // An album of this key is there already: the old ids of this key open it
+                    repointed[key] = albumId;
                 }
                 ownAlbums[key] = albumId;
             }
@@ -362,6 +385,18 @@ public static class AlbumJoins
             : null;
         context.Albums.AddRange(newAlbums);
         await context.SaveChangesAsync(CancellationToken.None);
+        if (reused.Count > 0)
+        {
+            await context.AlbumRedirects.Where(r => reused.Contains(r.FromAlbumId))
+                .ExecuteDeleteAsync(CancellationToken.None);
+        }
+        foreach (var (key, albumId) in repointed)
+        {
+            await context.AlbumRedirects
+                .Where(r => r.Name == key.Name && r.ReleaseYear == key.Year && r.DiscTotal == key.DiscTotal
+                            && r.TrackTotal == key.TrackTotal && r.GroupKey == key.GroupKey && r.FromAlbumId != albumId)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.ToAlbumId, albumId), CancellationToken.None);
+        }
         foreach (var (albumId, join, createdAt) in changedJoins)
         {
             await context.Albums.Where(a => a.Id == albumId).ExecuteUpdateAsync(set => set
@@ -389,6 +424,8 @@ public static class AlbumJoins
                 || await context.Tracks.AnyAsync(t => t.AlbumId == source.Key, CancellationToken.None))
                 continue;
             var to = source.GroupBy(t => target[t.TrackId]).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key;
+            // Apps keep album ids (downloads): the old id opens the album most of its tracks went to
+            await AlbumRedirects.Add(context, source.Key, to);
             await context.FavoriteAlbums.IgnoreQueryFilters()
                 .Where(f => f.AlbumId == source.Key
                             && !context.FavoriteAlbums.IgnoreQueryFilters().Any(o => o.AlbumId == to && o.UserId == f.UserId))
@@ -421,6 +458,14 @@ public static class AlbumJoins
         return new AlbumJoinResult(changed, joinedCount, splitFrom.Count);
     }
 
+    /// <summary>The joined albums with tracks in this library.</summary>
+    public static Task<List<Guid>> JoinedAlbumsOf(CoralDbContext context, MusicLibrary library, CancellationToken cancellationToken) =>
+        context.Albums.AsNoTracking()
+            .Where(a => a.GroupKey != null && a.GroupKey.StartsWith(AlbumIdentity.JoinPrefix)
+                        && a.Tracks.Any(t => t.AudioFile.LibraryId == library.Id))
+            .Select(a => a.Id)
+            .ToListAsync(cancellationToken);
+
     /// <summary>
     /// For a track scanned before OwnAlbumTagged was kept: an album named after its folder with no album artist tag
     /// and no track number is an untagged file's (as StoredSiblings reads it). A numbered track counts as tagged, so an
@@ -437,10 +482,10 @@ public static class AlbumJoins
         && album.AlbumArtistTag == join.AlbumArtistTag && album.IsCompilation == join.IsCompilation
         && album.CreatedAt == createdAt;
 
-    private static Album NewAlbum(string name, int? year, int? discTotal, int? trackTotal, string? groupKey,
+    private static Album NewAlbum(Guid id, string name, int? year, int? discTotal, int? trackTotal, string? groupKey,
         string? albumArtistTag, bool isCompilation, AlbumRow like, DateTime createdAt) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = id,
         Name = name,
         ReleaseYear = year,
         DiscTotal = discTotal,

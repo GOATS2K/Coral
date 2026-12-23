@@ -712,6 +712,8 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         Zoom.Shared.PropertyChanged -= OnZoom;
+        // A main window opened after this one (tests) starts from its own shell's zoom; anything before it sees 100 %.
+        Zoom.Shared.Set(1);
         _placeSettled.Stop();
         _mini?.Close();
         base.OnClosed(e);

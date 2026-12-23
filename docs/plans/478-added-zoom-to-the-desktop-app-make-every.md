@@ -34,8 +34,9 @@ grows with the zoom, and Zoom In stops at the largest step the screen holds.
 The app's layout never goes below its 768×640 minimum:
 - The window's minimum size is 768×640 times the zoom. Zoom In makes a smaller window larger, and keeps it on its screen.
 - The space used is the screen's work area, without the taskbar, Dock or menu bar. Zoom In stops at the largest step
-  whose 768×640 × zoom fits there. Example: a 1366×768 laptop with a 40 px taskbar holds 100 %, a 1920×1080 screen
-  holds 150 %, a 2560×1440 screen holds 200 % (at 100 % system scaling; the system's scaling counts too).
+  whose 768×640 × zoom fits there, less the window's own frame. Example: a 1366×768 laptop with a 40 px taskbar holds
+  110 % (100 % with a 38 px title bar), a 1920×1080 screen holds 150 %, a 2560×1440 screen holds 200 % (at 100 %
+  system scaling; the system's scaling counts too).
 - At that step a further Zoom In shows "150 %. That is the most this screen can hold."
 - On start (and when the window moves to another screen) Coral uses the saved zoom, or the largest step that fits when
   it is smaller. The saved choice stays as it was, so the larger screen gets it back.
@@ -74,13 +75,14 @@ The toast is the app's own `ToastViewModel` with no cover and no undo. The menu 
   toast are inside the content, so they zoom with it.
 - Popups (menus, submenus, flyouts, tooltips) are overlays outside the content. Avalonia's
   `Popup.InheritsTransform` scales a popup by its anchor's transform and tracks changes while it is open
-  (`Popup.UpdateHostSizing`, `TransformTrackingHelper`). One line in `App` turns it on for every popup:
-  `Popup.InheritsTransformProperty.OverrideDefaultValue<Popup>(true)`.
+  (`Popup.UpdateHostSizing`, `TransformTrackingHelper`). A `Popup` style in `Styles.axaml` turns it on for every
+  popup (Avalonia does not allow overriding the default on `Popup` itself).
 - Popup offsets are not scaled by Avalonia. `MenuHost` multiplies its offsets (shadow room, the 4 px gap, the player
-  bar's `above`) by the zoom. The submenu offsets in `Styles.axaml` (−18, −14) get the same, by a binding to the zoom.
-  I will check flyouts and tooltips for other offsets.
+  bar's `above`) by the zoom. The submenu offsets in `Styles.axaml` (−18, −14) and the player bar's tooltip offset
+  (−8) get the same, by a binding to the zoom. Flyouts have no offsets.
 - macOS: the room for the traffic lights stays 52 real pixels (`SidebarPanel`/`RailPanel` top margin is 52 ÷ zoom).
-  Windows caption buttons and the Linux title bar are Coral's own drawing and zoom with the rest.
+  Windows caption buttons are Coral's own drawing and zoom with the rest. Linux's title bar is the desktop's and keeps
+  its size.
 
 ### Layout
 
@@ -112,21 +114,21 @@ The toast is the app's own `ToastViewModel` with no cover and no undo. The menu 
   Windows, Linux or macOS, nor in Avalonia's `TextBox`, so they work while typing, as in a browser. A control that
   handles the key first keeps it.
 - Mac: the View menu items (after Up Next, before Enter Full Screen, as in Safari) with ⌘0, ⌘+ and ⌘−, through
-  `MacMenu.Add`. The menu takes the keys before the window. ⌘= (no Shift) still reaches the window handler.
+  `MacMenu.Add`. Avalonia gives `Key.OemPlus` the `=` key as its key equivalent (`KeyTransform.mm`), so the menu
+  shows ⌘= and takes ⌘=. ⌘+ (Shift =) reaches the window, whose handler zooms in too.
 
 ## Files
 
 - `src/clients/Coral.Desktop/ViewModels/Zoom.cs` (new): steps, `Zoom`, `ShownZoom`, `MaxZoom`, the three actions,
   the toasts, `ZoomKey`.
 - `src/clients/Coral.Desktop/Services/PreferencesStore.cs`: `Zoom`.
-- `src/clients/Coral.Desktop/App.axaml.cs`: `InheritsTransform` default.
 - `src/clients/Coral.Desktop/Views/MainWindow.axaml(.cs)`: the transform, min size, layout mode, largest step, keys,
   Mac margins.
 - `src/clients/Coral.Desktop/Views/MiniPlayerWindow.axaml(.cs)`: the transform, size, keys.
 - `src/clients/Coral.Desktop/Views/MacMenu.cs`: three View items.
-- `src/clients/Coral.Desktop/Views/MenuHost.cs`, `Views/Styles.axaml`: offsets × zoom.
+- `src/clients/Coral.Desktop/Views/Zoom.cs` (new): the zoom in use for the views, and its transform.
+- `src/clients/Coral.Desktop/Views/MenuHost.cs`, `Views/Styles.axaml`, `Views/PlayerBar.axaml`: the popup style, offsets × zoom.
 - `src/clients/Coral.Desktop/Views/Controls/Cover.cs`, `Views/Decorations.cs`, `Views/Controls/Wash.cs`: pixel sizes.
-- `src/clients/Coral.Desktop/Services/WindowPlace.cs`: if `Fit` needs the zoomed minimum.
 - `docs/design/web/README.md`: one line under the desktop window section about zoom and its minimum size.
 - Tests in `tests/clients/Coral.Desktop.Tests`.
 
@@ -150,7 +152,7 @@ The toast is the app's own `ToastViewModel` with no cover and no undo. The menu 
 
 ## Open questions
 
-- The Mac menu and its ⌘+ key can't be tried in this box. Avalonia exports `KeyGesture(OemPlus, Meta)` as the "+" key
-  equivalent; I will read its exporter to check that ⌘= also zooms in, and note it in the pull request.
+- The Mac menu can't be tried in this box. From Avalonia's source the Zoom In item shows ⌘= (Apple's apps show ⌘+);
+  both keys zoom in.
 - Windows caption buttons zoom with the app. Browsers keep their own frame at 100 %. I chose the simpler way; say if
   they should stay at their real size.

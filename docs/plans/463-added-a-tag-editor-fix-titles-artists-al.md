@@ -159,8 +159,11 @@ artists keep only guest credits.
 ## Files in use
 
 A file that is playing (or held open by another app, on Windows) counts as saved and is **written later without a
-message**: the toast reads "Saved 13 files." The change shows in Coral at once. TagWriteWorker writes the file when
-PlaybackSessions says no device plays it, on a check every 5 minutes, and at startup. Waiting writes are kept in
+message**: the toast reads "Saved 13 files." The change shows in Coral at once. **The write starts as soon as the
+file is free**: PlaybackSessions raises an event when a device's track stops or changes, and that event puts a job on
+TagWriteWorker's channel at once for the waiting files of the track that was playing (the write still checks that no
+other device plays it). A timed check every 5 minutes, and one at startup, are only a fallback, for a file another
+app holds open on Windows, which Coral can't be told about. Waiting writes are kept in
 `tag-pending/` in the data folder, so they survive a restart. If the file changed meanwhile, the write is skipped and
 the value stays only in Coral; the log says why.
 
@@ -318,7 +321,9 @@ All new ("— →"), as the finished design code has them. No contractions, and 
 - **Rename**: refuses blank names, duplicates in the batch and names of files already there; never leaves the music
   folder; keeps track ids, plays, favourites, playlists, analysis; no "/" moves nothing; Undo brings names back.
 - **Only in Coral**: survives rescans; albums group by it; a Coral-only cover survives a re-pick.
-- **Files in use**: no dialog, written when playback stops, after a restart too.
+- **Files in use**: no dialog; the write starts within seconds of the playing track stopping or changing (driven by
+  PlaybackSessions' event, with no timed check needed); a file still played on another device waits for that one too;
+  after a restart the startup check writes it; a file held open by another app is written by the 5-minute fallback.
 - **API**: PATCH keeps tags not sent and removes nulls; the batch PATCH gives one Undo; admins only.
 - **feat.** rules and the data migration (ids stay, no album splits or joins, a second run changes nothing).
 - **Web e2e** (mocked API, made-up data): open from the album menu, change a tag, Save on only when something

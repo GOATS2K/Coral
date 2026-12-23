@@ -6,6 +6,7 @@ using Coral.Database;
 using Coral.Inference;
 using Coral.Services;
 using Coral.Services.ChannelWrappers;
+using Coral.Services.Helpers;
 using Microsoft.Extensions.Options;
 
 namespace Coral.Api.Workers;
@@ -233,7 +234,11 @@ public class EmbeddingWorker : BackgroundService
                     if (!await ShouldAnalyseAsync(job, () => claimed = true))
                         continue;
 
-                    SequentialFilePrefetcher.WarmFile(job.Track.AudioFile.FilePath, buffer, stoppingToken);
+                    await SlowDisk.Read(() =>
+                    {
+                        SequentialFilePrefetcher.WarmFile(job.Track.AudioFile.FilePath, buffer, stoppingToken);
+                        return true;
+                    }, stoppingToken);
                     await writer.WriteAsync(job, stoppingToken);
                     queued = true;
                 }

@@ -154,10 +154,16 @@ public sealed class Runner : ChildProcess
     /// <summary>Stops a server on the folder while the analysis model runs, and gives what that did.</summary>
     public static Task<StoppedAnalysis> StopWhileAnalysing(string folder) => Result<StoppedAnalysis>(new Runner(folder, "analyse"));
 
+    /// <summary>Stops servers on the folder at three points of a scan, then scans twice to the end.</summary>
+    public static Task<List<ScannedLibrary>> StopWhileScanning(string folder) => Result<List<ScannedLibrary>>(new Runner(folder, "scan"));
+
+    /// <summary>Stops a server on the folder while its scan waits for a file that never answers.</summary>
+    public static Task<List<ScannedLibrary>> StopAtADeadFile(string folder) => Result<List<ScannedLibrary>>(new Runner(folder, "scan-dead-file"));
+
     private static async Task<T> Result<T>(Runner started)
     {
         await using var runner = started;
-        var exitCode = await runner.Exited(TimeSpan.FromMinutes(1));
+        var exitCode = await runner.Exited(TimeSpan.FromMinutes(2));
         if (exitCode != 0)
             throw new InvalidOperationException($"The runner exited with {exitCode}:\n{runner.Output}");
         var result = runner.Lines.LastOrDefault(l => l.StartsWith(ResultPrefix))

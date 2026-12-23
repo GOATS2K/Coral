@@ -14,7 +14,8 @@ public static class Ffprobe
     };
 
     /// <summary>ffprobe's reading of the file; null if it can't be read (why goes to the log, e.g. ffprobe missing).</summary>
-    public static async Task<FfprobeResult?> GetAudioMetadata(string filePath, ILogger? logger = null)
+    public static async Task<FfprobeResult?> GetAudioMetadata(string filePath, ILogger? logger = null,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -25,7 +26,7 @@ public static class Ffprobe
                     .Add("-show_format")
                     .Add("-show_streams")
                     .Add(filePath))
-                .ExecuteBufferedAsync();
+                .ExecuteBufferedAsync(cancellationToken);
 
             if (result.ExitCode != 0)
             {
@@ -36,7 +37,7 @@ public static class Ffprobe
             var ffprobeResult = JsonSerializer.Deserialize<FfprobeResult>(result.StandardOutput, JsonOptions);
             return ffprobeResult;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             logger?.LogWarning(ex, "Couldn't run ffprobe on {Path}", filePath);
             return null;

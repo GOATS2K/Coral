@@ -77,7 +77,7 @@ public static class StopWhileAnalysing
     private static Track NewTrack(string folder, int number)
     {
         var path = Path.Combine(folder, $"tone{number}.wav");
-        WriteTone(path);
+        WriteTone(path, seconds: 90);
         return new Track
         {
             Id = Guid.NewGuid(), Title = $"Tone {number}", DurationInSeconds = 90,
@@ -85,10 +85,11 @@ public static class StopWhileAnalysing
         };
     }
 
-    /// <summary>90 s of a 220 Hz tone, 16 bits, mono, 16 kHz.</summary>
-    private static void WriteTone(string path)
+    /// <summary>A 220 Hz tone, 16 bits, mono, 16 kHz.</summary>
+    internal static void WriteTone(string path, int seconds)
     {
-        const int rate = EmbeddingModel.SampleRate, samples = rate * 90;
+        const int rate = EmbeddingModel.SampleRate;
+        var samples = rate * seconds;
         using var file = new BinaryWriter(File.Create(path));
         file.Write("RIFF"u8);
         file.Write(36 + samples * 2);

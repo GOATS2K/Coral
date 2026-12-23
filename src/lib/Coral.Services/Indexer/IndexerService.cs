@@ -113,6 +113,9 @@ public class IndexerService : IIndexerService
     // on an album left empty follows most of its tracks.
     private readonly Dictionary<Guid, Dictionary<Guid, int>> _albumMoves = new();
 
+    // A track was written or deleted in this scan: its albums may join or split (AlbumJoins)
+    private bool _tracksChanged;
+
     private async Task<List<IndexEvent>> IndexDirectory(List<FileInfo> tracksInDirectory, MusicLibrary library, CancellationToken cancellationToken)
     {
         var (analyzedTracks, skipped) = await SlowDisk.Read(() => ReadTracksInDirectory(tracksInDirectory, cancellationToken), cancellationToken);
@@ -524,6 +527,7 @@ public class IndexerService : IIndexerService
             .OrderByDescending(t => t.AudioFile.UpdatedAt)
             .FirstOrDefaultAsync();
 
+        _tracksChanged = true;
         if (existingTrack == null)
             return new IndexEvent(IndexerOperation.Create, atlTrack.Path,
                 await CreateTrackBulk(artists, album, genres, atlTrack, library));
@@ -601,6 +605,7 @@ public class IndexerService : IIndexerService
                 SearchText = searchText,
                 CreatedAt = DateTime.UtcNow
             });
+        SetOwnRelease(track, album, atlTrack);
 
         // Register track-artist relationships for new tracks, in the order they appear
         for (var i = 0; i < artists.Count; i++)
@@ -704,6 +709,7 @@ public class IndexerService : IIndexerService
         existingTrack.Isrc = TextSanitizer.SanitizeForUtf8(atlTrack.ISRC);
         existingTrack.ArtistTag = TextSanitizer.SanitizeForUtf8(atlTrack.Artist);
         MusicalKeys.Apply(existingTrack, MusicalKeys.ReadTags(atlTrack));
+        SetOwnRelease(existingTrack, newAlbum, atlTrack);
 
         // Another album (its name, year, totals or album artist changed, or the grouping did): move the track.
         // Its old album is deleted once empty, and a favourite on it follows the tracks (see MoveFavorites).
@@ -967,6 +973,18 @@ public class IndexerService : IIndexerService
         return album;
     }
     
+    /// <summary>The album the track's own tags make, kept on the track for AlbumJoins.</summary>
+    private static void SetOwnRelease(Track track, Album ownAlbum, ATL.Track atlTrack)
+    {
+        track.OwnAlbumName = ownAlbum.Name;
+        track.OwnReleaseYear = ownAlbum.ReleaseYear;
+        track.OwnDiscTotal = ownAlbum.DiscTotal;
+        track.OwnTrackTotal = ownAlbum.TrackTotal;
+        track.OwnGroupKey = ownAlbum.GroupKey;
+        track.OwnAlbumArtistTag = AlbumArtistTag(atlTrack);
+        track.OwnIsCompilation = AlbumIdentity.IsCompilation(atlTrack);
+    }
+
     private static Dictionary<string, object> AppearanceOrder(int order) =>
         new() { [nameof(TrackArtist.AppearanceOrder)] = order };
 
@@ -1009,24 +1027,8 @@ public class IndexerService : IIndexerService
         int? releaseYear,
         string? genreName,
         string? labelName,
-        string? catalogNumber)
-    {
-        var sb = new StringBuilder();
-        sb.Append(albumName);
-        foreach (var artist in artists)
-        {
-            sb.Append(' ').Append(artist.Artist.Name);
-        }
-        if (releaseYear.HasValue) sb.Append(' ').Append(releaseYear.Value);
-        if (!string.IsNullOrEmpty(genreName)) sb.Append(' ').Append(genreName);
-        if (!string.IsNullOrEmpty(labelName)) sb.Append(' ').Append(labelName);
-        if (!string.IsNullOrEmpty(catalogNumber)) sb.Append(' ').Append(catalogNumber);
-
-        // Store both original (for exact match) and normalized (for diacritics-insensitive match)
-        var original = sb.ToString().ToLowerInvariant();
-        var normalized = original.RemoveDiacritics();
-        return original == normalized ? original : $"{original} {normalized}";
-    }
+        string? catalogNumber) =>
+        AlbumSearchText.Build(albumName, artists.Select(a => a.Artist.Name), releaseYear, genreName, labelName, catalogNumber);
 
     /// <summary>Stores the files skipped in a folder with their write time, so the next scan leaves them unread.</summary>
     private async Task RememberSkipped(MusicLibrary library, List<string> skipped)
@@ -1336,6 +1338,7 @@ public class IndexerService : IIndexerService
         _nameRules = await ArtistNameRules.Load(_context, cancellationToken);
 
         var events = await DeleteMissingTracks(library, cancellationToken);
+        _tracksChanged |= events.Count > 0;
         foreach (var deleteEvent in events)
         {
             yield return deleteEvent;
@@ -1490,15 +1493,22 @@ public class IndexerService : IIndexerService
         // Clear change tracker before cleanup to ensure fresh queries
         _context.ChangeTracker.Clear();
 
-        // Favourites follow regrouped tracks, then orphaned albums and artists go (album/genre changes during rescans)
+        // Favourites follow regrouped tracks, then the pieces of one release join (and a join that no longer holds
+        // splits). Then orphaned albums and artists go (album/genre changes during rescans).
         await MoveFavorites();
         cancellationToken.ThrowIfCancellationRequested();
+        var joins = _tracksChanged
+            ? await AlbumJoins.Apply(_context, library, _logger, cancellationToken)
+            : new AlbumJoinResult([], 0, 0);
+        _tracksChanged = false;
         await DeleteEmptyArtistsAndAlbums();
 
         // Album credits and types depend on all of an album's tracks, which can come from several folders
         _albumsInBatch.Clear();
         if (await RefreshAlbums(null, cancellationToken))
             await DeleteEmptyArtistsAndAlbums();
+        // Joined and split albums: found by all of their artists now
+        await AlbumSearchText.Refresh(_context, joins.ChangedAlbums, CancellationToken.None);
 
         _logger.LogInformation("Finalized indexing for {Directory}", library.LibraryPath);
 

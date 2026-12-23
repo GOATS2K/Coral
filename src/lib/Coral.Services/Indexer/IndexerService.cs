@@ -103,6 +103,9 @@ public class IndexerService : IIndexerService
     /// <summary>The admin's artist-name rules (W19), loaded once per scan.</summary>
     private ArtistNameRules? _nameRules;
 
+    // Albums with tracks indexed since the last batch was saved: they get their credits, order and type with it
+    private readonly HashSet<Guid> _albumsInBatch = new();
+
     // Tracks moved to another album during this scan (regrouping): old album -> new album -> track count. A favourite
     // on an album left empty follows most of its tracks.
     private readonly Dictionary<Guid, Dictionary<Guid, int>> _albumMoves = new();
@@ -918,7 +921,8 @@ public class IndexerService : IIndexerService
                 CreatedAt = DateTime.UtcNow
             });
 
-        // Its credits are set after the scan from all of its tracks (AlbumCredits)
+        // Its credits are set from its tracks once they are saved: with each batch, then after the scan (AlbumCredits)
+        _albumsInBatch.Add(album.Id);
         return album;
     }
     
@@ -1319,9 +1323,35 @@ public class IndexerService : IIndexerService
                     stats.TotalRelationshipsInserted,
                     directoryCount);
 
+                // A first scan can run for hours: its albums show their artists meanwhile. FinalizeIndexing does this
+                // again for every album, when all of their tracks are in.
+                await RefreshAlbums(_albumsInBatch, cancellationToken);
+                _albumsInBatch.Clear();
+
                 yield return new IndexEvent(IndexerOperation.BatchSaved, string.Empty, null);
             }
         }
+    }
+
+    /// <summary>
+    /// Sets the track order, credits and type of these albums (null: of every album) from their saved tracks.
+    /// Returns whether credits changed, which can leave artists with nothing.
+    /// </summary>
+    private async Task<bool> RefreshAlbums(IReadOnlyCollection<Guid>? albumIds, CancellationToken cancellationToken)
+    {
+        // Track order first: the credits follow it, and the types follow the credits
+        var reordered = await AlbumTrackOrder.Refresh(_context, cancellationToken, albumIds);
+        if (reordered > 0)
+            _logger.LogInformation("Updated the album position of {Count} tracks", reordered);
+
+        var credited = await AlbumCredits.Refresh(_context, cancellationToken, albumIds);
+        if (credited > 0)
+            _logger.LogInformation("Updated the artists of {Count} albums", credited);
+
+        var retyped = await AlbumTypes.Refresh(_context, cancellationToken, albumIds);
+        if (retyped > 0)
+            _logger.LogInformation("Updated the type of {Count} albums", retyped);
+        return credited > 0;
     }
 
     /// <summary>
@@ -1387,21 +1417,9 @@ public class IndexerService : IIndexerService
         await DeleteEmptyArtistsAndAlbums();
 
         // Album credits and types depend on all of an album's tracks, which can come from several folders
-        // Track order first: the credits follow it, and the types follow the credits
-        var reordered = await AlbumTrackOrder.Refresh(_context, cancellationToken);
-        if (reordered > 0)
-            _logger.LogInformation("Updated the album position of {Count} tracks", reordered);
-
-        var credited = await AlbumCredits.Refresh(_context, cancellationToken);
-        if (credited > 0)
-        {
-            _logger.LogInformation("Updated the artists of {Count} albums", credited);
+        _albumsInBatch.Clear();
+        if (await RefreshAlbums(null, cancellationToken))
             await DeleteEmptyArtistsAndAlbums();
-        }
-
-        var retyped = await AlbumTypes.Refresh(_context, cancellationToken);
-        if (retyped > 0)
-            _logger.LogInformation("Updated the type of {Count} albums", retyped);
 
         _logger.LogInformation("Finalized indexing for {Directory}", library.LibraryPath);
 

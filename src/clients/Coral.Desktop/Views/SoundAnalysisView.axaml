@@ -42,10 +42,10 @@
           <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <TextBlock Text="{Binding AtOnce}" FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0" />
-              <Button Classes="plain closeCircle" ToolTip.Tip="Fewer at once" Command="{Binding LessCommand}">
+              <Button AutomationProperties.Name="Fewer at once" Classes="plain closeCircle" ToolTip.Tip="Fewer at once" Command="{Binding LessCommand}">
                 <c:Icon Data="M6 12h12" Size="16" StrokeWidth="2" />
               </Button>
-              <Button Classes="plain closeCircle" ToolTip.Tip="More at once" Command="{Binding MoreCommand}">
+              <Button AutomationProperties.Name="More at once" Classes="plain closeCircle" ToolTip.Tip="More at once" Command="{Binding MoreCommand}">
                 <c:Icon Data="{x:Static t:Icons.Plus}" Size="16" StrokeWidth="2" />
               </Button>
             </StackPanel>

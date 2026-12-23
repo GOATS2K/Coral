@@ -288,7 +288,7 @@ function describe(item: QuickItem, albums: Map<string, SimpleAlbum>) {
       return {
         art: <Cover artwork={a.artworks} alt="" size="small" className="qs-art" />,
         title: a.name,
-        line: item.top ? `Album · ${by}` : a.releaseYear ? `${by} · ${a.releaseYear}` : by,
+        line: (item.top ? ['Album', by] : [by, a.releaseYear]).filter(Boolean).join(' · '),
       }
     }
     case 'artist':

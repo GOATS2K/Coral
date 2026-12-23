@@ -103,8 +103,13 @@
               <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <Button DockPanel.Dock="Right" Classes="plain ib dim" ToolTip.Tip="Settings" Command="{Binding GoSettingsCommand}"
+                    AutomationProperties.Name="{Binding Updates.SettingsName}"
                     Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Settings}}">
-              <c:Icon Data="{x:Static t:Icons.Settings}" Size="20" />
+              <Panel>
+                <c:Icon Data="{x:Static t:Icons.Settings}" Size="20" />
+                <!-- The quiet update notice (task 438). -->
+                <Ellipse Classes="updateDot" Margin="0,-5,-5,0" IsVisible="{Binding Updates.HasNotice}" />
+              </Panel>
             </Button>
             <TextBlock Text="{Binding Username}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" />
           </DockPanel>
@@ -155,9 +160,12 @@
           <Image Name="RailLogo" DockPanel.Dock="Top" Source="avares://Coral.Desktop/Assets/logo.png" Width="36" Height="36" Margin="0,4,0,16" />
           <Button Name="RailAccount" DockPanel.Dock="Bottom" Classes="plain rail" ToolTip.Tip="More" AutomationProperties.Name="More"
                   Classes.active="{Binding RailMenuLit}">
-            <Border Width="28" Height="28" CornerRadius="14" Background="{DynamicResource AvatarFill}">
-              <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
+            <Panel Width="32" Height="32">
+              <Border Width="28" Height="28" CornerRadius="14" Background="{DynamicResource AvatarFill}">
+                <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource AvatarText}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <Ellipse Classes="updateDot" Margin="0,-2,-2,0" IsVisible="{Binding Updates.HasNotice}" />
+            </Panel>
           </Button>
           <StackPanel Spacing="4" HorizontalAlignment="Center">
             <Button Classes="plain rail" Classes.active="{Binding RailSection, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Home}}" Command="{Binding GoHomeCommand}" AutomationProperties.Name="Home">

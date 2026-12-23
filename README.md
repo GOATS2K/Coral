@@ -14,7 +14,8 @@ A brand new take on a self-hosted music streaming platform.
 Coral Desktop plays the music on your computer. You need no separate server.
 Download the file for your system from the [latest release](https://github.com/GOATS2K/Coral/releases/latest).
 
-- **Windows**: unzip the file and open `Coral.Desktop.exe`.
+- **Windows**: open `coral-desktop-*-windows-x64-setup.exe`. It installs Coral for you, with no administrator
+  rights, and adds it to the Start menu. Or unzip `coral-desktop-*-windows-x64-portable.zip` and open `Coral.exe`.
   Windows shows "Windows protected your PC" the first time. The app is not signed yet. Select **More info**, then
   **Run anyway**.
 - **macOS** (Apple silicon): open the zip in Finder and move Coral to Applications. Open it.
@@ -34,8 +35,13 @@ Download the file for your system from the [latest release](https://github.com/G
   | FUSE, to open the AppImage | `fuse3` | `fuse3` |
 
   Without FUSE, the AppImage says it cannot mount. Install `fuse3`, or run it with `--appimage-extract-and-run`.
+  Keep the AppImage in a folder you can write to, such as `~/Applications`, so Coral can update it.
 
 On first start, pick **Use this computer** and then your music folder.
+
+Coral Desktop looks for updates once a day and shows a dot on Settings when there is one. Open **Settings › Updates**
+to check now, download the update and restart Coral. Turn the daily check off with
+`"UpdateCheck": { "Enabled": false }` in Coral's `config.json`.
 
 ## Coral server
 

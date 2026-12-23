@@ -53,8 +53,52 @@ Once a day the server reads the newest release of GOATS2K/Coral from GitHub and 
 outside the Development environment. Turn it off with `"UpdateCheck": { "Enabled": false }` in config.json or
 `CORAL_UpdateCheck__Enabled=false`.
 
+## Desktop updates
+
+Coral Desktop updates itself with [Velopack](https://github.com/velopack/velopack) from the GitHub releases (task 438):
+- Each release has, per RID, the update package `CoralDesktop-<version>-desktop-<rid>-full.nupkg`, the feed
+  `releases.desktop-<rid>.json` and its signature `releases.desktop-<rid>.json.sig`. The app reads only these files,
+  so the server zips in the same release are never read.
+- The feed is signed with an ECDSA P-256 key: the `UPDATE_FEED_KEY` secret of the `release` environment (PKCS#8 PEM,
+  made with `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256`). The app holds the public keys
+  (SubjectPublicKeyInfo PEM, the current one and a spare) in `src/clients/Coral.Desktop/Services/UpdateKey.cs` and
+  refuses a feed none of them signed. A tag fails, with nothing published, when the secret is missing or its public
+  key is not the app's current key.
+- A stable version gets stable releases. A pre-release (`2.0.0-beta.1`) also gets newer pre-releases.
+- Connected to a standalone server, the app offers an update only when the server supports its major.minor
+  (see Compatibility). Otherwise Settings › Updates says which server version it needs.
+- A feed counts only for Coral Desktop on its platform: its packages must be `CoralDesktop` for the app's channel
+  (`desktop-<rid>`). A correctly signed feed of another platform is refused.
+- A database a newer Coral migrated stops an older server: "This music library was opened by a newer Coral. Update
+  this server to use it." Before migrations change a database with data, the server copies it with SQLite
+  (`VACUUM INTO`, which includes the WAL) to `backups/coral-before-<last migration>.db` (the newest copy only). When
+  there is no space for the copy, the server stops before anything changes: "There is not enough space to back up
+  the database. Free some space and start Coral again." This applies to the standalone server too: say it in the
+  release notes of the first release that has it.
+- Debug builds, try copies and copies Velopack didn't install never update themselves.
+
+### The update keys
+
+The app trusts every key in `UpdateKey.Release`: the current one (first) and a spare. The release job signs with the
+current one only, and checks that `UPDATE_FEED_KEY` is it. The spare's private half stays offline, never on GitHub.
+`UpdateKeyTests` pins each key's SHA-256, so change it there too.
+
+To replace a key (lost, leaked, or old), ship one release that installed apps still trust and that knows the new key:
+1. Make a new pair (Git Bash or WSL on Windows, or any shell with OpenSSL 3):
+   ```bash
+   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out coral-feed-new.pem
+   openssl pkey -in coral-feed-new.pem -pubout -out coral-feed-new.pub.pem
+   openssl pkey -pubin -in coral-feed-new.pub.pem -outform DER | sha256sum   # for UpdateKeyTests
+   ```
+2. In `UpdateKey.cs`, make the spare the current key (first) and the new public key the spare. Drop a leaked key.
+3. Put the private key of the key that is now current into the secret, from a file, never pasted anywhere:
+   `gh secret set UPDATE_FEED_KEY --env release < coral-feed-current.pem`. Keep the new spare's private half offline.
+4. Release. Installed apps trust the feed (it is signed with a key they know) and update to a version that trusts the
+   new pair. With both private keys lost, installed apps can't update any more: they need a new install by hand.
+
 ## Releasing
 
 Change `VERSION` in a pull request and merge it. Then push the matching tag (`v1.1.0` for 1.1.0).
-A tag with a suffix on the same version (`v1.1.0-beta.1`) is published as a GitHub pre-release. The apps never offer
-a pre-release as an update.
+Add `docs/releases/<tag>.md` first to give the release hand-written notes (see `docs/releases/README.md`).
+A tag with a suffix on the same version (`v1.1.0-beta.1`) is published as a GitHub pre-release. The server never
+offers a pre-release. Desktop on a pre-release also gets newer pre-releases, then the stable release.

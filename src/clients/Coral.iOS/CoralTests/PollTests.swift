@@ -60,6 +60,25 @@ final class PollTests: XCTestCase {
         task.cancel()
     }
 
+    /// wake() cancels the wait's timer, and a cancelled sleep returns at once. That old timer must not end the next
+    /// wait, or a load that doesn't suspend (no server) would loop with no pause.
+    func testAnEndedWaitsTimerDoesNotEndTheNextWait() async throws {
+        let poll = Poll()
+        var loads = 0
+        let first = expectation(description: "first load")
+        let task = Task {
+            await poll.run(busy: { false }) {
+                loads += 1
+                if loads == 1 { first.fulfill() }
+            }
+        }
+        await fulfillment(of: [first], timeout: 2)
+        poll.wake()
+        try await Task.sleep(for: .milliseconds(500))
+        task.cancel()
+        XCTAssertEqual(loads, 2, "the next 10 s wait ended early")
+    }
+
     func testCancelEndsTheWait() async {
         let poll = Poll(sleep: Self.forever)
         let loaded = expectation(description: "loaded")

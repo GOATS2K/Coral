@@ -228,6 +228,8 @@ Read the app's design rules before you change any UI.
 
 - **C# that calls the operating system** (Win32, COM, Objective-C, X11, libmpv):
   - Call it by name: `[LibraryImport]` or `[DllImport]` for functions, a `[ComImport]` interface for COM. Never take a function by its number from a table, and no function pointers (`delegate* unmanaged`) where a named import works.
+  - Use the system the way it and .NET mean it to be used: import the function the library exports and let .NET load the library. No `NativeLibrary.GetExport`, `GetProcAddress` or `dlsym` for a function that can be imported. Look one up at run time only when it may be missing (an older system, an optional library), and say so in a comment.
+  - Before writing any of it, look for a normal API in .NET, Avalonia or a package Coral already has.
   - Constants and structs have the names from the system's own header, and a comment names the header.
   - `unsafe` goes on the one method that needs it, never on the class. No pointers to pointers.
   - It lives in one small class. The rest of the app calls normal C# methods and sees no handles.

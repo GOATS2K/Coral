@@ -120,6 +120,8 @@ and the Settings button on the card and in the popover.
     Error), Library, Appearance and Sign out are enabled, Sessions and the Server rows are disabled, the shell is
     Offline.
   - Settings with an API that never answers (a task that never completes): the page shows at once.
+  - The real API client on a saved server that refuses the connection, and on one that takes it and never answers:
+    the gear opens Settings and its rows (Library, Sessions) are drawn within one second in both cases.
   - The server answers again (`Me()` succeeds, the shell goes online): the rows fill and are enabled.
   - The card's Settings button opens Settings with the focus on Library.
   - A view test that draws Settings offline (PNG with `CORAL_VIEW_OUT`) for the screenshots.

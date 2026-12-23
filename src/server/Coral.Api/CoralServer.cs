@@ -108,7 +108,9 @@ public static class CoralServer
                                          e.ErrorMessage.Length > 0 ? e.ErrorMessage : "is invalid.")))))
             );
         });
-        builder.Services.AddSignalR().AddJsonProtocol(signalR =>
+        // A queue report holds every entry (about 130 bytes each): the Tracks page keeps 500 ahead, and an album or
+        // playlist can be longer. SignalR's default of 32 KB closed the connection at about 250 entries.
+        builder.Services.AddSignalR(hub => hub.MaximumReceiveMessageSize = 1024 * 1024).AddJsonProtocol(signalR =>
             signalR.PayloadSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         builder.Services.AddSingleton(TimeProvider.System);
         // Settings › About: this server's version, commit and commit date (GET /api/version).

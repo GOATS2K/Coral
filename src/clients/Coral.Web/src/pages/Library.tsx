@@ -319,7 +319,8 @@ export function Tracks() {
   const more = useCallback(() => void fetchNextPage(), [fetchNextPage])
   const sentinel = useMore(hasNextPage && !isFetchingNextPage, more, `${by}|${query}|${tracks.length}`)
   const error = pages.error ? (pages.error instanceof Error ? pages.error.message : 'Something went wrong.') : undefined
-  const play = (i: number, shuffle?: boolean) => libraryQueue.playTrackList(tracks, i, total, by, query, shuffle)
+  // While a new sort or Find loads, the rows shown are the old list's: a click waits for the new one.
+  const play = (i: number, shuffle?: boolean) => { if (!pages.isPlaceholderData) libraryQueue.playTrackList(tracks, i, total, by, query, shuffle) }
   return (
     <Page title="Tracks" actions={<SortMenu options={trackSorts} value={sort} onChange={setSort} />}>
       <h1 className="page-title" style={{ marginBottom: 4 }}>Tracks</h1>

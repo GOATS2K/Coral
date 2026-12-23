@@ -1,35 +1,40 @@
-using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Platform;
 
 namespace Coral.Desktop.Services;
 
 /// <summary>
-/// The few things Avalonia has no API for on macOS, called on NSApplication and NSWindow from the UI (main) thread.
-/// On other systems every call does nothing.
+/// The few things Avalonia has no API for on macOS. Called from the UI (main) thread. On other systems every call does
+/// nothing.
 /// </summary>
-internal static partial class MacApp
+internal static class MacApp
 {
     /// <summary>
     /// The standard About window: the icon and name from Info.plist, and the full version. Info.plist's numbers can't
     /// have the "-beta.2" of a beta. The empty Version leaves out the build number in brackets.
     /// </summary>
-    public static void ShowAbout(string version) => OnApp(app =>
+    public static void ShowAbout(string version)
     {
-        var options = Send(objc_getClass("NSMutableDictionary"), Sel("dictionary"));
-        SendPair(options, Sel("setObject:forKey:"), Text(version), Text("ApplicationVersion"));
-        SendPair(options, Sel("setObject:forKey:"), Text(""), Text("Version"));
-        Send(app, Sel("orderFrontStandardAboutPanelWithOptions:"), options);
-    });
+        if (!OperatingSystem.IsMacOS()) return;
+        var options = ObjCObject.Class("NSMutableDictionary").Get("dictionary");
+        options.Call("setObject:forKey:", ObjCObject.Text(version), ObjCObject.Text("ApplicationVersion"));
+        options.Call("setObject:forKey:", ObjCObject.Text(""), ObjCObject.Text("Version"));
+        Application.Call("orderFrontStandardAboutPanelWithOptions:", options);
+    }
 
-    public static void BringAllToFront() => OnApp(app => Send(app, Sel("arrangeInFront:"), IntPtr.Zero));
+    public static void BringAllToFront()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        Application.Call("arrangeInFront:", ObjCObject.Nil);
+    }
 
     /// <summary>View has its own Enter Full Screen: AppKit adds a second one to a menu with that title unless told not to.</summary>
-    public static void KeepOwnFullScreenItem() => OnApp(_ =>
+    public static void KeepOwnFullScreenItem()
     {
-        var defaults = Send(objc_getClass("NSUserDefaults"), Sel("standardUserDefaults"));
-        SendBoolFor(defaults, Sel("setBool:forKey:"), 0, Text("NSFullScreenMenuItemEverywhere"));
-    });
+        if (!OperatingSystem.IsMacOS()) return;
+        var settings = ObjCObject.Class("NSUserDefaults").Get("standardUserDefaults");
+        settings.Call("setBool:forKey:", false, ObjCObject.Text("NSFullScreenMenuItemEverywhere"));
+    }
 
     /// <summary>
     /// As the green button. Not through Window.WindowState: set there, Avalonia doesn't hear when leaving full screen
@@ -39,76 +44,45 @@ internal static partial class MacApp
     {
         if (OperatingSystem.IsMacOS() && window.TryGetPlatformHandle() is IMacOSTopLevelPlatformHandle handle)
         {
-            Send(handle.NSWindow, Sel("toggleFullScreen:"), IntPtr.Zero);
+            new ObjCObject(handle.NSWindow).Call("toggleFullScreen:", ObjCObject.Nil);
             return;
         }
         window.WindowState = window.WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
     }
 
-    private static IntPtr _fullMenu;
+    /// <summary>The menu bar with all of Coral's menus. Avalonia's window keeps it alive.</summary>
+    private static ObjCObject _fullBar;
 
     /// <summary>A window with the menu bar just became active, so the bar is the full one: remember it.</summary>
-    public static void RememberMenuBar() => OnApp(app => _fullMenu = Send(app, Sel("mainMenu")));
+    public static void RememberMenuBar()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        _fullBar = Application.Get("mainMenu");
+    }
 
     /// <summary>
     /// With no active window Avalonia leaves only the app menu in the bar (AvnWindow.mm, showAppMenuOnly). A Mac app keeps
     /// all its menus then, and Window › Coral is the way back to a closed window. Not while a system panel (a folder
     /// picker) is active: its own keys must reach it.
     /// </summary>
-    public static void KeepMenuBar() => OnApp(app =>
-    {
-        if (_fullMenu == IntPtr.Zero || Send(app, Sel("keyWindow")) != IntPtr.Zero) return;
-        var shown = Send(app, Sel("mainMenu"));
-        if (shown == _fullMenu || shown == IntPtr.Zero || Send(shown, Sel("numberOfItems")) == IntPtr.Zero) return;
-        // The app menu's item lives in one bar at a time: move it over, first in the bar, as showWindowMenuWithAppMenu does.
-        var appItem = SendIndex(shown, Sel("itemAtIndex:"), 0);
-        Send(appItem, Sel("retain"));
-        Send(shown, Sel("removeItem:"), appItem);
-        SendAt(_fullMenu, Sel("insertItem:atIndex:"), appItem, 0);
-        Send(appItem, Sel("release"));
-        SendBool(_fullMenu, Sel("setHasGlobalMenuItem:"), 1);
-        Send(app, Sel("setMainMenu:"), _fullMenu);
-    });
-
-    private static void OnApp(Action<IntPtr> action)
+    public static void KeepMenuBar()
     {
         if (!OperatingSystem.IsMacOS()) return;
-        action(Send(objc_getClass("NSApplication"), Sel("sharedApplication")));
+        if (_fullBar.IsNil || !Application.Get("keyWindow").IsNil) return;
+        var shown = Application.Get("mainMenu");
+        if (shown == _fullBar || shown.GetNumber("numberOfItems") == 0) return;
+
+        // The Coral menu can be in one bar at a time: move it to the full bar, first, as Avalonia's
+        // showWindowMenuWithAppMenu does. Retained on the way, as neither bar holds it then.
+        var coralMenu = shown.Get("itemAtIndex:", 0);
+        coralMenu.Call("retain");
+        shown.Call("removeItem:", coralMenu);
+        _fullBar.Call("insertItem:atIndex:", coralMenu, 0);
+        coralMenu.Call("release");
+        // Avalonia's own note that this bar has the Coral menu, so it counts the items after it from 1.
+        _fullBar.Call("setHasGlobalMenuItem:", true);
+        Application.Call("setMainMenu:", _fullBar);
     }
 
-    private const string ObjC = "/usr/lib/libobjc.A.dylib";
-
-    private static IntPtr Sel(string name) => sel_registerName(name);
-
-    private static IntPtr Text(string s) => SendText(objc_getClass("NSString"), Sel("stringWithUTF8String:"), s);
-
-    [LibraryImport(ObjC, StringMarshalling = StringMarshalling.Utf8)]
-    private static partial IntPtr objc_getClass(string name);
-
-    [LibraryImport(ObjC, StringMarshalling = StringMarshalling.Utf8)]
-    private static partial IntPtr sel_registerName(string name);
-
-    [LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
-    private static partial IntPtr Send(IntPtr receiver, IntPtr selector);
-
-    [LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
-    private static partial IntPtr Send(IntPtr receiver, IntPtr selector, IntPtr argument);
-
-    [LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
-    private static partial void SendPair(IntPtr receiver, IntPtr selector, IntPtr first, IntPtr second);
-
-    [LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
-    private static partial IntPtr SendIndex(IntPtr receiver, IntPtr selector, nint index);
-
-    [LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
-    private static partial void SendAt(IntPtr receiver, IntPtr selector, IntPtr argument, nint index);
-
-    [LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
-    private static partial void SendBool(IntPtr receiver, IntPtr selector, byte value);
-
-    [LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
-    private static partial void SendBoolFor(IntPtr receiver, IntPtr selector, byte value, IntPtr key);
-
-    [LibraryImport(ObjC, EntryPoint = "objc_msgSend", StringMarshalling = StringMarshalling.Utf8)]
-    private static partial IntPtr SendText(IntPtr receiver, IntPtr selector, string text);
+    private static ObjCObject Application => ObjCObject.Class("NSApplication").Get("sharedApplication");
 }

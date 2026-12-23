@@ -27,7 +27,11 @@ fail() { echo "::error::$*" >&2; exit 1; }
 py=$(command -v python3 || command -v python)
 
 case "$rid" in
-    linux-*) packages=/var/tmp/velopack/CoralDesktop/packages ;;
+    linux-*)
+        packages="${XDG_CACHE_HOME:-$HOME/.cache}/Coral Desktop/updates"
+        # As in Ubuntu's desktop session: new folders are writable for the user's group. Beta 2 refused to update there.
+        umask 0002
+        ;;
     osx-arm64) packages=$HOME/Library/Caches/velopack/CoralDesktop/packages ;;
     win-x64) packages=$(cygpath -u "$LOCALAPPDATA")/CoralDesktop/packages ;;
 esac

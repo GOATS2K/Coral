@@ -170,7 +170,8 @@ public sealed class VelopackUpdater : IUpdater
             var dir = VelopackLocator.Current.PackagesDir;
             if (dir is null) return null;
             Directory.CreateDirectory(dir);
-            return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir))!).AvailableFreeSpace;
+            // On macOS and Linux the folder itself: its drive may not be the root's (/home).
+            return new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(Path.GetFullPath(dir))! : dir).AvailableFreeSpace;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -183,7 +184,6 @@ public sealed class VelopackUpdater : IUpdater
         if (_manager is null || _found is null) throw new InvalidOperationException("Nothing to download.");
         try
         {
-            KeepPackagesPrivate();
             await _manager.DownloadUpdatesAsync(_found, progress, cancellationToken);
             if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) await CheckMacSignature(cancellationToken);
         }
@@ -196,70 +196,6 @@ public sealed class VelopackUpdater : IUpdater
 
     /// <summary>ENOSPC (28) on Linux and macOS, ERROR_HANDLE_DISK_FULL and ERROR_DISK_FULL on Windows.</summary>
     internal static bool IsDiskFull(IOException e) => (e.HResult & 0xFFFF) is 0x27 or 0x70 || e.HResult == 28;
-
-    /// <summary>
-    /// Linux: Velopack downloads to /var/tmp/velopack/&lt;id&gt;/packages and makes the folders with the default mode
-    /// when they are missing, so the shared /var/tmp/velopack may be another user's. Whoever can write it can move this
-    /// user's folder away and put another package in its place after the SHA-256 check. So:
-    /// - /var/tmp/velopack must be this user's or root's, and nobody else may write it unless it has the sticky bit
-    ///   (as /tmp: then nobody can move another user's folder). Otherwise the download stops.
-    /// - Coral's own folder and its packages folder are made private (only their owner can change the mode, so this
-    ///   also checks that they are this user's).
-    /// </summary>
-    private static void KeepPackagesPrivate()
-    {
-        if (!OperatingSystem.IsLinux() || VelopackLocator.Current.PackagesDir is not { } packages) return;
-        var root = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(packages))!;
-        var shared = Path.GetDirectoryName(root)!;
-        Directory.CreateDirectory(packages);
-        if (SharedFolderProblem(shared, Stat(shared), geteuid()) is { } problem)
-            throw new UpdateDownloadException(DownloadFailure.Stopped, problem);
-        try
-        {
-            File.SetUnixFileMode(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            File.SetUnixFileMode(packages, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            throw new UpdateDownloadException(DownloadFailure.Stopped, $"{root} belongs to another user: {e.Message}", e);
-        }
-    }
-
-    /// <summary>A folder's owner and mode (octal digits, as stat prints them: "1777", "755").</summary>
-    internal sealed record FolderOwner(uint Uid, int Mode);
-
-    /// <summary>Why the shared folder can't be trusted, or null.</summary>
-    internal static string? SharedFolderProblem(string folder, FolderOwner? owner, uint me)
-    {
-        if (owner is null) return $"Coral can't read who owns {folder}.";
-        if (owner.Uid != me && owner.Uid != 0) return $"{folder} belongs to another user (uid {owner.Uid}).";
-        var othersWrite = (owner.Mode & 0b000_010_010) != 0; // group or others may write
-        var sticky = (owner.Mode & 0b001_000_000_000) != 0;
-        return othersWrite && !sticky ? $"Other users can write {folder} (mode {Convert.ToString(owner.Mode, 8)})." : null;
-    }
-
-    /// <summary>The owner and mode of <paramref name="folder"/> (coreutils' stat; .NET has no owner API).</summary>
-    private static FolderOwner? Stat(string folder)
-    {
-        try
-        {
-            var start = new ProcessStartInfo("stat") { RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var a in new[] { "-c", "%u %a", "--", folder }) start.ArgumentList.Add(a);
-            using var process = Process.Start(start)!;
-            var parts = process.StandardOutput.ReadToEnd().Trim().Split(' ');
-            process.WaitForExit();
-            return process.ExitCode == 0 && parts.Length == 2 && uint.TryParse(parts[0], out var uid)
-                ? new FolderOwner(uid, Convert.ToInt32(parts[1], 8))
-                : null;
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or FormatException or InvalidOperationException)
-        {
-            return null;
-        }
-    }
-
-    [DllImport("libc")]
-    private static extern uint geteuid();
 
     /// <summary>
     /// macOS: the new Coral.app must pass codesign --verify --deep --strict, and be signed by the same team when this app

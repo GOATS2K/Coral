@@ -1,4 +1,5 @@
 using Coral.Configuration;
+using System.Threading.Channels;
 using DuckDB.NET.Data;
 using Microsoft.Extensions.Logging;
 
@@ -108,6 +109,7 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     {
         _connectionString = $"Data Source={databasePath};memory_limit={memoryLimit}";
         _logger = logger;
+        _fingerprintWriter = WriteFingerprintsAsync();
     }
 
     /// <summary>
@@ -127,6 +129,7 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     {
         _connectionString = connection;
         _logger = logger;
+        _fingerprintWriter = WriteFingerprintsAsync();
     }
 
     private async Task<WriteLock> LockWritesAsync()
@@ -309,8 +312,7 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         }
 
         var deletedCount = await command.ExecuteNonQueryAsync();
-        command.CommandText = $"DELETE FROM track_fingerprints WHERE track_id IN ({string.Join(", ", parameters)})";
-        await command.ExecuteNonQueryAsync();
+        await DeleteFingerprintsAsync(trackIdList);
         if (deletedCount > 0)
         {
             _logger.LogInformation("Deleted {Count} embeddings from DuckDB", deletedCount);
@@ -630,30 +632,61 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         return Convert.ToInt64(command.ExecuteScalar());
     }
 
-    /// <summary>Writes that meet another write of the same track are tried again this many times.</summary>
-    private const int FingerprintWriteAttempts = 5;
+    /// <summary>A change to the fingerprints table, and the caller waiting for it.</summary>
+    private sealed record FingerprintWrite(Func<DuckDBConnection, Task> Work, TaskCompletionSource Done);
 
-    public async Task InsertFingerprintAsync(Guid trackId, Coral.Inference.ChromaFingerprint fingerprint)
+    /// <summary>
+    /// Changes to the fingerprints table, made one at a time by <see cref="WriteFingerprintsAsync"/>. Two upserts of the
+    /// same track at once failed on its key, and with more at once DuckDB failed with an internal error ("Could not
+    /// find node in column segment tree").
+    /// </summary>
+    private readonly Channel<FingerprintWrite> _fingerprintWrites =
+        Channel.CreateUnbounded<FingerprintWrite>(new UnboundedChannelOptions { SingleReader = true });
+
+    private readonly Task _fingerprintWriter;
+
+    public Task InsertFingerprintAsync(Guid trackId, Coral.Inference.ChromaFingerprint fingerprint) =>
+        WriteFingerprints(async connection =>
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "INSERT OR REPLACE INTO track_fingerprints (track_id, version, frames) VALUES ($1, $2, $3)";
+            command.Parameters.Add(new DuckDBParameter(trackId.ToString()));
+            command.Parameters.Add(new DuckDBParameter(fingerprint.Version));
+            command.Parameters.Add(new DuckDBParameter(fingerprint.Frames));
+            await command.ExecuteNonQueryAsync();
+        });
+
+    private Task DeleteFingerprintsAsync(IReadOnlyList<Guid> trackIds) =>
+        WriteFingerprints(async connection =>
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"DELETE FROM track_fingerprints WHERE track_id IN ({Placeholders(trackIds.Count, 1)})";
+            foreach (var id in trackIds) command.Parameters.Add(new DuckDBParameter(id.ToString()));
+            await command.ExecuteNonQueryAsync();
+        });
+
+    private async Task WriteFingerprints(Func<DuckDBConnection, Task> work)
     {
-        for (var attempt = 1; ; attempt++)
+        var write = new FingerprintWrite(work, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        if (!_fingerprintWrites.Writer.TryWrite(write)) throw new ObjectDisposedException(nameof(EmbeddingService));
+        await write.Done.Task;
+    }
+
+    private async Task WriteFingerprintsAsync()
+    {
+        await Task.Yield();
+        await foreach (var write in _fingerprintWrites.Reader.ReadAllAsync())
         {
             try
             {
                 using var connection = Connection();
                 await connection.OpenAsync();
-                using var command = connection.CreateCommand();
-                command.CommandText = "INSERT OR REPLACE INTO track_fingerprints (track_id, version, frames) VALUES ($1, $2, $3)";
-                command.Parameters.Add(new DuckDBParameter(trackId.ToString()));
-                command.Parameters.Add(new DuckDBParameter(fingerprint.Version));
-                command.Parameters.Add(new DuckDBParameter(fingerprint.Frames));
-                await command.ExecuteNonQueryAsync();
-                return;
+                await write.Work(connection);
+                write.Done.SetResult();
             }
-            // Two writes of the same new track at once: one commits, the other fails on the key. Once the first has
-            // committed, the second replaces its row.
-            catch (DuckDBException ex) when (attempt < FingerprintWriteAttempts && ex.Message.Contains("constraint violated"))
+            catch (Exception ex)
             {
-                await Task.Delay(10 * attempt);
+                write.Done.SetException(ex);
             }
         }
     }
@@ -711,6 +744,8 @@ public class EmbeddingService : IEmbeddingService, IDisposable
 
     public void Dispose()
     {
+        _fingerprintWrites.Writer.TryComplete();
+        _fingerprintWriter.Wait();
         _keepOpen?.Dispose();
         _keepOpen = null;
     }

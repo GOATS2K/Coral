@@ -35,8 +35,9 @@ public partial class MiniPlayerWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        // Closing the mini player goes back to the full window rather than quitting.
-        if (!e.IsProgrammatic && _main is not null)
+        // Closing the mini player goes back to the full window rather than quitting. When Coral or the computer shuts
+        // down it closes: cancelling here would stop that.
+        if (e is { IsProgrammatic: false, CloseReason: WindowCloseReason.WindowClosing } && _main is not null)
         {
             e.Cancel = true;
             _main.CloseMiniPlayer();

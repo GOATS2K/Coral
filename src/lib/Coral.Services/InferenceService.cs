@@ -78,10 +78,15 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
     private readonly HttpClient _httpClient;
     private readonly string _modelPath;
     private readonly Lazy<EmbeddingPipeline> _pipeline;
+    private readonly CancellationToken _stopping;
     private OnnxSessions? _sessions;
 
-    public InferenceService(HttpClient httpClient)
+    /// <param name="stopping">
+    /// The server is stopping: models stop loading and running calls end early, so a stop doesn't wait for them.
+    /// </param>
+    public InferenceService(HttpClient httpClient, CancellationToken stopping = default)
     {
+        _stopping = stopping;
         _httpClient = httpClient;
         _modelPath = Path.Combine(ApplicationConfiguration.Models, EmbeddingModel.FileName);
         _pipeline = new Lazy<EmbeddingPipeline>(CreatePipeline);
@@ -154,6 +159,10 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
         {
             return await _pipeline.Value.EmbedAsync(filePath, cancellationToken);
         }
+        catch (Exception ex) when (_stopping.IsCancellationRequested)
+        {
+            throw Stopped(ex);
+        }
         catch (EmbeddingException ex)
         {
             throw new InferenceException(ex.Message, filePath, ex);
@@ -170,11 +179,19 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
         {
             return await _pipeline.Value.AnalyseAsync(filePath, durationSeconds, cancellationToken);
         }
+        catch (Exception ex) when (_stopping.IsCancellationRequested)
+        {
+            throw Stopped(ex);
+        }
         catch (EmbeddingException ex)
         {
             throw new InferenceException(ex.Message, filePath, ex);
         }
     }
+
+    /// <summary>A call that was cut short says nothing about the track: it must not count as a failure.</summary>
+    private OperationCanceledException Stopped(Exception cause) =>
+        new("The analysis stopped: Coral is closing.", cause, _stopping);
 
     public void Dispose()
     {
@@ -191,7 +208,7 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
         var choice = ChooseSessions(settings.Device, settings.CpuMemoryArena, new OrtProviderSource(),
             sessions => ProviderCheck.Run(sessions, moodPresent
                 ? [new(_modelPath, sessions.Provider.BatchSize), new(backbone, MoodModel.PatchesPerTrack)]
-                : [new(_modelPath, sessions.Provider.BatchSize)]));
+                : [new(_modelPath, sessions.Provider.BatchSize)]), _stopping);
         Console.WriteLine(choice.Log);
         Coral.Inference.GpuRuntime.OnnxRuntimeLoader.ReportProvider(choice.Sessions.Provider.IsGpu);
         _sessions = choice.Sessions;
@@ -211,12 +228,12 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
     /// <paramref name="check"/>. A GPU that can't be used falls back to the CPU, never stops analysis.
     /// </summary>
     public static SessionChoice ChooseSessions(InferenceDevice device, bool memoryArena, IProviderSource source,
-        Func<OnnxSessions, string?> check)
+        Func<OnnxSessions, string?> check, CancellationToken stopping = default)
     {
         if (device == InferenceDevice.Cpu)
-            return new SessionChoice(OnnxSessions.Cpu(memoryArena), "Analysis runs on the CPU (Inference:Device is Cpu).");
+            return new SessionChoice(OnnxSessions.Cpu(memoryArena, stopping), "Analysis runs on the CPU (Inference:Device is Cpu).");
 
-        var sessions = OnnxSessions.Choose(memoryArena, source, check);
+        var sessions = OnnxSessions.Choose(memoryArena, source, check, stopping);
         if (sessions.FallbackReason == null)
             return new SessionChoice(sessions, $"Analysis runs on the GPU with ONNX Runtime's {sessions.Provider.DisplayName} provider.");
 

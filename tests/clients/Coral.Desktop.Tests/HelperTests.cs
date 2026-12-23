@@ -118,7 +118,7 @@ public class FormattingTests
         player.Duration = 7384;
         player.Position = 312;
         Assert.Equal("0:05:12", np.Elapsed);
-        Assert.Equal("-1:57:52", np.Remaining);
+        Assert.Equal("-1:57:52", np.EndTime);
         Assert.Equal(52, np.TimeWidth);
     }
 

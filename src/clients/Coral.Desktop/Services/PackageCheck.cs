@@ -117,6 +117,9 @@ public static class PackageCheck
                 var file = await local.FileOf(track.Id, ct) ?? throw new CheckFailed("The track has no file on this computer.");
                 await Task.Run(() => PlayFile(file, ct), ct);
                 output.WriteLine($"libmpv played {track.Title}");
+                step = "Stop the player";
+                await StopTheEngine().WaitAsync(TimeSpan.FromSeconds(15), ct);
+                output.WriteLine("The player stopped");
             }
 
             output.WriteLine("Check passed");
@@ -178,6 +181,24 @@ public static class PackageCheck
                 throw new CheckFailed($"Sound analysis failed for {status.FailedTracks} tracks. The log says why.");
             if (deadline.Elapsed > timeout) throw new CheckFailed($"No track was analysed in {timeout.TotalMinutes:0} minutes.");
             await Task.Delay(2000, ct);
+        }
+    }
+
+    /// <summary>
+    /// The app's own engine, disposed as on quitting: its event loop waits inside libmpv. Each system has its own way to
+    /// fail here (Linux hung, macOS crashed, Windows lost 2 s), so it is checked in each package.
+    /// </summary>
+    private static async Task StopTheEngine()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            var engine = new MpvEngine();
+            // Its first events have been read: the loop waits.
+            await foreach (var e in engine.Events.ReadAllAsync())
+                if (e is EngineEvent.Idle) break;
+            var clock = Stopwatch.StartNew();
+            await Task.Run(engine.Dispose);
+            if (clock.Elapsed > TimeSpan.FromSeconds(1.5)) throw new CheckFailed($"The player took {clock.Elapsed.TotalSeconds:0.0} s to stop.");
         }
     }
 

@@ -52,6 +52,13 @@ internal static class Program
         // All of the app's diagnostics (stderr) also go to a file: on Windows there's no console to see them in.
         using var log = LogFile.Open();
         Console.SetError(log.Writer);
+        App.CloseFiles = () =>
+        {
+            instance.Dispose();
+            // Until it has closed its pipes: on macOS and Linux those are files that other launches look for.
+            Task.WaitAny([instance.Served], TimeSpan.FromSeconds(1));
+            log.Dispose();
+        };
         Console.Error.WriteLine($"[Coral] Coral Desktop starting ({Environment.OSVersion}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})");
         if (TryCopy.Task is { } task)
             Console.Error.WriteLine($"[Coral] try copy of task {task}: data in {AppData.Root}, server data in {Environment.GetEnvironmentVariable(TryCopy.ServerDataVariable)}");
@@ -70,19 +77,7 @@ internal static class Program
         }
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         // Closing the app stops the built-in server cleanly: workers, databases, then the data folder's lock.
-        if (App.Local is { } local)
-        {
-            try
-            {
-                // On the thread pool: the UI thread's context is gone, and continuations posted to it would never run.
-                if (!Task.Run(() => local.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(30)))
-                    Console.Error.WriteLine("[Coral] the built-in server didn’t stop within 30 s");
-            }
-            catch (AggregateException e)
-            {
-                Console.Error.WriteLine($"[Coral] stopping the built-in server: {e.InnerException}");
-            }
-        }
+        App.StopLocal();
     }
 
     public static AppBuilder BuildAvaloniaApp() =>

@@ -106,13 +106,16 @@ public class IndexerService : IIndexerService
     // Albums with tracks indexed since the last batch was saved: they get their credits, order and type with it
     private readonly HashSet<Guid> _albumsInBatch = new();
 
+    // Files indexed since the last batch was saved: id -> write time on disk (see UntilSaved)
+    private readonly Dictionary<Guid, DateTime> _filesInBatch = new();
+
     // Tracks moved to another album during this scan (regrouping): old album -> new album -> track count. A favourite
     // on an album left empty follows most of its tracks.
     private readonly Dictionary<Guid, Dictionary<Guid, int>> _albumMoves = new();
 
-    private async Task<List<IndexEvent>> IndexDirectory(List<FileInfo> tracksInDirectory, MusicLibrary library)
+    private async Task<List<IndexEvent>> IndexDirectory(List<FileInfo> tracksInDirectory, MusicLibrary library, CancellationToken cancellationToken)
     {
-        var (analyzedTracks, skipped) = await ReadTracksInDirectory(tracksInDirectory);
+        var (analyzedTracks, skipped) = await SlowDisk.Read(() => ReadTracksInDirectory(tracksInDirectory, cancellationToken), cancellationToken);
         var skipEvents = skipped.Select(path => new IndexEvent(IndexerOperation.Skip, path, null)).ToList();
         await RememberSkipped(library, skipped);
         if (analyzedTracks.Count == 0)
@@ -120,7 +123,8 @@ public class IndexerService : IIndexerService
             return skipEvents;
         }
         var storedSiblings = await StoredSiblings(analyzedTracks);
-        FillMissingReleaseFields(analyzedTracks, [.. storedSiblings, .. OtherDiscFolders(analyzedTracks)]);
+        var otherDiscs = await SlowDisk.Read(() => OtherDiscFolders(analyzedTracks), cancellationToken);
+        FillMissingReleaseFields(analyzedTracks, [.. storedSiblings, .. otherDiscs]);
         DiscNumberFromFolder(analyzedTracks);
         AdoptUntaggedFiles(analyzedTracks, storedSiblings);
         // One album name and one album artist (or, untagged, one artist): see AlbumIdentity
@@ -133,14 +137,14 @@ public class IndexerService : IIndexerService
         if (folderIsAlbum)
         {
             _logger.LogDebug("Indexing {Path} as album", parent);
-            return [.. await IndexAlbumBulk(analyzedTracks, library), .. skipEvents];
+            return [.. await IndexAlbumBulk(analyzedTracks, library, cancellationToken), .. skipEvents];
         }
 
         _logger.LogDebug("Indexing {Path} as single files", parent);
-        return [.. await IndexSingleFilesBulk(analyzedTracks, library), .. skipEvents];
+        return [.. await IndexSingleFilesBulk(analyzedTracks, library, cancellationToken), .. skipEvents];
     }
 
-    private async Task<List<IndexEvent>> IndexAlbumBulk(List<ATL.Track> tracks, MusicLibrary library)
+    private async Task<List<IndexEvent>> IndexAlbumBulk(List<ATL.Track> tracks, MusicLibrary library, CancellationToken cancellationToken)
     {
         // In album order, so album credits come out in the order they first appear
         tracks = tracks
@@ -172,22 +176,25 @@ public class IndexerService : IIndexerService
         List<IndexEvent> events = [];
         foreach (var trackToIndex in tracks)
         {
+            // Between two tracks: a new one isn't saved yet, a changed one is saved whole
+            cancellationToken.ThrowIfCancellationRequested();
             var trackGenres = await GetGenresBulk(trackToIndex.Genre);
 
             events.Add(await IndexTrackBulk(artistsForTracks[trackToIndex], album, trackGenres, trackToIndex, library));
         }
 
         // After the tracks: whether any moved in from another album decides if its artwork is picked again
-        await PickArtwork(album, tracks, folderIsAlbum: true);
+        await PickArtwork(album, tracks, folderIsAlbum: true, cancellationToken);
         return events;
     }
 
-    private async Task<List<IndexEvent>> IndexSingleFilesBulk(List<ATL.Track> tracks, MusicLibrary library)
+    private async Task<List<IndexEvent>> IndexSingleFilesBulk(List<ATL.Track> tracks, MusicLibrary library, CancellationToken cancellationToken)
     {
         List<IndexEvent> events = [];
         var tracksByAlbum = new Dictionary<Guid, AlbumTracks>();
         foreach (var track in tracks)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var artists = await ParseArtistsBulk(track.Artist, track.Title);
             var genres = await GetGenresBulk(track.Genre);
 
@@ -209,7 +216,7 @@ public class IndexerService : IIndexerService
         var oneRelease = OneRelease(tracks.Select(t => t.Album));
         foreach (var (album, albumTracks) in tracksByAlbum.Values)
         {
-            await PickArtwork(album, AlbumOrder(albumTracks), folderIsAlbum: oneRelease);
+            await PickArtwork(album, AlbumOrder(albumTracks), folderIsAlbum: oneRelease, cancellationToken);
         }
         return events;
     }
@@ -228,14 +235,16 @@ public class IndexerService : IIndexerService
     /// the first of these tracks with embedded art, never the folder's image. On a rescan a track's own art replaces
     /// what the album had, and an album that gained tracks from another (regrouped, tags fixed) is picked again.
     /// </summary>
-    private async Task PickArtwork(Album album, List<ATL.Track> tracksInAlbumOrder, bool folderIsAlbum)
+    private async Task PickArtwork(Album album, List<ATL.Track> tracksInAlbumOrder, bool folderIsAlbum, CancellationToken cancellationToken)
     {
         // Without the image library nothing is copied or extracted, so no copy is left without artwork
         if (_albumsPickedThisScan.Contains(album.Id) || !_artworkService.CanReadImages())
             return;
 
         string? artworkPath = null;
-        var folderImage = folderIsAlbum ? AlbumFolderImage(tracksInAlbumOrder[0].Path) : null;
+        var folderImage = folderIsAlbum
+            ? await SlowDisk.Read(() => AlbumFolderImage(tracksInAlbumOrder[0].Path), cancellationToken)
+            : null;
         if (folderImage != null)
         {
             if (!ReceivedTracks(album.Id) && await _context.Artworks.AnyAsync(a => a.AlbumId == album.Id))
@@ -248,9 +257,11 @@ public class IndexerService : IIndexerService
         try
         {
             if (folderImage != null)
-                artworkPath = await _artworkService.CopyFolderArtwork(folderImage);
-            else if (AlbumArtworkSource.FirstWithPicture(tracksInAlbumOrder) is { } withPicture)
-                artworkPath = await _artworkService.ExtractEmbeddedArtwork(withPicture);
+                artworkPath = await SlowDisk.Read(() => _artworkService.CopyFolderArtwork(folderImage), cancellationToken);
+            else
+                artworkPath = await SlowDisk.Read(() => AlbumArtworkSource.FirstWithPicture(tracksInAlbumOrder) is { } withPicture
+                    ? _artworkService.ExtractEmbeddedArtwork(withPicture)
+                    : Task.FromResult<string?>(null), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -458,6 +469,35 @@ public class IndexerService : IIndexerService
             .ToList();
     }
 
+    /// <summary>
+    /// The write time to store with a file for now: one that can't match the file. The next scan skips the files whose
+    /// stored time matches, but a track is saved before the rest of its batch (its album's cover, or its artists), and a
+    /// stop or a crash can come in between. So a file counts as read only once <see cref="MarkFilesRead"/> has run, and the
+    /// next scan reads the files of an unfinished batch again.
+    /// </summary>
+    private DateTime UntilSaved(AudioFile file, DateTime writtenAt)
+    {
+        _filesInBatch[file.Id] = writtenAt;
+        return writtenAt.AddSeconds(-1);
+    }
+
+    /// <summary>After a batch is saved: its files get their real write time, all of them or none.</summary>
+    private async Task MarkFilesRead()
+    {
+        if (_filesInBatch.Count == 0) return;
+        // A test's own transaction does the same
+        await using var transaction = _context.Database.CurrentTransaction == null
+            ? await _context.Database.BeginTransactionAsync()
+            : null;
+        foreach (var (id, writtenAt) in _filesInBatch)
+        {
+            await _context.AudioFiles.Where(f => f.Id == id)
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, writtenAt));
+        }
+        if (transaction != null) await transaction.CommitAsync();
+        _filesInBatch.Clear();
+    }
+
     private bool ReceivedTracks(Guid albumId) => _albumMoves.Values.Any(targets => targets.ContainsKey(albumId));
 
     /// <summary>The image in a track's folder, else in its album folder (the parent of CD1, Disc 2).</summary>
@@ -507,7 +547,6 @@ public class IndexerService : IIndexerService
             {
                 Id = Guid.NewGuid(),
                 FilePath = atlTrack.Path,
-                UpdatedAt = File.GetLastWriteTimeUtc(atlTrack.Path),
                 FileSizeInBytes = new FileInfo(atlTrack.Path).Length,
                 Codec = AtlCodec.From(atlTrack),
                 AudioMetadata = audioMetadata,
@@ -516,6 +555,8 @@ public class IndexerService : IIndexerService
                 LibraryId = library.Id,
                 CreatedAt = DateTime.UtcNow
             });
+
+        audioFile.UpdatedAt = UntilSaved(audioFile, File.GetLastWriteTimeUtc(atlTrack.Path));
 
         // Build SearchText for track
         var trackTitle = TextSanitizer.SanitizeForUtf8(!string.IsNullOrEmpty(atlTrack.Title)
@@ -643,7 +684,7 @@ public class IndexerService : IIndexerService
         // ffprobe found. One of another size may hold other audio: null, probed again on its next delivery or at startup.
         var sameSize = audioFile.FileSizeInBytes == currentFileInfo.Length;
         audioFile.Codec = AtlCodec.From(atlTrack) ?? (sameSize ? audioFile.Codec : null);
-        audioFile.UpdatedAt = currentFileInfo.LastWriteTimeUtc;
+        audioFile.UpdatedAt = UntilSaved(audioFile, currentFileInfo.LastWriteTimeUtc);
         audioFile.FileSizeInBytes = currentFileInfo.Length;
         // By key only, as the album below: the format row may be the bulk cache's (saved above).
         if (formatChanged)
@@ -1002,7 +1043,11 @@ public class IndexerService : IIndexerService
         await _context.SaveChangesAsync();
     }
 
-    private async Task<List<IndexEvent>> DeleteMissingTracks(MusicLibrary library)
+    /// <summary>
+    /// Deletes the tracks whose files are gone. Only a complete list of the folder says that: when the scan is cancelled
+    /// while it reads, this throws and nothing is deleted. Once it deletes, it finishes.
+    /// </summary>
+    private async Task<List<IndexEvent>> DeleteMissingTracks(MusicLibrary library, CancellationToken cancellationToken)
     {
         // Paths as they are spelled on disk. File.Exists ignores case on Windows and macOS, so a file renamed only in
         // case ("remix" -> "Remix") kept its old row, and the scan added a second track for the new spelling.
@@ -1020,7 +1065,8 @@ public class IndexerService : IIndexerService
         HashSet<string> onDisk;
         try
         {
-            onDisk = root.EnumerateFiles("*", SearchOption.AllDirectories).Select(f => f.FullName).ToHashSet(StringComparer.Ordinal);
+            onDisk = await SlowDisk.Read(() => DirectoryScanner.ListFiles(root, "*", cancellationToken)
+                .Select(f => f.FullName).ToHashSet(StringComparer.Ordinal), cancellationToken);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -1204,7 +1250,7 @@ public class IndexerService : IIndexerService
     /// audio extension, but also in some real files (long DJ mixes, some AIFFs and MP3s): those are asked of ffprobe,
     /// and only a file it finds no audio stream with a sample rate in is skipped. Without ffprobe, every file is kept.
     /// </summary>
-    private static async Task<bool> HasAudio(ATL.Track track)
+    private static async Task<bool> HasAudio(ATL.Track track, CancellationToken cancellationToken)
     {
         if (track.DurationMs > 0 && track.Bitrate > 0)
             return true;
@@ -1213,7 +1259,7 @@ public class IndexerService : IIndexerService
 
         // ffprobe guesses a stream even in random bytes (probe score 1), but without a sample rate. A duration isn't
         // required: a FLAC written as a stream (a recorder's) has none in its header
-        var probe = await Ffprobe.GetAudioMetadata(track.Path);
+        var probe = await Ffprobe.GetAudioMetadata(track.Path, cancellationToken: cancellationToken);
         if (probe == null)
             return false;
         static bool Positive(string? value) =>
@@ -1224,7 +1270,7 @@ public class IndexerService : IIndexerService
 
     private record DirectoryRead(List<ATL.Track> Tracks, List<string> Skipped);
 
-    private async Task<DirectoryRead> ReadTracksInDirectory(List<FileInfo> tracksInDirectory)
+    private async Task<DirectoryRead> ReadTracksInDirectory(List<FileInfo> tracksInDirectory, CancellationToken cancellationToken)
     {
         var maxRetries = 10;
         var analyzedTracks = new List<ATL.Track>();
@@ -1232,13 +1278,14 @@ public class IndexerService : IIndexerService
 
         foreach (var file in tracksInDirectory)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var retries = 0;
             while (retries < maxRetries)
             {
                 try
                 {
                     var track = new ATL.Track(file.FullName);
-                    if (await HasAudio(track))
+                    if (await HasAudio(track, cancellationToken))
                     {
                         analyzedTracks.Add(track);
                     }
@@ -1262,7 +1309,7 @@ public class IndexerService : IIndexerService
                     }
                     else
                     {
-                        await Task.Delay(100 * retries); // Exponential backoff
+                        await Task.Delay(100 * retries, cancellationToken); // Exponential backoff
                     }
                 }
             }
@@ -1280,17 +1327,17 @@ public class IndexerService : IIndexerService
         library = await GetLibrary(library);
         _nameRules = await ArtistNameRules.Load(_context, cancellationToken);
 
-        var events = await DeleteMissingTracks(library);
+        var events = await DeleteMissingTracks(library, cancellationToken);
         foreach (var deleteEvent in events)
         {
             yield return deleteEvent;
         }
 
+        await using var cutShort = new CutShort(this, cancellationToken);
         var directoryCount = 0;
         await foreach (var directoryGroup in directoryGroups.WithCancellation(cancellationToken))
         {
-            if (cancellationToken.IsCancellationRequested)
-                yield break;
+            cancellationToken.ThrowIfCancellationRequested();
 
             var filesInDirectory = directoryGroup.Files;
             if (!filesInDirectory.Any())
@@ -1300,7 +1347,7 @@ public class IndexerService : IIndexerService
             }
 
             // Index the directory (stores in bulk context, doesn't save yet)
-            foreach (var indexEvent in await IndexDirectory(filesInDirectory, library))
+            foreach (var indexEvent in await IndexDirectory(filesInDirectory, library, cancellationToken))
             {
                 yield return indexEvent;
             }
@@ -1311,11 +1358,13 @@ public class IndexerService : IIndexerService
             // Save incrementally to make tracks available for playback sooner
             if (directoryCount % DirectoriesPerBatch == 0)
             {
-                await ProcessPendingArtworksAsync();
+                await ProcessPendingArtworksAsync(cancellationToken);
+                // From here on a stop waits for the batch, which is saved in several transactions. After a crash in
+                // between, the next scan reads its files again (UntilSaved).
                 var stats = await _context.SaveBulkChangesAsync(
                     new BulkInsertOptions { Logger = _logger },
                     retainCache: true,
-                    cancellationToken);
+                    CancellationToken.None);
 
                 _logger.LogInformation(
                     "Incremental save: {Entities} entities, {Relationships} relationships ({Directories} directories processed)",
@@ -1323,13 +1372,31 @@ public class IndexerService : IIndexerService
                     stats.TotalRelationshipsInserted,
                     directoryCount);
 
+                await MarkFilesRead();
+
                 // A first scan can run for hours: its albums show their artists meanwhile. FinalizeIndexing does this
                 // again for every album, when all of their tracks are in.
-                await RefreshAlbums(_albumsInBatch, cancellationToken);
+                await RefreshAlbums(_albumsInBatch, CancellationToken.None);
                 _albumsInBatch.Clear();
 
                 yield return new IndexEvent(IndexerOperation.BatchSaved, string.Empty, null);
             }
+        }
+    }
+
+    /// <summary>
+    /// At the end of a scan that was cancelled. Changed tracks are saved one by one, so a favourite follows the ones that
+    /// moved to another album: the next scan doesn't know of these moves, and deletes the album they left empty. New
+    /// tracks of the unfinished batch aren't saved, so their copied artwork goes.
+    /// </summary>
+    private sealed class CutShort(IndexerService indexer, CancellationToken cancellationToken) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            if (!cancellationToken.IsCancellationRequested) return;
+            await indexer.MoveFavorites();
+            indexer._artworkService.DiscardCopies(indexer._albumsForArtworkProcessing.Values);
+            indexer._albumsForArtworkProcessing.Clear();
         }
     }
 
@@ -1358,13 +1425,13 @@ public class IndexerService : IIndexerService
     /// Processes pending artworks and adds them to the bulk context.
     /// Clears the artwork processing queue after completion.
     /// </summary>
-    private async Task ProcessPendingArtworksAsync()
+    private async Task ProcessPendingArtworksAsync(CancellationToken cancellationToken)
     {
         if (_albumsForArtworkProcessing.Count == 0)
             return;
 
         _logger.LogDebug("Processing artworks for {AlbumCount} albums", _albumsForArtworkProcessing.Count);
-        var artworkEntities = await _artworkService.ProcessArtworksParallel(_albumsForArtworkProcessing);
+        var artworkEntities = await _artworkService.ProcessArtworksParallel(_albumsForArtworkProcessing, cancellationToken);
         _albumsForArtworkProcessing.Clear();
 
         // A rescan's new pick replaces the album's old artwork (its files in the data directory go with it)
@@ -1385,22 +1452,23 @@ public class IndexerService : IIndexerService
 
     /// <summary>
     /// Finalizes indexing by saving all pending bulk operations and processing artworks.
-    /// Must be called after IndexDirectoryGroups completes.
+    /// Must be called after IndexDirectoryGroups completes. Cancelled, it throws and leaves LastScan as it was: that
+    /// scan isn't finished, and the next one does what is left.
     /// </summary>
     public async Task FinalizeIndexing(MusicLibrary library, CancellationToken cancellationToken)
     {
-        if (cancellationToken.IsCancellationRequested)
-            return;
+        await using var cutShort = new CutShort(this, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
 
         // Process any remaining artworks from the final batch
-        await ProcessPendingArtworksAsync();
+        await ProcessPendingArtworksAsync(cancellationToken);
         _albumsPickedThisScan.Clear();
 
         // Save all remaining bulk operations
         var stats = await _context.SaveBulkChangesAsync(
             new BulkInsertOptions { Logger = _logger },
             retainCache: false,
-            cancellationToken);
+            CancellationToken.None);
 
         _logger.LogInformation(
             "Bulk saved {Entities} entities and {Relationships} relationships in {Time:F2}s ({Rate:N0} entities/sec)",
@@ -1409,11 +1477,14 @@ public class IndexerService : IIndexerService
             stats.TotalTime.TotalSeconds,
             stats.TotalEntitiesInserted / stats.TotalTime.TotalSeconds);
 
+        await MarkFilesRead();
+
         // Clear change tracker before cleanup to ensure fresh queries
         _context.ChangeTracker.Clear();
 
         // Favourites follow regrouped tracks, then orphaned albums and artists go (album/genre changes during rescans)
         await MoveFavorites();
+        cancellationToken.ThrowIfCancellationRequested();
         await DeleteEmptyArtistsAndAlbums();
 
         // Album credits and types depend on all of an album's tracks, which can come from several folders

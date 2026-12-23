@@ -14,7 +14,9 @@ public interface IArtworkService
     bool CanReadImages();
     Task ProcessArtwork(Album album, string artworkPath);
     Task ProcessArtworksBulk(Dictionary<Album, string> albumsWithArtwork);
-    Task<List<Artwork>> ProcessArtworksParallel(Dictionary<Guid, string> albumArtworkPaths);
+    Task<List<Artwork>> ProcessArtworksParallel(Dictionary<Guid, string> albumArtworkPaths, CancellationToken cancellationToken = default);
+    /// <summary>Removes copies made by ExtractEmbeddedArtwork and CopyFolderArtwork that no album will use.</summary>
+    void DiscardCopies(IEnumerable<string> artworkPaths);
     Task<string?> ExtractEmbeddedArtwork(ATL.Track track);
     Task<string> CopyFolderArtwork(string imagePath);
     Task<string?> GetArtworkPath(Guid artworkId, ArtworkSize size);
@@ -209,7 +211,8 @@ public class ArtworkService : IArtworkService
         }
     }
 
-    public async Task<List<Artwork>> ProcessArtworksParallel(Dictionary<Guid, string> albumArtworkPaths)
+    /// <summary>The artwork of each album. On cancellation it throws, and removes what it made and was given.</summary>
+    public async Task<List<Artwork>> ProcessArtworksParallel(Dictionary<Guid, string> albumArtworkPaths, CancellationToken cancellationToken = default)
     {
         if (!albumArtworkPaths.Any() || !CanReadImages())
             return new List<Artwork>();
@@ -227,6 +230,7 @@ public class ArtworkService : IArtworkService
             await _semaphore.WaitAsync();
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var albumId = kvp.Key;
                 var artworkPath = kvp.Value;
                 Directory.CreateDirectory(outputDir);
@@ -251,6 +255,10 @@ public class ArtworkService : IArtworkService
                 artworkResults.Add(artwork);
                 _logger.LogDebug("Processed artwork for album {AlbumId}", albumId);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                Discard(kvp.Value, outputDir);
+            }
             catch (Exception ex)
             {
                 // The source's path names the album's folder or track; the album ID is for the database
@@ -269,6 +277,12 @@ public class ArtworkService : IArtworkService
         await Task.WhenAll(processingTasks);
 
         var allArtworks = artworkResults.ToList();
+        if (cancellationToken.IsCancellationRequested)
+        {
+            foreach (var artwork in allArtworks)
+                Discard(artwork.GetPath(ArtworkSize.Original), Path.GetDirectoryName(artwork.GetPath(ArtworkSize.Small))!);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
 
         _logger.LogInformation(
             "Parallel artwork processing completed: {Artworks} artworks created for {Albums} albums",
@@ -315,7 +329,7 @@ public class ArtworkService : IArtworkService
     /// After a failure: removes the thumbnails folder, and the copy in Extracted Artwork, which nothing will point at.
     /// A path outside the data directory (an image in the music folder) is left alone.
     /// </summary>
-    private void Discard(string artworkPath, string thumbnailDir)
+    private void Discard(string artworkPath, string? thumbnailDir)
     {
         try
         {
@@ -327,6 +341,15 @@ public class ArtworkService : IArtworkService
         catch (IOException ex)
         {
             _logger.LogWarning("Couldn't remove the leftovers of {ArtworkPath}: {Reason}", artworkPath, ex.Message);
+        }
+    }
+
+    public void DiscardCopies(IEnumerable<string> artworkPaths)
+    {
+        foreach (var path in artworkPaths)
+        {
+            CopySources.TryRemove(path, out _);
+            Discard(path, thumbnailDir: null);
         }
     }
 

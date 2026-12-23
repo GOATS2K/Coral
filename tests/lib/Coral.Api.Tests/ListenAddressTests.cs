@@ -120,6 +120,19 @@ public class ListenAddressTests
     }
 
     [Fact]
+    public void BindErrorLines_FromUrls_NeverNamesConfigJson()
+    {
+        var listen = new ListenAddress(ListenKind.FromHost, 5000, IPAddress.Parse("10.9.9.9"));
+
+        foreach (var error in new[] { SocketError.AddressAlreadyInUse, SocketError.AddressNotAvailable, SocketError.AccessDenied })
+        {
+            var lines = listen.BindErrorLines(new SocketException((int)error))!;
+            Assert.Equal("Check --urls or ASPNETCORE_URLS.", lines[1]);
+            Assert.DoesNotContain(lines, l => l.Contains("config.json"));
+        }
+    }
+
+    [Fact]
     public void BindErrorLines_OtherError_IsNull()
     {
         var listen = new ListenAddress(ListenKind.Network, 5000);
@@ -234,6 +247,17 @@ public class StartLinesTests
     }
 
     [Fact]
+    public void Network_AsKestrelGivesIt_IPv4AndLocalhost()
+    {
+        Assert.Equal(
+        [
+            "Open Coral on this computer: http://localhost:5000",
+            "Open Coral on other devices: http://192.168.1.20:5000",
+            "Open Coral on other devices: http://100.64.1.2:5000",
+        ], StartLines.For(["http://0.0.0.0:5000", "http://[::1]:5000"], Own, inCoralImage: false, fromConfig: true));
+    }
+
+    [Fact]
     public void Network_AtMostFourAddresses()
     {
         var own = Enumerable.Range(1, 6).Select(i => IPAddress.Parse($"10.0.0.{i}")).ToList();
@@ -311,88 +335,26 @@ public class StartLinesTests
     public void NetworkPort(string[] addresses, int? port) => Assert.Equal(port, StartLines.NetworkPort(addresses));
 }
 
-public class FirewallCheckTests
+public class WindowsFirewallTests
 {
     private const string Program = @"C:\Users\sam\Downloads\coral\Coral.Api.exe";
-    private const FirewallProfiles All = (FirewallProfiles)0x7FFFFFFF; // NET_FW_PROFILE2_ALL
-
-    private static FirewallState State(FirewallProfiles current, params FirewallRule[] rules) =>
-        new(current, FirewallProfiles.Domain | FirewallProfiles.Private | FirewallProfiles.Public, rules);
-
-    private static FirewallRule Rule(bool allow, string? app = Program, int protocol = 6, string? ports = "*",
-        FirewallProfiles profiles = FirewallProfiles.Private, bool enabled = true, bool inbound = true) =>
-        new(app, protocol, ports, profiles, enabled, inbound, allow);
 
     [Fact]
-    public void BlockRuleFromCancel_GivesTheCommand()
+    public void BlockRule_GivesTheCommandWithThePathAndPort()
     {
-        var lines = FirewallCheck.Lines(State(FirewallProfiles.Private,
-            Rule(allow: false, protocol: 6), Rule(allow: false, protocol: 17), Rule(allow: true, app: null, ports: "5000")),
-            Program, 5000);
-
         Assert.Equal(
         [
             "Windows Firewall blocks Coral. Other devices can't open it.",
             "To allow Coral, run this in PowerShell as administrator:",
-            FirewallCheck.AllowCommand(Program, 5000),
-        ], lines);
-    }
-
-    [Fact]
-    public void AllowCommand_RemovesTheBlockRulesAndAllowsPrivateNetworks()
-    {
-        Assert.Equal(
             @"Get-NetFirewallApplicationFilter -Program 'C:\Users\sam\Downloads\coral\Coral.Api.exe' | Get-NetFirewallRule | Where-Object Action -eq Block | Remove-NetFirewallRule; " +
-            @"New-NetFirewallRule -DisplayName ""Coral"" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5000 -Program 'C:\Users\sam\Downloads\coral\Coral.Api.exe' -Profile Private",
-            FirewallCheck.AllowCommand(Program, 5000));
-        Assert.Contains("'C:\\Bob''s\\Coral.Api.exe'", FirewallCheck.AllowCommand(@"C:\Bob's\Coral.Api.exe", 5000));
-    }
-
-    [Theory]
-    [InlineData("*")]
-    [InlineData("")]
-    [InlineData("5000")]
-    [InlineData("80,5000")]
-    [InlineData("4000-6000")]
-    public void AllowRule_SaysNothing(string ports)
-    {
-        Assert.Empty(FirewallCheck.Lines(State(FirewallProfiles.Private, Rule(allow: true, ports: ports)), Program, 5000));
+            @"New-NetFirewallRule -DisplayName ""Coral"" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5123 -Program 'C:\Users\sam\Downloads\coral\Coral.Api.exe' -Profile Private",
+        ], WindowsFirewall.Lines(new FirewallState(BlocksProgram: true, PublicNetwork: true), Program, 5123));
     }
 
     [Fact]
-    public void AllowRuleForThePortOnly_SaysNothing()
+    public void AllowCommand_QuotesAnApostrophe()
     {
-        Assert.Empty(FirewallCheck.Lines(State(FirewallProfiles.Private, Rule(allow: true, app: null, ports: "5000")),
-            Program, 5000));
-    }
-
-    [Fact]
-    public void ProgramPathWithOtherCase_Matches()
-    {
-        Assert.Empty(FirewallCheck.Lines(State(FirewallProfiles.Private, Rule(allow: true, app: Program.ToUpperInvariant())),
-            Program, 5000));
-    }
-
-    [Fact]
-    public void NoRule_SaysWindowsMayAsk()
-    {
-        Assert.Equal(["Windows may ask if Coral can use the network. Pick \"Private networks\" and select Allow access."],
-            FirewallCheck.Lines(State(FirewallProfiles.Private), Program, 5000));
-    }
-
-    [Fact]
-    public void RulesThatDoNotApply_AreIgnored()
-    {
-        var lines = FirewallCheck.Lines(State(FirewallProfiles.Private,
-                Rule(allow: false, profiles: FirewallProfiles.Public),
-                Rule(allow: false, enabled: false),
-                Rule(allow: false, inbound: false),
-                Rule(allow: false, protocol: 17),
-                Rule(allow: true, ports: "5001"),
-                Rule(allow: true, app: @"C:\Other\app.exe")),
-            Program, 5000);
-
-        Assert.Equal(["Windows may ask if Coral can use the network. Pick \"Private networks\" and select Allow access."], lines);
+        Assert.Contains("'C:\\Bob''s\\Coral.Api.exe'", WindowsFirewall.AllowCommand(@"C:\Bob's\Coral.Api.exe", 5000));
     }
 
     [Fact]
@@ -402,20 +364,12 @@ public class FirewallCheckTests
         [
             "This network is set to Public. Other devices can't open Coral.",
             "Set the network to Private in Windows Settings › Network & internet.",
-        ], FirewallCheck.Lines(State(FirewallProfiles.Public, Rule(allow: true)), Program, 5000));
+        ], WindowsFirewall.Lines(new FirewallState(BlocksProgram: false, PublicNetwork: true), Program, 5000));
     }
 
     [Fact]
-    public void PublicNetworkWithAnAllowRuleForAll_SaysNothing()
+    public void NothingInTheWay_SaysNothing()
     {
-        Assert.Empty(FirewallCheck.Lines(State(FirewallProfiles.Public, Rule(allow: true, profiles: All)), Program, 5000));
-    }
-
-    [Fact]
-    public void FirewallOff_SaysNothing()
-    {
-        var state = new FirewallState(FirewallProfiles.Private, FirewallProfiles.Public, [Rule(allow: false)]);
-
-        Assert.Empty(FirewallCheck.Lines(state, Program, 5000));
+        Assert.Empty(WindowsFirewall.Lines(new FirewallState(BlocksProgram: false, PublicNetwork: false), Program, 5000));
     }
 }

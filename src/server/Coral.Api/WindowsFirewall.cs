@@ -4,183 +4,41 @@ using System.Runtime.Versioning;
 
 namespace Coral.Api;
 
-/// <summary>Firewall profiles, NET_FW_PROFILE_TYPE2 in icftypes.h.</summary>
-[Flags]
-public enum FirewallProfiles
-{
-    None = 0,
-    Domain = 0x1,   // NET_FW_PROFILE2_DOMAIN
-    Private = 0x2,  // NET_FW_PROFILE2_PRIVATE
-    Public = 0x4,   // NET_FW_PROFILE2_PUBLIC
-}
-
-/// <summary>One rule of Windows Defender Firewall, the parts Coral reads.</summary>
-public record FirewallRule(
-    string? ApplicationName, int Protocol, string? LocalPorts, FirewallProfiles Profiles, bool Enabled, bool Inbound,
-    bool Allow);
-
-/// <summary>What Windows Defender Firewall does now: the network's profiles, where it is on, and its rules.</summary>
-public record FirewallState(FirewallProfiles Current, FirewallProfiles Enabled, IReadOnlyList<FirewallRule> Rules);
+/// <summary>What Coral reads from Windows Defender Firewall: a block rule for this program, and a Public network.</summary>
+public record FirewallState(bool BlocksProgram, bool PublicNetwork);
 
 /// <summary>
-/// Reads Windows Defender Firewall with its COM object (HNetCfg.FwPolicy2), which works without admin rights.
-/// Coral only reads: it never adds or changes a rule.
+/// Reads Windows Defender Firewall with its COM object (HNetCfg.FwPolicy2), which works without admin rights. Coral only
+/// reads: it never adds or changes a rule. Program.cs calls <see cref="PrintAdvice"/> once; nothing else uses this file.
 /// </summary>
-[SupportedOSPlatform("windows")]
 public static class WindowsFirewall
 {
-    // icftypes.h
-    private const int NET_FW_RULE_DIR_IN = 1;
-    private const int NET_FW_ACTION_ALLOW = 1;
-
-    /// <summary>The firewall now, or null when Windows doesn't answer (no firewall service, a policy forbids it).</summary>
-    public static FirewallState? Read()
+    /// <summary>Prints what blocks other devices, if anything. Silent when Windows doesn't answer.</summary>
+    [SupportedOSPlatform("windows")]
+    public static void PrintAdvice(string program, int port)
     {
-        try
-        {
-            var type = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
-            if (type == null || Activator.CreateInstance(type) is not INetFwPolicy2 policy)
-                return null;
-
-            var current = (FirewallProfiles)policy.CurrentProfileTypes;
-            var enabled = FirewallProfiles.None;
-            foreach (var profile in new[] { FirewallProfiles.Domain, FirewallProfiles.Private, FirewallProfiles.Public })
-            {
-                if (policy.get_FirewallEnabled((int)profile))
-                    enabled |= profile;
-            }
-
-            var rules = new List<FirewallRule>();
-            foreach (var item in Each(policy.Rules))
-            {
-                if (item is not INetFwRule rule)
-                    continue;
-                rules.Add(new FirewallRule(rule.ApplicationName, rule.Protocol, rule.LocalPorts,
-                    (FirewallProfiles)rule.Profiles, rule.Enabled, rule.Direction == NET_FW_RULE_DIR_IN,
-                    rule.Action == NET_FW_ACTION_ALLOW));
-            }
-
-            return new FirewallState(current, enabled, rules);
-        }
-        catch (Exception e) when (e is COMException or InvalidCastException or UnauthorizedAccessException)
-        {
-            return null;
-        }
+        if (Read(program) is { } state)
+            foreach (var line in Lines(state, program, port))
+                Console.WriteLine(line);
     }
 
-    // netfw.h. Every method is declared in the order of the header, also the ones Coral never calls, so each one has
-    // its place in the interface.
-    [ComImport, Guid("98325047-C671-4174-8D81-DEFCD3F03186"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
-    private interface INetFwPolicy2
-    {
-        int CurrentProfileTypes { get; }
-        [return: MarshalAs(UnmanagedType.VariantBool)]
-        bool get_FirewallEnabled(int profileType);
-        void put_FirewallEnabled(int profileType, [MarshalAs(UnmanagedType.VariantBool)] bool enabled);
-        object get_ExcludedInterfaces(int profileType);
-        void put_ExcludedInterfaces(int profileType, object interfaces);
-        [return: MarshalAs(UnmanagedType.VariantBool)]
-        bool get_BlockAllInboundTraffic(int profileType);
-        void put_BlockAllInboundTraffic(int profileType, [MarshalAs(UnmanagedType.VariantBool)] bool block);
-        [return: MarshalAs(UnmanagedType.VariantBool)]
-        bool get_NotificationsDisabled(int profileType);
-        void put_NotificationsDisabled(int profileType, [MarshalAs(UnmanagedType.VariantBool)] bool disabled);
-        [return: MarshalAs(UnmanagedType.VariantBool)]
-        bool get_UnicastResponsesToMulticastBroadcastDisabled(int profileType);
-        void put_UnicastResponsesToMulticastBroadcastDisabled(int profileType, [MarshalAs(UnmanagedType.VariantBool)] bool disabled);
-        INetFwRules Rules { get; }
-    }
-
-    [ComImport, Guid("9C4C6277-5027-441E-AFAE-CA1F542DA009"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
-    private interface INetFwRules
-    {
-        int Count { get; }
-        void Add(INetFwRule rule);
-        void Remove([MarshalAs(UnmanagedType.BStr)] string name);
-        INetFwRule Item([MarshalAs(UnmanagedType.BStr)] string name);
-        object _NewEnum { [return: MarshalAs(UnmanagedType.IUnknown)] get; }
-    }
-
-    /// <summary>Every rule, from the rules' enumerator (IEnumVARIANT, oaidl.h).</summary>
-    private static IEnumerable<object> Each(INetFwRules rules)
-    {
-        var enumerator = (IEnumVARIANT)rules._NewEnum;
-        var one = new object[1];
-        // Next's last parameter (how many it gave) may be null when it asks for one: Next answers S_OK (0) for one more
-        while (enumerator.Next(1, one, IntPtr.Zero) == 0)
-            yield return one[0];
-    }
-
-    [ComImport, Guid("AF230D27-BABA-4E42-ACED-F524F22CFCE2"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
-    private interface INetFwRule
-    {
-        string? Name { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
-        string? Description { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
-        string? ApplicationName { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
-        string? ServiceName { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
-        int Protocol { get; set; }
-        string? LocalPorts { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
-        string? RemotePorts { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
-        string? LocalAddresses { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
-        string? RemoteAddresses { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
-        string? IcmpTypesAndCodes { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
-        int Direction { get; set; }
-        object? Interfaces { get; set; }
-        string? InterfaceTypes { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
-        bool Enabled { [return: MarshalAs(UnmanagedType.VariantBool)] get; [param: MarshalAs(UnmanagedType.VariantBool)] set; }
-        string? Grouping { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
-        int Profiles { get; set; }
-        bool EdgeTraversal { [return: MarshalAs(UnmanagedType.VariantBool)] get; [param: MarshalAs(UnmanagedType.VariantBool)] set; }
-        int Action { get; set; }
-    }
-}
-
-/// <summary>What Coral says about the firewall when it listens on the network. Coral never changes the firewall.</summary>
-public static class FirewallCheck
-{
-    // icftypes.h: NET_FW_IP_PROTOCOL_TCP, NET_FW_IP_PROTOCOL_ANY
-    private const int TcpProtocol = 6;
-    private const int AnyProtocol = 256;
-
-    /// <param name="program">The path of the running program, the one a firewall rule names.</param>
     public static List<string> Lines(FirewallState state, string program, int port)
     {
-        var active = state.Current & state.Enabled;
-        if (active == FirewallProfiles.None)
-            return [];
-
-        var rules = state.Rules
-            .Where(r => r.Enabled && r.Inbound && (r.Profiles & active) != 0
-                        && r.Protocol is TcpProtocol or AnyProtocol && HasPort(r.LocalPorts, port))
-            .ToList();
-
-        // "Cancel" in Windows' alert adds block rules for the program, and a block rule wins over every allow rule.
-        if (rules.Any(r => !r.Allow && IsProgram(r.ApplicationName, program)))
-        {
+        // "Cancel" in Windows' alert adds block rules for the program, and a block rule wins over every allow rule
+        if (state.BlocksProgram)
             return
             [
                 "Windows Firewall blocks Coral. Other devices can't open it.",
                 "To allow Coral, run this in PowerShell as administrator:",
                 AllowCommand(program, port),
             ];
-        }
-
-        var allowed = rules
-            .Where(r => r.Allow && (string.IsNullOrEmpty(r.ApplicationName) || IsProgram(r.ApplicationName, program)))
-            .Aggregate(FirewallProfiles.None, (all, r) => all | (r.Profiles & active));
-        if (allowed == active)
-            return [];
-
-        if (active.HasFlag(FirewallProfiles.Public) && !allowed.HasFlag(FirewallProfiles.Public))
-        {
+        if (state.PublicNetwork)
             return
             [
                 "This network is set to Public. Other devices can't open Coral.",
                 "Set the network to Private in Windows Settings › Network & internet.",
             ];
-        }
-
-        return ["Windows may ask if Coral can use the network. Pick \"Private networks\" and select Allow access."];
+        return [];
     }
 
     /// <summary>Removes the program's block rules, then allows it on private networks, for TCP on the port.</summary>
@@ -191,25 +49,67 @@ public static class FirewallCheck
                $"New-NetFirewallRule -DisplayName \"Coral\" -Direction Inbound -Action Allow -Protocol TCP -LocalPort {port} -Program {path} -Profile Private";
     }
 
-    private static bool IsProgram(string? rule, string program) =>
-        !string.IsNullOrEmpty(rule)
-        && string.Equals(Environment.ExpandEnvironmentVariables(rule), program, StringComparison.OrdinalIgnoreCase);
+    // icftypes.h
+    private const int NET_FW_PROFILE2_PUBLIC = 0x4;
+    private const int NET_FW_RULE_DIR_IN = 1;
+    private const int NET_FW_ACTION_BLOCK = 0;
 
-    /// <summary>A rule's local ports: empty or "*" for all, else numbers and ranges like "5000,8000-8100".</summary>
-    private static bool HasPort(string? ports, int port)
+    [SupportedOSPlatform("windows")]
+    private static FirewallState? Read(string program)
     {
-        if (string.IsNullOrWhiteSpace(ports) || ports.Trim() == "*")
-            return true;
-        foreach (var part in ports.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        try
         {
-            var range = part.Split('-', StringSplitOptions.TrimEntries);
-            if (range.Length == 1 && int.TryParse(range[0], out var single) && single == port)
-                return true;
-            if (range.Length == 2 && int.TryParse(range[0], out var low) && int.TryParse(range[1], out var high)
-                && port >= low && port <= high)
-                return true;
+            if (Type.GetTypeFromProgID("HNetCfg.FwPolicy2") is not { } type || Activator.CreateInstance(type) is not INetFwPolicy2 policy)
+                return null;
+            var current = policy.CurrentProfileTypes;
+            var blocks = false;
+            var rules = (IEnumVARIANT)policy.Rules._NewEnum;
+            var one = new object[1];
+            // Next's last parameter (how many it gave) may be null when it asks for one; it answers S_OK (0) for one more
+            while (!blocks && rules.Next(1, one, IntPtr.Zero) == 0)
+                blocks = one[0] is INetFwRule { Enabled: true, Direction: NET_FW_RULE_DIR_IN, Action: NET_FW_ACTION_BLOCK } rule
+                         && (rule.Profiles & current) != 0
+                         && string.Equals(Environment.ExpandEnvironmentVariables(rule.ApplicationName ?? ""), program, StringComparison.OrdinalIgnoreCase);
+            return new FirewallState(blocks, (current & NET_FW_PROFILE2_PUBLIC) != 0);
         }
+        catch (Exception e) when (e is COMException or InvalidCastException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
-        return false;
+    // netfw.h. Each interface lists its methods in the header's order up to the last one Coral reads, so each has its
+    // place; the ones Coral doesn't call are named Unused.
+    [ComImport, Guid("98325047-C671-4174-8D81-DEFCD3F03186"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface INetFwPolicy2
+    {
+        int CurrentProfileTypes { get; }
+        void Unused1(); void Unused2(); void Unused3(); void Unused4(); void Unused5(); void Unused6(); void Unused7();
+        void Unused8(); void Unused9(); void Unused10(); // FirewallEnabled … UnicastResponsesToMulticastBroadcastDisabled
+        INetFwRules Rules { get; }
+    }
+
+    [ComImport, Guid("9C4C6277-5027-441E-AFAE-CA1F542DA009"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface INetFwRules
+    {
+        void Unused1(); void Unused2(); void Unused3(); void Unused4(); // Count, Add, Remove, Item
+        object _NewEnum { [return: MarshalAs(UnmanagedType.IUnknown)] get; }
+    }
+
+    [ComImport, Guid("AF230D27-BABA-4E42-ACED-F524F22CFCE2"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface INetFwRule
+    {
+        void Unused1(); void Unused2(); void Unused3(); void Unused4(); // Name, Description
+        string? ApplicationName { [return: MarshalAs(UnmanagedType.BStr)] get; }
+        void Unused5(); void Unused6(); void Unused7(); void Unused8(); void Unused9(); void Unused10(); void Unused11();
+        void Unused12(); void Unused13(); void Unused14(); void Unused15(); void Unused16(); void Unused17(); void Unused18();
+        void Unused19(); // ApplicationName's put … IcmpTypesAndCodes
+        int Direction { get; }
+        void Unused20(); void Unused21(); void Unused22(); void Unused23(); void Unused24(); // Direction's put … InterfaceTypes
+        bool Enabled { [return: MarshalAs(UnmanagedType.VariantBool)] get; }
+        void Unused25(); void Unused26(); void Unused27(); // Enabled's put, Grouping
+        int Profiles { get; }
+        void Unused28(); void Unused29(); void Unused30(); // Profiles' put, EdgeTraversal
+        int Action { get; }
     }
 }

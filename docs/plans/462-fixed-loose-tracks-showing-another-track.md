@@ -13,8 +13,15 @@ After this task:
   release is adopted by it and is not loose).
 - A loose file **with its own embedded picture** becomes an album of its own: named by its title (else its file name
   without the extension), with its own picture.
-- The other loose files stay together under the folder's name, as now. They get **no cover**, unless every loose file
-  in the folder has the same picture (then nothing changes: one album with that picture).
+- This holds also when the folder has an image (cover.jpg, folder.jpg and the like).
+- The other loose files stay together under the folder's name, as now. They keep the folder's image when the folder
+  holds only loose files and has one (as today). Else they get **no cover**.
+- When every loose file in the folder has the same picture, nothing changes: one album with that picture, or with the
+  folder's image when there is one (as today).
+- An album split out of a folder album gets the folder album's added date. Nothing moves to the top of Recently added
+  because of this change or the correction.
+- Plays, favourites and playlists stay with the track (same track id). A favourite on the folder album stays on the
+  folder album.
 - A file whose album tag no other file in the folder has is already an album of its own with its own picture today
   (`IndexSingleFilesBulk`, `ScanLibrary_MixedFolder_EachAlbumKeepsItsOwnEmbeddedArt_NotTheStrayFolderImage`).
   That stays.
@@ -45,6 +52,11 @@ After:
 | Radio Mixes | Rooftop Set, Untitled Dub | none |
 
 If all four had the same blue picture: one album "Radio Mixes" with the blue cover, as today.
+
+With a `cover.jpg` (yellow) in `Radio Mixes/`: the same three albums, and "Radio Mixes" shows the yellow image.
+
+"Night Drive Mix" and "Harbour Session" get the added date "Radio Mixes" had (say 3 March 2024), so they stay where
+"Radio Mixes" was in Recently added.
 
 ## How it works
 
@@ -79,9 +91,11 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
     of its bytes. A picture that doesn't decode completely (`ArtworkImage.Decode`) counts as none.
   - All loose files have a picture and it is the same one: `OwnAlbum` empty, the folder album keeps that picture.
   - One loose file alone: the same (a folder of one file is that file's album, as today).
-  - The folder has an image (cover.jpg, folder.jpg and the like, `AlbumFolderImage`) and only loose files: nothing
-    changes. The user put that image there for the folder (`ScanLibrary_FolderOfUntaggedFiles_..._WithTheFolderImage`).
-  - Else: each loose file with a picture is in `OwnAlbum`; the folder album gets no cover.
+  - Else: each loose file with a picture is in `OwnAlbum`, whether or not the folder has an image.
+  - `FolderAlbumKeepsPicture` is false then. The folder album shows the folder's image when the folder holds only
+    loose files and has one (`folderHasImage`, from `AlbumFolderImage`, as `PickArtwork(folderIsAlbum: true)` does
+    today), else no cover. In a mixed folder (tagged and loose files, not one release) a stray image stays unused,
+    as today (`ScanLibrary_ReleaseFolder_WithAnUntaggedBonusFile_KeepsTheFolderImage_AMixesFolderDoesNot`).
 - `static string AlbumName(ATL.Track track)`: the title, else the file name without its extension.
 - `static string GroupKey(string path)`: `file:<normalized path>`, so two loose "Intro" files by one album artist in
   two folders never share an album.
@@ -96,12 +110,18 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
   (`OwnAlbumTagged` is false: no rule joins it).
 - `IndexSingleFilesBulk` / `IndexAlbumBulk`: a loose file's own album picks its art from that file (as
   `PickArtwork(folderIsAlbum: false)` does). The folder album of loose files picks art only when
-  `FolderAlbumKeepsPicture`; else, when it has artwork and every track on it is loose and it is not a joined album, its
-  artwork is removed (a new `_albumsWithoutArtwork` set, handled next to `ProcessPendingArtworksAsync`). A real album
+  `FolderAlbumKeepsPicture`, or the folder's image as above; else, when it has artwork and every track on it is loose
+  and it is not a joined album, its artwork is removed (a new `_albumsWithoutArtwork` set, handled next to `ProcessPendingArtworksAsync`). A real album
   never matches this: it has tagged tracks.
+- Added date: when a file moves to a new own album, that album gets the `CreatedAt` of the album the track was on
+  (the folder album). In a first scan there is no old album, so it gets its file's date as every new album does
+  (#453, `NewAlbum` and `_albumDates`). A file that goes back to the folder album leaves the folder album's date as it
+  is. So neither the scan nor the one-time correction puts an album at the top of Recently added.
 - Moving a track between albums uses the existing regroup path (`IndexTrackBulk` on a changed album, `_albumMoves`), so
-  plays, playlists and track favourites stay (same track id), and an album favourite on an emptied album follows its
-  track. Empty albums and their artwork are deleted by the existing cleanup.
+  plays, playlists and track favourites stay (same track id). An album favourite stays on the folder album, which
+  keeps its id. Only when every file of a folder album splits out, so the folder album is left empty, does its
+  favourite follow its tracks by the existing rule (to the album most of them went to). Empty albums and their
+  artwork are deleted by the existing cleanup.
 - `StoredSiblings`: a stored track with `OwnAlbumTagged == false` counts as untagged (its album may now be named after
   its title, so the "named after the folder" test alone is wrong for it).
 - `DeleteMissingTracks`: when a loose file goes, the folder's other loose files are marked to be read again
@@ -137,13 +157,16 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
   the folder album, and three matching pictures plus one cut one keep the folder album whole).
 - Scans in `IndexerServiceTests.LooseFiles.cs`:
   - The example folder: three albums, covers blue, green and none.
+  - The example folder with a cover.jpg: the same three albums, "Radio Mixes" shows the cover.jpg.
   - All the same picture: one album with it.
   - A real release with an untagged bonus file keeps its cover.jpg (the existing test stays green).
   - Rescan after one more mix with a new picture is added to a folder where all had the same picture: the others split
     out too, track ids stay, a play, a playlist entry and a track favourite stay.
   - Rescan after a mix's picture is removed: it goes back to the folder album, its own album is deleted.
-  - The one-time correction: a library scanned with the old result (one folder album with the wrong cover, flag set)
-    is corrected by one scan that reads only the loose files (checked by the files' read times), and the flag is cleared.
+  - The one-time correction: a library scanned with the old result (one folder album with the wrong cover, an old
+    added date, a favourite on it, flag set) is corrected by one scan that reads only the loose files (checked by the
+    files' read times). The split-out albums have the folder album's added date, the favourite stays on the folder
+    album, and the flag is cleared.
 - A migration test like `TrackOwnReleaseMigrationTests`: existing libraries get `LooseFilesPending = true`.
 - The whole `Coral.Services.Tests` suite, and a scan of `/music` with `.kiruna/scratch-api.sh` to check the albums
   and covers of a real library before and after.
@@ -152,7 +175,7 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
 
 - A loose file with a picture becomes a one-track album, so `AlbumTypes` will likely call it a single. I keep that.
 - The folder album of loose files still splits by year, as today. I keep that; the task does not ask to change it.
-- A folder with only loose files and a cover.jpg stays one album with that image, even when the files have their own
-  different pictures. I assume the user put that image there for the folder.
+- When every loose file of a folder has its own picture, the folder album is left empty and goes. Its favourite then
+  follows its tracks by the existing rule. I assume this, since the folder album no longer exists.
 - A loose file whose picture other loose files share (two of four with the same picture) still becomes its own album,
   like any loose file with a picture.

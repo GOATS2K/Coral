@@ -120,7 +120,8 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
 
 ### `IndexerService.cs`
 
-- `IndexDirectory`: after `AdoptUntaggedFiles`, when a read file is loose, read the folder's stored loose siblings that
+- `IndexDirectory`: after `AdoptUntaggedFiles`, when a read file is loose, or was stored as loose (it got an album
+  tag since), read the folder's stored loose siblings that
   were not read now (`StoredLooseFiles`), run the folder steps (`Prepare`: stored siblings, missing release fields,
   disc numbers, `AdoptUntaggedFiles`) again on the whole set, then `LooseFiles.Plan`.
 - A stored file is loose when `OwnAlbumTagged == false`. For a track stored before that field was kept (null), it may
@@ -198,6 +199,7 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
     album with no cover. The same with a file without a picture in place of the cut one.
   - A deleted loose file: the others, with one same picture, are one album with it again.
   - The same, with the scan stopped right after the delete: the next scan still makes them one album.
+  - A loose file gets an album tag: the others, with one same picture, are one album with it again.
   - The example folder: three albums, covers blue, green and none.
   - The example folder with a cover.jpg: the same three albums, "Radio Mixes" shows the cover.jpg.
   - All the same picture: one album with it.

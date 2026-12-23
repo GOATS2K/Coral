@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.Markup.Xaml;
 using Coral.Desktop.Api;
@@ -24,7 +25,12 @@ public partial class App : Application
     /// <summary>The library on this computer; Program stops its server once the window has closed.</summary>
     internal static ThisComputer? Local { get; set; }
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        // Before Avalonia makes its own ("About Avalonia"); MacMenu fills it in once there is a window.
+        if (OperatingSystem.IsMacOS()) NativeMenu.SetMenu(this, MacMenu.AppMenu());
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {
@@ -48,13 +54,12 @@ public partial class App : Application
             shell.ApplyAppearance(shell.Prefs.Appearance);
             var main = new MainWindow { DataContext = shell };
             desktop.MainWindow = main;
+            if (OperatingSystem.IsMacOS()) UseMacMenus(main, shell);
             // Another launch asked for the window: bring this one forward instead of a second Coral.
             Instance?.Listen(() => Dispatcher.UIThread.Post(() =>
             {
                 Console.Error.WriteLine($"[Coral] another launch asked for the window (state {main.WindowState}, visible {main.IsVisible}): showing it");
-                if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
-                main.Show();
-                main.Activate();
+                main.ShowAgain();
             }));
             // The OS media controls (media keys, Windows' flyout, macOS Now Playing), once the window has a handle.
             MediaSessionBridge? media = null;
@@ -99,10 +104,43 @@ public partial class App : Application
                 }),
             });
             desktop.ShutdownRequested += (_, _) => _ = _updates.DisposeAsync().AsTask();
+            // Quit from the Dock, a logout or a restart of the Mac: macOS ends the process right after this, and Program's
+            // own stop never runs.
+            if (OperatingSystem.IsMacOS()) desktop.Exit += (_, _) => StopLocal();
             _ = player.Run();
             _ = shell.Start();
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>Stops the built-in server and waits for it, once.</summary>
+    internal static void StopLocal()
+    {
+        if (Local is not { } local) return;
+        Local = null;
+        try
+        {
+            // On the thread pool: continuations posted to the UI thread would never run, as it waits here.
+            if (!Task.Run(() => local.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(30)))
+                Console.Error.WriteLine("[Coral] the built-in server didn’t stop within 30 s");
+        }
+        catch (AggregateException e)
+        {
+            Console.Error.WriteLine($"[Coral] stopping the built-in server: {e.InnerException}");
+        }
+    }
+
+    /// <summary>The menu bar, and a click on the Dock icon, which brings back the closed window.</summary>
+    private void UseMacMenus(MainWindow main, ShellViewModel shell)
+    {
+        MacApp.KeepOwnFullScreenItem();
+        _ = new MacMenu(main, shell, NativeMenu.GetMenu(this) ?? MacMenu.AppMenu());
+        if (this.TryGetFeature<IActivatableLifetime>() is not { } activation) return;
+        activation.Activated += (_, e) =>
+        {
+            // With a window open, macOS itself brings it forward (or out of the Dock).
+            if (e.Kind == ActivationKind.Reopen && main is { IsVisible: false, ShowsMiniPlayer: false }) main.ShowAgain();
+        };
     }
 
     /// <summary>A startup step and how long after launch it came (the log otherwise says nothing until the window).</summary>

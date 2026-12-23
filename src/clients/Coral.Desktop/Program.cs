@@ -69,19 +69,7 @@ internal static class Program
         }
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         // Closing the app stops the built-in server cleanly: workers, databases, then the data folder's lock.
-        if (App.Local is { } local)
-        {
-            try
-            {
-                // On the thread pool: the UI thread's context is gone, and continuations posted to it would never run.
-                if (!Task.Run(() => local.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(30)))
-                    Console.Error.WriteLine("[Coral] the built-in server didn’t stop within 30 s");
-            }
-            catch (AggregateException e)
-            {
-                Console.Error.WriteLine($"[Coral] stopping the built-in server: {e.InnerException}");
-            }
-        }
+        App.StopLocal();
     }
 
     public static AppBuilder BuildAvaloniaApp() =>

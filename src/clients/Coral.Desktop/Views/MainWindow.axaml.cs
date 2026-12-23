@@ -71,6 +71,7 @@ public partial class MainWindow : Window
             var key = e is { Key: Key.None, PhysicalKey: PhysicalKey.BrowserBack } ? Key.BrowserBack
                 : e is { Key: Key.None, PhysicalKey: PhysicalKey.BrowserForward } ? Key.BrowserForward
                 : e.Key;
+            if (e.Key == Key.Space) _spaceTaken = false;
             if (!shell.HandleKey(key, e.KeyModifiers, typing, MenuHost.IsOpen)) return;
             e.Handled = true;
             _spaceTaken = e.Key == Key.Space;
@@ -115,7 +116,18 @@ public partial class MainWindow : Window
         PropertyChanged += (_, e) =>
         {
             if (e.Property == ClientSizeProperty) UpdateLayoutMode();
+            if (e.Property == ClientSizeProperty || e.Property == WindowStateProperty) PlaceChanged();
+            if (e.Property == WindowStateProperty && _closeAfterFullScreen && WindowState != WindowState.FullScreen)
+            {
+                _closeAfterFullScreen = false;
+                Avalonia.Threading.Dispatcher.UIThread.Post(HideWindow);
+            }
         };
+        PositionChanged += (_, _) => PlaceChanged();
+        Opened += (_, _) => PlaceChanged();
+        _placeSettled.Tick += (_, _) => NotePlace();
+        Activated += (_, _) => Services.MacApp.RememberMenuBar();
+        Deactivated += (_, _) => KeepMenuBar();
         RailAccount.Click += (_, _) =>
         {
             if (Shell is not { } shell) return;
@@ -134,6 +146,7 @@ public partial class MainWindow : Window
         DataContextChanged += (_, _) =>
         {
             if (DataContext is not ShellViewModel shell) return;
+            OpenWhereItWas(shell.Prefs.Window);
             UpdateLayoutMode();
             // The library on this computer: its folders come from the system's folder picker.
             shell.PickFolder = async () =>
@@ -459,7 +472,13 @@ public partial class MainWindow : Window
     public void OpenMiniPlayer()
     {
         if (DataContext is not ShellViewModel shell || shell.Player.Current is null) return;
-        _mini ??= new MiniPlayerWindow(this) { DataContext = shell.NowPlaying };
+        if (_mini is null)
+        {
+            _mini = new MiniPlayerWindow(this) { DataContext = shell.NowPlaying };
+            _mini.Activated += (_, _) => Services.MacApp.RememberMenuBar();
+            _mini.Deactivated += (_, _) => KeepMenuBar();
+            if (NativeMenu.GetMenu(this) is { } bar) NativeMenu.SetMenu(_mini, bar);
+        }
         _mini.Show();
         Hide();
     }
@@ -472,8 +491,161 @@ public partial class MainWindow : Window
         Activate();
     }
 
+    public bool ShowsMiniPlayer => _mini is { IsVisible: true };
+
+    // MARK: The menu bar's window commands (MacMenu)
+
+    public void ToggleMiniPlayer()
+    {
+        if (ShowsMiniPlayer) CloseMiniPlayer();
+        else OpenMiniPlayer();
+    }
+
+    /// <summary>The full window, from closed, minimised or the mini player.</summary>
+    public void ShowAgain()
+    {
+        if (ShowsMiniPlayer)
+        {
+            CloseMiniPlayer();
+            return;
+        }
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Show();
+        Activate();
+    }
+
+    /// <summary>⌘W: as the red button of the window that shows.</summary>
+    public void CloseShown()
+    {
+        if (ShowsMiniPlayer) CloseMiniPlayer();
+        else CloseToDock();
+    }
+
+    public void MinimizeShown()
+    {
+        Window shown = ShowsMiniPlayer ? _mini! : this;
+        shown.WindowState = WindowState.Minimized;
+    }
+
+    /// <summary>⌘F: the search field, with its text selected so typing replaces it.</summary>
+    public void Find()
+    {
+        if (Shell is not { } shell) return;
+        if (shell.Tablet) shell.OpenSearch();
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            FocusSearchField();
+            (FocusManager?.GetFocusedElement() as TextBox)?.SelectAll();
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// Play/Pause in the menu bar. From its Space shortcut only the key's release reaches the window, and a focused
+    /// button would click on it.
+    /// </summary>
+    public void PlayPauseFromMenu()
+    {
+        _spaceTaken = true;
+        Shell?.Player.Toggle();
+    }
+
+    // MARK: Closing on macOS
+
+    private bool _closeAfterFullScreen;
+
+    /// <summary>
+    /// macOS: closing the window keeps Coral and its music running. The Dock icon or Window › Coral brings the window
+    /// back, and Quit Coral, an update's restart or a shutdown really closes it.
+    /// </summary>
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel) return;
+        if (Chrome.Mac && e is { IsProgrammatic: false, CloseReason: WindowCloseReason.WindowClosing })
+        {
+            e.Cancel = true;
+            CloseToDock();
+            return;
+        }
+        SavePlace();
+    }
+
+    private void CloseToDock()
+    {
+        if (WindowState == WindowState.FullScreen)
+        {
+            // Hidden in full screen, macOS keeps its empty space on the screen: leave it first.
+            _closeAfterFullScreen = true;
+            Services.MacApp.ToggleFullScreen(this);
+            return;
+        }
+        HideWindow();
+    }
+
+    private void HideWindow()
+    {
+        SavePlace();
+        Hide();
+        KeepMenuBar();
+    }
+
+    /// <summary>After Avalonia has taken the window's menus out of the bar, which it does as the window lets go.</summary>
+    private static void KeepMenuBar() => Avalonia.Threading.Dispatcher.UIThread.Post(Services.MacApp.KeepMenuBar);
+
+    // MARK: Size and position
+
+    /// <summary>Reads the place once a move, a resize or a zoom has settled: during one, the size and the state don't match.</summary>
+    private readonly Avalonia.Threading.DispatcherTimer _placeSettled = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private Services.WindowPlace? _place;
+
+    private void PlaceChanged()
+    {
+        if (!IsVisible) return;
+        _placeSettled.Stop();
+        _placeSettled.Start();
+    }
+
+    private void NotePlace()
+    {
+        _placeSettled.Stop();
+        if (!IsVisible || ClientSize.Width <= 0) return;
+        switch (WindowState)
+        {
+            case WindowState.Normal when !FillsScreen():
+                _place = new Services.WindowPlace(Position.X, Position.Y, ClientSize.Width, ClientSize.Height);
+                break;
+            // The size to go back to stays the last normal one.
+            case WindowState.Maximized when _place is not null:
+                _place = _place with { Maximized = true };
+                break;
+        }
+    }
+
+    /// <summary>macOS, entering or leaving full screen: the window has the screen's size before its state says so.</summary>
+    private bool FillsScreen() => Chrome.Mac && Screens.ScreenFromWindow(this) is { } screen && ClientSize.Height * screen.Scaling >= screen.Bounds.Height;
+
+    private void SavePlace()
+    {
+        if (_placeSettled.IsEnabled) NotePlace();
+        if (Shell is not { } shell || _place is not { } place || place == shell.Prefs.Window) return;
+        shell.SavePrefs(shell.Prefs with { Window = place });
+    }
+
+    private void OpenWhereItWas(Services.WindowPlace? saved)
+    {
+        if (saved is not { Width: > 0, Height: > 0 } || IsVisible) return;
+        var screens = Screens.All.OrderByDescending(s => s.IsPrimary).Select(s => new Services.WindowPlace.Screen(s.WorkingArea, s.Scaling)).ToList();
+        _place = saved.Fit(screens, new Size(MinWidth, MinHeight));
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Width = _place.Width;
+        Height = _place.Height;
+        Position = new PixelPoint(_place.X, _place.Y);
+        if (_place.Maximized) WindowState = WindowState.Maximized;
+    }
+
     protected override void OnClosed(EventArgs e)
     {
+        _placeSettled.Stop();
         _mini?.Close();
         base.OnClosed(e);
     }

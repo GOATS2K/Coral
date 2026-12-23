@@ -399,7 +399,8 @@ public class TrackDeliveryService : ITrackDeliveryService
                 // The artist's own tracks (main artist), album by album
                 return await _context.Tracks
                     .Where(t => t.Artists.Any(a => a.ArtistId == id && a.Role == ArtistRole.Main))
-                    .OrderBy(t => t.Album.ReleaseDate!.Substring(0, 4)).ThenByDescending(t => t.Album.ReleaseDate!.Length)
+                    .OrderBy(t => t.Album.ReleaseDate != null ? t.Album.ReleaseDate.Substring(0, 4) : t.Album.ReleaseYear.ToString())
+                    .ThenByDescending(t => t.Album.ReleaseDate!.Length)
                     .ThenBy(t => t.Album.ReleaseDate).ThenBy(t => t.Album.Name)
                     .ThenBy(t => t.AlbumId).ThenBy(t => t.SortIndex)
                     .Select(t => t.Id)

@@ -190,6 +190,8 @@ function userRoutes(server: MockServer): Routes {
   return [
     ['GET', /^\/api\/Auth\/me$/, () => ({ json: { ...user, role: server.role } })],
     ['GET', /^\/api\/sound-analysis$/, () => ({ json: server.analysis })],
+    // A new user's empty library: no albums until a test fills it.
+    ['GET', /^\/api\/albums\/(all|recently-added)$/, () => ({ json: server.empty ? [] : simple })],
     // Analyse again: the album's tracks from 1 to 15 minutes (Low Tide 2 only).
     ['POST', /^\/api\/tracks\/([^/]+)\/analyse$/, (m) => { server.analysed.push(m[1]); return { json: { tracks: 1 } satisfies S['AnalysisQueuedDto'] } }],
     ['POST', /^\/api\/albums\/([^/]+)\/analyse$/, (m) => {
@@ -269,7 +271,7 @@ type Hold = { re: RegExp; query?: string; count: number; release: () => void; he
 /**
  * The test's handle on the mocked server: `hold(path)` keeps the next answers for a path back until released and
  * counts the requests; `fail(path, status, times)` answers the next ones with an error. `setup` makes the server
- * ask for first-run setup; `folders` are its music folders. `role` is the signed-in user's; `analysed` lists the
+ * ask for first-run setup; `folders` are its music folders; `empty` gives no albums. `role` is the signed-in user's; `analysed` lists the
  * tracks and albums asked to be analysed again.
  */
 export class MockServer {
@@ -278,6 +280,8 @@ export class MockServer {
   folders: S['MusicFolderDto'][] = []
   role: S['UserRole'] = 'Admin'
   analysed: string[] = []
+  /** No albums yet (a new user's Coral), until a test sets it back. */
+  empty = false
   /** Sound analysis: up to date unless a test sets another status (analysisStatus). */
   analysis: S['SoundAnalysisStatusDto'] = analysisStatus(9, 0)
   /** The GPU files' status: no NVIDIA GPU unless a test sets one (gpuStatus). */

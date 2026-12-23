@@ -72,6 +72,11 @@ The time left is written with the apps' total length format ("24 sec", "39 min",
   is open (admins, not closed), also when the first answer says nothing is analysed: a folder added just before Home
   opened starts its analysis later, and the next read brings the card. Desktop stops while Home isn't the page, as
   Settings does now, and a failed read doesn't stop the next one. Hide closes it for good and stops the reads.
+- **Web: Home learns of new music during a scan.** The card shows only with albums on Home, and a first scan ends
+  (LibraryScanComplete) only when every track is analysed, hours later. So Coral.Web reads `LibraryScanProgress` as
+  desktop does (`LibraryUpdates.ScanMoved`): a new `BatchesSaved` reloads Home's Recently added, at most every 3 s, and
+  the first `IndexingDone` of a scan refreshes every library list once (`scanMoved` in `api/queries.ts`, from
+  `App.tsx`). A new user's Home goes from "Add your music" to the albums and the card while the scan runs.
 - **Design rules** (`docs/design/web/README.md`): Home gets an "Analysis notice" line after "Scan card"; Settings ›
   Sound analysis gets the time-left line.
 
@@ -129,7 +134,9 @@ Home:
 - **`SoundAnalysisProgressTests`**: `secondsLeft` is null while idle and at the start of a run.
 - **Notice rules** (web e2e and desktop): no notice while `analysing` is false with every track waiting (analysis
   unavailable); a shown notice stays through a short `analysing: false` and goes after 1 minute of it.
-- **Web e2e** (`mock-api.ts` gets `/api/sound-analysis` states): Home shows the notice for a first analysis, also one that starts after Home opened, not for 40
+- **Web e2e** (`mock-api.ts` gets `/api/sound-analysis` states): Home shows the notice for a first analysis, also one that starts after Home opened, and for a new
+  user: Home opens with an empty library, the fake library hub sends a saved batch, and the albums and the card come;
+  saved batches reload Home at most every 3 s and `IndexingDone` refreshes every list once; not for 40
   new tracks, not for non-admins; Hide keeps it closed after a reload;
   once shown, it still shows after a reload past the halfway point, and the flag clears when the run ends; Settings shows "About 2 h 45 min left" only with
   `secondsLeft`. Phone and desktop sizes.

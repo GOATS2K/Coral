@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { fakeLibraryHub, scanProgress } from './fake-library-hub.ts'
 import { analysisStatus, expect, real, test } from './mock-api.ts'
 
 // Home's card for the first sound analysis, and the time left in Settings › Sound analysis.
@@ -24,6 +25,48 @@ test('an analysis that starts after Home opened brings the card', async ({ page,
   server.analysis = analysisStatus(110, 490)
   await page.clock.fastForward(11_000)
   await expect(card(page)).toContainText('110 of 600')
+})
+
+test('a new user’s first scan brings the albums and the card to Home', async ({ page, server }) => {
+  await page.clock.install()
+  const hub = await fakeLibraryHub(page)
+  server.empty = true
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Add your music' })).toBeVisible()
+  await expect.poll(() => hub.connections).toBe(1)
+  // A folder was added on another device: its scan saves the first 50 tracks and analyses them, hours before it ends.
+  server.empty = false
+  server.analysis = analysisStatus(12, 148)
+  hub.send('LibraryScanProgress', scanProgress(1))
+  await expect(page.getByRole('heading', { name: 'Recently added' })).toBeVisible()
+  await expect(card(page)).toContainText('12 of 160')
+})
+
+test('saved batches refresh Home at most every 3 s, and the end of indexing refreshes every list once', async ({ page, server }) => {
+  await page.clock.install()
+  const hub = await fakeLibraryHub(page)
+  const recent = server.count(/^\/api\/albums\/recently-added$/)
+  const all = server.count(/^\/api\/albums\/all$/)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Recently added' })).toBeVisible()
+  await expect.poll(() => hub.connections).toBe(1)
+  expect(recent()).toBe(1)
+  hub.send('LibraryScanProgress', scanProgress(1))
+  await expect.poll(recent).toBe(2)
+  hub.send('LibraryScanProgress', scanProgress(2))
+  hub.send('LibraryScanProgress', scanProgress(2))
+  await page.clock.runFor(3_000)
+  hub.send('LibraryScanProgress', scanProgress(3))
+  await expect.poll(recent).toBe(3)
+  expect(all()).toBe(1)
+  // Every track is saved; the analysis goes on and sends the same again.
+  hub.send('LibraryScanProgress', scanProgress(3, true))
+  hub.send('LibraryScanProgress', scanProgress(3, true))
+  await expect.poll(all).toBe(2)
+  await expect.poll(recent).toBe(4)
+  await page.clock.runFor(3_000)
+  expect(all()).toBe(2)
+  expect(recent()).toBe(4)
 })
 
 test('Home shows the count until the time is known', async ({ page, server }) => {

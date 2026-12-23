@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api, APIError, get, setUnauthorizedHandler, type User } from './api/client'
-import { clearUserData, keys, loadExcluded, scanFinished, usePlaylists } from './api/queries'
+import { clearUserData, keys, loadExcluded, scanFinished, scanMoved, usePlaylists } from './api/queries'
 import { onLibrary } from './lib/libraryHub'
 import { loadAlbums } from './lib/albums'
 import { startHub, stopHub } from './remote/hub'
@@ -62,8 +62,8 @@ function Shell() {
   usePlaylists()
   useQuery({ queryKey: keys.excluded, queryFn: loadExcluded })
   // A scan finished anywhere (another client, the file watcher): every library page refreshes. After the hub was
-  // down, a scan may have finished unheard: the same refresh, once.
-  useEffect(() => onLibrary({ complete: () => void scanFinished(), reconnected: () => void scanFinished() }), [])
+  // down, a scan may have finished unheard: the same refresh, once. While a scan runs, its saved tracks show on Home.
+  useEffect(() => onLibrary({ progress: scanMoved, complete: () => void scanFinished(), reconnected: () => void scanFinished() }), [])
   return (
     <div id="shell" style={style} className={playing ? undefined : 'no-player'}>
       <div className="app">

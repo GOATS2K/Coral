@@ -144,14 +144,31 @@ public partial class IndexerServiceTests
     [Fact]
     public async Task JoinSplitAlbums_OldLibrary_IsAsOneScan_AndAScanAfterChangesNothing()
     {
+        // A real embeddings database: the migration and the scans after it keep the track's embedding
+        var embeddingsFile = Path.Combine(Path.GetTempPath(), $"coral-embeddings-{Guid.NewGuid():N}.db");
+        using var embeddings = new EmbeddingService(NullLogger<EmbeddingService>.Instance, embeddingsFile);
+        await embeddings.InitializeAsync();
+        try
+        {
+            await OldLibraryKeepsEverything(embeddings);
+        }
+        finally
+        {
+            foreach (var file in new[] { embeddingsFile, embeddingsFile + ".wal" })
+                File.Delete(file);
+        }
+    }
+
+    private async Task OldLibraryKeepsEverything(EmbeddingService embeddings)
+    {
         var old = await ScanSplitLayouts();
         var oneScan = await AlbumsOf(old.Folder);
         Assert.Equal(7, oneScan.Count);
         await SplitAsAnOldScan(old.Library);
         Assert.Equal(12, (await AlbumsOf(old.Folder)).Count);
 
-        // What must stay: a play, a playlist entry, a hidden track, a track and an album favourite, key and BPM,
-        // the oldest added date
+        // What must stay: a play, a playlist entry, a hidden track, a track and an album favourite, key and BPM, an
+        // embedding, the oldest added date
         var anaPiece = await AlbumIdOf(old.Ana);
         var boPiece = await AlbumIdOf(old.Bo);
         var added = new DateTime(2019, 3, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -170,8 +187,13 @@ public partial class IndexerServiceTests
         });
         await TestDatabase.Context.SaveChangesAsync();
         TestDatabase.Context.ChangeTracker.Clear();
+        var vector = Enumerable.Range(0, 1280).Select(i => i / 1280f).ToArray();
+        await embeddings.InsertEmbeddingAsync(track.Id, vector);
+        async Task AssertEmbeddingKept() =>
+            Assert.Equal(vector, (await embeddings.GetEmbeddingsAsync([track.Id]))[track.Id]);
 
-        await RunJoinSplitAlbums();
+        await RunJoinSplitAlbums(CreateServices(embeddings).IndexerService);
+        await AssertEmbeddingKept();
 
         Assert.Equal(oneScan, await AlbumsOf(old.Folder));
         var joined = await AlbumIdOf(old.Ana);
@@ -188,14 +210,16 @@ public partial class IndexerServiceTests
         var migrated = await StateOf(old.Library);
 
         // A scan right after reads no file and changes nothing
-        await ScanLibrary(CreateServices(), old.Library);
+        await ScanLibrary(CreateServices(embeddings), old.Library);
         Assert.Equal(migrated, await StateOf(old.Library));
+        await AssertEmbeddingKept();
 
         // Nor does one that reads every file again
         await TestDatabase.Context.AudioFiles.Where(f => f.LibraryId == old.Library.Id)
             .ExecuteUpdateAsync(s => s.SetProperty(f => f.UpdatedAt, DateTime.MinValue));
-        await ScanLibrary(CreateServices(), old.Library);
+        await ScanLibrary(CreateServices(embeddings), old.Library);
         Assert.Equal(migrated, await StateOf(old.Library));
+        await AssertEmbeddingKept();
         Assert.Equal([joined], await TestDatabase.Context.FavoriteAlbums.Select(f => f.AlbumId).ToListAsync());
         Assert.Equal(joined, await AlbumRedirects.Resolve(TestDatabase.Context, boPiece));
         await AssertNoOrphans();

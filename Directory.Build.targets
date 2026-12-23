@@ -21,4 +21,29 @@
 			</AssemblyAttribute>
 		</ItemGroup>
 	</Target>
+
+	<!-- The server zips and Desktop packages leave out files nothing loads at run time, so dotnet publish alone gives
+	     the release output:
+	     - *.lib: C++ link libraries (onnxruntime_providers_azure.lib is 22 MB).
+	     - *.xml: documentation for IntelliSense.
+	     - SqlServerSpatial170.dll, Microsoft.Data.SqlClient.SNI.dll: Windows natives of SQL Server's client, which
+	       EFCore.BulkExtensions brings in. Coral uses SQLite.
+	     - aspnetcorev2_inprocess.dll: IIS's in-process module. Coral runs on its own web server (Kestrel).
+	     - openapi.json: the API description for the clients' generators. The server makes its own at /swagger.
+	     - Coral.Api.runtimeconfig.json in Desktop: Desktop loads Coral.Api as a library, with its own runtimeconfig.
+	     Our own PDBs are embedded in the assemblies (Directory.Build.props). -->
+	<Target Name="CoralLeaveOutUnusedFiles" AfterTargets="ComputeResolvedFilesToPublishList"
+	        Condition="'$(MSBuildProjectName)' == 'Coral.Api' Or '$(MSBuildProjectName)' == 'Coral.Desktop'">
+		<ItemGroup>
+			<_CoralUnusedFile Include="@(ResolvedFileToPublish)"
+			                  Condition="'%(Extension)' == '.lib' Or '%(Extension)' == '.xml'
+			                             Or '%(Filename)%(Extension)' == 'SqlServerSpatial170.dll'
+			                             Or '%(Filename)%(Extension)' == 'Microsoft.Data.SqlClient.SNI.dll'
+			                             Or '%(Filename)%(Extension)' == 'aspnetcorev2_inprocess.dll'
+			                             Or '%(Filename)%(Extension)' == 'openapi.json'
+			                             Or ('$(MSBuildProjectName)' == 'Coral.Desktop' And '%(Filename)%(Extension)' == 'Coral.Api.runtimeconfig.json')" />
+			<ResolvedFileToPublish Remove="@(_CoralUnusedFile)" />
+		</ItemGroup>
+		<Message Importance="normal" Text="Left out of the publish: @(_CoralUnusedFile->'%(Filename)%(Extension)', ', ')" />
+	</Target>
 </Project>

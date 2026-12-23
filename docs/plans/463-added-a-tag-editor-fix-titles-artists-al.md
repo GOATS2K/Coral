@@ -248,14 +248,32 @@ results.
 ## Cover
 
 The cover shows large (224, 160 on a phone) and centred, with Replace and Remove (or Add cover) under it, and "Save
-to" under those. Add, replace, remove. "Save to": **Each file** (embedded front cover; other pictures stay), **Album folder** (an image
-next to the music), **Only Coral** (Coral's artwork only). Album folder is offered only when it can't end up on other
-music: the tracks are one album and their folder (disc folders count as one) holds no other audio. Coral already
-prefers a folder image (IndexerService.PickArtwork), so writing into the files when a folder image exists also says
-so: "This folder has a cover image. Coral shows that one." The cover code builds on #470's `PickArtwork` and its
-`ArtworkImage` checks: a new image is checked with them before it is written into files or the folder, and the album's
-artwork is then picked again by that same code.Remove with "Album folder" moves the image to the undo
-store, never deletes it outright.
+to" under those. Add, replace, remove. "Save to": **Each file** (embedded front cover; other pictures stay), **Album
+folder** (an image next to the music), **Only Coral** (Coral's artwork only). Album folder is offered only when it
+can't end up on other music: the tracks are one album and their folder (disc folders count as one) holds no other
+audio.
+
+**Built on #462 and #470.** This task lands after both and uses their rules for which picture an album shows, never
+today's "a folder image always wins":
+- #462 makes a loose file with its own picture its own album, even next to a cover.jpg. So **"Each file" writes the
+  cover into every file of the album at once, never into some of them**: a part-written album could split. When the
+  album's files sit in a folder with other music, the cover goes into the album's files only, and the preview of the
+  save says which album the picture lands on. The message about an existing folder image follows #462's pick: it
+  shows only when #462's rules would still show the folder image after the save ("This folder has a cover image.
+  Coral shows that one."), and never otherwise.
+- The cover code uses #470's `PickArtwork` and `ArtworkImage` checks: a new image is checked with them before it is
+  written into files or the folder, and the album's artwork is then picked again by that same code (the `Files` job
+  after the save), so the dialog, the album page and later scans agree.
+- **A cover saved Only in Coral is kept when a later scan picks covers again.** Its Artwork row carries the
+  Coral-only flag, and #462's/#470's `PickArtwork` skips an album whose artwork has that flag: it neither replaces
+  nor deletes it (the same check as for a Coral-only tag value). If #462 later splits or joins that album, the
+  Coral-only cover follows the album that keeps most of its tracks, as favourites do (`MoveFavorites`). "Remove" with
+  Only Coral drops the flag, and the next pick runs as usual.
+- Tests: embedding into an album that shares its folder with a loose file doesn't split or join albums; a Coral-only
+  cover survives a rescan and a re-pick after a file's picture changes; the folder-image message shows only when
+  #462's pick keeps the folder image.
+
+Remove with "Album folder" moves the image to the undo store, never deletes it outright.
 
 ## Undo
 

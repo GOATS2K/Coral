@@ -87,12 +87,18 @@ Copy, before → after (a warning in the server log, once per start):
 
 After Kestrel started (`ApplicationStarted`), Coral reads the real addresses (`IServerAddressesFeature`) and prints
 plain lines with `Console.WriteLine`, like the other start lines. For `Network` it lists this computer's IPv4
-addresses on private networks and Tailscale (`NetworkInterface`, up, not loopback), at most 4.
+addresses on private networks (`NetworkInterface`, up, not loopback), at most 4:
+
+- First the addresses of adapters with a default gateway (the home network).
+- Adapters without a gateway are left out: Hyper-V's switch, WSL, Docker and VirtualBox make them, and no other device
+  reaches them. This holds on Windows, Linux and macOS.
+- Tailscale (100.64.0.0/10) comes last, with its own line: a phone without Tailscale can't open it.
 
 Copy, before → after:
 
 - — → `Open Coral on this computer: http://localhost:5000`
 - — → `Open Coral on other devices: http://192.168.1.20:5000` (one line per address)
+- — → `Open Coral on devices with Tailscale: http://100.101.102.103:5000`
 - — → `Coral answers only on this computer.` and `To open it on other devices, set Address to "Network" under Listen in config.json.` (for `ThisComputer`)
 - — → `This computer has no network address. Connect it to a network and start Coral again.` (for `Network` with no private address)
 - — → `Coral answers only at http://192.168.1.20:5000.` (one given address, or `--urls` with one address)
@@ -140,7 +146,8 @@ What Coral does, after the start, when it listens on the network. It stays small
 `WindowsFirewall.cs` with one call in `Program.cs`, so it can be removed without touching the rest:
 
 - It reads two things with the `HNetCfg.FwPolicy2` COM object, which works without admin rights: an enabled inbound
-  **Block** rule for this program's path on the current profile, and whether the current network is Public.
+  **Block** rule for this program's path on the current profile, and whether Public is the only current profile. The
+  Hyper-V switch is an unidentified (Public) network, so a PC whose real networks are Private also has the Public bit.
 - The `[ComImport]` interfaces list only the slots up to the last property Coral reads. The COM part is about 60 lines.
   Had it gone past about 100, the plan was one line that names the firewall part of the guide.
 - Coral never changes the firewall and never asks for admin rights.
@@ -150,7 +157,7 @@ Copy, before → after (one case at a time):
 
 - — → `Windows Firewall blocks Coral. Other devices can't open it.` then `To allow Coral, run this in PowerShell as administrator:` then the command, with the real path and port:
   `Get-NetFirewallApplicationFilter -Program '<path>\Coral.Api.exe' | Get-NetFirewallRule | Where-Object Action -eq Block | Remove-NetFirewallRule; New-NetFirewallRule -DisplayName "Coral" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5000 -Program '<path>\Coral.Api.exe' -Profile Private`
-- — → `This network is set to Public. Other devices can't open Coral.` and `Set the network to Private in Windows Settings › Network & internet.`
+- — → `This network is set to Public. Other devices may not be able to open Coral.` and `Set the network to Private in Windows Settings › Network & internet.`
 
 If the COM call fails, Coral prints nothing about the firewall. The guide still has the steps.
 

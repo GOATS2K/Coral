@@ -4,7 +4,10 @@ using System.Runtime.Versioning;
 
 namespace Coral.Api;
 
-/// <summary>What Coral reads from Windows Defender Firewall: a block rule for this program, and a Public network.</summary>
+/// <summary>
+/// What Coral reads from Windows Defender Firewall: a block rule for this program, and whether Public is the only
+/// profile of the networks this computer is on.
+/// </summary>
 public record FirewallState(bool BlocksProgram, bool PublicNetwork);
 
 /// <summary>
@@ -35,7 +38,7 @@ public static class WindowsFirewall
         if (state.PublicNetwork)
             return
             [
-                "This network is set to Public. Other devices can't open Coral.",
+                "This network is set to Public. Other devices may not be able to open Coral.",
                 "Set the network to Private in Windows Settings › Network & internet.",
             ];
         return [];
@@ -70,7 +73,8 @@ public static class WindowsFirewall
                 blocks = one[0] is INetFwRule { Enabled: true, Direction: NET_FW_RULE_DIR_IN, Action: NET_FW_ACTION_BLOCK } rule
                          && (rule.Profiles & current) != 0
                          && string.Equals(Environment.ExpandEnvironmentVariables(rule.ApplicationName ?? ""), program, StringComparison.OrdinalIgnoreCase);
-            return new FirewallState(blocks, (current & NET_FW_PROFILE2_PUBLIC) != 0);
+            // Only when Public is the only profile: Hyper-V's switch is an unidentified (Public) network next to a Private one
+            return new FirewallState(blocks, current == NET_FW_PROFILE2_PUBLIC);
         }
         catch (Exception e) when (e is COMException or InvalidCastException or UnauthorizedAccessException)
         {

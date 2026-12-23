@@ -16,7 +16,11 @@
 		<SkipFrontendBuild>false</SkipFrontendBuild>
 		<SkipEssentiaBuild>false</SkipEssentiaBuild>
 		<PublishSingleFile>true</PublishSingleFile>
-		<DebugType>embedded</DebugType>
+		<!-- Compressed: a single file reads the PDBs embedded in its assemblies (Directory.Build.props) only then, so
+		     stack traces in the log keep their line numbers. -->
+		<EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+		<!-- No web.config: it is for IIS, and the zip runs its own web server. -->
+		<IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
 	</PropertyGroup>
 
 	<ItemGroup>

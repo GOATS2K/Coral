@@ -1068,7 +1068,11 @@ dialog.qs::backdrop { background: var(--scrim); }
 .release-sheet h3 { font-size: 22px; line-height: 28px; font-weight: 700; margin-bottom: 4px; }
 .release-sheet .rt-buttons { width: 100%; display: grid; grid-template-columns: 1fr 1fr; margin: 16px 0 12px; }
 .release-sheet .rt-buttons .pill { justify-content: center; height: 44px; font-size: 17px; }
-.release-sheet .rs-go { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+/* The top (cover, title, line) is one link to the album page. */
+.release-sheet .rs-top { display: flex; flex-direction: column; align-items: center; width: 100%; color: inherit; text-decoration: none; border-radius: 12px;
+  -webkit-tap-highlight-color: transparent; }
+.release-sheet .rs-top:active { opacity: .6; }
+.release-sheet .rs-top:focus-visible { outline: 2px solid var(--accent, var(--text)); outline-offset: 4px; }
 .release-sheet .rt-list { width: calc(100% + 24px); margin: 0 -12px; text-align: left; }
 @media (max-width: 767px) {
   .disco-bar { top: 0; height: 52px; margin: 0 -16px 16px; padding: 0 16px; gap: 8px; }

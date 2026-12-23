@@ -131,7 +131,7 @@ public static class Icons
     public const string Download = "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14";
     /// <summary>Start radio: a dot with two arcs each side (web I.Radio).</summary>
     public const string Radio = "M14 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0z M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8";
-    /// <summary>Find similar tracks: a four-point sparkle and a small one.</summary>
+    /// <summary>Recommend this track again: a four-point sparkle and a small one.</summary>
     /// <summary>Don’t recommend this track: a circle with a slash.</summary>
     public const string NoRecommend = "M4,12 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 z M6.4 6.4l11.2 11.2";
     public const string Sparkle = "M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z";

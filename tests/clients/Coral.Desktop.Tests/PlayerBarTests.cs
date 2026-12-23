@@ -43,7 +43,7 @@ public class PlayerBarTests
         var menu = _shell.PlayerBarMenu(t with { Artists = [t.Artists[1], t.Artists[0]] }); // the API's order: Guest first
         Assert.Equal(
         [
-            "Find similar tracks", "Add to queue", "Add to playlist", "Download", "—", "Go to album", "Add to favourites", "Track details", "—",
+            "Add to queue", "Add to playlist", "Download", "—", "Go to album", "Add to favourites", "Track details", "—",
             "[Artists]", "Lenzman", "Slay",
         ], Labels(menu));
         Assert.DoesNotContain("Play next", Labels(menu));

@@ -172,11 +172,19 @@ public record ListenAddress(ListenKind Kind, int Port, IPAddress? Address = null
     /// <summary>
     /// The plain lines for the error that stopped Kestrel from listening, or null when it is another error.
     /// </summary>
-    public string[]? BindErrorLines(Exception error)
+    public string[]? BindErrorLines(Exception error) => BindErrorLines(error, OperatingSystem.IsWindows());
+
+    /// <param name="windows">
+    /// On Windows, AccessDenied (WSAEACCES) means a reserved port range (Hyper-V, WSL, Docker Desktop) or a port another
+    /// program holds for itself, never a port under 1024. It gets the lines of a port in use.
+    /// </param>
+    public string[]? BindErrorLines(Exception error, bool windows)
     {
         var socketError = SocketErrorOf(error);
         if (socketError == null)
             return null;
+        if (windows && socketError == SocketError.AccessDenied)
+            socketError = SocketError.AddressAlreadyInUse;
 
         var fix = Kind == ListenKind.FromHost ? "Check --urls or ASPNETCORE_URLS." : null;
         var port = Port > 0 ? Port.ToString() : null;

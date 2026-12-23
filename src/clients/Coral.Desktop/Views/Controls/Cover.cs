@@ -307,5 +307,4 @@ public static class CoverSizes
         };
         return bigger is null ? url : new Uri(text[..start] + bigger + (end < 0 ? "" : text[end..]), url.IsAbsoluteUri ? UriKind.Absolute : UriKind.Relative);
     }
-
 }

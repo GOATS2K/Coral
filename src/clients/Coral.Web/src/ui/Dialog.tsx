@@ -25,7 +25,7 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
     const d = ref.current
     if (!d || d.open) return
     d.showModal()
-    const field = d.querySelector<HTMLInputElement>('input')
+    const field = d.querySelector<HTMLInputElement>('input:not([data-no-focus])')
     if (field) { field.focus(); field.select() } else d.querySelector<HTMLButtonElement>('.dlg-cancel, .dlg-close')?.focus()
   }, [])
   return (

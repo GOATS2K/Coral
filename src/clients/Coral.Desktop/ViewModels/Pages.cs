@@ -89,26 +89,18 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
 
     public override bool ShowsLibrary => true;
 
-    // DESIGN ONLY (task 454): the notice while the first sound analysis runs, in the three options on review. The
-    // option comes from CORAL_DESIGN_ANALYSIS ("card", "panel" or "line"). Hiding it, the size threshold and the
-    // server's time left are wired after a design is approved.
+    // DESIGN ONLY (task 454): Home's card while the first sound analysis runs (option A, approved). Hiding it, the size
+    // threshold and the server's time left are wired in the build.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowAnalysisCard), nameof(ShowAnalysisPanel), nameof(ShowAnalysisLine),
-        nameof(AnalysisCardLine), nameof(AnalysisPanelLine), nameof(AnalysisQuietLine), nameof(AnalysisFraction))]
+    [NotifyPropertyChangedFor(nameof(ShowAnalysisCard), nameof(AnalysisCardLine), nameof(AnalysisFraction))]
     private SoundAnalysisStatusDto? _analysis;
 
     /// <summary>DESIGN ONLY: the time left the server will send, in seconds.</summary>
     internal static int? DesignSecondsLeft { get; set; }
-    private static string AnalysisOption => Environment.GetEnvironmentVariable("CORAL_DESIGN_ANALYSIS") ?? "card";
-    private bool AnalysisShown => Analysis is { Analysing: true, TotalTracks: > 0 };
-    public bool ShowAnalysisCard => AnalysisShown && AnalysisOption == "card";
-    public bool ShowAnalysisPanel => AnalysisShown && AnalysisOption == "panel";
-    public bool ShowAnalysisLine => AnalysisShown && AnalysisOption == "line";
+    public bool ShowAnalysisCard => Analysis is { Analysing: true, TotalTracks: > 0 };
     private string? AnalysisLeft => DesignSecondsLeft is { } s ? $"About {ModelExtensions.Length(s)} left" : null;
     private string AnalysisCount => Analysis is { } a ? $"{a.AnalysedTracks:N0} of {a.TotalTracks:N0}" : "";
     public string AnalysisCardLine => $"Coral is finding music that sounds alike · {AnalysisLeft ?? AnalysisCount}";
-    public string AnalysisPanelLine => AnalysisLeft is { } l ? $"{AnalysisCount} · {l}" : AnalysisCount;
-    public string AnalysisQuietLine => "Your music is ready to play. Coral is finding music that sounds alike." + (AnalysisLeft is { } l ? $" {l}." : "");
     public double AnalysisFraction => Analysis is { TotalTracks: > 0 } a ? (double)a.AnalysedTracks / a.TotalTracks : 0;
 
     protected override async Task Load()

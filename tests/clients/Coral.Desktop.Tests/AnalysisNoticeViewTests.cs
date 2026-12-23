@@ -10,7 +10,7 @@ using Coral.Desktop.ViewModels;
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// DESIGN (task 454): Home's notice for the first sound analysis in its three options, and Settings › Sound analysis
+/// DESIGN (task 454): Home's card for the first sound analysis (option A), and Settings › Sound analysis
 /// with the time left, on the kiruna <c>coral</c> server (<see cref="RealServer"/>) while it analyses. Saves PNGs to
 /// CORAL_VIEW_OUT. Returns at once without KIRUNA_SERVICE_CORAL_URL or CORAL_VIEW_OUT.
 /// </summary>
@@ -44,20 +44,15 @@ public class AnalysisNoticeViewTests
                 await Save(window, dir, $"desktop-settings-after-{Name(theme)}.png");
 
                 HomePageViewModel.DesignSecondsLeft = 9900;
-                foreach (var option in new[] { "before", "card", "panel", "line" })
-                {
-                    Environment.SetEnvironmentVariable("CORAL_DESIGN_ANALYSIS", option);
-                    shell.GoHomeCommand.Execute(null);
-                    await Settle(shell);
-                    var home = Assert.IsType<HomePageViewModel>(shell.CurrentPage);
-                    Assert.Null(home.Error);
-                    await Save(window, dir, $"desktop-home-{option}-{Name(theme)}.png");
-                }
+                shell.GoHomeCommand.Execute(null);
+                await Settle(shell);
+                var home = Assert.IsType<HomePageViewModel>(shell.CurrentPage);
+                Assert.Null(home.Error);
+                await Save(window, dir, $"desktop-home-card-{Name(theme)}.png");
             }
         }
         finally
         {
-            Environment.SetEnvironmentVariable("CORAL_DESIGN_ANALYSIS", null);
             HomePageViewModel.DesignSecondsLeft = null;
             SoundAnalysisPageViewModel.DesignSecondsLeft = null;
             app.RequestedThemeVariant = ThemeVariant.Dark;

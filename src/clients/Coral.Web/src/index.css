@@ -712,13 +712,6 @@ a.set-row:hover, button.set-row:hover:not(:disabled) { text-decoration: none; ba
 .analysis-notice .keep { white-space: nowrap; }
 .analysis-notice .msg > .num { display: block; color: var(--secondary); }
 .analysis-notice.offline-card { padding: 8px 8px 8px 16px; }
-.analysis-notice.panel { margin: 0 0 32px; }
-.analysis-notice.panel .line { align-items: center; }
-.analysis-notice.panel .line .ib { margin: -8px -8px -8px 0; }
-.analysis-notice.panel .sub.num { margin-top: 12px; }
-.analysis-notice.quiet { display: flex; align-items: flex-start; gap: 12px; margin: -8px 0 32px; font-size: 15px; line-height: 22px; color: var(--secondary); }
-.analysis-notice.quiet .ring { margin-top: 2px; }
-.analysis-notice.quiet .hide { flex: none; line-height: 22px; font-size: 13px; font-weight: 600; color: var(--brand-text); }
 .sk { display: block; height: 14px; border-radius: 4px; background: var(--skeleton); flex: none; }
 .skeleton .sk-hero { display: flex; align-items: flex-end; gap: 32px; margin: 8px 0 32px; }
 .skeleton .sk-art { width: 232px; height: 232px; border-radius: 8px; }

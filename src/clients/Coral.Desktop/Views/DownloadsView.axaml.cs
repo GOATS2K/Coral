@@ -20,12 +20,12 @@ public partial class DownloadsView : UserControl
     {
         if (DataContext is not DownloadsPageViewModel vm || TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage) return;
         var start = await storage.TryGetFolderFromPathAsync(vm.Store.Location);
-        var picked = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        var picked = await FolderPicker.Pick(storage, new FolderPickerOpenOptions
         {
             Title = "Download location",
             AllowMultiple = false,
             SuggestedStartLocation = start,
         });
-        if (picked is [var folder] && folder.TryGetLocalPath() is { } path) vm.ChangeLocation(path);
+        if (picked is { } path) vm.ChangeLocation(path);
     }
 }

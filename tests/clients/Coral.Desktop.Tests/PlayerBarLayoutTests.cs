@@ -59,6 +59,42 @@ public class PlayerBarLayoutTests
         }
     }
 
+    /// <summary>The times beside the seek bar show whole, and a long title leaves the controls in the middle.</summary>
+    [AvaloniaTheory]
+    [InlineData(200)]
+    [InlineData(29 * 60 + 31)]
+    [InlineData(4507)]
+    [InlineData(11 * 3600)]
+    public async Task TheTimesAreNotCutOff(int seconds)
+    {
+        var ui = await ViewShell.Create();
+        var window = ui.Window();
+        try
+        {
+            ui.Shell.Play([Make.Track("A guest mix with a long name for a show on the radio (Guest Mix) [October 2026]", seconds: seconds)], 0, null);
+            var bar = window.GetVisualDescendants().OfType<PlayerBar>().Single();
+            foreach (var width in new double[] { 768, 1440, 2560, 3000 })
+            {
+                window.Width = width;
+                await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(100));
+                var transport = Named(bar, "Transport");
+                var middle = transport.TranslatePoint(new Point(transport.Bounds.Width / 2, 0), window)!.Value.X;
+                Assert.InRange(middle, window.Bounds.Width / 2 - 1, window.Bounds.Width / 2 + 1);
+                foreach (var time in transport.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("num")))
+                {
+                    var needs = time.TextLayout.WidthIncludingTrailingWhitespace;
+                    Assert.True(needs <= time.Bounds.Width + 0.01, $"{time.Text} needs {needs:0.0} and has {time.Bounds.Width:0.0} ({width} wide)");
+                }
+            }
+            if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is { Length: > 0 } dir)
+                window.CaptureRenderedFrame()?.Save(Path.Combine(dir, $"time-{seconds}.png"));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>Play in the middle of the mini player, and the same 16 px under it as at its sides.</summary>
     [AvaloniaFact]
     public async Task TheMiniPlayerIsCentredWithRoomBelow()

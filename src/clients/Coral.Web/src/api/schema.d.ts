@@ -1615,7 +1615,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The next tracks of a shuffle of the library, or of the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out. No seed starts a new order. */
+        /** Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out. */
         get: operations["Shuffle"];
         put?: never;
         post?: never;
@@ -2544,11 +2544,6 @@ export interface components {
         };
         SetUserRoleRequest: {
             role: components["schemas"]["UserRole"];
-        };
-        ShuffleDto: {
-            /** Format: uuid */
-            seed: string;
-            tracks: components["schemas"]["SimpleTrackDto"][];
         };
         SimpleAlbumDto: {
             /** Format: uuid */
@@ -6296,8 +6291,6 @@ export interface operations {
     Shuffle: {
         parameters: {
             query?: {
-                seed?: string;
-                after?: string;
                 find?: string;
                 limit?: number;
             };
@@ -6313,7 +6306,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShuffleDto"];
+                    "application/json": components["schemas"]["SimpleTrackDto"][];
                 };
             };
         };

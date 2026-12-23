@@ -43,7 +43,7 @@ const tracks = albums.flatMap((a) => (a.tracks ?? []).map((t): S['TrackDto'] => 
 
 /**
  * The Tracks page's library: the albums' tracks and 1,200 more, with a 1-hour mix on Salt Marsh. Sorted and found
- * as the server does (/api/tracks/page), and shuffled per seed (/api/tracks/shuffle).
+ * as the server does (/api/tracks/page), and shuffled (/api/tracks/shuffle).
  */
 export const libraryTracks: S['SimpleTrackDto'][] = [
   ...albums.flatMap((a) => a.tracks ?? []),
@@ -62,19 +62,14 @@ export function trackList(find = '') {
 export function shuffleList(find = '') {
   return trackList(find).filter((t) => find.trim() || t.durationInSeconds <= 1200)
 }
-function shuffleKey(seed: string, id: string) {
-  let h = 2166136261
-  for (const c of seed + id) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
-  return h >>> 0
-}
-let seeds = 0
-function shuffle(url: URL): S['ShuffleDto'] {
-  const seed = url.searchParams.get('seed') ?? `00000000-0000-4000-8000-5eed${String(++seeds).padStart(8, '0')}`
-  const find = url.searchParams.get('find') ?? ''
-  const order = shuffleList(find).sort((a, b) => shuffleKey(seed, a.id) - shuffleKey(seed, b.id) || a.id.localeCompare(b.id))
-  const after = url.searchParams.get('after')
-  const from = after ? order.findIndex((t) => t.id === after) + 1 : 0
-  return { seed, tracks: order.slice(from, from + Number(url.searchParams.get('limit') ?? 50)) }
+/** Random tracks, as the server answers: up to `limit`, each once. */
+function shuffle(url: URL): S['SimpleTrackDto'][] {
+  const list = shuffleList(url.searchParams.get('find') ?? '')
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]]
+  }
+  return list.slice(0, Number(url.searchParams.get('limit') ?? 500))
 }
 
 /** Search over the fake library: names that contain the query, the first match as the top result. */

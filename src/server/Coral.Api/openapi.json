@@ -4341,25 +4341,9 @@
         "tags": [
           "Tracks"
         ],
-        "summary": "The next tracks of a shuffle of the library, or of the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out. No seed starts a new order.",
+        "summary": "Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.",
         "operationId": "Shuffle",
         "parameters": [
-          {
-            "name": "seed",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
           {
             "name": "find",
             "in": "query",
@@ -4373,7 +4357,7 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 50
+              "default": 500
             }
           }
         ],
@@ -4383,7 +4367,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShuffleDto"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SimpleTrackDto"
+                  }
                 }
               }
             }
@@ -7543,25 +7530,6 @@
         "properties": {
           "role": {
             "$ref": "#/components/schemas/UserRole"
-          }
-        }
-      },
-      "ShuffleDto": {
-        "required": [
-          "seed",
-          "tracks"
-        ],
-        "type": "object",
-        "properties": {
-          "seed": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "tracks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SimpleTrackDto"
-            }
           }
         }
       },

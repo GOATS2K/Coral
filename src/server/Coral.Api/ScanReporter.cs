@@ -1,4 +1,5 @@
 using Coral.Database.Models;
+using Coral.Services;
 using Coral.Services.ChannelWrappers;
 using Microsoft.AspNetCore.SignalR;
 using System.Collections.Concurrent;
@@ -38,9 +39,12 @@ public class ScanReporter : IScanReporter
     private readonly ConcurrentDictionary<Guid, ScanJobProgress> _scanJobs = new();
     private readonly IHubContext<LibraryHub, ILibraryHubClient> _hubContext;
 
-    public ScanReporter(IHubContext<LibraryHub, ILibraryHubClient> hubContext)
+    private readonly TrackListCache? _trackList;
+
+    public ScanReporter(IHubContext<LibraryHub, ILibraryHubClient> hubContext, TrackListCache? trackList = null)
     {
         _hubContext = hubContext;
+        _trackList = trackList;
     }
 
     public void RegisterScan(Guid? requestId, int expectedTracks, MusicLibrary library)
@@ -248,6 +252,8 @@ public class ScanReporter : IScanReporter
 
     private async Task EmitScanComplete(ScanCompleteDto scanComplete)
     {
+        // The apps load the library again: the Tracks list must too.
+        _trackList?.Clear();
         await _hubContext.Clients.All.LibraryScanComplete(scanComplete);
     }
 

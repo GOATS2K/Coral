@@ -9,7 +9,7 @@ namespace Coral.Desktop.Tests;
 
 /// <summary>
 /// Task 466: Tracks in the sidebar, a Tracks page the server pages, Shuffle with a new order and no long or hidden
-/// tracks, and a queue that holds 500 ahead (so Play on takes them along).
+/// tracks, and a queue of at most 500 tracks from one request.
 /// </summary>
 [Collection(nameof(Snapshots))]
 public class TracksPageTests : IDisposable
@@ -88,29 +88,18 @@ public class TracksPageTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task ShufflePlaysAtOnceHolds500AheadAndTopsUp()
+    public async Task ShufflePlays500RandomTracksWithNoLongOnesInAnotherOrderEachTime()
     {
         var page = await Open();
         _player.Shuffle = true;
 
         await page.ShufflePlayCommand.ExecuteAsync(null);
-        await Until(() => _player.Queue.Count == 501);
 
         var first = QueueIds();
-        Assert.False(_player.Shuffle);
-        Assert.Equal(501, first.Distinct().Count());
+        Assert.Equal(500, first.Distinct().Count());
         Assert.DoesNotContain(_mix.Id, first);
-        Assert.NotEqual(Listed().Take(501).Select(t => t.Id), first);
-
-        // 60 on: fewer than 450 ahead, so it fills back to 500.
-        _player.Jump(60);
-        await Until(() => _player.Queue.Count == 561);
-        Assert.Equal(first, QueueIds().Take(501));
-        Assert.Equal(561, QueueIds().Distinct().Count());
-
-        // Another Shuffle: another order.
+        Assert.False(_player.Shuffle);
         await page.ShufflePlayCommand.ExecuteAsync(null);
-        await Until(() => _player.Queue.Count == 501);
         Assert.NotEqual(first, QueueIds());
     }
 
@@ -122,134 +111,52 @@ public class TracksPageTests : IDisposable
         await Until(() => page.Tracks.Count == Listed("salt").Count);
 
         await page.ShufflePlayCommand.ExecuteAsync(null);
-        await Until(() => _player.Queue.Count == Listed("salt").Count);
 
         Assert.Equal(Listed("salt").Select(t => t.Id).Order(), QueueIds().Order());
         Assert.Contains(_mix.Id, QueueIds());
     }
 
     [AvaloniaFact]
-    public async Task ARowPlaysOnThroughTheWholeListPastTheLoadedRows()
+    public async Task ARowPlaysTheNext500OfTheListPastTheLoadedRows()
     {
         var page = await Open();
 
         page.Tracks[2].PlayCommand.Execute(null);
-        await Until(() => _player.Queue.Count == 501);
+        await Until(() => _player.Queue.Count == 500);
 
-        Assert.Equal(Listed().Skip(2).Take(501).Select(t => t.Id), QueueIds());
+        Assert.Equal(Listed().Skip(2).Take(500).Select(t => t.Id), QueueIds());
         Assert.Equal(PlaybackContextKind.Tracks, _player.Context?.Kind);
     }
 
     [AvaloniaFact]
-    public async Task AnotherPlayStopsTheTopUp()
-    {
-        var page = await Open();
-        page.Tracks[0].PlayCommand.Execute(null);
-        await Until(() => _player.Queue.Count == 501);
-
-        _shell.Play([Make.Track("Elsewhere")], 0, null);
-        Assert.Single(_player.Queue);
-        await Task.Delay(100);
-        Assert.Single(_player.Queue);
-    }
-
-    [AvaloniaFact]
-    public async Task AnAlbumStartedWhileTheNextPageLoadsKeepsItsOwnQueue()
-    {
-        var page = await Open();
-        var held = new TaskCompletionSource<TrackPageDto>();
-        var list = Listed();
-        _api.TrackPage(Arg.Any<TrackSort>(), Arg.Any<string>(), Arg.Is<int>(o => o > 0), Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(ci => held.Task);
-
-        page.Tracks[0].PlayCommand.Execute(null);
-        await Until(() => _player.Queue.Count == 50);
-        _ = _api.Received().TrackPage(Arg.Any<TrackSort>(), Arg.Any<string>(), 50, Arg.Any<int>(), Arg.Any<CancellationToken>());
-        var album = new[] { Make.Track("Album 1"), Make.Track("Album 2"), Make.Track("Album 3") };
-        _shell.Play(album, 0, new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid()));
-        held.SetResult(new TrackPageDto { Total = list.Count, Tracks = list.Skip(50).Take(200).ToList() });
-        await Task.Delay(100);
-
-        Assert.Equal(album.Select(t => t.Id), QueueIds());
-    }
-
-    [AvaloniaFact]
-    public async Task AnAlbumStartedWhileShuffleStartsWins()
-    {
-        var page = await Open();
-        var held = new TaskCompletionSource<ShuffleDto>();
-        _api.Shuffle(Arg.Any<Guid?>(), Arg.Any<Guid?>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(held.Task);
-
-        var shuffle = page.ShufflePlayCommand.ExecuteAsync(null);
-        var album = new[] { Make.Track("Album 1"), Make.Track("Album 2") };
-        _shell.Play(album, 0, new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid()));
-        held.SetResult(new ShuffleDto { Seed = Guid.NewGuid(), Tracks = Listed().Take(50).ToList() });
-        await shuffle;
-
-        Assert.Equal(album.Select(t => t.Id), QueueIds());
-    }
-
-    [AvaloniaFact]
-    public async Task WithShuffleOnARowPlaysFirstThenTheWholeListInRandomOrder()
+    public async Task WithShuffleOnARowPlaysFirstThenIts500InRandomOrder()
     {
         var page = await Open();
         _player.Shuffle = true;
 
         page.Tracks[2].PlayCommand.Execute(null);
-        await Until(() => _player.Queue.Count == 501);
+        await Until(() => _player.Queue.Count == 500);
 
-        var ids = QueueIds();
-        var clicked = Listed()[2].Id;
-        Assert.Equal(clicked, ids[0]);
-        Assert.Equal(501, ids.Distinct().Count());
-        // Past the first 50 too: not the list's order.
-        // Their places in the list go up and down (in list order they would only go up).
-        var listed = Listed();
-        var place = Enumerable.Range(0, listed.Count).ToDictionary(i => listed[i].Id);
-        var later = ids.Skip(51).Take(200).Select(id => place[id]).ToList();
-        Assert.True(later.Skip(1).Where((p, i) => p < later[i]).Count() > 50);
-        Assert.True(_player.Shuffle);
-    }
-
-    /// <summary>
-    /// Controlling another device: the next 450 go there as Add to queue, also while this computer still shows the old
-    /// context (the hub mirrors the Tracks context back later).
-    /// </summary>
-    [AvaloniaFact]
-    public async Task ShuffleOnAnotherDeviceSendsIt500EvenBeforeTheContextComesBack()
-    {
-        var page = await Open();
-        var sent = new List<PlaybackCommandDto>();
-        _player.Context = new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid());
-        _player.Remote = sent.Add;
-
-        await page.ShufflePlayCommand.ExecuteAsync(null);
-        await Until(() => sent.Where(c => c.Kind == PlaybackCommandKind.AddToQueue).Sum(c => c.TrackIds!.Count) == 450);
-
-        var first = sent.Single(c => c.Kind == PlaybackCommandKind.PlayTracks).TrackIds!;
-        var added = sent.Where(c => c.Kind == PlaybackCommandKind.AddToQueue).SelectMany(c => c.TrackIds!).ToList();
-        Assert.Equal(50, first.Count);
-        Assert.Equal(500, first.Concat(added).Distinct().Count());
+        var from = Listed().Skip(2).Take(500).Select(t => t.Id).ToList();
+        Assert.Equal(from[0], QueueIds()[0]);
+        Assert.Equal(from.Order(), QueueIds().Order());
+        Assert.NotEqual(from, QueueIds());
     }
 
     [AvaloniaFact]
-    public async Task AnotherPlayThereStopsTheFillForTheOtherDevice()
+    public async Task AnAlbumStartedWhileShuffleLoadsWins()
     {
         var page = await Open();
-        var sent = new List<PlaybackCommandDto>();
-        _player.Remote = c =>
-        {
-            sent.Add(c);
-            // The hub mirrors the Tracks context back, then the other device plays an album.
-            if (c.Kind == PlaybackCommandKind.PlayTracks) _player.Context = new PlaybackContext(PlaybackContextKind.Tracks, Guid.Empty);
-            if (c.Kind == PlaybackCommandKind.AddToQueue) _player.Context = new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid());
-        };
+        var held = new TaskCompletionSource<IReadOnlyList<SimpleTrackDto>>();
+        _api.Shuffle(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(held.Task);
 
-        await page.ShufflePlayCommand.ExecuteAsync(null);
-        await Until(() => sent.Any(c => c.Kind == PlaybackCommandKind.AddToQueue));
-        await Task.Delay(200);
+        var shuffle = page.ShufflePlayCommand.ExecuteAsync(null);
+        var album = new[] { Make.Track("Album 1"), Make.Track("Album 2") };
+        _shell.Play(album, 0, new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid()));
+        held.SetResult(Listed().Take(500).ToList());
+        await shuffle;
 
-        Assert.Single(sent, c => c.Kind == PlaybackCommandKind.AddToQueue);
+        Assert.Equal(album.Select(t => t.Id), QueueIds());
     }
 
     [AvaloniaFact]

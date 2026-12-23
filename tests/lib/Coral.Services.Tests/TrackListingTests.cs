@@ -12,16 +12,13 @@ namespace Coral.Services.Tests;
 
 /// <summary>
 /// The user (task 466): the Tracks page pages on the server in Coral.Web's order, and Shuffle plays the whole library
-/// in a new order every time, with no repeats, and with no tracks over 20 minutes or hidden tracks.
+/// in random order, with no tracks over 20 minutes or hidden tracks.
 /// </summary>
 public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fixture)
 {
-    private readonly TrackListCache _cache = new();
-
-    /// <summary>Each call a new service (as each request), sharing the server's one cache.</summary>
     private LibraryService Library() => new(TestDatabase.Context, new ScanChannel(),
         Substitute.For<ILogger<LibraryService>>(), Substitute.For<IEmbeddingService>(),
-        new ArtworkMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context), _cache);
+        new ArtworkMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
 
     private async Task OnlyTheseTracks()
     {
@@ -52,20 +49,6 @@ public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fi
     {
         await TestDatabase.Context.SaveChangesAsync();
         TestDatabase.Context.ChangeTracker.Clear();
-    }
-
-    private async Task<List<Guid>> ShuffleAll(Guid seed, string? find = null, int limit = 3)
-    {
-        var ids = new List<Guid>();
-        Guid? after = null;
-        while (true)
-        {
-            var page = await Library().GetShuffle(seed, after, find, limit);
-            Assert.Equal(seed, page.Seed);
-            if (page.Tracks.Count == 0) return ids;
-            ids.AddRange(page.Tracks.Select(t => t.Id));
-            after = page.Tracks[^1].Id;
-        }
     }
 
     // The order of these titles from Coral.Web's sort: a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }).
@@ -125,8 +108,11 @@ public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fi
         Assert.Equal(["Other"], (await Library().GetTrackPage(TrackSort.Title, "bjork", 0, 200)).Tracks.Select(t => t.Title));
     }
 
+    private async Task<List<Guid>> Shuffle(string? find = null, int limit = 500) =>
+        (await Library().GetShuffle(find, limit)).Select(t => t.Id).ToList();
+
     [Fact]
-    public async Task Shuffle_PlaysEveryTrackOnce_LeavesOutLongAndHiddenTracks()
+    public async Task Shuffle_LeavesOutLongAndHiddenTracks_EachOnce()
     {
         var db = TestDatabase;
         var me = db.SignIn("me");
@@ -142,76 +128,26 @@ public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fi
         await Save();
         db.Context.CurrentUserId = me;
 
-        var played = await ShuffleAll(Guid.NewGuid());
+        var played = await Shuffle();
 
-        Assert.Equal(played.Count, played.Distinct().Count());
         Assert.Equal(tracks.Select(t => t.Id).Append(theirs.Id).Order(), played.Order());
         Assert.DoesNotContain(mix.Id, played);
         Assert.DoesNotContain(mine.Id, played);
+        Assert.Equal(5, (await Shuffle(limit: 5)).Distinct().Count());
     }
 
     [Fact]
-    public async Task Shuffle_SeedsGiveOrders_SameSeedSameOrder()
-    {
-        await OnlyTheseTracks();
-        for (var i = 0; i < 30; i++) Add($"Track {i}");
-        await Save();
-        var seed = Guid.NewGuid();
-
-        var first = await ShuffleAll(seed);
-        var again = await ShuffleAll(seed, limit: 7);
-        var other = await ShuffleAll(Guid.NewGuid());
-
-        Assert.Equal(first, again);
-        Assert.NotEqual(first, other);
-        Assert.Equal(first.Order(), other.Order());
-        // Not the list's own order.
-        var listed = (await Library().GetTrackPage(TrackSort.Title, null, 0, 200)).Tracks.Select(t => t.Id);
-        Assert.NotEqual(listed, first);
-    }
-
-    [Fact]
-    public async Task Shuffle_NoSeed_StartsANewOrder()
+    public async Task Shuffle_GivesAnotherOrderEachTime()
     {
         await OnlyTheseTracks();
         for (var i = 0; i < 30; i++) Add($"Track {i}");
         await Save();
 
-        var a = await Library().GetShuffle(null, null, null, 30);
-        var b = await Library().GetShuffle(null, null, null, 30);
+        var a = await Shuffle();
+        var b = await Shuffle();
 
-        Assert.NotEqual(a.Seed, b.Seed);
-        Assert.NotEqual(a.Tracks.Select(t => t.Id), b.Tracks.Select(t => t.Id));
-    }
-
-    [Fact]
-    public async Task Shuffle_TrackAddedLater_StillPlays_DeletedCursorStillPages()
-    {
-        await OnlyTheseTracks();
-        for (var i = 0; i < 10; i++) Add($"Track {i}");
-        await Save();
-        var seed = Guid.NewGuid();
-        var start = await Library().GetShuffle(seed, null, null, 3);
-        var cursor = start.Tracks[^1].Id;
-
-        await TestDatabase.Context.Tracks.Where(t => t.Id == cursor).ExecuteDeleteAsync();
-        // A track added during the run, with an id that lands after the cursor in this seed's order.
-        var cursorKey = ShuffleOrder.Key(seed, cursor);
-        var addedId = Guid.NewGuid();
-        while (ShuffleOrder.Key(seed, addedId) <= cursorKey) addedId = Guid.NewGuid();
-        Add("Added later").Id = addedId;
-        await Save();
-        var rest = new List<Guid>();
-        Guid? after = cursor;
-        while ((await Library().GetShuffle(seed, after, null, 3)) is { Tracks.Count: > 0 } page)
-        {
-            rest.AddRange(page.Tracks.Select(t => t.Id));
-            after = page.Tracks[^1].Id;
-        }
-
-        Assert.Contains(addedId, rest);
-        Assert.Equal(8, rest.Count);
-        Assert.Empty(rest.Intersect(start.Tracks.Select(t => t.Id)));
+        Assert.Equal(a.Order(), b.Order());
+        Assert.NotEqual(a, b);
     }
 
     [Fact]
@@ -229,34 +165,9 @@ public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fi
         await Save();
         db.Context.CurrentUserId = me;
 
-        var played = await ShuffleAll(Guid.NewGuid(), find: "DEEP", limit: 2);
-        var shown = (await Library().GetTrackPage(TrackSort.Title, "DEEP", 0, 200)).Tracks.Select(t => t.Id);
+        var played = await Shuffle("DEEP");
 
         Assert.Equal(new[] { a.Id, b.Id, c.Id }.Order(), played.Order());
-        Assert.Equal(shown.Order(), played.Order());
-    }
-
-    [Fact]
-    public async Task Page_KeptInMemory_ChangesWithTheLibrary()
-    {
-        await OnlyTheseTracks();
-        var a = Add("Alpha", artist: "Zed");
-        var b = Add("Beta", artist: "Moby");
-        await Save();
-        Assert.Equal(["Alpha", "Beta"], (await Library().GetTrackPage(TrackSort.Title, null, 0, 200)).Tracks.Select(t => t.Title));
-        Assert.Equal(["Beta", "Alpha"], (await Library().GetTrackPage(TrackSort.Artist, null, 0, 200)).Tracks.Select(t => t.Title));
-
-        // A rename by ExecuteUpdate (no SaveChanges), an artist renamed, a track added and one deleted.
-        await TestDatabase.Context.Tracks.Where(t => t.Id == a.Id).ExecuteUpdateAsync(u => u.SetProperty(t => t.Title, "Omega"));
-        await TestDatabase.Context.Artists.Where(x => x.Name == "Zed").ExecuteUpdateAsync(u => u.SetProperty(x => x.Name, "Abba"));
-        Assert.Equal(["Beta", "Omega"], (await Library().GetTrackPage(TrackSort.Title, null, 0, 200)).Tracks.Select(t => t.Title));
-        Assert.Equal(["Omega", "Beta"], (await Library().GetTrackPage(TrackSort.Artist, null, 0, 200)).Tracks.Select(t => t.Title));
-
-        Add("Gamma");
-        await Save();
-        await TestDatabase.Context.Tracks.Where(t => t.Id == b.Id).ExecuteDeleteAsync();
-        var page = await Library().GetTrackPage(TrackSort.Title, null, 0, 200);
-        Assert.Equal(["Gamma", "Omega"], page.Tracks.Select(t => t.Title));
-        Assert.Equal(2, page.Total);
+        Assert.Equal(2, (await Shuffle("DEEP", limit: 2)).Distinct().Count());
     }
 }

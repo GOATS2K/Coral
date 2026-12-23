@@ -689,7 +689,7 @@ public class UpdateTests : IDisposable
     public async Task TheDailyCheckWaitsADayFromTheLastCheck()
     {
         var updater = new FakeUpdater();
-        var now = DateTimeOffset.Now;
+        var now = new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.Zero); // noon: five minutes earlier is the same day
         var run = Start(updater, new UpdateControllerOptions
         {
             Daily = true, FirstCheck = TimeSpan.FromMilliseconds(10), Every = TimeSpan.FromHours(1), LastChecked = now.AddMinutes(-5), Now = () => now,

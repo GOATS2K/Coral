@@ -95,4 +95,4 @@ It stays the one wrapper the app calls. "Show log" gets the same fixes. `Show` r
 
 ## Open
 
-- Explorer itself on a real Windows computer (odd names, long paths): the user tries it by hand before the merge.
+- Explorer itself on a real Windows computer (odd names, long paths): the coordinating agent checks it by hand before the merge.

@@ -145,7 +145,8 @@ internal class IndexCommand : AsyncCommand<IndexCommand.Settings>
 
     private async Task<MusicLibrary> GetOrCreateLibrary(string libraryPath)
     {
-        var existing = await _dbContext.MusicLibraries.FirstOrDefaultAsync(l => l.LibraryPath == libraryPath);
+        libraryPath = LibraryPaths.Normalize(libraryPath);
+        var existing = await _dbContext.FindLibrary(libraryPath);
         if (existing != null)
         {
             _console.MarkupLine($"[yellow]Using existing library: {existing.Id}[/]");

@@ -51,16 +51,30 @@ public class DirectoryScanner : IDirectoryScanner
         {
             // Match ScanLibrary logic - count only files that need processing
             var indexed = await IndexedFiles(library);
-            return contentDirectory
-                .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                .Count(f => IsAudioFile(f) && !IsIndexed(indexed, f));
+            return ReadFolder(library, contentDirectory, f => IsAudioFile(f) && !IsIndexed(indexed, f)).Count;
         }
 
         // Incremental mode - count only new/modified files since last scan
-        return contentDirectory
-            .EnumerateFiles("*.*", SearchOption.AllDirectories)
-            .Count(f => IsAudioFile(f) &&
-                        (f.LastWriteTimeUtc > library.LastScan || f.CreationTimeUtc > library.LastScan));
+        return ReadFolder(library, contentDirectory, f => IsAudioFile(f) &&
+            (f.LastWriteTimeUtc > library.LastScan || f.CreationTimeUtc > library.LastScan)).Count;
+    }
+
+    /// <summary>
+    /// The library's files that pass <paramref name="keep"/>. A folder that can't be read (access denied, an I/O
+    /// error, a drive gone halfway) logs a warning and throws: the scan stops, and it deletes no tracks. Keep
+    /// SearchOption.AllDirectories: EnumerationOptions' default skips what can't be read (IgnoreInaccessible).
+    /// </summary>
+    private List<FileInfo> ReadFolder(MusicLibrary library, DirectoryInfo directory, Func<FileInfo, bool> keep)
+    {
+        try
+        {
+            return directory.EnumerateFiles("*.*", SearchOption.AllDirectories).Where(keep).ToList();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("Can't read library {Directory}. No tracks deleted. {Reason}", library.LibraryPath, e.Message);
+            throw;
+        }
     }
 
     private static bool IsAudioFile(FileInfo file) => IsAudioPath(file.Name);
@@ -101,7 +115,7 @@ public class DirectoryScanner : IDirectoryScanner
         var contentDirectory = new DirectoryInfo(library.LibraryPath);
         if (!contentDirectory.Exists)
         {
-            _logger.LogWarning("Library {Directory} is unreachable; skipped it, and kept its tracks", library.LibraryPath);
+            _logger.LogWarning("Library {Directory} is unreachable. Kept its tracks.", library.LibraryPath);
             yield break;
         }
 
@@ -111,9 +125,7 @@ public class DirectoryScanner : IDirectoryScanner
             var indexed = await IndexedFiles(library);
 
             // Group files by directory, yield each group
-            var groups = contentDirectory
-                .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                .Where(f => IsAudioFile(f) && !IsIndexed(indexed, f))
+            var groups = ReadFolder(library, contentDirectory, f => IsAudioFile(f) && !IsIndexed(indexed, f))
                 .GroupBy(f => f.Directory?.FullName ?? "");
 
             foreach (var group in groups)
@@ -125,9 +137,7 @@ public class DirectoryScanner : IDirectoryScanner
         {
             _logger.LogInformation("Starting incremental scan of directory: {Directory}", library.LibraryPath);
 
-            var groups = contentDirectory
-                .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                .Where(f => IsAudioFile(f) &&
+            var groups = ReadFolder(library, contentDirectory, f => IsAudioFile(f) &&
                            (f.LastWriteTimeUtc > library.LastScan || f.CreationTimeUtc > library.LastScan))
                 .GroupBy(f => f.Directory?.FullName ?? "");
 

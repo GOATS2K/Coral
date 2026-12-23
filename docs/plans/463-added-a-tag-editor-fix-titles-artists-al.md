@@ -29,8 +29,16 @@ Untrue, Drum & Bass Sessions 2). The user picked A; option B (an Edit tags page)
 
 Mouse layouts only (web ≥ 768 and Desktop), as on Finder and Explorer:
 - **Ctrl-click** (⌘-click on macOS) adds or removes a row; **Shift-click** picks the range from the last picked row.
-  Space on a focused row with Ctrl/⌘ does the same from the keyboard. A plain click or Esc clears the pick. Double-click
-  still plays.
+  Space on a focused row with Ctrl/⌘ does the same from the keyboard. Esc clears the pick.
+- **Ctrl/⌘-click and Shift-click only pick, they never play**, on every list. A plain click does what it does today
+  and clears the pick: on lists that play on double-click a plain click only clears it (double-click still plays); on
+  `clickToPlay` lists (#466's Tracks page, where one click plays from that row and fills the queue through the whole
+  paged list) a plain click clears the pick and plays, as it does now.
+- **Shift ranges on paged lists** (#466's Tracks page): the pick keeps the range as positions in the list's current
+  sort and filter (from row 12 to row 840), plus the Ctrl/⌘-clicked rows. Rows of the range that haven't loaded yet
+  count from the start: the menu header shows the full count ("829 tracks"), and the menu action asks the server for
+  the track ids of that range with the same sort and filter, the way #466's play-from-here fills the queue. A change
+  of sort or filter clears the pick.
 - A picked row has the Pill fill (the menu highlight colour), with `aria-selected`; the list gets
   `aria-multiselectable`.
 - On every track list: album, playlist, Tracks, search, favourites, recently played, artist. The pick stays on its
@@ -133,10 +141,13 @@ artist page a track counts as a main release on.
 
 A file that is playing (or that another app holds open, on Windows) isn't written over, and Coral asks nothing about
 it: **it saves the file's tags by itself as soon as the file is free.**
-- The change shows in Coral at once (as a Coral-only value marked as waiting). TagWriteWorker writes the file when it
+- The change shows in Coral at once (as a Coral-only value marked as waiting: the row's line under the value reads
+  "Saves to the file when it is free."). TagWriteWorker writes the file when it
   is free: when PlaybackSessions says no device plays it any more, on a check every 5 minutes, and at startup.
 - Waiting writes are kept in the data folder (`tag-pending/`), so they survive a restart of Coral. Once written, the
-  Coral-only value goes. If the file changed meanwhile, the write is skipped and the value stays only in Coral.
+  Coral-only value goes. If the file changed meanwhile, the write is skipped and the value stays only in Coral: the row's line
+  reads "The file changed before Coral could save it. The change stays in Coral." and the usual "Only in Coral" line
+  follows it from then on.
 - **When the only unsaved files are waiting ones, no dialog opens**: the toast says so, "Saved 12 files. 1 saves when
   free." with Undo.
 - **The "not saved" dialog opens only for files that really can't be saved** (read-only, a format left out, a drive
@@ -253,7 +264,9 @@ store, never deletes it outright.
 ## Undo
 
 The last change per user (tags, renames, cover) can be undone from its toast ("Saved 13 files." / "Renamed 13 files."
-with Undo, the existing toast) and from the editor. Coral stores the old values, Coral-only rows, paths and the old
+with Undo, the existing toast) and from the editor: when the editor opens on files the last change touched, a glass
+"Undo last change" pill sits left of the dialog's buttons (in Save to's place on Rename and Cover, under it on Tags
+and From names). It is drawn in the build's first step and shown for approval before the rest is built. Coral stores the old values, Coral-only rows, paths and the old
 cover image under the data folder, and undoes through the same safe write and rename steps. A file changed since is
 skipped with "This file changed since." Undo of a rename brings the old names and folders back.
 
@@ -328,6 +341,10 @@ in the UI for what this plan calls a pattern.
 | Toast, files in use | — → "Saved 12 files. 1 saves when free." with "Undo" |
 | Reasons | — → "This file is playing.", "This file is read-only.", "Coral cannot reach this file's drive.", "Coral cannot write this type of file.", "This file changed since you opened it.", "Another file has this name.", "The check failed. The file is not changed.", "This file changed since." (Undo) |
 | Toasts | — → "Saved 13 files." / "Renamed 13 files." / "Saved the cover." with "Undo" |
+| Editor undo | — → "Undo last change" |
+| Value waiting for a file in use | — → "Saves to the file when it is free." |
+| Waiting write skipped | — → "The file changed before Coral could save it. The change stays in Coral." |
+| Menu of a Shift range on a paged list | — → header "829 tracks" |
 
 ## What changes (files)
 

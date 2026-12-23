@@ -1057,6 +1057,14 @@ public class IndexerService : IIndexerService
         {
             return [];   // DirectoryScanner has logged it
         }
+        // Nothing stored for this folder yet (its first scan, or one stopped before it saved anything): nothing can be
+        // missing, so the folder isn't listed a second time. Asked of the database, never of LastScan. Skipped files
+        // alone still get their check below.
+        if (!await _context.AudioFiles.AnyAsync(f => f.LibraryId == library.Id, cancellationToken)
+            && !await _context.SkippedFiles.AnyAsync(f => f.LibraryId == library.Id, cancellationToken))
+        {
+            return [];
+        }
         // Spelled as DirectoryScanner spells them (FileInfo.FullName under the same DirectoryInfo): a library stored
         // as "C:/Music" or "/music//x" once matched none of its files, and every track was deleted. A folder that
         // can't be read throws (UnauthorizedAccessException, IOException), and the scan stops before it deletes:

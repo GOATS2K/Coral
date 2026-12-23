@@ -497,6 +497,13 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
         var files = await new DirectoryScanner(context, _indexerLog).ListFiles(library, false, found);
         Assert.Equal(files.Count, found.Value);
         beforeRead?.Invoke(files);
+        return await IndexFromList(library, files);
+    }
+
+    /// <summary>Indexes <paramref name="files"/> as ScanWorker does after its listing (the delete check first).</summary>
+    private async Task<List<FileInfo>> IndexFromList(MusicLibrary library, List<FileInfo> files)
+    {
+        var context = TestDatabase.Context;
         var indexer = Indexer();
         await foreach (var _ in indexer.IndexDirectoryGroups(DirectoryScanner.Group(files).ToAsyncEnumerable(), library,
                            CancellationToken.None))
@@ -573,5 +580,99 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
         // ATL reads a missing file as a track without audio: one warning, no retries. It is stored as a skipped file,
         // which the next scan's DeleteMissingTracks removes, as for any file gone from the folder.
         Assert.Single(_indexerLog.Warnings, w => w.Contains(gone!) && w.Contains("no audio"));
+    }
+
+    /// <summary>Makes <paramref name="folder"/> unreadable; false where that proves nothing (Windows, or root).</summary>
+    private static bool Lock(string folder)
+    {
+        if (OperatingSystem.IsWindows()) return false;
+        File.SetUnixFileMode(folder, UnixFileMode.None);
+        try
+        {
+            Directory.GetFiles(folder);
+            return false;   // root reads it anyway
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    private static void Unlock(string folder) =>
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+    [Fact]
+    public async Task AFirstScan_ListsTheFolderOnce()
+    {
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder);
+        var locked = Path.Combine(folder, "Who Discovered Me");
+        var proves = false;
+
+        // After the scanner's listing, a subfolder can't be read: a second listing (the delete check) would throw.
+        // Its files are left out of the reading, which this test isn't about.
+        await ScanFromList(library, files =>
+        {
+            proves = Lock(locked);
+            files.RemoveAll(f => f.DirectoryName == locked);
+        });
+        Unlock(locked);
+        if (!proves) return;
+
+        Assert.DoesNotContain(_indexerLog.Warnings, w => w.Contains("Can't read"));
+        var paths = await Ours(TestDatabase.Context.Tracks).Select(t => t.AudioFile.FilePath).ToListAsync();
+        Assert.Contains(paths, p => p.Contains("Discovery" + Path.DirectorySeparatorChar));
+    }
+
+    [Fact]
+    public async Task AFirstScanStoppedAfterSavingSomeFiles_TheNextOneDeletesWhatIsGone()
+    {
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder);
+        // Stopped after its first batch: only one album was saved
+        var listed = await new DirectoryScanner(TestDatabase.Context, _indexerLog).ListFiles(library, false);
+        await IndexFromList(library, listed.Where(f => f.DirectoryName!.EndsWith("Discovery")).ToList());
+        var saved = await Ours(TestDatabase.Context.Tracks).Select(t => t.AudioFile.FilePath).ToListAsync();
+        Assert.NotEmpty(saved);
+
+        File.Delete(saved[0]);
+        await ScanFromList(library);
+
+        var paths = await Ours(TestDatabase.Context.Tracks).Select(t => t.AudioFile.FilePath).ToListAsync();
+        Assert.DoesNotContain(saved[0], paths);
+        Assert.Contains(paths, p => p.Contains("Who Discovered Me"));
+    }
+
+    [Fact]
+    public async Task ARescan_DeletesARemovedFile()
+    {
+        var folder = MusicFolder();
+        var library = await StoredLibrary(folder);
+        await ScanFromList(library);
+        var before = await Ours(TestDatabase.Context.Tracks).Select(t => t.AudioFile.FilePath).ToListAsync();
+
+        File.Delete(before[0]);
+        await ScanFromList(library);
+
+        var after = await Ours(TestDatabase.Context.Tracks).Select(t => t.AudioFile.FilePath).ToListAsync();
+        Assert.Equal(before.Count - 1, after.Count);
+        Assert.DoesNotContain(before[0], after);
+    }
+
+    [Fact]
+    public async Task AFolderWithOnlySkippedFiles_StillHasThemChecked()
+    {
+        var folder = Path.Combine(_root, "no-audio");
+        Directory.CreateDirectory(folder);
+        var broken = Path.Combine(folder, "broken.flac");
+        await File.WriteAllTextAsync(broken, "not audio");
+        var library = await StoredLibrary(folder);
+        await ScanFromList(library);
+        Assert.True(await TestDatabase.Context.SkippedFiles.AnyAsync(f => f.LibraryId == library.Id));
+
+        File.Delete(broken);
+        await ScanFromList(library);
+
+        Assert.False(await TestDatabase.Context.SkippedFiles.AnyAsync(f => f.LibraryId == library.Id));
     }
 }

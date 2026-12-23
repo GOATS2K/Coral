@@ -8,21 +8,32 @@ namespace Coral.Encoders;
 public static class CommonEncoderMethods
 {
     /// <summary>
-    /// Whether the program is on PATH (or at the given path), found without starting it. Starting it threw a
-    /// Win32Exception for a missing qaac on Windows, a 500 for every AAC stream there.
+    /// Whether the program is next to the app or on PATH (or at the given path), found without starting it. Starting
+    /// it threw a Win32Exception for a missing qaac on Windows, a 500 for every AAC stream there.
     /// </summary>
-    public static bool CheckEncoderExists(string fileName)
+    public static bool CheckEncoderExists(string fileName) => FindProgram(fileName) != null;
+
+    /// <summary>
+    /// The file .NET starts for <paramref name="fileName"/>: the app's own folder first (a release has ffmpeg and
+    /// ffprobe there), then PATH. That is CreateProcess's order on Windows, and Process's on Linux and macOS.
+    /// </summary>
+    public static string? FindProgram(string fileName) =>
+        FindProgram(fileName, Path.GetDirectoryName(Environment.ProcessPath), Environment.GetEnvironmentVariable("PATH"));
+
+    public static string? FindProgram(string fileName, string? appFolder, string? path)
     {
         if (Path.IsPathRooted(fileName))
-            return File.Exists(fileName);
+            return File.Exists(fileName) ? fileName : null;
 
         var extensions = OperatingSystem.IsWindows()
             ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries).Prepend("")
             : [""];
-        var directories = (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
-        return directories.Any(directory => extensions.Any(extension =>
-            File.Exists(Path.Combine(directory.Trim('"'), fileName + extension))));
+        var directories = (path ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(directory => directory.Trim('"'));
+        if (appFolder != null) directories = directories.Prepend(appFolder);
+        return directories
+            .SelectMany(directory => extensions.Select(extension => Path.Combine(directory, fileName + extension)))
+            .FirstOrDefault(File.Exists);
     }
 
     public static int RequireBitrate(TranscodingJobRequest request) =>

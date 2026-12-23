@@ -5,16 +5,31 @@ namespace Coral.Desktop.Playback;
 /// <summary>The library hub (/hubs/library), client side: tells when the server's library changed.</summary>
 public interface ILibraryHub : IAsyncDisposable
 {
-    /// <summary>
-    /// Connects and stays connected. <paramref name="changed"/> runs on a thread-pool thread when a scan has saved what
-    /// it found, when a scan is complete (key, BPM and mood too), and when the connection is back after it was down: a
-    /// scan may have finished unheard.
-    /// </summary>
-    Task Start(Action changed, CancellationToken ct = default);
+    /// <summary>Connects and stays connected.</summary>
+    Task Start(ILibraryHubEvents events, CancellationToken ct = default);
 }
 
-/// <summary>LibraryScanProgress, the part used here. IndexingDone: the scan saved everything it found (false from an older server).</summary>
-internal sealed record ScanProgress(Guid RequestId, bool IndexingDone);
+/// <summary>What the library hub tells. Raised on a thread-pool thread.</summary>
+public interface ILibraryHubEvents
+{
+    /// <summary>
+    /// A scan has saved what it found, a scan is complete (key, BPM and mood too), or the connection is back after it
+    /// was down: a scan may have finished unheard.
+    /// </summary>
+    void LibraryChanged();
+    /// <summary>Connected: the scans that run now. The ones known before are gone if they aren't here.</summary>
+    void ScansRunning(IReadOnlyList<ScanProgress> scans);
+    void ScanMoved(ScanProgress scan);
+    /// <summary>Complete or failed.</summary>
+    void ScanEnded(Guid requestId);
+}
+
+/// <summary>LibraryScanProgress, the part used here (the server's ScanProgressDto has the meanings).</summary>
+public sealed record ScanProgress(Guid RequestId, bool IndexingDone = false, bool Counted = false, bool FromFileWatcher = false,
+    int ExpectedTracks = 0, int TracksAdded = 0, int TracksUpdated = 0, int BatchesSaved = 0);
+
+/// <summary>LibraryScanComplete and LibraryScanFailed, the part used here.</summary>
+internal sealed record ScanEnd(Guid RequestId);
 
 /// <inheritdoc cref="ILibraryHub"/>
 /// <param name="local">The library on this computer, as for <see cref="SignalRPlaybackHub"/>.</param>
@@ -22,7 +37,7 @@ public sealed class SignalRLibraryHub(Uri server, Func<Task<string?>> token, Ser
 {
     private HubConnection? _connection;
 
-    public async Task Start(Action changed, CancellationToken ct = default)
+    public async Task Start(ILibraryHubEvents events, CancellationToken ct = default)
     {
         var connection = _connection = HubConnections.Build(new Uri(server, "hubs/library"), token, local);
         // Every event after the scan's last save has IndexingDone, one per analysed track: only the first is news.
@@ -30,15 +45,36 @@ public sealed class SignalRLibraryHub(Uri server, Func<Task<string?>> token, Ser
         var indexed = new HashSet<Guid>();
         connection.On<ScanProgress>("LibraryScanProgress", p =>
         {
-            if (p.IndexingDone && indexed.Add(p.RequestId)) changed();
+            events.ScanMoved(p);
+            if (p.IndexingDone && indexed.Add(p.RequestId)) events.LibraryChanged();
         });
-        connection.On<object>("LibraryScanComplete", _ => changed());
-        connection.Reconnected += _ =>
+        connection.On<ScanEnd>("LibraryScanComplete", e =>
         {
-            changed();
-            return Task.CompletedTask;
+            events.ScanEnded(e.RequestId);
+            events.LibraryChanged();
+        });
+        connection.On<ScanEnd>("LibraryScanFailed", e => events.ScanEnded(e.RequestId));
+        connection.Reconnected += async _ =>
+        {
+            events.LibraryChanged();
+            await TellRunning();
         };
-        if (await HubConnections.Start(connection, "library hub", ct) > 0) changed();
+        if (await HubConnections.Start(connection, "library hub", ct) > 0) events.LibraryChanged();
+        await TellRunning();
+
+        async Task TellRunning()
+        {
+            try
+            {
+                events.ScansRunning(await connection.InvokeAsync<List<ScanProgress>>("GetProgress", ct));
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // The connection dropped again, or an older server: no scan to show.
+                Console.Error.WriteLine($"[Coral] library hub: the running scans: {e.Message}");
+                events.ScansRunning([]);
+            }
+        }
     }
 
     public async ValueTask DisposeAsync()

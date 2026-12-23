@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Coral.Database.Migrations;
 
 [DbContext(typeof(CoralDbContext))]
-[Migration("20261223195916_LooseFilesPending")]
-partial class _20261223195916_LooseFilesPending
+[Migration("20261223211018_LooseFilesPending")]
+partial class _20261223211018_LooseFilesPending
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -100,6 +100,41 @@ partial class _20261223195916_LooseFilesPending
                 b.HasIndex("ArtistsId");
 
                 b.ToTable("AlbumArtistWithRole");
+            });
+
+        modelBuilder.Entity("Coral.Database.Models.AlbumRedirect", b =>
+            {
+                b.Property<Guid>("FromAlbumId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("DiscTotal")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("GroupKey")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("ReleaseYear")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("ToAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("TrackTotal")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("FromAlbumId");
+
+                b.HasIndex("ToAlbumId");
+
+                b.ToTable("AlbumRedirects");
             });
 
         modelBuilder.Entity("Coral.Database.Models.Artist", b =>

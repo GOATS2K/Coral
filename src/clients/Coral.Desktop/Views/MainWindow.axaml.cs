@@ -150,12 +150,7 @@ public partial class MainWindow : Window
             OpenWhereItWas(shell.Prefs.Window);
             UpdateLayoutMode();
             // The library on this computer: its folders come from the system's folder picker.
-            shell.PickFolder = async () =>
-            {
-                var picked = await StorageProvider.OpenFolderPickerAsync(
-                    new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Choose folder", AllowMultiple = false });
-                return picked is [var folder] ? Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(folder) : null;
-            };
+            shell.PickFolder = () => FolderPicker.Pick(StorageProvider);
             shell.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ShellViewModel.Modal)) QuickSearchFocus(shell.Modal);

@@ -18,6 +18,7 @@ public partial class MiniPlayerWindow : Window
         _main = main;
         AvaloniaXamlLoader.Load(this);
         Title = Services.TryCopy.Title;
+        Playback.TaskbarButtons.Attach(this, (main?.DataContext as ViewModels.ShellViewModel)?.Player);
         if (OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
         {
             ExtendClientAreaToDecorationsHint = true;

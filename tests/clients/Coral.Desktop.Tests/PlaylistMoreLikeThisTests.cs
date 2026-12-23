@@ -1,4 +1,3 @@
-using Avalonia.Headless.XUnit;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
@@ -117,8 +116,7 @@ public class PlaylistMoreLikeThisTests
         await _api.DidNotReceive().RecommendationsForPlaylist(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
     }
 
-    // On the UI thread: other tests' windows listen to the same DownloadStore.Current.
-    [AvaloniaFact]
+    [Fact]
     public async Task OfflineHidesItAndDoesNotAsk()
     {
         Given(2, 5);
@@ -128,8 +126,7 @@ public class PlaylistMoreLikeThisTests
         await _api.DidNotReceive().RecommendationsForPlaylist(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
     }
 
-    // On the UI thread: other tests' windows listen to the same DownloadStore.Current.
-    [AvaloniaFact]
+    [Fact]
     public async Task GoingOfflineHidesALoadedList()
     {
         Given(2, 5);

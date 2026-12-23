@@ -24,7 +24,9 @@ public sealed record MixSegment(double Start, double End, IReadOnlyList<MixCandi
 /// <item>for 4 steps in a row with a score of at least 0.99 while its position in the track moves on with the mix
 /// (15 s times the tempo a step, within <see cref="PositionTolerance"/>).</item>
 /// </list>
-/// A group stays first while the next step's group shares a track with it. Named steps in a row are one segment.
+/// A group stays first while at least one title is in the group at every step since the run began. When none is left,
+/// the run ends, and the next one starts at the first step where the new title is first. Named steps in a row are
+/// one segment, named after the titles that were in every step's group.
 /// Two segments of the same track with at most two steps between them, and a position that moved on with the mix,
 /// are one.
 /// </summary>
@@ -47,7 +49,7 @@ public static class MixNamer
     /// <summary>Named steps in a row, from <paramref name="First"/> to <paramref name="Last"/>.</summary>
     private sealed record Run(int First, int Last);
 
-    private sealed record Step(StepScores Scores, TrackScore[] Group, float Lead)
+    private sealed record Step(StepScores Scores, TrackScore[] Group, IReadOnlySet<string> Titles, float Lead)
     {
         public TrackScore Top => Group[0];
     }
@@ -62,25 +64,43 @@ public static class MixNamer
             for (var k = 0; k + rule.Steps <= summary.Length; k++)
             {
                 var holds = true;
+                HashSet<string>? shared = null;
                 for (var i = k; i < k + rule.Steps && holds; i++)
                 {
                     var step = summary[i];
                     holds = step != null && step.Top.Score >= rule.Score && step.Lead >= rule.Lead &&
-                            (i == k || Continues(summary[i - 1]!, step) && (!rule.Moves || MovesOn(summary[i - 1]!, step)));
+                            (i == k || !rule.Moves || MovesOn(summary[i - 1]!, step));
+                    if (!holds) break;
+                    if (shared == null) shared = [.. step!.Titles];
+                    else shared.IntersectWith(step!.Titles);
+                    holds = shared.Count > 0;
                 }
                 if (!holds) continue;
                 for (var i = k; i < k + rule.Steps; i++) named[i] = true;
             }
 
-        // Named steps in a row, while the group stays first
+        // Named steps in a row, while a title stays in every step's group
         var runs = new List<Run>();
         for (var k = 0; k < summary.Length; k++)
         {
             if (!named[k]) continue;
-            if (runs.Count > 0 && runs[^1].Last == k - 1 && Continues(summary[k - 1]!, summary[k]!))
-                runs[^1] = runs[^1] with { Last = k };
-            else
+            if (runs.Count == 0 || runs[^1].Last != k - 1)
+            {
                 runs.Add(new Run(k, k));
+                continue;
+            }
+            var run = runs[^1];
+            if (Shared(summary, named, run.First, k).Count > 0)
+            {
+                runs[^1] = run with { Last = k };
+                continue;
+            }
+            // The new run starts where the new title became first
+            var title = titles[summary[k]!.Top.Track];
+            var start = k;
+            while (start - 1 > run.First && titles[summary[start - 1]!.Top.Track] == title) start--;
+            runs[^1] = run with { Last = start - 1 };
+            runs.Add(new Run(start, k));
         }
 
         // The same track again after a short gap where nothing was named
@@ -92,6 +112,7 @@ public static class MixNamer
             var a = summary[before.Last]!;
             var b = summary[after.First]!;
             if (a.Top.Track != b.Top.Track || !MovesOn(a, b, after.First - before.Last)) continue;
+            if (!Shared(summary, named, before.First, before.Last).Overlaps(Shared(summary, named, after.First, after.Last))) continue;
             runs[i - 1] = before with { Last = after.Last };
             runs.RemoveAt(i);
         }
@@ -102,10 +123,13 @@ public static class MixNamer
         {
             var first = run.First;
             var last = run.Last;
-            var best = Enumerable.Range(first, last - first + 1).Select(k => summary[k]!).MaxBy(s => s.Top.Score)!;
+            var shared = Shared(summary, named, first, last);
+            var best = Enumerable.Range(first, last - first + 1).Where(k => named[k]).Select(k => summary[k]!)
+                .MaxBy(s => s.Group.Where(t => shared.Contains(titles[t.Track])).Max(t => t.Score))!;
             var start = steps[first].Start;
             if (start > cursor) segments.Add(new MixSegment(cursor, start, []));
             var candidates = best.Group
+                .Where(s => shared.Contains(titles[s.Track]))
                 .Select(s => new MixCandidate(ids[s.Track], s.Score, s.Tempo, s.Pitch, s.Position))
                 .ToArray();
             segments.Add(new MixSegment(start, steps[last].End, candidates));
@@ -138,12 +162,17 @@ public static class MixNamer
         var close = scores.Ranked.TakeWhile(s => s.Score >= top - GroupWidth).Select(s => titles[s.Track]).ToHashSet();
         var group = scores.Ranked.Where(s => close.Contains(titles[s.Track])).ToArray();
         var next = scores.Ranked.FirstOrDefault(s => !close.Contains(titles[s.Track]))?.Score ?? 0;
-        return new Step(scores, group, top - next);
+        return new Step(scores, group, close, top - next);
     }
 
-    /// <summary>The same group is first: the two groups share a track.</summary>
-    private static bool Continues(Step before, Step after) =>
-        before.Group.Any(a => after.Group.Any(b => a.Track == b.Track));
+    /// <summary>The titles in the group of every named step from <paramref name="first"/> to <paramref name="last"/>.</summary>
+    private static HashSet<string> Shared(Step?[] summary, bool[] named, int first, int last)
+    {
+        var shared = new HashSet<string>(summary[first]!.Titles);
+        for (var k = first + 1; k <= last; k++)
+            if (named[k]) shared.IntersectWith(summary[k]!.Titles);
+        return shared;
+    }
 
     /// <summary>
     /// The top track of <paramref name="after"/> was, <paramref name="steps"/> steps before, at a position that moved

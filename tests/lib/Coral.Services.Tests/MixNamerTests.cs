@@ -132,6 +132,38 @@ public class MixNamerTests
     }
 
     [Fact]
+    public void AStepWithBothTunes_DoesNotJoinThem()
+    {
+        // Tune 1 plays, then both are within 0.005 with 1 first, then tune 2
+        var a = new S(new(1, 0.995f), new(2, 0.95f));
+        var both = new S(new(1, 0.994f), new(2, 0.99f), new(3, 0.9f));
+        var b = new S(new(2, 0.999f), new(1, 0.95f));
+        var segments = Known(Name(a, a, a, both, b, b, b));
+
+        Assert.Equal(2, segments.Length);
+        Assert.Equal(Ids[1], segments[0].Candidates.Single().TrackId);
+        Assert.Equal((0, 65), (segments[0].Start, segments[0].End));
+        Assert.Equal(Ids[2], segments[1].Candidates.Single().TrackId);
+        Assert.Equal((60, 110), (segments[1].Start, segments[1].End));
+    }
+
+    [Fact]
+    public void ARunStartsWhereTheNewTuneIsFirst()
+    {
+        // In the step with both, tune 2 is already first
+        var a = new S(new(1, 0.995f), new(2, 0.95f));
+        var both = new S(new(2, 0.994f), new(1, 0.99f), new(3, 0.9f));
+        var b = new S(new(2, 0.999f), new(1, 0.95f));
+        var segments = Known(Name(a, a, a, both, b, b, b));
+
+        Assert.Equal(2, segments.Length);
+        Assert.Equal(Ids[1], segments[0].Candidates.Single().TrackId);
+        Assert.Equal((0, 50), (segments[0].Start, segments[0].End));
+        Assert.Equal(Ids[2], segments[1].Candidates.Single().TrackId);
+        Assert.Equal((45, 110), (segments[1].Start, segments[1].End));
+    }
+
+    [Fact]
     public void TwoTunes_GiveTwoSegments_AndUnknownBeforeBetweenAndAfter()
     {
         var weak = new S(new(5, 0.9f), new(6, 0.89f));

@@ -95,8 +95,9 @@ Per step: the group is every track within 0.005 of the first, and every track wi
 brackets. Its lead is the first score minus the best score of another title. `MixIdentifier` reads the titles of
 the ranked tracks from SQLite; a track that is not in the library gets its own. A group is named when it is first for 3 steps in a row at ≥ 0.985 with a lead ≥ 0.015, or ≥ 0.97 with
 ≥ 0.03; or for 4 steps in a row at ≥ 0.99 while its position moves on with the mix (15 s × tempo a step, within 4 s).
-It stays first while the next step's group shares a track. Named steps in a row are one segment, from the first
-step's start to the last step's end. The same track after a gap of at most 2 unnamed steps, with its position moved
+It stays first while at least one title is in the group at every step since the run began. When none is left, the
+run ends, and the next run starts at the first step where the new title is first. Named steps in a row are one
+segment, from the first step's start to the last step's end, named after the titles in every step's group. The same track after a gap of at most 2 unnamed steps, with its position moved
 on, is the same segment. Everything else is unknown, with its start and end. No genre or tag is read.
 
 `MixIdentifier` (DI singleton) reads the mix, loads the fingerprints, searches and names: `MixResult` has the

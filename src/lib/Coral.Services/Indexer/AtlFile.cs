@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using ATL;
 
 namespace Coral.Services.Indexer;
@@ -13,11 +12,13 @@ namespace Coral.Services.Indexer;
 public static class AtlFile
 {
     // ATL keeps no public way to give a stream-read track its path, and Coral uses Track.Path everywhere
-    private static readonly MethodInfo PathSetter = typeof(Track).GetProperty(nameof(Track.Path))!.GetSetMethod(nonPublic: true)
-                                                    ?? throw new MissingMethodException("ATL's Track.Path has no setter");
+    private static readonly Action<Track, string> SetPath =
+        (typeof(Track).GetProperty(nameof(Track.Path))!.GetSetMethod(nonPublic: true)
+         ?? throw new MissingMethodException("ATL's Track.Path has no setter")).CreateDelegate<Action<Track, string>>();
 
-    // The file each track reads, for Release after ATL's lazy picture read
-    private static readonly ConditionalWeakTable<Track, WholeReadFile> Files = new();
+    // The stream a track reads, for Release after ATL's lazy picture read (ATL keeps it in a private field)
+    private static readonly FieldInfo StreamField = typeof(Track).GetField("stream", BindingFlags.NonPublic | BindingFlags.Instance)
+                                                    ?? throw new MissingFieldException("ATL's Track has no stream field");
 
     /// <summary>The file read as <c>new ATL.Track(path)</c> would read it, with whole reads; no file stays open.</summary>
     public static Track Read(string path) => Read(path, new WholeReadFile(path));
@@ -37,11 +38,10 @@ public static class AtlFile
         // a stream-read track of an unknown format has no MIME type, and its lazy picture read would throw
         if (track.AudioFormat.ID == Format.UNKNOWN_FORMAT.ID)
             return new Track(path);
-        PathSetter.Invoke(track, [path]);
+        SetPath(track, path);
         // ATL names an untitled track after its file, but not when it reads a stream
         if (ATL.Settings.UseFileNameWhenNoTitle && string.IsNullOrEmpty(track.Title))
             track.Title = Path.GetFileNameWithoutExtension(path);
-        Files.AddOrUpdate(track, file);
         return track;
     }
 
@@ -61,7 +61,7 @@ public static class AtlFile
     /// <summary>Closes the file ATL opened again to read the track's pictures. It opens again when ATL reads more.</summary>
     public static void Release(Track track)
     {
-        if (Files.TryGetValue(track, out var file))
+        if (StreamField.GetValue(track) is WholeReadFile file)
             file.Release();
     }
 }
@@ -132,6 +132,9 @@ public class WholeReadFile : Stream
         }
         return total;
     }
+
+    // Stream's own ReadByte reads through a new one-byte array; the file's is buffered (ATL reads many single bytes)
+    public override int ReadByte() => Opened.ReadByte();
 
     public override long Seek(long offset, SeekOrigin origin)
     {

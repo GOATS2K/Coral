@@ -1341,12 +1341,22 @@ public class IndexerService : IIndexerService
 
         if (!missingFiles.Any()) return [];
 
-        // A loose file gone: the other loose files of its folder may now all have the same picture
-        _looseFoldersToRead.UnionWith((await _context.Tracks.AsNoTracking()
+        // A loose file gone: the other loose files of its folder may now all have the same picture. They are read again
+        // in this scan (IndexDirectoryGroups), and marked as not read in the database first, so a scan stopped before
+        // that reads them on the next one.
+        var looseFolders = (await _context.Tracks.AsNoTracking()
                 .Where(t => missingFileIds.Contains(t.AudioFile.Id) && t.OwnAlbumTagged == false)
                 .Select(t => t.AudioFile.FilePath)
                 .ToListAsync())
-            .Select(path => Path.GetDirectoryName(path)!));
+            .Select(path => Path.GetDirectoryName(path)!)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var folder in looseFolders)
+        {
+            var others = await StoredLooseFiles(folder);
+            await _context.AudioFiles.Where(f => others.Contains(f.FilePath) && !missingFileIds.Contains(f.Id))
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, DateTime.MinValue));
+        }
+        _looseFoldersToRead.UnionWith(looseFolders);
 
         // Get track IDs before deleting them (for embedding cleanup)
         var trackIds = await _context.Tracks

@@ -156,7 +156,9 @@ A static class, pure, no database (like `AlbumJoins.Plan`):
 - `StoredSiblings`: a stored track with `OwnAlbumTagged == false` counts as untagged (its album may now be named after
   its title, so the "named after the folder" test alone is wrong for it).
 - `DeleteMissingTracks`: when a loose file goes, the folder's other loose files are marked to be read again
-  (`UpdatedAt = DateTime.MinValue`, as `AlbumJoins.Apply` does), since "all the same picture" may now hold.
+  (`UpdatedAt = DateTime.MinValue`, as `AlbumJoins.Apply` does), since "all the same picture" may now hold. The same
+  scan then reads them (`_looseFoldersToRead`). The mark is in the database, so a scan stopped in between leaves them
+  to the next full scan.
 
 ### The one-time correction
 
@@ -195,6 +197,7 @@ No API, DTO, endpoint or client change, so `openapi.json` and the clients stay a
   - Three matching pictures plus one cut one: the three become their own albums, the cut one stays in the folder
     album with no cover. The same with a file without a picture in place of the cut one.
   - A deleted loose file: the others, with one same picture, are one album with it again.
+  - The same, with the scan stopped right after the delete: the next scan still makes them one album.
   - The example folder: three albums, covers blue, green and none.
   - The example folder with a cover.jpg: the same three albums, "Radio Mixes" shows the cover.jpg.
   - All the same picture: one album with it.

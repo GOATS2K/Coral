@@ -222,6 +222,44 @@ public partial class IndexerServiceTests
     }
 
     [Fact]
+    public async Task ScanLibrary_ALooseFileDeleted_AndTheScanStopped_TheNextScanStillRegroupsTheOthers()
+    {
+        var services = CreateServices();
+        var root = NewLibraryFolder();
+        var folder = Path.Combine(root, "Radio Mixes");
+        var night = await Mix(folder, 0, "night-drive.flac", "Night Drive Mix", SolidPng(SkiaSharp.SKColors.Blue));
+        var harbour = await Mix(folder, 1, "harbour.flac", "Harbour Session", SolidPng(SkiaSharp.SKColors.Blue));
+        var rooftop = await Mix(folder, 0, "rooftop.flac", "Rooftop Set", null);
+        var library = LibraryAt(root);
+        await ScanLibrary(services, library);
+        Assert.NotEqual(await AlbumIdOf(night), await AlbumIdOf(harbour));
+
+        // Stopped right after the deleted file went, before the folder's other loose files were read again
+        File.Delete(rooftop);
+        using var stop = new CancellationTokenSource();
+        var groups = services.DirectoryScanner.ScanLibrary(library, false);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var indexEvent in services.IndexerService.IndexDirectoryGroups(groups, library, stop.Token))
+            {
+                if (indexEvent.Operation == IndexerOperation.Delete)
+                    stop.Cancel();
+            }
+        });
+        TestDatabase.Context.ChangeTracker.Clear();
+        Assert.NotEqual(await AlbumIdOf(night), await AlbumIdOf(harbour));
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var album = await AlbumIdOf(night);
+        Assert.Equal(album, await AlbumIdOf(harbour));
+        Assert.Equal("Radio Mixes", await AlbumNameOf(night));
+        Assert.True(IsBlue(await ArtworkColourOf(album)));
+        await AssertNoOrphans();
+    }
+
+    [Fact]
     public async Task ScanLibrary_LibraryScannedBeforeLooseFiles_IsCorrectedOnce_ReadingOnlyItsLooseFiles()
     {
         var services = CreateServices();

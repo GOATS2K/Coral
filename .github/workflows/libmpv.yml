@@ -27,14 +27,25 @@ permissions:
 
 jobs:
   # The test media every verify plays (make-test-media.sh, in the Windows toolchain image as before: Ubuntu 24.04's
-  # ffmpeg and openssl).
+  # ffmpeg and openssl). Cached like the builds; its test certificates are valid for 10 years.
   test-media:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The cache key, as in the windows job.
+      - name: Cache key
+        id: key
+        run: echo "hash=$(git ls-files -s src/tools/libmpv-build | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: src/tools/libmpv-build/output/test-media
+          key: libmpv-test-media-${{ steps.key.outputs.hash }}
       - name: Build the toolchain image
+        if: steps.cache.outputs.cache-hit != 'true'
         run: docker build -f src/tools/libmpv-build/Dockerfile.windows -t coral-libmpv src/tools/libmpv-build
       - name: Encode test media
+        if: steps.cache.outputs.cache-hit != 'true'
         run: docker run --rm -v "$PWD/src/tools/libmpv-build:/build" coral-libmpv bash /build/make-test-media.sh
       - uses: actions/upload-artifact@v4
         with:

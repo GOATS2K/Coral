@@ -35,6 +35,11 @@ public class ScanProgressDto
     public required int TracksUpdated { get; init; }
     public required int TracksDeleted { get; init; }
     public required int EmbeddingsCompleted { get; init; }
+    /// <summary>
+    /// Everything the scan found is saved; it still analyses tracks, which can take hours. The first event with it comes
+    /// once the last track is saved.
+    /// </summary>
+    public required bool IndexingDone { get; init; }
 }
 
 public class ScanInitiatedDto

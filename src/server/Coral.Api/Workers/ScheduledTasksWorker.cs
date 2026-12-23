@@ -101,6 +101,8 @@ public class ScheduledTasksWorker : BackgroundService
                 Library: library,
                 Type: ScanType.Index,
                 Incremental: false,
+                // Without one, no client hears of the scan or of what it found
+                RequestId: Guid.NewGuid(),
                 Trigger: ScanTrigger.Scheduled
             );
 

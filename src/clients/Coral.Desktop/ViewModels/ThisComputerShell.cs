@@ -114,7 +114,8 @@ public sealed partial class ShellViewModel
             // The handler signs in again on a 401; one that still gets through means local sign-in itself fails.
             onSignedOut: () => Console.Error.WriteLine("[Coral] the library on this computer refused the owner's sign-in"),
             handler: local.Handler);
-        Opened(api, new Coral.Desktop.Playback.SignalRPlaybackHub(ThisComputer.Base, api.HubToken, local), deviceId);
+        Opened(api, new Coral.Desktop.Playback.SignalRPlaybackHub(ThisComputer.Base, api.HubToken, local),
+            new Coral.Desktop.Playback.SignalRLibraryHub(ThisComputer.Base, api.HubToken, local), deviceId);
         _ = WatchMissingFolders(++_folderWatch);
     }
 

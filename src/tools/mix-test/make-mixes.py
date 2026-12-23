@@ -2,6 +2,7 @@
 """Makes test DJ mixes from a music folder, each with a truth file, for `coral mix-test`.
 
     python3 -I src/tools/mix-test/make-mixes.py <music folder> <out folder> [--count 10] [--live 2] [--seed 1]
+        [--keylock rubberband|atempo]
 
 Each mix is an MP3 (320 kb/s) of 45 to 60 minutes and a JSON file with every tune's path, start and end in the mix,
 offset in the tune, tempo, key lock, and whether it counts as owned. Per mix:

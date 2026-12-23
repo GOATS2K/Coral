@@ -108,17 +108,29 @@ async function fill() {
   }
 }
 
-/** Playing on another device: send it the next 450 once, so it has 500 like a queue started here. */
+/**
+ * Playing on another device: send it the next 450 once, so it has 500 like a queue started here. The Tracks context
+ * comes back from the hub some time after the command, so another play there ends this only once that context has
+ * been seen and then changed.
+ */
 async function fillRemote(next: Next, run: number) {
+  let seen = store.get(contextAtom)?.kind === 'tracks'
+  let replaced = false
+  const unsub = store.sub(contextAtom, () => {
+    if (store.get(contextAtom)?.kind === 'tracks') seen = true
+    else if (seen) replaced = true
+  })
   try {
     for (let sent = first; sent < ahead;) {
       const tracks = await next(Math.min(page, ahead - sent))
-      if (!tracks.length || run !== started || store.get(contextAtom)?.kind !== 'tracks') return
+      if (!tracks.length || run !== started || replaced) return
       engine.addToQueue(tracks)
       sent += tracks.length
     }
   } catch (e) {
     console.info('Tracks: could not send the next tracks', e)
+  } finally {
+    unsub()
   }
 }
 

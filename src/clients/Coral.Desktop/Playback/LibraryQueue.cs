@@ -133,15 +133,28 @@ public sealed class LibraryQueue
         }
     }
 
-    /// <summary>Playing on another device: send it the next 450 once, so it has 500 like a queue started here.</summary>
+    /// <summary>
+    /// Playing on another device: send it the next 450 once, so it has 500 like a queue started here. The Tracks
+    /// context comes back from the hub some time after the command, so another play there ends this only once that
+    /// context has been seen and then changed.
+    /// </summary>
     private async Task FillRemote(Next next, int run)
     {
+        var seen = _player.Context?.Kind == PlaybackContextKind.Tracks;
+        var replaced = false;
+        void ContextChanged(object? _, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(Player.Context)) return;
+            if (_player.Context?.Kind == PlaybackContextKind.Tracks) seen = true;
+            else if (seen) replaced = true;
+        }
+        _player.PropertyChanged += ContextChanged;
         try
         {
             for (var sent = First; sent < Ahead;)
             {
                 var tracks = await next(Math.Min(Page, Ahead - sent));
-                if (tracks.Count == 0 || run != _started || _player.Context?.Kind != PlaybackContextKind.Tracks) return;
+                if (tracks.Count == 0 || run != _started || replaced) return;
                 _player.Enqueue(tracks.Select(t => new QueueItem(t, null)).ToList());
                 sent += tracks.Count;
             }
@@ -149,6 +162,10 @@ public sealed class LibraryQueue
         catch (CoralApiException e)
         {
             Console.Error.WriteLine($"[Coral] Tracks: couldn't send the next tracks: {e.Message}");
+        }
+        finally
+        {
+            _player.PropertyChanged -= ContextChanged;
         }
     }
 }

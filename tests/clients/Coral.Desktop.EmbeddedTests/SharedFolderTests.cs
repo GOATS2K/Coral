@@ -38,6 +38,16 @@ public class SharedFolderTests(FirstStart first)
             var login = await app.Local.SignIn();
             Assert.Equal(first.Owner.Id, login.User.Id);
 
+            // A track streams from the running server's own address: mpv opens the link itself, without the app's handler.
+            var album = await api.Album(first.Albums[0].Id);
+            shell.Play(album.Tracks, 0, null);
+            await AppShell.Until(() => app.Engine.Opened.Count > 0, "the player to open a track");
+            var opened = app.Engine.Opened[0];
+            Assert.Equal(server.Address.Authority, opened.Authority);
+            using (var http = new HttpClient())
+            using (var stream = await http.GetAsync(opened, HttpCompletionOption.ResponseHeadersRead))
+                Assert.True(stream.IsSuccessStatusCode, $"{opened}: {stream.StatusCode}");
+
             // It stops: the can't-reach state, then Desktop starts its built-in server on the free folder.
             await server.Kill();
             var e = await Assert.ThrowsAsync<CoralApiException>(() => api.Me());
@@ -49,6 +59,12 @@ public class SharedFolderTests(FirstStart first)
             Assert.True(shell.OnThisComputer);
             Assert.IsType<EmbeddedConnection>(app.Local.Current);
             Assert.Equal(first.Albums.Count, (await api.AllAlbums()).Count);
+
+            // Now a track plays from its own file.
+            app.Engine.Opened.Clear();
+            shell.Play(album.Tracks, 0, null);
+            await AppShell.Until(() => app.Engine.Opened.Count > 0, "the player to open a track");
+            Assert.True(app.Engine.Opened[0].IsFile, app.Engine.Opened[0].ToString());
 
             // The built-in server got a sign-in of its own: no token sent to the running server ever reached it.
             var toRunning = sent.Where(s => s.Connection is RunningConnection).Select(s => s.Token).ToHashSet();

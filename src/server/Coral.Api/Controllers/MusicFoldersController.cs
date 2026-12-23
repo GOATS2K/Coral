@@ -1,6 +1,7 @@
 using Coral.Database;
 using Coral.Dto;
 using Coral.Services;
+using Coral.Services.Indexer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -80,7 +81,7 @@ public class MusicFoldersController : ControllerBase
             return BadRequest(new ApiError("That folder doesn't exist on the server."));
         }
 
-        if (await _context.MusicLibraries.AnyAsync(l => l.LibraryPath == request.Path))
+        if (await _context.FindLibrary(request.Path) != null)
         {
             return Conflict(new ApiError("That folder has already been added."));
         }

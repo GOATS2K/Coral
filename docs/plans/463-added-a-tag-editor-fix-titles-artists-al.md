@@ -22,17 +22,32 @@ Untrue). Both options share the four panes, the patterns, the "Save to" choice a
 
 - **A. One dialog with four tabs**: Tags · Rename · From names · Cover. "Edit tags" in the track menu edits that track,
   in the album menu (card and page ···) the album's tracks, and in the playlist header's ··· the playlist's tracks.
-  Small and in place. The files are the ones it was opened from: it has no file picker of its own. Coral.Web has no
-  multi-select on track rows, so in A **a playlist is the way to edit tracks from several albums at once**: put them
-  in a playlist (or use an existing one) and choose Edit tags there. A hand-picked set without a playlist is only in
-  B; row multi-select (Ctrl/Shift-click) for A would be its own task with its own design.
+  Small and in place. The files are the ones it was opened from: it has no file picker of its own. **Any selected
+  tracks** come from row multi-select, which A adds (see "Picking rows").
 - **B. An Edit tags page**: the files with check boxes on the left, the tags of the ticked files on the right, and
   Rename, From names and Cover as buttons that open the same panes as dialogs. Any set of files, closest to Mp3tag.
   Opened from the same menu items. On a phone the tags list follows the file list.
 
-My pick is **A**: it covers the three jobs where people already are (album page, track rows, playlists). It meets
-"any selected tracks" only through a playlist. B covers a hand-picked selection directly, so B is the better choice if
-that matters more.
+My pick is **A**: it covers the three jobs where people already are (album page, track rows, playlists), and with row
+multi-select it edits any selected tracks, also from several albums (on the Tracks page, search, a playlist). B keeps
+the selection inside the editor, so it stays the choice if picking files there matters more.
+
+## Picking rows (option A)
+
+Mouse layouts only (web ≥ 768 and Desktop), as on Finder and Explorer:
+- **Ctrl-click** (⌘-click on macOS) adds or removes a row; **Shift-click** picks the range from the last picked row.
+  Space on a focused row with Ctrl/⌘ does the same from the keyboard. A plain click or Esc clears the pick. Double-click
+  still plays.
+- A picked row has the Pill fill (the menu highlight colour), with `aria-selected`; the list gets
+  `aria-multiselectable`.
+- On every track list: album, playlist, Tracks, search, favourites, recently played, artist. The pick stays on its
+  page; going to another page clears it.
+- **Right-click on a picked row** (or Shift+F10 / the Menu key) opens the menu of the pick: a "4 tracks" header, Play
+  next, Add to queue, Add to playlist ›, a separator, then Edit tags (admins). Right-click on a row outside the pick
+  clears it and opens that row's own menu. The editor's head then shows "4 tracks" and the first track's cover.
+- Narrow (< 768) has no multi-select: Ctrl and Shift don't exist on touch. There, a playlist is the way to edit tracks
+  from several albums (Edit tags in the playlist's ···).
+- The design code adds `selectedTracksAtom`, the `selected` row style and `selectionMenu` (not wired to clicks yet).
 
 ## The Tags pane
 
@@ -242,6 +257,8 @@ Every new line a user reads. All are new ("— →").
 | Where | Line |
 |---|---|
 | Track, album and playlist menus | — → "Edit tags" |
+| Menu of picked rows | — → header "4 tracks", then "Play next", "Add to queue", "Add to playlist", "Edit tags" |
+| Editor head for picked rows | — → "4 tracks" |
 | Dialog title (A), page title (B) | — → "Edit tags" |
 | Head | — → "13 files" |
 | Tabs (A), buttons (B) | — → "Tags", "Rename", "From names", "Cover" |
@@ -299,10 +316,12 @@ Server and libraries:
 Clients:
 - Coral.Web: `src/ui/TagEditor.tsx`, `src/state/tagEditor.ts`, styles in `src/index.css`, "Edit tags" in the
   track and album menus of `src/lib/menus.tsx` (already in as design), and in the playlist header's ··· (an admin
-  item before Delete playlist, the same pencil item; added in the build), `src/api/schema.d.ts`. `src/ui/tagPattern.ts` is a
+  item before Delete playlist, the same pencil item; added in the build), `src/api/schema.d.ts`. Row picking:
+  `src/ui/TrackRow.tsx` (the `selected` style is in as design), the track lists' pages, `selectionMenu` in
+  `src/lib/menus.tsx` (in as design). `src/ui/tagPattern.ts` is a
   design stand-in and goes: previews come from the server.
 - Coral.Desktop: the same editor in Avalonia (`Views/TagEditorView.axaml`, a view model, `Api/Models.g.cs`), "Edit
-  tags" in `ViewModels/Menus.cs`. Designed from the approved web option with headless renders before it's built.
+  tags" in `ViewModels/Menus.cs`, and the same row picking on Desktop's track lists. Designed from the approved web option with headless renders before it's built.
 - `docs/design/web/README.md`: the editor's rules once approved.
 
 ## How it will be tested
@@ -325,6 +344,8 @@ Clients:
   plays, favourites, playlist entries and analysis; the cover image moves with a whole album; undo restores names and
   folders; the watcher queues nothing.
 - **Library at once**: after a save the API returns the new title and album without a scan.
+- **Row picking** (web e2e and Desktop view tests): Ctrl/⌘-click and Shift-click pick, Esc and a plain click clear,
+  the pick's menu opens the editor with those tracks, a phone size has no pick.
 - **Web e2e** (mocked API): open from the album menu, change a tag, preview a rename, the not-saved dialog, Undo toast.
   **Desktop view tests** for the editor's states.
 - Manual check against `.kiruna/scratch-api.sh` with real files of the test library.

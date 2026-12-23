@@ -235,6 +235,20 @@ export function queueMenu(q: QueueItem): MenuSpec {
   }
 }
 
+/** Task 463 design: the menu of 2 or more picked rows (right-click on a picked row). */
+export function selectionMenu(tracks: Track[]): MenuSpec {
+  return {
+    label: `Options for ${tracks.length} tracks`,
+    groups: [
+      [{ label: `${tracks.length} tracks`, header: true },
+        { label: 'Play next', icon: <I.PlayNext />, onSelect: () => void enqueue(tracks, true) },
+        { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(tracks, false) },
+        playlistItems(tracks)],
+      compact([editTagsItem()]),
+    ],
+  }
+}
+
 export function albumMenu(a: SimpleAlbum): MenuSpec {
   const load = () => albumTracks(a.id)
   return {

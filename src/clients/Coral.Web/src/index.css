@@ -1128,3 +1128,5 @@ dialog.dlg.tag-editor { width: 640px; margin-top: 120px; }
 }
 /* How Coral reads Title and Artist: one small line under the field. */
 .tag-reads { padding: 0 8px 2px; font-size: 13px; line-height: 16px; color: var(--secondary); }
+/* Picked rows (task 463 design): Ctrl/⌘-click and Shift-click, mouse layouts only. */
+.tr.selected, .tr.selected:hover { background: var(--pill); }

@@ -27,7 +27,8 @@ The `latest` image is built from the newest code on the `main` branch.
 
 Download the zip for your system from [Releases](https://github.com/GOATS2K/Coral/releases). There are zips for Windows
 (x64), Linux (x64 and arm64) and macOS (Intel and Apple silicon). Unzip it, start `Coral.Api` (`Coral.Api.exe` on
-Windows) and open `http://localhost:5000`.
+Windows) and open `http://localhost:5000`. When it starts, the server prints the address to open on your other
+devices, for example `Open Coral on other devices: http://192.168.1.20:5000`.
 
 **On macOS**, sound analysis needs a Mac with Apple silicon.
 
@@ -35,18 +36,54 @@ Windows) and open `http://localhost:5000`.
 FFmpeg yourself and delete `ffmpeg` and `ffprobe` from the server's folder. Coral then uses the ones on your PATH. This
 also works on the other systems if you want to use your own FFmpeg.
 
+## Address and port
+
+The server download answers on port 5000 on all of its networks. Only devices on your local network and Tailscale can
+connect. To change this, edit `Listen` in `config.json`, then restart Coral. The file is in `%APPDATA%\Coral` on
+Windows and in `~/.config/Coral` on Linux and macOS.
+
+- `"Network"` answers on every network of this computer.
+- `"ThisComputer"` answers only on this computer.
+- An IP address of this computer, for example `"192.168.1.20"`, answers only on that address.
+
+```json
+"Listen": {
+  "Address": "Network",
+  "Port": 5000
+}
+```
+
+The `--urls` option and the `ASPNETCORE_URLS` variable win over `Listen`, for example
+`Coral.Api --urls "http://*:5000"`. With them, devices on any network can connect. The Docker image sets
+`ASPNETCORE_URLS`, and its port is the one you give `docker run`.
+
 ## Connect from other devices
 
-Open the server's address in a browser, for example `http://192.168.1.20:5000`. In the desktop and iOS apps, enter the
-same address when you connect.
+Open the server's address in a browser, for example `http://192.168.1.20:5000`. The server prints its addresses when it
+starts. In the desktop and iOS apps, enter the same address when you connect.
 
 This works on your local network and over [Tailscale](https://tailscale.com/). To use the web app from the internet, the
 server needs an HTTPS address. Put a reverse proxy such as [Caddy](https://caddyserver.com/) in front of Coral. The proxy
 must send the `X-Forwarded-Proto` and `X-Forwarded-For` headers. Caddy does this by default.
 
+If another device can't open Coral, check the firewall on the server's computer:
+
+- **Windows** asks the first time Coral starts. Pick "Private networks" and select "Allow access". This needs an
+  administrator. If you select "Cancel", Windows blocks Coral. The server then prints a PowerShell command that allows
+  it. Run that command in PowerShell as administrator. On a network set to Public, other devices can't connect. Set the
+  network to Private in Settings › Network & internet.
+- **macOS** has its firewall off by default. If it is on, allow `Coral.Api` when macOS asks, or add it in System
+  Settings › Network › Firewall › Options.
+- **Linux** with ufw: `sudo ufw allow 5000/tcp`. With firewalld:
+  `sudo firewall-cmd --permanent --add-port=5000/tcp` and then `sudo firewall-cmd --reload`.
+
+A VPN on the phone or on the server's computer can block your local network. Turn on its local network setting. In
+Mullvad, this is "Local network sharing".
+
 Devices on your local network or Tailscale can use passwordless sign-in as the server's owner. If you share your
 network with others, turn this off: set `LocalNetworkSignIn` to `false` under `Auth` in `config.json`, then restart
-Coral.
+Coral. Before the first account exists, anyone on your network who opens Coral can create it. Create your account
+when you first start the server.
 
 ## Share a server
 

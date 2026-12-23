@@ -33,7 +33,14 @@ public static class AtlFile
             track = new Track(file, "");
         }
         file.Release();
+        // A file ATL can't read at all (missing, not audio) has nothing to read whole. ATL's own read of it is kept:
+        // a stream-read track of an unknown format has no MIME type, and its lazy picture read would throw
+        if (track.AudioFormat.ID == Format.UNKNOWN_FORMAT.ID)
+            return new Track(path);
         PathSetter.Invoke(track, [path]);
+        // ATL names an untitled track after its file, but not when it reads a stream
+        if (ATL.Settings.UseFileNameWhenNoTitle && string.IsNullOrEmpty(track.Title))
+            track.Title = Path.GetFileNameWithoutExtension(path);
         Files.AddOrUpdate(track, file);
         return track;
     }

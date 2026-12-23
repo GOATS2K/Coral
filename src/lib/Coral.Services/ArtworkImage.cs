@@ -115,11 +115,14 @@ public static class ArtworkImage
     // The brightest a row may be, as the mean of its brightest channel, to count as black
     private const double RowIsBlack = 10;
 
+    // The least a row must be, the same way, to show something (more than the noise of a dark area)
+    private const double RowIsVisible = 24;
+
     /// <summary>
     /// Whether the saved cover is <paramref name="picture"/> with its lower part missing, as Coral saved a picture
-    /// that ATL read only in part: the same size, its top rows match the picture, and every row below them is black
-    /// where the picture isn't. A cover that is all black counts too. A cover from another picture doesn't, as its
-    /// top doesn't match.
+    /// that ATL read only in part: the same size, its top rows match the picture, every row below them is black, and
+    /// the picture shows something in those rows. A cover that is all black counts too. A cover from another picture
+    /// doesn't, as its top doesn't match, and neither does a cover that is dark at the bottom, as all its rows match.
     /// </summary>
     public static bool LooksCut(string savedPath, byte[] picture)
     {
@@ -138,7 +141,7 @@ public static class ArtworkImage
         var below = Enumerable.Range(matching + 1, Math.Max(0, CompareSize - matching - 1)).ToList();
         return below.Count > 0
                && below.All(row => Brightest(savedRows[row]) <= RowIsBlack)
-               && below.Average(row => Brightest(wholeRows[row])) > RowIsBlack;
+               && below.Any(row => Brightest(wholeRows[row]) >= RowIsVisible);
     }
 
     private static Rgb[][] Rows(SKBitmap bitmap, string what)

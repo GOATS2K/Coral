@@ -226,6 +226,23 @@ Read the app's design rules before you change any UI.
 
 - **Coral.iOS**: read `docs/ios-code-rules.md` before you change code in `src/clients/Coral.iOS` (views, state, concurrency, storage, network, audio, logging, tests).
 
+- **C# that calls the operating system** (Win32, COM, Objective-C, X11, libmpv):
+  - Write C#, not C. No `unsafe`, `fixed`, `stackalloc` or raw pointers unless there is no other way. If there is none, a comment above it says why.
+  - Call it by name: `[LibraryImport]` or `[DllImport]` for functions, a `[ComImport]` interface for COM. Never take a function by its number from a table, and no function pointers (`delegate* unmanaged`) where a named import works.
+  - Use the system the way it and .NET mean it to be used: import the function the library exports and let .NET load the library. No `NativeLibrary.GetExport`, `GetProcAddress` or `dlsym` for a function that can be imported. Look something up at run time only when it may be missing (an older system, an optional library) or is an exported value, which C# can’t import. Say which in a comment.
+  - Before writing any of it, look for a normal API in .NET, Avalonia or a package Coral already has.
+  - Constants and structs have the names from the system's own header, and a comment names the header.
+  - `unsafe` that has to be there goes on the one method that needs it, never on the class. No pointers to pointers.
+  - Don't mix it with normal code. Write a wrapper first: one small class that holds the imports, structs, constants and handles, and offers normal C# (methods, records, `IDisposable` or a `SafeHandle`). The rest of the app only calls the wrapper. `LibMpv` is that for `MpvEngine`, and `ThumbnailToolbar` for `WindowsTaskbar`.
+  - If a line needs a comment to say what it calls, rewrite the line.
+  - `MacMediaSession` is older than these rules. Don't copy its style.
+
+## Before a pull request goes to the user
+
+- Whoever hands it over reads the whole diff first, also when another agent wrote it. Green tests don't replace that.
+- Read it as the user will: would they ask "what is this?" at any line? Then rewrite it, or explain in the pull request why it must be so.
+- Don't tell the user a pull request is ready to merge when you haven't read its code.
+
 ## Development Workflow
 
 1. **Backend Changes**: After modifying controllers or DTOs, rebuild to regenerate OpenAPI spec, then run `bun generate-client` in src/clients/Coral.Web and `python3 -I src/clients/Coral.Desktop/Api/generate-models.py`, and commit `Models.g.cs` as the script writes it (never edit it by hand; CI checks it). Types Desktop writes by hand are listed in the script's `HAND_WRITTEN`.

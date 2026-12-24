@@ -37,7 +37,7 @@ Unknown Album by "Unknown Artist", the artist Coral uses today. "Various Artists
 - The key has no folder in it. Two music folders set to Unknown Album share one Unknown Album per artist.
 - `AlbumArtistTag` holds the artist of the key. The album is never a compilation.
 - The album has no year, disc or track totals, label, catalogue number or UPC. Files from different years stay in one
-  album. (An album named after its folder keeps all of these, as today.)
+  album. (An album named after its folder keeps its year and totals, as today. It has no label, number or UPC, see #475.)
 
 **With #462's rules for loose files:**
 
@@ -51,10 +51,10 @@ Unknown Album by "Unknown Artist", the artist Coral uses today. "Various Artists
 
 An Unknown Album **never has a cover**. Its tracks come from many folders, so any picture could be wrong for the rest.
 
-**With #475 (labels and dates, not merged yet):** its data migration reads every file's tags again and moves no track,
-so both choices stay as they are. #475 also sets each album's label, number and date from its tracks. It must skip
-`unknown:` albums, else one track's label would stand for all. Whichever of the two is merged second adds that check
-and its test. #475's stored values per track stay on the track with both choices.
+**With #475 (labels and dates):** #475 sets each album's label, catalogue number, UPC and date from its tracks, for albums
+with a name only. A folder album and an Unknown Album get none of them, with both choices, after a scan and after a
+change. A folder album keeps the year its files share. Each track keeps its own values, and search finds it by them.
+#475's data migration reads every file's tags again and moves no track, so both choices stay as they are.
 
 **With album joins (#456):** joins only use tagged files. Nothing changes.
 
@@ -94,6 +94,17 @@ the choice is still the one the job used. A stop takes effect between folders or
 two writes. A folder moves whole or not at all. Then the moves so far are saved with their redirects. The next scan, or the job after a restart, does the
 rest. When the music folder can't be reached, nothing moves and the next scan does it.
 `LastScan` is not touched, so files changed meanwhile are still found.
+
+**A file that can't be read** (closed to Coral, in use, or an I/O error) keeps its album, and the choice stays pending. The
+other files are grouped. The next scan reads all loose files again and groups the rest.
+
+**A kill in the middle:** each move is saved with its track, in the new table `AlbumMoves`. The next job or scan starts with
+the moves it finds there. So the emptied albums get their redirects and favourites, and the dates are saved before the
+moves. The end of a job is one transaction. A normal scan had the same gap (a file whose tags changed, then a kill). It uses
+the same code, so it is fixed too.
+
+**A folder deleted while a scan or a count lists** is skipped, as before this change. Only a folder that is there and can't
+be opened stops the scan.
 
 Apps show the job as they show a scan, "Scanning · n of m", with m the number of loose files.
 
@@ -149,16 +160,18 @@ write transaction, so a double click can't add a folder twice.
 - Album name: — → "Unknown Album"
 - Log: — → "Grouping the tracks without an album name in {Folder}: {Choice}", with "the folder's name" or "Unknown Album"
 - Log: — → "Grouped {Count} tracks without an album name in {Seconds} s"
+- Log: — → "Coral can’t read {File}. It keeps its album until the next scan. {Reason}"
+- Log: — → "Coral can’t read some files in {Folder} now. The next scan groups them."
 
 ## Files
 
 - `src/lib/Coral.Database.Models/`: `MusicLibrary.cs` (`AlbumsWithoutName`, `AlbumNamesPending`), the enum,
-  `AlbumRedirect.cs`. One migration in `src/lib/Coral.Database/Migrations`. It only adds columns, and existing folders
-  get `FolderName`.
+  `AlbumRedirect.cs`, `AlbumMove.cs` (new). One migration in `src/lib/Coral.Database/Migrations`. It only adds columns and
+  the table `AlbumMoves`, and existing folders get `FolderName`.
 - `src/lib/Coral.Services/Indexer/`: `IndexerService.Regroup.cs` (new: the job), `FolderFiles.cs` (new: the listing the
   scan and the count share), `UnknownAlbum.cs` (new: name, key, artist), `LooseFiles.cs` (the plan takes the
   choice), `IndexerService.cs` (`GetAlbumBulk`, `IndexDirectory`, `PickArtwork`, `InheritDate`, `MoveFavorites`, new
-  `RegroupLooseFiles`), `AlbumRedirects.cs`, `DirectoryScanner.cs` (the listing shared with the count),
+  `RegroupLooseFiles`), `AlbumRedirects.cs`, `AlbumReleaseInfo.cs`, `DirectoryScanner.cs` (the listing shared with the count),
   `LibraryPaths.cs` (inside, contains, a drive alone)
 - `src/lib/Coral.Services/`: `FolderCounter.cs` (new), `MusicFolderChecks.cs` (new), `LibraryService.cs`,
   `FileSystemService.cs`, `ArtistNamesService.cs`, `GpuRuntimeService.cs`, `ChannelWrappers/ScanChannel.cs`
@@ -176,9 +189,12 @@ write transaction, so a double click can't add a folder twice.
 - **A change equals a first scan:** the same files scanned fresh with Unknown Album give the same albums as a switch.
 - Albums with a name: same ids, dates, covers and `UpdatedAt` after both switches. File hashes and write times too.
 - Two folders share an Unknown Album, and one switches back: the other's tracks stay.
-- A stop in the middle, then a restart. A drive that is gone. A choice changed twice while a scan runs.
+- A stop in the middle, then a restart. A kill in the first folder, in a later one and after the last move, there and back,
+  followed by the job or by a scan. A kill in a normal scan. A file that is in use. A drive that is gone. A choice changed twice while a scan runs.
 - Files stored before `OwnAlbumTagged`, and a tagged album named like its folder.
 - Batch: each reason, two bad folders give two reasons, and nothing is added. Two equal calls at once add one set.
+- A folder deleted while it lists gives the same files as .NET's own listing, which the scan used before.
+- Labels, numbers, UPCs and dates with both choices, after a scan, after a change and after the next scan.
 - Count: grows, ends, equals the scan's own count, stops 10 s after the last request, a closed subfolder.
 - Every endpoint answers 403 to a user who is not an admin.
 
@@ -201,6 +217,8 @@ The test library copy (34 albums) plus 12 loose files. 23 files of the library w
 - Back is the same as the start: album ids, added dates, covers, favourites and track ids. Named albums never changed.
 - In the test library alone, 9 tracks in 2 folders move to one Unknown Album by Unknown Artist. No cover goes.
 - **One folder stays one album because its 9 files share a picture** (decision 1).
+- A real server with 1,000 loose files, killed with `kill -9` after 300 and after 990 moves, there and back. After each
+  restart no old album id was lost and no album was empty. Back was the same as the start each time.
 - 1,000 loose files: 4 s there, 7 s back.
 - A track starts in 143 ms (median of 25) while a count runs, and in 141 ms without one. The disk was an SSD.
 

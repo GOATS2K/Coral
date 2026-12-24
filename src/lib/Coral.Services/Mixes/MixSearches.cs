@@ -64,8 +64,9 @@ public class MixSearches(CoralDbContext context, LibraryLearning learning, ILogg
         return null;
     }
 
-    public Task FailAsync(MixToSearch mix) => context.MixTracklists.Where(m => m.Id == mix.Id && m.State == MixState.Searching)
-        .ExecuteUpdateAsync(set => set.SetProperty(m => m.State, MixState.Failed));
+    /// <param name="state"><see cref="MixState.Failed"/> or <see cref="MixState.SearchFailed"/>.</param>
+    public Task FailAsync(MixToSearch mix, MixState state) => context.MixTracklists.Where(m => m.Id == mix.Id && m.State == MixState.Searching)
+        .ExecuteUpdateAsync(set => set.SetProperty(m => m.State, state));
 
     /// <summary>The tracklist a search's result makes.</summary>
     public async Task<IReadOnlyList<FoundTune>> BuildAsync(MixResult result) =>
@@ -120,7 +121,8 @@ public class MixSearches(CoralDbContext context, LibraryLearning learning, ILogg
             var end = lines.End(i, list.DurationInSeconds);
             var near = new[] { i - 1, i + 1 }.Where(n => n >= 0 && n < lines.Count && lines[n].HasName)
                 .Select(n => MixNamer.TitleKey(lines[n].Title!)).ToHashSet();
-            var best = found.Where(t => t.Track != null && !near.Contains(MixNamer.TitleKey(t.Track.Title)))
+            // A line Coral can't name still gets the tracks it can be
+            var best = found.Where(t => t.Track == null ? t.Matches.Count > 0 : !near.Contains(MixNamer.TitleKey(t.Track.Title)))
                 .Select(t => new { Tune = t, Shared = Math.Min(t.End, end) - Math.Max(t.Start, start) })
                 .Where(t => t.Shared > 0 && 2 * t.Shared >= end - start)
                 .OrderByDescending(t => t.Shared).FirstOrDefault();

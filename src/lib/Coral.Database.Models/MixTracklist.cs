@@ -12,6 +12,8 @@ public enum MixState
     Ready,
     /// <summary>The mix's file couldn't be read.</summary>
     Failed,
+    /// <summary>The search ended with a fault of Coral's own. The file may be fine.</summary>
+    SearchFailed,
 }
 
 /// <summary>

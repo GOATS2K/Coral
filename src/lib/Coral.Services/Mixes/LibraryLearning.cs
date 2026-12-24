@@ -19,10 +19,13 @@ public sealed record LearnedTracks(int Total, IReadOnlyList<Guid> Missing)
 /// show as "ID - ID". It counts the tracks sound analysis takes (1 to 15 minutes). A track that couldn't be read counts
 /// as done, so a broken file never holds a search.
 /// </summary>
-public class LibraryLearning(IEmbeddingService store, IServiceScopeFactory scopes)
+public class LibraryLearning(IEmbeddingService store, IServiceScopeFactory scopes, TimeProvider time)
 {
     private readonly ConcurrentDictionary<Guid, bool> _unreadable = new();
     private readonly Channel<bool> _wanted = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+
+    /// <summary>How fast fingerprints are made, by sound analysis too, and the time left.</summary>
+    public AnalysisSpeed Speed { get; } = new(time);
 
     /// <summary>The fingerprints can't be read or stored: no search can run. Settable for tests.</summary>
     public Func<bool> StoreClosed { get; init; } = () => EmbeddingService.Unavailable != null;

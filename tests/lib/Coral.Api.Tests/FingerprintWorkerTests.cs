@@ -29,13 +29,13 @@ public class FingerprintWorkerTests(DatabaseFixture fixture) : TransactionTestBa
         var reader = Substitute.For<IChromaReader>();
         reader.FingerprintAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Made);
         var services = new ServiceCollection().AddSingleton<CoralDbContext>(TestDatabase.Context).BuildServiceProvider();
+        var learning = new LibraryLearning(store, services.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System);
         var analysis = new EmbeddingWorker(Substitute.For<IEmbeddingChannel>(), NullLogger<EmbeddingWorker>.Instance,
             services.GetRequiredService<IServiceScopeFactory>(), Substitute.For<ITrackAnalyser>(), store,
-            Substitute.For<IEmbeddingModelDownloader>(), TimeProvider.System, Substitute.For<IHostApplicationLifetime>(),
+            Substitute.For<IEmbeddingModelDownloader>(), TimeProvider.System, Substitute.For<IHostApplicationLifetime>(), learning,
             Options.Create(new ServerConfiguration()));
         var worker = new FingerprintWorker(store, reader, analysis, services.GetRequiredService<IServiceScopeFactory>(),
-            new LibraryLearning(store, services.GetRequiredService<IServiceScopeFactory>()), new MixQueue(),
-            TimeProvider.System, NullLogger<FingerprintWorker>.Instance);
+            learning, new MixQueue(), null!, TimeProvider.System, NullLogger<FingerprintWorker>.Instance);
         return new Setup(worker, store, reader);
     }
 

@@ -8,6 +8,7 @@ using Coral.TestProviders;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Xunit;
 
@@ -19,6 +20,7 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
     private const int Hour = 3600;
     private readonly IMixEvents _events = Substitute.For<IMixEvents>();
     private readonly IEmbeddingService _store = Substitute.For<IEmbeddingService>();
+    private readonly FakeTimeProvider _time = new();
     private bool _storeClosed;
     private bool _learned = true;
     private LibraryLearning? _learning;
@@ -29,7 +31,7 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
     private Track Other => TestDatabase.Zusterliefde;
 
     private LibraryLearning Learning => _learning ??= new LibraryLearning(_store,
-        new ServiceCollection().AddSingleton(Db).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>()) { StoreClosed = () => _storeClosed };
+        new ServiceCollection().AddSingleton(Db).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), _time) { StoreClosed = () => _storeClosed };
 
     private MixService Mixes() => new(Db, Learning, new MixQueue(), _events, new ArtworkMappingHelper(Db), new FavoritedMappingHelper(Db));
     private MixSearches Searches() => new(Db, Learning, NullLogger<MixSearches>.Instance);
@@ -105,10 +107,25 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
 
         await Mixes().OfferAgain(Mix);
         Assert.Equal([Mix], (await Mixes().List()).Suggested);
-        Db.Tracks.Include(t => t.Genres).First(t => t.Id == Mix).Genres.Add(new Genre { Name = "Audiobook" });
+        Db.Tracks.Include(t => t.Genres).First(t => t.Id == Mix).Genres.Add(new Genre { Name = "Hörbuch" });
         await Db.SaveChangesAsync();
         Assert.Empty((await Mixes().List()).Suggested);
     }
+
+    [Theory]
+    [InlineData("Audio Book", true)]
+    [InlineData("Hörbuch", true)]
+    [InlineData("HÖRSPIEL (Krimi)", true)]
+    [InlineData("Podcasts", true)]
+    [InlineData("Livre audio", true)]
+    [InlineData("Théâtre radiophonique", true)]
+    [InlineData("Audiolibros", true)]
+    [InlineData("Ljudböcker", true)]
+    [InlineData("Föredrag", true)]
+    [InlineData("Drum & Bass", false)]
+    [InlineData("Digital Hardcore", false)] // "tal" is Swedish for speech
+    [InlineData("Contemporary R&B", false)]
+    public void SpokenWord_IsKnownInFiveLanguages(string genre, bool spoken) => Assert.Equal(spoken, SpokenWord.Is(genre));
 
     [Fact]
     public async Task Make_TakesOnlyLongTracks()
@@ -131,6 +148,9 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
         var mix = await Get();
         Assert.Equal(MixState.Learning, mix.State);
         Assert.Equal(new MixLearningDto { Done = 1, Total = total }, mix.Learning);
+        // 11 tracks in 200 s: the rest at 20 s each
+        for (var i = 0; i < 11; i++, _time.Advance(TimeSpan.FromSeconds(20))) Learning.Speed.Finished();
+        Assert.Equal((total - 1) * 20, (await Get()).Learning!.SecondsLeft);
         Assert.True((await Searches().ReleaseAsync(new HashSet<Guid>(), default)).StillWaiting);
         Assert.Null(await Searches().NextAsync(default));
 
@@ -236,6 +256,29 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
     }
 
     [Fact]
+    public async Task FindAgain_GivesAFreeLineTheTracksItCanBe()
+    {
+        var mix = await Searched();
+        await Save(mix, mix.Tunes.Select(Sent));
+        await Mixes().FindAgain(Mix);
+        await Searches().SaveAsync((await Searches().NextAsync(default))!, [new(0, 600, null, false, []), new(600, 1200, null, false, [Tune.Id, Other.Id])]);
+        var after = await Get();
+        Assert.Equal(Lines(mix), Lines(after));
+        Assert.Equal([Tune.Id, Other.Id], after.Tunes[1].Matches.Select(m => m.Id));
+    }
+
+    [Fact]
+    public async Task UndoAfterAnotherChange_ChangesNothing()
+    {
+        var mix = await Searched();
+        await Save(mix, mix.Tunes.Select(Sent).Skip(1));
+        var edited = await Get();
+        await Save(edited, edited.Tunes.Select(Sent).Take(1));
+        Assert.Equal(MixOutcome.Changed, await Save(edited, mix.Tunes.Select(Sent), undo: true));
+        Assert.Equal("600 ID", Lines(await Get()));
+    }
+
+    [Fact]
     public async Task AnImportDuringTheSearch_Stays()
     {
         await Start();
@@ -305,6 +348,7 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
     [InlineData(MixState.Learning, MixState.Ready)]
     [InlineData(MixState.Waiting, MixState.Ready)]
     [InlineData(MixState.Failed, MixState.Ready)]
+    [InlineData(MixState.SearchFailed, MixState.Ready)]
     [InlineData(MixState.Searching, MixState.Searching)]
     public async Task ASave_EndsTheWait(MixState before, MixState after)
     {
@@ -337,6 +381,17 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
         Assert.Equal(1, read.WithoutTime);
         Assert.Equal(Lines(mix), Lines(await Get()));
         Assert.StartsWith("00:00 ", await Mixes().Text(Mix));
+    }
+
+    [Fact]
+    public async Task Import_TriesTheNameWithoutItsLabel_AndAMaybeStaysOne()
+    {
+        await Searched();
+        var artist = (await Db.TunesAsync([Tune.Id]))[Tune.Id].Artist;
+        var read = (await Mixes().Import(Mix, $"[00:00] {artist} - {Tune.Title} [Tidewater]\n[05:00] {artist} - {Tune.Title} [VIP]\n10:00 Mira Holt - Two Rivers (?) [Tidewater]"))!;
+        Assert.Equal([(Tune.Id, Tune.Title, false), (null, $"{Tune.Title} [VIP]", false), (null, "Two Rivers", true)],
+            read.Tunes.Select(t => (t.Track?.Id, t.Title!, t.Maybe)));
+        Assert.EndsWith("(?)", await Mixes().Text(Mix)); // the last tune is a "Maybe"
     }
 
     private MixFiles Files() => new(Db, _events);

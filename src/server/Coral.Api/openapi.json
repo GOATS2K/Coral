@@ -6761,6 +6761,11 @@
           "total": {
             "type": "integer",
             "format": "int32"
+          },
+          "secondsLeft": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         }
       },
@@ -6793,7 +6798,8 @@
           "Waiting",
           "Searching",
           "Ready",
-          "Failed"
+          "Failed",
+          "SearchFailed"
         ],
         "type": "string"
       },

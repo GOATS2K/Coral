@@ -57,19 +57,21 @@ public partial class MixService(
     /// <summary>From here on Coral offers a tracklist, except for spoken word.</summary>
     public const int SuggestFromSeconds = 30 * 60;
 
-    private static readonly string[] SpokenGenres = ["audiobook", "speech", "spoken word", "comedy"];
-
     public const string CantSearch = "Coral can’t look for tracks right now. Check the server log.";
 
-    public async Task<MixListDto> List() => new()
+    public async Task<MixListDto> List()
     {
-        Mixes = await context.MixTracklists.Where(m => m.TrackId != null && m.State != MixState.Hidden)
-            .Select(m => new MixSummaryDto { TrackId = m.TrackId!.Value, State = m.State }).ToListAsync(),
-        Suggested = await context.Tracks
-            .Where(t => t.DurationInSeconds >= SuggestFromSeconds && !context.MixTracklists.Any(m => m.TrackId == t.Id))
-            .Where(t => !t.Genres.Any(g => SpokenGenres.Contains(g.Name.ToLower())))
-            .Select(t => t.Id).ToListAsync(),
-    };
+        var spoken = (await context.Genres.Select(g => new { g.Id, g.Name }).ToListAsync()).Where(g => SpokenWord.Is(g.Name)).Select(g => g.Id).ToList();
+        return new MixListDto
+        {
+            Mixes = await context.MixTracklists.Where(m => m.TrackId != null && m.State != MixState.Hidden)
+                .Select(m => new MixSummaryDto { TrackId = m.TrackId!.Value, State = m.State }).ToListAsync(),
+            Suggested = await context.Tracks
+                .Where(t => t.DurationInSeconds >= SuggestFromSeconds && !context.MixTracklists.Any(m => m.TrackId == t.Id))
+                .Where(t => !t.Genres.Any(g => spoken.Contains(g.Id)))
+                .Select(t => t.Id).ToListAsync(),
+        };
+    }
 
     public async Task<MixDto?> Get(Guid trackId)
     {
@@ -83,7 +85,10 @@ public partial class MixService(
             State = mix.State,
             Revision = mix.Revision,
             Edited = mix.Edited,
-            Learning = learned == null ? null : new MixLearningDto { Done = learned.Done, Total = learned.Total },
+            Learning = learned == null ? null : new MixLearningDto
+            {
+                Done = learned.Done, Total = learned.Total, SecondsLeft = learning.Speed.SecondsLeft(learned.Missing.Count),
+            },
             Problem = closed && mix.State is (MixState.Learning or MixState.Waiting) ? CantSearch : null,
             Tunes = Lines(mix.Tunes, mix.DurationInSeconds, tracks),
         };
@@ -143,7 +148,7 @@ public partial class MixService(
     {
         var start = await StartState();
         var changed = await context.MixTracklists
-            .Where(m => m.TrackId == trackId && (m.State == MixState.Ready || m.State == MixState.Failed))
+            .Where(m => m.TrackId == trackId && (m.State == MixState.Ready || m.State == MixState.Failed || m.State == MixState.SearchFailed))
             .ExecuteUpdateAsync(set => set.SetProperty(m => m.State, start).SetProperty(m => m.UpdatedAt, DateTime.UtcNow));
         // One that waits or runs already is fine
         if (changed == 0) return await Shown(trackId) == null ? MixOutcome.NoTracklist : MixOutcome.Done;
@@ -193,8 +198,8 @@ public partial class MixService(
         foreach (var gone in before.Values) mix.Tunes.Remove(gone);
 
         mix.Edited = !update.Undo || update.Edited;
-        // An edited list is never searched by itself, and a file that couldn't be read matters no more
-        if (mix.State is MixState.Learning or MixState.Waiting or MixState.Failed) mix.State = MixState.Ready;
+        // An edited list is never searched by itself, and a search that failed matters no more
+        if (mix.State is MixState.Learning or MixState.Waiting or MixState.Failed or MixState.SearchFailed) mix.State = MixState.Ready;
         mix.Revision++;
         try
         {
@@ -217,11 +222,14 @@ public partial class MixService(
         var tunes = new List<MixTune>();
         foreach (var line in read.Tunes)
         {
-            var match = line.Title == null ? null : await InLibrary(line.Artist ?? "", line.Title);
+            // "[Label]" goes when the library has no track with it in its title
+            var title = line.Title == null ? null : TracklistText.WithoutLabel(line.Title);
+            var match = line.Title == null ? null : await InLibrary(line.Artist ?? "", line.Title)
+                ?? (title == line.Title ? null : await InLibrary(line.Artist ?? "", title!));
             tunes.Add(new MixTune
             {
                 StartSeconds = line.Start, Over = line.Over, TrackId = match?.Id,
-                Artist = match?.Artist ?? line.Artist, Title = match?.Title ?? line.Title,
+                Artist = match?.Artist ?? line.Artist, Title = match?.Title ?? title, Maybe = line.Maybe,
             });
         }
         return new MixImportDto
@@ -256,7 +264,7 @@ public partial class MixService(
     }
 
     public async Task<string?> Text(Guid trackId) => await Shown(trackId) is { } mix
-        ? TracklistText.Format(mix.Tunes.OrderBy(t => t.Order).Select(t => new TextTune(t.StartSeconds, t.Over, t.Artist, t.Title)))
+        ? TracklistText.Format(mix.Tunes.OrderBy(t => t.Order).Select(t => new TextTune(t.StartSeconds, t.Over, t.Artist, t.Title, t.Maybe)))
         : null;
 
     public Task<MixOutcome> Hide(Guid trackId) => Set([trackId], _ => MixState.Hidden);

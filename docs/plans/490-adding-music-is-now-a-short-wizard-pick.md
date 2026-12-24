@@ -110,6 +110,8 @@ the form's place as today, and the picked folders are there when it is back.
   - A rescan shows once it has found files to read. The file watcher's few files show no card.
   - The card and "Add your music" never show together.
   - The rows fill while the scan runs. The app already loads the library again after each saved batch (`scanMoved`).
+- Home's "Add a music folder" (empty library, admins) becomes a button that opens the wizard's dialog over Home. Today
+  it is a link to Settings › Music folders. After Done, Home shows the scan card.
 - The analysis card on Home waits until the scan card is gone, as on Desktop.
 - `src/api/client.ts`: `APIError` carries the answer's `data` (the batch's problems).
 - `src/ui/Dialog.tsx`: the design's `data-no-focus`, so "Music folder" does not put the focus on a radio button. A
@@ -141,9 +143,10 @@ button "Choose folders" (picture 2), which opens the system's picker.
 Every other server gets the server's folder list, also one on the same computer, such as Docker: the list always gives
 paths the server has. Setup's own rule for the picker (`LocalServer.IsLocalAsync`) goes. Downloads still use that check.
 
-**This computer's other ways to add music**, Home's "Add a music folder", the Mac menu's "Add Music Folder…" and the first
-start with an empty library, open the wizard. Today they open the picker and add at once, which would be a second way to
-add music with other rules. With a server on another machine, Home and the menu open Settings › Music folders as today.
+**The other ways to add music** open the same wizard over the page the user is on, with every server: Home's "Add a music
+folder", the Mac menu's "Add Music Folder…", and the first start of "Use this computer" with an empty library. Today
+the first two open Settings › Music folders with a server on another machine, and all three add at once with "Use this
+computer". After Done, Home shows the scan card. `PickAndAddFolder` and `AddFolderOnThisComputer` go.
 
 ## Copy
 
@@ -182,7 +185,8 @@ For screen readers: "Folder path" → "Folder", — → "Folders", — → "Remo
 "Couldn’t reach the server." is the web's own line from today.
 
 `docs/design/web/README.md`: the wizard (sizes, states, small windows, errors), setup step 2, the Music folders page, the
-"Music folder" dialog and "This computer". The rule for the path placeholder goes. Three lines change:
+"Music folder" dialog and "This computer". The rule for the path placeholder goes. These lines change:
+- Home's "Add a music folder" and the Mac menu's "Add Music Folder…" open the wizard.
 - The scan card is for the web too.
 - The analysis card never shows with the scan card, on the web as on Desktop.
 - "Couldn’t reach the server." may show in the wizard's dialog and in "Music folder", above the buttons. It still never
@@ -205,11 +209,12 @@ For screen readers: "Folder path" → "Folder", — → "Folders", — → "Remo
   then gone when all tracks are in. Two folders added up. A user who is not an admin sees it. A rescan with nothing new
   and the file watcher show no card.
 - Home with albums and a second folder held for the GPU answer: "Waiting to scan" for an admin.
+- Home's "Add a music folder" opens the wizard over Home. Cancel stays on Home, and Done shows the scan card.
 - Home while tracks are scanned and analysed: only the scan card. Then the analysis card.
 - `folder-scan`, `gpu` and `setup` specs use the wizard.
 
-**Desktop**: view model tests for the same cases, plus one and several picked folders, the picker's Cancel, and
-the folder list for a server on `localhost`. View
+**Desktop**: view model tests for the same cases, plus one and several picked folders, the picker's Cancel, the
+folder list for a server on `localhost`, and Home's button and the Mac menu with both kinds of server. View
 renders in both places. `SetupLiveTests` and `Coral.Desktop.EmbeddedTests` add a folder through the wizard on a real server.
 
 **By hand**, on `.kiruna/scratch-api.sh` and an empty server: two real folders in one go, a folder inside another, a closed
@@ -225,7 +230,7 @@ with the real test library.
 1. The three pictures. Update this plan, then stop until the user approves them.
 2. Web: the state, the wizard, Settings and setup, with tests.
 3. Web: the scan on Home.
-4. Desktop: the API calls and view models, then the views, then this computer's ways in.
+4. Desktop: the API calls and view models, then the views, then the other ways in.
 5. The design rules, then the pictures for the pull request.
 
 The diff stays small: one wizard, no second way for anything. What it replaces is deleted in the same step.
@@ -234,7 +239,8 @@ The diff stays small: one wizard, no second way for anything. What it replaces i
 
 1. The scan card comes to the web's Home, if the user approves picture 3.
 2. One choice for all folders picked together, then Add.
-3. Home's button, the Mac menu and the first start open the wizard: one way to add music.
+3. Home's button, the Mac menu and the first start open the wizard, on the web and in Desktop, with every
+   server: one way to add music.
 4. The system's picker only with "Use this computer", in both places. Every other server gets its own folder list.
 
 No open questions.

@@ -1,0 +1,127 @@
+# 471: Search now shows every match: scroll on through tracks, albums and artists
+
+## In the app now
+
+A scratch server of this branch, with the test library's 300 tracks copied to 27,000 (3,060 albums, 21,690 artists).
+Search text: "a". It matches 8,910 tracks, 2,160 albums and 8,010 artists.
+
+**Web (1280x800)**
+- All: Top result, 4 tracks with "See all", a row of albums and a row of artists. Albums and Artists have no "See all".
+- Tracks: the list ends after 100 rows. Nothing says that 8,810 more match. Albums and Artists ask for 100 too.
+- I scrolled down in Artists, opened a card and went Back: the page was at the top again.
+
+**Desktop (the real window, headless, on the same server)**
+- Tracks, Albums and Artists each show 24. The pills only filter the one answer for All.
+- All has no Artists row, though the design rules name one.
+- I scrolled down in Albums, opened an album and went Back: the page was at the top. The pill was still Albums, and the
+  search field was empty while its results were on the page.
+
+**Server**
+- Paging works for each type: `type=Tracks|Albums|Artists` with `offset` and `limit` (at most 200) gives that list and
+  its total. With `type=All`, a page after the first has tracks only. So the apps page with the filter's own type.
+- For "a", a page took 0.17 to 0.27 s at any offset (debug build). The first search after the start took 0.72 s.
+
+## Goal
+
+- Tracks, Albums and Artists go on as you scroll, to the last match, 200 at a time. Never all at once.
+- The number of matches shows under a filter.
+- All stays short. "See all" opens the section's filter.
+- New text or another filter starts at the top. An answer for old text never gets into the new list.
+- Back returns to the same place in the list.
+- Play on a track plays on through the results, past the loaded ones.
+- The iPhone app stays as it is.
+
+## What changes
+
+### 1. Server: a fixed order
+
+No new endpoint and no API change, so `VERSION` stays.
+
+`SearchService` orders by `bm25` alone. Tracks with the same score have no fixed order, so a track could show on two
+pages or on none. Each ranked query gets the row id as its second key.
+
+There is no cache: a page is fast enough without one. I measure again on a Release build and add one only if a page
+takes over 0.5 s.
+
+### 2. Web: `pages/Search.tsx`
+
+- All keeps its one request (24) and its query.
+- Tracks, Albums and Artists use `useInfiniteQuery` and `useMore`, as the Tracks page does: 200 a page, the next one
+  800 px before the end. The key has the text and the filter, so an old answer stays with its old text. Unlike the
+  Tracks page, the old rows are not kept while new text loads (Search does that today too).
+- A match that comes twice (the library changed between two pages) shows once.
+- The count line (`.count`) under the pills, from the type's total.
+- "See all" on Tracks, Albums and Artists under All, shown when the section has more than it shows.
+- **Place:** Search remembers its scroll position per history entry and sets it again on Back or Forward. The loaded
+  pages are still in the query cache (30 min). New text or another filter goes to the top. On phones and tablets the
+  page's search field takes focus with `preventScroll`.
+- **Smooth scrolling:** I measure frames with all 8,910 rows loaded. If it isn't smooth, rows out of view get
+  `content-visibility: auto`.
+
+### 3. Desktop: `SearchPageViewModel`, `SearchView.axaml`
+
+- All keeps its one request (24). A filter asks for its own list, first page first, when it is picked.
+- As on the Tracks page, the list has a row for every match from the start, so the scroll bar is the whole list's. A
+  page loads when one of its rows shows. Albums and Artists use the virtualized card rows of the Albums page
+  (`CardGridRow`). A card that hasn't loaded is an empty tile.
+- A small class, `PagedMatches<T>`, holds this for the three lists: the total, the loaded items, the pages asked for,
+  and a generation number that drops old answers. It runs on the UI thread, with no lock.
+- The count line under the pills.
+- All gets the Artists row with "See all", as the design rules say.
+- **Place:** a page can keep its scroll position when you leave it. Only Search uses this. Back and Forward set it
+  again, and the search field shows the page's text again.
+- **The library changed:** the list loads again in place: its total, and the pages on screen.
+- **Downloaded only:** the lists come from the downloads on this computer, with the server's word rule (each word
+  starts a word of the title, artist or album). Today the toggle filters the first 24 matches, so most downloaded
+  matches are missing. Filtering pages from the server could load every match.
+- **Offline:** the first page as last saved on this computer. Later pages are not saved.
+
+### 4. Play on a track (web and desktop)
+
+The Tracks page's rule: up to 100 matches before the row for Previous, and 500 from the row on. With the shuffle button
+on, that row plays first and the rest follow in random order. It works under All and Tracks. Top result still plays
+alone.
+
+Search gives at most 200 a request, so this takes up to three requests, sent together. An answer that comes after the
+user started something else is dropped. `playFromServer` (web) and `PlayFromServer` (desktop) move out of the Tracks
+page so both pages use them.
+
+### Copy
+
+- — → "8,910 tracks", "2,160 albums", "8,010 artists" (count line under a filter, web and desktop; "1 track" for one)
+- — → "See all" (web: Albums and Artists under All. Desktop: Artists under All)
+- — → "Artists" (desktop: section title under All)
+- — → "Can’t play. Try again." (web toast on Search, the same line as on Tracks)
+
+## Files
+
+- Server: `src/lib/Coral.Services/SearchService.cs`, `tests/lib/Coral.Services.Tests/SearchRankingTests.cs`.
+- Web: `pages/Search.tsx`, `pages/Library.tsx`, `lib/playFromServer.ts` (new), `lib/keepPlace.ts` (new),
+  `ui/SearchField.tsx`, `index.css`, `e2e/mock-api.ts`, `e2e/search.spec.ts`.
+- Desktop: `ViewModels/Pages.cs`, `ViewModels/PagedMatches.cs` (new), `ViewModels/LibraryPages.cs`,
+  `ViewModels/PageViewModel.cs`, `ViewModels/ShellViewModel.cs`, `Views/SearchView.axaml(.cs)`,
+  `Views/MainWindow.axaml.cs`, `Api/CoralApi.cs` (a search call with an offset; later pages stay out of the saved
+  answers), and a new `SearchPagingTests.cs`.
+- `docs/design/web/README.md`, Search: the count line, See all, paging, place, and Play.
+
+`src/clients` is outside this task's area, but the change is mostly there.
+
+## Tests
+
+- **Server:** pages of tracks with equal scores, put together, give every match once. The same for albums and artists.
+- **Web e2e, phone and desktop** (`mock-api.ts` learns type, offset and limit): each filter goes on to its last match;
+  the count; each See all; new text starts at the top; a held answer for old text never shows; Back returns to the
+  place; a row past the first page plays 100 before and 500 on; an album started meanwhile keeps its queue; a page that
+  fails doesn't ask in a loop.
+- **Desktop:** the same rules on the view model and in the real window, plus Downloaded only and offline.
+- The whole server, web and desktop suites, and eslint.
+- **By hand, 27,000 tracks, a one-letter search, before and after:** time to the first row, frames while scrolling to
+  the end, time from click to the queue, and the number of requests. Screenshots of web (phone and desktop) and the
+  desktop app, light and dark, from the real library.
+
+## Open questions (my picks, unless you say otherwise)
+
+1. A queue from Search ends after its 500 tracks, as on the Tracks page.
+2. The count shows under Tracks, Albums and Artists. All shows no count.
+3. Keeping your place on Back is for Search only. The other pages still go to the top.
+4. The desktop app gets the Artists row under All, because the design rules name it and it needs a "See all".

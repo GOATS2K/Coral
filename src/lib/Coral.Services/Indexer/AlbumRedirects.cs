@@ -65,6 +65,16 @@ public static class AlbumRedirects
     /// <param name="ToAlbumId">The album most of its tracks went to.</param>
     public record OldAlbum(Guid Id, Guid ToAlbumId, DateTime? AddedAt, IReadOnlyList<Guid> FavoritedBy);
 
+    /// <summary>The old albums that are albums again: a scan or a regroup gave their ids back and didn't finish.</summary>
+    public static async Task<List<OldAlbum>> GivenBack(CoralDbContext context) =>
+        (await context.AlbumRedirects.AsNoTracking()
+            .Where(r => context.Albums.Any(a => a.Id == r.FromAlbumId))
+            .ToListAsync())
+        .Select(OldAlbumOf).ToList();
+
+    private static OldAlbum OldAlbumOf(AlbumRedirect row) =>
+        new(row.FromAlbumId, row.ToAlbumId, row.AlbumAddedAt, row.FavoritedBy ?? []);
+
     /// <summary>The old albums whose ids are free to be given back, by key: the oldest redirect of each key.</summary>
     public static async Task<Dictionary<Key, OldAlbum>> OldAlbums(CoralDbContext context, CancellationToken cancellationToken = default)
     {
@@ -75,8 +85,7 @@ public static class AlbumRedirects
         var albums = new Dictionary<Key, OldAlbum>();
         foreach (var row in rows)
         {
-            albums.TryAdd(new Key(row.Name, row.ReleaseYear, row.DiscTotal, row.TrackTotal, row.GroupKey),
-                new OldAlbum(row.FromAlbumId, row.ToAlbumId, row.AlbumAddedAt, row.FavoritedBy ?? []));
+            albums.TryAdd(new Key(row.Name, row.ReleaseYear, row.DiscTotal, row.TrackTotal, row.GroupKey), OldAlbumOf(row));
         }
         return albums;
     }

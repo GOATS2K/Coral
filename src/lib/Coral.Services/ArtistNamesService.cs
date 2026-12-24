@@ -304,6 +304,7 @@ public class ArtistNamesService : IArtistNamesService
                 al.Name,
                 al.Type,
                 al.ReleaseYear,
+                al.ReleaseDate,
                 TrackCount = al.Tracks.Count,
                 Credited = al.ArtistLinks.Where(l => chosen.Contains(l.ArtistWithRole.ArtistId))
                     .Select(l => l.ArtistWithRole.ArtistId).ToList(),
@@ -311,6 +312,11 @@ public class ArtistNamesService : IArtistNamesService
             .ToListAsync();
 
         var items = releases
+            // Newest first: by year (the date's, which a date that can't exist still has), the full dates first
+            .OrderByDescending(r => r.ReleaseYear > 0 ? r.ReleaseYear : r.ReleaseDate != null ? int.Parse(r.ReleaseDate[..4]) : null)
+            .ThenByDescending(r => r.ReleaseDate?.Length)
+            .ThenByDescending(r => r.ReleaseDate, StringComparer.Ordinal)
+            .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .Select(r =>
             {
                 var merged = r.Credited.FirstOrDefault(ids.Contains);
@@ -318,8 +324,6 @@ public class ArtistNamesService : IArtistNamesService
                 return new MergePreviewReleaseDto(r.Id, r.Name, r.Type, r.ReleaseYear, r.TrackCount, current,
                     merged != Guid.Empty);
             })
-            .OrderByDescending(r => r.ReleaseYear ?? int.MinValue)
-            .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
         return new ArtistNamesResult(ArtistNamesOutcome.Done,
             Preview: new MergePreviewDto(names[keepId], items.Count(r => r.Changes), items.Count, items));

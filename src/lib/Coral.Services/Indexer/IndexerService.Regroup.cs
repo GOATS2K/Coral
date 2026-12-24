@@ -14,9 +14,14 @@ public partial class IndexerService
     private record AlbumNames(AlbumsWithoutName Choice, bool Pending);
 
     /// <param name="Tagged">Track.OwnAlbumTagged. Null: stored before that was kept, so it may have an album name.</param>
-    private record StoredLooseFile(string Path, bool? Tagged);
+    /// <param name="ReadAt">The write time the file had when a scan read it.</param>
+    private record StoredLooseFile(string Path, bool? Tagged, DateTime ReadAt);
 
-    private record RegroupedFolder(IReadOnlyList<IndexEvent> Events, bool FilesMissing);
+    /// <param name="FilesLeft">A file is missing or can't be read now: the choice stays pending.</param>
+    private record RegroupedFolder(IReadOnlyList<IndexEvent> Events, bool FilesLeft);
+
+    /// <param name="Unread">A file can't be read now: its track stays where it is.</param>
+    private record LooseFilesRead(List<ATL.Track> Tracks, bool Unread);
 
     private bool _regrouping;
 
@@ -30,6 +35,7 @@ public partial class IndexerService
     public async IAsyncEnumerable<IndexEvent> RegroupLooseFiles(MusicLibrary library, Func<int, Task>? counted = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        await LoadUnfinishedMoves();
         var choice = (await AlbumNamesOf(library, cancellationToken)).Choice;
         var rules = await ArtistNameRules.Load(_context, cancellationToken);
         var files = await LooseFilesOf(library, cancellationToken);
@@ -43,25 +49,27 @@ public partial class IndexerService
             _logger.LogInformation("Grouping the tracks without an album name in {Folder}: {Choice}", library.LibraryPath,
                 choice == AlbumsWithoutName.UnknownAlbum ? UnknownAlbum.Name : "the folder's name");
             var started = System.Diagnostics.Stopwatch.StartNew();
-            await using (new Regrouping(this, choice, rules))
+            await using (var regrouping = new Regrouping(this, choice, rules))
             {
                 foreach (var folder in files.GroupBy(f => Path.GetDirectoryName(f.Path)!).OrderBy(g => g.Key, StringComparer.Ordinal))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var regrouped = await RegroupFolder(folder.ToList(), library, cancellationToken);
-                    allDone &= !regrouped.FilesMissing;
+                    allDone &= !regrouped.FilesLeft;
                     read += regrouped.Events.Count;
                     foreach (var indexEvent in regrouped.Events)
                         yield return indexEvent;
                 }
+                regrouping.Ended = allDone;
             }
             _logger.LogInformation("Grouped {Count} tracks without an album name in {Seconds:F1} s", read, started.Elapsed.TotalSeconds);
         }
 
-        // A file that isn't there is deleted, or its drive is gone: the next scan tells, and does the rest
+        // A file that isn't there is deleted, or its drive is gone, and one that can't be read may be in use or closed
+        // to Coral: the next scan tells, and does the rest
         if (!allDone)
         {
-            _logger.LogWarning("Some files of {Folder} are missing. The next scan groups them.", library.LibraryPath);
+            _logger.LogWarning("Coral can’t read some files in {Folder} now. The next scan groups them.", library.LibraryPath);
             yield break;
         }
         // Changed meanwhile: the job of that change clears it
@@ -75,10 +83,10 @@ public partial class IndexerService
     private async Task<List<StoredLooseFile>> LooseFilesOf(MusicLibrary library, CancellationToken cancellationToken) =>
         (await _context.Tracks.AsNoTracking()
             .Where(t => t.AudioFile.LibraryId == library.Id && t.OwnAlbumTagged != true)
-            .Select(t => new { t.AudioFile.FilePath, t.OwnAlbumTagged, t.OwnAlbumName, t.Album.Name })
+            .Select(t => new { t.AudioFile.FilePath, t.AudioFile.UpdatedAt, t.OwnAlbumTagged, t.OwnAlbumName, t.Album.Name })
             .ToListAsync(cancellationToken))
         .Where(t => MaybeLoose(t.OwnAlbumTagged, t.FilePath, t.OwnAlbumName ?? t.Name))
-        .Select(t => new StoredLooseFile(t.FilePath, t.OwnAlbumTagged))
+        .Select(t => new StoredLooseFile(t.FilePath, t.OwnAlbumTagged, t.UpdatedAt))
         .DistinctBy(f => f.Path, StringComparer.Ordinal)
         .ToList();
 
@@ -90,6 +98,9 @@ public partial class IndexerService
     {
         private readonly IndexerService _indexer;
         private readonly bool _firstScan;
+
+        /// <summary>Every folder is done. Else the next run needs the moves and redirects of the albums still in use.</summary>
+        public bool Ended { get; set; }
 
         public Regrouping(IndexerService indexer, AlbumsWithoutName choice, ArtistNameRules rules)
         {
@@ -103,7 +114,7 @@ public partial class IndexerService
 
         public async ValueTask DisposeAsync()
         {
-            await _indexer.FinishRegroup();
+            await _indexer.FinishRegroup(Ended);
             _indexer._regrouping = false;
             _indexer._firstScan = _firstScan;
         }
@@ -117,18 +128,19 @@ public partial class IndexerService
     private async Task<RegroupedFolder> RegroupFolder(List<StoredLooseFile> files, MusicLibrary library, CancellationToken cancellationToken)
     {
         var there = await SlowDisk.Read(() => files.Where(f => File.Exists(f.Path)).ToList(), cancellationToken);
-        var tracks = await ReadAgain(there, cancellationToken);
+        var (tracks, unread) = await ReadAgain(there, cancellationToken);
         var missing = there.Count < files.Count
                       || await SlowDisk.Read(() => there.Any(f => !File.Exists(f.Path)), cancellationToken);
         // The drive went away: the files read before that say nothing about the folder
         if (missing && !await SlowDisk.Read(() => Directory.Exists(library.LibraryPath), cancellationToken))
-            return new RegroupedFolder([], FilesMissing: true);
+            return new RegroupedFolder([], FilesLeft: true);
+        var left = missing || unread;
         var events = tracks.Select(t => new IndexEvent(IndexerOperation.Update, t.Path, null)).ToList();
 
         var loose = tracks.Where(LooseFiles.IsLoose).ToList();
         _readTagged.UnionWith(tracks.Where(t => !LooseFiles.IsLoose(t)).Select(t => t.Path));
         if (loose.Count == 0)
-            return new RegroupedFolder(events, missing);
+            return new RegroupedFolder(events, left);
         var siblings = await StoredSiblings(loose);
 
         // Stored before OwnAlbumTagged was kept, a file may be one its folder's release adopted: it stays there. A file
@@ -139,7 +151,7 @@ public partial class IndexerService
             .. loose.Where(t => known.Contains(t.Path)).Select(_ => new FolderSibling(null, null, null, null, null, null))]);
         loose.RemoveAll(t => !LooseFiles.IsLoose(t));
         if (loose.Count == 0)
-            return new RegroupedFolder(events, missing);
+            return new RegroupedFolder(events, left);
 
         _loosePlan = LooseFiles.Plan(loose, _albumsWithoutName, ArtworkImage.DecodesCompletely);
         _ownAlbumFiles = _loosePlan.OwnAlbum;
@@ -163,26 +175,39 @@ public partial class IndexerService
         await MoveTracks(albums.Values);
         foreach (var (album, albumTracks) in albums.Values)
             await PickArtwork(album, albumTracks, folderIsAlbum, CancellationToken.None);
-        return new RegroupedFolder(events, missing);
+        return new RegroupedFolder(events, left);
     }
 
     /// <summary>The files' tags. One that can't be read keeps its album, and the others are grouped without it.</summary>
-    private async Task<List<ATL.Track>> ReadAgain(List<StoredLooseFile> files, CancellationToken cancellationToken)
+    private async Task<LooseFilesRead> ReadAgain(List<StoredLooseFile> files, CancellationToken cancellationToken)
     {
         var tracks = new List<ATL.Track>();
+        var unread = false;
         foreach (var file in files)
         {
             try
             {
+                // ATL reads a file it can't open as one without tags and audio
+                await SlowDisk.Read(() => TryOpen(file.Path), cancellationToken);
                 var read = await SlowDisk.Read(() => ReadTracksInDirectory([new FileInfo(file.Path)], cancellationToken), cancellationToken);
                 tracks.AddRange(read.Tracks);
+                // It held audio when the scan read it. Changed since: the next scan reads it anyway
+                unread |= read.Skipped.Count > 0 && File.GetLastWriteTimeUtc(file.Path) == file.ReadAt;
             }
-            catch (UnauthorizedAccessException e)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                _logger.LogWarning("Can't read {File}. Its album stays. {Reason}", file.Path, e.Message);
+                unread = true;
+                _logger.LogWarning("Coral can’t read {File}. It keeps its album until the next scan. {Reason}", file.Path, e.Message);
             }
         }
-        return tracks;
+        return new LooseFilesRead(tracks, unread);
+    }
+
+    /// <summary>Throws when the file can't be opened: closed to Coral, in use, or its drive is gone.</summary>
+    private static bool TryOpen(string path)
+    {
+        using var file = File.OpenRead(path);
+        return file.CanRead;
     }
 
     /// <summary>Puts the tracks of these files on their albums, all of them or none. The albums are saved.</summary>
@@ -199,6 +224,9 @@ public partial class IndexerService
             .Where(t => paths.Contains(t.AudioFile.FilePath))
             .ToListAsync();
         var moves = new List<AlbumMove>();
+        var labels = await _context.RecordLabels.AsNoTracking()
+            .Where(l => _context.Tracks.Any(t => t.OwnLabelId == l.Id && paths.Contains(t.AudioFile.FilePath)))
+            .ToDictionaryAsync(l => l.Id, l => l.Name);
         foreach (var track in stored)
         {
             var target = albumOf[track.AudioFile.FilePath];
@@ -206,48 +234,54 @@ public partial class IndexerService
             if (track.AlbumId == target.Album.Id)
                 continue;
             await InheritDate(track.AlbumId, target.Album, target.File);
-            moves.Add(new AlbumMove(track.AlbumId, target.Album.Id));
+            moves.Add(new AlbumMove { Id = Guid.NewGuid(), FromAlbumId = track.AlbumId, ToAlbumId = target.Album.Id });
             track.AlbumId = target.Album.Id;
-            track.SearchText = BuildTrackSearchText(
+            track.SearchText = TrackSearchText.Build(
                 track.Title,
-                track.ArtistLinks.OrderBy(l => l.AppearanceOrder).Select(l => l.ArtistWithRole),
+                track.ArtistLinks.OrderBy(l => l.AppearanceOrder).Select(l => l.ArtistWithRole.Artist.Name),
                 target.Album.Name,
                 target.Album.ReleaseYear,
                 GenreSearchText(track.GenreLinks.OrderBy(l => l.AppearanceOrder).Select(l => l.Genre).ToList()),
-                target.Album.Label?.Name,
-                target.Album.CatalogNumber,
+                track.OwnLabelId is { } label ? labels.GetValueOrDefault(label) : null,
+                track.OwnCatalogNumber,
+                track.OwnUpc,
                 track.Isrc);
         }
+        // The dates before the moves: a crash in between leaves albums without tracks, and those go
+        await WriteAlbumDates();
+        // From here on the album they left may be empty: where they went is saved with the moves (LoadUnfinishedMoves)
+        _context.AlbumMoves.AddRange(moves);
         await _context.SaveChangesAsync();
         _context.ChangeTracker.Clear();
-        // Saved: from here on the album they left may be empty, and the end of the regroup must know where they went
         foreach (var move in moves)
-            CountMove(move.From, move.To);
+            CountMove(move.FromAlbumId, move.ToAlbumId);
     }
-
-    private record AlbumMove(Guid From, Guid To);
 
     /// <summary>
     /// After the moves: covers, dates, favourites, redirects, then the emptied albums go and the changed ones get their
     /// order, credits, type and search text. No other album is touched. Never cancelled.
     /// </summary>
-    private async Task FinishRegroup()
+    private async Task FinishRegroup(bool ended)
     {
         await ProcessPendingArtworksAsync(CancellationToken.None);
         await _context.SaveBulkChangesAsync(retainCache: false, ct: CancellationToken.None);
-        await WriteAlbumDates();
         _context.ChangeTracker.Clear();
 
+        // All of it or none: after a crash in between, the next run finds the moves and does it again
+        await using var transaction = _context.Database.CurrentTransaction == null
+            ? await _context.Database.BeginTransactionAsync()
+            : null;
         var changed = _albumMoves.Keys.Concat(_albumMoves.Values.SelectMany(targets => targets.Keys)).ToHashSet();
         if (changed.Count > 0)
         {
-            await MoveFavorites(redirect: true);
+            await MoveFavorites(ended);
             await DeleteEmptyArtistsAndAlbums();
             if (await RefreshAlbums(changed, CancellationToken.None))
                 await DeleteEmptyArtistsAndAlbums();
-            await AlbumSearchText.Refresh(_context, changed, CancellationToken.None);
-            await AlbumRedirects.DeleteGivenBack(_context);
         }
+        if (ended)
+            await AlbumRedirects.DeleteGivenBack(_context);
+        if (transaction != null) await transaction.CommitAsync();
 
         _oldAlbums = null;
         _loosePlan = null;
@@ -256,7 +290,6 @@ public partial class IndexerService
         _albumsPickedThisScan.Clear();
         _albumsInBatch.Clear();
         _albumsMadeThisScan.Clear();
-        _albumsGivenBack.Clear();
         _albumDates.Clear();
     }
 }

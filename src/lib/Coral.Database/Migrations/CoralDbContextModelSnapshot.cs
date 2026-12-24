@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224122722_20261224120000_AlbumsWithoutName";
+    public override string LastMigrationId => "20261224132106_AlbumsWithoutName";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -56,6 +56,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Name")
                     .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ReleaseDate")
                     .HasColumnType("TEXT");
 
                 b.Property<int?>("ReleaseYear")
@@ -102,6 +105,23 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ArtistsId");
 
                 b.ToTable("AlbumArtistWithRole");
+            });
+
+        modelBuilder.Entity("Coral.Database.Models.AlbumMove", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("FromAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("ToAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("AlbumMoves");
             });
 
         modelBuilder.Entity("Coral.Database.Models.AlbumRedirect", b =>
@@ -838,6 +858,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool?>("OwnAlbumTagged")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("OwnCatalogNumber")
+                    .HasColumnType("TEXT");
+
                 b.Property<int?>("OwnDiscTotal")
                     .HasColumnType("INTEGER");
 
@@ -847,11 +870,20 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("OwnIsCompilation")
                     .HasColumnType("INTEGER");
 
+                b.Property<Guid?>("OwnLabelId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("OwnReleaseDate")
+                    .HasColumnType("TEXT");
+
                 b.Property<int?>("OwnReleaseYear")
                     .HasColumnType("INTEGER");
 
                 b.Property<int?>("OwnTrackTotal")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("OwnUpc")
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("SearchText")
                     .IsRequired()

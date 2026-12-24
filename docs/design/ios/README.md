@@ -266,8 +266,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   ("FLAC • 24-bit / 44.1kHz", "AAC • 44.1kHz", "FLAC • Mixed") and size, then AAC bitrates. Lossy files show only
   Original quality with their bitrate.
 - **Action sheet** (Sign out with downloads, Sign out all other sessions, Remove all downloads, Delete playlist): the page dims (#040609 at .55
-  on dark, ink at .25 on light). One card with the message (under a headline
-  title for "Sign out?") and the destructive action, then a separate Cancel card,
+  on dark, ink at .25 on light). One card with the message and the destructive action, then a separate Cancel card,
   8pt from the screen edges. Light cards are #FAFBFC at .92 and .95, text #4F5A67, the action #7C403C.
 - **Add folder** (admin): Cancel, Add folder, Add; the path field. A refused path shows the error colour edge.
 - **Track details**: a large sheet with the grabber on the sheet card colour. "Track details" centred, a close X on

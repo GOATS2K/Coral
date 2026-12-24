@@ -44,7 +44,7 @@ final class SignOutTests: XCTestCase {
         override func stop() { stopped += 1 }
     }
 
-    private static let keys = ["server", "username", "userId", "deviceId", "localSignIn", "authLog"]
+    private static let keys = ["server", "username", "deviceId", "localSignIn", "authLog"]
     private var saved: [String: Any] = [:]
     private var savedTokens: [String: String] = [:]
     private var root: URL!
@@ -230,7 +230,7 @@ final class SignOutTests: XCTestCase {
 
     func testALateRoleOfAnOldSessionChangesNothing() async throws {
         try signIn()
-        UserDefaults.standard.removeObject(forKey: "userId")
+        app.downloads.account.forget()
         server.answer("GetCurrentUser", 200, body: #"{"id":"\#(Self.userA)","username":"anna","role":"Admin","hasPassword":true}"#)
         server.hold("GetCurrentUser")
         let load = Task { await app.loadLibrary() }
@@ -240,7 +240,7 @@ final class SignOutTests: XCTestCase {
         server.release("GetCurrentUser")
         await load.value
         XCTAssertNil(app.role)
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "userId"), Self.userB)
+        XCTAssertEqual(app.downloads.account.userId, Self.userB)
     }
 
     // MARK: Play on
@@ -332,7 +332,7 @@ final class SignOutTests: XCTestCase {
         XCTAssertTrue(app.downloads.flights.isEmpty)
         await app.downloads.ready()
         XCTAssertEqual(files, ["notes.txt"])
-        XCTAssertNil(marks.object(forKey: Downloads.deleteMark))
+        XCTAssertFalse(app.downloads.account.deleting)
         let rows = await store.load().items
         XCTAssertTrue(rows.isEmpty)
     }
@@ -346,7 +346,7 @@ final class SignOutTests: XCTestCase {
         app.signOut()
         XCTAssertNil(app.api)
         XCTAssertTrue(transfers.cancelledAll)
-        XCTAssertTrue(marks.bool(forKey: Downloads.deleteMark))
+        XCTAssertTrue(app.downloads.account.deleting)
         await assertDownloadsGone()
         await eventually("no logout") { server.calls.contains("Logout") }
         XCTAssertEqual(server.calls.filter { ["CancelSyncJob", "Logout"].contains($0) }, ["CancelSyncJob", "Logout"])
@@ -357,7 +357,7 @@ final class SignOutTests: XCTestCase {
         try await download()
         // As the app is closed right after Sign out: the mark is saved, and nothing is deleted yet.
         await store.close()
-        marks.set(true, forKey: Downloads.deleteMark)
+        DownloadsAccount(defaults: marks).mark(deleting: true)
         let tag = DownloadTag(item: "track:\(Self.track(1).id)", track: Self.track(2).id, container: "flac")
         await launch(running: [RunningDownload(id: 7, tag: tag, bytes: 5)])
         XCTAssertTrue(transfers.cancelledAll)
@@ -393,25 +393,72 @@ final class SignOutTests: XCTestCase {
         try signIn()
         try await download()
         app.sessionEnded()
-        UserDefaults.standard.removeObject(forKey: "userId")
+        app.downloads.account.forget()
         try signIn(token: "t2", at: "http://one-by-ip.test")
         XCTAssertEqual(app.downloads.items.count, 1)
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "userId"), Self.userA)
+        XCTAssertEqual(app.downloads.account.userId, Self.userA)
 
         app.sessionEnded()
-        UserDefaults.standard.removeObject(forKey: "userId")
+        app.downloads.account.forget()
         try signIn(id: Self.userB, name: "bo", token: "t3")
         await assertDownloadsGone()
     }
 
     func testWhoseDownloadsTheyAre() {
-        func other(_ savedId: String?, _ savedName: String?) -> Bool { DownloadsOwner.isOther(savedId: savedId, savedName: savedName, id: "a", name: "anna") }
+        func other(_ savedId: String?, _ lastName: String?) -> Bool {
+            let account = DownloadsAccount(defaults: marks)
+            if let savedId { account.save(savedId) } else { account.forget() }
+            return account.isOther(id: "a", name: "anna", lastName: lastName)
+        }
         XCTAssertFalse(other("a", "old name"))
         XCTAssertTrue(other("b", "anna"))
         XCTAssertFalse(other(nil, "anna"))
         XCTAssertTrue(other(nil, "bo"))
         XCTAssertFalse(other(nil, nil))
         XCTAssertFalse(other(nil, ""))
+    }
+
+    /// A job the server is still making at Sign out: cancelled when its answer comes, before the session ends.
+    func testAJobStillBeingMadeIsCancelledBeforeTheSessionEnds() async throws {
+        try signIn()
+        server.answer("SyncTrack", 201, body: #"{"id":"0c000000-0000-0000-0000-0000000000cc","scope":"Track","scopeId":"\#(Self.track(1).id)","delivery":"original","quality":"original","status":"Ready","createdAt":"2026-12-24T10:00:00Z","tracks":[]}"#)
+        server.hold("SyncTrack")
+        app.downloads.download(track: Self.track(1), artwork: nil, quality: "original")
+        await eventually("no job asked for") { server.calls.contains("SyncTrack") }
+        app.signOut()
+        XCTAssertNil(app.api)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(server.calls.contains("Logout"))
+        server.release("SyncTrack")
+        await eventually("no logout") { server.calls.contains("Logout") }
+        // The sign-in's resume() can ask for the same job a second time: each one is cancelled.
+        let made = server.calls.filter { $0 == "SyncTrack" }.count
+        XCTAssertEqual(server.calls.filter { $0 == "CancelSyncJob" }.count, made)
+        XCTAssertEqual(server.calls.last, "Logout")
+        XCTAssertTrue(app.downloads.items.isEmpty)
+        XCTAssertTrue(app.downloads.failed.isEmpty)
+    }
+
+    /// Sign out waits for the saved list before it decides whether to ask.
+    func testTheSizeIsKnownOnceTheListIsLoaded() async throws {
+        try signIn()
+        try await download()
+        await store.close()
+        let again = DownloadStore(database: root.appending(path: "Coral.sqlite"), folder: folder)
+        let d = Downloads(store: again, folder: folder, transport: FakeTransport(), defaults: marks)
+        XCTAssertEqual(d.bytesOnDisk, 0)
+        await d.listed()
+        XCTAssertEqual(d.bytesOnDisk, 10)
+        await again.close()
+    }
+
+    /// An index.json the import couldn't read goes too: a later build could bring its downloads back.
+    func testAnOldListGoesToo() async throws {
+        try signIn()
+        try await download()
+        try Data("not a list".utf8).write(to: folder.appending(path: "index.json"))
+        app.signOut()
+        await assertDownloadsGone()
     }
 
     func testRemoveAllKeepsOtherFilesToo() async throws {

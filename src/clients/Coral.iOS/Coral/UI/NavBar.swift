@@ -50,16 +50,15 @@ struct PlainToolbarButton: ToolbarContent {
 /// the message and the destructive action, and a separate Cancel card, 8pt from the screen edges. iOS 26 shows
 /// `confirmationDialog` as a popover instead, so this draws its own.
 extension View {
-    func bottomActionSheet(isPresented: Binding<Bool>, title: String? = nil, message: String, action: String, perform: @escaping () -> Void) -> some View {
+    func bottomActionSheet(isPresented: Binding<Bool>, message: String, action: String, perform: @escaping () -> Void) -> some View {
         fullScreenCover(isPresented: isPresented) {
-            BottomActionSheet(title: title, message: message, action: action, perform: perform, isPresented: isPresented)
+            BottomActionSheet(message: message, action: action, perform: perform, isPresented: isPresented)
         }
         .transaction { $0.disablesAnimations = true }
     }
 }
 
 private struct BottomActionSheet: View {
-    let title: String?
     let message: String
     let action: String
     let perform: () -> Void
@@ -74,13 +73,10 @@ private struct BottomActionSheet: View {
             if shown {
                 VStack(spacing: 8) {
                     VStack(spacing: 0) {
-                        VStack(spacing: 4) {
-                            if let title { Text(title).font(.headline).foregroundStyle(Theme.fg).accessibilityAddTraits(.isHeader) }
-                            Text(message).font(.subheadline).lineSpacing(2).foregroundStyle(SheetInk.message)
-                        }
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity)
-                        .overlay(alignment: .bottom) { SheetInk.hairline.frame(height: 0.5) }
+                        Text(message).font(.subheadline).lineSpacing(2).multilineTextAlignment(.center)
+                            .foregroundStyle(SheetInk.message)
+                            .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity)
+                            .overlay(alignment: .bottom) { SheetInk.hairline.frame(height: 0.5) }
                         Button { dismiss(); perform() } label: {
                             Text(action).font(.title3).foregroundStyle(SheetInk.destructive)
                                 .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 56).contentShape(Rectangle())

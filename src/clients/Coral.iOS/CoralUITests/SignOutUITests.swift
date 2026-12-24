@@ -11,8 +11,11 @@ final class SignOutUITests: CoralUITestCase {
         let address = env["CORAL_TEST_SERVER"] ?? "http://localhost:5032"
         // After Sign out the page still has the address.
         if server.value as? String != address { server.enter(address, in: app) }
+        // On once the server has answered. The form can change then (a card in place of the username and password), so
+        // the button may still move.
         XCTAssertTrue(waitUntil(timeout: 15) { button.exists && button.isEnabled }, "Sign in stayed off with only the address")
-        button.tap()
+        settle()
+        tapWhenReady(button, "Sign in")
         XCTAssertTrue(app.buttons["Account"].firstMatch.appears(within: 60), "the hub didn't appear")
         XCTAssertTrue(server.disappears(within: 10), "the sign-in page stayed, or came back")
         waitForHub()
@@ -76,7 +79,7 @@ final class SignOutUITests: CoralUITestCase {
         tapBack()
 
         let signOut = openSettings()
-        let question = app.staticTexts["Sign out?"], action = app.buttons["sheet-action"]
+        let question = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Signing out also removes ")).firstMatch, action = app.buttons["sheet-action"]
         tap(signOut, opens: question, "Sign out with a download")
         settledShot("sign-out-asks")
         tapWhenReady(app.buttons["Cancel"].firstMatch, "Cancel")

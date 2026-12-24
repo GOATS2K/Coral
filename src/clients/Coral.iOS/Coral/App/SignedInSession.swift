@@ -42,14 +42,3 @@ final class SignedInSession {
         }
     }
 }
-
-/// Whose downloads are on the phone. A 401 leaves them there, so the next sign-in compares the account with the last.
-enum DownloadsOwner {
-    /// Whether the account that signs in is another one than the last. By the server's user id. An app updated from
-    /// a version that saved none compares the username. With neither saved there is nothing to compare: false.
-    static func isOther(savedId: String?, savedName: String?, id: String, name: String) -> Bool {
-        if let savedId { return savedId.lowercased() != id.lowercased() }
-        guard let savedName, !savedName.isEmpty else { return false }
-        return savedName != name
-    }
-}

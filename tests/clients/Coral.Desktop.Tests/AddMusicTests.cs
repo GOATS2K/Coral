@@ -21,6 +21,7 @@ public class AddMusicTests : IDisposable
     {
         AddMusicWizard.CountEvery = TimeSpan.FromMilliseconds(20);
         AddMusicWizard.TypingPause = TimeSpan.FromMilliseconds(20);
+        AddMusicWizard.RetryAway = TimeSpan.FromMilliseconds(20);
         _api.MusicFolders(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult<IReadOnlyList<MusicFolderDto>>(_folders.ToList()));
         _api.AddMusicFolders(Arg.Any<AddMusicFoldersRequest>(), Arg.Any<CancellationToken>()).Returns(ci =>
         {
@@ -36,6 +37,7 @@ public class AddMusicTests : IDisposable
     {
         AddMusicWizard.CountEvery = TimeSpan.FromSeconds(1);
         AddMusicWizard.TypingPause = TimeSpan.FromMilliseconds(250);
+        AddMusicWizard.RetryAway = TimeSpan.FromSeconds(3);
     }
 
     private static MusicFolderDto Folder(string path, AlbumsWithoutName? names = null) => new()
@@ -87,6 +89,21 @@ public class AddMusicTests : IDisposable
         wizard.Path = "/root";
         await Gpus.Pump(() => wizard.DirectoriesNote == "Coral can’t open this folder.");
         Assert.True(Assert.Single(wizard.Directories).Up);
+    }
+
+    [AvaloniaFact]
+    public async Task TheFolderListComesWhenTheServerIsBack()
+    {
+        var away = true;
+        _api.RootDirectories(Arg.Any<CancellationToken>()).Returns(_ => away
+            ? Task.FromException<IReadOnlyList<string>>(Gpus.Unreachable())
+            : Task.FromResult<IReadOnlyList<string>>(["/"]));
+        var (shell, wizard) = await Open();
+        await Gpus.Pump(() => wizard.DirectoriesNote is not null);
+        away = false;
+        await Gpus.Pump(() => wizard.Directories is [{ Path: "/" }]);
+        Assert.Null(wizard.DirectoriesNote);
+        shell.Offline = false;
     }
 
     [Theory]

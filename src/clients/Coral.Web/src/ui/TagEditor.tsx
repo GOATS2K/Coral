@@ -1,13 +1,13 @@
-import { useAtom, useAtomValue } from 'jotai'
+import { getDefaultStore, useAtom, useAtomValue } from 'jotai'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { andList, plural } from '../lib/format'
 import { Cover } from './Cover'
 import { CoverDialog, CoverPicker, useCoverDrop, type CoverChange } from './CoverEditor'
 import { Dialog } from './Dialog'
 import * as I from './icons'
-import { notSavedAtom, showNotSaved, tagEditorAtom, type TagEditorRequest, type TagTab } from '../state/tagEditor'
+import { notSavedAtom, openTagEditor, showNotSaved, tagEditorAtom, type TagEditorRequest, type TagTab } from '../state/tagEditor'
 import { useDelayed } from '../lib/hooks'
-import { notSaved, previewNames, savingAtom, savingText, withProgress, type Saving, previewRename, readCredits, rememberNameTemplate, renameFiles, saveCover, savedToast, saveTags, type NamesPreview, type RenamePreview, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
+import { notSaved, previewNames, readTags, savingAtom, savingText, withProgress, type Saving, previewRename, readCredits, rememberNameTemplate, renameFiles, saveCover, savedToast, saveTags, type NamesPreview, type RenamePreview, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
 import { dismissToast, showToast } from '../state/toast'
 import { noCleanup, type Case, type Cleanup, type Swap } from './tagCleanup'
 import { artistCredits, baseName, bestPattern, bestRename, keyOf, type Piece, folderOf, formatPattern, patterns, readPattern, titleCredits, type Credit, type TagFile } from './tagPattern'
@@ -497,10 +497,13 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   // What the user typed or picked: closing the dialog then asks first
   const changed = tagSave.length > 0 || added.some((n) => n.name.trim() || n.value) || cover !== undefined
     || pattern !== first.pattern || namesPattern !== first.namesPattern || JSON.stringify(cleanup) !== JSON.stringify(noCleanup)
+  // What another tab holds while this tab's save runs: typed tags, a picked cover
+  const tagsLeft = tab !== 'tags' && (tagSave.length > 0 || added.some((n) => n.name.trim() || n.value))
+  const coverLeft = tab !== 'cover' && cover !== undefined
   const dismiss = () => {
     if (menu) setMenu(false)
-    // A save that runs goes on, and its progress moves to a notice
-    else if (busy) close()
+    // A save that runs goes on, and its progress moves to a notice; what another tab holds asks first
+    else if (busy && !tagsLeft && !coverLeft) close()
     else if (changed) setAsking(document.activeElement ?? document.body)
     else close()
   }
@@ -519,7 +522,13 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
         const picture = cover ? await (await fetch(cover.url)).blob() : null
         after(await withProgress('Cover', ids.length, () => saveCover(ids, picture, to)), 'cover', () => saveCover(ids, picture, 'coral'))
       }
-      close()
+      // Typed tags or a picked cover on another tab stay: the editor stays open with the files as they are now
+      if (!tagsLeft && !coverLeft) return close()
+      if (getDefaultStore().get(tagEditorAtom) !== r) return
+      if (tab === 'cover') setCover(undefined)
+      if (tab === 'tags') { setEdits({}); setAdded([]) }
+      openTagEditor({ ...r, files: await readTags(ids) })
+      setTab(tagsLeft ? 'tags' : 'cover')
     } catch (e) {
       showToast({ text: e instanceof Error ? e.message : 'Coral could not save the changes.' })
     } finally {

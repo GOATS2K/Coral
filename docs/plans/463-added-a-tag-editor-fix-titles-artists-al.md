@@ -46,7 +46,9 @@ Two answers the coordinating agent gave first, now settled by the user (the pull
   change.**
 - **Typed values are never lost without a question.** They stay when the tab changes. Esc closes an open menu (the
   templates) first. Esc, Cancel or a click outside with changes asks "Discard your changes?" with "Keep editing" and
-  "Discard", in the app's own question dialog; Keep editing goes back to the editor as it was.
+  "Discard", in the app's own question dialog; Keep editing goes back to the editor as it was. A save on one tab
+  keeps what another tab holds (typed tags, a picked cover): the editor stays open with the files read again, on the
+  tab that still has changes.
 - **A save that takes a moment says how far it is**: "Saving · 38 of 200" (renames: "Renaming · 3 of 13") with a bar,
   in place of Save to. Closing the editor doesn't stop it: the progress moves to a notice, until the saved notice.
 - **After a changed album, artist or year the app goes to the new album**: the save answers with the albums it

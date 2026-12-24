@@ -72,8 +72,8 @@ final class SignOutTests: XCTestCase {
         transfers = FakeTransport()
         transfers.tasks = running
         store = DownloadStore(database: root.appending(path: "Coral.sqlite"), folder: folder)
-        app = AppModel(store: nil, downloads: Downloads(store: store, folder: folder, transport: transfers, defaults: marks))
-        app.transport = server
+        app = AppModel(store: nil, downloads: Downloads(store: store, folder: folder, transport: transfers, defaults: marks),
+                       transport: server)
         player = Player(silentOutput: FakeSilentOutput())
         remote = RemoteControl(player: player)
         player.app = app; remote.app = app; app.player = player; app.remote = remote; app.reachability.remote = remote
@@ -187,6 +187,7 @@ final class SignOutTests: XCTestCase {
         server.answer("Refresh", 401)
         player.handleForTesting(.pause(true))
         await eventually("still signed in") { app.api == nil }
+        XCTAssertEqual(server.calls.filter { $0 == "Refresh" }.count, 1, "the refresh didn't go through the fake server")
         assertPlayerEmpty()
         XCTAssertTrue(log.contains("401 on UpdatePlay: signing out"), "\(log)")
     }
@@ -200,6 +201,7 @@ final class SignOutTests: XCTestCase {
         server.answer("ServerVersion", 401)
         _ = try? await old.run { try await $0.serverVersion().ok }
         await eventually("no line for it") { log.contains { $0.hasPrefix("401 on") && $0.hasSuffix("old session, ignored") } }
+        XCTAssertEqual(server.calls.filter { $0 == "Refresh" }.count, 1, "the refresh didn't go through the fake server")
         XCTAssertFalse(log.contains { $0.hasSuffix("signing out") })
         XCTAssertNotNil(app.api)
         XCTAssertEqual(player.queue.count, 2)
@@ -360,6 +362,7 @@ final class SignOutTests: XCTestCase {
         DownloadsAccount(defaults: marks).mark(deleting: true)
         let tag = DownloadTag(item: "track:\(Self.track(1).id)", track: Self.track(2).id, container: "flac")
         await launch(running: [RunningDownload(id: 7, tag: tag, bytes: 5)])
+        await eventually("the saved session didn't use the fake server") { server.calls.contains("GetCurrentUser") }
         XCTAssertTrue(transfers.cancelledAll)
         await assertDownloadsGone()
     }

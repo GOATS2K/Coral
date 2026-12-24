@@ -969,6 +969,62 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         return (service, ids);
     }
 
+    /// <summary>
+    /// A rename stopped at every step, and before the start the old names are taken again (as from a backup): every
+    /// track keeps its id, playlist row and play, its file is at its old or new name with its bytes, the other files
+    /// keep theirs, and once they are gone Undo brings everything back.
+    /// </summary>
+    [SkippableFact]
+    public async Task EveryStep_Rename_WithTheOldNamesTakenAgain()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var (_, ids) = await AlbumWithPlaylist();
+        Task Rename(TagEditService s) => s.Rename(_user, new RenameRequestDto(ids, "{albumartist} - {album} ({year})/{track} {title}"), CancellationToken.None);
+        var before = await Capture();
+        await Rename(Service());
+        var after = await Capture();
+        await Service().Undo(_user, CancellationToken.None);
+
+        var stops = 0;
+        for (var at = 1; at < 5000; at++)
+        {
+            var stopped = await StoppedAt(at, Rename);
+            var taken = new Dictionary<string, byte[]>();
+            foreach (var (id, file) in before.Tracks.Where(t => !File.Exists(t.Value.Path)))
+            {
+                taken[file.Path] = System.Text.Encoding.UTF8.GetBytes($"somebody's {id}");
+                Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);
+                await File.WriteAllBytesAsync(file.Path, taken[file.Path]);
+            }
+            if (stopped)
+            {
+                stops++;
+                await Restart();
+            }
+            var now = await Capture();
+            Assert.Equal(before.PlaylistRows, now.PlaylistRows);
+            Assert.Equal(before.Plays, now.Plays);
+            foreach (var (id, file) in before.Tracks)
+            {
+                var track = Assert.Contains(id, now.Tracks);
+                Assert.True(track.Path == file.Path || track.Path == after.Tracks[id].Path, $"Stopped at {at}: {track.Path}");
+                Assert.Equal(file.Bytes, track.Bytes);
+            }
+            foreach (var (path, bytes) in taken)
+                Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+
+            // Once the other files are gone, Undo brings everything back
+            foreach (var path in taken.Keys)
+                File.Delete(path);
+            if (!(await Capture()).SameAs(before))
+                await Service().Undo(_user, CancellationToken.None);
+            Assert.True(before.SameAs(await Capture()), $"Undo after a stop at {at}: {(await Capture()).Describe()}");
+            if (!stopped)
+                break;
+        }
+        Assert.True(stops > 5, $"Only {stops} stops");
+    }
+
     [SkippableTheory]
     [InlineData(false)]
     [InlineData(true)]

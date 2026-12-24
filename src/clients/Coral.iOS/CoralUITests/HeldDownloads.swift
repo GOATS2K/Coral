@@ -69,16 +69,20 @@ final class HeldDownloads: @unchecked Sendable {
         head(of: client, so: Data())
     }
 
-    /// Reads the first request line: a session that downloads files uses its connections for nothing else.
+    /// Reads the connection's first request, up to the end of its headers. A file's request asks the server to close
+    /// the connection after it, so the next file comes on a new connection and is looked at too.
     private func head(of client: NWConnection, so far: Data) {
         client.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, error in
             guard let self, let data, error == nil else { return client.cancel() }
             let all = far + data
-            guard let end = all.range(of: Data("\r\n".utf8)) else {
+            guard let end = all.range(of: Data("\r\n\r\n".utf8)) else {
                 return done ? client.cancel() : self.head(of: client, so: all)
             }
-            let go = { self.connect(client, sending: all) }
-            guard let track = Self.track(String(decoding: all[..<end.lowerBound], as: UTF8.self)) else { return go() }
+            var lines = String(decoding: all[..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+            guard let track = Self.track(lines[0]) else { return self.connect(client, sending: all) }
+            lines.removeAll { $0.lowercased().hasPrefix("connection:") }
+            let request = Data((lines + ["Connection: close"]).joined(separator: "\r\n").utf8) + all[end.lowerBound...]
+            let go = { self.connect(client, sending: request) }
             if self.started.contains(track) || self.started.count < self.allowed {
                 self.started.insert(track)
                 go()

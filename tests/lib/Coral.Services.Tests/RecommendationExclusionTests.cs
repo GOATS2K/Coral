@@ -24,7 +24,7 @@ public class RecommendationExclusionTests(DatabaseFixture fixture) : Transaction
 
     private LibraryService Library() => new(TestDatabase.Context, new ScanChannel(),
         Substitute.For<ILogger<LibraryService>>(), _embeddings,
-        new ArtworkMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
+        new AlbumMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
 
     private void SwitchTo(Guid userId)
     {

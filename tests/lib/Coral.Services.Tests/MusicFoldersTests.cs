@@ -35,7 +35,7 @@ public sealed class MusicFoldersTests : IDisposable
         new(new DbContextOptionsBuilder<CoralDbContext>().UseSqlite($"Data Source={Path.Combine(_root, "coral.db")}").Options);
 
     private LibraryService Service(CoralDbContext db) => new(db, _scans, Substitute.For<ILogger<LibraryService>>(),
-        Substitute.For<IEmbeddingService>(), Substitute.For<IArtworkMappingHelper>(), Substitute.For<IFavoritedMappingHelper>());
+        Substitute.For<IEmbeddingService>(), Substitute.For<IAlbumMappingHelper>(), Substitute.For<IFavoritedMappingHelper>());
 
     private string Folder(string name) => Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
 

@@ -1597,7 +1597,7 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         var listed = 0;
         Assert.ThrowsAny<OperationCanceledException>(() =>
         {
-            foreach (var _ in DirectoryScanner.ListFiles(new DirectoryInfo(testFolder), "*", stop.Token))
+            foreach (var _ in FolderFiles.All(testFolder, stop.Token))
                 if (++listed == 5) stop.Cancel();
         });
         Assert.Equal(5, listed);

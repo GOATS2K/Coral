@@ -24,7 +24,7 @@ RENAME = {"OperatingSystem": "DeviceOs"}
 # nullable so those still decode. An album's genres also keep prefs.json readable: Recent searches saves albums.
 OPTIONAL = {("TrackDto", "sortIndex"), ("SimpleTrackDto", "sortIndex"), ("ArtistListItemDto", "releaseCount"),
             ("ScanJobProgress", "phase"), ("ScanJobProgress", "filesFound"), ("ScanJobProgress", "trigger"),
-            ("MusicFolderDto", "scanHeld"), ("SimpleAlbumDto", "genres")}
+            ("MusicFolderDto", "scanHeld"), ("MusicFolderDto", "albumsWithoutName"), ("SimpleAlbumDto", "genres")}
 
 
 # Schemas the app defines by hand, with its own behaviour (positional records, defaults for older servers, tolerant

@@ -1,22 +1,39 @@
-﻿namespace Coral.Services
+﻿using Coral.Services.Helpers;
+using Coral.Services.Indexer;
+
+namespace Coral.Services
 {
 
     public interface IFileSystemService
     {
-        public List<string> GetDirectoriesInPath(string path);
+        /// <summary>The folders in this folder, by name, or why there is no list: it doesn't exist or can't be opened.</summary>
+        public Task<FolderListing> GetDirectoriesInPath(string path, CancellationToken cancellationToken = default);
         public List<string> GetRootDirectories();
     }
 
+    /// <param name="Problem">Null when the folder was listed.</param>
+    public record FolderListing(List<string> Folders, FolderProblem? Problem);
+
     public class FileSystemService : IFileSystemService
     {
-        public List<string> GetDirectoriesInPath(string path)
+        public Task<FolderListing> GetDirectoriesInPath(string path, CancellationToken cancellationToken = default) =>
+            SlowDisk.Read(() => List(path), cancellationToken);
+
+        private static FolderListing List(string path)
         {
+            if (MusicFolderChecks.OpenProblem(path) is { } problem)
+                return new FolderListing([], problem);
             try
             {
-                return new DirectoryInfo(path).EnumerateDirectories().Select(s => s.FullName).ToList();
-            } catch (Exception)
+                var folders = new DirectoryInfo(LibraryPaths.Normalize(path)).EnumerateDirectories()
+                    .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .Select(d => d.FullName)
+                    .ToList();
+                return new FolderListing(folders, null);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                return new List<string>();
+                return new FolderListing([], new FolderProblem(path, FolderProblemReason.CantOpen, MusicFolderChecks.CantOpen));
             }
         }
 

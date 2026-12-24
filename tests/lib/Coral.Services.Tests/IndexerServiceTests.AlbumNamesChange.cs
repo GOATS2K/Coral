@@ -205,6 +205,46 @@ public partial class IndexerServiceTests
         await AssertNoOrphans();
     }
 
+    [Theory]
+    [InlineData(1, false)]    // in the first folder
+    [InlineData(3, false)]    // in the second one
+    [InlineData(4, false)]    // every track moved
+    [InlineData(3, true)]     // a scan comes before the job
+    [InlineData(4, true)]
+    public async Task AKillThenTheOldChoiceAgain_IsAsItWas(int afterEvents, bool scanNext)
+    {
+        var me = TestDatabase.SignIn();
+        var root = NewLibraryFolder();
+        foreach (var folder in new[] { "Downloads", "More" })
+        {
+            await Loose(Path.Combine(root, folder), "1.flac", "Ana", $"{folder} 1");
+            await Loose(Path.Combine(root, folder), "2.flac", "Bo", $"{folder} 2");
+            await File.WriteAllBytesAsync(Path.Combine(root, folder, "cover.jpg"), SolidPng(SkiaSharp.SKColors.Yellow));
+        }
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        var day = 1;
+        foreach (var album in (await StateOf(root)).Select(t => t.AlbumId).Distinct())
+            await Date(album, Day(2024, day++));
+        var before = await StateOf(root);
+        await Favorite(before[0].AlbumId, me);
+
+        await Choose(library, AlbumsWithoutName.UnknownAlbum);
+        await Kill(CreateServices().IndexerService.RegroupLooseFiles(library), afterEvents);
+        Assert.Contains(await StateOf(root), t => t.Album == UnknownName);
+        await Choose(library, AlbumsWithoutName.FolderName);
+        if (scanNext)
+            await Scan(library);
+        else
+            await Regroup(library);
+
+        Assert.False(await Pending(library));
+        Assert.Equal(before, await StateOf(root));
+        Assert.Equal([before[0].AlbumId], await FavoritesOf(me));
+        Assert.Empty(await TestDatabase.Context.AlbumMoves.ToListAsync());
+        await AssertNoOrphans();
+    }
+
     [Fact]
     public async Task AFileThatStaysClosed_TheFavouriteGoesBackOnce()
     {

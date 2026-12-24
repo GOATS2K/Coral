@@ -104,7 +104,8 @@ rest. When the music folder can't be reached, nothing moves and the next scan do
 `LastScan` is not touched, so files changed meanwhile are still found.
 
 **Each loose file remembers the choice its folder was grouped by** (`Track.GroupedBy`). A job reads only the folders with
-a file that has another one. So a change that ended reads nothing at the next scan or start.
+a file that has another one. So a change that ended reads nothing at the next scan or start. A move clears it, and the end
+of the job sets it: after a kill the moved files are grouped again, also when the choice is the old one by then.
 
 **A file that can't be opened now** (missing, closed to Coral, in use, its drive is gone) keeps its album, and the choice
 stays pending for its folder only. The next scan or start tries that file first and reads its folder only when it opens.

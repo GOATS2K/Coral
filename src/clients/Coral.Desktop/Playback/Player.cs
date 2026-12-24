@@ -648,9 +648,10 @@ public sealed partial class Player : ObservableObject
     {
         Position = seconds;
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.Seek, PositionMs: (int)(seconds * 1000)))) return;
-        // The file isn't there yet (Play on sends PlayTracks and Seek at once): it starts there when it has loaded
+        // The file hasn't loaded yet (Play on sends PlayTracks and Seek at once): it starts there when it has
         if (_awaitingFile) _pendingStart = new PendingStart(seconds, _pendingStart?.Play ?? true);
-        else _engine.Seek(seconds);
+        // Until the engine has the new file, a seek would move the one before
+        if (!_awaitingFile || _loaded.Count > 0) _engine.Seek(seconds);
         _plays.Jumped();
         StartAudio(seconds);
         Seeked?.Invoke(this, EventArgs.Empty);

@@ -69,7 +69,7 @@ public static class PackageCheck
             // CI's update test runs the check again on the same data after an update: the folder is still there.
             output.WriteLine($"Music folders already added: {folders.Count}");
             if (!folders.Any(f => SamePath(f.Path, options.MusicFolder)))
-                await api.AddMusicFolder(options.MusicFolder, ct);
+                await api.AddMusicFolders(new AddMusicFoldersRequest { Folders = [new AddMusicFolderRequest { Path = options.MusicFolder }] }, ct);
             var albums = await WaitForAlbums(api, options.ScanTimeout, ct);
             output.WriteLine($"Scanned {albums.Count} albums");
 

@@ -3,17 +3,126 @@
              xmlns:vm="using:Coral.Desktop.ViewModels"
              xmlns:c="using:Coral.Desktop.Views.Controls"
              xmlns:t="using:Coral.Desktop.Theme"
+             xmlns:v="using:Coral.Desktop.Views"
              x:Class="Coral.Desktop.Views.AddMusicView"
              x:DataType="vm:AddMusicWizard">
-  <!-- Adding music: the path field and Add, the box to choose folders, then the choice for albums without a name. -->
-  <StackPanel>
-    <DockPanel>
-      <Button DockPanel.Dock="Right" Classes="plain dlgButton" Classes.primary="{Binding Picking}" Content="Add" IsEnabled="{Binding Picking}" Margin="8,0,0,0" />
+  <!-- Adding music, the same in the dialog and in setup: "Your folders", the path field and Add, the box with the
+       folders to choose from, then the choice for albums without a name. In a low window the box gives way first. -->
+  <UserControl.Styles>
+    <Style Selector="Border.box">
+      <Setter Property="Background" Value="{DynamicResource FieldBg}" />
+      <Setter Property="CornerRadius" Value="10" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="LineHeight" Value="18" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <!-- Three folders fit without scrolling, also with their errors. -->
+    <Style Selector="ScrollViewer.picked">
+      <Setter Property="MaxHeight" Value="220" />
+    </Style>
+    <Style Selector=".short ScrollViewer.picked">
+      <Setter Property="MaxHeight" Value="88" />
+    </Style>
+    <Style Selector="Button.dir">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.dir:pointerover">
+      <Setter Property="Background" Value="{DynamicResource RowHover}" />
+    </Style>
+    <Style Selector="Button.dir.up TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+    <!-- On setup's coral ground: its own field fill. -->
+    <Style Selector="v|AddMusicView.setup Border.box">
+      <Setter Property="Background" Value="{DynamicResource FieldGroup}" />
+    </Style>
+    <Style Selector="v|AddMusicView.setup TextBox.field">
+      <Setter Property="Background" Value="{DynamicResource FieldGroup}" />
+    </Style>
+    <Style Selector="v|AddMusicView.setup TextBox.field /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource FieldGroup}" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <StackPanel IsVisible="{Binding HasPicked}">
+      <TextBlock Classes="label" Text="Your folders" />
+      <Border Classes="box" ClipToBounds="True">
+        <ScrollViewer Classes="picked" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding Picked}" AutomationProperties.Name="Your folders">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PickedFolder">
+                <!-- A folder Coral can't add: its line under the path, in the count's place. -->
+                <StackPanel>
+                  <Border Classes="setRule" />
+                  <DockPanel MinHeight="43" Margin="14,0,6,0">
+                    <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="18" Foreground="{DynamicResource Secondary}" VerticalAlignment="Top" Margin="0,13,12,0" />
+                    <Button DockPanel.Dock="Right" Classes="plain ib dim" Width="32" Height="32" VerticalAlignment="Top" Margin="12,5,0,0"
+                            Command="{Binding $parent[v:AddMusicView].((vm:AddMusicWizard)DataContext).RemoveCommand}" CommandParameter="{Binding}"
+                            AutomationProperties.Name="{Binding Path, StringFormat='Remove {0}'}">
+                      <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
+                    </Button>
+                    <TextBlock DockPanel.Dock="Right" Classes="t13 dim num" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0" IsVisible="{Binding !HasError}" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,10">
+                      <TextBlock Text="{Binding Path}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="t13" Text="{Binding Error}" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource Error}" Margin="0,2,0,0" IsVisible="{Binding HasError}" />
+                    </StackPanel>
+                  </DockPanel>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
+      <TextBlock Classes="label" Text="Add another folder" Margin="0,20,0,8" />
+    </StackPanel>
+
+    <DockPanel Grid.Row="1">
+      <Button DockPanel.Dock="Right" Classes="plain dlgButton" Classes.primary="{Binding Picking}" Content="{Binding AddLabel, FallbackValue='Add'}" Command="{Binding AddCommand}" Margin="8,0,0,0" />
       <TextBox Classes="field" Text="{Binding Path}" Watermark="Choose a folder, or type its path" AutomationProperties.Name="Folder" />
     </DockPanel>
+
+    <!-- The server's folders: 216 tall, less in a low window. -->
+    <Border Grid.Row="2" Classes="box" Margin="0,8,0,0" Padding="4" IsVisible="{Binding !UsesPicker}">
+      <Panel ClipToBounds="True">
+        <Border Height="208" />
+        <ScrollViewer Name="Browse" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <ItemsControl Name="Folders" ItemsSource="{Binding Directories}" AutomationProperties.Name="Folders">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DirectoryRow">
+                  <Button Classes="plain dir" Classes.up="{Binding Up}" Command="{Binding $parent[v:AddMusicView].((vm:AddMusicWizard)DataContext).GoCommand}" CommandParameter="{Binding}"
+                          AutomationProperties.Name="{Binding Name}">
+                    <DockPanel>
+                      <Panel DockPanel.Dock="Left" Margin="0,0,12,0">
+                        <c:Icon Data="{x:Static t:Icons.Back}" Size="18" Foreground="{DynamicResource Secondary}" IsVisible="{Binding Up}" />
+                        <c:Icon Data="{x:Static t:Icons.Folder}" Size="18" Foreground="{DynamicResource Secondary}" IsVisible="{Binding !Up}" />
+                      </Panel>
+                      <TextBlock Text="{Binding Name}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding DirectoriesNote}" IsVisible="{Binding DirectoriesNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                       FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource Secondary}" Margin="10" />
+          </StackPanel>
+        </ScrollViewer>
+      </Panel>
+    </Border>
+
     <!-- "Use this computer": a button for the system's folder window. Several folders picked together are listed above the button. -->
-    <Border Background="{DynamicResource FieldBg}" CornerRadius="10" Margin="0,8,0,0" Padding="4">
-      <StackPanel>
+    <Border Grid.Row="2" Classes="box" Margin="0,8,0,0" Padding="4" IsVisible="{Binding UsesPicker}">
+      <Grid RowDefinitions="*,Auto">
         <ScrollViewer MaxHeight="144" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasChosen}">
           <ItemsControl ItemsSource="{Binding Chosen}">
             <ItemsControl.ItemTemplate>
@@ -26,34 +135,15 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </ScrollViewer>
-        <Button Name="ChooseFolders" Classes="plain dlgButton" Content="Choose folders" HorizontalAlignment="Center" Classes.after="{Binding HasChosen}">
+        <Button Grid.Row="1" Name="ChooseFolders" Classes="plain dlgButton" Content="Choose folders" Command="{Binding ChooseFoldersCommand}" HorizontalAlignment="Center" Classes.after="{Binding HasChosen}">
           <Button.Styles>
             <Style Selector="Button#ChooseFolders"><Setter Property="Margin" Value="0,32" /></Style>
             <Style Selector="Button#ChooseFolders.after"><Setter Property="Margin" Value="0,8,0,12" /></Style>
           </Button.Styles>
         </Button>
-      </StackPanel>
+      </Grid>
     </Border>
-    <StackPanel IsVisible="{Binding Picking}">
-      <TextBlock Text="Albums without a name" FontSize="13" LineHeight="18" FontWeight="SemiBold" Margin="0,20,0,8" />
-      <StackPanel Spacing="4">
-        <Button Classes="plain choiceRow" Classes.selected="{Binding !UnknownAlbum}" Command="{Binding UseFolderNameCommand}"
-                AutomationProperties.Name="Use the folder’s name" AutomationProperties.HelpText="Such as “Downloads”">
-          <DockPanel>
-            <c:Radio DockPanel.Dock="Left" On="{Binding !UnknownAlbum}" Margin="0,0,12,0" />
-            <TextBlock DockPanel.Dock="Right" Classes="t13 dim" Text="Such as “Downloads”" VerticalAlignment="Center" Margin="12,0,0,0" />
-            <TextBlock Text="Use the folder’s name" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-          </DockPanel>
-        </Button>
-        <Button Classes="plain choiceRow" Classes.selected="{Binding UnknownAlbum}" Command="{Binding UseUnknownAlbumCommand}"
-                AutomationProperties.Name="Unknown Album" AutomationProperties.HelpText="One for each artist">
-          <DockPanel>
-            <c:Radio DockPanel.Dock="Left" On="{Binding UnknownAlbum}" Margin="0,0,12,0" />
-            <TextBlock DockPanel.Dock="Right" Classes="t13 dim" Text="One for each artist" VerticalAlignment="Center" Margin="12,0,0,0" />
-            <TextBlock Text="Unknown Album" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-          </DockPanel>
-        </Button>
-      </StackPanel>
-    </StackPanel>
-  </StackPanel>
+
+    <v:AlbumsWithoutNameView Grid.Row="3" IsVisible="{Binding Picking}" Margin="0,20,0,0" />
+  </Grid>
 </UserControl>

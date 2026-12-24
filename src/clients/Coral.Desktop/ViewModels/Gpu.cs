@@ -631,6 +631,8 @@ public sealed partial class ShellViewModel : IServerRestartHost
         ServerRestarting = false;
     }
 
+    partial void OnModalChanged(object? oldValue, object? newValue) => (oldValue as AddMusicWizard)?.Close();
+
     partial void OnModalChanged(object? value)
     {
         if (value is not null || _pendingOffer is not { } p) return;

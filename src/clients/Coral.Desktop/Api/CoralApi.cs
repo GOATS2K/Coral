@@ -14,6 +14,8 @@ public sealed class CoralApiException(ApiError error, HttpStatusCode? status = n
     public HttpStatusCode? Status { get; } = status;
     /// <summary>The server answered /api/Auth/status with requiresSetup.</summary>
     public bool NeedsSetup { get; init; }
+    /// <summary>Why the batch of music folders wasn't added: a problem for each folder that can't be.</summary>
+    public IReadOnlyList<FolderProblem>? FolderProblems { get; init; }
     public bool Unreachable => Status is null && !NeedsSetup;
     public bool Unauthorized => Status == HttpStatusCode.Unauthorized;
 
@@ -101,10 +103,20 @@ public interface ICoralApi
     Task ChangePassword(string current, string fresh, CancellationToken ct = default);
     Task Logout(CancellationToken ct = default);
     Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default);
-    /// <summary>The new folder; its <c>GpuOffer</c> is set when its scan waits for the GPU answer.</summary>
-    Task<MusicFolderDto> AddMusicFolder(string path, CancellationToken ct = default);
+    /// <summary>
+    /// Adds every folder, or none: then the exception has a problem for each folder that can't be added. The answer's
+    /// <c>GpuOffer</c> is set when the scans wait for the GPU answer.
+    /// </summary>
+    Task<MusicFoldersAddedDto> AddMusicFolders(AddMusicFoldersRequest request, CancellationToken ct = default);
+    /// <summary>What albums without a name are called in a folder.</summary>
+    Task<MusicFolderDto> ChangeMusicFolder(Guid id, AlbumsWithoutName albumsWithoutName, CancellationToken ct = default);
+    /// <summary>The music in a folder that isn't added yet. Ask again once a second until it is done.</summary>
+    Task<FolderCount> CountMusic(string path, CancellationToken ct = default);
+    /// <summary>The server's drives, and the folders in one of its folders.</summary>
+    Task<IReadOnlyList<string>> RootDirectories(CancellationToken ct = default);
+    Task<IReadOnlyList<string>> ListDirectories(string path, CancellationToken ct = default);
     Task ScanAll(CancellationToken ct = default);
-    /// <summary>The server's OS (the folder placeholder follows it). Never cached.</summary>
+    /// <summary>The server's OS (paths compare by it). Never cached.</summary>
     Task<SystemInfoDto> SystemInfo(CancellationToken ct = default);
     Task<SoundAnalysisStatusDto> SoundAnalysis(CancellationToken ct = default);
 
@@ -509,8 +521,20 @@ public sealed class CoralApi : ICoralApi
     public Task<IReadOnlyList<MusicFolderDto>> MusicFolders(CancellationToken ct = default) =>
         Get<IReadOnlyList<MusicFolderDto>>("api/music-folders", ct);
 
-    public Task<MusicFolderDto> AddMusicFolder(string path, CancellationToken ct = default) =>
-        Call<MusicFolderDto>(HttpMethod.Post, "api/music-folders", new AddMusicFolderRequest { Path = path }, ct);
+    public Task<MusicFoldersAddedDto> AddMusicFolders(AddMusicFoldersRequest request, CancellationToken ct = default) =>
+        Call<MusicFoldersAddedDto>(HttpMethod.Post, "api/music-folders/batch", request, ct);
+
+    public Task<MusicFolderDto> ChangeMusicFolder(Guid id, AlbumsWithoutName albumsWithoutName, CancellationToken ct = default) =>
+        Call<MusicFolderDto>(HttpMethod.Patch, $"api/music-folders/{id}", new ChangeMusicFolderRequest { AlbumsWithoutName = albumsWithoutName }, ct);
+
+    public Task<FolderCount> CountMusic(string path, CancellationToken ct = default) =>
+        Get<FolderCount>($"api/music-folders/count?path={Uri.EscapeDataString(path)}", ct);
+
+    public Task<IReadOnlyList<string>> RootDirectories(CancellationToken ct = default) =>
+        Get<IReadOnlyList<string>>("api/Onboarding/root-directories", ct);
+
+    public Task<IReadOnlyList<string>> ListDirectories(string path, CancellationToken ct = default) =>
+        Get<IReadOnlyList<string>>($"api/Onboarding/list-directories?path={Uri.EscapeDataString(path)}", ct);
 
     public Task ScanAll(CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Post, "api/scan"), ct);
@@ -763,7 +787,21 @@ public sealed class CoralApi : ICoralApi
     {
         if (response.IsSuccessStatusCode) return response;
         var text = await response.Content.ReadAsStringAsync(ct);
-        throw new CoralApiException(ErrorFrom(text, response.StatusCode), response.StatusCode);
+        throw new CoralApiException(ErrorFrom(text, response.StatusCode), response.StatusCode) { FolderProblems = ProblemsFrom(text, response.StatusCode) };
+    }
+
+    /// <summary>The problems of the batch call's 400; null for every other answer.</summary>
+    private static IReadOnlyList<FolderProblem>? ProblemsFrom(string body, HttpStatusCode status)
+    {
+        if (status != HttpStatusCode.BadRequest) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<FolderProblemListApiError>(body, Json)?.Data;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Most endpoints answer errors with ApiError ({"error": ...}); a few still send {"message": ...}.</summary>

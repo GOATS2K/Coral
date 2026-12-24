@@ -14,8 +14,8 @@ public sealed partial class ShellViewModel
     /// <summary>The library on this computer; null where the app can't host it (tests that don't need it).</summary>
     public ThisComputer? Local { get; }
 
-    /// <summary>The system's folder picker (set by the main window); null when there is none.</summary>
-    public Func<Task<string?>>? PickFolder { get; set; }
+    /// <summary>The system's window to choose folders (set by the main window); null when there is none.</summary>
+    public Func<Task<IReadOnlyList<string>>>? PickFolders { get; set; }
 
     /// <summary>
     /// The file an earlier build kept the owner's tokens in. Nothing is stored for the library on this computer now:
@@ -30,7 +30,7 @@ public sealed partial class ShellViewModel
 
     /// <summary>
     /// First start's "Use this computer" (and Try again): starts the library on this computer, signs in as its owner,
-    /// opens Home, and asks for a music folder when the library has none. A problem shows on the first start's page.
+    /// opens Home, and the wizard that adds music when the library has none. A problem shows on the first start's page.
     /// </summary>
     internal async Task UseThisComputer()
     {
@@ -156,7 +156,7 @@ public sealed partial class ShellViewModel
         return true;
     }
 
-    /// <summary>An empty library: the system's folder picker; the picked folder is added and scans.</summary>
+    /// <summary>An empty library: the wizard over Home.</summary>
     private async Task AskForMusicIfEmpty()
     {
         if (Api is not { } api) return;
@@ -169,37 +169,7 @@ public sealed partial class ShellViewModel
             Failed(e);
             return;
         }
-        await PickAndAddFolder();
-    }
-
-    /// <summary>Home's "Add a music folder" and the first start: pick a folder, add it, and Home follows its scan.</summary>
-    internal async Task PickAndAddFolder()
-    {
-        if (PickFolder is null || await PickFolder() is not { } path) return;
-        await AddFolderOnThisComputer(path);
-    }
-
-    internal async Task AddFolderOnThisComputer(string path)
-    {
-        if (Api is not { } api) return;
-        try
-        {
-            var folder = await api.AddMusicFolder(path);
-            // The scan waits for the GPU answer; it starts once the offer closes.
-            if (folder is { GpuOffer: { } offer })
-                OpenGpuOffer(offer.DownloadBytes, GpuOfferStart.Offer, ReloadHome);
-            ReloadHome();
-        }
-        catch (CoralApiException e)
-        {
-            if (e.Unreachable) Failed(e);
-            else ShowToast(new ToastViewModel(null, e.Message, null));
-        }
-    }
-
-    private void ReloadHome()
-    {
-        if (CurrentPage is HomePageViewModel home) _ = home.Reload();
+        OpenAddMusic();
     }
 
     /// <summary>

@@ -3,14 +3,19 @@
              xmlns:vm="using:Coral.Desktop.ViewModels"
              xmlns:c="using:Coral.Desktop.Views.Controls"
              xmlns:t="using:Coral.Desktop.Theme"
+             xmlns:v="using:Coral.Desktop.Views"
              x:Class="Coral.Desktop.Views.SetupView"
              x:DataType="vm:SetupViewModel">
-  <!-- Setup: the sign-in page's ground, with a 400px column. -->
+  <!-- Setup: the sign-in page's ground, with a 400px column, 480 for step 2. -->
   <Panel Background="{DynamicResource Ground}">
     <c:Wash Height="503" VerticalAlignment="Top" Brush="{DynamicResource SignIn.Wash}" />
     <c:DotGrid DotA="{DynamicResource DotA}" DotB="{DynamicResource DotB}" Opacity="0.35" />
     <ScrollViewer>
-      <StackPanel Width="400" Margin="0,90,0,40" HorizontalAlignment="Center">
+      <StackPanel Classes="column" Classes.music="{Binding IsMusic}" Margin="0,90,0,40" HorizontalAlignment="Center">
+        <StackPanel.Styles>
+          <Style Selector="StackPanel.column"><Setter Property="Width" Value="400" /></Style>
+          <Style Selector="StackPanel.column.music"><Setter Property="Width" Value="480" /></Style>
+        </StackPanel.Styles>
         <StackPanel Spacing="8" Margin="0,0,0,32" HorizontalAlignment="Center">
           <Image Source="avares://Coral.Desktop/Assets/logo.png" Width="96" Height="96" />
           <TextBlock Text="Coral" FontSize="34" LineHeight="41" FontWeight="Bold" LetterSpacing="-0.68" HorizontalAlignment="Center" />
@@ -62,42 +67,13 @@
                     Foreground="{DynamicResource SignIn.Secondary}" Content="Change server" Command="{Binding ChangeServerCommand}" />
           </StackPanel>
 
-          <!-- Step 2: the folders, the add row, then Done. -->
+          <!-- Step 2: the wizard, then Done. -->
           <StackPanel IsVisible="{Binding IsMusic}">
-            <Border Classes="authGroup" ClipToBounds="True">
-              <StackPanel>
-                <ItemsControl ItemsSource="{Binding Folders}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="vm:FolderRow">
-                      <StackPanel>
-                        <Border Classes="field folder">
-                          <DockPanel>
-                            <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Margin="0,0,16,0" />
-                            <TextBlock DockPanel.Dock="Right" Classes="num folderCount" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                            <TextBlock Text="{Binding Path}" FontSize="17" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                          </DockPanel>
-                        </Border>
-                        <Border Height="1" Background="{DynamicResource Hairline}" />
-                      </StackPanel>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <Border Classes="field folder" Padding="16,0,8,0">
-                  <DockPanel>
-                    <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Plus}" Margin="0,0,16,0" />
-                    <Button DockPanel.Dock="Right" Classes="plain authAdd" Content="Add" Command="{Binding AddCommand}" IsDefault="{Binding IsMusicForm}" />
-                    <!-- A server on this computer: the system's folder picker. -->
-                    <Button Name="PickFolder" DockPanel.Dock="Right" Classes="plain ib dim" Width="32" Height="32" Margin="4,0,0,0"
-                            IsVisible="{Binding CanPickFolder}" ToolTip.Tip="Choose folder" AutomationProperties.Name="Choose folder">
-                      <c:Icon Data="{x:Static t:Icons.Folder}" Size="20" />
-                    </Button>
-                    <TextBox Classes="bare" Watermark="{Binding FolderPlaceholder}" Text="{Binding NewPath}" AutomationProperties.Name="Folder path" />
-                  </DockPanel>
-                </Border>
-              </StackPanel>
-            </Border>
-            <TextBlock Text="{Binding Message}" IsVisible="{Binding HasMessage}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap" Foreground="{DynamicResource Error}" />
-            <Button Classes="authButton" Margin="0,24,0,0" Content="Done" Command="{Binding DoneCommand}" />
+            <v:AddMusicView Classes="setup" DataContext="{Binding Music}" />
+            <TextBlock Text="{Binding Music.Message}" IsVisible="{Binding Music.Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap" Foreground="{DynamicResource Error}" />
+            <Button Classes="authButton" Margin="0,24,0,0" Content="Done" Command="{Binding Music.DoneCommand}" />
+            <Button Classes="plain" HorizontalAlignment="Center" Margin="0,16,0,0" Padding="8,4" FontSize="15"
+                    Foreground="{DynamicResource SignIn.Secondary}" Content="Add music later" Command="{Binding LaterCommand}" IsEnabled="{Binding !Music.Busy}" />
           </StackPanel>
         </StackPanel>
 

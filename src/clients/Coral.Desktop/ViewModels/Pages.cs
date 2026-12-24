@@ -338,13 +338,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
 
     [RelayCommand] private void OpenMusicFolders() => Shell.Navigate(new MusicFoldersPageViewModel(Shell));
 
-    /// <summary>"Add a music folder": on this computer the system's folder picker, else Settings › Music folders.</summary>
-    [RelayCommand]
-    private async Task AddMusicFolder()
-    {
-        if (Shell.UsesThisComputer && Shell.PickFolder is not null) await Shell.PickAndAddFolder();
-        else Shell.Navigate(new MusicFoldersPageViewModel(Shell));
-    }
+    [RelayCommand] private void AddMusicFolder() => Shell.OpenAddMusic();
 }
 
 // MARK: Album

@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.Api;
@@ -325,6 +326,53 @@ public class ResizableBarsTests(ITestOutputHelper output)
         Assert.InRange(Cards(), 1, 120);
         var shown = grid.Children.Select(c => ((CardViewModel)c.DataContext!).Title).ToList();
         Assert.Equal(shown.OrderByDescending(t => int.Parse(t.Split(' ')[1])), shown);
+    }
+
+    /// <summary>Real music for the pull request. Opt-in: CORAL_VIEW_OUT and KIRUNA_SERVICE_CORAL_URL.</summary>
+    [AvaloniaFact]
+    public async Task ShotsWithRealMusic()
+    {
+        var dir = Environment.GetEnvironmentVariable("CORAL_VIEW_OUT");
+        if (RealServer.Url is null || dir is not { Length: > 0 }) return;
+        Directory.CreateDirectory(dir);
+        var app = Application.Current!;
+        using var ui = await Open(1440, api: await RealServer.SignIn());
+        ui.Shell.Username = (await ui.View.Api.Me()).Username;
+        await OpenAlbums(ui);
+        var albums = Assert.IsType<AlbumsPageViewModel>(ui.Shell.CurrentPage);
+        await ui.Shell.PlayFromStart(albums.Cards[0].Target!);
+        async Task Save(string name, double window, double sidebar, double upNext, bool open = true)
+        {
+            ui.Shell.SidebarWidth = sidebar;
+            ui.Shell.UpNextWidth = upNext;
+            ui.Shell.NowPlayingOpen = open;
+            ui.Resize(window - 1);
+            ui.Resize(window);
+            for (var i = 0; i < 60; i++)
+            {
+                Pump();
+                await Task.Delay(20);
+            }
+            using var frame = ui.Window.CaptureRenderedFrame();
+            frame!.Save(Path.Combine(dir, $"bars-{name}.png"));
+        }
+        try
+        {
+            foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+            {
+                app.RequestedThemeVariant = theme;
+                await Save($"{theme}-narrow", 1440, 76, 360);
+            }
+            await Save("normal", 1440, 240, 360);
+            await Save("widest", 1440, 420, 560);
+            await Save("widest-1100", 1100, 420, 560);
+            ui.Shell.OpenSearch();
+            await Save("narrow-search", 1280, 76, 360, open: false);
+        }
+        finally
+        {
+            app.RequestedThemeVariant = ThemeVariant.Dark;
+        }
     }
 
     /// <summary>

@@ -28,6 +28,8 @@ public class SignInLocalTests
         public HttpStatusCode Local { get; set; } = HttpStatusCode.OK;
         /// <summary>Per host: a status answer that waits until the test lets it go.</summary>
         public ConcurrentDictionary<string, TaskCompletionSource<bool>> Held { get; } = new();
+        /// <summary>The local sign-in's answer waits for this.</summary>
+        public TaskCompletionSource? LocalHeld { get; set; }
         public ConcurrentQueue<string> Asked { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -42,6 +44,7 @@ public class SignInLocalTests
                     if (Held.TryGetValue(request.RequestUri.Authority, out var held)) allows = await held.Task.WaitAsync(ct);
                     return Json(HttpStatusCode.OK, $$"""{"requiresSetup":{{(RequiresSetup ? "true" : "false")}},"isAuthenticated":false,"localSignInAvailable":{{(allows ? "true" : "false")}},"instanceId":"test"}""");
                 case "/api/Auth/local":
+                    if (LocalHeld is { } wait) await wait.Task.WaitAsync(ct);
                     return Local switch
                     {
                         HttpStatusCode.OK => Json(HttpStatusCode.OK, LoginBody),
@@ -87,7 +90,9 @@ public class SignInLocalTests
     public async Task AllowedSignsInWithOnlyTheServer()
     {
         await TypeServer();
-        Assert.True(Page.LocalAvailable);
+        Assert.True(Page.IsLocalSignIn);
+        Assert.Equal("Sign in available. No password needed on this network.", Page.LocalText);
+        Assert.Equal("Use a username and password", Page.OtherWayLabel);
         Assert.True(Page.SubmitCommand.CanExecute(null));
 
         await Page.SubmitCommand.ExecuteAsync(null);
@@ -99,9 +104,138 @@ public class SignInLocalTests
     }
 
     [Fact]
+    public async Task TheOtherWayBringsTheFieldsAndTheCardBack()
+    {
+        await TypeServer();
+        Page.OtherWayCommand.Execute(null);
+        Assert.False(Page.IsLocalSignIn);
+        Assert.Equal("", Page.LocalText);
+        Assert.Equal("Sign in without a password", Page.OtherWayLabel);
+        Assert.False(Page.SubmitCommand.CanExecute(null));
+
+        Page.Username = "someone";
+        Page.OtherWayCommand.Execute(null);
+        Assert.True(Page.IsLocalSignIn);
+        Assert.True(Page.SubmitCommand.CanExecute(null));
+        await Page.SubmitCommand.ExecuteAsync(null);
+        Assert.Equal(1, _server.Count("/api/Auth/local"));
+        Assert.Equal(0, _server.Count("/api/Auth/login"));
+    }
+
+    [Fact]
+    public async Task TypingBeforeTheAnswerKeepsTheFields()
+    {
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _server.Held[Server] = answer;
+        Page.Server = Server;
+        Page.Typed();
+        Page.Username = "some";
+        answer.SetResult(true);
+        await Page.Asking;
+
+        Assert.True(Page.LocalAvailable);
+        Assert.False(Page.IsLocalSignIn);
+        Assert.Equal("Sign in without a password", Page.OtherWayLabel);
+    }
+
+    [Fact]
+    public async Task FieldsThatCodeFillsGiveWayToTheCard()
+    {
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _server.Held[Server] = answer;
+        Page.Server = Server;
+        Page.Username = "someone";
+        Page.Password = "secret";
+        answer.SetResult(true);
+        await Page.Asking;
+
+        Assert.True(Page.IsLocalSignIn);
+        await Page.SubmitCommand.ExecuteAsync(null);
+        Assert.Equal(1, _server.Count("/api/Auth/local"));
+    }
+
+    /// <summary>Sign in was pressed for one address, then the address changed: the old server's failure isn't about the new one.</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task ALateFailureOfAnOldAddressChangesNothing(HttpStatusCode late)
+    {
+        _server.Local = late;
+        _server.LocalHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await TypeServer("127.0.0.1:2");
+        var submit = Page.SubmitCommand.ExecuteAsync(null);
+        await TypeServer("127.0.0.1:3");
+        Assert.True(Page.IsLocalSignIn);
+
+        _server.LocalHeld.SetResult();
+        await submit;
+
+        Assert.True(Page.IsLocalSignIn);
+        Assert.False(Page.PasswordProblem);
+        Assert.False(Page.ServerProblem);
+        Assert.False(Page.HasMessage);
+        Assert.Null(_shell.Setup);
+        Assert.True(Page.SubmitCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ALateSignInKeepsTheAddressItWasSentTo()
+    {
+        _server.LocalHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await TypeServer();
+        var submit = Page.SubmitCommand.ExecuteAsync(null);
+        await TypeServer("127.0.0.1:3");
+        _server.LocalHeld.SetResult();
+        await submit;
+
+        Assert.True(_shell.IsSignedIn);
+        Assert.Equal(Server, _shell.Prefs.Server);
+    }
+
+    /// <summary>The server on this computer refused the app, which opens this page with its address (ThisComputerShell).</summary>
+    [Fact]
+    public async Task ARefusalStandsWhenTheStatusAnswersLater()
+    {
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _server.Held[Server] = answer;
+        Page.Server = Server;
+        Page.RefusedLocal();
+        answer.SetResult(true);
+        await Page.Asking;
+
+        Assert.False(Page.LocalAvailable);
+        Assert.True(Page.PasswordProblem);
+        Assert.Equal("Enter your username and password", Page.Message);
+    }
+
+    [Fact]
+    public async Task AnotherAddressBringsTheFieldsBackAndDropsTheOldError()
+    {
+        _server.Local = HttpStatusCode.Forbidden;
+        await TypeServer();
+        await Page.SubmitCommand.ExecuteAsync(null);
+        Assert.True(Page.PasswordProblem);
+
+        await TypeServer("127.0.0.1:2");
+        Assert.True(Page.IsLocalSignIn);
+        Assert.False(Page.PasswordProblem);
+        Assert.False(Page.HasMessage);
+
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _server.Held["127.0.0.1:3"] = answer;
+        Page.Server = "127.0.0.1:3";
+        Assert.False(Page.IsLocalSignIn);
+        answer.SetResult(true);
+        await Page.Asking;
+        Assert.True(Page.IsLocalSignIn);
+    }
+
+    [Fact]
     public async Task AllowedWithBothFieldsUsesTheNormalLogin()
     {
         await TypeServer();
+        Page.Typed();
         Page.Username = "someone";
         Page.Password = "secret";
 
@@ -116,6 +250,7 @@ public class SignInLocalTests
     public async Task AllowedWithOneFieldNeedsTheOther()
     {
         await TypeServer();
+        Page.Typed();
         Page.Username = "someone";
         Assert.False(Page.SubmitCommand.CanExecute(null));
         Page.Username = "";
@@ -131,6 +266,7 @@ public class SignInLocalTests
         Assert.False(Page.LocalAvailable);
         Assert.False(Page.SubmitCommand.CanExecute(null));
 
+        Page.Typed();
         Page.Username = "someone";
         Page.Password = "secret";
         Assert.True(Page.SubmitCommand.CanExecute(null));
@@ -237,6 +373,10 @@ public class SignInLocalTests
     public async Task AfterSignOutItStaysSignedOut()
     {
         await TypeServer();
+        // Signed in with a password: the username is still there after Sign out.
+        Page.Typed();
+        Page.Username = "someone";
+        Page.Password = "secret";
         await Page.SubmitCommand.ExecuteAsync(null);
         Assert.True(_shell.IsSignedIn, Page.Message);
 
@@ -245,10 +385,10 @@ public class SignInLocalTests
 
         Assert.False(_shell.IsSignedIn);
         Assert.Equal(Server, Page.Server);
-        // The page knows Sign in works with only the server, and waits for the user to press it.
-        Assert.True(Page.LocalAvailable);
+        // The card shows, and the page waits for the user to press Sign in.
+        Assert.True(Page.IsLocalSignIn);
         Assert.True(Page.SubmitCommand.CanExecute(null));
-        Assert.Equal(1, _server.Count("/api/Auth/local"));
+        Assert.Equal(0, _server.Count("/api/Auth/local"));
     }
 
     [Fact]

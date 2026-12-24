@@ -5,7 +5,7 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.MusicFoldersView"
              x:DataType="vm:MusicFoldersPageViewModel">
-  <!-- Music folders: the folders, the add row, then "Scan all folders now". -->
+  <!-- Music folders: the folders (a click opens the choice), "Add a music folder", then "Scan all folders now". -->
   <StackPanel Classes="settings">
     <TextBlock Classes="h1" Text="Music folders" Margin="0,0,0,24" />
     <Border Classes="setCard">
@@ -14,8 +14,10 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:FolderRow">
               <StackPanel>
-                <Border Classes="setRow" Height="52">
+                <Button Classes="plain setRow" Command="{Binding $parent[UserControl].((vm:MusicFoldersPageViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"
+                        AutomationProperties.Name="{Binding Path}" AutomationProperties.HelpText="{Binding Detail}">
                   <DockPanel>
+                    <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
                     <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="20" />
                     <TextBlock DockPanel.Dock="Right" Classes="t13 dim num" Classes.missing="{Binding Missing}" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0">
                       <TextBlock.Styles>
@@ -24,28 +26,20 @@
                     </TextBlock>
                     <TextBlock Text="{Binding Path}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   </DockPanel>
-                </Border>
+                </Button>
                 <Border Classes="setRule" />
               </StackPanel>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Border Classes="setRow" Height="52" Padding="16,0,8,0">
+        <Button Classes="plain setRow" Command="{Binding AddCommand}" AutomationProperties.Name="Add a music folder">
           <DockPanel>
             <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Plus}" Size="20" />
-            <Button DockPanel.Dock="Right" Classes="plain smallPill" Height="40" CornerRadius="20" Padding="24,0" FontSize="15" Content="Add" Command="{Binding AddCommand}" />
-            <!-- The library on this computer: the system's folder picker. -->
-            <Button Name="PickFolder" DockPanel.Dock="Right" Classes="plain ib dim" Width="32" Height="32" Margin="4,0,8,0"
-                    IsVisible="{Binding CanPickFolder}" ToolTip.Tip="Choose folder" AutomationProperties.Name="Choose folder">
-              <c:Icon Data="{x:Static t:Icons.Folder}" Size="20" />
-            </Button>
-            <TextBox Classes="bare" Watermark="{Binding FolderPlaceholder}" Text="{Binding NewPath}" />
+            <TextBlock Text="Add a music folder" FontSize="15" VerticalAlignment="Center" />
           </DockPanel>
-        </Border>
+        </Button>
       </StackPanel>
     </Border>
-    <TextBlock Classes="t13" Text="{Binding Message}" Foreground="{DynamicResource Error}" TextWrapping="Wrap" Margin="4,-16,0,16"
-               IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     <Border Classes="setCard">
       <Button Classes="plain setRow center" Content="Scan all folders now" Command="{Binding ScanAllCommand}" />
     </Border>

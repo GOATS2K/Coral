@@ -180,7 +180,7 @@ public partial class MainWindow : Window
             OpenWhereItWas(shell.Prefs.Window);
             UpdateLayoutMode();
             // The library on this computer: its folders come from the system's folder picker.
-            shell.PickFolder = () => FolderPicker.Pick(StorageProvider);
+            shell.PickFolders = () => FolderPicker.PickSeveral(StorageProvider);
             shell.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ShellViewModel.Modal)) QuickSearchFocus(shell.Modal);

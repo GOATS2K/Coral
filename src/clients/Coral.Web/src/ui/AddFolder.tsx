@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { api, get, type Schemas } from '../api/client'
 import { foldersAdded } from '../api/queries'
 import { lastPart, useAddMusic, type AddMusic, type Names, type PickedFolder } from '../lib/addMusic'
@@ -43,7 +43,10 @@ function NameChoice({ value, set }: { value: Names; set: (v: Names) => void }) {
 }
 
 function Content({ m }: { m: AddMusic }) {
-  const { picking, up } = m
+  const { picking, up, dirs } = m
+  // Another folder's list starts at its top.
+  const browse = useRef<HTMLDivElement>(null)
+  useEffect(() => { browse.current?.scrollTo(0, 0) }, [dirs])
   // Enter adds the folder. With an empty field it is Done, but never for an Enter held down since the add.
   const enter = (e: KeyboardEvent) => {
     if (e.key !== 'Enter' || (!m.path.trim() && !e.repeat)) return
@@ -64,10 +67,10 @@ function Content({ m }: { m: AddMusic }) {
           onKeyDown={enter} />
         <button type="button" className={`pill text${picking ? ' accent' : ''}`} disabled={!picking} onClick={m.add}>{m.known ?? 'Add'}</button>
       </div>
-      <div className="af-browse" role="listbox" aria-label="Folders">
+      <div ref={browse} className="af-browse" role="listbox" aria-label="Folders">
         {up !== null && <button type="button" className="af-dir up" onClick={() => m.go(up)}><I.Back size={18} />Up one folder</button>}
-        {m.dirs?.map((d) => <button key={d} type="button" role="option" aria-selected={false} className="af-dir" onClick={() => m.go(d)}><I.Folder size={18} /><span className="ell">{lastPart(d)}</span></button>)}
-        {m.dirs?.length === 0 && <p className="af-none">No folders in here.</p>}
+        {dirs?.map((d) => <button key={d} type="button" role="option" aria-selected={false} className="af-dir" onClick={() => m.go(d)}><I.Folder size={18} /><span className="ell">{lastPart(d)}</span></button>)}
+        {dirs?.length === 0 && <p className="af-none">No folders in here.</p>}
         {m.dirsError && <p className="af-none" role="status">{m.dirsError}</p>}
       </div>
       {picking && <NameChoice value={m.names} set={m.setNames} />}

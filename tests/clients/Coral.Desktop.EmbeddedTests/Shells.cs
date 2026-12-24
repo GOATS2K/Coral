@@ -37,7 +37,7 @@ internal sealed record AppShell(ShellViewModel Shell, Player Player, RecordingEn
         var player = new Player(engine, () => shell?.Api) { Autoplay = false };
         shell = new ShellViewModel(player, new SessionStore(AppData), null, new PreferencesStore(AppData), thisComputer: local)
         {
-            PickFolder = () => Task.FromResult<string?>(TestFolders.Music),
+            PickFolders = () => Task.FromResult<IReadOnlyList<string>>([TestFolders.Music]),
         };
         return new AppShell(shell, player, engine, local);
     }

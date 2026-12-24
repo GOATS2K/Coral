@@ -43,7 +43,7 @@ public class OfflineViewTests
                 SearchText = "A", Status = DownloadStatus.Ready, Container = "flac", Transcoded = false, FileSizeInBytes = 4, Link = "http://x/a",
             }],
         }));
-        store.Download(new DownloadItem(DownloadScope.Album, id, "Album", "Album", [id], "original", null, [new DownloadEntry(t)], DateTimeOffset.Now));
+        await store.Download(new DownloadItem(DownloadScope.Album, id, "Album", "Album", [id], "original", null, [new DownloadEntry(t)], DateTimeOffset.Now));
         for (var i = 0; i < 200 && store.State(DownloadScope.Album, id) != DownloadState.Downloaded; i++)
         {
             Dispatcher.UIThread.RunJobs();

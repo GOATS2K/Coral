@@ -96,7 +96,7 @@ public class DownloadTests : IDisposable
         var id = Guid.NewGuid();
         var tracks = new[] { Make.Track("A", id), Make.Track("B", id) };
         Plans(DownloadScope.Album, id, tracks);
-        _store.Download(Album(id, tracks));
+        await _store.Download(Album(id, tracks));
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
 
         Assert.All(tracks, t => Assert.True(File.Exists(_store.Local(t.Id))));
@@ -113,7 +113,7 @@ public class DownloadTests : IDisposable
         var id = Guid.NewGuid();
         var t = Make.Track("A", id);
         Plans(DownloadScope.Album, id, t);
-        _store.Download(Album(id, t));
+        await _store.Download(Album(id, t));
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
 
         var again = new DownloadStore(() => _api, Path.Combine(_root, "music"), Path.Combine(_root, "index"), _files);
@@ -129,13 +129,13 @@ public class DownloadTests : IDisposable
         var only = Make.Track("Only", album);
         Plans(DownloadScope.Album, album, shared, only);
         Plans(DownloadScope.Track, shared.Id, shared);
-        _store.Download(Album(album, shared, only));
-        _store.Download(new DownloadItem(DownloadScope.Track, shared.Id, "Shared", "Track", [album], "original", null, [new DownloadEntry(shared)], DateTimeOffset.Now));
+        await _store.Download(Album(album, shared, only));
+        await _store.Download(new DownloadItem(DownloadScope.Track, shared.Id, "Shared", "Track", [album], "original", null, [new DownloadEntry(shared)], DateTimeOffset.Now));
         await Until(() => _store.State(DownloadScope.Album, album) == DownloadState.Downloaded && _store.State(DownloadScope.Track, shared.Id) == DownloadState.Downloaded);
 
         var onlyFile = _store.Local(only.Id)!;
-        _store.Remove($"{DownloadScope.Album}:{album}");
-        Assert.False(File.Exists(onlyFile));
+        await _store.Remove($"{DownloadScope.Album}:{album}");
+        await Until(() => !File.Exists(onlyFile));
         Assert.NotNull(_store.Local(shared.Id));
         Assert.Equal(DownloadState.None, _store.State(DownloadScope.Album, album));
     }
@@ -146,13 +146,13 @@ public class DownloadTests : IDisposable
         var id = Guid.NewGuid();
         var t = Make.Track("A", id);
         Plans(DownloadScope.Album, id, t);
-        _store.Download(Album(id, t));
+        await _store.Download(Album(id, t));
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
         var file = _store.Local(t.Id)!;
 
-        _store.RemoveAll();
+        await _store.RemoveAll();
         Assert.Empty(_store.Items);
-        Assert.False(File.Exists(file));
+        await Until(() => !File.Exists(file));
         Assert.Equal(0, _store.BytesOnDisk);
     }
 
@@ -162,7 +162,7 @@ public class DownloadTests : IDisposable
         var id = Guid.NewGuid();
         var t = Make.Track("A", id);
         Plans(DownloadScope.Album, id, t);
-        _store.Download(Album(id, t));
+        await _store.Download(Album(id, t));
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
 
         var folder = Path.Combine(_root, "elsewhere");
@@ -179,7 +179,7 @@ public class DownloadTests : IDisposable
         var id = Guid.NewGuid();
         var t = Make.Track("A", id);
         Plans(DownloadScope.Album, id, t);
-        _store.Download(Album(id, t));
+        await _store.Download(Album(id, t));
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
         var before = _store.Location;
         var blocker = Path.Combine(_root, "a-file");
@@ -201,7 +201,7 @@ public class DownloadTests : IDisposable
         var id = Guid.NewGuid();
         var t = Make.Track("A", id);
         Plans(DownloadScope.Album, id, t);
-        _store.Download(Album(id, t));
+        await _store.Download(Album(id, t));
         await Until(() => _store.LocationProblem is not null);
         Assert.NotEqual(DownloadState.Downloaded, _store.State(DownloadScope.Album, id));
         Assert.DoesNotContain(_store.Items.SelectMany(i => i.Entries), e => e.Status == "Failed" || e.Error is not null);
@@ -244,7 +244,7 @@ public class DownloadTests : IDisposable
         var id = Guid.NewGuid();
         var (a, b) = (Make.Track("A", id), Make.Track("B", id));
         Plans(DownloadScope.Album, id, a, b);
-        _store.Download(Album(id, a, b));
+        await _store.Download(Album(id, a, b));
         await Until(() => page.IsPaused);
         Assert.Null(page.LocationError); // the notice says it once
         Assert.StartsWith("Downloads paused. Coral can’t save to ", page.PausedNotice);
@@ -267,7 +267,7 @@ public class DownloadTests : IDisposable
         var id = Guid.NewGuid();
         var t = Make.Track("A", id);
         Plans(DownloadScope.Album, id, t);
-        _store.Download(Album(id, t));
+        await _store.Download(Album(id, t));
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
         Assert.Equal(2, _files.Requests);
     }
@@ -280,13 +280,13 @@ public class DownloadTests : IDisposable
         var id = Guid.NewGuid();
         var t = Make.Track("A", id);
         Plans(DownloadScope.Album, id, t);
-        _store.Download(Album(id, t));
+        await _store.Download(Album(id, t));
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
         var folder = _store.Location;
         File.SetUnixFileMode(folder, UnixFileMode.None);
         try
         {
-            _store.Download(Album(Guid.NewGuid())); // anything that changes the list reads the folder again
+            await _store.Download(Album(Guid.NewGuid())); // anything that changes the list reads the folder again
             Assert.Equal(DownloadState.Downloaded, _store.State(DownloadScope.Album, id));
             Assert.NotNull(_store.Local(t.Id));
         }
@@ -305,7 +305,7 @@ public class DownloadTests : IDisposable
         var id = Guid.NewGuid();
         var t = Make.Track("A", id);
         Plans(DownloadScope.Album, id, t);
-        _store.Download(Album(id, t));
+        await _store.Download(Album(id, t));
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
         Assert.Equal(4, _store.Size(_store.Find(DownloadScope.Album, id)!));
     }
@@ -325,10 +325,10 @@ public class DownloadTests : IDisposable
         var id = Guid.NewGuid();
         var t = Make.Track("A", id);
         Plans(DownloadScope.Album, id, t);
-        _store.Download(Album(id, t));
+        await _store.Download(Album(id, t));
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
         var entry = _store.Find(DownloadScope.Album, id)!.Entries.Single();
-        Assert.Equal(DownloadStore.Downloaded, entry.Status);
+        Assert.Equal(DownloadEntry.Downloaded, entry.Status);
         Assert.Equal(4, entry.Size);
 
         var music = _store.Location;
@@ -339,7 +339,7 @@ public class DownloadTests : IDisposable
         Assert.Equal(4, restarted.Size(restarted.Find(DownloadScope.Album, id)!));
         Assert.Equal(4, restarted.BytesOnDisk);
         Directory.Move(music + ".away", music);
-        restarted.Resume();
+        await restarted.Resume();
         await Task.Delay(200);
         Assert.Equal(0, files.Requests);
     }
@@ -351,12 +351,12 @@ public class DownloadTests : IDisposable
         var id = Guid.NewGuid();
         var t = Make.Track("A", id);
         Plans(DownloadScope.Album, id, t);
-        _store.Download(Album(id, t));
+        await _store.Download(Album(id, t));
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
         Directory.Delete(_store.Location, recursive: true);
 
         var page = new DownloadsPageViewModel(_shell);
-        Assert.True(page.IsPaused);
+        await Until(() => page.IsPaused);
         Assert.False(Directory.Exists(_store.Location));
     }
 
@@ -384,7 +384,7 @@ public class DownloadTests : IDisposable
     [AvaloniaFact]
     public void LosslessMusicOffersOriginalAndAac()
     {
-        var dialog = new DownloadQualityDialog("Album", [Flac("A"), Flac("B")], _root, _ => { });
+        var dialog = new DownloadQualityDialog("Album", [Flac("A"), Flac("B")], null, _ => { });
         Assert.Equal("Download Album", dialog.Title);
         Assert.StartsWith("2 tracks", dialog.Subtitle);
         Assert.Equal(["Original quality", "AAC 320 kbps"], dialog.Options.Select(o => o.Title));
@@ -400,7 +400,7 @@ public class DownloadTests : IDisposable
     [AvaloniaFact]
     public void LossyMusicOffersOriginalOnly()
     {
-        var dialog = new DownloadQualityDialog("Album", [Mp3("A")], _root, _ => { });
+        var dialog = new DownloadQualityDialog("Album", [Mp3("A")], null, _ => { });
         Assert.Equal(["Original quality"], dialog.Options.Select(o => o.Title));
     }
 
@@ -408,7 +408,7 @@ public class DownloadTests : IDisposable
     public void ConfirmStartsWithTheChosenQuality()
     {
         string? chosen = null;
-        var dialog = new DownloadQualityDialog("Album", [Flac("A")], _root, q => chosen = q);
+        var dialog = new DownloadQualityDialog("Album", [Flac("A")], null, q => chosen = q);
         dialog.ChooseCommand.Execute(dialog.Options[1]);
         Assert.False(dialog.Options[0].Selected);
         dialog.ConfirmCommand.Execute(null);
@@ -416,7 +416,7 @@ public class DownloadTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void AskShowsTheDialogAndASavedQualityStartsAtOnce()
+    public async Task AskShowsTheDialogAndASavedQualityStartsAtOnce()
     {
         var album = Guid.NewGuid();
         var t = Flac("A");
@@ -429,16 +429,18 @@ public class DownloadTests : IDisposable
         _shell.SavePrefs(_shell.Prefs with { NewDownloads = DownloadQuality.Aac320 });
         _shell.StartDownload(DownloadScope.Album, album, "Album", "Album", [album], [t]);
         Assert.Null(_shell.Modal);
+        await Until(() => _store.Items.Count > 0);
         Assert.Equal("aac:320", Assert.Single(_store.Items).Quality);
     }
 
     [AvaloniaFact]
-    public void Aac320KeepsLossyMusicAsItIs()
+    public async Task Aac320KeepsLossyMusicAsItIs()
     {
         var album = Guid.NewGuid();
         Plans(DownloadScope.Album, album, Mp3("A"));
         _shell.SavePrefs(_shell.Prefs with { NewDownloads = DownloadQuality.Aac320 });
         _shell.StartDownload(DownloadScope.Album, album, "Album", "Album", [album], [Mp3("A")]);
+        await Until(() => _store.Items.Count > 0);
         Assert.Equal("original", Assert.Single(_store.Items).Quality);
     }
 
@@ -452,12 +454,12 @@ public class DownloadTests : IDisposable
         Assert.Equal("Download", _shell.DownloadEntry(target).Label);
 
         Plans(DownloadScope.Track, t.Id, t);
-        _store.Download(new DownloadItem(DownloadScope.Track, t.Id, "A", "Track", [], "original", null, [new DownloadEntry(t)], DateTimeOffset.Now));
+        await _store.Download(new DownloadItem(DownloadScope.Track, t.Id, "A", "Track", [], "original", null, [new DownloadEntry(t)], DateTimeOffset.Now));
         await Until(() => _store.Local(t.Id) is not null);
         var entry = _shell.DownloadEntry(target);
         Assert.Equal("Remove download", entry.Label);
         entry.Pick!();
-        Assert.Null(_store.Local(t.Id));
+        await Until(() => _store.Local(t.Id) is null);
     }
 
     // MARK: Offline
@@ -469,7 +471,7 @@ public class DownloadTests : IDisposable
         var here = Make.Track("Here", album);
         var missing = Make.Track("Missing", album);
         Plans(DownloadScope.Track, here.Id, here);
-        _store.Download(new DownloadItem(DownloadScope.Track, here.Id, "Here", "Track", [], "original", null, [new DownloadEntry(here)], DateTimeOffset.Now));
+        await _store.Download(new DownloadItem(DownloadScope.Track, here.Id, "Here", "Track", [], "original", null, [new DownloadEntry(here)], DateTimeOffset.Now));
         await Until(() => _store.Local(here.Id) is not null);
 
         _shell.Offline = true;
@@ -558,7 +560,7 @@ public class DownloadTests : IDisposable
         var t = Make.Track("A", kept);
         _api.AllAlbums(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleAlbumDto>>([AlbumDto(kept, "Kept"), AlbumDto(other, "Other")]));
         Plans(DownloadScope.Album, kept, t);
-        _store.Download(Album(kept, t));
+        await _store.Download(Album(kept, t));
         await Until(() => _store.State(DownloadScope.Album, kept) == DownloadState.Downloaded);
 
         var page = new AlbumsPageViewModel(_shell) { ListView = true };
@@ -594,7 +596,7 @@ public class DownloadTests : IDisposable
             Id = id, Name = "Album", Artists = [], ReleaseYear = 2021, CreatedAt = DateTimeOffset.Now, Favorited = false, Tracks = tracks, Genres = [],
         }));
         Plans(DownloadScope.Album, id, tracks);
-        _store.Download(Album(id, tracks));
+        await _store.Download(Album(id, tracks));
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
 
         var page = new AlbumPageViewModel(_shell, id);

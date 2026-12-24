@@ -215,7 +215,7 @@ public class TracksPageTests : IDisposable
                 },
             ],
         }));
-        _store.Download(new DownloadItem(DownloadScope.Track, t.Id, t.Title, "Track", [], "original", null, [new DownloadEntry(t)], DateTimeOffset.Now));
+        await _store.Download(new DownloadItem(DownloadScope.Track, t.Id, t.Title, "Track", [], "original", null, [new DownloadEntry(t)], DateTimeOffset.Now));
         await Until(() => _store.Local(t.Id) is not null);
     }
 }

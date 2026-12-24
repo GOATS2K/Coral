@@ -165,12 +165,12 @@ public class ZoomTests
     [InlineData("http://coral/api/artwork/1?size=Small", 80, "http://coral/api/artwork/1?size=Small")]
     [InlineData("http://coral/api/artwork/1?size=Small", 160, "http://coral/api/artwork/1?size=Medium")]
     [InlineData("http://coral/api/artwork/1?size=Small", 320, "http://coral/api/artwork/1?size=Original")]
-    [InlineData("http://coral/api/artwork/1?size=Medium", 300, "http://coral/api/artwork/1?size=Medium")]
-    [InlineData("http://coral/api/artwork/1?size=Medium", 392, "http://coral/api/artwork/1?size=Original")]
+    [InlineData("http://coral/api/artwork/1?size=Medium", 186, "http://coral/api/artwork/1?size=Medium")] // a card at 110 %
+    [InlineData("http://coral/api/artwork/1?size=Medium", 338, "http://coral/api/artwork/1?size=Original")] // at 200 %
     [InlineData("http://coral/api/Artwork?albumId=2&size=Small", 160, "http://coral/api/Artwork?albumId=2&size=Medium")]
     [InlineData("http://coral/api/Artwork?size=Small&albumId=2", 160, "http://coral/api/Artwork?size=Medium&albumId=2")]
     [InlineData("http://coral/api/artwork/1?size=Original", 2000, "http://coral/api/artwork/1?size=Original")]
     [InlineData("http://coral/cover.jpg", 2000, "http://coral/cover.jpg")]
-    public void CoversAskForALargerPictureWhenDrawnLarger(string url, int width, string expected) =>
+    public void ZoomedCoversAskForALargerPictureWhenDrawnLarger(string url, int width, string expected) =>
         Assert.Equal(expected, CoverSizes.Sized(new Uri(url), width).ToString());
 }

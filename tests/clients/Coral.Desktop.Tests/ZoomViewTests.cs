@@ -318,4 +318,63 @@ public class ZoomViewTests
             Chrome.ForceWindows = false;
         }
     }
+
+    [AvaloniaFact]
+    public async Task ACardAsksForMediumUpTo110AndOriginalAtTwoHundred()
+    {
+        var (ui, window) = await Open(1440, 900);
+        try
+        {
+            // A Home card's size; its page gives the Medium picture. Nothing answers on port 9.
+            var cover = new Coral.Desktop.Views.Controls.Cover { Width = 169, Height = 169, Source = new Uri("http://127.0.0.1:9/api/artwork/1?size=Medium") };
+            var host = window.GetVisualDescendants().OfType<Panel>().First(c => c.Name == "ContentArea");
+            host.Children.Add(cover);
+            Pump();
+            Assert.Equal("http://127.0.0.1:9/api/artwork/1?size=Medium", cover.Requested.Single().ToString());
+            ui.Shell.ZoomIn();
+            Pump();
+            Assert.Equal("http://127.0.0.1:9/api/artwork/1?size=Medium", cover.Requested.Single().ToString());
+            for (var i = 0; i < 4; i++) ui.Shell.ZoomIn();
+            Pump();
+            Assert.Equal(2, Zoom.Shared.Value);
+            Assert.Equal("http://127.0.0.1:9/api/artwork/1?size=Original", cover.Requested.Single().ToString());
+            host.Children.Remove(cover);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task AVolumeDragFollowsThePointerWhenZoomed()
+    {
+        var engine = new FakeEngine();
+        var prefs = new PreferencesStore(Path.Combine(TestTemp.Root, "coral-zoom-view", Guid.NewGuid().ToString("N")));
+        prefs.Save(new Preferences(Zoom: 1.5));
+        var ui = await ViewShell.Create(engine: engine, name: "zoom-view", preferences: prefs);
+        var window = ui.Window();
+        try
+        {
+            ui.Shell.Play([Make.Track("Need U", seconds: 200)], 0, null);
+            Pump();
+            Assert.Equal(1.5, Zoom.Shared.Value);
+            var volume = window.GetVisualDescendants().OfType<Coral.Desktop.Views.Controls.Bar>().Single(b => b.Name == "VolumeSlider");
+            Point At(double share) => volume.TranslatePoint(new Point(volume.Bounds.Width * share, volume.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(At(0.9));
+            window.MouseDown(At(0.9), MouseButton.Left);
+            Pump();
+            Assert.Equal(90, ui.Player.Volume, 0.5);
+            window.MouseMove(At(0.2));
+            Pump();
+            Assert.Equal(20, ui.Player.Volume, 0.5);
+            window.MouseUp(At(0.2), MouseButton.Left);
+            Pump();
+            Assert.Equal(20, ui.Player.Volume, 0.5);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
 }

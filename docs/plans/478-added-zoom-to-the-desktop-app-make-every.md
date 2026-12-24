@@ -103,8 +103,10 @@ The toast is the app's own `ToastViewModel` with no cover and no undo. The menu 
 
 - `Cover` decodes at `laid-out width × RenderScaling × zoom` (at least 2×, as now). An explicit `DecodeWidth` (album
   header 464, mini player 640) is multiplied by the zoom.
-- When that width is more than the picture's size, `Cover` asks for the next size: `size=Small` (100 px) → `Medium`
-  (300) → `Original`. Both URL forms the app uses carry `size=` (`/api/artwork/{id}?size=…` and
+- Zoomed in, when the screen pixels a cover covers (laid-out width × display scale × zoom) are more than the page's
+  picture has, `Cover` asks for the next size: `size=Small` (100 px) → `Medium` (300) → `Original`. At 100 % and less
+  it keeps the page's size, so 100 % loads what it always did. Example: a 169 card keeps Medium up to 175 % on a 1×
+  display and takes Original at 200 %. Both URL forms the app uses carry `size=` (`/api/artwork/{id}?size=…` and
   `api/Artwork?albumId=…&size=…`). `ImageStore` keeps caching per URL and width.
 - `Decorations` and `Wash` draw their own bitmaps at `RenderScaling`; they use `RenderScaling × zoom` (one line each).
   They draw again when their size changes, which a zoom of the main window causes. No more code for them.
@@ -126,7 +128,8 @@ The toast is the app's own `ToastViewModel` with no cover and no undo. The menu 
 - Accessibility shortcuts stay with the system: only Ctrl (⌘) with or without Shift zooms, so Windows Magnifier
   (Win +, Win −, Ctrl Alt …), macOS Zoom (⌥⌘ =, ⌥⌘ −) and GNOME's magnifier (Super Alt =) are left alone.
 - Mac: the View menu items (after Up Next, before Enter Full Screen, as in Safari) with ⌘0, ⌘+ and ⌘−, through
-  `MacMenu.Add`. Avalonia gives `Key.OemPlus` the `=` key as its key equivalent (`KeyTransform.mm`), so the menu
+  `MacMenu.Add`. Window › Coral already had ⌘0 to bring the main window back. ⌘0 is Actual Size while the main window
+  shows, and Window › Coral while it doesn't (the mini player, or closed to the Dock), with `MacMenu`'s `keyed`. Avalonia gives `Key.OemPlus` the `=` key as its key equivalent (`KeyTransform.mm`), so the menu
   shows ⌘= and takes ⌘=. ⌘+ (Shift =) reaches the window, whose handler zooms in too.
 
 ## Files
@@ -154,8 +157,9 @@ The toast is the app's own `ToastViewModel` with no cover and no undo. The menu 
   - At 150 % a 1200 wide window is in tablet; at 100 % it is not.
   - A menu from a ··· button is 1.5× wide and hangs 4 × 1.5 under the button, right edges aligned. A submenu and a
     tooltip are scaled too. A menu open while the zoom changes follows.
-  - A click on a zoomed card's ··· and a drag on the volume bar hit the right control and value.
-  - A card's cover asks for `Original` at 200 % and `Medium` at 100 %.
+  - A click on a zoomed nav button hits it.
+  - A card's cover asks for `Medium` at 100 % and 110 %, and `Original` at 200 %.
+  - A drag on the volume bar at 150 % sets the volume under the pointer.
   - The window grows to the zoomed minimum; the largest step from a given work area.
   - A maximised window keeps its size and Zoom In stops at what fits it.
   - A window saved at 100 % (1000×700 near the bottom right) opens at 200 % as 1536×1280, inside the screen.

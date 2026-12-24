@@ -392,17 +392,17 @@ public sealed class GpuRuntimeServiceTests : IAsyncLifetime
         await File.WriteAllTextAsync(Path.Combine(music, "cover.jpg"), "");
 
         await using var run = await Started(pins);
-        Assert.False(run.Service.ShouldOffer(music));
+        Assert.False(run.Service.ShouldOffer([music]));
         await File.WriteAllTextAsync(Path.Combine(music, "1000.MP3"), "");
-        Assert.True(run.Service.ShouldOffer(music));
+        Assert.True(run.Service.ShouldOffer([music]));
 
         await using (var noGpu = Start(pins, devices: []))
-            Assert.False(noGpu.Service.ShouldOffer(music));
+            Assert.False(noGpu.Service.ShouldOffer([music]));
 
         var library = await AddLibrary(held: true);
         await run.Service.Decline();
         Assert.True(_offer.Declined);
-        Assert.False(run.Service.ShouldOffer(music));
+        Assert.False(run.Service.ShouldOffer([music]));
         Assert.False(await IsHeld(library));
         Assert.Equal(library.Id, (await NextScan()).Library.Id);
     }

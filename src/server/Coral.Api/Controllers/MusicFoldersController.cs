@@ -1,7 +1,7 @@
 using Coral.Database;
+using Coral.Database.Models;
 using Coral.Dto;
 using Coral.Services;
-using Coral.Services.Indexer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +29,9 @@ public record MusicFolderDto
     /// </summary>
     public ScanJobProgress? PendingScan { get; init; }
 
+    /// <summary>How the folder's files without an album name are grouped.</summary>
+    public AlbumsWithoutName AlbumsWithoutName { get; init; }
+
     /// <summary>The folder's scan waits for the GPU question, or for the restart after the GPU download.</summary>
     public bool ScanHeld { get; init; }
 
@@ -42,7 +45,20 @@ public record MusicFolderDto
 /// <param name="DownloadBytes">The pinned download size, for "This needs X of space".</param>
 public record GpuOfferDto(long DownloadBytes);
 
-public record AddMusicFolderRequest(string Path);
+/// <param name="AlbumsWithoutName">How files without an album name are grouped. FolderName when left out.</param>
+public record AddMusicFolderRequest(string Path, AlbumsWithoutName? AlbumsWithoutName = null)
+{
+    internal NewMusicFolder ToAdd() => new(Path, AlbumsWithoutName ?? Database.Models.AlbumsWithoutName.FolderName);
+}
+
+public record AddMusicFoldersRequest(List<AddMusicFolderRequest> Folders);
+
+/// <param name="Folders">The added folders, in the order of the request.</param>
+/// <param name="GpuOffer">Set when Coral asks about the GPU first (see <see cref="MusicFolderDto.GpuOffer"/>). The scans of all these folders wait.</param>
+public record MusicFoldersAddedDto(List<MusicFolderDto> Folders, GpuOfferDto? GpuOffer);
+
+/// <param name="AlbumsWithoutName">Left out, it stays as it is.</param>
+public record ChangeMusicFolderRequest(AlbumsWithoutName? AlbumsWithoutName);
 
 /// <summary>
 /// The music folders (libraries). Admins only. To scan every folder now use POST /api/scan; folders also
@@ -63,10 +79,12 @@ public class MusicFoldersController : ControllerBase
     private readonly IScanReporter _scanReporter;
 
     private readonly GpuRuntimeService _gpu;
+    private readonly FolderCounter _counter;
 
     public MusicFoldersController(CoralDbContext context, ILibraryService libraryService, IScanReporter scanReporter,
-        GpuRuntimeService gpu)
+        GpuRuntimeService gpu, FolderCounter counter)
     {
+        _counter = counter;
         _gpu = gpu;
         _context = context;
         _libraryService = libraryService;
@@ -88,34 +106,65 @@ public class MusicFoldersController : ControllerBase
     [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<MusicFolderDto>> AddMusicFolder([FromBody] AddMusicFolderRequest request)
     {
-        if (!Directory.Exists(request.Path))
+        var added = await _libraryService.AddMusicFolders([request.ToAdd()], _gpu.ShouldOffer);
+        if (added.Problems is [var problem, ..])
         {
-            return BadRequest(new ApiError("That folder doesn't exist on the server."));
+            var error = new ApiError(problem.Message);
+            return problem.Reason == FolderProblemReason.AlreadyAdded ? Conflict(error) : BadRequest(error);
         }
 
-        if (await _context.FindLibrary(request.Path) != null)
-        {
-            return Conflict(new ApiError("That folder has already been added."));
-        }
-
-        var offer = _gpu.ShouldOffer(request.Path);
-        var library = await _libraryService.AddMusicLibrary(request.Path, holdScan: offer);
-        if (library == null)
-        {
-            return BadRequest(new ApiError("Couldn't add that folder."));
-        }
-
-        var folder = (await LoadFolders()).Single(f => f.Id == library.Id);
-        if (offer) folder = folder with { GpuOffer = new GpuOfferDto(_gpu.Status().DownloadBytes) };
-        return StatusCode(StatusCodes.Status201Created, folder);
+        var folder = (await LoadFolders()).Single(f => f.Id == added.Libraries[0].Id);
+        return StatusCode(StatusCodes.Status201Created, folder with { GpuOffer = OfferFor(added) });
     }
+
+    [HttpPost("batch")]
+    [EndpointSummary("Adds several music folders and starts scanning them. When one can't be added, none is, and each problem has its reason.")]
+    [ProducesResponseType<MusicFoldersAddedDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ApiError<List<FolderProblem>>>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<MusicFoldersAddedDto>> AddMusicFolders([FromBody] AddMusicFoldersRequest request)
+    {
+        if (request.Folders.Count == 0)
+            return BadRequest(new ApiError<List<FolderProblem>>("Choose a folder.", []));
+
+        var added = await _libraryService.AddMusicFolders(
+            request.Folders.Select(f => f.ToAdd()).ToList(), _gpu.ShouldOffer);
+        if (added.Problems.Count > 0)
+            return BadRequest(new ApiError<List<FolderProblem>>("No folder was added.", added.Problems.ToList()));
+
+        var folders = (await LoadFolders()).ToDictionary(f => f.Id);
+        return StatusCode(StatusCodes.Status201Created,
+            new MusicFoldersAddedDto(added.Libraries.Select(l => folders[l.Id]).ToList(), OfferFor(added)));
+    }
+
+    [HttpPatch("{id:guid}")]
+    [EndpointSummary("Changes a music folder. A new albumsWithoutName groups its files without an album name again, shown as a scan.")]
+    [ProducesResponseType<MusicFolderDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<MusicFolderDto>> ChangeMusicFolder(Guid id, [FromBody] ChangeMusicFolderRequest request)
+    {
+        if (request.AlbumsWithoutName is { } choice)
+            await _libraryService.SetAlbumsWithoutName(id, choice);
+        return (await LoadFolders()).SingleOrDefault(f => f.Id == id) is { } folder
+            ? Ok(folder)
+            : NotFound(new ApiError("Coral doesn’t have this music folder."));
+    }
+
+    [HttpGet("count")]
+    [EndpointSummary("Counts the music in a folder that isn't added yet. The first request starts the count. Ask again about once a second until done.")]
+    [ProducesResponseType<FolderCount>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    public ActionResult<FolderCount> CountMusic([FromQuery] string path) => Ok(_counter.Ask(path));
+
+    private GpuOfferDto? OfferFor(AddFoldersResult added) =>
+        added.ScansHeld ? new GpuOfferDto(_gpu.Status().DownloadBytes) : null;
 
     private async Task<List<MusicFolderDto>> LoadFolders()
     {
         var libraries = await _context.MusicLibraries
             .AsNoTracking()
             .OrderBy(l => l.LibraryPath)
-            .Select(l => new { l.Id, l.LibraryPath, l.LastScan, l.ScanHeld })
+            .Select(l => new { l.Id, l.LibraryPath, l.LastScan, l.ScanHeld, l.AlbumsWithoutName })
             .ToListAsync();
         var trackCounts = await _context.Tracks
             .GroupBy(t => t.AudioFile.LibraryId)
@@ -135,6 +184,7 @@ public class MusicFoldersController : ControllerBase
             Scan = scans.GetValueOrDefault(l.Id),
             PendingScan = scans.ContainsKey(l.Id) ? null : pending.GetValueOrDefault(l.Id),
             ScanHeld = l.ScanHeld,
+            AlbumsWithoutName = l.AlbumsWithoutName,
         }).ToList();
     }
 

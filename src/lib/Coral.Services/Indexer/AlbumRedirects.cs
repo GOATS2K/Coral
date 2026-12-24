@@ -38,13 +38,14 @@ public static class AlbumRedirects
 
     /// <summary>
     /// The album <paramref name="from"/> is empty and goes: its id opens <paramref name="to"/>. Keeps its key, so an
-    /// album made again with that key gets the id back. Before the empty album is deleted.
+    /// album made again with that key gets the id back, with its added date and its favourites. Before the empty
+    /// album's favourites move and it is deleted.
     /// </summary>
     public static async Task Add(CoralDbContext context, Guid from, Guid to)
     {
         var album = await context.Albums.AsNoTracking()
             .Where(a => a.Id == from)
-            .Select(a => new { a.Name, a.ReleaseYear, a.DiscTotal, a.TrackTotal, a.GroupKey })
+            .Select(a => new { a.Name, a.ReleaseYear, a.DiscTotal, a.TrackTotal, a.GroupKey, a.CreatedAt })
             .SingleOrDefaultAsync();
         if (album == null || from == to)
             return;
@@ -53,23 +54,31 @@ public static class AlbumRedirects
         {
             FromAlbumId = from, ToAlbumId = to, Name = album.Name, ReleaseYear = album.ReleaseYear,
             DiscTotal = album.DiscTotal, TrackTotal = album.TrackTotal, GroupKey = album.GroupKey,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow, AlbumAddedAt = album.CreatedAt,
+            FavoritedBy = await context.FavoriteAlbums.IgnoreQueryFilters()
+                .Where(f => f.AlbumId == from).Select(f => f.UserId).ToListAsync(),
         });
         await context.SaveChangesAsync();
     }
 
-    /// <summary>The old ids that are free to be given back, by key: the oldest redirect of each key.</summary>
-    public static async Task<Dictionary<Key, Guid>> OldIds(CoralDbContext context, CancellationToken cancellationToken = default)
+    /// <summary>An emptied album as its redirect keeps it, for an album made again with its key.</summary>
+    /// <param name="ToAlbumId">The album most of its tracks went to.</param>
+    public record OldAlbum(Guid Id, Guid ToAlbumId, DateTime? AddedAt, IReadOnlyList<Guid> FavoritedBy);
+
+    /// <summary>The old albums whose ids are free to be given back, by key: the oldest redirect of each key.</summary>
+    public static async Task<Dictionary<Key, OldAlbum>> OldAlbums(CoralDbContext context, CancellationToken cancellationToken = default)
     {
         var rows = await context.AlbumRedirects.AsNoTracking()
             .Where(r => !context.Albums.Any(a => a.Id == r.FromAlbumId))
             .OrderBy(r => r.CreatedAt).ThenBy(r => r.FromAlbumId)
-            .Select(r => new { r.FromAlbumId, Key = new Key(r.Name, r.ReleaseYear, r.DiscTotal, r.TrackTotal, r.GroupKey) })
             .ToListAsync(cancellationToken);
-        var ids = new Dictionary<Key, Guid>();
+        var albums = new Dictionary<Key, OldAlbum>();
         foreach (var row in rows)
-            ids.TryAdd(row.Key, row.FromAlbumId);
-        return ids;
+        {
+            albums.TryAdd(new Key(row.Name, row.ReleaseYear, row.DiscTotal, row.TrackTotal, row.GroupKey),
+                new OldAlbum(row.FromAlbumId, row.ToAlbumId, row.AlbumAddedAt, row.FavoritedBy ?? []));
+        }
+        return albums;
     }
 
     /// <summary>Redirects of ids that are albums again (a scan gave them back): they lead nowhere now.</summary>

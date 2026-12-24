@@ -2834,6 +2834,209 @@
         }
       }
     },
+    "/api/music-folders/batch": {
+      "post": {
+        "tags": [
+          "MusicFolders"
+        ],
+        "summary": "Adds several music folders and starts scanning them. When one can't be added, none is, and each problem has its reason.",
+        "operationId": "AddMusicFolders",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMusicFoldersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicFoldersAddedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderProblemListApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music-folders/{id}": {
+      "patch": {
+        "tags": [
+          "MusicFolders"
+        ],
+        "summary": "Changes a music folder. A new albumsWithoutName groups its files without an album name again, shown as a scan.",
+        "operationId": "ChangeMusicFolder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeMusicFolderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicFolderDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music-folders/count": {
+      "get": {
+        "tags": [
+          "MusicFolders"
+        ],
+        "summary": "Counts the music in a folder that isn't added yet. The first request starts the count. Ask again about once a second until done.",
+        "operationId": "CountMusic",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderCount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/Onboarding/system-info": {
       "get": {
         "tags": [
@@ -2925,6 +3128,7 @@
         "tags": [
           "Onboarding"
         ],
+        "summary": "The folders in a folder of the server, by name. 404: it doesn't exist. 400: Coral can't open it.",
         "operationId": "DirectoriesInPath",
         "parameters": [
           {
@@ -2949,8 +3153,28 @@
               }
             }
           },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -3017,6 +3241,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MusicLibrary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -4900,6 +5134,23 @@
         "properties": {
           "path": {
             "type": "string"
+          },
+          "albumsWithoutName": {
+            "$ref": "#/components/schemas/AlbumsWithoutName"
+          }
+        }
+      },
+      "AddMusicFoldersRequest": {
+        "required": [
+          "folders"
+        ],
+        "type": "object",
+        "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddMusicFolderRequest"
+            }
           }
         }
       },
@@ -5008,6 +5259,13 @@
           "MiniAlbum",
           "Album",
           "Compilation"
+        ],
+        "type": "string"
+      },
+      "AlbumsWithoutName": {
+        "enum": [
+          "FolderName",
+          "UnknownAlbum"
         ],
         "type": "string"
       },
@@ -5553,6 +5811,14 @@
         ],
         "type": "string"
       },
+      "ChangeMusicFolderRequest": {
+        "type": "object",
+        "properties": {
+          "albumsWithoutName": {
+            "$ref": "#/components/schemas/AlbumsWithoutName"
+          }
+        }
+      },
       "ChangePasswordRequest": {
         "required": [
           "newPassword"
@@ -5790,6 +6056,78 @@
             "format": "int32"
           }
         }
+      },
+      "FolderCount": {
+        "required": [
+          "done",
+          "found",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "found": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "FolderProblem": {
+        "required": [
+          "message",
+          "path",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FolderProblemReason"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "FolderProblemListApiError": {
+        "required": [
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderProblem"
+            },
+            "nullable": true
+          }
+        }
+      },
+      "FolderProblemReason": {
+        "enum": [
+          "NotFound",
+          "CantOpen",
+          "AlreadyAdded",
+          "InsideMusicFolder",
+          "ContainsMusicFolder",
+          "Repeated"
+        ],
+        "type": "string"
       },
       "GenreDto": {
         "required": [
@@ -6294,6 +6632,7 @@
       },
       "MusicFolderDto": {
         "required": [
+          "albumsWithoutName",
           "id",
           "lastScan",
           "path",
@@ -6323,6 +6662,9 @@
           "pendingScan": {
             "$ref": "#/components/schemas/ScanJobProgress"
           },
+          "albumsWithoutName": {
+            "$ref": "#/components/schemas/AlbumsWithoutName"
+          },
           "scanHeld": {
             "type": "boolean"
           },
@@ -6331,8 +6673,26 @@
           }
         }
       },
+      "MusicFoldersAddedDto": {
+        "required": [
+          "folders"
+        ],
+        "type": "object",
+        "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicFolderDto"
+            }
+          },
+          "gpuOffer": {
+            "$ref": "#/components/schemas/GpuOfferDto"
+          }
+        }
+      },
       "MusicLibrary": {
         "required": [
+          "albumsWithoutName",
           "audioFiles",
           "createdAt",
           "id",
@@ -6368,6 +6728,9 @@
           },
           "scanHeld": {
             "type": "boolean"
+          },
+          "albumsWithoutName": {
+            "$ref": "#/components/schemas/AlbumsWithoutName"
           },
           "audioFiles": {
             "type": "array",

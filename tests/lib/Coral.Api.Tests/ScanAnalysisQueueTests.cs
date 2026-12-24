@@ -114,6 +114,9 @@ public class ScanAnalysisQueueTests(DatabaseFixture fixture) : TransactionTestBa
         public Task<AlbumJoinResult> JoinAlbums(MusicLibrary library, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public IAsyncEnumerable<IndexEvent> RegroupLooseFiles(MusicLibrary library, Func<int, Task>? counted = null,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         private static IndexEvent Created(string name) => new(IndexerOperation.Create, $"/music/{name}.flac",
             new Track { Id = Guid.NewGuid(), Title = name, AudioFile = new AudioFile { FilePath = $"/music/{name}.flac" } });
 

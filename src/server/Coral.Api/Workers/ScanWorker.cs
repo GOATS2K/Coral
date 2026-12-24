@@ -37,6 +37,7 @@ public class ScanWorker : BackgroundService
         if (!_migrations.Completed.IsCompleted)
             _logger.LogInformation("Scans wait for the data migrations");
         await _migrations.Completed.WaitAsync(stoppingToken);
+        await QueuePendingRegroups(stoppingToken);
 
         await foreach (var job in _scanChannel.GetReader().ReadAllAsync(stoppingToken))
         {
@@ -73,6 +74,16 @@ public class ScanWorker : BackgroundService
         _logger.LogWarning("ScanWorker stopped!");
     }
 
+    /// <summary>Regroups that were waiting or running when Coral stopped.</summary>
+    private async Task QueuePendingRegroups(CancellationToken cancellationToken)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
+        var pending = await context.MusicLibraries.AsNoTracking().Where(l => l.AlbumNamesPending).ToListAsync(cancellationToken);
+        foreach (var library in pending)
+            await _scanChannel.Queue(new ScanJob(library, ScanType.Regroup, RequestId: Guid.NewGuid()), cancellationToken);
+    }
+
     private async Task ProcessScan(ScanJob job, CancellationToken cancellationToken)
     {
         // Dispatch to appropriate handler based on scan type
@@ -83,6 +94,9 @@ public class ScanWorker : BackgroundService
                 break;
             case ScanType.Rename:
                 await ProcessRenameScan(job, cancellationToken);
+                break;
+            case ScanType.Regroup:
+                await ProcessRegroup(job, cancellationToken);
                 break;
             default:
                 _logger.LogError("Unknown scan type {ScanType} for library {Library}", job.Type, job.Library.LibraryPath);
@@ -251,6 +265,32 @@ public class ScanWorker : BackgroundService
 
         if (changed > 0)
             logger.LogInformation("Queued {Count} changed tracks for key and mood analysis", changed);
+    }
+
+    /// <summary>
+    /// Groups the folder's files without an album name again. Apps show it as a scan of these files. It isn't one: it
+    /// leaves LastScan alone, so files changed meanwhile are still found, and no track is analysed again.
+    /// </summary>
+    private async Task ProcessRegroup(ScanJob job, CancellationToken cancellationToken)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        var indexer = scope.ServiceProvider.GetRequiredService<IIndexerService>();
+        var reporter = scope.ServiceProvider.GetRequiredService<IScanReporter>();
+        var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
+
+        var library = await context.MusicLibraries.AsNoTracking().SingleOrDefaultAsync(l => l.Id == job.Library.Id, cancellationToken);
+        if (library == null)
+        {
+            _logger.LogWarning("Library {LibraryId} not found", job.Library.Id);
+            await reporter.FailScan(job.RequestId, "The folder was removed");
+            return;
+        }
+
+        await reporter.ScanStarted(job.RequestId, library, job.Trigger);
+        var regroup = indexer.RegroupLooseFiles(library, count => reporter.FilesCounted(job.RequestId, count), cancellationToken);
+        await foreach (var indexEvent in regroup)
+            await reporter.ReportIndexOperation(job.RequestId, indexEvent);
+        await reporter.IndexingFinished(job.RequestId);
     }
 
     private async Task ProcessRenameScan(ScanJob job, CancellationToken cancellationToken)

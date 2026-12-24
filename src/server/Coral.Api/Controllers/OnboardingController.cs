@@ -66,9 +66,18 @@ namespace Coral.Api.Controllers
         [AdminOnly]
         [ProducesResponseType<List<string>>(StatusCodes.Status200OK)]
         [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
-        public ActionResult<List<string>> DirectoriesInPath([FromQuery] string path)
+        [EndpointSummary("The folders in a folder of the server, by name. 404: it doesn't exist. 400: Coral can't open it.")]
+        [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<List<string>>> DirectoriesInPath([FromQuery] string path, CancellationToken cancellationToken)
         {
-            return Ok(_fileSystemService.GetDirectoriesInPath(path));
+            var listing = await _fileSystemService.GetDirectoriesInPath(path, cancellationToken);
+            return listing.Problem switch
+            {
+                null => Ok(listing.Folders),
+                { Reason: FolderProblemReason.NotFound } missing => NotFound(new ApiError(missing.Message)),
+                var closed => BadRequest(new ApiError(closed.Message)),
+            };
         }
 
         [HttpGet]
@@ -86,10 +95,11 @@ namespace Coral.Api.Controllers
         [AdminOnly]
         [ProducesResponseType<MusicLibrary>(StatusCodes.Status200OK)]
         [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
         public async Task<ActionResult<MusicLibrary>> RegisterMusicLibrary([FromQuery] string path)
         {
-            var library = await _libraryService.AddMusicLibrary(path);
-            return library != null ? Ok(library) : BadRequest(new ApiError("Couldn’t add that folder."));
+            var added = await _libraryService.AddMusicFolders([new NewMusicFolder(path)]);
+            return added.Problems is [var problem, ..] ? BadRequest(new ApiError(problem.Message)) : Ok(added.Libraries[0]);
         }
     }
 }

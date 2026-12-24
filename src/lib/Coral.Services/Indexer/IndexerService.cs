@@ -29,6 +29,16 @@ public interface IIndexerService
     /// finishes what the first run left.
     /// </summary>
     Task<AlbumJoinResult> JoinAlbums(MusicLibrary library, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Puts the library's loose files (<see cref="LooseFiles"/>) on the albums its
+    /// <see cref="MusicLibrary.AlbumsWithoutName"/> gives them, without a scan: only these files are read again, and
+    /// only their album changes. Saves everything itself. It stops between two folders, with the moves so far complete;
+    /// <see cref="MusicLibrary.AlbumNamesPending"/> then stays, and the next scan or job does the rest.
+    /// </summary>
+    /// <param name="counted">Hears how many files are read, before the first one.</param>
+    IAsyncEnumerable<IndexEvent> RegroupLooseFiles(MusicLibrary library, Func<int, Task>? counted = null,
+        CancellationToken cancellationToken = default);
 }
 
 public enum IndexerOperation
@@ -45,7 +55,7 @@ public enum IndexerOperation
 
 public record IndexEvent(IndexerOperation Operation, string FilePath, Track? Track);
 
-public class IndexerService : IIndexerService
+public partial class IndexerService : IIndexerService
 {
     private readonly CoralDbContext _context;
     private readonly ISearchService _searchService;
@@ -138,8 +148,14 @@ public class IndexerService : IIndexerService
         await _context.MusicLibraries.Where(l => l.Id == library.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, true));
     }
-    // Ids of emptied albums by their key, for a new album of that key (AlbumRedirects). Loaded once per scan.
-    private Dictionary<AlbumRedirects.Key, Guid>? _oldAlbumIds;
+    // Emptied albums by their key, for a new album of that key (AlbumRedirects). Loaded once per scan.
+    private Dictionary<AlbumRedirects.Key, AlbumRedirects.OldAlbum>? _oldAlbums;
+
+    // Of those, the ones this scan made again, by id
+    private readonly Dictionary<Guid, AlbumRedirects.OldAlbum> _albumsGivenBack = new();
+
+    // The library's choice for its loose files, read once per scan: a change meanwhile queues a regroup of its own
+    private AlbumsWithoutName _albumsWithoutName;
 
     // A folder's first scan (it has never finished one): its new albums get the oldest date of their files
     private bool _firstScan;
@@ -212,7 +228,7 @@ public class IndexerService : IIndexerService
             var loose = analyzedTracks.Where(LooseFiles.IsLoose).ToList();
             if (loose.Count > 0)
             {
-                _loosePlan = LooseFiles.Plan(loose, ArtworkImage.DecodesCompletely);
+                _loosePlan = LooseFiles.Plan(loose, _albumsWithoutName, ArtworkImage.DecodesCompletely);
                 _ownAlbumFiles = _loosePlan.OwnAlbum;
                 _ownAlbumTracks = loose.Where(t => _loosePlan.OwnAlbum.Contains(t.Path)).ToList();
                 _folderOnlyLoose = loose.Count == analyzedTracks.Count && storedSiblings.All(s => string.IsNullOrWhiteSpace(s.Album));
@@ -220,8 +236,8 @@ public class IndexerService : IIndexerService
         }
 
         // One album name and one album artist (or, untagged, one artist): see AlbumIdentity. A loose file with an
-        // album of its own makes the folder one of single files.
-        bool folderIsAlbum = _ownAlbumFiles.Count == 0 && analyzedTracks
+        // album of its own, or of its artist (UnknownAlbum), makes the folder one of single files.
+        bool folderIsAlbum = _ownAlbumFiles.Count == 0 && _loosePlan is not { UnknownAlbum.Count: > 0 } && analyzedTracks
             .Select(x => new { x.Album, GroupKey = AlbumIdentity.GroupKey(x) })
             .Distinct().Count() == 1;
 
@@ -402,10 +418,18 @@ public class IndexerService : IIndexerService
     /// fixed) is picked again.
     /// Loose files (see LooseFiles): one with an album of its own takes its own picture. The album of the others takes
     /// no track's picture unless they all have the same one: it shows the folder's image when the folder holds only
-    /// loose files, else none, and loses the picture an earlier scan gave it.
+    /// loose files, else none, and loses the picture an earlier scan gave it. An Unknown Album never has one: its
+    /// tracks come from many folders.
     /// </summary>
     private async Task PickArtwork(Album album, List<ATL.Track> tracksInAlbumOrder, bool folderIsAlbum, CancellationToken cancellationToken)
     {
+        if (UnknownAlbum.Is(album.GroupKey))
+            return;
+        // Regrouping changes no file: an album that got no tracks keeps the cover it has
+        if (_regrouping && !ReceivedTracks(album.Id)
+            && await _context.Artworks.AnyAsync(a => a.AlbumId == album.Id, CancellationToken.None))
+            return;
+
         var embedded = true;
         if (_ownAlbumFiles.Contains(tracksInAlbumOrder[0].Path))
         {
@@ -945,10 +969,8 @@ public class IndexerService : IIndexerService
         if (moved)
         {
             var oldAlbumId = existingTrack.AlbumId;
-            await InheritDate(oldAlbumId, newAlbum.Id, atlTrack);
-            if (!_albumMoves.TryGetValue(oldAlbumId, out var targets))
-                _albumMoves[oldAlbumId] = targets = new();
-            targets[newAlbum.Id] = targets.GetValueOrDefault(newAlbum.Id) + 1;
+            await InheritDate(oldAlbumId, newAlbum, atlTrack);
+            CountMove(oldAlbumId, newAlbum.Id);
 
             existingTrack.AlbumId = newAlbum.Id;
             _context.ChangeTracker.DetectChanges();   // the stale Album reference follows the key now
@@ -1019,8 +1041,9 @@ public class IndexerService : IIndexerService
             album.CatalogNumber,
             existingTrack.Isrc);
 
-        // Also update album SearchText if album metadata changed (a new album's was written when it was created)
-        if (!moved && existingTrack.Album != null)
+        // Also update album SearchText if album metadata changed (a new album's was written when it was created). An
+        // Unknown Album's name and artist never change.
+        if (!moved && existingTrack.Album != null && !UnknownAlbum.Is(newAlbum.GroupKey))
         {
             existingTrack.Album.SearchText = BuildAlbumSearchText(
                 existingTrack.Album.Name,
@@ -1151,6 +1174,9 @@ public class IndexerService : IIndexerService
 
     private async Task<Album> GetAlbumBulk(List<ArtistWithRole> artists, ATL.Track atlTrack)
     {
+        if (_loosePlan?.UnknownAlbum.Contains(atlTrack.Path) == true)
+            return await GetUnknownAlbumBulk(atlTrack);
+
         // A loose file with an album of its own (LooseFiles) is named by its title
         var ownAlbum = _ownAlbumFiles.Contains(atlTrack.Path);
         var albumName = ownAlbum ? LooseFiles.AlbumName(atlTrack)
@@ -1172,9 +1198,8 @@ public class IndexerService : IIndexerService
 
         // The same album: name, year and totals as tagged, plus its album artist or folder (AlbumIdentity)
         var groupKey = ownAlbum ? LooseFiles.GroupKey(atlTrack.Path) : AlbumIdentity.GroupKey(atlTrack);
-        // An album of this key that a join or regroup emptied before gets its old id back: apps keep album ids
-        _oldAlbumIds ??= await AlbumRedirects.OldIds(_context);
-        var key = new AlbumRedirects.Key(sanitizedAlbumName, atlTrack.Year, atlTrack.DiscTotal, atlTrack.TrackTotal, groupKey);
+        var old = await OldAlbumOf(new AlbumRedirects.Key(sanitizedAlbumName, atlTrack.Year, atlTrack.DiscTotal,
+            atlTrack.TrackTotal, groupKey));
         var album = await _context.Albums.GetOrAddBulk(
             keySelector: a => new
             {
@@ -1186,7 +1211,7 @@ public class IndexerService : IIndexerService
             },
             createFunc: () => NewAlbum(new Album
             {
-                Id = _oldAlbumIds.Remove(key, out var oldId) ? oldId : Guid.NewGuid(),
+                Id = old?.Id ?? Guid.NewGuid(),
                 Name = sanitizedAlbumName,
                 ReleaseYear = atlTrack.Year,
                 DiscTotal = atlTrack.DiscTotal,
@@ -1197,8 +1222,8 @@ public class IndexerService : IIndexerService
                 GroupKey = groupKey,
                 IsCompilation = AlbumIdentity.IsCompilation(atlTrack),
                 SearchText = searchText,
-                CreatedAt = DateTime.UtcNow
-            }));
+                CreatedAt = old?.AddedAt ?? DateTime.UtcNow
+            }, old));
 
         // Its credits are set from its tracks once they are saved: with each batch, then after the scan (AlbumCredits)
         _albumsInBatch.Add(album.Id);
@@ -1218,11 +1243,55 @@ public class IndexerService : IIndexerService
         track.OwnAlbumTagged = !string.IsNullOrWhiteSpace(atlTrack.Album);
     }
 
-    /// <summary>A new album. In a first scan, it gets its files' dates (DateAlbum).</summary>
-    private Album NewAlbum(Album album)
+    /// <summary>
+    /// The emptied album of this key, once: an album that a join or regroup emptied before gets its old id back (apps
+    /// keep album ids), with its added date and its favourites.
+    /// </summary>
+    private async Task<AlbumRedirects.OldAlbum?> OldAlbumOf(AlbumRedirects.Key key)
     {
-        if (_firstScan) _albumDates[album.Id] = null;
+        _oldAlbums ??= await AlbumRedirects.OldAlbums(_context);
+        return _oldAlbums.Remove(key, out var old) ? old : null;
+    }
+
+    /// <summary>
+    /// A new album. In a first scan, it gets its files' dates (DateAlbum). One that got its old id and date back
+    /// (<paramref name="old"/>) keeps them.
+    /// </summary>
+    private Album NewAlbum(Album album, AlbumRedirects.OldAlbum? old)
+    {
+        if (old != null) _albumsGivenBack[album.Id] = old;
+        if (_firstScan && old?.AddedAt == null) _albumDates[album.Id] = null;
         _albumsMadeThisScan.Add(album.Id);
+        return album;
+    }
+
+    /// <summary>The Unknown Album of a loose file's artist (<see cref="UnknownAlbum"/>).</summary>
+    private async Task<Album> GetUnknownAlbumBulk(ATL.Track atlTrack)
+    {
+        _nameRules ??= await ArtistNameRules.Load(_context);
+        var artist = UnknownAlbum.Artist(atlTrack.AlbumArtist, atlTrack.Artist, _nameRules);
+        var groupKey = UnknownAlbum.GroupKey(artist);
+        var old = await OldAlbumOf(new AlbumRedirects.Key(UnknownAlbum.Name, null, null, null, groupKey));
+        var album = await _context.Albums.GetOrAddBulk(
+            // The same key as every album's: one selector, one cache
+            keySelector: a => new
+            {
+                a.Name,
+                a.ReleaseYear,
+                a.DiscTotal,
+                a.TrackTotal,
+                a.GroupKey
+            },
+            createFunc: () => NewAlbum(new Album
+            {
+                Id = old?.Id ?? Guid.NewGuid(),
+                Name = UnknownAlbum.Name,
+                AlbumArtistTag = artist,
+                GroupKey = groupKey,
+                SearchText = AlbumSearchText.Build(UnknownAlbum.Name, [artist], null, null, null, null),
+                CreatedAt = old?.AddedAt ?? DateTime.UtcNow
+            }, old));
+        _albumsInBatch.Add(album.Id);
         return album;
     }
 
@@ -1232,19 +1301,30 @@ public class IndexerService : IIndexerService
     /// <summary>
     /// A loose file, or one read again for the loose files' rule, moved to an album made in this scan (its own album,
     /// or the folder album again): the album takes the added date of the album the file was on when that is older, so
-    /// it keeps its place in Recently added.
+    /// it keeps its place in Recently added. An album that got its own old date back keeps that. An Unknown Album takes
+    /// the oldest date also when it was there before: its tracks can come from several music folders.
     /// Written with the first-scan dates (WriteAlbumDates).
     /// </summary>
-    private async Task InheritDate(Guid fromAlbumId, Guid toAlbumId, ATL.Track atlTrack)
+    private async Task InheritDate(Guid fromAlbumId, Album to, ATL.Track atlTrack)
     {
-        if (!(LooseFiles.IsLoose(atlTrack) || _readAgain.Contains(atlTrack.Path)) || !_albumsMadeThisScan.Contains(toAlbumId))
+        if (!(LooseFiles.IsLoose(atlTrack) || _readAgain.Contains(atlTrack.Path)))
+            return;
+        if (!UnknownAlbum.Is(to.GroupKey)
+            && (!_albumsMadeThisScan.Contains(to.Id) || _albumsGivenBack.GetValueOrDefault(to.Id)?.AddedAt != null))
             return;
         var from = await _context.Albums.AsNoTracking().Where(a => a.Id == fromAlbumId)
             .Select(a => (DateTime?)a.CreatedAt).FirstOrDefaultAsync();
-        if (from is not { } date || (_albumDates.TryGetValue(toAlbumId, out var known) && known <= date))
+        if (from is not { } date || (_albumDates.TryGetValue(to.Id, out var known) && known <= date))
             return;
-        _albumDates[toAlbumId] = date;
-        _albumDatesToWrite.Add(toAlbumId);
+        _albumDates[to.Id] = date;
+        _albumDatesToWrite.Add(to.Id);
+    }
+
+    private void CountMove(Guid fromAlbumId, Guid toAlbumId)
+    {
+        if (!_albumMoves.TryGetValue(fromAlbumId, out var targets))
+            _albumMoves[fromAlbumId] = targets = new();
+        targets[toAlbumId] = targets.GetValueOrDefault(toAlbumId) + 1;
     }
 
     private static Dictionary<string, object> AppearanceOrder(int order) =>
@@ -1331,13 +1411,12 @@ public class IndexerService : IIndexerService
         }
         // Spelled as DirectoryScanner spells them (FileInfo.FullName under the same DirectoryInfo): a library stored
         // as "C:/Music" or "/music//x" once matched none of its files, and every track was deleted. A folder that
-        // can't be read throws (UnauthorizedAccessException, IOException), and the scan stops before it deletes:
-        // keep SearchOption.AllDirectories. EnumerationOptions' default skips what can't be read (IgnoreInaccessible),
-        // and its tracks would look missing.
+        // can't be read throws (FolderFiles), and the scan stops before it deletes: skipped, its tracks would look
+        // missing.
         HashSet<string> onDisk;
         try
         {
-            onDisk = await SlowDisk.Read(() => DirectoryScanner.ListFiles(root, "*", cancellationToken)
+            onDisk = await SlowDisk.Read(() => FolderFiles.All(root.FullName, cancellationToken)
                 .Select(f => f.FullName).ToHashSet(StringComparer.Ordinal), cancellationToken);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -1508,7 +1587,8 @@ public class IndexerService : IIndexerService
 
     /// <summary>
     /// A favourite on an album that regrouping left empty moves to the album most of its tracks went to, unless that
-    /// one is a favourite already. Before the empty albums are deleted.
+    /// one is a favourite already, or it went back to the album it came from (ReturnFavorites). Before the empty albums
+    /// are deleted.
     /// </summary>
     /// <param name="redirect">
     /// Also leave a redirect from each emptied album (<see cref="AlbumRedirects"/>). Only at the end of a scan, once
@@ -1516,6 +1596,7 @@ public class IndexerService : IIndexerService
     /// </param>
     private async Task MoveFavorites(bool redirect = false)
     {
+        var returned = await ReturnFavorites();
         foreach (var (oldAlbumId, targets) in _albumMoves)
         {
             if (await _context.Tracks.AnyAsync(t => t.AlbumId == oldAlbumId))
@@ -1525,14 +1606,51 @@ public class IndexerService : IIndexerService
             if (redirect)
                 await AlbumRedirects.Add(_context, oldAlbumId, target);
             // Every user's (the scan has no signed-in user), except users who have the target already
+            var gone = returned.Where(r => r.FromAlbumId == oldAlbumId).Select(r => r.UserId).ToList();
             var moved = await _context.FavoriteAlbums.IgnoreQueryFilters()
-                .Where(f => f.AlbumId == oldAlbumId
+                .Where(f => f.AlbumId == oldAlbumId && !gone.Contains(f.UserId)
                             && !_context.FavoriteAlbums.IgnoreQueryFilters().Any(o => o.AlbumId == target && o.UserId == f.UserId))
                 .ExecuteUpdateAsync(set => set.SetProperty(f => f.AlbumId, target));
             if (moved > 0)
                 _logger.LogInformation("Moved the favourite on album {Old} to {New}", oldAlbumId, target);
         }
         _albumMoves.Clear();
+    }
+
+    /// <summary>A favourite that went back from an album to the one it was on before.</summary>
+    private record ReturnedFavorite(Guid FromAlbumId, Guid UserId);
+
+    /// <summary>
+    /// An album that got its old id back is a favourite again for each user who had it as one then, and still has the
+    /// album that favourite went to. That album keeps its favourite while it has tracks.
+    /// </summary>
+    private async Task<List<ReturnedFavorite>> ReturnFavorites()
+    {
+        var returned = new List<ReturnedFavorite>();
+        foreach (var (albumId, old) in _albumsGivenBack)
+        {
+            // Not there: an album of this key existed, or a cancelled scan didn't save it
+            if (old.FavoritedBy.Count == 0 || !await _context.Albums.AnyAsync(a => a.Id == albumId))
+                continue;
+            if (await AlbumRedirects.Resolve(_context, old.ToAlbumId) is not { } from || from == albumId)
+                continue;
+            var favorites = await _context.FavoriteAlbums.IgnoreQueryFilters().AsNoTracking()
+                .Where(f => f.AlbumId == from && old.FavoritedBy.Contains(f.UserId))
+                .Select(f => new
+                {
+                    f.UserId, f.CreatedAt,
+                    Has = _context.FavoriteAlbums.IgnoreQueryFilters().Any(o => o.AlbumId == albumId && o.UserId == f.UserId),
+                })
+                .ToListAsync();
+            _context.FavoriteAlbums.AddRange(favorites.Where(f => !f.Has).Select(f => new FavoriteAlbum
+            {
+                Id = Guid.NewGuid(), AlbumId = albumId, UserId = f.UserId, CreatedAt = f.CreatedAt, UpdatedAt = DateTime.UtcNow,
+            }));
+            await _context.SaveChangesAsync();
+            returned.AddRange(favorites.Select(f => new ReturnedFavorite(from, f.UserId)));
+        }
+        _albumsGivenBack.Clear();
+        return returned;
     }
 
     private async Task<MusicLibrary> GetLibrary(MusicLibrary library)
@@ -1631,6 +1749,8 @@ public class IndexerService : IIndexerService
         _readAgain.Clear();
         _readTagged.Clear();
         _looseFoldersToRead.Clear();
+        var albumNames = await AlbumNamesOf(library, cancellationToken);
+        _albumsWithoutName = albumNames.Choice;
 
         var events = await DeleteMissingTracks(library, cancellationToken);
         if (events.Count > 0)
@@ -1638,6 +1758,13 @@ public class IndexerService : IIndexerService
         foreach (var deleteEvent in events)
         {
             yield return deleteEvent;
+        }
+
+        // A regroup of loose files that was stopped, or whose drive was gone: finished before the scan's own files
+        if (albumNames.Pending)
+        {
+            await foreach (var indexEvent in RegroupLooseFiles(library, null, cancellationToken))
+                yield return indexEvent;
         }
 
         await using var cutShort = new CutShort(this, cancellationToken);
@@ -1898,7 +2025,7 @@ public class IndexerService : IIndexerService
         }
 
         await AlbumRedirects.DeleteGivenBack(_context);
-        _oldAlbumIds = null;
+        _oldAlbums = null;
         if (_looseFilesCorrected)
         {
             _looseFilesCorrected = false;

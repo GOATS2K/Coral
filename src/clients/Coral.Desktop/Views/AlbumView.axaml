@@ -62,7 +62,7 @@
         </Grid>
       </DockPanel>
 
-      <!-- Tracks: 52px rows, number column 24; hover shows ▶; the playing row has an accent title and bars. -->
+      <!-- Tracks: 52px rows, number column 24 (see the row); hover shows ▶; the playing row has an accent title and bars. -->
       <ItemsControl ItemsSource="{Binding Tracks}" Margin="-12,0,-12,48">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:TrackRowViewModel">
@@ -70,7 +70,8 @@
             <!-- "Disc N" on multi-disc albums, 32 tall, 13/18 SemiBold, aligned with the track numbers. -->
             <TextBlock Classes="t13 b pageDim" Text="{Binding DiscHeader}" IsVisible="{Binding HasDiscHeader}"
                        Height="32" Padding="0,7" Margin="{Binding DiscHeaderMargin}" AutomationProperties.HeadingLevel="3" />
-            <Button AutomationProperties.Name="{Binding Title}" Classes="plain tr" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
+            <!-- Padding 4 and a 32 px number column: the titles sit where a 12 padding and a 24 column put them. -->
+            <Button AutomationProperties.Name="{Binding Title}" Classes="plain tr" Padding="4,0,12,0" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
               <AutomationProperties.HelpText>
                 <MultiBinding Converter="{x:Static c:Converters.RowDescription}">
                   <Binding Path="Track" />
@@ -79,13 +80,16 @@
                   <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Notation" />
                 </MultiBinding>
               </AutomationProperties.HelpText>
-              <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="16">
-                <Panel Grid.Column="0" HorizontalAlignment="Center">
+              <Grid ColumnDefinitions="32,*,Auto" ColumnSpacing="16">
+                <!-- The number, ▶ and the bars are centred in its right 24 px. A four-digit number is a little smaller, keeps its right edge and grows to the left. -->
+                <Panel Grid.Column="0">
                   <Panel Classes="restOnly">
-                    <TextBlock Classes="num pageDim" Text="{Binding Number}" IsVisible="{Binding !IsPlaying}" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                    <v:PlayingBars IsVisible="{Binding IsPlaying}" Paused="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Player.Paused, FallbackValue=False}" />
+                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding !IsPlaying}">
+                      <TextBlock Classes="num pageDim" Text="{Binding Number}" MinWidth="24" TextAlignment="Center" />
+                    </Viewbox>
+                    <v:PlayingBars Margin="8,0,0,0" HorizontalAlignment="Center" IsVisible="{Binding IsPlaying}" Paused="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Player.Paused, FallbackValue=False}" />
                   </Panel>
-                  <c:Icon Classes="hoverOnly" Data="{x:Static t:Icons.Play}" Size="14" />
+                  <c:Icon Classes="hoverOnly" Margin="8,0,0,0" HorizontalAlignment="Center" Data="{x:Static t:Icons.Play}" Size="14" />
                 </Panel>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                   <TextBlock Classes="t15 title" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}" />

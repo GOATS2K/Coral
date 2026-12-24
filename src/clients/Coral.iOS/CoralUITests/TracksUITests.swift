@@ -11,7 +11,7 @@ final class TracksUITests: CoralUITestCase {
         tap(row, opens: app.textFields["Find in tracks"].firstMatch, timeout: 20, "Tracks on the Playlists tab")
     }
 
-    /// The titles in Up next, with the playing one first. Closes Now playing again.
+    /// The playing title, then Up next's rows ("title, artist"). Closes Now playing again.
     private func queue() -> [String] {
         openNowPlaying()
         let title = app.staticTexts["np-title"].firstMatch
@@ -45,12 +45,16 @@ final class TracksUITests: CoralUITestCase {
         let matches = try TestLibrary.trackTitles(with: album, env)
         openTracks()
         XCTAssertTrue(count.appears(within: 20), "no track count")
-        app.textFields["Find in tracks"].firstMatch.enter(album, in: app)
+        let field = app.textFields["Find in tracks"].firstMatch
+        field.enter(album, in: app)
         let found = matches.count == 1 ? "1 track" : "\(matches.count) tracks"
         XCTAssertTrue(app.staticTexts[found].firstMatch.appears(within: 15), "Find didn't show \(found) for \(album)")
+        // The keyboard covers the mini player.
+        field.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.disappears(within: 5), "the keyboard stayed")
         tapWhenReady(shuffle, "Shuffle")
         let played = queue()
-        XCTAssertTrue(played.allSatisfy(matches.contains), "\(played) has a track that doesn't match \(album)")
+        XCTAssertTrue(played.allSatisfy { row in matches.contains { row == $0 || row.hasPrefix($0 + ", ") } }, "\(played) has a track that doesn't match \(album)")
     }
 
     func testARowPlaysAndTheNextRowFollows() {
@@ -59,7 +63,9 @@ final class TracksUITests: CoralUITestCase {
         XCTAssertTrue(trackMenus.element(boundBy: 2).appears(within: 20), "no track rows")
         let titles = (1...2).map { String(trackMenus.element(boundBy: $0).label.dropFirst("More options for ".count)) }
         tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", titles[0] + ",")).firstMatch, "the second row")
-        XCTAssertEqual(Array(queue().prefix(2)), titles, "the row and the one under it")
+        let played = queue()
+        XCTAssertEqual(played[0], titles[0])
+        XCTAssertTrue(played[1].hasPrefix(titles[1]), "\(played[1]) follows, not \(titles[1])")
     }
 
     /// A server with no music: CORAL_TEST_EMPTY_SERVER and CORAL_TEST_EMPTY_TOKEN.

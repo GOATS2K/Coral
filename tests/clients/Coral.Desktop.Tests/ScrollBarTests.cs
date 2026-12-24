@@ -286,7 +286,8 @@ public class ScrollBarTests
             Id = Guid.NewGuid(), Title = $"Track {i:D5}", DurationInSeconds = 200, TrackNumber = 1, DiscNumber = 1, Artists = [],
             Album = album, Genres = [], Favorited = false, Format = new AudioFormatDto { SampleRate = 44100, Bitrate = 1000 },
         }).ToList();
-        api.AllTracks(Arg.Any<CancellationToken>()).Returns(tracks);
+        // The Tracks page asks for pages of these 30,000 (the total sizes the list).
+        Make.ServeTracks(api, tracks.Select(t => t.Simple()).ToList());
         return api;
     }
 

@@ -53,6 +53,8 @@ public static class Icons
     public const string AlertCircle = "M12,3 a9,9 0 1 0 0.01,0 z M12 7.5v5.5M12 16.5h.01";
     /// <summary>Stroked.</summary>
     public const string Lock = "M7,10.5 h10 a2,2 0 0 1 2,2 v5.5 a2,2 0 0 1 -2,2 h-10 a2,2 0 0 1 -2,-2 v-5.5 a2,2 0 0 1 2,-2 z M8 10.5V8a4 4 0 0 1 8 0v2.5";
+    /// <summary>Stroked: signing in without a password.</summary>
+    public const string LockOpen = "M7,10.5 h10 a2,2 0 0 1 2,2 v5.5 a2,2 0 0 1 -2,2 h-10 a2,2 0 0 1 -2,-2 v-5.5 a2,2 0 0 1 2,-2 z M8 10.5V8a4 4 0 0 1 7.6-1.7";
     /// <summary>Stroked.</summary>
     public const string Eye = "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z M9,12 a3,3 0 1 0 6,0 a3,3 0 1 0 -6,0 z";
     /// <summary>Stroked.</summary>

@@ -496,7 +496,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - **Disabled:** the label at .4 opacity. The card stays.
 - **Busy:** a small spinner in the same colour replaces the label. The button keeps its size.
 - **Keyboard focus:** a 2 px focus ring, offset 2, radius 14.
-- **Where:** Sign out in Settings, web and desktop. Desktop's server setup (Continue, Done, Try again).
+- **Where:** Sign out in Settings, web and desktop. On desktop with downloads on the computer it opens the "Sign out?" dialog ("Downloads"). Desktop's server setup (Continue, Done, Try again).
 - Dialog buttons, such as "Sign out" for another device in Sessions, stay dialog button pairs.
 - Other card rows with centred 15/600 brand text ("Sign out all other sessions", "Scan all folders now") use the same look.
 
@@ -774,6 +774,22 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - **Clear** empties Up next only. The page then shows the playing track and the Up next empty line.
 - Once the last track ends with autoplay off, the player bar stays, paused on that track.
 
+### Mix page
+
+A long track can have a tracklist. Its page is like the album page: `/mixes/<track>` on the web.
+- **Header:** the cover, the title and the artist as on an album. Details: "Mix · 59:47 · 9 of 38 tracks known · 2 maybe". A "Maybe" is never counted as known. The buttons are Play or Pause, Import, Export (once there are lines) and ···.
+- **Rows:** the 52px row with the start time first (64 wide, 13px secondary, tabular), a 40px cover, the title and artist, then key and BPM when they are on. A click on the time edits it: Enter saves, Esc leaves, the arrows move it by a second, with Shift by ten.
+  - "ID - ID" stands for a tune nobody knows, in the secondary colour, with no cover.
+  - "w/" stands in place of the time for a tune played over the one before.
+  - **Maybe:** a 16px pill (r4, the Pill fill, 11/600) before the artist when Coral isn't sure. The title is secondary. With several matches it reads "Maybe · 3 matches" ("Maybe · 3" in the panel) and opens the list to choose from. More than 3 matches make it "ID - ID": the list is then behind "Choose track" in its menu.
+  - Right-click opens the tune's menu. The web also keeps the ··· on these rows.
+- **State line** above the rows: the spinner and what Coral does, or the error with Try again. The rows stay in every state.
+- **Nothing found:** one "ID - ID" row and an empty line under it.
+- **Dialogs** (Choose track, Change track, Import, Export): 720 wide, at most 760 tall and 32 clear of the window's top and bottom.
+- **While the mix plays:** the player bar and the mini player show the tune of the moment, then "Artist · Mix", with the Maybe pill before it when Coral isn't sure. The title opens the mix's page, the cover the tune's album. The seek bar has 2px gaps where tunes begin, and shows the time and title under the mouse. Next and Previous go from tune to tune.
+- **Tracklist panel:** takes the place of Up next while a mix with lines plays. What has played is at .5. The next tune says "in 03:10". The list keeps the playing tune in view.
+- **Offer** on the album page: a card in the look of "Can’t reach the server" with the waveform glyph, "Make a tracklist" and ×. It shows for tracks of 30 minutes and more.
+
 ### Settings
 
 A page reached from the sidebar gear. Content is a 640px column under the h1 (24 below), made of cards.
@@ -1048,6 +1064,7 @@ Downloads exist only when the desktop app talks to a server on **another machine
     - **Change to a folder Coral can't write:** the folder stays as it was, with no dialog. The line under Location reads "Coral can’t write to “<folder name>”. Choose another folder." until the next Change. It is 13px in the error colour, inside the card under Location.
     - The footnote reads "With Ask, you choose the quality each time. Downloads play when you’re offline." It is 13/18 secondary under the card, padding 0 16, 32 below.
   - **Last:** "Remove all downloads", a 52px card, centred 15/600 in the error colour. It opens the dialog "Remove all downloads?" with the body "This removes <size> of music from this Mac. You can download it again later." and Cancel and a destructive "Remove all".
+- **Sign out** deletes the downloads. With downloads on the computer it first opens the dialog "Sign out?" with the body "Signing out also removes <size> of downloads from this Mac." ("this PC" on Windows, "this computer" on Linux) and Cancel and a destructive "Sign out". With none it signs out at once.
 
 ### Offline on desktop
 

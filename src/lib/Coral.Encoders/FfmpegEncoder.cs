@@ -27,7 +27,7 @@ public abstract class FfmpegEncoder : IEncoder
             "-hide_banner",
             "-loglevel", "error",
             .. FfmpegInput.AudioFilesOnly,
-            "-i", request.SourceTrack.AudioFile.FilePath,
+            .. CommonEncoderMethods.Source(request),
             "-map", "0:a:0", // audio only: drop embedded artwork
         ];
         args.AddRange(CodecArguments(request));

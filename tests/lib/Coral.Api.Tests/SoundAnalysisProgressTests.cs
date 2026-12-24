@@ -75,6 +75,7 @@ public class SoundAnalysisProgressTests(DatabaseFixture fixture) : TransactionTe
         // The fake analysis finds no key or mood, so nothing is written to this database.
         builder.Services.AddDbContext<CoralDbContext>(o => o.UseSqlite("Data Source=:memory:"));
         builder.Services.AddScoped(_ => reporter);
+        builder.Services.AddSingleton<Coral.Services.Mixes.LibraryLearning>();
         builder.Services.AddSingleton<EmbeddingWorker>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<EmbeddingWorker>());
         var host = builder.Build();

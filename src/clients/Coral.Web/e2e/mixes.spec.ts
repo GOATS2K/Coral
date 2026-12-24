@@ -256,6 +256,17 @@ test('a mix that can’t play is skipped, past its tunes', async ({ page, server
   await expect(now).not.toContainText('Can’t play')
 })
 
+test('a seek right after Play starts the track there, as Play on sends them', async ({ page, server }) => {
+  server.mix = mixOf([tune(0, { track: low1 }), tune(2, { track: low2 })])
+  await page.goto(page1)
+  await page.evaluate(async (track) => {
+    const engine = (await import('/src/player/engine.ts')) as unknown as Record<string, (...x: unknown[]) => unknown>
+    engine.playTracks([track])
+    engine.seek(2.5)
+  }, mixTrack)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __coral: { audio: HTMLAudioElement } }).__coral.audio.currentTime)).toBeGreaterThan(2.4)
+})
+
 test('a click on a tune plays the mix from there', async ({ page, server }, info) => {
   server.mix = mixOf([tune(0, { track: low1 }), tune(2, { track: low2 })])
   await page.goto(page1)

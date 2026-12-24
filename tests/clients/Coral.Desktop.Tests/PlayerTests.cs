@@ -122,6 +122,19 @@ public class PlayerTests
     }
 
     [Fact]
+    public void ASeekBeforeTheFileHasLoaded_StartsItThere()
+    {
+        // Play on: the app in control sends PlayTracks and Seek at once
+        _player.Play(_tracks, _ => null);
+        _player.Seek(300);
+        Assert.DoesNotContain("seek 300", _engine.Calls);
+        _engine.Calls.Clear();
+        _player.Handle(new EngineEvent.FileLoaded());
+        Assert.Equal(["seek 300", "play"], _engine.Calls);
+        Assert.Equal(300, _player.Position);
+    }
+
+    [Fact]
     public void Previous_InTheFirstSeconds_GoesBackATrack()
     {
         _player.Play(_tracks, _ => null, start: 1);

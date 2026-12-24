@@ -14,7 +14,8 @@ public sealed record FoundTune(int Start, int End, TuneInfo? Track, bool Maybe, 
 /// <see cref="MixNamer.GroupWidth"/> of the first.</item>
 /// <item>A "(Mixed)" track gives way to the original when both are the same recording.</item>
 /// <item>Two parts in a row are one line when they are the same recording and its position moved on with the mix.</item>
-/// <item>In an unknown part, a title that is close to the first in <see cref="MaybeSteps"/> steps is a "Maybe". When it
+/// <item>In an unknown part, a title that is close to the first in <see cref="MaybeSteps"/> steps is a "Maybe", when the
+/// steps close together cover <see cref="MinUnknownSeconds"/>. When it
 /// can be more than <see cref="MaxMaybeMatches"/> tracks, it is an "ID - ID" line that keeps those matches.</item>
 /// <item>The rest is "ID - ID" from <see cref="MinUnknownSeconds"/>. After a shorter gap the tune before runs on.</item>
 /// </list>
@@ -191,11 +192,14 @@ public static class TracklistBuilder
             .GroupBy(t => t.Title)
             .Select(g => new { Title = g.Key, Tracks = g.ToList(), Steps = g.Select(t => t.Step).Distinct().Order().ToList(), Score = g.Max(t => t.Score) })
             .Where(g => g.Steps.Count >= MaybeSteps && g.Score >= MaybeScore)
+            .Select(g => new { g.Title, g.Tracks, g.Steps, g.Score, Run = Runs(g.Steps).MaxBy(r => r.Count)! })
+            // The line covers its longest run: it must be as long as an "ID - ID" line can be
+            .Where(g => mix.Steps[g.Run[^1]].End - mix.Steps[g.Run[0]].Start >= MinUnknownSeconds)
             .OrderByDescending(g => g.Steps.Count).ThenByDescending(g => g.Score)
             .FirstOrDefault();
         if (best == null) return [];
 
-        var run = Runs(best.Steps).MaxBy(r => r.Count)!;
+        var run = best.Run;
         var shown = best.Tracks.MaxBy(t => t.Score)!.Track;
         if (IsMixed(shown.Title)) shown = best.Tracks.Select(t => t.Track).FirstOrDefault(t => !IsMixed(t.Title) && SameName(t, shown)) ?? shown;
         var part = new Part(run[0], run[^1], shown, true, new HashSet<string> { best.Title });

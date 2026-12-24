@@ -299,7 +299,7 @@ test.describe('the volume of the playing device', () => {
   })
 
   for (const where of ['player bar', 'Play on menu'] as const) {
-    test(`a drag on the ${where} sends the volume during the drag, at most every 150 ms`, async ({ page, isMobile }) => {
+    test(`a drag on the ${where} sends the volume during the drag, at most every 150 ms`, { tag: '@firefox' }, async ({ page, isMobile }) => {
       test.skip(isMobile, 'the big-screen player bar and its menu')
       await page.clock.install()
       const hub = await fakeHub(page, () => withVolume(1, 0.2), withSlider)
@@ -331,9 +331,11 @@ test.describe('the volume of the playing device', () => {
       expect(sentAfter.at(-1), hub.volumesSent.join(", ")).toBeGreaterThanOrEqual(3)
       await page.mouse.up()
       await page.clock.runFor(200)
-      await expect.poll(() => hub.volumesSent.at(-1)).toBeCloseTo(0.8, 2)
+      // Firefox gives whole pixels, so a volume can be one pixel off.
+      const off = (volume: number | undefined, share: number) => Math.abs((volume ?? NaN) - share)
+      await expect.poll(() => off(hub.volumesSent.at(-1), 0.8)).toBeLessThanOrEqual(1 / box.width)
       const sent = hub.volumesSent
-      expect(sent[0]).toBeCloseTo(0.3, 2)
+      expect(off(sent[0], 0.3)).toBeLessThanOrEqual(1 / box.width)
       // 11 moves in 550 ms: the first at once, then one per 150 ms at most.
       expect(sent.length, sent.join(", ")).toBeLessThanOrEqual(5)
     })

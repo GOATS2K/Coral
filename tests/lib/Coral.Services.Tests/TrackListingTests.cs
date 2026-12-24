@@ -18,7 +18,7 @@ public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fi
 {
     private LibraryService Library() => new(TestDatabase.Context, new ScanChannel(),
         Substitute.For<ILogger<LibraryService>>(), Substitute.For<IEmbeddingService>(),
-        new ArtworkMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
+        new AlbumMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
 
     private async Task OnlyTheseTracks()
     {

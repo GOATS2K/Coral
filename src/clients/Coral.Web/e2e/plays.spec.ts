@@ -92,7 +92,7 @@ async function open(page: Page) {
   await engine(page, 'setVolume', 0.2)
 }
 
-test('a play is logged when it starts, and a pause reports the seconds heard', async ({ page }) => {
+test('a play is logged when it starts, and a pause reports the seconds heard', { tag: '@firefox' }, async ({ page }) => {
   const plays = watchPlays(page)
   await open(page)
   const [t] = await twoTracks(page)
@@ -121,7 +121,7 @@ test('the play is reported when it reaches half the track, while it plays', asyn
   await expect.poll(() => plays.sent.filter((x) => x.method === 'PUT' && x.id === id).map((x) => x.seconds), { timeout: 10_000 }).toEqual([2, 4])
 })
 
-test('seeks: a seek forward adds nothing, a seek back adds the time heard again', async ({ page }) => {
+test('seeks: a seek forward adds nothing, a seek back adds the time heard again', { tag: '@firefox' }, async ({ page }) => {
   const plays = watchPlays(page)
   await open(page)
   const [t] = await twoTracks(page)

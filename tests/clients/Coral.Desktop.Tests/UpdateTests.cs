@@ -20,11 +20,12 @@ public class UpdateTests : IDisposable
     {
         try
         {
-            foreach (var d in Directory.EnumerateDirectories(_dir, "*", SearchOption.AllDirectories))
-                File.SetUnixFileMode(d, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            if (!OperatingSystem.IsWindows())
+                foreach (var d in Directory.EnumerateDirectories(_dir, "*", SearchOption.AllDirectories))
+                    File.SetUnixFileMode(d, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             Directory.Delete(_dir, true);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or PlatformNotSupportedException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     // MARK: The feed's signature

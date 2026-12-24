@@ -59,8 +59,9 @@ public class DatabaseVersionTests : IDisposable
         Assert.True(File.Exists(backup));
         Assert.Equal([Path.GetFileName(backup)], Directory.GetFiles(Path.Combine(_dir, "backups"), "*.db").Select(Path.GetFileName));
 
-        // The copy is the database before: it has the older migrations only.
-        await using (var copy = new CoralDbContext(new DbContextOptionsBuilder<CoralDbContext>().UseSqlite($"Data Source={backup}").Options))
+        // The copy is the database before: it has the older migrations only. No pool: a pooled connection keeps the file
+        // open, and Windows can't delete an open file (below).
+        await using (var copy = new CoralDbContext(new DbContextOptionsBuilder<CoralDbContext>().UseSqlite($"Data Source={backup};Pooling=False").Options))
             Assert.Equal(migrations[^2], (await copy.Database.GetAppliedMigrationsAsync()).Last());
 
         // The data migrations still to run then are listed next to it

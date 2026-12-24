@@ -125,7 +125,7 @@ public class ArtistListServiceTests(DatabaseFixture fixture) : TransactionTestBa
         // It can't be favourited (the favourite above is one from before that rule)
         await context.FavoriteArtists.Where(f => f.ArtistId == va.Id).ExecuteDeleteAsync();
         var favorites = new FavoritesService(context,
-            NSubstitute.Substitute.For<Coral.Services.Helpers.IArtworkMappingHelper>(),
+            NSubstitute.Substitute.For<Coral.Services.Helpers.IAlbumMappingHelper>(),
             NSubstitute.Substitute.For<IPlaylistService>());
         Assert.Equal(FavoriteResult.NotAllowed, await favorites.AddArtist(va.Id));
         Assert.False(await context.FavoriteArtists.AnyAsync(f => f.ArtistId == va.Id));
@@ -141,7 +141,7 @@ public class ArtistListServiceTests(DatabaseFixture fixture) : TransactionTestBa
         var context = TestDatabase.Context;
         var playlists = new PlaylistService(context);
         var favorites = new FavoritesService(context,
-            NSubstitute.Substitute.For<Coral.Services.Helpers.IArtworkMappingHelper>(), playlists);
+            NSubstitute.Substitute.For<Coral.Services.Helpers.IAlbumMappingHelper>(), playlists);
         var albumFavourites = await context.FavoriteAlbums.CountAsync();
         var likedEntries = await context.PlaylistTracks.CountAsync();
 

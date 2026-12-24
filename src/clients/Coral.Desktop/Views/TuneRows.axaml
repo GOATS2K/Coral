@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.TuneRows"
+             x:DataType="vm:TracklistViewModel">
+  <UserControl.Styles>
+    <!-- The start time: 64 wide, right aligned, a field on hover and while it is edited. -->
+    <Style Selector="Button.tuneTime">
+      <Setter Property="Width" Value="64" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalContentAlignment" Value="Right" />
+    </Style>
+    <Style Selector="Button.tuneTime:pointerover"><Setter Property="Background" Value="{DynamicResource SearchField}" /></Style>
+    <Style Selector="TextBox.tuneTime">
+      <Setter Property="Width" Value="64" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontFeatures" Value="tnum" />
+      <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Button.maybe">
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="{DynamicResource Pill}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontFeatures" Value="tnum" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="MinHeight" Value="16" />
+    </Style>
+    <Style Selector="Button.maybe:not(.choice)"><Setter Property="IsHitTestVisible" Value="False" /><Setter Property="Focusable" Value="False" /></Style>
+    <Style Selector="Button.maybe.choice:pointerover"><Setter Property="Background" Value="{DynamicResource Tile}" /></Style>
+    <Style Selector="Grid.done"><Setter Property="Opacity" Value="0.5" /></Style>
+    <Style Selector="Button.tr:pointerover Grid.done"><Setter Property="Opacity" Value="1" /></Style>
+    <Style Selector="TextBlock.unsure"><Setter Property="Foreground" Value="{DynamicResource Page.Secondary}" /></Style>
+  </UserControl.Styles>
+  <ItemsControl Name="Items" ItemsSource="{Binding Rows}">
+    <ItemsControl.ItemTemplate>
+      <DataTemplate DataType="vm:TuneRowViewModel">
+        <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Subtitle}" Classes="plain tr" Command="{Binding PlayCommand}" Padding="4,0,12,0">
+          <Grid ColumnDefinitions="64,40,*,Auto" ColumnSpacing="12" Classes.done="{Binding Done}">
+            <Panel VerticalAlignment="Center">
+              <Button Classes="plain tuneTime" Command="{Binding EditTimeCommand}" IsVisible="{Binding !IsEditing}" AutomationProperties.Name="{Binding TimeName}">
+                <TextBlock Classes="num t13 pageDim" Text="{Binding Time}" />
+              </Button>
+              <TextBox Classes="tuneTime" Text="{Binding TimeText}" IsVisible="{Binding IsEditing}" AutomationProperties.Name="Start time" />
+            </Panel>
+            <Panel Grid.Column="1" Width="40" Height="40">
+              <c:Cover Radius="4" Source="{Binding Cover}" Edge="{DynamicResource ArtEdge}" EmptyIsNoCover="True" />
+              <Border CornerRadius="4" Background="#73000000" IsVisible="{Binding IsPlaying}">
+                <v:PlayingBars Foreground="White" HorizontalAlignment="Center" IsVisible="{Binding IsPlaying}" Paused="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Player.Paused, FallbackValue=False}" />
+              </Border>
+            </Panel>
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+              <TextBlock Classes="t15 title" Classes.unsure="{Binding Unsure}" Classes.playing="{Binding IsPlaying}" Text="{Binding Title}" />
+              <DockPanel IsVisible="{Binding HasSubtitle}">
+                <Button DockPanel.Dock="Left" Classes="plain maybe" Classes.choice="{Binding HasChoice}" Command="{Binding ChooseCommand}" IsVisible="{Binding Maybe}"
+                        Content="{Binding MaybeText}" AutomationProperties.Name="{Binding MaybeName}" />
+                <TextBlock Classes="num t13 pageDim" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+            </StackPanel>
+            <Panel Grid.Column="3" IsVisible="{Binding !$parent[v:TuneRows].((vm:TracklistViewModel)DataContext).Follows}">
+              <v:TrackCells DataContext="{Binding Track}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Any, FallbackValue=False}" />
+            </Panel>
+          </Grid>
+        </Button>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

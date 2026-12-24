@@ -190,9 +190,19 @@ names the tags where the file's value won. The safe write (copy, write, verify, 
 
 ## Formats
 
-The first version **writes** FLAC, MP3 (ID3v2 version kept as found), M4A (AAC and ALAC), Ogg Vorbis and Opus.
-**Left out** (they get "Save in Coral"): wav, aif/aiff, wma, ape, wv, dsf, dff, mp2 and raw .alac. The safety steps
-don't depend on the format, so adding one later is a test matrix entry.
+The first version **writes** FLAC, MP3 (ID3v2.2, 2.3 and 2.4, each kept as found, and an ID3v1 tag at the end) and
+Ogg Vorbis and Opus. **Left out** (they get "Save in Coral"): **M4A (AAC and ALAC)**, wav, aif/aiff, wma, ape, wv,
+dsf, dff, mp2 and raw .alac. Also left out: an ID3 tag that is unsynchronised, has an extended header or a footer, a
+frame Coral would change that is compressed or encrypted, a FLAC file with two comment blocks, and an Ogg file with
+more than one stream.
+
+**Why Coral writes these itself and not with ATL** (found in the build): a title-only save through ATL 7.22 turned
+an ID3v2.2 or 2.3 tag into 2.4, dropped Serato's GEOB frames from a 2.2 file, cut binary PRIV frames at their first
+zero byte, split the composer, doubled the comment, turned RVAD into RVA2, wrote "2021-05" back as "2021-05-01",
+and moved M4A's Serato atoms to another name space. So `Tagging/` has its own small writers that work on the file's
+own blocks and frames: a frame, block or comment line nobody changed is copied byte for byte, and only the changed
+ones are written new. ATL still reads every file for the scan, and the check below reads the copy with ATL too.
+M4A needs a writer of its own for atoms and their offsets: a later task.
 
 ## Safe writing (TagWriter)
 
@@ -201,16 +211,23 @@ Unchanged from the approved plan. For each file, alone, so one failure never sto
 1. **Checks**: playing (written later, see above), read-only, drive gone, a format left out, changed since the editor
    read it.
 2. **Copy** it to `.<name>.<random>.coral-tmp` in the same folder (one rename to swap; the scanner and watcher skip
-   it). Every ATL read goes through #470's `AtlFile.Read`, never `new ATL.Track(path)`.
-3. **Write** only the changed tags to the copy. Every other tag, picture and other apps' data stays as read.
-4. **Verify**: `AtlFile.Read` reads the copy again (a short read fails the check); the changed tags have their new
-   values; every other tag, picture and app-data value is byte for byte as before; ffmpeg's hash of the audio packets
-   (`-map 0:a -c copy -f md5`) and the duration equal the original's. Any difference: delete the copy, leave the
-   original, report "The check failed. The file is not changed."
+   it). The copy's name goes into a journal in the data folder (`tag-journal/`) first, so a copy a power cut left is
+   removed at the next start. Every ATL read goes through #470's `AtlFile.Read`, never `new ATL.Track(path)`.
+3. **Write** only the changed tags to the copy, with Coral's own writer for the format (see "Formats"). Every other
+   tag, picture and other apps' data stays as read; the audio is copied byte for byte.
+4. **Verify**: the format's reader reads the copy again; the changed tags have their new values; every other tag,
+   picture and app-data value is byte for byte as before; the audio bytes are equal; `AtlFile.Read` reads the copy as
+   the same audio with the same duration and the new title; ffmpeg's hash of the audio packets (`-map 0:a -c copy -f
+   md5`) equals the original's. Any difference: delete the copy, leave the original, report "The check failed. The
+   file is not changed."
 5. **Swap**: check the original is still unchanged, copy its permissions, `File.Move(copy, original, overwrite: true)`.
+   Until this rename the original is never opened for writing.
 6. **Show it at once**: a `Files` job re-indexes the changed files (see "Library at once").
 
-ATL settings: keep each file's ID3v2 version; never add a tag type the file didn't have.
+Each file keeps its ID3v2 version and its tag types. One exception: an MP3 with only an ID3v1 tag gets an ID3v2.3
+tag holding its values and the change (ID3v1 can't hold most of them), and the ID3v1 tag is updated too. New text in
+2.2 and 2.3 is Latin-1 when it fits, else UTF-16; in 2.4 UTF-8. A full date in 2.2 and 2.3 is the year and TDAT;
+any other date is written into TYER as typed.
 
 ## Renaming and moving
 
@@ -340,9 +357,11 @@ All new ("— →"), as the finished design code has them. No contractions, and 
   dBridge, x, feat., v1 kept; codes untouched). **Full dates**: `{year}` gives 2021 from "2021", "2021-05-14" and
   "2021-05"; `{date}` gives the whole tag; filename to tag reading 2021 leaves "2021-05-14" as it is. The web's live
   preview and the server agree on the same cases.
-- **Per format** (FLAC, MP3, M4A AAC/ALAC, Ogg, Opus fixtures made with ffmpeg): change, add and remove tags and the
-  cover; audio hash, duration, every other tag and other apps' data are byte for byte the same.
-- **Never damage**: a faked bad write leaves the original byte for byte and no temp file.
+- **Per format** (FLAC, MP3 ID3v2.2/2.3/2.4, Ogg Vorbis, Opus fixtures made with ffmpeg, MP3 tags built frame by
+  frame with PRIV and GEOB): change, add and remove tags and the cover; audio hash, duration, every other tag and
+  other apps' data are byte for byte the same; ffprobe and ATL read the new values.
+- **Never damage**: a faked bad write leaves the original byte for byte and no temp file; a power cut at each step
+  (copy, write, verify, swap) leaves the original, and the next start removes the copy.
 - **Rename**: refuses blank names, duplicates in the batch and names of files already there; never leaves the music
   folder; keeps track ids, plays, favourites, playlists, analysis; no "/" moves nothing; Undo brings names back.
 - **Only in Coral**: survives rescans; albums group by it; a Coral-only cover survives a re-pick.
@@ -351,7 +370,7 @@ All new ("— →"), as the finished design code has them. No contractions, and 
   after a restart the startup check writes it; a file held open by another app is written by the 5-minute fallback.
   A file changed meanwhile: the user's tags are written over the file's new contents; a tag another app also changed
   keeps the file's value, Coral shows that value, and one log line says so; other tags the app changed stay.
-- **Year**: a PATCH with "2021-05-14" writes exactly that to every format (FLAC, MP3 TDRC, M4A ©day, Ogg, Opus), it
+- **Year**: a PATCH with "2021-05-14" writes exactly that to every format (FLAC, MP3 TDRC or TYER and TDAT, Ogg, Opus), it
   reads back whole, and the album's year is 2021; a PATCH of another tag leaves a full date untouched; "Only in Coral"
   keeps the whole text. Web e2e: the Year field shows and keeps "2021-05-14".
 - **Picking**: a Shift range over 2,000 rows on a paged list gives Play next and Add to queue 500 tracks (the first

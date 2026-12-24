@@ -588,6 +588,11 @@ Sign in and Sign out share one button.
   - The card and the empty library ("Add your music") never show together.
   - Everyone sees it. It goes away when all tracks are in, not when the sound analysis is done. It doesn't show for the few files the file watcher picks up, or for a scheduled scan until it has found something new.
   - New albums show in the rows while the scan runs, in place.
+- **Analysis card** (admins, web and desktop): while the first sound analysis runs, a card in the scan card's look and place (padding 8 8 8 16, at least 56 tall). The 22px progress ring (how many tracks are analysed), 16 to two lines: "Your music is ready to play." 15/600, then "Coral is finding music that sounds alike · About 2 h 45 min left" 15px secondary, tabular. Until the server knows the time, the count shows in its place ("· 6,200 of 27,000"). A 36px ✕ ("Hide", secondary) at the right end.
+  - It appears when analysis runs, at least 100 tracks wait, and fewer tracks are analysed than wait. A few new tracks, or a new folder on a big library, don't bring it up.
+  - Once it appeared it stays until no track waits, also after a reload or a restart. It goes after a minute without analysis, and comes back when analysis does.
+  - ✕ closes it for good on this browser (desktop: on this computer, per server).
+  - Desktop: never with the scan card. It shows once the scan card is gone.
 - **Nothing played yet:** sections with data render normally. A section waiting on plays keeps its header and shows one secondary line in place of cards. "New to you": "Play a few albums. New music like them appears here." A section that's empty for any other reason stays hidden.
 
 ### Search
@@ -766,6 +771,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Rename fails: the dialog stays open and "Couldn’t rename this browser. Try again." ("this computer" on desktop) replaces the footnote, in the error colour.
 - **Music folders page:** the setup folder list (path, count or the scan: "Waiting to scan", "Scanning · 12,400 files found", "Scanning · n of m") ending in the add row (/path/to/music and Add), then a card with "Scan all folders now". Sound analysis follows the iOS Sound analysis page in the same column.
   - Rows are 52 tall with the path 15px. Add is a 40px glass pill, .4 while disabled. "Scan all folders now" is a 52px row, centred 15/600 in the brand text colour.
+- **Sound analysis time left:** while tracks are analysed, one 15px secondary line under the bar, 8 below it: "About 2 h 45 min left" (the total length format: "About 39 min left", "About 2 h left"). The server sends it from the speed of the last 10 minutes. No line until it knows.
 - **GPU** (admins only, Sound analysis page): a group under "Tracks at once", shown only when the server has an NVIDIA GPU the GPU files can use, or is a Mac with Apple Silicon. Header "GPU". One card in the Sound analysis progress style (padding 16): the GPU's name 17/600 with a small glass pill at the right (32 tall), then one 15px secondary line 8 below.
   - Available: "Download 2 GB of files to use it." (the pinned download size) and "Download", which opens Files to download.
   - Downloading: "Downloading: cuBLAS" 15px in the text colour, the 8px bar (the coral fill) 8 below, then "41% · 352 MB of 839 MB · File 3 of 5" tabular. "Cancel".
@@ -869,6 +875,7 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 ### Window
 
 - The first time, the window opens at 1440×900, centred. After that it opens with the size, the place and the maximized state it had when it closed. If its top strip is no longer on a screen, it opens in the middle of the main one. It is never below 768×640. Under 1024 wide it uses the tablet layout (see "Tablet window"). On a smaller screen it shrinks to the work area. The system draws the corners, edge and shadow. The sidebar keeps its right hairline.
+- **Zoom:** Ctrl + and Ctrl − (⌘ on macOS) zoom the whole app in steps of 80, 90, 100, 110, 125, 150, 175 and 200 %, and Ctrl 0 goes back to 100 %. Every window, dialog, menu and tooltip follows, and the app remembers it. A toast shows the step ("125 %"). Widths and heights in these rules are the app's own units, so at 150 % a 1200 wide window uses the tablet layout. The layout is never below 768×640: the window's minimum is that times the zoom. Zoom In stops at the largest step the screen's work area holds, with the toast "150 %. That is the most this screen can hold." A smaller screen shows that step and keeps the user's choice for a larger one. macOS has View › Actual Size, Zoom In and Zoom Out.
 - macOS and Windows set `ExtendClientAreaToDecorationsHint=true`, so the content runs under the title bar.
 - **macOS:** `TransparencyLevelHint=AcrylicBlur` (native blur) shows behind the sidebar only. The content area paints the solid ground. Sidebar tint `rgba(22,26,32,.66)` dark, `rgba(236,240,244,.60)` light. The traffic lights take the sidebar's top 52px.
   - Traffic lights: three 12px circles, gap 8, at left 20 and top 20, over the sidebar. Colours `#FF5F57`, `#FEBC2E`, `#28C840`, each with an inset .5px `rgba(0,0,0,.2)` edge.

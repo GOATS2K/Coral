@@ -8,6 +8,8 @@ using Coral.Desktop.Playback;
 using Coral.Desktop.Services;
 using Coral.Desktop.Views;
 using Coral.Desktop.Views.Controls;
+using Coral.Desktop.ViewModels;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Coral.Desktop.Tests;
 
@@ -26,10 +28,10 @@ public class VolumeSliderTests
         public List<string> Calls(string kind) => Engine.Calls.Where(c => c.StartsWith(kind + " ")).ToList();
     }
 
-    private static async Task<Ui> Open(PreferencesStore? preferences = null)
+    private static async Task<Ui> Open(PreferencesStore? preferences = null, TimeProvider? time = null)
     {
         var engine = new FakeEngine();
-        var shell = await ViewShell.Create(engine: engine, name: "volume-slider", preferences: preferences);
+        var shell = await ViewShell.Create(engine: engine, name: "volume-slider", preferences: preferences, time: time);
         var window = shell.Window();
         shell.Shell.Play([Make.Track("Need U", seconds: 200)], 0, null);
         shell.Player.Handle(new EngineEvent.Duration(200));
@@ -54,6 +56,12 @@ public class VolumeSliderTests
             atEachMove?.Invoke(share);
         }
         ui.Window.MouseUp(ui.At(bar, to), MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void Advance(FakeTimeProvider time, TimeSpan by)
+    {
+        time.Advance(by);
         Dispatcher.UIThread.RunJobs();
     }
 
@@ -155,17 +163,20 @@ public class VolumeSliderTests
         var folder = Path.Combine(TestTemp.Root, "coral-volume-prefs", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         var store = new PreferencesStore(folder);
-        var ui = await Open(store);
+        var time = new FakeTimeProvider();
+        var ui = await Open(store, time);
         try
         {
             var file = Path.Combine(folder, "prefs.json");
-            Drag(ui, ui.Volume, 0.9, 0.3, _ => Assert.False(File.Exists(file), "saved during the drag"));
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (store.Load().Volume is null && clock.Elapsed < TimeSpan.FromSeconds(5))
+            var step = ShellViewModel.VolumeSaveDelay / 2;
+            Drag(ui, ui.Volume, 0.9, 0.3, _ =>
             {
-                Dispatcher.UIThread.RunJobs();
-                await Task.Delay(20);
-            }
+                Advance(time, step);
+                Assert.False(File.Exists(file), "saved during the drag");
+            });
+
+            Assert.Null(store.Load().Volume);
+            Advance(time, ShellViewModel.VolumeSaveDelay);
             Assert.Equal(30, store.Load().Volume!.Value, 0.5);
         }
         finally

@@ -1,10 +1,13 @@
 import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from '@microsoft/signalr'
 
+/** The part of the server's ScanProgressDto the app reads: the scan, how often it saved tracks, and all saved. */
+export type ScanMoved = { requestId: string; batchesSaved: number; indexingDone: boolean }
+
 /**
  * What /hubs/library tells: a scan moved on, or finished. `reconnected`: the connection is back after it was down
  * (or the first start failed), so a scan may have finished unheard.
  */
-export type LibraryListener = { progress?: () => void; complete?: () => void; reconnected?: () => void }
+export type LibraryListener = { progress?: (scan: ScanMoved) => void; complete?: () => void; reconnected?: () => void }
 
 const listeners = new Set<LibraryListener>()
 let conn: HubConnection | null = null
@@ -28,7 +31,7 @@ export function onLibrary(l: LibraryListener) {
       .withAutomaticReconnect({ nextRetryDelayInMilliseconds: (r) => retryDelay(r.previousRetryCount) })
       .configureLogging(LogLevel.Warning)
       .build()
-    c.on('LibraryScanProgress', () => listeners.forEach((x) => x.progress?.()))
+    c.on('LibraryScanProgress', (scan: ScanMoved) => listeners.forEach((x) => x.progress?.(scan)))
     c.on('LibraryScanComplete', () => listeners.forEach((x) => x.complete?.()))
     c.onreconnected(() => listeners.forEach((x) => x.reconnected?.()))
     conn = c

@@ -18,6 +18,14 @@
         /// </summary>
         [System.Text.Json.Serialization.JsonIgnore]   // the scan's own state: not part of the API
         public bool AlbumJoinsPending { get; set; }
+
+        /// <summary>
+        /// The library was scanned before loose files (no album tag) with their own picture became albums of their own
+        /// (LooseFiles). The next scan reads its loose files again, then clears this. Existing libraries get it from
+        /// the migration; a new one has nothing to correct.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]   // the scan's own state: not part of the API
+        public bool LooseFilesPending { get; set; }
         public List<AudioFile> AudioFiles { get; set; } = null!;
     }
 }

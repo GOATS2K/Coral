@@ -57,7 +57,7 @@ The design is built as it is. The server does not change, so the same devices ma
   - The card way posts to `/api/Auth/local`, as `loadSession` does. It calls `signingIn()` first and removes the
     signed-out mark only after it worked, as the password way does.
   - 403: refused, as above. 409 (not set up): checks the session again, which opens setup. Unreachable: as today.
-  - `Credentials` gets the design's `noFocus` only if it turns out to be needed. The open lock comes from the design.
+  - The open lock comes from the design. Its `noFocus` is not needed.
   - Screen readers: the `role="status"` element is always on the page and the card's text goes into it, because
     readers announce a change in a region they already know. When focus was in a field that goes away, it moves to
     Sign in, and repeated key presses on it are ignored.

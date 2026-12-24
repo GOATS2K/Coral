@@ -47,7 +47,7 @@
             <Border Classes="field">
               <DockPanel>
                 <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Person}" Margin="0,0,16,0" />
-                <TextBox Name="UsernameBox" Classes="bare" Watermark="Username" Text="{Binding Username}" />
+                <TextBox Name="SignInUsernameBox" Classes="bare" Watermark="Username" Text="{Binding Username}" />
               </DockPanel>
             </Border>
             <Border Height="1" Background="{DynamicResource Hairline}" />

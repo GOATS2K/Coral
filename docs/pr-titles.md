@@ -1,6 +1,6 @@
 # Pull request titles, commit messages and the changelog
 
-Each release's notes are built from the titles of its pull requests, so a title is a changelog line. Write it for people who use Coral, not for people who work on it.
+Each release's notes are built from the titles of its pull requests, so a title is a changelog line. The notes of each TestFlight build of the iPhone app come from them too. Write it for people who use Coral, not for people who work on it.
 
 - Say what people can now do, or what changed for them. Leave out how it works: no class names, file names, protocols, pixel sizes or internal terms.
 - Start with "Added", "Improved", "Adjusted" or "Fixed", or make the app the subject: "The desktop app now …".

@@ -2589,6 +2589,8 @@ export interface components {
             remainingTracks: number;
             analysing: boolean;
             /** Format: int32 */
+            secondsLeft?: number | null;
+            /** Format: int32 */
             maxConcurrentInstances: number;
             /** Format: int32 */
             cpuCores: number;

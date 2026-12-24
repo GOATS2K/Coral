@@ -121,6 +121,35 @@ public class EmbeddingServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ABigLibrarysFingerprints_AreReadWithinDuckDbsMemory()
+    {
+        // 30,000 tracks of 5 minutes, about 290 MB. DuckDB sorting them failed with "Out of Memory" from about 6,000 on
+        const int tracks = 30_000;
+        const int bytes = 303 * 32;
+        using (var connection = new DuckDB.NET.Data.DuckDBConnection($"Data Source={_databasePath};memory_limit={EmbeddingService.MemoryLimit}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            for (var from = 0; from < tracks; from += 5_000)
+            {
+                // Hashes, as frames: DuckDB can't make them smaller
+                command.CommandText = $"""
+                    INSERT INTO track_fingerprints
+                    SELECT uuid(), {Coral.Inference.Chroma.Version}, unhex(array_to_string([sha256(i || '-' || k) for k in range(303)], ''))
+                    FROM range({from}, {from + 5_000}) t(i)
+                    """;
+                command.ExecuteNonQuery();
+            }
+        }
+
+        var stored = await _service.GetFingerprintsAsync(Coral.Inference.Chroma.Version);
+
+        Assert.Equal(tracks, stored.Count);
+        Assert.All(stored, f => Assert.Equal(bytes, f.Frames.Length));
+        Assert.Equal(stored.Select(f => f.TrackId).Order(), stored.Select(f => f.TrackId));
+    }
+
+    [Fact]
     public async Task TracksWithoutFingerprint_AreThoseWithAnEmbeddingAndNoneOfThisVersion()
     {
         var none = Guid.NewGuid();

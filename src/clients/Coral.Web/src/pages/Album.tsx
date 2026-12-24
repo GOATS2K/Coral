@@ -17,6 +17,7 @@ import { HeroButtons } from '../ui/Hero'
 import { Page } from '../ui/Shell'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { PageState } from '../ui/States'
+import { MixOffer } from '../ui/Tracklist'
 
 /** The details line starts with the genre when more than half the tracks share it. */
 function details(a: AlbumDto) {
@@ -87,6 +88,7 @@ export function Album() {
           />
         </div>
       </div>
+      <MixOffer tracks={tracks} />
       <div className="tracks">
         {discs.map((d) => (
           <Fragment key={d.disc}>

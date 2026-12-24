@@ -4,10 +4,10 @@ import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection 
 export type ScanMoved = { requestId: string; batchesSaved: number; indexingDone: boolean }
 
 /**
- * What /hubs/library tells: a scan moved on, or finished. `reconnected`: the connection is back after it was down
+ * What /hubs/library tells: a scan moved on, or finished, or a mix's tracklist changed (`mix`). `reconnected`: the connection is back after it was down
  * (or the first start failed), so a scan may have finished unheard.
  */
-export type LibraryListener = { progress?: (scan: ScanMoved) => void; complete?: () => void; reconnected?: () => void }
+export type LibraryListener = { progress?: (scan: ScanMoved) => void; complete?: () => void; reconnected?: () => void; mix?: (trackId: string) => void }
 
 const listeners = new Set<LibraryListener>()
 let conn: HubConnection | null = null
@@ -33,6 +33,7 @@ export function onLibrary(l: LibraryListener) {
       .build()
     c.on('LibraryScanProgress', (scan: ScanMoved) => listeners.forEach((x) => x.progress?.(scan)))
     c.on('LibraryScanComplete', () => listeners.forEach((x) => x.complete?.()))
+    c.on('MixChanged', (trackId: string) => listeners.forEach((x) => x.mix?.(trackId)))
     c.onreconnected(() => listeners.forEach((x) => x.reconnected?.()))
     conn = c
     void connect(c, 0)

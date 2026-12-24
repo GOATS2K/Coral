@@ -36,7 +36,7 @@ public class MixTests(FirstStart first)
             var track = (await api.AllTracks()).GroupBy(t => (t.ArtistLine() + t.Title).ToLowerInvariant()).First(g => g.Count() == 1).First();
             var read = await api.ReadTracklist(id, $"00:00 {track.ArtistLine()} - {track.Title}\n05:00 ID - ID\n10:00 Mira Holt - Two Rivers");
             Assert.Equal(track.Id, read.Tunes[0].Track?.Id);
-            Assert.Equal(SaveResult.Saved, await shell.EditTunes(id, _ => read.Tunes.Select(t => t with { Id = Guid.NewGuid() }), "Imported"));
+            Assert.Equal(SaveResult.Saved, await shell.EditTunes(id, _ => read.Tunes.Select(t => t with { Id = Guid.NewGuid() }).ToList(), "Imported"));
             Assert.Equal(3, page.Tracklist.Rows.Count);
 
             // The search reads the file, and Windows deletes no file that is open

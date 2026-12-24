@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224104429_AddMixTracklists";
+    public override string LastMigrationId => "20261224191341_AddMixTracklists";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -84,6 +84,8 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("GroupKey");
+
                 b.HasIndex("LabelId");
 
                 b.ToTable("Albums");
@@ -107,10 +109,33 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AlbumArtistWithRole");
             });
 
+        modelBuilder.Entity("Coral.Database.Models.AlbumMove", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("FromAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("ToAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("TrackId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("AlbumMoves");
+            });
+
         modelBuilder.Entity("Coral.Database.Models.AlbumRedirect", b =>
             {
                 b.Property<Guid>("FromAlbumId")
                     .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("AlbumAddedAt")
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAt")
@@ -118,6 +143,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int?>("DiscTotal")
                     .HasColumnType("INTEGER");
+
+                b.PrimitiveCollection<string>("FavoritedBy")
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("GroupKey")
                     .HasColumnType("TEXT");
@@ -130,6 +158,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("INTEGER");
 
                 b.Property<Guid>("ToAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.PrimitiveCollection<string>("TrackIds")
                     .HasColumnType("TEXT");
 
                 b.Property<int?>("TrackTotal")
@@ -534,6 +565,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("UserId")
                     .HasColumnType("TEXT");
 
+                b.Property<bool>("WentBack")
+                    .HasColumnType("INTEGER");
+
                 b.HasKey("Id");
 
                 b.HasIndex("AlbumId");
@@ -727,6 +761,12 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("AlbumJoinsPending")
                     .HasColumnType("INTEGER");
 
+                b.Property<bool>("AlbumNamesPending")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("AlbumsWithoutName")
+                    .HasColumnType("INTEGER");
+
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT")
@@ -918,6 +958,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid?>("GenreId")
                     .HasColumnType("TEXT");
+
+                b.Property<int?>("GroupedBy")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Isrc")
                     .HasColumnType("TEXT");

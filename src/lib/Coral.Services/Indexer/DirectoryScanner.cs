@@ -86,8 +86,7 @@ public class DirectoryScanner : IDirectoryScanner
 
     /// <summary>
     /// The library's files that pass <paramref name="keep"/>. A folder that can't be read (access denied, an I/O
-    /// error, a drive gone halfway) logs a warning and throws: the scan stops, and it deletes no tracks. Keep
-    /// SearchOption.AllDirectories: EnumerationOptions' default skips what can't be read (IgnoreInaccessible). A
+    /// error, a drive gone halfway) logs a warning and throws (FolderFiles): the scan stops, and it deletes no tracks. A
     /// cancelled read throws too: half a folder is never a result.
     /// </summary>
     private async Task<List<FileInfo>> ReadFolder(MusicLibrary library, DirectoryInfo directory, Func<FileInfo, bool> keep,
@@ -95,7 +94,7 @@ public class DirectoryScanner : IDirectoryScanner
     {
         try
         {
-            return await SlowDisk.Read(() => Kept(ListFiles(directory, "*.*", cancellationToken), keep, found).ToList(),
+            return await SlowDisk.Read(() => Kept(FolderFiles.All(directory.FullName, cancellationToken), keep, found).ToList(),
                 cancellationToken);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -111,16 +110,6 @@ public class DirectoryScanner : IDirectoryScanner
         {
             if (!keep(file)) continue;
             found?.Add();
-            yield return file;
-        }
-    }
-
-    /// <summary>Every file under the folder, or an exception: when a folder can't be read, or on cancellation.</summary>
-    internal static IEnumerable<FileInfo> ListFiles(DirectoryInfo directory, string pattern, CancellationToken cancellationToken)
-    {
-        foreach (var file in directory.EnumerateFiles(pattern, SearchOption.AllDirectories))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
             yield return file;
         }
     }

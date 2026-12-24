@@ -44,6 +44,7 @@ public class CoralDbContext : DbContext
 
     // Albums a join or split left empty: their ids open the album their tracks went to (AlbumJoins)
     public DbSet<AlbumRedirect> AlbumRedirects { get; set; } = null!;
+    public DbSet<AlbumMove> AlbumMoves { get; set; } = null!;
 
     // The tunes of the library's mixes
     public DbSet<MixTracklist> MixTracklists { get; set; } = null!;
@@ -93,6 +94,8 @@ public class CoralDbContext : DbContext
         modelBuilder.Entity<DataMigration>().HasKey(m => m.Id);
         modelBuilder.Entity<AlbumRedirect>().HasKey(r => r.FromAlbumId);
         modelBuilder.Entity<AlbumRedirect>().HasIndex(r => r.ToAlbumId);
+        // A scan and a regroup look for the album of a key once per new album
+        modelBuilder.Entity<Album>().HasIndex(a => a.GroupKey);
 
         // Configure CURRENT_TIMESTAMP defaults for all BaseTable entities
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())

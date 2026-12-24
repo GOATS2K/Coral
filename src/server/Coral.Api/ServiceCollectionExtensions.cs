@@ -48,6 +48,7 @@ namespace Coral.Api
             services.AddScoped<ITrackDeliveryService, TrackDeliveryService>();
             services.AddSingleton<ISyncJobStore, SyncJobStore>();
             services.AddScoped<IFileSystemService, FileSystemService>();
+            services.AddSingleton<FolderCounter>();
             services.AddScoped<IFavoritesService, FavoritesService>();
             services.AddScoped<IRecommendationExclusionService, RecommendationExclusionService>();
             services.AddScoped<IArtistListService, ArtistListService>();

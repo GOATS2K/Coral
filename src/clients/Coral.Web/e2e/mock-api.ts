@@ -317,7 +317,7 @@ function userRoutes(server: MockServer): Routes {
       const id = `00000000-0000-4000-8000-${String(server.folders.length).padStart(12, '0')}`
       // As the server answers: a held scan (scanHeld), or one queued (pendingScan, phase Waiting)
       const folder: S['MusicFolderDto'] = {
-        id, path: (body as S['AddMusicFolderRequest']).path, trackCount: 0, lastScan: '0001-01-01T00:00:00',
+        id, path: (body as S['AddMusicFolderRequest']).path, trackCount: 0, lastScan: '0001-01-01T00:00:00', albumsWithoutName: 'FolderName',
         scanHeld: server.gpuOffer, pendingScan: server.gpuOffer ? null : scanOf(id, { phase: 'Waiting' }),
       }
       server.folders = [...server.folders, folder]

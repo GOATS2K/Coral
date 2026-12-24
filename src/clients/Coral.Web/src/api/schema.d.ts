@@ -1232,6 +1232,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/music-folders/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds several music folders and starts scanning them. When one can't be added, none is, and each problem has its reason. */
+        post: operations["AddMusicFolders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/music-folders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Changes a music folder. A new albumsWithoutName groups its files without an album name again, shown as a scan. */
+        patch: operations["ChangeMusicFolder"];
+        trace?: never;
+    };
+    "/api/music-folders/{id}/album-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many albums a music folder has now, and how many it would have with the other albumsWithoutName. Changes nothing. */
+        get: operations["CountAlbums"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/music-folders/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Counts the music in a folder that isn't added yet. The first request starts the count. Ask again about once a second until done. */
+        get: operations["CountMusic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Onboarding/system-info": {
         parameters: {
             query?: never;
@@ -1287,6 +1355,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The folders in a folder of the server, by name. 404: it doesn't exist. 400: Coral can't open it. */
         get: operations["DirectoriesInPath"];
         put?: never;
         post?: never;
@@ -1907,11 +1976,22 @@ export interface components {
     schemas: {
         AddMusicFolderRequest: {
             path: string;
+            albumsWithoutName?: components["schemas"]["AlbumsWithoutName"];
+        };
+        AddMusicFoldersRequest: {
+            folders: components["schemas"]["AddMusicFolderRequest"][];
         };
         AddPlaylistTracksRequest: {
             trackIds: string[];
             /** Format: int32 */
             position?: number | null;
+        };
+        AlbumCounts: {
+            albumsWithoutName: components["schemas"]["AlbumsWithoutName"];
+            /** Format: int32 */
+            albums: number;
+            /** Format: int32 */
+            albumsWithOtherChoice?: number | null;
         };
         AlbumDto: {
             /** Format: uuid */
@@ -1937,6 +2017,8 @@ export interface components {
         };
         /** @enum {string} */
         AlbumType: "Single" | "EP" | "MiniAlbum" | "Album" | "Compilation";
+        /** @enum {string} */
+        AlbumsWithoutName: "FolderName" | "UnknownAlbum";
         AnalysisQueuedDto: {
             /** Format: int32 */
             tracks: number;
@@ -2090,6 +2172,9 @@ export interface components {
         };
         /** @enum {string} */
         BpmSource: "Tag" | "Estimated";
+        ChangeMusicFolderRequest: {
+            albumsWithoutName?: components["schemas"]["AlbumsWithoutName"];
+        };
         ChangePasswordRequest: {
             currentPassword?: string | null;
             newPassword: string;
@@ -2158,6 +2243,24 @@ export interface components {
             /** Format: int32 */
             debounceSeconds: number;
         };
+        FolderCount: {
+            path: string;
+            /** Format: int32 */
+            found: number;
+            done: boolean;
+            error?: string | null;
+        };
+        FolderProblem: {
+            path: string;
+            reason: components["schemas"]["FolderProblemReason"];
+            message: string;
+        };
+        FolderProblemListApiError: {
+            error: string;
+            data?: components["schemas"]["FolderProblem"][] | null;
+        };
+        /** @enum {string} */
+        FolderProblemReason: "NotFound" | "CantOpen" | "AlreadyAdded" | "InsideMusicFolder" | "ContainsMusicFolder" | "Repeated";
         GenreDto: {
             /** Format: uuid */
             id: string;
@@ -2398,7 +2501,12 @@ export interface components {
             lastScan: string;
             scan?: components["schemas"]["ScanJobProgress"];
             pendingScan?: components["schemas"]["ScanJobProgress"];
+            albumsWithoutName: components["schemas"]["AlbumsWithoutName"];
             scanHeld: boolean;
+            gpuOffer?: components["schemas"]["GpuOfferDto"];
+        };
+        MusicFoldersAddedDto: {
+            folders: components["schemas"]["MusicFolderDto"][];
             gpuOffer?: components["schemas"]["GpuOfferDto"];
         };
         MusicLibrary: {
@@ -2413,6 +2521,7 @@ export interface components {
             lastScan: string;
             watchForChanges: boolean;
             scanHeld: boolean;
+            albumsWithoutName: components["schemas"]["AlbumsWithoutName"];
             audioFiles: components["schemas"]["AudioFile"][];
         };
         MusicLibraryDto: {
@@ -5680,6 +5789,217 @@ export interface operations {
             };
         };
     };
+    AddMusicFolders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddMusicFoldersRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicFoldersAddedDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderProblemListApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ChangeMusicFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeMusicFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicFolderDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    CountAlbums: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumCounts"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    CountMusic: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderCount"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     GetSystemInfo: {
         parameters: {
             query?: never;
@@ -5749,6 +6069,15 @@ export interface operations {
                     "application/json": string[];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     DirectoriesInPath: {
@@ -5771,6 +6100,33 @@ export interface operations {
                     "application/json": string[];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     MusicLibraries: {
@@ -5789,6 +6145,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MusicLibraryDto"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -5811,6 +6176,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MusicLibrary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

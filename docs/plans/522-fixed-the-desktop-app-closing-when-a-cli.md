@@ -43,6 +43,8 @@ Who uses it:
 
 - `Shell.Guarded` becomes `Guard.Run` with the toast, and still runs its rollback, now for every exception.
   `PlayFromServer` and `PlayThenFill` use it too. A click uses `Guarded`.
+- `PlayFromServer` takes an optional text for its toast, as the web's `playFromServer` does. The Tracks page passes the
+  two lines from `docs/design/web/README.md`. The log still gets the whole exception.
 - The 32 async commands: the hearts, Retry, Add music folder, the GPU group and the others go through `Guarded`. A
   command that is only a call to `Guarded` or `PlayFromServer` stays as it is.
 - Dialogs keep their inline error line. Their `catch (CoralApiException)` becomes `Guard.Run` with "set Error".
@@ -100,10 +102,13 @@ No locks: all of this state stays on the window's thread.
 | A click, the server is gone | the Offline pill or card | the same, and the toast "Couldn’t reach the server." |
 | A click, the server says no (404, 403 and others) | nothing | a toast with the server's message |
 | A click, the server's answer can't be read | nothing | a toast: "Coral couldn’t read the server’s answer. Update the app and the server." |
+| Tracks page, Play or a click on a row fails for any reason | nothing, or the Offline pill or card, or the app closes | "Can’t play. Try again." (and the pill or card when the server is gone) |
+| Tracks page, Shuffle fails for any reason | the same | "Can’t shuffle. Try again." (and the pill or card when the server is gone) |
 | The disk is full | the app closes, or the system's own text | "This computer is out of space." |
 | Anything unexpected, on a click, a page or a dialog | the app closes, or nothing | "Something went wrong." |
 
-All are in Coral today. Four are in the desktop app, and "Something went wrong." is in the web app. The toast looks as it
+The two Tracks lines are the design rule for that page and win over the other rows there. All lines are in Coral today.
+"Something went wrong." and the two Tracks lines are in the web app, the others in the desktop app. The toast looks as it
 does now.
 
 ## Files
@@ -149,7 +154,7 @@ these cases: a track twice, an item id twice, a track the server doesn't have, a
 missing fields. They are sent from another thread. Nothing reaches the dispatcher, the player stays as it was after a bad
 message, the state is asked for once, and the right copy of a repeated track plays.
 
-**Others**: a failed save followed by a good one (`EditTunes`), a locked clipboard, a full disk, and your `CrashProbe`
+**Others**: the Tracks page's two toasts for each kind of failure, a failed save followed by a good one (`EditTunes`), a locked clipboard, a full disk, and your `CrashProbe`
 cases. For the web fix I run lint and the tracklist browser tests, and make one save fail before the next.
 
 **By eye**: the toasts on a real page from the `coral` server, as headless screenshots. Then the whole desktop suite, in
@@ -169,7 +174,8 @@ I read their code for this plan and will run what I can before the PR. I don't c
 ## Open questions
 
 1. **"Something went wrong."** is new in the desktop app. I use the web app's words. Is that right?
-2. **The toast when the server is gone** shows next to the Offline pill or card, on every click that fails. I read "an
+2. **The toast when the server is gone** shows next to the Offline pill or card, on every click that fails. (On Tracks it
+   is that page's own line.) I read "an
    expected failure (no server) shows its message" that way. The other choice is the pill or card alone, as now.
 
 I go on with both as written unless you say otherwise.

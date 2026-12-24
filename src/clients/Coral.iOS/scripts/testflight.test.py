@@ -114,6 +114,18 @@ class Repo(unittest.TestCase):
         self.merge(f"{IOS}/Coral/B.swift")
         self.assertEqual(self.version(), "1.0.4 6")
 
+    def test_no_number_comes_twice_when_version_goes_back(self):
+        self.merge_list()
+        self.merge(f"{IOS}/Coral/A.swift")
+        self.assertEqual(self.version(), "1.0.2 3")
+        self.merge("VERSION", "1.1.0\n")
+        self.merge(f"{IOS}/Coral/B.swift")
+        self.assertEqual(self.version(), "1.1.1 5")
+        self.merge("VERSION", "1.0.0\n")
+        self.assertEqual(self.version(), "1.0.3 6")
+        self.merge(f"{IOS}/Coral/C.swift")
+        self.assertEqual(self.version(), "1.0.4 7")
+
     def test_what_changed_since_the_last_build(self):
         self.merge_list()
         app = self.merge(f"{IOS}/Coral/A.swift")  # build 3

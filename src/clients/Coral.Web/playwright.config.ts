@@ -1,4 +1,5 @@
-import { defineConfig } from '@playwright/test'
+import { existsSync } from 'node:fs'
+import { defineConfig, firefox } from '@playwright/test'
 
 // Browser tests for Coral.Web (e2e/). The API is mocked by default (e2e/mock-api.ts), so they need no server and no
 // music, as in CI. CORAL_E2E=coral runs them against the real server that `bun dev` proxies to: in a kiruna box that
@@ -26,6 +27,12 @@ export default defineConfig({
   projects: [
     { name: 'phone', use: { browserName: 'chromium', viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } },
     { name: 'desktop', use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } } },
+    // What Chromium hides: Firefox scrolls with the keys only from the focus. CI always runs it. Elsewhere it runs when
+    // Firefox is there (bunx playwright install firefox).
+    ...(ci || existsSync(firefox.executablePath()) ? [{
+      name: 'firefox', testMatch: 'search-keys.spec.ts',
+      use: { browserName: 'firefox' as const, viewport: { width: 1280, height: 800 }, launchOptions: { args: [], firefoxUserPrefs: { 'media.autoplay.default': 0, 'general.smoothScroll': false } } },
+    }] : []),
   ],
   webServer: {
     command: `bun run dev --port ${port} --strictPort --host 127.0.0.1`,

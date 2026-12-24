@@ -25,6 +25,59 @@ public partial class SearchView : UserControl
             FocusFirstRow(this);
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
+        // A row that scrolls into view loads its page of the matches.
+        TrackList.ContainerPrepared += (_, e) => (DataContext as SearchPageViewModel)?.Shown(e.Index);
+        CardList.CardShown += at => (DataContext as SearchPageViewModel)?.Shown(at);
+    }
+
+    private ItemsControl TrackList => this.FindControl<ItemsControl>("MatchRows")!;
+    private CardGrid CardList => this.FindControl<CardGrid>("MatchCards")!;
+
+    private SearchPageViewModel? _page;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        Follow(DataContext as SearchPageViewModel);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        Follow(null);
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (this.IsAttachedToVisualTree()) Follow(DataContext as SearchPageViewModel);
+    }
+
+    /// <summary>The page on screen: another list starts at the top, and rows that changed in place load again.</summary>
+    private void Follow(SearchPageViewModel? page)
+    {
+        if (_page == page) return;
+        if (_page is not null)
+        {
+            _page.ToTop -= ToTop;
+            _page.RowsReplaced -= LoadShown;
+        }
+        _page = page;
+        if (page is null) return;
+        page.ToTop += ToTop;
+        page.RowsReplaced += LoadShown;
+    }
+
+    private void ToTop()
+    {
+        if (this.FindAncestorOfType<ScrollViewer>() is { } scroller) scroller.Offset = default;
+    }
+
+    private void LoadShown()
+    {
+        foreach (var row in TrackList.GetRealizedContainers().ToList())
+            if (TrackList.IndexFromContainer(row) is >= 0 and var i) _page?.Shown(i);
+        foreach (var at in CardList.ShownCards) _page?.Shown(at);
     }
 
     private List<Button> Rows() =>

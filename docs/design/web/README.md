@@ -635,7 +635,13 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
   - Top result card: 216 tall, padding 24, r12, the Pill fill with the glass pill edge. The content sits at the bottom, gap 16: a 96px tile (the cover at r8, or for artists a person glyph tile at r12 in the Tile fill), then the name 28/34 700 (−.02em) and its kind ("Artist") 13px secondary. Top result has no Play button.
   - Top result: a track plays. An artist or album opens its page.
   - Tracks: rows with art. The second line reads "Artist · Album".
-- Then "Albums" as a card row with See all. Desktop also has See all on Tracks and an "Artists" card row after Albums.
+- Then "Albums" and "Artists", each as one row of cards.
+- **See all** on Tracks, Albums and Artists opens that filter. It shows when there are more matches than the section shows at this width.
+- **Tracks, Albums, Artists:** every match. The count line 13px ("8,910 tracks", 24 below), then the rows with art or the card grid. 200 matches load at a time as the list scrolls. Only the rows near the screen are drawn, so it stays smooth with thousands. Desktop has a row for every match from the start, so its scroll bar is the whole list's.
+  - New text or another filter starts at the top. Back and forward return to the same place.
+  - A track starts at once and plays on through the matches: up to 100 before it for Previous and 500 from it on.
+  - The scroll keys go on working from the row with the focus, wherever the list scrolls. Tab from a row out of view goes to the first row in view (web).
+  - Web, a page that fails: the page error with Try again under the rows.
 - **No results:** centred, 120px down: "No results for “term”" 22/700 and "Check the spelling, or try an artist, album or track name." The column is 440 wide. The title has 8 below. The body is 15/22 secondary.
 - A merged-away spelling stays searchable: "Dj Marky" finds DJ Marky.
 - **Recent searches** (desktop; the web may follow): the empty field shows what was opened from search, as on iOS.
@@ -1069,7 +1075,7 @@ With a server on another machine, when the server can't be reached.
 - On an album page, missing tracks are greyed, and downloaded tracks keep their ↓. The details line reads "<year> · N of M tracks downloaded". A playlist page reads "Playlist · N of M tracks downloaded".
 - With nothing downloaded on the page, Play and Shuffle are disabled at .4. Play then takes the Pill fill in place of the accent.
 - More like this and Sonically similar hide, since they need the server. The download circle and server-only actions dim to .4.
-- Search shows no extra text. "Only downloaded music plays" lives only in the Offline pill's popover and accessibility label.
+- Search under Tracks, Albums or Artists lists the results saved on this computer. The count is of the rows shown. The line under it, 13px in the same colour, reads "Offline. These are the saved results." All shows no extra text. "Only downloaded music plays" lives only in the Offline pill's popover and accessibility label.
 - If a page's data was never cached, show the page error with Downloads and Try again.
 - Everything restores in place on reconnect.
 - **Playlists page:** Favourites, Recently played and Tracks stay listed (Tracks as the sidebar row where the sidebar shows). Recently played and Tracks grey out when none of their tracks is downloaded. The "New playlist" button and row are greyed (.4) and stay visible.
@@ -1086,7 +1092,7 @@ With a server on another machine, when the server can't be reached.
 
 Remote-server mode only.
 - **Artists, Albums and Playlists:** the sort menu gets a separator, then a "Downloaded only" checkbox row in the same ✓ column. While it's on, the sort button is filled (text-colour circle with a ground-colour glyph), and its label reads "Sort and filter, Downloaded only on".
-- **Search:** an icon toggle (the ↓ glyph, 36px circle, filled while on) after the scope pills.
+- **Search:** an icon toggle (the ↓ glyph, 36px circle, filled while on) after the scope pills. It lists the server's matches that are downloaded, then every other download that matches on this computer (title, artist, album, genre, year, label, catalogue number).
 - **Behaviour:** the setting is per screen, remembered, and works online too. By default everything is listed, with missing items greyed while offline. Home and album pages are never filtered.
 - **Empty states:** a title and one pill button.
   - Search, nothing downloaded matches: "Nothing downloaded matches “<term>”" with a "Show everything" pill that turns the filter off.

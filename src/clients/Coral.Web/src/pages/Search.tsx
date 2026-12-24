@@ -1,6 +1,6 @@
 import { useAtomValue } from 'jotai'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router'
+import { Link, NavigationType, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { api, get, type Schemas, type SimpleAlbum, type Track } from '../api/client'
 import { rememberAlbums } from '../lib/albums'
 import { artistLine, plural } from '../lib/format'
@@ -35,7 +35,19 @@ function useDebounced<T>(value: T, ms: number) {
 /** What Search keeps of a visit: the list it was on, how many pages of it were loaded and how its rows lay out. */
 type Visit = { list: string; pages: number; rows?: RowMetrics }
 
+/**
+ * Each visit gets its own page, with the place it had: Search can open from Search (the player's title, Quick search,
+ * Back). Typing and the filters replace the history entry, so they stay in the visit and the field keeps the focus.
+ */
 export function Search() {
+  const { key } = useLocation()
+  const how = useNavigationType()
+  const [at, setAt] = useState({ key, visit: key })
+  if (at.key !== key) setAt({ key, visit: how === NavigationType.Replace ? at.visit : key })
+  return <SearchVisit key={at.visit} />
+}
+
+function SearchVisit() {
   const [params, setParams] = useSearchParams()
   const { key: entry } = useLocation()
   const q = useDebounced((params.get('q') ?? '').trim(), 200)

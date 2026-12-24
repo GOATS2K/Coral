@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from 'jotai'
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useLocation, useParams } from 'react-router'
 import { api, art, get, type SimpleAlbum, type Track } from '../api/client'
 import { keys, loadArtist } from '../api/queries'
@@ -82,12 +82,12 @@ function ArtistPage({ place }: { place: string }) {
   const current = useAtomValue(currentAtom)
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
-  const [sort, setSort] = useAtom(discographySortAtom)
-  const [view, setView] = useAtom(artistViewAtom)
+  const [sort, setSortNow] = useAtom(discographySortAtom)
+  const [view, setViewNow] = useAtom(artistViewAtom)
   const narrow = useNarrow()
   // Back from an album: the picked type and the scroll position of this visit (history entry).
   const [back] = useState(() => placeOf<'all' | ReleaseKind>(place))
-  const [filter, setFilter] = useState<'all' | ReleaseKind>(back?.state ?? 'all')
+  const [filter, setFilterNow] = useState<'all' | ReleaseKind>(back?.state ?? 'all')
   const { mark: barMark, stuck: barIsStuck } = useStuck(barTop)
   const hero = useRef<HTMLDivElement>(null)
   const discography = useRef<HTMLElement>(null)
@@ -98,6 +98,20 @@ function ArtistPage({ place }: { place: string }) {
     if (loaded && hash === '#discography' && back === undefined) discography.current?.scrollIntoView({ block: 'start' })
   }, [loaded, hash, back])
   useKeepPlace(place, filter)
+  // A pill, See all, the sort or the view while the bar is stuck: the page scrolls so the bar stays where it is, stuck
+  // (1px past its place), over the start of the new list.
+  const keepBar = useRef(false)
+  const stuckBefore = (change: () => void) => { keepBar.current = barIsStuck; change() }
+  const setFilter = (f: 'all' | ReleaseKind) => stuckBefore(() => setFilterNow(f))
+  const setSort = (s: string) => stuckBefore(() => setSortNow(s))
+  const setView = (v: typeof view) => stuckBefore(() => setViewNow(v))
+  useLayoutEffect(() => {
+    if (!keepBar.current) return
+    keepBar.current = false
+    const mark = discography.current?.querySelector(':scope > .stuck-mark')
+    const el = discography.current?.closest('.content')
+    if (mark && el) el.scrollTop += mark.getBoundingClientRect().top - el.getBoundingClientRect().top - barTop() + 1
+  }, [filter, sort, view])
 
   if (!a) return <Page title="Artist" wash="plain"><PageState load={artist} title="Artist" label="Loading artist" /></Page>
   const playingHere = context?.kind === 'artist' && context.id === a.id

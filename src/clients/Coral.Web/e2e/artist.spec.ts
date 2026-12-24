@@ -188,3 +188,70 @@ test('a server without the discography request loads each album on its own', asy
     await expect(release(page, a.name).getByRole('listitem')).toHaveCount(3)
   }
 })
+
+/** 300 releases (100 albums, 100 EPs, 100 singles) of 10 tracks each, answered as the server pages them. */
+async function bigArtist(page: Page) {
+  const types = ['Album', 'EP', 'Single'] as const
+  const big = Array.from({ length: 300 }, (_, i) => {
+    const id = `00000000-0000-4000-8000-${String(900000000000 + i)}`
+    const name = `${types[Math.floor(i / 100)]} ${i % 100 + 1}`
+    const tracks = Array.from({ length: 10 }, (_, t) => ({
+      ...low.tracks[0], id: `00000000-0000-4000-8001-${String(i * 100 + t).padStart(12, '0')}`, title: `${name} track ${t + 1}`,
+      trackNumber: t + 1, sortIndex: t + 1, album: { id, name },
+    }))
+    return { ...low, id, name, type: types[Math.floor(i / 100)], releaseYear: 2020 - (i % 100), trackCount: 10, tracks }
+  })
+  const asked: number[] = []
+  await page.route(`**/api/artists/${artistId}`, (route) => route.fulfill({
+    json: { ...low.artists[0], favorited: false, releases: big.map((a) => ({ ...a, tracks: undefined, genres: undefined })), featuredIn: [], remixerIn: [], inCompilation: [] },
+  }))
+  await page.route(`**/api/artists/${artistId}/discography*`, (route) => {
+    const url = new URL(route.request().url())
+    const offset = Number(url.searchParams.get('offset'))
+    asked.push(offset)
+    const data = big.slice(offset, offset + Number(url.searchParams.get('limit')))
+    return route.fulfill({ json: { data, totalRecords: big.length, resultCount: data.length, availableRecords: big.length - offset - data.length } })
+  })
+  return { big, asked }
+}
+
+test('300 releases: only the near ones load, the end is reached, and a pill keeps the bar in place', async ({ page }) => {
+  const { big, asked } = await bigArtist(page)
+  await open(page)
+  await expect(release(page, big[0].name).getByRole('listitem')).toHaveCount(10)
+  await expect.poll(() => asked.length).toBeGreaterThan(0)
+  expect(Math.max(...asked)).toBeLessThan(60)
+
+  const content = page.locator('.content')
+  // Scrolled into the albums: the bar is stuck, and the top bar above it is solid.
+  await content.evaluate((el) => { el.scrollTop = 6000 })
+  await expect(page.locator('.disco-bar')).toHaveClass(/stuck/)
+  const bar = await page.locator('.disco-bar').boundingBox()
+  await page.getByRole('button', { name: 'EPs', exact: true }).click()
+  await expect(page.locator('.release-block h3').first()).toHaveText(big[100].name)
+  // The bar stays where it was, stuck, with the first EP under it.
+  await expect.poll(async () => (await page.locator('.disco-bar').boundingBox())!.y).toBeCloseTo(bar!.y, 0)
+  await expect(page.locator('.disco-bar')).toHaveClass(/stuck/)
+  await expect(release(page, big[100].name).getByRole('listitem')).toHaveCount(10)
+
+  // The end of the list: its last release loads too.
+  await page.getByRole('button', { name: 'All', exact: true }).click()
+  await content.evaluate((el) => { el.scrollTop = el.scrollHeight })
+  await expect(release(page, big[299].name).getByRole('listitem')).toHaveCount(10)
+  expect(asked).toContain(280)
+})
+
+test('300 releases on a phone: the pills never cover a heading', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phones')
+  await bigArtist(page)
+  await open(page, 'grid')
+  const content = page.locator('.content')
+  for (const top of [0, 400, 1200]) {
+    await content.evaluate((el, y) => { el.scrollTop = y }, top)
+    const bar = (await page.locator('.disco-bar').boundingBox())!
+    for (const h of await page.locator('.disco-type > .h3').all()) {
+      const box = await h.boundingBox()
+      if (box && box.y + box.height > bar.y && box.y < bar.y + bar.height) expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1)
+    }
+  }
+})

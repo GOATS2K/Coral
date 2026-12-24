@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, real, scanOf, test } from './mock-api.ts'
+import { expect, gpuStatus, real, test } from './mock-api.ts'
 import type { MockServer } from './mock-api.ts'
 
 // First setup, step 2: the wizard on the page. It has no offline card: when the server goes away, Can't reach takes
@@ -75,13 +75,16 @@ for (const added of [true, false]) {
     await expect(cantReach(page)).toBeVisible()
     if (added) {
       const id = '00000000-0000-4000-8000-0000000000f1'
-      server.folders = [{ id, path: '/music', trackCount: 0, lastScan: '0001-01-01T00:00:00', albumsWithoutName: 'FolderName', scanHeld: false, pendingScan: scanOf(id, {}) }]
+      server.folders = [{ id, path: '/music', trackCount: 0, lastScan: '0001-01-01T00:00:00', albumsWithoutName: 'FolderName', scanHeld: true }]
+      server.gpu = gpuStatus('Available', { heldScans: 1 })
       server.setup = false
     }
     await isBack()
     await page.getByRole('button', { name: 'Try again' }).click()
-    if (added) await expect(page.locator('.scan-card')).toContainText('Waiting to scan')
-    else {
+    if (added) {
+      await expect(page.locator('.scan-card')).toContainText('Waiting to scan')
+      await expect(page.getByRole('heading', { name: 'Use your GPU?' })).toBeVisible()
+    } else {
       await expect(list(page)).toContainText('/music')
       await expect(page.getByText('Couldn’t reach the server.')).toHaveCount(0)
       await expect(done(page)).toBeEnabled()

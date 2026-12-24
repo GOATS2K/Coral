@@ -115,6 +115,56 @@ public sealed class FolderFilesTests : IDisposable
         Assert.Equal(4, found.Count);
     }
 
+    /// <summary>
+    /// A drive that goes away takes the music folder with it, or leaves its empty mount folder (Linux). Every folder
+    /// not opened yet then looks deleted, and the scan would delete its tracks.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ADriveGoneWhileItLists_EndsTheListing(bool count, bool leavesMountFolder)
+    {
+        Music("A", 2);
+        Music("B", 2);
+        Music("C/CD1", 2);
+        var away = _root + "-away";
+        var found = new List<string>();
+
+        void Unplug()
+        {
+            if (Directory.Exists(away)) return;
+            Directory.Move(_root, away);
+            if (leavesMountFolder) Directory.CreateDirectory(_root);
+        }
+
+        try
+        {
+            var closed = Assert.Throws<FolderClosedException>(() =>
+            {
+                var files = count
+                    ? FolderFiles.AllForACount(_root, () => { if (found.Count > 0) Unplug(); }, CancellationToken.None)
+                    : FolderFiles.All(_root, CancellationToken.None);
+                foreach (var file in files)
+                {
+                    found.Add(file.FullName);
+                    if (!count) Unplug();
+                }
+            });
+            Assert.Equal($"Coral can’t open {_root}.", closed.Message);
+            Assert.NotEmpty(found);   // half a list, with music in it
+        }
+        finally
+        {
+            if (Directory.Exists(away))
+            {
+                if (Directory.Exists(_root)) Directory.Delete(_root);
+                Directory.Move(away, _root);
+            }
+        }
+    }
+
     [Fact]
     public void TheMusicFolderItselfGone_EndsTheListing() =>
         Assert.Throws<FolderClosedException>(() => FolderFiles.All(Path.Combine(_root, "nothing"), CancellationToken.None).ToList());

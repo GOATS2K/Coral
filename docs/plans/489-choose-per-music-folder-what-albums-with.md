@@ -30,11 +30,12 @@ There is no way to choose a name, add several folders in one call, or count a fo
 
 **One for each artist.** The artist is the album artist tag, else the artist tag, without a "feat." part. So "Ana" and
 "Ana feat. Bo" are in one album by Ana. "Ana & Bo" is an album by both. Files without any artist share one
-Unknown Album by "Unknown Artist", the artist Coral uses today.
+Unknown Album by "Unknown Artist", the artist Coral uses today. "Various Artists" names nobody, so it counts as no artist.
 
 - The album's key is `unknown:<artist names>`, with the admin's artist name rules applied. When an admin merges or
   splits artist names, folders set to Unknown Album are regrouped the same way.
 - The key has no folder in it. Two music folders set to Unknown Album share one Unknown Album per artist.
+- `AlbumArtistTag` holds the artist of the key. The album is never a compilation.
 - The album has no year, disc or track totals, label, catalogue number or UPC. Files from different years stay in one
   album. (An album named after its folder keeps all of these, as today.)
 
@@ -45,7 +46,7 @@ Unknown Album by "Unknown Artist", the artist Coral uses today.
 | An untagged file in a real release's folder joins that release | Same | Same |
 | Loose files where the pictures differ: a file with a picture is its own album, named by its title | Same | Same album, same id, same cover |
 | The other loose files of that folder | Album named after the folder. The folder's image, or no cover | Unknown Album of each artist, no cover |
-| Every loose file in the folder has the same picture | One album, with that picture | Unknown Album of each artist, no cover |
+| Two or more loose files, and all have the same picture | One album named after the folder, with that picture | Same album, same id, same cover. The same picture says they belong together |
 | One loose file alone in its folder, with a picture | Album named after the folder, with that picture | Its own album, named by its title, with that picture |
 
 An Unknown Album **never has a cover**. Its tracks come from many folders, so any picture could be wrong for the rest.
@@ -69,7 +70,7 @@ these files also means one set of rules.
 Files scanned before Coral stored `OwnAlbumTagged` (291 of 300 tracks in the test library) are read again when their
 album is named after their folder. One that turns out to have an album name is left as it is. This is #462's rule.
 
-**Which tracks move:** the loose files that are not an album of their own. Also a file alone in its folder with a
+**Which tracks move:** the loose files that are not an album of their own and not in a folder with one picture. Also a file alone in its folder with a
 picture (last row above).
 
 | | Folder's name → Unknown Album | And back |
@@ -77,7 +78,7 @@ picture (last row above).
 | Track ids, plays, playlists, favourite tracks | Stay | Stay |
 | Album ids | Folder albums go. Their old id opens the album most of their tracks went to (`AlbumRedirects`) | Folder albums get their old ids back. An empty Unknown Album's id opens a folder album |
 | Added date | An Unknown Album gets the oldest date of the albums its tracks came from | Folder albums get their old date back. New ones take the date of the album their tracks were in |
-| Favourite albums | Follow most of the album's tracks, for every user (today's rule) | Return to the folder album, for users who still have the favourite |
+| Favourite albums | Follow most of the album's tracks, for every user (today's rule) | Return to the folder album, for users who still have the favourite. An Unknown Album that still has tracks keeps its favourite too |
 | Covers | Covers of folder albums go | Picked again from the files, as in a first scan |
 
 Nothing jumps to the top of Recently added.
@@ -85,11 +86,12 @@ Nothing jumps to the top of Recently added.
 Two of these need something new. `AlbumRedirect` gets the old album's added date (`AlbumAddedAt`) and the users who
 had it as a favourite (`FavoritedBy`, JSON). `GetAlbumBulk` uses the date when it gives an old id back, and
 `MoveFavorites` the users. Without this, the way back would give wrong dates, and two favourites that met on one
-Unknown Album would become one.
+Unknown Album would become one. Older redirects have neither: then the oldest date of the tracks counts, and favourites
+follow today's rule.
 
 **Stops and missing drives:** `MusicLibrary.AlbumNamesPending` is set with the choice and cleared at the end, only when
 the choice is still the one the job used. A stop takes effect between folders or while files are read, never between
-two writes. Then the moves so far are saved with their redirects. The next scan, or the job after a restart, does the
+two writes. A folder moves whole or not at all. Then the moves so far are saved with their redirects. The next scan, or the job after a restart, does the
 rest. When the music folder can't be reached, nothing moves and the next scan does it.
 `LastScan` is not touched, so files changed meanwhile are still found.
 
@@ -117,11 +119,15 @@ All under `[AdminOnly]`. `VERSION` 2.3.0 → 2.4.0 (additions only).
   - It stops when nobody has asked for 10 seconds. A finished count is kept for a minute after the last request.
   - It uses the scan's listing and `DirectoryScanner.IsAudioPath`, and opens no file. A scan can end a little lower,
     when a file has a music name but holds no audio.
-  - When a folder in it can't be opened, it ends with `error` and the number so far. A scan would stop there too.
+  - When a folder in it can't be opened, it ends with `error` ("Coral can’t open {path}.") and the number so far. A scan
+    stops there too, with the same line. A folder that doesn't exist gives `error` as well.
+  - A closed system folder of a drive ("System Volume Information", "$Recycle.Bin", "lost+found" and the like) is
+    skipped, in the scan as in the count.
+  - It goes into a folder before the ones beside it, so the number grows from the start.
   - **Playback first:** one thread per count, and it rests after each short piece of work. I measure this (below).
 - `GET Onboarding/list-directories`: 404 for a missing folder, 400 when Coral can't open it. The list is sorted by
   name. It runs off the request thread, since a network drive can hang.
-- `list-directories`, `root-directories` and `register` become admin only. No app calls them today. The iOS script `ci-server.sh` calls `register` as the first user, who is an admin.
+- `list-directories`, `root-directories`, `music-libraries` and `register` become admin only, in a commit of their own. No app calls them today. The iOS script `ci-server.sh` calls `register` as the first user, who is an admin.
 - Windows: `root-directories` gives "C:", and .NET reads "C:" as the current folder of that drive. `LibraryPaths`
   will read a drive alone as its root, for listing, counting and adding.
 
@@ -134,13 +140,14 @@ write transaction, so a double click can't add a folder twice.
 - — → "Coral already has {path}, which is inside this folder."
 - — → "This folder is in the list twice."
 - — → "This folder is inside {path}, which is also in the list."
-- — → "Coral can't open this folder."
+- — → "Coral can’t open this folder."
+- — → "Coral can’t open {path}." (the count, and a scan that stops)
 - — → "No folder was added." (the batch's own error, above the reasons)
 - — → "Choose a folder." (an empty batch)
-- — → "Coral doesn't have this music folder." (unknown id)
+- — → "Coral doesn’t have this music folder." (unknown id)
 - "That folder doesn't exist on the server." and "That folder has already been added." stay, and the batch uses them.
 - Album name: — → "Unknown Album"
-- Log: — → "Grouping the tracks without an album name in {Folder}: {Choice}"
+- Log: — → "Grouping the tracks without an album name in {Folder}: {Choice}", with "the folder's name" or "Unknown Album"
 - Log: — → "Grouped {Count} tracks without an album name in {Seconds} s"
 
 ## Files
@@ -148,7 +155,8 @@ write transaction, so a double click can't add a folder twice.
 - `src/lib/Coral.Database.Models/`: `MusicLibrary.cs` (`AlbumsWithoutName`, `AlbumNamesPending`), the enum,
   `AlbumRedirect.cs`. One migration in `src/lib/Coral.Database/Migrations`. It only adds columns, and existing folders
   get `FolderName`.
-- `src/lib/Coral.Services/Indexer/`: `UnknownAlbum.cs` (new: name, key, artist), `LooseFiles.cs` (the plan takes the
+- `src/lib/Coral.Services/Indexer/`: `IndexerService.Regroup.cs` (new: the job), `FolderFiles.cs` (new: the listing the
+  scan and the count share), `UnknownAlbum.cs` (new: name, key, artist), `LooseFiles.cs` (the plan takes the
   choice), `IndexerService.cs` (`GetAlbumBulk`, `IndexDirectory`, `PickArtwork`, `InheritDate`, `MoveFavorites`, new
   `RegroupLooseFiles`), `AlbumRedirects.cs`, `DirectoryScanner.cs` (the listing shared with the count),
   `LibraryPaths.cs` (inside, contains, a drive alone)
@@ -179,13 +187,25 @@ albums, moved tracks, covers, redirects and favourites at each step, and the tim
 measure the speed, and measure how fast a track starts with and without a count running. The pull request gets counts
 only. You get the list of album names here on the task, before it is merged.
 
-From the tags I read, the test library has 17 loose tracks in 2 albums. With Unknown Album I expect 9 albums: one by
-Unknown Artist (8 tracks) and 8 by other artists. One of the 2 albums has a cover today, and it would go.
+## Result of the trial
 
-## Open questions
+The test library copy (34 albums) plus 12 loose files. 23 files of the library were read again.
 
-1. **A folder whose loose files all have the same picture** is often a real album without a tag, such as a mixtape. With
-   Unknown Album it is split by artist and loses its cover. I follow the task's words ("one for each artist"). The other
-   choice is to keep such a folder as one album with its name and cover. Tell me if you prefer that.
-2. **One Unknown Album per artist in all of Coral**, also when two music folders use it. I chose this over one per
-   folder, since two albums with the same name and artist look like a mistake.
+| Step | Albums | Unknown Albums | Covers | Redirects | Favourite albums | Tracks moved | Time |
+|---|---|---|---|---|---|---|---|
+| The folder's name | 42 | 0 | 29 | 0 | 10 | | |
+| Unknown Album | 40 | 3 | 29 | 6 | 7 | 16 | 1.4 s |
+| Back | 42 | 0 | 29 | 4 | 10 | 16 | 0.9 s |
+| Unknown Album again | 40 | 3 | 29 | 6 | 7 | 16 | 0.9 s |
+
+- Back is the same as the start: album ids, added dates, covers, favourites and track ids. Named albums never changed.
+- In the test library alone, 9 tracks in 2 folders move to one Unknown Album by Unknown Artist. No cover goes.
+- **One folder stays one album because its 9 files share a picture** (decision 1).
+- 1,000 loose files: 4 s there, 7 s back.
+- A track starts in 143 ms (median of 25) while a count runs, and in 141 ms without one. The disk was an SSD.
+
+## Decisions
+
+1. A folder with two or more loose files that all have the same picture stays one album, with its folder's name and
+   picture, also with Unknown Album.
+2. One Unknown Album per artist in all of Coral, also when two music folders use it.

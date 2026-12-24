@@ -21,20 +21,33 @@ public static class FolderFiles
     /// Every file under the folder, or an exception: <see cref="FolderClosedException"/> when a folder can't be opened,
     /// OperationCanceledException on cancellation. A folder's files come before its folders'.
     /// </summary>
-    /// <param name="rest">Called after each folder that was read. The count before adding a folder waits here.</param>
-    public static IEnumerable<FileInfo> All(string root, CancellationToken cancellationToken, Action? rest = null)
+    public static IEnumerable<FileInfo> All(string root, CancellationToken cancellationToken) =>
+        Walk(root, deepFirst: false, afterEachFolder: null, cancellationToken);
+
+    /// <summary>
+    /// The same files for the count before adding a folder. It goes into a folder before the ones beside it, so it finds
+    /// the first album's files at once, and not after every artist's folder was opened.
+    /// </summary>
+    /// <param name="afterEachFolder">Called after each folder that was read: the count rests or stops there.</param>
+    public static IEnumerable<FileInfo> AllForACount(string root, Action afterEachFolder, CancellationToken cancellationToken) =>
+        Walk(root, deepFirst: true, afterEachFolder, cancellationToken);
+
+    private static IEnumerable<FileInfo> Walk(string root, bool deepFirst, Action? afterEachFolder, CancellationToken cancellationToken)
     {
-        var folders = new Queue<DirectoryInfo>([new DirectoryInfo(root)]);
-        while (folders.TryDequeue(out var folder))
+        var folders = new LinkedList<DirectoryInfo>([new DirectoryInfo(root)]);
+        while (folders.Count > 0)
         {
+            var folder = (deepFirst ? folders.Last : folders.First)!.Value;
+            if (deepFirst) folders.RemoveLast();
+            else folders.RemoveFirst();
             foreach (var entry in Entries(folder, cancellationToken))
             {
                 if (entry is DirectoryInfo inner)
-                    folders.Enqueue(inner);
+                    folders.AddLast(inner);
                 else
                     yield return (FileInfo)entry;
             }
-            rest?.Invoke();
+            afterEachFolder?.Invoke();
         }
     }
 

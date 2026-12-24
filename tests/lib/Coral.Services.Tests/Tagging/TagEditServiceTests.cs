@@ -762,7 +762,180 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         Assert.Equal(changed, await File.ReadAllBytesAsync(moved[1].AudioFile.FilePath));
     }
 
-    // EVERY-STEP-TEST
+    // MARK: Every step stopped (the user's test after QA of 04299b3)
+
+    /// <summary>A track's file: where the library says it is, and its bytes.</summary>
+    private sealed record TrackFile(string Path, byte[] Bytes);
+
+    /// <summary>The library as a user sees it: each track's file, every other file in the music folder, playlists and plays.</summary>
+    private sealed record LibraryState(Dictionary<Guid, TrackFile> Tracks, Dictionary<string, byte[]> Others, int PlaylistRows, int Plays)
+    {
+        public bool SameAs(LibraryState other) =>
+            Tracks.Count == other.Tracks.Count && PlaylistRows == other.PlaylistRows && Plays == other.Plays
+            && Tracks.All(t => other.Tracks.TryGetValue(t.Key, out var o) && o.Path == t.Value.Path && o.Bytes.AsSpan().SequenceEqual(t.Value.Bytes))
+            && Others.Count == other.Others.Count
+            && Others.All(f => other.Others.TryGetValue(f.Key, out var o) && o.AsSpan().SequenceEqual(f.Value));
+
+        public string Describe() =>
+            string.Join(", ", Tracks.Values.Select(t => $"{Path.GetFileName(t.Path)}:{t.Bytes.Length}").Concat(Others.Select(f => $"{Path.GetFileName(f.Key)}:{f.Value.Length}")));
+    }
+
+    private async Task<LibraryState> Capture()
+    {
+        TestDatabase.Context.ChangeTracker.Clear();
+        var tracks = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).Where(t => t.AudioFile.LibraryId == _library.Id).ToListAsync();
+        var files = new Dictionary<Guid, TrackFile>();
+        foreach (var t in tracks)
+            files[t.Id] = new TrackFile(t.AudioFile.FilePath, File.Exists(t.AudioFile.FilePath) ? await File.ReadAllBytesAsync(t.AudioFile.FilePath) : []);
+        var store = Path.Combine(_root, ".undo") + Path.DirectorySeparatorChar;
+        var others = new Dictionary<string, byte[]>();
+        foreach (var file in Directory.EnumerateFiles(_root, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+        {
+            if (!file.StartsWith(store) && !tracks.Any(t => t.AudioFile.FilePath == file))
+                others[file] = await File.ReadAllBytesAsync(file);
+        }
+        var ids = files.Keys.ToList();
+        return new LibraryState(files, others, await TestDatabase.Context.PlaylistTracks.CountAsync(p => ids.Contains(p.TrackId)),
+            await TestDatabase.Context.TrackPlays.CountAsync(p => ids.Contains(p.TrackId)));
+    }
+
+    /// <summary>Runs an operation with a stop at step <paramref name="at"/>; false when it ran to its end first.</summary>
+    private async Task<bool> StoppedAt(int at, Func<TagEditService, Task> operation)
+    {
+        var steps = new TagSteps(_undo, new OwnChanges(TimeProvider.System)) { StopAt = (_, n) => n == at };
+        try
+        {
+            await operation(Service(steps));
+            return false;
+        }
+        catch (StepStopped)
+        {
+            // As a restart: what the stopped run held in memory is gone
+            TestDatabase.Context.ChangeTracker.Clear();
+            return true;
+        }
+    }
+
+    /// <summary>A start: the recovery, itself stopped at each of its steps in turn until it runs to its end.</summary>
+    private async Task Restart()
+    {
+        for (var at = 1; await StoppedAt(at, s => s.Recover(CancellationToken.None)); at++)
+        {
+        }
+        await Scan();
+    }
+
+    /// <summary>
+    /// Stops an operation (or its Undo) before and after every single step, then starts again. After each: every file
+    /// is the old or the new version, byte for byte; ids, playlists and plays are there; and Undo works.
+    /// </summary>
+    private async Task EveryStep(Func<TagEditService, Task> save, bool stopTheUndo)
+    {
+        var before = await Capture();
+        await save(Service());
+        var after = await Capture();
+        Assert.False(before.SameAs(after), "The operation changes nothing");
+        await Service().Undo(_user, CancellationToken.None);
+        Assert.True(before.SameAs(await Capture()), $"Undo: {(await Capture()).Describe()}");
+
+        var stops = 0;
+        for (var at = 1; at < 5000; at++)
+        {
+            if (stopTheUndo)
+                await save(Service());
+            var stopped = await StoppedAt(at, s => stopTheUndo ? s.Undo(_user, CancellationToken.None) : save(s));
+            if (stopped)
+            {
+                stops++;
+                await Restart();
+            }
+            var now = await Capture();
+            Assert.True(now.SameAs(before) || now.SameAs(after), $"Stopped at {at}: {now.Describe()}");
+            Assert.Empty(Directory.EnumerateFiles(_root, "*" + TagWriter.TempSuffix, new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }));
+
+            // Undo works
+            if (!now.SameAs(before))
+                await Service().Undo(_user, CancellationToken.None);
+            Assert.True(before.SameAs(await Capture()), $"Undo after a stop at {at}: {(await Capture()).Describe()}");
+            if (!stopped)
+                break;
+        }
+        Assert.True(stops > 5, $"Only {stops} stops");
+    }
+
+    /// <summary>The album, a playlist of its tracks and a play of each, and a cover image in its folder.</summary>
+    private async Task<(TagEditService Service, List<Guid> Ids)> AlbumWithPlaylist()
+    {
+        var service = await Start(async folder => await File.WriteAllBytesAsync(Path.Combine(folder, "cover.jpg"), await TagFixtures.Picture(_root, "yellow")));
+        var ids = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.LibraryId == _library.Id).Select(t => t.Id).OrderBy(i => i).ToListAsync();
+        var playlist = new Playlist { Id = Guid.NewGuid(), Name = "Kept", Description = "", UserId = _user, Tracks = [] };
+        TestDatabase.Context.Playlists.Add(playlist);
+        for (var i = 0; i < ids.Count; i++)
+        {
+            TestDatabase.Context.PlaylistTracks.Add(new PlaylistTrack { Id = Guid.NewGuid(), PlaylistId = playlist.Id, TrackId = ids[i], Position = i });
+            TestDatabase.Context.TrackPlays.Add(new TrackPlay { Id = Guid.NewGuid(), UserId = _user, TrackId = ids[i], PlayedAt = DateTime.UtcNow });
+        }
+        await TestDatabase.Context.SaveChangesAsync();
+        TestDatabase.Context.ChangeTracker.Clear();
+        return (service, ids);
+    }
+
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EveryStep_TagSave(bool stopTheUndo)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var (_, ids) = await AlbumWithPlaylist();
+        await EveryStep(s => s.Save(_user, ids.Select(id => Change(id, ("title", "Stopped"), ("genre", "Dub"))).ToList(), SaveTarget.Files, CancellationToken.None),
+            stopTheUndo);
+    }
+
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EveryStep_FileCover(bool stopTheUndo)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
+        var (_, ids) = await AlbumWithPlaylist();
+        var blue = await TagFixtures.Picture(_root, "blue");
+        await EveryStep(s => s.SaveCover(_user, ids, blue, SaveTarget.Files, CancellationToken.None), stopTheUndo);
+    }
+
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EveryStep_FolderCoverSave(bool stopTheUndo)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
+        var (_, ids) = await AlbumWithPlaylist();
+        var blue = await TagFixtures.Picture(_root, "blue");
+        await EveryStep(s => s.SaveCover(_user, ids, blue, SaveTarget.Folder, CancellationToken.None), stopTheUndo);
+    }
+
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EveryStep_FolderCoverRemove(bool stopTheUndo)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
+        var (_, ids) = await AlbumWithPlaylist();
+        await EveryStep(s => s.SaveCover(_user, ids, null, SaveTarget.Folder, CancellationToken.None), stopTheUndo);
+    }
+
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EveryStep_Rename(bool stopTheUndo)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var (_, ids) = await AlbumWithPlaylist();
+        await EveryStep(s => s.Rename(_user, new RenameRequestDto(ids, "{albumartist} - {album} ({year})/{track} {title}"), CancellationToken.None),
+            stopTheUndo);
+    }
 
     [SkippableFact]
     public async Task KeysThatStartWithAnUnderscore_AreRefused()

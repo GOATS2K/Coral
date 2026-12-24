@@ -110,6 +110,9 @@ pills gone under the top bar. A picture of the desktop pill bar is added before 
   The desktop app has no such context kind, so its player bar has nothing to change.
 - Desktop: the pill bar that stays in reach, only the near releases built, the remembered view.
 - Up and Down between the tracks (web), and a pick that keeps the bar in place (web and desktop).
+- Main's #475 (dates: releases sort by the full date within a year), #486 and #494 are merged in. With #494's bars the
+  content can be 420 wide: the grid then has one column (covers 180 wide at least, as the web's auto-fill), and the
+  desktop grid takes the new columns while a bar is dragged (`WidthChanged`).
 - The place on Back uses #471's way: `src/lib/keepPlace.ts` (`useKeepPlace`, `placeOf`) is copied as it is on #471's
   branch, because #471 isn't merged yet. When it is, main's file takes its place with no change. Desktop already had
   the same `KeepsPlace` and `ScrollY` as #471.
@@ -248,6 +251,7 @@ Web (Playwright, `e2e/artist.spec.ts`, phone and desktop):
 - One discography request for the first releases, no album requests; a server without it loads each album.
 - The album page's See discography opens the artist page at Discography. The artist menu has no Discography item.
 - 300 releases: a pill picked while the bar is stuck keeps the bar where it is.
+- A content column 420 wide (the widest sidebar and Up next): the list fits, the grid has one column.
 
 Desktop (`tests/clients/Coral.Desktop.Tests`):
 - `LibraryPageTests`: the types and their orders, the pills from All, list and grid sections, the two-row cap and See
@@ -260,6 +264,7 @@ Desktop (`tests/clients/Coral.Desktop.Tests`):
   the page at its heading; with 60 releases only the near ones are built and only their page loads; the remembered
   view.
 - `MenuTests`, `ArtistNamesTests`: the artist menu without Discography.
+- `LibraryPageTests`: the grid follows the content width down to 420 (one column).
 - `ArtistDiscographyViewTests` draws the renders on the coral server (CORAL_VIEW_OUT), with the pill bar.
 - The name line: checked in the desktop renders (the y in "Hybrid Minds" shows).
 - `dotnet test`, `bun run e2e`, `bunx eslint .`.

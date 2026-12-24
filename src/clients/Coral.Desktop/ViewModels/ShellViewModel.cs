@@ -651,6 +651,7 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             var before = CardColumns;
             if (!SetProperty(ref _contentWidth, value)) return;
+            CurrentPage?.WidthChanged();
             if (CardColumns == before) return;
             OnPropertyChanged(nameof(CardColumns));
             CurrentPage?.ColumnsChanged();

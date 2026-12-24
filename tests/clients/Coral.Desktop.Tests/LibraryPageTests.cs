@@ -188,6 +188,32 @@ public class LibraryPageTests
     }
 
     [Fact]
+    public async Task TheGridFollowsTheContentWidthDownTo420()
+    {
+        var artist = new ArtistDto
+        {
+            Id = Guid.NewGuid(), Name = "X", Favorited = false,
+            Releases = Enumerable.Range(0, 12).Select(i => Album($"LP {i}", 2000 + i)).ToList(), FeaturedIn = [], RemixerIn = [], InCompilation = [],
+        };
+        var shell = Shell(ArtistApi(artist));
+        shell.ContentWidth = 1200;
+        var page = new ArtistPageViewModel(shell, artist.Id, "X");
+        shell.Navigate(page);
+        await page.EnsureLoaded();
+        page.ListView = false;
+        Assert.Equal(5, page.GridColumns);
+        Assert.All(Assert.Single(page.Releases).Rows.OfType<ArtistCardRow>().SkipLast(1), r => Assert.Equal(5, r.Cards.Count));
+
+        // A bar dragged wider: the content is 420, and one cover fills a row.
+        shell.ContentWidth = 420;
+        Assert.Equal(1, page.GridColumns);
+        Assert.Equal(12, Assert.Single(page.Releases).Rows.Count);
+        Assert.Equal(1, ArtistPageViewModel.GridColumnsFor(420));
+        Assert.Equal(1, ArtistPageViewModel.GridColumnsFor(447));
+        Assert.Equal(2, ArtistPageViewModel.GridColumnsFor(448));
+    }
+
+    [Fact]
     public async Task TheListLoadsItsReleasesTwentyAtATime()
     {
         var albums = Enumerable.Range(0, 45).Select(i => Album($"LP {i}", 2000 + i)).ToList();

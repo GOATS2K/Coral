@@ -158,6 +158,11 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     {
     }
 
+    /// <summary>The content column's width changed (a dragged bar, the window), whether or not the card columns did.</summary>
+    public virtual void WidthChanged()
+    {
+    }
+
     // MARK: Loading and errors
 
     [ObservableProperty] private bool _isLoading;

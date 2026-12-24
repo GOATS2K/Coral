@@ -13,13 +13,13 @@ namespace Coral.Services.Tests;
 public class FavoritesPerUserTests(DatabaseFixture fixture) : TransactionTestBase(fixture)
 {
     private FavoritesService Favorites() => new(TestDatabase.Context,
-        new ArtworkMappingHelper(TestDatabase.Context), new PlaylistService(TestDatabase.Context));
+        new AlbumMappingHelper(TestDatabase.Context), new PlaylistService(TestDatabase.Context));
 
     private SearchService Search() => new(TestDatabase.Context, new FavoritedMappingHelper(TestDatabase.Context));
 
     private LibraryService Library() => new(TestDatabase.Context, new ScanChannel(),
         Substitute.For<ILogger<LibraryService>>(), Substitute.For<IEmbeddingService>(),
-        new ArtworkMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
+        new AlbumMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
 
     private void SwitchTo(Guid userId)
     {
@@ -105,7 +105,7 @@ public class FavoritesPerUserTests(DatabaseFixture fixture) : TransactionTestBas
         db.Context.FavoriteArtists.Add(new FavoriteArtist { Id = Guid.NewGuid(), ArtistId = db.Slay.Id, UserId = bob });
         await db.Context.SaveChangesAsync();
         db.Context.ChangeTracker.Clear();
-        var names = new ArtistNamesService(db.Context, new ArtistListService(db.Context),
+        var names = new ArtistNamesService(db.Context, new ArtistListService(db.Context), new ScanChannel(),
             Substitute.For<ILogger<ArtistNamesService>>());
 
         var merge = await names.Merge(db.Lenzman.Id, [db.Slay.Id]);

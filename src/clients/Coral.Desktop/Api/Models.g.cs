@@ -10,6 +10,14 @@ public sealed record AddMusicFolderRequest
 {
     [JsonPropertyName("path")]
     public required string Path { get; init; }
+    [JsonPropertyName("albumsWithoutName")]
+    public AlbumsWithoutName? AlbumsWithoutName { get; init; }
+}
+
+public sealed record AddMusicFoldersRequest
+{
+    [JsonPropertyName("folders")]
+    public required IReadOnlyList<AddMusicFolderRequest> Folders { get; init; }
 }
 
 public sealed record AddPlaylistTracksRequest
@@ -18,6 +26,16 @@ public sealed record AddPlaylistTracksRequest
     public required IReadOnlyList<Guid> TrackIds { get; init; }
     [JsonPropertyName("position")]
     public int? Position { get; init; }
+}
+
+public sealed record AlbumCounts
+{
+    [JsonPropertyName("albumsWithoutName")]
+    public required AlbumsWithoutName AlbumsWithoutName { get; init; }
+    [JsonPropertyName("albums")]
+    public required int Albums { get; init; }
+    [JsonPropertyName("albumsWithOtherChoice")]
+    public int? AlbumsWithOtherChoice { get; init; }
 }
 
 public sealed record AlbumDto
@@ -40,10 +58,14 @@ public sealed record AlbumDto
     public required DateTimeOffset CreatedAt { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
-    [JsonPropertyName("tracks")]
-    public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
+    [JsonPropertyName("label")]
+    public LabelDto? Label { get; init; }
+    [JsonPropertyName("catalogNumber")]
+    public string? CatalogNumber { get; init; }
     [JsonPropertyName("genres")]
     public required IReadOnlyList<GenreDto> Genres { get; init; }
+    [JsonPropertyName("tracks")]
+    public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
 }
 
 public sealed record AlbumRecommendationDto
@@ -64,6 +86,13 @@ public enum AlbumType
     MiniAlbum,
     Album,
     Compilation,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<AlbumsWithoutName>))]
+public enum AlbumsWithoutName
+{
+    FolderName,
+    UnknownAlbum,
 }
 
 public sealed record AnalysisQueuedDto
@@ -269,6 +298,12 @@ public enum BpmSource
     Estimated,
 }
 
+public sealed record ChangeMusicFolderRequest
+{
+    [JsonPropertyName("albumsWithoutName")]
+    public AlbumsWithoutName? AlbumsWithoutName { get; init; }
+}
+
 public sealed record ChangePasswordRequest
 {
     [JsonPropertyName("currentPassword")]
@@ -393,6 +428,47 @@ public sealed record FileWatcherSettings
 {
     [JsonPropertyName("debounceSeconds")]
     public required int DebounceSeconds { get; init; }
+}
+
+public sealed record FolderCount
+{
+    [JsonPropertyName("path")]
+    public required string Path { get; init; }
+    [JsonPropertyName("found")]
+    public required int Found { get; init; }
+    [JsonPropertyName("done")]
+    public required bool Done { get; init; }
+    [JsonPropertyName("error")]
+    public string? Error { get; init; }
+}
+
+public sealed record FolderProblem
+{
+    [JsonPropertyName("path")]
+    public required string Path { get; init; }
+    [JsonPropertyName("reason")]
+    public required FolderProblemReason Reason { get; init; }
+    [JsonPropertyName("message")]
+    public required string Message { get; init; }
+}
+
+public sealed record FolderProblemListApiError
+{
+    [JsonPropertyName("error")]
+    public required string Error { get; init; }
+    [JsonPropertyName("data")]
+    public IReadOnlyList<FolderProblem>? Data { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<FolderProblemReason>))]
+public enum FolderProblemReason
+{
+    NotFound,
+    CantOpen,
+    AlreadyAdded,
+    InsideMusicFolder,
+    ContainsMusicFolder,
+    Repeated,
 }
 
 public sealed record GenreDto
@@ -521,6 +597,14 @@ public sealed record KeepApartRequest
     public required string Id { get; init; }
 }
 
+public sealed record LabelDto
+{
+    [JsonPropertyName("id")]
+    public required Guid Id { get; init; }
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+}
+
 public sealed record LastFmConfigRequest
 {
     [JsonPropertyName("apiKey")]
@@ -623,8 +707,18 @@ public sealed record MusicFolderDto
     public ScanJobProgress? Scan { get; init; }
     [JsonPropertyName("pendingScan")]
     public ScanJobProgress? PendingScan { get; init; }
+    [JsonPropertyName("albumsWithoutName")]
+    public AlbumsWithoutName? AlbumsWithoutName { get; init; }
     [JsonPropertyName("scanHeld")]
     public bool? ScanHeld { get; init; }
+    [JsonPropertyName("gpuOffer")]
+    public GpuOfferDto? GpuOffer { get; init; }
+}
+
+public sealed record MusicFoldersAddedDto
+{
+    [JsonPropertyName("folders")]
+    public required IReadOnlyList<MusicFolderDto> Folders { get; init; }
     [JsonPropertyName("gpuOffer")]
     public GpuOfferDto? GpuOffer { get; init; }
 }
@@ -645,6 +739,8 @@ public sealed record MusicLibrary
     public required bool WatchForChanges { get; init; }
     [JsonPropertyName("scanHeld")]
     public required bool ScanHeld { get; init; }
+    [JsonPropertyName("albumsWithoutName")]
+    public required AlbumsWithoutName AlbumsWithoutName { get; init; }
     [JsonPropertyName("audioFiles")]
     public required IReadOnlyList<AudioFile> AudioFiles { get; init; }
 }
@@ -829,6 +925,13 @@ public sealed record RegisterRequest
     public required string Password { get; init; }
     [JsonPropertyName("device")]
     public required DeviceInfo Device { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ReleaseOrder>))]
+public enum ReleaseOrder
+{
+    Newest,
+    Oldest,
 }
 
 public sealed record ScanInitiatedDto
@@ -1042,6 +1145,12 @@ public sealed record SimpleAlbumDto
     public required DateTimeOffset CreatedAt { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
+    [JsonPropertyName("label")]
+    public LabelDto? Label { get; init; }
+    [JsonPropertyName("catalogNumber")]
+    public string? CatalogNumber { get; init; }
+    [JsonPropertyName("genres")]
+    public IReadOnlyList<GenreDto>? Genres { get; init; }
 }
 
 public sealed record SimpleAlbumDtoPaginatedQuery

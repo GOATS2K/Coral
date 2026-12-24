@@ -178,12 +178,20 @@ public sealed class GpuRuntimeService
     }
 
     /// <summary>
-    /// Whether to ask before scanning a new folder: a usable GPU with no files yet, not said No to, and more than
-    /// <see cref="OfferMinTracks"/> audio files in the folder.
+    /// Whether to ask before scanning new folders: a usable GPU with no files yet, not said No to, and more than
+    /// <see cref="OfferMinTracks"/> audio files in all of them together.
     /// </summary>
-    public bool ShouldOffer(string folder) =>
-        !_offerSettings.Declined && Status().State == GpuState.Available &&
-        CountAudioFiles(folder, OfferMinTracks + 1) > OfferMinTracks;
+    public bool ShouldOffer(IReadOnlyList<string> folders)
+    {
+        if (_offerSettings.Declined || Status().State != GpuState.Available) return false;
+        var count = 0;
+        foreach (var folder in folders)
+        {
+            count += CountAudioFiles(folder, OfferMinTracks + 1 - count);
+            if (count > OfferMinTracks) return true;
+        }
+        return false;
+    }
 
     /// <summary>Audio files in <paramref name="folder"/> and below, counting up to <paramref name="limit"/>.</summary>
     public static int CountAudioFiles(string folder, int limit)

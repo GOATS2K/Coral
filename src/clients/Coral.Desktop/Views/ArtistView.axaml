@@ -11,7 +11,8 @@
     <!-- Header, as on the web: no artist pictures, so the name (64/72 Bold) stands on its own, with "2 albums · 26 EPs"
          (15/20) under it, then Play / Shuffle / heart / ···. 24 below the top bar, 40 above the music. -->
     <StackPanel Margin="0,24,0,40" Spacing="2">
-      <TextBlock Classes="hero" Text="{Binding Name}" FontSize="64" LineHeight="72" LetterSpacing="-1.6" />
+      <!-- 80 tall so the descenders (the y in "Hybrid Minds") show; the margins keep the 72 line of the web. -->
+      <TextBlock Classes="hero" Text="{Binding Name}" FontSize="64" LineHeight="80" Margin="0,-4" LetterSpacing="-1.6" />
       <TextBlock Text="{Binding Counts}" FontSize="15" LineHeight="20" Margin="0,4,0,0" Foreground="{DynamicResource Page.Secondary}"
                  IsVisible="{Binding Counts, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,24,0,0">
@@ -55,60 +56,54 @@
     </StackPanel>
 
     <!-- Discography: every type of release on the page. The pills pick one type (no pills under 2 types). The list view
-         (the default) shows every release with its tracks; in the grid a cover opens its tracks in the column beside. -->
+         (the default) shows every release with its tracks; in the grid a cover opens the album page. -->
     <StackPanel IsVisible="{Binding HasReleases}">
       <TextBlock Classes="h2" Text="Discography" FontSize="28" LineHeight="36" Margin="0,0,0,24" />
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Grid.Column="0">
-          <ItemsControl ItemsSource="{Binding Filters}" IsVisible="{Binding HasFilters}" Margin="0,0,0,32">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate DataType="vm:DiscographyFilter">
-                <Button Classes="plain filter" Classes.selected="{Binding IsSelected}" Content="{Binding Title}" Command="{Binding PickCommand}" />
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <ItemsControl ItemsSource="{Binding Releases}" ClipToBounds="False">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate DataType="vm:ArtistReleaseSection">
-                <!-- Types and releases 72 apart in the list, 48 in the grid (the last card row's 24 plus 24). Headings 22/28
-                     Bold, See all on their baseline. -->
-                <StackPanel Margin="{Binding $parent[v:ArtistView].((vm:ArtistPageViewModel)DataContext).TypeGap, FallbackValue=0}">
-                  <DockPanel Margin="0,0,0,24" IsVisible="{Binding ShowTitle}">
-                    <Button DockPanel.Dock="Right" Classes="plain seeAll" Content="See all" Command="{Binding SeeAllCommand}" IsVisible="{Binding HasSeeAll}" />
-                    <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" VerticalAlignment="Bottom" AutomationProperties.HeadingLevel="3" />
-                  </DockPanel>
-                  <ItemsControl ItemsSource="{Binding Rows}" ClipToBounds="False">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate><StackPanel Spacing="{Binding $parent[v:ArtistView].((vm:ArtistPageViewModel)DataContext).ReleaseGap, FallbackValue=0}" /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.DataTemplates>
-                      <!-- A card row; two columns fewer while the column beside the covers is open. -->
-                      <DataTemplate DataType="vm:CardGridRow">
-                        <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,24" ClipToBounds="False">
-                          <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                              <UniformGrid Rows="1" Columns="{Binding $parent[v:ArtistView].((vm:ArtistPageViewModel)DataContext).GridColumns, FallbackValue=6}" />
-                            </ItemsPanelTemplate>
-                          </ItemsControl.ItemsPanel>
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="vm:CardViewModel"><v:CardTile Margin="0,0,24,0" /></DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                      </DataTemplate>
-                      <DataTemplate DataType="vm:ReleaseTracksViewModel"><v:ReleaseTracksView /></DataTemplate>
-                    </ItemsControl.DataTemplates>
-                  </ItemsControl>
-                </StackPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-        <v:ReleaseTracksView Grid.Column="1" Width="400" Margin="32,0,0,0" VerticalAlignment="Top"
-                             DataContext="{Binding Side}" IsVisible="{Binding $parent[v:ArtistView].((vm:ArtistPageViewModel)DataContext).Side, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
-      </Grid>
+      <ItemsControl ItemsSource="{Binding Filters}" IsVisible="{Binding HasFilters}" Margin="0,0,0,32">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:DiscographyFilter">
+            <Button Classes="plain filter" Classes.selected="{Binding IsSelected}" Content="{Binding Title}" Command="{Binding PickCommand}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding Releases}" ClipToBounds="False">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:ArtistReleaseSection">
+            <!-- Types and releases 72 apart in the list, 48 in the grid (the last card row's 24 plus 24). Headings 22/28
+                 Bold, See all on their baseline. -->
+            <StackPanel Margin="{Binding $parent[v:ArtistView].((vm:ArtistPageViewModel)DataContext).TypeGap, FallbackValue=0}">
+              <DockPanel Margin="0,0,0,24" IsVisible="{Binding ShowTitle}">
+                <Button DockPanel.Dock="Right" Classes="plain seeAll" Content="See all" Command="{Binding SeeAllCommand}" IsVisible="{Binding HasSeeAll}" />
+                <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" VerticalAlignment="Bottom" AutomationProperties.HeadingLevel="3" />
+              </DockPanel>
+              <ItemsControl ItemsSource="{Binding Rows}" ClipToBounds="False">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Spacing="{Binding $parent[v:ArtistView].((vm:ArtistPageViewModel)DataContext).ReleaseGap, FallbackValue=0}" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.DataTemplates>
+                  <!-- A card row. -->
+                  <DataTemplate DataType="vm:CardGridRow">
+                    <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,24" ClipToBounds="False">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <UniformGrid Rows="1" Columns="{Binding $parent[v:ArtistView].((vm:ArtistPageViewModel)DataContext).GridColumns, FallbackValue=6}" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:CardViewModel"><v:CardTile Margin="0,0,24,0" /></DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </DataTemplate>
+                  <DataTemplate DataType="vm:ReleaseTracksViewModel"><v:ReleaseTracksView /></DataTemplate>
+                </ItemsControl.DataTemplates>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
     </StackPanel>
   </StackPanel>
 

@@ -72,33 +72,25 @@ test('other artists are named and link to their page', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/artists/${guest.id}$`))
 })
 
-test('grid: a cover opens its tracks beside the covers, or in a sheet on phones', async ({ page, isMobile }) => {
+test('grid: a cover opens the album, and back returns to the same place', async ({ page }) => {
+  // A short window, so the covers scroll.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 480 })
   await open(page, 'grid')
+  await page.getByRole('button', { name: 'Sort' }).click()
+  await page.getByRole('menuitemradio', { name: 'Oldest' }).click()
+  const content = page.locator('.content')
+  await content.evaluate((el) => { el.scrollTop = 200 })
+  await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(200)
+  // The hover scrolls the cover into view, as the click would.
+  await cover(page, salt).hover()
+  const at = await content.evaluate((el) => el.scrollTop)
+  expect(at).toBeGreaterThan(0)
   await cover(page, salt).click()
+  await expect(page).toHaveURL(new RegExp(`/albums/${salt.id}$`))
+  await page.goBack()
   await expect(page).toHaveURL(new RegExp(`/artists/${artistId}$`))
-  if (isMobile) {
-    const sheet = page.getByRole('dialog', { name: salt.name })
-    await expect(sheet.getByRole('listitem')).toHaveCount(3)
-    // The whole top opens the album page.
-    await sheet.getByRole('link', { name: new RegExp(`^${salt.name}, `) }).click()
-    await expect(page).toHaveURL(new RegExp(`/albums/${salt.id}$`))
-  } else {
-    const side = page.locator('.release-tracks.side')
-    await expect(side.getByRole('heading', { name: salt.name })).toBeVisible()
-    await expect(side.getByRole('listitem')).toHaveCount(3)
-    await side.getByRole('button', { name: 'Close' }).click()
-    await expect(side).toHaveCount(0)
-  }
-})
-
-test('the phone sheet closes with a tap outside', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'phones only')
-  await open(page, 'grid')
-  await cover(page, low).click()
-  const sheet = page.getByRole('dialog', { name: low.name })
-  await expect(sheet).toBeVisible()
-  await page.locator('.sheet-scrim').click({ position: { x: 10, y: 10 } })
-  await expect(sheet).toHaveCount(0)
+  await expect(page.locator('.disco-all.grid .card b')).toHaveText([low.name, salt.name, harbour.name])
+  await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(at)
 })
 
 test('the chosen view is remembered', async ({ page }) => {

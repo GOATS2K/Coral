@@ -47,7 +47,7 @@ public partial class ArtistView : UserControl
         ReleaseTracksViewModel? current = null;
         foreach (var block in this.GetVisualDescendants().OfType<ReleaseTracksView>())
         {
-            if (block.DataContext is not ReleaseTracksViewModel { Block: true } release || block.FindControl<Border>("Line") is not { } line) continue;
+            if (block.DataContext is not ReleaseTracksViewModel release || block.FindControl<Border>("Line") is not { } line) continue;
             var lineBottom = line.TranslatePoint(new Point(0, line.Bounds.Height), _scroller)?.Y;
             var blockBottom = block.TranslatePoint(new Point(0, block.Bounds.Height), _scroller)?.Y;
             if (lineBottom < top && blockBottom > top + _mini.Height) { current = release; break; }

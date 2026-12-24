@@ -653,7 +653,7 @@ Sign in and Sign out share one button.
 ### Artist page
 
 The whole discography is on the artist page. Web and desktop draw it the same way (desktop, wide window and tablet).
-- **Header:** no artist pictures, so the name stands alone: 64/72 700 (phones 34/40), 24 below the top bar. Under it, 15/20 secondary: the artist's own releases, "2 albums · 26 EPs · 27 singles" (a type with none is left out). Then Play, Shuffle, heart and ···, 24 below. 40 to the music below.
+- **Header:** no artist pictures, so the name stands alone: 64/72 700 (phones 34/40; desktop draws it in an 80 line so descenders show, with the 72 line's place), 24 below the top bar. Under it, 15/20 secondary: the artist's own releases, "2 albums · 26 EPs · 27 singles" (a type with none is left out). Then Play, Shuffle, heart and ···, 24 below. 40 to the music below.
 - Then "Your most played" in two columns, as before, then **Discography** (28/36 700; not on phones).
 - **The bar** (web): the type pills, then the sort and the grid/list switch at the right. It sticks under the top bar while the page scrolls, and the top bar turns solid while it is stuck. Desktop keeps the sort and the switch in the top bar, and the pills above the types.
 - **Types:** Albums, EPs, Singles, Featured in, Remixer in, Appears in, in that order, with the Discography page's pill rules. In All each type has a 22/28 700 heading (phones 20/26), 24 above its first release.
@@ -663,7 +663,8 @@ The whole discography is on the artist page. Web and desktop draw it the same wa
   - Other artists by name, each a link in the text colour: an own release with others reads "with SpectraSoul · 2021 · …". A release by other artists names them ("Riya · 2016 · …"); a compilation reads "Compilation · …".
   - The tracks: the album page's numbered 52px rows, 16 below the hairline. A row names its artists, as links, when they are not the page's artist alone (for someone else's release: not that release's artists). The hover reaches 12 past the cover's edge and past the times, r8, and nothing cuts it off.
   - **Small bar:** while a release's tracks scroll under the top bar, a 64px bar on the ground with a hairline shows its 44px cover (r4), the title (17/22 600) and a 40px glass Play. The next release's bar takes its place.
-- **Grid (the compact view):** covers, 180px minimum, rows 40 apart, types 48 apart. Own releases show the year under the title. A click opens the release in a 400px panel beside the covers (phones: a sheet from below). Long track titles in the panel wrap, and it leaves out key and BPM. The sheet's whole top (cover, title, line) opens the album.
+- **Grid (the compact view):** covers, 180px minimum, rows 40 apart, types 48 apart. Own releases show the year under the title. A click on a cover opens the album page, as on the Albums page. Right-click and ··· open the album's menu.
+- **Back from an album** returns to the same view, type, sort and scroll position (web: per history entry; desktop: back and forward).
 
 ### Playlist page
 

@@ -23,9 +23,6 @@ public sealed partial class CardViewModel(string title, string subtitle, Uri? co
     /// <summary>The covers the card's play circle takes its colour from.</summary>
     public IReadOnlyList<Uri> ColourSources => Mosaic is { Count: > 0 } m ? m : Cover is { } c ? [c] : [];
 
-    /// <summary>The artist page: this release's tracklist is open; the art keeps its ring.</summary>
-    [ObservableProperty] private bool _isOpen;
-
     /// <summary>Opening the card, or its hover Play (Search: adds it to Recent searches).</summary>
     public Action? Opened { get; set; }
 
@@ -45,7 +42,6 @@ public sealed partial class CardViewModel(string title, string subtitle, Uri? co
         Cover = next.Cover;
         Mosaic = InPlace.Covers(Mosaic, next.Mosaic);
         Year = next.Year;
-        IsOpen = next.IsOpen;
         Target = next.Target;
         Opened = next.Opened;
         OnPropertyChanged(string.Empty);

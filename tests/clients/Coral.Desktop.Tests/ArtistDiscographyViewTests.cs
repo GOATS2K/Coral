@@ -17,8 +17,8 @@ namespace Coral.Desktop.Tests;
 /// <summary>
 /// Renders the artist page on the kiruna coral server, as the web draws it, for the task's screenshots: Hybrid Minds
 /// (3 albums and a compilation), and the same artist with 300 releases (the library's albums again under new ids, see
-/// <see cref="ManyReleases"/>). The list, scrolled so the small bar shows, a row under the mouse, the grid and the grid
-/// with a release open beside the covers, dark and light, in a wide window and a tablet-sized one. Saves PNGs to
+/// <see cref="ManyReleases"/>). The list, scrolled so the small bar shows, a row under the mouse, and the grid, dark and
+/// light, in a wide window and a tablet-sized one. Saves PNGs to
 /// CORAL_VIEW_OUT; returns at once without the server.
 /// </summary>
 [Collection(nameof(Snapshots))]
@@ -60,9 +60,6 @@ public class ArtistDiscographyViewTests
                         window.MouseMove(new Point(1, 1), RawInputModifiers.None);
                         await Open(shell, artist, list: false);
                         await Save(window, dir, $"{size}-grid-{theme}.png");
-                        OpenCard(shell, 0, 0);
-                        await Settle(shell);
-                        await Save(window, dir, $"{size}-grid-open-{theme}.png");
 
                         ManyReleases.On = true;
                         await Open(shell, artist, list: true);
@@ -95,12 +92,6 @@ public class ArtistDiscographyViewTests
         if (shell.CurrentPage!.ListView == list) return;
         shell.CurrentPage!.ListView = list;
         await Settle(shell);
-    }
-
-    private static void OpenCard(ShellViewModel shell, int section, int card)
-    {
-        var page = Assert.IsType<ArtistPageViewModel>(shell.CurrentPage);
-        page.Releases[section].Rows.OfType<CardGridRow>().SelectMany(r => r.Cards).ElementAt(card).OpenCommand.Execute(null);
     }
 
     private static void Scroll(Window window, double y)

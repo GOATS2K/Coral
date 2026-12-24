@@ -25,17 +25,14 @@ export function ArtistYear({ artist, year }: { artist: string; year?: number | n
   )
 }
 
-/** onOpen: a click opens the release's tracklist on the page (the artist page); Ctrl/⌘-click still opens the album. */
-export function AlbumCard({ album, subtitle = 'artist', subtitleText, onOpen, open }: {
-  album: SimpleAlbum; subtitle?: 'artist' | 'type' | 'compilation'; subtitleText?: string; onOpen?: () => void; open?: boolean
-}) {
+export function AlbumCard({ album, subtitle = 'artist', subtitleText }: { album: SimpleAlbum; subtitle?: 'artist' | 'type' | 'compilation'; subtitleText?: string }) {
   const sub = subtitleText ?? (subtitle !== 'artist'
     ? [subtitle === 'type' ? kindLabel(album.type) : 'Compilation', album.releaseYear || null].filter(Boolean).join(' · ')
     : <ArtistYear artist={artistLine(album.artists, album.type)} year={album.releaseYear} />)
   const small = art(album.artworks, 'small')
   return (
     <HoverCard to={`/albums/${album.id}`} menu={() => albumMenu(album)} urls={small ? [small] : []} kind="album" id={album.id} label={album.name}
-      load={() => albumTracks(album.id)} onOpen={onOpen} open={open}>
+      load={() => albumTracks(album.id)}>
       <Cover artwork={album.artworks} alt={`Cover of ${album.name}`} />
       <b className="ell">{album.name}</b>
       <i className={typeof sub === 'string' ? 'ell sub' : 'sub split'}>{sub}</i>
@@ -68,9 +65,9 @@ const PlayGlyph = () => (
  * On mouse layouts, hovering or focusing a card dims its art and shows play (in the cover's dominant
  * colour) and ··· (the card's menu). The buttons sit beside the link, not inside it. The colour is read on first hover.
  */
-function HoverCard({ to, menu, urls, kind, id, label, load, canPlay = true, onOpen, open, children }: {
+function HoverCard({ to, menu, urls, kind, id, label, load, canPlay = true, children }: {
   to: string; menu: () => MenuSpec; urls: string[]; kind: 'album' | 'playlist'; id: string; label: string
-  load: () => Promise<Track[]>; canPlay?: boolean; onOpen?: () => void; open?: boolean; children: ReactNode
+  load: () => Promise<Track[]>; canPlay?: boolean; children: ReactNode
 }) {
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
@@ -81,9 +78,8 @@ function HoverCard({ to, menu, urls, kind, id, label, load, canPlay = true, onOp
   if (here && !dom) warm()
   const play = async () => here ? engine.toggle() : engine.playTracks(await load(), 0, { kind, id }, false)
   return (
-    <div className={`card-wrap${here ? ' here' : ''}${open ? ' open' : ''}`} onPointerEnter={warm} onFocus={warm}>
-      <Link ref={card} to={to} className="card" {...menuProps(menu)} {...(onOpen ? { 'aria-expanded': !!open } : {})}
-        onClick={onOpen ? (e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); onOpen() } } : undefined}>{children}</Link>
+    <div className={`card-wrap${here ? ' here' : ''}`} onPointerEnter={warm} onFocus={warm}>
+      <Link ref={card} to={to} className="card" {...menuProps(menu)}>{children}</Link>
       <div className="card-hover">
         <span className="card-dim" />
         {canPlay && (

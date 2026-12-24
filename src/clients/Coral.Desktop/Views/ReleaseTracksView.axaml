@@ -10,28 +10,8 @@
        Block (the list view): one line with the 128px cover, the title (28/36 Bold) at the cover's top edge, the line
        (13/18, other artists as links) under it, and at the cover's bottom edge the icons Play (a glass circle), Shuffle,
        heart and ···. A hairline 16 below, the numbered rows 16 below that. The rows' hover reaches 12 past the cover's
-       edge and the times.
-       Side (the grid view): the 400 column beside the covers, in the Settings card fill, r12. Long track titles wrap;
-       no key or BPM. -->
+       edge and the times. -->
   <UserControl.Styles>
-    <Style Selector="StackPanel.side Button.pill">
-      <Setter Property="Padding" Value="12,0,16,0" />
-    </Style>
-    <Style Selector="StackPanel.side Button.pill.text">
-      <Setter Property="Padding" Value="16,0" />
-    </Style>
-    <!-- The column is narrow: a long title takes two lines, and key and BPM stay in the list view. -->
-    <Style Selector="Border.side Button.tr">
-      <Setter Property="Height" Value="NaN" />
-      <Setter Property="MinHeight" Value="44" />
-      <Setter Property="Padding" Value="12,4" />
-    </Style>
-    <Style Selector="Border.side TextBlock.title">
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-    <Style Selector="Border.side Panel.cells">
-      <Setter Property="IsVisible" Value="False" />
-    </Style>
     <!-- An artist's name in the line: the text colour, underlined under the mouse. -->
     <Style Selector="Button.lineLink">
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
@@ -48,7 +28,7 @@
     </Style>
   </UserControl.Styles>
   <Panel>
-    <StackPanel IsVisible="{Binding Block}">
+    <StackPanel>
       <Border Name="Line" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" Padding="0,0,0,16">
         <Grid ColumnDefinitions="128,*" ColumnSpacing="20">
           <Button Classes="plain coverLink" Width="128" Height="128" Padding="0" CornerRadius="8" Command="{Binding GoToAlbumCommand}"
@@ -95,44 +75,5 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </StackPanel>
-
-    <Border Classes="side" IsVisible="{Binding Side}" Background="{DynamicResource FieldGroup}" BorderBrush="{DynamicResource SettingsGroupEdge}" BorderThickness="1"
-            CornerRadius="12" Padding="16,16,16,8">
-      <StackPanel>
-        <DockPanel>
-          <Button DockPanel.Dock="Right" AutomationProperties.Name="Close" ToolTip.Tip="Close" Classes="plain ib glass" Command="{Binding CloseCommand}" VerticalAlignment="Center">
-            <c:Icon Data="{x:Static t:Icons.Close}" Size="18" />
-          </Button>
-          <Border DockPanel.Dock="Left" Width="72" Height="72" Margin="0,0,16,0" VerticalAlignment="Top">
-            <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" />
-          </Border>
-          <StackPanel VerticalAlignment="Center" Spacing="4" Margin="0,0,16,0">
-            <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-            <!-- The line: "with " and the other artists as links, then the year, tracks and length (ReleaseTracksView.axaml.cs). -->
-              <TextBlock Classes="t13 dim line" TextWrapping="Wrap" />
-          </StackPanel>
-        </DockPanel>
-        <StackPanel Classes="side" Orientation="Horizontal" Spacing="12" Margin="0,16,0,8">
-          <Button AutomationProperties.Name="Play" Classes="plain pill accent" Command="{Binding PlayCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
-              <TextBlock Text="Play" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Button AutomationProperties.Name="Shuffle" Classes="plain pill" Command="{Binding ShufflePlayCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
-              <TextBlock Text="Shuffle" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Button Classes="plain pill text" Content="Go to album" Command="{Binding GoToAlbumCommand}" />
-        </StackPanel>
-        <ItemsControl ItemsSource="{Binding Rows}" Margin="-8,0" ClipToBounds="False">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackNumberRow /></DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
-    </Border>
   </Panel>
 </UserControl>

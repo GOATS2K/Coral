@@ -544,11 +544,10 @@ public sealed partial class ShellViewModel : ObservableObject
     public Uri? Art(ArtworkDto? artwork, bool large = false) => Api?.Resolve(large ? artwork?.Original : artwork?.Medium);
 
     /// <summary>An album card reads "Artist · Year" unless a page gives its own subtitle.</summary>
-    /// <summary>An album card; <paramref name="open"/> replaces opening the album (the artist page opens its tracklist).</summary>
-    public CardViewModel AlbumCard(SimpleAlbumDto a, string? subtitle = null, Action? open = null)
+    public CardViewModel AlbumCard(SimpleAlbumDto a, string? subtitle = null)
     {
         var line = subtitle ?? a.ArtistLine();
-        return new(a.Name, line, Art(a.Artworks), null, open ?? (() => OpenAlbum(a.Id)))
+        return new(a.Name, line, Art(a.Artworks), null, () => OpenAlbum(a.Id))
         {
             Target = AlbumTarget(a),
             Year = subtitle is null && a.ReleaseYear > 0 ? (line.Length > 0 ? " · " : "") + a.ReleaseYear : null,

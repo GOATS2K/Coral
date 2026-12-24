@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
 import { api, art, get, type SimpleAlbum, type Track } from '../api/client'
 import { keys, loadArtist } from '../api/queries'
 import { orderReleases, releaseGroups, type ReleaseGroup, type ReleaseKind } from '../lib/discography'
@@ -49,7 +49,16 @@ const barTop = () => window.matchMedia(narrowQuery).matches ? 0 : 64
 /** Own releases sit under their type's heading, so their line starts with the year. Others start with their artists. */
 const byLine = (g: ReleaseGroup, r: SimpleAlbum) => g.sub === 'artist' ? artistLine(r.artists, r.type) : g.sub === 'compilation' ? 'Compilation' : undefined
 
+/** The picked type and the scroll position of each visit (history entry), so back from an album returns to them. */
+const places = new Map<string, { filter: 'all' | ReleaseKind; scroll: number }>()
+
+/** Each history entry gets its own page, with the place it had. */
 export function Artist() {
+  const { key } = useLocation()
+  return <ArtistPage key={key} place={key} />
+}
+
+function ArtistPage({ place }: { place: string }) {
   const { id = '' } = useParams()
   // One query with the discography and the album page's "More by": opened from either, the page shows at once.
   const artist = useServer(keys.artist(id), () => loadArtist(id))
@@ -66,9 +75,19 @@ export function Artist() {
   const [sort, setSort] = useAtom(discographySortAtom)
   const [view, setView] = useAtom(artistViewAtom)
   const narrow = useNarrow()
-  const [filter, setFilter] = useState<'all' | ReleaseKind>('all')
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [back] = useState(() => places.get(place))
+  const [filter, setFilter] = useState<'all' | ReleaseKind>(back?.filter ?? 'all')
   const { mark: barMark, stuck: barIsStuck } = useStuck(barTop)
+  const hero = useRef<HTMLDivElement>(null)
+  const loaded = !!artist.data && artist.data.id === id
+  useEffect(() => {
+    const el = hero.current?.closest('.content')
+    if (!el) return
+    const save = () => places.set(place, { filter, scroll: el.scrollTop })
+    save()
+    el.addEventListener('scroll', save, { passive: true })
+    return () => el.removeEventListener('scroll', save)
+  }, [place, filter, loaded])
 
   if (!a) return <Page title="Artist" wash="plain"><PageState load={artist} title="Artist" label="Loading artist" /></Page>
   const playingHere = context?.kind === 'artist' && context.id === a.id
@@ -76,10 +95,6 @@ export function Artist() {
   const mostPlayed: Track[] = most.data ?? []
   const groups = releaseGroups(a)
   const shownGroups = filter === 'all' ? groups : groups.filter((g) => g.id === filter)
-  const opened = view === 'grid' ? groups.flatMap((g) => g.list).find((r) => r.id === openId) : undefined
-  const openedGroup = opened && groups.find((g) => g.list.includes(opened))
-  const toggle = (r: SimpleAlbum) => setOpenId((o) => o === r.id ? null : r.id)
-  const side = !narrow && opened
 
   // The pills, sort and view stay under the top bar while the page scrolls.
   const bar = (
@@ -93,7 +108,7 @@ export function Artist() {
       )}
       <div className="disco-tools">
         <SortMenu options={sorts} value={sort} onChange={setSort} />
-        <ViewSwitch value={view} onChange={(v) => { setView(v); setOpenId(null) }} />
+        <ViewSwitch value={view} onChange={setView} />
       </div>
     </div>
   )
@@ -101,11 +116,11 @@ export function Artist() {
   const sections = shownGroups.map((g) => view === 'list' ? (
     <div className="disco-type" key={g.id}>
       {filter === 'all' && <div className="h3"><h3>{g.title}</h3></div>}
-      {orderReleases(g.list, sort).map((r) => <ReleaseTracks artistId={a.id} key={r.id} release={r} variant="block" by={byLine(g, r)} />)}
+      {orderReleases(g.list, sort).map((r) => <ReleaseTracks artistId={a.id} key={r.id} release={r} by={byLine(g, r)} />)}
     </div>
   ) : (
     <CoverSection key={g.id} group={g} sort={sort} narrow={narrow} picked={filter !== 'all'} capped={filter === 'all' && groups.length > 1}
-      openId={openId} onOpen={toggle} onSeeAll={() => setFilter(g.id)} />
+      onSeeAll={() => setFilter(g.id)} />
   ))
 
   // "2 albums · 24 EPs · 19 singles": the artist's own releases.
@@ -113,8 +128,8 @@ export function Artist() {
     .map(([id, one]) => plural(groups.find((g) => g.id === id)?.list.length ?? 0, one)).filter((t) => !t.startsWith('0 ')).join(' · ')
 
   return (
-    <Page title={a.name} narrowTitle="" wash="cover" washHeight={600} coverUrl={art(releases.find((r) => r.artworks)?.artworks, 'small')} style={style}>
-      <div className="hero artist-hero">
+    <Page title={a.name} restoreScroll={back?.scroll} narrowTitle="" wash="cover" washHeight={600} coverUrl={art(releases.find((r) => r.artworks)?.artworks, 'small')} style={style}>
+      <div ref={hero} className="hero artist-hero">
         <div className="meta">
           <h1>{a.name}</h1>
           <span className="details num">{own}</span>
@@ -141,29 +156,19 @@ export function Artist() {
           <div className="h2"><h2>Discography</h2></div>
           <div ref={barMark} className="stuck-mark" />
           {bar}
-          {side ? (
-            <div className="disco-split">
-              <div className="disco-main">{sections}</div>
-              <ReleaseTracks artistId={a.id} key={opened.id} release={opened} variant="side" by={byLine(openedGroup, opened)} onClose={() => setOpenId(null)} />
-            </div>
-          ) : sections}
+          {sections}
         </section>
-      )}
-      {narrow && opened && openedGroup && (
-        <ReleaseTracks artistId={a.id} key={opened.id} release={opened} variant="sheet" by={byLine(openedGroup, opened)} onClose={() => setOpenId(null)} />
       )}
     </Page>
   )
 }
 
 /**
- * One type of release as covers. A click opens its tracks: beside the covers on big screens, in a sheet on phones.
- * Big screens: two rows in All, then See all. Phones: one row that scrolls sideways (ten covers) in All, then See all;
+ * One type of release as covers. A click opens the album page. Big screens: two rows in All, then See all. Phones: one row that scrolls sideways (ten covers) in All, then See all;
  * a picked type is a grid of two columns.
  */
-function CoverSection({ group, sort, narrow, picked, capped, openId, onOpen, onSeeAll }: {
-  group: ReleaseGroup; sort: string; narrow: boolean; picked: boolean; capped: boolean; openId: string | null
-  onOpen: (r: SimpleAlbum) => void; onSeeAll: () => void
+function CoverSection({ group, sort, narrow, picked, capped, onSeeAll }: {
+  group: ReleaseGroup; sort: string; narrow: boolean; picked: boolean; capped: boolean; onSeeAll: () => void
 }) {
   const { ref, cols } = useColumns()
   const list = orderReleases(group.list, sort)
@@ -181,8 +186,7 @@ function CoverSection({ group, sort, narrow, picked, capped, openId, onOpen, onS
       )}
       <div ref={ref} className={row ? 'cards one-row' : 'cards wrap'}>
         {shown.map((r) => (
-          <AlbumCard key={r.id} album={r} subtitle={group.sub} subtitleText={group.sub === 'type' ? String(r.releaseYear || '') : undefined}
-            onOpen={() => onOpen(r)} open={r.id === openId} />
+          <AlbumCard key={r.id} album={r} subtitle={group.sub} subtitleText={group.sub === 'type' ? String(r.releaseYear || '') : undefined} />
         ))}
       </div>
     </div>

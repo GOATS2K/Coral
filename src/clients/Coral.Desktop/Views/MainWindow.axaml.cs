@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.ViewModels;
 
@@ -107,7 +108,11 @@ public partial class MainWindow : Window
             SearchView.FocusFirstRow(this);
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
-        Scroller.ScrollChanged += (_, _) => UpdateTopBar();
+        Scroller.ScrollChanged += (_, _) =>
+        {
+            UpdateTopBar();
+            if (Shell?.CurrentPage is { KeepsPlace: true } page && !_placing) page.ScrollY = Scroller.Offset.Y;
+        };
         // Card grids take as many columns as the content width holds.
         ContentArea.PropertyChanged += (_, e) =>
         {
@@ -154,7 +159,7 @@ public partial class MainWindow : Window
             shell.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ShellViewModel.Modal)) QuickSearchFocus(shell.Modal);
-                if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) Scroller.Offset = default;
+                if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) ShowPlace(shell.CurrentPage);
                 if (e.PropertyName == nameof(ShellViewModel.Tablet)) ApplyLayoutMode(shell.Tablet);
                 // The banner's menu goes with the banner.
                 if (e.PropertyName == nameof(ShellViewModel.Toast) && shell.Toast is not { OpensMenu: true }) _bannerMenu?.Hide();
@@ -444,6 +449,22 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The top bar is transparent at rest and frosted with a hairline once content scrolls under it.</summary>
+    /// <summary>A new page starts at the top. A page that keeps its place (back to the artist page) goes back to where
+    /// it was, once its view is laid out.</summary>
+    private void ShowPlace(PageViewModel? page)
+    {
+        var y = page is { KeepsPlace: true } ? page.ScrollY : 0;
+        _placing = true;
+        Scroller.Offset = default;
+        if (y <= 0) { _placing = false; return; }
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (Shell?.CurrentPage == page) Scroller.Offset = new Vector(0, y);
+            _placing = false;
+        }, DispatcherPriority.Loaded);
+    }
+    private bool _placing;
+
     private void UpdateTopBar()
     {
         var scrolled = Scroller.Offset.Y > 2;

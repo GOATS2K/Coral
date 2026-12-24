@@ -48,6 +48,7 @@ desktop (`design/sign-in-available`, `SignInDesign.tsx`), with the same words an
    Sign in goes, because the card says the same.
 7. **Motion.** The card and the fields crossfade. With Reduce Motion it is the 200 ms crossfade of the design rules.
 8. **Refused after all (403).** As today: the fields come back with "Enter your username and password".
+   A late refusal is dropped when the address has changed since, as in the web app.
 
 **Never:** sign in by itself. After Sign out the server is asked again and the card shows. Only a press on Sign in
 signs in. No code calls `signIn()` from the server's answer.

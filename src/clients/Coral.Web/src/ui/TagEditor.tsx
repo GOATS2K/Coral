@@ -73,6 +73,7 @@ function Field({ k, files, edits, set, of, quiet, label, end }: {
   const name = label ?? tagName(k)
   const data = isData(was) || (was === null && files.some((f) => isData(f.tags[k])))
   const long = isLong(was) || files.some((f) => isLong(f.tags[k] ?? null))
+  const several = Math.max(1, ...(of ? [of] : files).map((f) => f.counts?.[k] ?? 1))
   const props = {
     readOnly: data, title: data ? 'Data of another app, for example Serato' : undefined,
     id: `tag-${id}`, value: shown ?? '', spellCheck: false, 'data-no-focus': files.length > 1 ? '' : undefined, 'aria-label': of ? `${name}, ${baseName(of.path)}` : name,
@@ -81,7 +82,8 @@ function Field({ k, files, edits, set, of, quiet, label, end }: {
   }
   return (
     <label className={`te-field te-${k.replace(/[^a-z]/g, '')}${data ? ' data' : ''}${data || long ? ' wide' : ` ${room(k, files)}`}`}>
-      {!quiet && <span className="te-name">{name}</span>}
+      {/* A field the file stores several times: its values are joined, kept as stored unless edited */}
+      {!quiet && <span className="te-name">{name}{several > 1 && <> · {several} values</>}</span>}
       {/* Long by what the file holds, never by what is typed: typing must not swap the field and lose the focus */}
       {long && !data ? <textarea {...props} /> : end ? <span className="te-with"><input {...props} />{end}</span> : <input {...props} />}
     </label>

@@ -15,7 +15,11 @@ const target = (to: SaveTo): Schemas['SaveTarget'] => (to === 'coral' ? 'Coral' 
 /** One file as the editor works on it: the TagFile the panes draw, and what the server said about it. */
 export function tagFile(t: Schemas['TrackTagsDto']): TagFile {
   const tags: Record<string, string> = {}
-  for (const tag of t.tags) if (tag.value != null) tags[tag.key] = tag.value
+  const counts: Record<string, number> = {}
+  for (const tag of t.tags) {
+    if (tag.value != null) tags[tag.key] = tag.value
+    if (tag.count > 1) counts[tag.key] = tag.count
+  }
   return {
     path: t.folder ? `${t.folder}/${t.fileName}` : t.fileName,
     tags,
@@ -23,6 +27,7 @@ export function tagFile(t: Schemas['TrackTagsDto']): TagFile {
     stamp: t.stamp,
     writable: t.writable,
     appData: t.appData,
+    counts,
   }
 }
 

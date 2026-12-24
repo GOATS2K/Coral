@@ -35,21 +35,31 @@ From the code, not seen in a run:
 - Sign out, and a 401 of the current session, stop the music and clear the player, queue, Now playing and lock screen.
 - The seconds heard reach the server before its session ends. The sign-in page never waits for that.
 - Only the session that is signed in now can sign the app out, save tokens or change the offline state.
+- The user's own Sign out deletes all downloads. The user's decision: "Downloads should be deleted on sign out."
 
 ## What changes
 
-### 1. Each session knows whether it is the current one (`AppModel`)
+### 1. Each session knows whether it is the current one (`SignedInSession`)
 
-- `makeAPI` gives each `CoralAPI` a session id (`UUID`), and `AppModel` keeps the current one. `signOut` clears it.
+- A small type in a new file, `Coral/App/SignedInSession.swift`, holds a session's id (`UUID`) and its guarded
+  callbacks. `AppModel` only holds the current one, and `signOut` clears it.
 - All four callbacks (`onTokens`, `onUnauthorized`, `onReachable`, `onUnreachable`) go to the main actor and do nothing
-  when their id is not the current one. An ignored 401 is one line in `AuthLog`.
-- `CoralAPI` stays as it is: the old one still works for the last reports, with its own tokens in memory.
+  when their session is not the current one.
+- `CoralAPI` writes "signing out" today before anyone checks the session. It now passes the operation name to
+  `onUnauthorized`, and `SignedInSession` writes the `AuthLog` line after its check:
+  - The current session, as today: `401 on UpdatePlay: signing out`
+  - An old session, and nothing else: `401 on UpdatePlay: old session, ignored`
+- An old `CoralAPI` still works for the last reports, with its own tokens in memory.
+- `loadLibrary` sets the role only when the session is still the same after the wait, so the old user's role never
+  reaches the new one.
 
 ### 2. Sign out ends playback (`AppModel.signOut`, `Player`, `RemoteControl`)
 
-`signOut` does this in one step on the main actor, for the button and for a 401:
+There are two ways into the same sign-out: the user's own Sign out, and a 401 of the current session. Only the user's own
+Sign out deletes downloads (part 4). Both do this in one step on the main actor:
 
-1. `RemoteControl` leaves Play on (below).
+1. `RemoteControl.leave()` leaves Play on (part 3). It copies the queue, the current item and the position into the last
+   "paused" report before the player is cleared.
 2. `Player.signedOut()` (new, in `Player+PlayOn.swift`, next to `halt` and `clearNowPlaying`):
    - `halt()`: reports the play, stops mpv, lets the audio session go so other apps can carry on.
    - Clears the queue, index, source, context, position, error, artwork, More like this and its running request, the
@@ -58,7 +68,8 @@ From the code, not seen in a run:
    - It never sends a Play on command, so another device that plays goes on.
 3. The rest as today, plus: Now playing, sheets and notices close (`Navigation.reset()`). Without this, a 401 with Now
    playing open would open it again at the next play.
-4. The session ends in the background: wait for the play reports, then `logout`. All of it is one `BackgroundWork`, so
+4. The session ends in the background: wait for the play reports, cancel the server's download jobs (the user's own Sign
+   out only), then `logout`. All of it is one `BackgroundWork`, so
    it can finish when the user leaves the app.
 
 `Player` keeps one task that ends when every report so far has ended (`endPlay` adds to it). A track skipped just before
@@ -66,52 +77,77 @@ Sign out is then reported too, and `logout` never overtakes a report.
 
 A server that never answers: each request has its 15 s limit, nobody waits for it, and the server's session stays.
 
-Requests that start music when they are answered (Start radio, an artist's Play) check after the wait that the session is
+Requests that start music when they are answered (Start radio, an artist's Play, a recent song in Search) check after the wait that the session is
 still the same. Else music could start after Sign out.
 
 ### 3. Play on
 
 - When this iPhone is the player, its last message on the hub is "paused", at the current position, with the queue as it
-  was. Then the hub closes, after at most 2 s. Other devices show the pause at once and can carry on from there. The
+  was. Then the hub closes, when the report is sent or after at most 2 s. Other devices show the pause at once and can carry on from there. The
   server drops this iPhone after its 20 s, as today.
 - This also covers signing in again within those 20 s: the hub no longer says that this iPhone plays.
+- `leave()` takes the hub out of `RemoteControl`, removes its callbacks and gives it to a task of its own, which sends the
+  report and closes the hub. `CoralApp`'s `disconnect()` comes just after: it finds no hub and closes nothing, so it can't
+  cut off the report. A new sign-in makes a new hub.
 - When another device plays, the hub closes and nothing is sent.
 - No server change.
 
 ### 4. Downloads
 
-- Same account back, on any address of the server: as today. Running downloads go on while signed out, and the files
-  stay.
-- **Another account signs in: finished downloads stay, as today. Only what is still running stops.** Tracks already on
-  the phone stay in the list. A download with no finished track leaves the list. This is what Stop does in the Live
-  Activity today (`Downloads.stopQueue()`), so there is no new code path. So no new files of the earlier account land
-  for the next one.
-- No finished file is ever deleted by signing in. Accounts are compared by the server's user id, a Guid that each
-  server makes itself. A different id can be another person, but also the same person on a second server, on a rebuilt
-  server, or with their own second account. The app can't tell these apart.
-- Stopping is right in those cases too: the running links belong to the earlier server, and `enqueue` would put them on
-  the new server's address.
-- The user id is saved in `UserDefaults` at sign-in (it is not a secret). An app updated from an older version has no
-  saved id: it is saved at the next library load. With no id saved, nothing stops.
-- The stop waits for the saved list (`ready()`) and runs before `resume()`, so nothing of the earlier account starts
-  again.
+The user's own Sign out:
+- Deletes all downloads: finished ones, running ones, their list and the Live Activity. This includes a download that
+  finishes after Sign out: its transfer is cancelled, and a file that still lands is deleted.
+- The list is empty at once and the sign-in page shows at once. The files go off the main thread.
+- A small "delete downloads" mark is saved (`UserDefaults`) before the delete starts and removed when it is finished. A
+  launch that finds the mark finishes the delete before it loads the list or picks up iOS's running transfers. After a
+  new sign-in, new downloads start when the delete is finished.
+
+A 401 of the current session:
+- The files stay and running downloads go on. The same account finds them as they were, on any address of the server.
+- When an account with another user id signs in, everything is deleted before that account's session starts, in the same
+  way and with the same mark.
+- The user id is a Guid from the server, saved in `UserDefaults` at sign-in (it is not a secret) and kept after a 401. An
+  app updated from an older version has none: it is saved at the next library load.
+- No saved id when an account signs in after a 401: the files stay and that account is saved as theirs. The app can't
+  tell who they belong to.
+
+What is deleted: only Coral's own download files, with names of the form `<track id>.<container>`, in Coral's Downloads
+folder. "Remove all downloads" empties the whole folder today; it gets the same rule.
+
+### 5. Sign out asks first
+
+- With downloads on the phone, Sign out asks, with their size. iOS's own confirmation dialog, as "Remove all downloads"
+  uses in Settings.
+- With nothing on the phone it signs out without asking, also when a first download has only started.
+- **Design first:** the dialog is built first, with a `#Preview` and a shot case, and shown as a picture. The rest is built
+  after the user approves it.
 
 Listening history and saved covers stay on the phone at Sign out. That is today's choice and stays.
 
 ### Copy
 
-No new or changed copy.
+| Where | Before | After |
+| --- | --- | --- |
+| Sign out dialog, title | — | Sign out? |
+| Sign out dialog, text | — | This also removes 158 MB of downloads from this iPhone. (the real size) |
+| Sign out dialog, button | — | Sign out |
+| Sign out dialog, button | — | Cancel |
 
 ## Files (`src/clients/Coral.iOS`)
 
 | File | Change |
 | --- | --- |
-| `Coral/App/AppModel.swift` | session id, guarded callbacks, `signOut` order, user id at sign-in |
+| `Coral/App/SignedInSession.swift` | new: the session id, the guarded callbacks, the 401 log lines |
+| `Coral/App/AppModel.swift` | holds the current session, the two ways to sign out and their order, the role's check, user id |
+| `Coral/API/CoralAPI.swift` | passes the operation name to `onUnauthorized`, no longer writes the 401 line |
 | `Coral/App/Navigation.swift` | `reset()` |
-| `Coral/App/RemoteControl.swift`, `RemoteControl+Playing.swift` | last "paused" report, then close |
+| `Coral/App/RemoteControl.swift`, `RemoteControl+Playing.swift` | `leave()`: last "paused" report, then close |
 | `Coral/App/CoralApp.swift` | gives `AppModel` the `RemoteControl` |
 | `Coral/Player/Player.swift`, `Player+PlayOn.swift` | `signedOut()`, the task for all reports, Start radio's check |
-| `Coral/UI/Library/ArtistView.swift` | the check after the wait |
+| `Coral/Player/Downloads.swift`, `DownloadStore.swift`, `DownloadRunner.swift` | delete all, the mark, finishing it at launch, only Coral's files |
+| `Coral/UI/Settings/AccountPage.swift` | the question before Sign out |
+| `Coral/UI/Library/ArtistView.swift`, `Coral/UI/SearchView.swift` | the check after the wait |
+| `CoralTests/Shots/ShotCases.swift` | the dialog's shot case |
 | `CoralTests/SignOutTests.swift` | new |
 | `CoralUITests/SignOutUITests.swift` | new |
 
@@ -123,26 +159,35 @@ Unit tests (`SignOutTests`, no server: a fake transport, a fake `PlaySink`, a fa
 - A transport that never answers: `signOut` returns at once and the app is signed out.
 - A 401 of the current session signs out and clears the player.
 - A late 401 of an old session leaves the new session, its queue and its tokens. Also with no music.
-- A late token refresh and a late network failure of an old session change nothing.
+- A late token refresh, a late network failure and a late role answer of an old session change nothing.
+- The log line for a 401 of the current session and of an old one.
+- `disconnect()` right after `leave()` doesn't cut off the "paused" report, which has the queue and position from before
+  the clear.
 - Another device plays: Sign out sends it no command. This iPhone plays: the last report says "paused".
-- Downloads: the same id keeps running downloads. Another id stops them and keeps every finished track, its file and its
-  row. No saved id changes nothing.
+- Sign out with finished and running downloads: files, rows, transfers and list are gone, and jobs are cancelled before
+  `logout`.
+- The app closed during the delete: a new start with the mark finishes it, and nothing of it is listed or picked up.
+- A 401, then the same user: files, list and running downloads as they were.
+- A 401, then another user: everything is gone before the new session starts.
+- A 401 with no saved user id: the files stay and the new id is saved.
+- Another file in the Downloads folder stays, for Sign out and for Remove all.
 
 UI test (`SignOutUITests/testSignOutStopsTheMusic`): play, sign out, sign in, no mini player, play another album, the
 position moves, still signed in. A UI test can't hear, so silence is checked through a DEBUG value in `UITestProbe`:
 whether mpv is idle. The test signs in with only the address (local sign-in), so no password sheet appears.
 It fails on main today at "still signed in".
 
+UI test (`SignOutUITests/testSignOutAsksWithDownloads`): with a download on the phone, Sign out asks. Cancel stays signed in
+and keeps it. Sign out shows the sign-in page, and after signing in again Downloads is empty. The first test covers Sign out
+with no downloads, which doesn't ask.
+
 By hand on the simulator: the lock screen after Sign out, and the Play on watcher from this plan's first run.
 Then the UI classes `SignInUITests`, `SessionUITests`, `PlaybackUITests` and `DownloadsUITests`, and all unit tests. The
-new test runs three times. It is not added to CI's smoke tests; the unit tests run there.
+new tests run three times each. They are not added to CI's smoke tests; the unit tests run there.
 
 ## Open questions
 
-1. **Should another person on this iPhone see the earlier account's finished downloads?** The plan leaves them, as today:
-   the next account sees them in Downloads and can remove them with "Remove all downloads". To keep them apart, the app
-   would have to ask at sign-in ("Keep" or "Remove"), because a different account can be the same person. That is a new
-   dialog with new copy, so it needs a design and is best a task of its own.
+None. The user decided what happens to downloads (part 4). The dialog's picture waits for approval before the rest is built.
 
 ## Found, not part of this task
 

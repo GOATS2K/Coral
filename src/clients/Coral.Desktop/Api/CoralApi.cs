@@ -354,6 +354,7 @@ public sealed class CoralApi : ICoralApi
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or System.Net.Sockets.SocketException)
         {
             // Fall back to the machine name below.
+            Console.Error.WriteLine($"[Coral] this computer's name: {e.Message}");
         }
         return Environment.MachineName;
     }
@@ -822,8 +823,9 @@ public sealed class CoralApi : ICoralApi
                 if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String)
                     return new ApiError { Error = v.GetString()! };
         }
-        catch (JsonException)
+        catch (JsonException e)
         {
+            Console.Error.WriteLine($"[Coral] an error answer ({(int)status}) with no JSON: {e.Message}");
         }
         return new ApiError { Error = $"The server answered with an error ({(int)status})." };
     }

@@ -1,0 +1,172 @@
+using System.Net;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Coral.Desktop.Api;
+using Coral.Desktop.Services;
+using Coral.Desktop.ViewModels;
+using NSubstitute;
+
+namespace Coral.Desktop.Tests;
+
+/// <summary>What a failed click says, once, and what it leaves.</summary>
+[Collection(nameof(Snapshots))]
+public class GuardTests
+{
+    private static readonly CoralApiException Gone = CoralApiException.UnreachableServer(new HttpRequestException("down"));
+    private static readonly CoralApiException Refused = new(new ApiError { Error = "You can’t change this." }, HttpStatusCode.Forbidden);
+    private static readonly IOException DiskFull = new("No space left on device", 28);
+
+    private static readonly Dictionary<string, Exception> Failures = new()
+    {
+        ["Couldn’t reach the server."] = Gone,
+        ["You can’t change this."] = Refused,
+        ["This computer is out of space."] = DiskFull,
+        ["Something went wrong."] = new InvalidOperationException("a bug"),
+    };
+
+    [AvaloniaTheory]
+    [InlineData("Couldn’t reach the server.")]
+    [InlineData("You can’t change this.")]
+    [InlineData("This computer is out of space.")]
+    [InlineData("Something went wrong.")]
+    public async Task A_failed_click_says_why_once_and_is_undone(string says)
+    {
+        var e = Failures[says];
+        var (shell, toasts) = await Shell();
+        var undone = 0;
+        await shell.Guarded(() => throw e, () => undone++);
+        Assert.Equal(says, Assert.Single(toasts));
+        Assert.Equal(1, undone);
+        Assert.Equal(e == Gone, shell.Offline);
+        // Again, already offline: the second click says why too.
+        await shell.Guarded(() => throw e);
+        Assert.Equal(2, toasts.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task A_cancelled_click_is_undone_and_says_nothing()
+    {
+        var (shell, toasts) = await Shell();
+        var undone = false;
+        await shell.Guarded(() => throw new OperationCanceledException(), () => undone = true);
+        Assert.True(undone);
+        Assert.Empty(toasts);
+    }
+
+    [AvaloniaFact]
+    public async Task No_toast_while_the_server_restarts_on_purpose()
+    {
+        var (shell, toasts) = await Shell();
+        ((IServerRestartHost)shell).RestartStarted();
+        await shell.Guarded(() => throw Gone);
+        Assert.Empty(toasts);
+        Assert.False(shell.Offline);
+    }
+
+    [Fact]
+    public async Task A_rollback_or_a_message_that_throws_goes_no_further()
+    {
+        var told = false;
+        Assert.False(await Guard.Run(() => throw new InvalidOperationException("first"), "test", _ => told = true, () => throw new InvalidOperationException("rollback")));
+        Assert.True(told);
+        Assert.False(await Guard.Run(() => throw new InvalidOperationException("first"), "test", _ => throw new InvalidOperationException("tell")));
+        Assert.True(await Guard.Run(() => Task.CompletedTask, "test"));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Couldn’t reach the server.")]
+    [InlineData("You can’t change this.")]
+    [InlineData("This computer is out of space.")]
+    [InlineData("Something went wrong.")]
+    public async Task The_Tracks_page_has_its_own_lines(string failure)
+    {
+        var e = Failures[failure];
+        var api = Make.Api();
+        Make.ServeTracks(api, [Make.Track("One"), Make.Track("Two")]);
+        var (shell, toasts) = await Shell(api);
+        var page = new TracksPageViewModel(shell);
+        shell.Navigate(page);
+        await Until(() => page.Tracks.Count == 2);
+        api.TrackPage(default, "", 0, 0, default).ReturnsForAnyArgs<TrackPageDto>(_ => throw e);
+        api.Shuffle("", 0, default).ReturnsForAnyArgs<IReadOnlyList<SimpleTrackDto>>(_ => throw e);
+
+        page.PlayCommand.Execute(null);
+        await Until(() => toasts.Count > 0);
+        page.ShufflePlayCommand.Execute(null);
+        await Until(() => toasts.Count > 1);
+        Assert.Equal(["Can’t play. Try again.", "Can’t shuffle. Try again."], toasts);
+        Assert.Empty(shell.Player.Queue);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Couldn’t reach the server.")]
+    [InlineData("You can’t change this.")]
+    [InlineData("This computer is out of space.")]
+    [InlineData("Something went wrong.")]
+    public async Task Start_radio_has_its_own_line(string failure)
+    {
+        var e = Failures[failure];
+        var api = Make.Api();
+        api.RadioForTrack(default).ReturnsForAnyArgs<IReadOnlyList<SimpleTrackDto>>(_ => throw e);
+        var (shell, toasts) = await Shell(api);
+        await shell.StartRadio(Make.Track("One"));
+        Assert.Equal("Can’t start radio. Try again.", Assert.Single(toasts));
+    }
+
+    [AvaloniaFact]
+    public async Task A_dialog_shows_its_failure_inside()
+    {
+        string? Shown(Exception e)
+        {
+            var dialog = new ConfirmDialog("Delete?", "", "Delete", () => throw e);
+            dialog.ConfirmCommand.Execute(null);
+            return dialog.Error;
+        }
+        // A dialog has room for what to check.
+        Assert.Equal(Gone.Message, Shown(Gone));
+        Assert.Equal(Refused.Message, Shown(Refused));
+        Assert.Equal("Something went wrong.", Shown(new InvalidOperationException("a bug")));
+        await Task.CompletedTask;
+    }
+
+    /// <summary>Save tracklist edits run one after another; one that fails must not stop the next.</summary>
+    [AvaloniaFact]
+    public async Task A_tracklist_is_saved_after_a_save_that_broke()
+    {
+        var api = Make.Api();
+        var mix = (MixDto)FailingApi.Any(typeof(MixDto))!;
+        var saves = 0;
+        api.Mix(default).ReturnsForAnyArgs(mix);
+        api.SaveTunes(default, null!, default).ReturnsForAnyArgs(_ => ++saves == 1 ? throw new InvalidOperationException("a bug") : Task.FromResult(mix));
+        var (shell, toasts) = await Shell(api);
+        shell.Navigate(new MixPageViewModel(shell, mix.Track.Id));
+        await Until(() => shell.CurrentPage is MixPageViewModel { Mix: not null });
+
+        // The edit itself throws, which nothing expects.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => shell.EditTunes(mix.Track.Id, _ => throw new InvalidOperationException("a bug"), "Edited"));
+        Assert.Equal(SaveResult.Failed, await shell.EditTunes(mix.Track.Id, t => t, "Edited"));
+        Assert.Equal(ShellViewModel.TracklistNotSaved, Assert.Single(toasts));
+        Assert.Equal(SaveResult.Saved, await shell.EditTunes(mix.Track.Id, t => t, "Edited"));
+    }
+
+    private static async Task<(ShellViewModel Shell, List<string> Toasts)> Shell(ICoralApi? api = null)
+    {
+        var ui = await ViewShell.Create(api);
+        List<string> toasts = [];
+        ui.Shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.Toast) && ui.Shell.Toast is { } toast) toasts.Add(toast.Text);
+        };
+        return (ui.Shell, toasts);
+    }
+
+    private static async Task Until(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(5);
+        }
+        Assert.True(condition());
+    }
+}

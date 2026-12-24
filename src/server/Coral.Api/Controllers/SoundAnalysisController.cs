@@ -25,6 +25,12 @@ public record SoundAnalysisStatusDto
     /// <summary>True while tracks are being analysed or waiting their turn; false when idle.</summary>
     public bool Analysing { get; init; }
 
+    /// <summary>
+    /// About this many seconds left, from the speed of the last 10 minutes. Null until that speed is known, after 2
+    /// minutes without a finished track, and when nothing remains.
+    /// </summary>
+    public int? SecondsLeft { get; init; }
+
     /// <summary>How many tracks are analysed at once ("Songs at once").</summary>
     public int MaxConcurrentInstances { get; init; }
 
@@ -71,13 +77,15 @@ public class SoundAnalysisController : ControllerBase
         var analysedCount = trackIds.Count(id => analysed.Contains(id) && !_embeddingWorker.IsReanalysing(id));
         var failedCount = trackIds.Count(id => failed.Contains(id) && !analysed.Contains(id) && !_embeddingWorker.IsReanalysing(id));
 
+        var remaining = trackIds.Count - analysedCount - failedCount;
         return Ok(new SoundAnalysisStatusDto
         {
             TotalTracks = trackIds.Count,
             AnalysedTracks = analysedCount,
             FailedTracks = failedCount,
-            RemainingTracks = trackIds.Count - analysedCount - failedCount,
+            RemainingTracks = remaining,
             Analysing = _embeddingWorker.InFlight > 0,
+            SecondsLeft = _embeddingWorker.Speed.SecondsLeft(remaining),
             MaxConcurrentInstances = _embeddingWorker.MaxConcurrentInstances,
             CpuCores = Environment.ProcessorCount,
         });

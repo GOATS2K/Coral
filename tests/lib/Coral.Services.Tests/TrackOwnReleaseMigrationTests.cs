@@ -51,7 +51,7 @@ public class TrackOwnReleaseMigrationTests : IDisposable
     }
 
     /// <summary>A row with these values, and a plain value in every other column that needs one.</summary>
-    private static async Task Insert(CoralDbContext db, string table, Dictionary<string, object> values)
+    internal static async Task Insert(CoralDbContext db, string table, Dictionary<string, object> values)
     {
         var connection = db.Database.GetDbConnection();
         var columns = new List<(string Name, string Type, bool Required)>();

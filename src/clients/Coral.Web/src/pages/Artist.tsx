@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from 'jotai'
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent } from 'react'
 import { useLocation, useParams } from 'react-router'
 import { api, art, get, type SimpleAlbum, type Track } from '../api/client'
 import { keys, loadArtist, prefetchDiscography } from '../api/queries'
@@ -7,7 +7,7 @@ import { discographyPages, orderReleases, releaseGroups, type ReleaseGroup, type
 import { artistLine, plural } from '../lib/format'
 import { albumTracks, artistTracks, newestFirst as newest } from '../lib/tracks'
 import { useCoverStyle, useServer } from '../lib/hooks'
-import { placeOf, useKeepPlace } from '../lib/keepPlace'
+import { contentScroller, placeOf, useKeepPlace } from '../lib/keepPlace'
 import { useNearReleases } from '../lib/nearReleases'
 import { useStuck } from '../lib/stuck'
 import { useWindowed } from '../lib/windowed'
@@ -52,6 +52,11 @@ const barTop = () => window.matchMedia(narrowQuery).matches ? 0 : 64
 /** Own releases sit under their type's heading, so their line starts with the year. Others start with their artists. */
 const byLine = (g: ReleaseGroup, r: SimpleAlbum) => g.sub === 'artist' ? artistLine(r.artists, r.type) : g.sub === 'compilation' ? 'Compilation' : undefined
 
+/** What Tab stops at in the list. */
+const focusable = 'a[href], button:not([disabled]), [tabindex="0"]'
+/** The top bar and the stuck bar over the list (phones: the bar). */
+const barsHeight = () => barTop() + (window.matchMedia(narrowQuery).matches ? 52 : 56)
+
 /** Up and Down move between the track rows of the whole discography. */
 function moveBetweenRows(e: KeyboardEvent<HTMLElement>) {
   const row = e.target as HTMLElement
@@ -93,6 +98,23 @@ function ArtistPage({ place }: { place: string }) {
   const [filter, setFilterNow] = useState<'all' | ReleaseKind>(back?.state ?? 'all')
   const { mark: barMark, stuck: barIsStuck } = useStuck(barTop)
   const near = useNearReleases()
+  // The release with the focus stays drawn wherever the page scrolls (its box has the same height), so the keys go
+  // on scrolling from it, as in Search (#471).
+  const [focused, setFocused] = useState<string | null>(null)
+  const onFocus = (e: FocusEvent) => setFocused((e.target as HTMLElement).closest<HTMLElement>('.release-block')?.dataset.id ?? null)
+  // The window losing the focus blurs too, but its element stays the active one.
+  const onBlur = () => { if (!discography.current?.contains(document.activeElement)) setFocused(null) }
+  const onKeys = (e: KeyboardEvent<HTMLElement>) => {
+    moveBetweenRows(e)
+    // Tab from a release that has scrolled away goes on where the page is, so it never jumps back.
+    if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || !focused || near.draw.has(focused)) return
+    const top = (contentScroller()?.getBoundingClientRect().top ?? 0) + barsHeight()
+    const next = Array.from(discography.current?.querySelectorAll<HTMLElement>(focusable) ?? [])
+      .find((el) => !el.closest(`[data-id="${focused}"]`) && el.getBoundingClientRect().top >= top && el.getClientRects().length > 0)
+    if (!next) return
+    e.preventDefault()
+    next.focus({ preventScroll: true })
+  }
   const hero = useRef<HTMLDivElement>(null)
   const discography = useRef<HTMLElement>(null)
   const { hash } = useLocation()
@@ -150,7 +172,7 @@ function ArtistPage({ place }: { place: string }) {
     <div className="disco-type" key={g.id}>
       {filter === 'all' && <div className="h3"><h3>{g.title}</h3></div>}
       {orderReleases(g.list, sort).map((r) => <ReleaseTracks artistId={a.id} key={r.id} release={r} by={byLine(g, r)} page={pages.get(r.id) ?? 0} narrow={narrow}
-        load={near.load.has(r.id)} draw={near.draw.has(r.id)} observe={near.observe} />)}
+        load={near.load.has(r.id)} draw={near.draw.has(r.id) || focused === r.id} observe={near.observe} />)}
     </div>
   ) : (
     <CoverSection key={g.id} group={g} sort={sort} narrow={narrow} picked={filter !== 'all'} capped={filter === 'all' && groups.length > 1}
@@ -186,7 +208,7 @@ function ArtistPage({ place }: { place: string }) {
         </Section>
       )}
       {!!groups.length && (
-        <section ref={discography} id="discography" className={`section disco-all ${view}`} onKeyDown={moveBetweenRows}>
+        <section ref={discography} id="discography" className={`section disco-all ${view}`} onKeyDown={onKeys} onFocus={onFocus} onBlur={onBlur}>
           <div className="h2"><h2>Discography</h2></div>
           <div ref={barMark} className="stuck-mark" />
           {bar}

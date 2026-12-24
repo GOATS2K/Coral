@@ -30,7 +30,7 @@ export default defineConfig({
     // What Chromium hides: Firefox scrolls with the keys only from the focus. CI always runs it. Elsewhere it runs when
     // Firefox is there (bunx playwright install firefox).
     ...(ci || existsSync(firefox.executablePath()) ? [{
-      name: 'firefox', testMatch: 'search-keys.spec.ts',
+      name: 'firefox', testMatch: /(search|artist)-keys\.spec\.ts/,
       use: { browserName: 'firefox' as const, viewport: { width: 1280, height: 800 }, launchOptions: { args: [], firefoxUserPrefs: { 'media.autoplay.default': 0, 'general.smoothScroll': false } } },
     }] : []),
   ],

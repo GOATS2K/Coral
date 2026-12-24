@@ -579,4 +579,197 @@ public partial class IndexerServiceTests
         await Regroup(library);
         Assert.Equal(before.Select(t => t.AlbumId), (await StateOf(root)).Select(t => t.AlbumId));
     }
+
+    /// <summary>
+    /// Runs until this many events and leaves it there, as a kill does: nothing after the last saved move happens, not
+    /// even the end that a stop still gets.
+    /// </summary>
+    private async Task Kill(IAsyncEnumerable<IndexEvent> run, int afterEvents)
+    {
+        var events = run.GetAsyncEnumerator();
+        for (var i = 0; i < afterEvents; i++)
+            Assert.True(await events.MoveNextAsync());
+        TestDatabase.Context.ChangeTracker.Clear();
+    }
+
+    [Theory]
+    [InlineData(1, false)]    // in the first folder
+    [InlineData(4, false)]    // in the second one
+    [InlineData(9, false)]    // every track moved, and nothing after that
+    [InlineData(4, true)]     // a scan comes before the job
+    [InlineData(9, true)]
+    public async Task AKillInTheMiddle_LosesNoRedirectFavouriteOrDate(int afterEvents, bool scanNext)
+    {
+        var me = TestDatabase.SignIn();
+        var friend = TestDatabase.SignIn("friend", UserRole.User);
+        var root = NewLibraryFolder();
+        for (var folder = 0; folder < 3; folder++)
+        {
+            for (var i = 0; i < 3; i++)
+                await Loose(Path.Combine(root, $"Folder {folder}"), $"{i}.flac", i == 2 ? "Bo" : "Ana", $"Tune {folder}-{i}");
+            await File.WriteAllBytesAsync(Path.Combine(root, $"Folder {folder}", "cover.jpg"), SolidPng(SkiaSharp.SKColors.Yellow));
+        }
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        var day = 1;
+        foreach (var album in (await StateOf(root)).Select(t => t.AlbumId).Distinct())
+            await Date(album, Day(2024, day++));
+        var before = await StateOf(root);
+        var folders = before.Select(t => t.AlbumId).Distinct().ToList();
+        await Favorite(folders[0], me);
+        await Favorite(folders[1], friend);
+
+        async Task ChangeWithAKill(AlbumsWithoutName choice)
+        {
+            await Choose(library, choice);
+            await Kill(CreateServices().IndexerService.RegroupLooseFiles(library), afterEvents);
+            Assert.True(await Pending(library));
+            if (scanNext)
+            {
+                // It deletes the track of a file that is gone, and with it every album without tracks
+                File.Delete(Path.Combine(root, "Gone", "1.flac"));
+                await ScanLibrary(CreateServices(), await TestDatabase.Context.MusicLibraries.AsNoTracking().SingleAsync(l => l.Id == library.Id));
+                TestDatabase.Context.ChangeTracker.Clear();
+            }
+            else
+            {
+                await Regroup(library);
+            }
+            Assert.False(await Pending(library));
+            Assert.Empty(await TestDatabase.Context.AlbumMoves.ToListAsync());
+            await AssertNoOrphans();
+        }
+
+        if (scanNext)
+        {
+            await Tag(CopyTestFile(Path.Combine(root, "Gone"), 1, "1.flac"), "Gone", "Cy", "Cy", "Away");
+            await ScanLibrary(CreateServices(), library);
+            before = (await StateOf(root)).Where(t => t.Album != "Gone").ToList();
+        }
+        await ChangeWithAKill(AlbumsWithoutName.UnknownAlbum);
+
+        var there = await StateOf(root);
+        Assert.All(there, t => Assert.Equal(UnknownName, t.Album));
+        Assert.All(there, t => Assert.Equal(Day(2024, 1), t.Added));
+        Assert.All(there, t => Assert.Null(t.Cover));
+        var ana = there[0].AlbumId;
+        foreach (var folder in folders)
+            Assert.Equal(ana, await AlbumRedirects.Resolve(TestDatabase.Context, folder));
+        Assert.Equal([ana], await FavoritesOf(me));
+        Assert.Equal([ana], await FavoritesOf(friend));
+
+        await ChangeWithAKill(AlbumsWithoutName.FolderName);
+
+        Assert.Equal(before, await StateOf(root));
+        Assert.Equal([folders[0]], await FavoritesOf(me));
+        Assert.Equal([folders[1]], await FavoritesOf(friend));
+        Assert.NotNull(await AlbumRedirects.Resolve(TestDatabase.Context, ana));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // another file is gone: the next scan first deletes every album without tracks
+    public async Task AKillInTheMiddleOfAScan_LosesNoRedirectOrFavourite(bool anotherFileGone)
+    {
+        var me = TestDatabase.SignIn();
+        var root = NewLibraryFolder();
+        var one = CopyTestFile(Path.Combine(root, "Tides"), 1, "1.flac");
+        var two = CopyTestFile(Path.Combine(root, "Tides"), 1, "2.flac");
+        var other = CopyTestFile(Path.Combine(root, "Other"), 1, "1.flac");
+        await Tag(one, "Tides", "Cy", "Cy", "Shore");
+        await Tag(two, "Tides", "Cy", "Cy", "Reef");
+        await Tag(other, "Other", "Di", "Di", "Else");
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        TestDatabase.Context.ChangeTracker.Clear();
+        var old = await AlbumIdOf(one);
+        await Favorite(old, me);
+        foreach (var file in new[] { one, two })
+        {
+            await Tag(file, "High Tides", "Cy", "Cy", "Renamed");
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(1));
+        }
+
+        var services = CreateServices();
+        var stored = await TestDatabase.Context.MusicLibraries.SingleAsync(l => l.Id == library.Id);
+        await Kill(services.IndexerService.IndexDirectoryGroups(services.DirectoryScanner.ScanLibrary(stored), stored, CancellationToken.None), 2);
+        if (anotherFileGone) File.Delete(other);
+        await ScanLibrary(CreateServices(), await TestDatabase.Context.MusicLibraries.SingleAsync(l => l.Id == library.Id));
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var renamed = await AlbumOf(one);
+        Assert.Equal("High Tides", renamed.Name);
+        Assert.Equal(renamed.Id, await AlbumRedirects.Resolve(TestDatabase.Context, old));
+        Assert.Equal([renamed.Id], await FavoritesOf(me));
+        Assert.Empty(await TestDatabase.Context.AlbumMoves.ToListAsync());
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task AFileThatCantBeReadNow_KeepsTheChoicePending_AndTheNextScanGroupsIt()
+    {
+        var root = NewLibraryFolder();
+        var one = await Loose(Path.Combine(root, "Downloads"), "1.flac", "Ana", "One");
+        var busy = await Loose(Path.Combine(root, "Downloads"), "2.flac", "Ana", "Two");
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        await Choose(library, AlbumsWithoutName.UnknownAlbum);
+
+        // Another program has it open for itself
+        await using (new FileStream(busy, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            await Regroup(library);
+
+        Assert.Equal(UnknownName, await AlbumNameOf(one));
+        Assert.Equal("Downloads", await AlbumNameOf(busy));
+        Assert.True(await Pending(library));
+
+        await ScanLibrary(CreateServices(), await TestDatabase.Context.MusicLibraries.AsNoTracking().SingleAsync(l => l.Id == library.Id));
+        TestDatabase.Context.ChangeTracker.Clear();
+        Assert.Equal(await AlbumIdOf(one), await AlbumIdOf(busy));
+        Assert.Equal(UnknownName, await AlbumNameOf(busy));
+        Assert.False(await Pending(library));
+    }
+
+    [Theory]
+    [InlineData(AlbumsWithoutName.UnknownAlbum, false)]
+    [InlineData(AlbumsWithoutName.UnknownAlbum, true)]
+    [InlineData(AlbumsWithoutName.FolderName, false)]
+    [InlineData(AlbumsWithoutName.FolderName, true)]
+    public async Task AlbumsWithoutAName_GetNoLabelNumberUpcOrDate(AlbumsWithoutName choice, bool changed)
+    {
+        var root = NewLibraryFolder();
+        var files = new List<string>();
+        for (var i = 0; i < 3; i++)
+        {
+            var file = await Loose(Path.Combine(root, "Downloads"), $"{i}.flac", "Ana", $"Tune {i}");
+            var tags = new ATL.Track(file) { Publisher = "Alpha Records", CatalogNumber = "ALPHA-1", Date = new DateTime(2021, 5, 14) };
+            tags.AdditionalFields["UPC"] = "11111111";
+            await tags.SaveAsync();
+            files.Add(file);
+        }
+        var other = choice == AlbumsWithoutName.UnknownAlbum ? AlbumsWithoutName.FolderName : AlbumsWithoutName.UnknownAlbum;
+        var library = LibraryAt(root, changed ? other : choice);
+        await ScanLibrary(CreateServices(), library);
+        if (changed) await Change(library, choice);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        for (var round = 0; round < 2; round++)
+        {
+            var album = await AlbumOf(files[0]);
+            Assert.Equal(choice == AlbumsWithoutName.UnknownAlbum ? UnknownName : "Downloads", album.Name);
+            // A folder album keeps its files' year, as its key has it. An Unknown Album has none
+            Assert.Equal(new ReleaseValues(null, null, null, choice == AlbumsWithoutName.UnknownAlbum ? null : "2021"),
+                await ReleaseValuesOf(album.Id));
+            Assert.DoesNotContain("alpha", album.SearchText);
+            // The track keeps its own, and search finds it by them
+            var track = await TestDatabase.Context.Tracks.AsNoTracking().SingleAsync(t => t.AudioFile.FilePath == files[0]);
+            Assert.Equal("ALPHA-1", track.OwnCatalogNumber);
+            Assert.Equal("2021-05-14", track.OwnReleaseDate);
+            Assert.Contains("alpha records alpha-1 11111111", track.SearchText);
+            Assert.Contains(album.Name.ToLowerInvariant(), track.SearchText);
+            // And after the next scan
+            await ScanLibrary(CreateServices(), await TestDatabase.Context.MusicLibraries.AsNoTracking().SingleAsync(l => l.Id == library.Id));
+            TestDatabase.Context.ChangeTracker.Clear();
+        }
+    }
 }

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Coral.Database.Migrations;
 
 /// <inheritdoc />
-public partial class _20261224122722_AlbumsWithoutName : Migration
+public partial class _20261224132106_AlbumsWithoutName : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -36,11 +36,27 @@ public partial class _20261224122722_AlbumsWithoutName : Migration
             table: "AlbumRedirects",
             type: "TEXT",
             nullable: true);
+
+        migrationBuilder.CreateTable(
+            name: "AlbumMoves",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                FromAlbumId = table.Column<Guid>(type: "TEXT", nullable: false),
+                ToAlbumId = table.Column<Guid>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_AlbumMoves", x => x.Id);
+            });
     }
 
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.DropTable(
+            name: "AlbumMoves");
+
         migrationBuilder.DropColumn(
             name: "AlbumNamesPending",
             table: "MusicLibraries");

@@ -37,6 +37,12 @@ public class Album : BaseTable
     public AlbumType? Type { get; set; }
 
     public int? ReleaseYear { get; set; }
+    /// <summary>
+    /// "2021", "2021-05" or "2021-05-14": as much of the release date as its tracks' tags have (AlbumReleaseInfo).
+    /// Albums are grouped by ReleaseYear alone. A date that can't exist gives its year here and leaves ReleaseYear
+    /// as ATL reads it.
+    /// </summary>
+    public string? ReleaseDate { get; set; }
     public int? DiscTotal { get; set; }
     public int? TrackTotal { get; set; }
     public string? CoverFilePath { get; set; }

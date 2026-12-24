@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Coral.Database.Migrations;
 
 [DbContext(typeof(CoralDbContext))]
-[Migration("20261224122722_AlbumsWithoutName")]
-partial class _20261224122722_AlbumsWithoutName
+[Migration("20261223235753_TrackReleaseTags")]
+partial class _20261223235753_TrackReleaseTags
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -54,6 +54,9 @@ partial class _20261224122722_AlbumsWithoutName
 
                 b.Property<string>("Name")
                     .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ReleaseDate")
                     .HasColumnType("TEXT");
 
                 b.Property<int?>("ReleaseYear")
@@ -108,17 +111,11 @@ partial class _20261224122722_AlbumsWithoutName
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT");
 
-                b.Property<DateTime?>("AlbumAddedAt")
-                    .HasColumnType("TEXT");
-
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("TEXT");
 
                 b.Property<int?>("DiscTotal")
                     .HasColumnType("INTEGER");
-
-                b.PrimitiveCollection<string>("FavoritedBy")
-                    .HasColumnType("TEXT");
 
                 b.Property<string>("GroupKey")
                     .HasColumnType("TEXT");
@@ -611,12 +608,6 @@ partial class _20261224122722_AlbumsWithoutName
                 b.Property<bool>("AlbumJoinsPending")
                     .HasColumnType("INTEGER");
 
-                b.Property<bool>("AlbumNamesPending")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("AlbumsWithoutName")
-                    .HasColumnType("INTEGER");
-
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT")
@@ -836,6 +827,9 @@ partial class _20261224122722_AlbumsWithoutName
                 b.Property<bool?>("OwnAlbumTagged")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("OwnCatalogNumber")
+                    .HasColumnType("TEXT");
+
                 b.Property<int?>("OwnDiscTotal")
                     .HasColumnType("INTEGER");
 
@@ -845,11 +839,20 @@ partial class _20261224122722_AlbumsWithoutName
                 b.Property<bool>("OwnIsCompilation")
                     .HasColumnType("INTEGER");
 
+                b.Property<Guid?>("OwnLabelId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("OwnReleaseDate")
+                    .HasColumnType("TEXT");
+
                 b.Property<int?>("OwnReleaseYear")
                     .HasColumnType("INTEGER");
 
                 b.Property<int?>("OwnTrackTotal")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("OwnUpc")
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("SearchText")
                     .IsRequired()

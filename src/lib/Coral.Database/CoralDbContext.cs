@@ -44,6 +44,7 @@ public class CoralDbContext : DbContext
 
     // Albums a join or split left empty: their ids open the album their tracks went to (AlbumJoins)
     public DbSet<AlbumRedirect> AlbumRedirects { get; set; } = null!;
+    public DbSet<AlbumMove> AlbumMoves { get; set; } = null!;
 
     private readonly ICurrentUser? _currentUser;
     private Guid? _userId;

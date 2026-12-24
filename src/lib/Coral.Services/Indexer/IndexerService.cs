@@ -817,14 +817,15 @@ public partial class IndexerService : IIndexerService
             ? atlTrack.Title
             : Path.GetFileName(atlTrack.Path))!;
         var trackIsrc = TextSanitizer.SanitizeForUtf8(atlTrack.ISRC);
+        var tags = ReleaseTags.Read(atlTrack);
+        var label = await GetRecordLabelBulk(tags.Label);
         var searchText = BuildTrackSearchText(
             trackTitle,
             artists,
             album.Name,
             album.ReleaseYear,
             GenreSearchText(genres),
-            album.Label?.Name,
-            album.CatalogNumber,
+            tags,
             trackIsrc);
 
         var keyAndBpm = MusicalKeys.ReadTags(atlTrack);
@@ -856,6 +857,7 @@ public partial class IndexerService : IIndexerService
                 CreatedAt = DateTime.UtcNow
             });
         SetOwnRelease(track, album, atlTrack);
+        SetOwnTags(track, tags, label);
 
         // Register track-artist relationships for new tracks, in the order they appear
         for (var i = 0; i < artists.Count; i++)
@@ -924,6 +926,8 @@ public partial class IndexerService : IIndexerService
         // its format is read again like everything else.
         var audioMetadata = await GetAudioMetadataBulk(atlTrack);
         var formatChanged = existingTrack.AudioFile!.AudioMetadataId != audioMetadata.Id;
+        var tags = ReleaseTags.Read(atlTrack);
+        var label = await GetRecordLabelBulk(tags.Label);
 
         // If album, genre, artists or format changed, we need to persist the bulk cache first
         // because the new entities might only exist in the bulk cache, not in the database
@@ -960,6 +964,7 @@ public partial class IndexerService : IIndexerService
         existingTrack.ArtistTag = TextSanitizer.SanitizeForUtf8(atlTrack.Artist);
         MusicalKeys.Apply(existingTrack, MusicalKeys.ReadTags(atlTrack));
         SetOwnRelease(existingTrack, newAlbum, atlTrack);
+        SetOwnTags(existingTrack, tags, label);
 
         // Another album (its name, year, totals or album artist changed, or the grouping did): move the track.
         // Its old album is deleted once empty, and a favourite on it follows the tracks (see MoveFavorites).
@@ -971,6 +976,7 @@ public partial class IndexerService : IIndexerService
             var oldAlbumId = existingTrack.AlbumId;
             await InheritDate(oldAlbumId, newAlbum, atlTrack);
             CountMove(oldAlbumId, newAlbum.Id);
+            _context.AlbumMoves.Add(new AlbumMove { Id = Guid.NewGuid(), FromAlbumId = oldAlbumId, ToAlbumId = newAlbum.Id });
 
             existingTrack.AlbumId = newAlbum.Id;
             _context.ChangeTracker.DetectChanges();   // the stale Album reference follows the key now
@@ -1037,22 +1043,9 @@ public partial class IndexerService : IIndexerService
             album.Name,
             album.ReleaseYear,
             GenreSearchText(newGenres),
-            album.Label?.Name,
-            album.CatalogNumber,
+            tags,
             existingTrack.Isrc);
-
-        // Also update album SearchText if album metadata changed (a new album's was written when it was created). An
-        // Unknown Album's name and artist never change.
-        if (!moved && existingTrack.Album != null && !UnknownAlbum.Is(newAlbum.GroupKey))
-        {
-            existingTrack.Album.SearchText = BuildAlbumSearchText(
-                existingTrack.Album.Name,
-                newArtists,
-                existingTrack.Album.ReleaseYear,
-                GenreSearchText(newGenres),
-                existingTrack.Album.Label?.Name,
-                existingTrack.Album.CatalogNumber);
-        }
+        // The album's search text is written from all its tracks after the batch (RefreshAlbums)
 
         // Save updates immediately via EF Core (don't mix with bulk operations)
         await _context.SaveChangesAsync();
@@ -1155,19 +1148,16 @@ public partial class IndexerService : IIndexerService
         return artistList;
     }
 
-    private async Task<RecordLabel?> GetRecordLabelBulk(ATL.Track atlTrack)
+    private async Task<RecordLabel?> GetRecordLabelBulk(string? name)
     {
-        var trackHasLabel = atlTrack.AdditionalFields.TryGetValue("LABEL", out var labelName);
-        if (!trackHasLabel) return null;
-
-        var sanitizedName = TextSanitizer.SanitizeForUtf8(labelName)!;
+        if (name == null) return null;
 
         return await _context.RecordLabels.GetOrAddBulk(
             keySelector: l => l.Name,
             createFunc: () => new RecordLabel
             {
                 Id = Guid.NewGuid(),
-                Name = sanitizedName,
+                Name = name,
                 CreatedAt = DateTime.UtcNow
             });
     }
@@ -1183,9 +1173,13 @@ public partial class IndexerService : IIndexerService
             : !string.IsNullOrEmpty(atlTrack.Album) ? atlTrack.Album
             : Directory.GetParent(atlTrack.Path)?.Name;
 
-        var label = await GetRecordLabelBulk(atlTrack);
+        // A new album starts with its first track's values. They come from all its tracks after the batch
+        // (AlbumReleaseInfo), so the file a scan reads first doesn't decide. An album without an album tag has none.
+        var tags = !ownAlbum && !string.IsNullOrEmpty(atlTrack.Album)
+            ? ReleaseTags.Read(atlTrack)
+            : new ReleaseTags(null, null, null, atlTrack.Year is > 0 ? atlTrack.Year.Value.ToString("D4") : null);
+        var label = await GetRecordLabelBulk(tags.Label);
         var sanitizedAlbumName = TextSanitizer.SanitizeForUtf8(albumName)!;
-        var sanitizedCatalogNumber = TextSanitizer.SanitizeForUtf8(atlTrack.CatalogNumber);
 
         // Build SearchText for album
         var searchText = BuildAlbumSearchText(
@@ -1193,8 +1187,7 @@ public partial class IndexerService : IIndexerService
             artists,
             atlTrack.Year,
             atlTrack.Genre,
-            label?.Name,
-            sanitizedCatalogNumber);
+            tags);
 
         // The same album: name, year and totals as tagged, plus its album artist or folder (AlbumIdentity)
         var groupKey = ownAlbum ? LooseFiles.GroupKey(atlTrack.Path) : AlbumIdentity.GroupKey(atlTrack);
@@ -1216,7 +1209,9 @@ public partial class IndexerService : IIndexerService
                 ReleaseYear = atlTrack.Year,
                 DiscTotal = atlTrack.DiscTotal,
                 TrackTotal = atlTrack.TrackTotal,
-                CatalogNumber = sanitizedCatalogNumber,
+                ReleaseDate = tags.Date,
+                CatalogNumber = tags.CatalogNumber,
+                Upc = tags.Upc,
                 Label = label,
                 AlbumArtistTag = AlbumArtistTag(atlTrack),
                 GroupKey = groupKey,
@@ -1230,6 +1225,18 @@ public partial class IndexerService : IIndexerService
         return album;
     }
     
+    /// <summary>
+    /// The label, catalog number, UPC and date of the track's own tags. The label by its id only: a new one is saved
+    /// with the batch, and Tracks has no foreign key to it.
+    /// </summary>
+    private static void SetOwnTags(Track track, ReleaseTags tags, RecordLabel? label)
+    {
+        track.OwnLabelId = label?.Id;
+        track.OwnCatalogNumber = tags.CatalogNumber;
+        track.OwnUpc = tags.Upc;
+        track.OwnReleaseDate = tags.Date;
+    }
+
     /// <summary>The album the track's own tags make, kept on the track for AlbumJoins.</summary>
     private static void SetOwnRelease(Track track, Album ownAlbum, ATL.Track atlTrack)
     {
@@ -1288,7 +1295,7 @@ public partial class IndexerService : IIndexerService
                 Name = UnknownAlbum.Name,
                 AlbumArtistTag = artist,
                 GroupKey = groupKey,
-                SearchText = AlbumSearchText.Build(UnknownAlbum.Name, [artist], null, null, null, null),
+                SearchText = AlbumSearchText.Build(UnknownAlbum.Name, [artist], null, null, null, null, null),
                 CreatedAt = old?.AddedAt ?? DateTime.UtcNow
             }, old));
         _albumsInBatch.Add(album.Id);
@@ -1327,6 +1334,27 @@ public partial class IndexerService : IIndexerService
         targets[toAlbumId] = targets.GetValueOrDefault(toAlbumId) + 1;
     }
 
+    /// <summary>
+    /// What a scan or a regroup that was killed or stopped left: its moves, and the albums that got their old id back.
+    /// Each run starts with these, so its end gives the emptied albums their redirects and favourites.
+    /// </summary>
+    private async Task LoadUnfinishedMoves()
+    {
+        _albumMoves.Clear();
+        var moves = await _context.AlbumMoves.AsNoTracking()
+            .Where(m => _context.Albums.Any(a => a.Id == m.ToAlbumId))
+            .GroupBy(m => new { m.FromAlbumId, m.ToAlbumId })
+            .Select(g => new { g.Key.FromAlbumId, g.Key.ToAlbumId, Count = g.Count() })
+            .ToListAsync();
+        foreach (var from in moves.GroupBy(m => m.FromAlbumId))
+            _albumMoves[from.Key] = from.ToDictionary(m => m.ToAlbumId, m => m.Count);
+
+        _oldAlbums = null;
+        _albumsGivenBack.Clear();
+        foreach (var old in await AlbumRedirects.GivenBack(_context))
+            _albumsGivenBack[old.Id] = old;
+    }
+
     private static Dictionary<string, object> AppearanceOrder(int order) =>
         new() { [nameof(TrackArtist.AppearanceOrder)] = order };
 
@@ -1340,37 +1368,19 @@ public partial class IndexerService : IIndexerService
         string albumName,
         int? releaseYear,
         string? genreName,
-        string? labelName,
-        string? catalogNumber,
-        string? isrc)
-    {
-        var sb = new StringBuilder();
-        sb.Append(title);
-        foreach (var artist in artists)
-        {
-            sb.Append(' ').Append(artist.Artist.Name);
-        }
-        sb.Append(' ').Append(albumName);
-        if (releaseYear.HasValue) sb.Append(' ').Append(releaseYear.Value);
-        if (!string.IsNullOrEmpty(genreName)) sb.Append(' ').Append(genreName);
-        if (!string.IsNullOrEmpty(labelName)) sb.Append(' ').Append(labelName);
-        if (!string.IsNullOrEmpty(catalogNumber)) sb.Append(' ').Append(catalogNumber);
-        if (!string.IsNullOrEmpty(isrc)) sb.Append(' ').Append(isrc);
-
-        // Store both original (for exact match) and normalized (for diacritics-insensitive match)
-        var original = sb.ToString().ToLowerInvariant();
-        var normalized = original.RemoveDiacritics();
-        return original == normalized ? original : $"{original} {normalized}";
-    }
+        ReleaseTags tags,
+        string? isrc) =>
+        TrackSearchText.Build(title, artists.Select(a => a.Artist.Name), albumName, releaseYear, genreName,
+            tags.Label, tags.CatalogNumber, tags.Upc, isrc);
 
     private static string BuildAlbumSearchText(
         string albumName,
         IEnumerable<ArtistWithRole> artists,
         int? releaseYear,
         string? genreName,
-        string? labelName,
-        string? catalogNumber) =>
-        AlbumSearchText.Build(albumName, artists.Select(a => a.Artist.Name), releaseYear, genreName, labelName, catalogNumber);
+        ReleaseTags tags) =>
+        AlbumSearchText.Build(albumName, artists.Select(a => a.Artist.Name), releaseYear, genreName, tags.Label,
+            tags.CatalogNumber, tags.Upc);
 
     /// <summary>Stores the files skipped in a folder with their write time, so the next scan leaves them unread.</summary>
     private async Task RememberSkipped(MusicLibrary library, List<string> skipped)
@@ -1590,21 +1600,29 @@ public partial class IndexerService : IIndexerService
     /// one is a favourite already, or it went back to the album it came from (ReturnFavorites). Before the empty albums
     /// are deleted.
     /// </summary>
-    /// <param name="redirect">
-    /// Also leave a redirect from each emptied album (<see cref="AlbumRedirects"/>). Only at the end of a scan, once
-    /// its changes are saved: it saves the context.
-    /// </param>
-    private async Task MoveFavorites(bool redirect = false)
+    /// <remarks>
+    /// Each emptied album also leaves a redirect (<see cref="AlbumRedirects"/>). All of it is saved or none, and it
+    /// saves the context.
+    /// </remarks>
+    /// <param name="ended">The run is done with every album. Else the moves from albums that still have tracks stay,
+    /// for the rest of this run or the next one.</param>
+    /// <returns>How many albums were emptied.</returns>
+    private async Task<int> MoveFavorites(bool ended)
     {
+        // A test's own transaction does the same
+        await using var transaction = _context.Database.CurrentTransaction == null
+            ? await _context.Database.BeginTransactionAsync()
+            : null;
         var returned = await ReturnFavorites();
+        var emptied = new List<Guid>();
         foreach (var (oldAlbumId, targets) in _albumMoves)
         {
             if (await _context.Tracks.AnyAsync(t => t.AlbumId == oldAlbumId))
                 continue;
+            emptied.Add(oldAlbumId);
             var target = targets.MaxBy(t => t.Value).Key;
             // Apps keep album ids (downloads): the old id opens the album most of its tracks went to
-            if (redirect)
-                await AlbumRedirects.Add(_context, oldAlbumId, target);
+            await AlbumRedirects.Add(_context, oldAlbumId, target);
             // Every user's (the scan has no signed-in user), except users who have the target already
             var gone = returned.Where(r => r.FromAlbumId == oldAlbumId).Select(r => r.UserId).ToList();
             var moved = await _context.FavoriteAlbums.IgnoreQueryFilters()
@@ -1614,7 +1632,17 @@ public partial class IndexerService : IIndexerService
             if (moved > 0)
                 _logger.LogInformation("Moved the favourite on album {Old} to {New}", oldAlbumId, target);
         }
-        _albumMoves.Clear();
+        await _context.AlbumMoves.Where(m => ended || emptied.Contains(m.FromAlbumId)).ExecuteDeleteAsync();
+        if (transaction != null) await transaction.CommitAsync();
+
+        foreach (var album in emptied)
+            _albumMoves.Remove(album);
+        if (ended)
+        {
+            _albumMoves.Clear();
+            _albumsGivenBack.Clear();
+        }
+        return emptied.Count;
     }
 
     /// <summary>A favourite that went back from an album to the one it was on before.</summary>
@@ -1629,8 +1657,8 @@ public partial class IndexerService : IIndexerService
         var returned = new List<ReturnedFavorite>();
         foreach (var (albumId, old) in _albumsGivenBack)
         {
-            // Not there: an album of this key existed, or a cancelled scan didn't save it
-            if (old.FavoritedBy.Count == 0 || !await _context.Albums.AnyAsync(a => a.Id == albumId))
+            // No tracks: an album of this key existed, or a stop came before they moved
+            if (old.FavoritedBy.Count == 0 || !await _context.Tracks.AnyAsync(t => t.AlbumId == albumId))
                 continue;
             if (await AlbumRedirects.Resolve(_context, old.ToAlbumId) is not { } from || from == albumId)
                 continue;
@@ -1649,7 +1677,6 @@ public partial class IndexerService : IIndexerService
             await _context.SaveChangesAsync();
             returned.AddRange(favorites.Select(f => new ReturnedFavorite(from, f.UserId)));
         }
-        _albumsGivenBack.Clear();
         return returned;
     }
 
@@ -1699,6 +1726,7 @@ public partial class IndexerService : IIndexerService
                 try
                 {
                     var track = AtlFile.Read(file.FullName);
+                    track.TrackNumber = ReleaseTags.TrackNumber(track.TrackNumber);
                     if (await HasAudio(track, cancellationToken))
                     {
                         analyzedTracks.Add(track);
@@ -1751,6 +1779,11 @@ public partial class IndexerService : IIndexerService
         _looseFoldersToRead.Clear();
         var albumNames = await AlbumNamesOf(library, cancellationToken);
         _albumsWithoutName = albumNames.Choice;
+
+        // Before anything deletes the albums they emptied
+        await LoadUnfinishedMoves();
+        if (await MoveFavorites(ended: false) > 0)
+            await DeleteEmptyArtistsAndAlbums();
 
         var events = await DeleteMissingTracks(library, cancellationToken);
         if (events.Count > 0)
@@ -1845,7 +1878,7 @@ public partial class IndexerService : IIndexerService
 
     /// <summary>
     /// At the end of a scan that was cancelled. Changed tracks are saved one by one, so a favourite follows the ones that
-    /// moved to another album: the next scan doesn't know of these moves, and deletes the album they left empty. New
+    /// moved to another album, and the id of the album they left empty opens the new one. New
     /// tracks of the unfinished batch aren't saved, so their copied artwork goes.
     /// </summary>
     private sealed class CutShort(IndexerService indexer, CancellationToken cancellationToken) : IAsyncDisposable
@@ -1853,7 +1886,8 @@ public partial class IndexerService : IIndexerService
         public async ValueTask DisposeAsync()
         {
             if (!cancellationToken.IsCancellationRequested) return;
-            await indexer.MoveFavorites();
+            indexer._context.ChangeTracker.Clear();   // a track changed halfway isn't saved
+            await indexer.MoveFavorites(ended: false);
             indexer._artworkService.DiscardCopies(indexer._albumsForArtworkProcessing.Values);
             indexer._albumsForArtworkProcessing.Clear();
         }
@@ -1877,6 +1911,14 @@ public partial class IndexerService : IIndexerService
         var retyped = await AlbumTypes.Refresh(_context, cancellationToken, albumIds);
         if (retyped > 0)
             _logger.LogInformation("Updated the type of {Count} albums", retyped);
+
+        var described = await AlbumReleaseInfo.Refresh(_context, cancellationToken, albumIds);
+        if (described.Count > 0)
+            _logger.LogInformation("Updated the label, catalogue number, UPC or date of {Count} albums", described.Count);
+        // Their credits and values are in: what search finds them by follows
+        await AlbumSearchText.Refresh(_context, albumIds, cancellationToken);
+        if (albumIds == null)
+            await UnusedLabels.Delete(_context, cancellationToken);
         return credited > 0;
     }
 
@@ -2007,7 +2049,7 @@ public partial class IndexerService : IIndexerService
 
         // Favourites follow regrouped tracks, then the pieces of one release join (and a join that no longer holds
         // splits). Then orphaned albums and artists go (album/genre changes during rescans).
-        await MoveFavorites(redirect: true);
+        await MoveFavorites(ended: true);
         cancellationToken.ThrowIfCancellationRequested();
         var joinsPending = _tracksChanged
                            || await _context.MusicLibraries.AnyAsync(l => l.Id == library.Id && l.AlbumJoinsPending, cancellationToken);

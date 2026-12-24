@@ -10430,20 +10430,25 @@ internal enum Operations {
                 internal var codecs: Swift.String?
                 /// - Remark: Generated from `#/paths/api/stream/tracks/{trackId}/GET/query/quality`.
                 internal var quality: Swift.String?
+                /// - Remark: Generated from `#/paths/api/stream/tracks/{trackId}/GET/query/start`.
+                internal var start: Swift.Int32?
                 /// Creates a new `Query`.
                 ///
                 /// - Parameters:
                 ///   - delivery:
                 ///   - codecs:
                 ///   - quality:
+                ///   - start:
                 internal init(
                     delivery: Swift.String? = nil,
                     codecs: Swift.String? = nil,
-                    quality: Swift.String? = nil
+                    quality: Swift.String? = nil,
+                    start: Swift.Int32? = nil
                 ) {
                     self.delivery = delivery
                     self.codecs = codecs
                     self.quality = quality
+                    self.start = start
                 }
             }
             internal var query: Operations.GetStream.Input.Query

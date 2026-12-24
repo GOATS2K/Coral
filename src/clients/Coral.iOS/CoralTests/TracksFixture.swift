@@ -105,13 +105,18 @@ class TracksTestCase: XCTestCase {
         app.downloads.design(items: [item], onDisk: Set(tracks.map(\.id)), downloading: nil, transfer: nil)
     }
 
-    /// Two failures in a row, as the app counts them. Every request fails, so nothing brings it back online.
+    /// The phone loses its network. A late answer from before can't bring the app back online.
     func goOffline() async {
-        // An answer before this says "reachable" a moment later.
-        try? await Task.sleep(for: .milliseconds(100))
         for o in ["TrackPage", "Shuffle", "GetStatus"] { server.fail(o) }
-        app.countRequestFailure(); app.countRequestFailure()
+        await app.networkPath(up: false, mobile: false)
         XCTAssertTrue(app.offline)
+    }
+
+    /// The network is back, and the server answers.
+    func goOnline() async {
+        for o in ["TrackPage", "Shuffle", "GetStatus"] { server.fail(o, false) }
+        await app.networkPath(up: true, mobile: false)
+        XCTAssertFalse(app.offline)
     }
 
     func eventually(_ what: String, _ condition: @escaping () -> Bool) async {

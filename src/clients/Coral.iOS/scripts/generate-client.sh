@@ -19,7 +19,8 @@ mkdir -p "$build"
 cp "$spec" "$tmp/openapi.json"
 
 # Fields the spec marks required that older servers don't send (the folder scan states of PR #340, a folder's
-# albumsWithoutName of #489, an album's genres of #510, which the saved album list has none of).
+# albumsWithoutName of #489, an album's genres of #510, which the saved album list has none of, a stream's start of
+# #460).
 # The generated decoder fails on a missing required field, so here they are optional, and the app still reads an
 # older server's answer. Schema.field, one per line.
 optional='
@@ -29,6 +30,7 @@ ScanJobProgress.filesFound
 ScanJobProgress.phase
 ScanJobProgress.trigger
 SimpleAlbumDto.genres
+StreamDto.start
 '
 python3 -I - "$tmp/openapi.json" "$optional" <<'EOF'
 import json, sys

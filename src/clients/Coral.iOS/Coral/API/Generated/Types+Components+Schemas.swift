@@ -2069,6 +2069,8 @@ extension Components {
             internal var bitrate: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/StreamDto/transcoded`.
             internal var transcoded: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/StreamDto/start`.
+            internal var start: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/StreamDto/transcodeId`.
             internal var transcodeId: Swift.String?
             /// Creates a new `StreamDto`.
@@ -2081,6 +2083,7 @@ extension Components {
             ///   - sourceCodec:
             ///   - bitrate:
             ///   - transcoded:
+            ///   - start:
             ///   - transcodeId:
             internal init(
                 link: Swift.String,
@@ -2090,6 +2093,7 @@ extension Components {
                 sourceCodec: Swift.String,
                 bitrate: Swift.Int32? = nil,
                 transcoded: Swift.Bool,
+                start: Swift.Int32? = nil,
                 transcodeId: Swift.String? = nil
             ) {
                 self.link = link
@@ -2099,6 +2103,7 @@ extension Components {
                 self.sourceCodec = sourceCodec
                 self.bitrate = bitrate
                 self.transcoded = transcoded
+                self.start = start
                 self.transcodeId = transcodeId
             }
             internal enum CodingKeys: String, CodingKey {
@@ -2109,6 +2114,7 @@ extension Components {
                 case sourceCodec
                 case bitrate
                 case transcoded
+                case start
                 case transcodeId
             }
         }

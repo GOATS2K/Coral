@@ -21,7 +21,7 @@
           <StackPanel Grid.Row="0" Margin="0,-8,0,0" Spacing="4">
             <TextBlock Classes="hero" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2" />
             <TextBlock Name="ArtistLink" Text="{Binding ArtistLine}" FontSize="17" LineHeight="24" FontWeight="SemiBold" Classes.link="{Binding ArtistLinks}" />
-            <TextBlock Classes="num t13 pageDim" Text="{Binding Details}" LineHeight="18" />
+            <c:SpokenText Classes="num t13 pageDim" Text="{Binding Details}" Spoken="{Binding SpokenDetails}" LineHeight="18" TextTrimming="CharacterEllipsis" />
           </StackPanel>
           <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12">
             <Button AutomationProperties.Name="{Binding ShowsPause, Converter={x:Static c:Converters.PlayPauseLabel}}" Classes="plain pill accent" Command="{Binding PlayOrPauseCommand}" Opacity="{Binding Download.CanPlay, FallbackValue=True, Converter={x:Static c:Converters.DimUnless}}">

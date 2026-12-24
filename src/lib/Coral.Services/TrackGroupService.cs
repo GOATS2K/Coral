@@ -43,7 +43,10 @@ public class TrackGroupService(CoralDbContext context, ILibraryService library, 
     public async Task<TrackGroupTracks> GetTracks(TrackGroup group, ReleaseOrder order, bool shuffle, int limit)
     {
         var now = _time.GetUtcNow();
-        var merged = names != null ? await names.Get(context) : await MergedNames.Load(context);
+        // An id the kept names don't know may be new: they are read again then
+        var merged = names != null
+            ? await names.Get(context, group.GenreId is { } g ? [g] : [], group.LabelId is { } l ? [l] : [])
+            : await MergedNames.Load(context);
         IQueryable<Track> tracks;
         if (group.LabelId is { } labelId)
         {

@@ -163,7 +163,8 @@ struct ArtistView: View {
             return out.sorted { $0.0 < $1.0 }.compactMap(\.1)
         }
         let tracks = details.flatMap { d in Track.albumOrder(d.tracks) }
-        guard !tracks.isEmpty else { return }
+        // Signed out while they loaded: nothing plays.
+        guard !tracks.isEmpty, app.api === api else { return }
         if enqueue { return tracks.forEach { player.enqueue($0) } }
         player.shuffle = shuffled
         player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : 0, from: name, context: .artist(id))

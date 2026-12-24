@@ -157,8 +157,9 @@ struct HubError: LocalizedError {
 /// A SignalR client for the playback hub: the JSON hub protocol over one WebSocket, signed in with the access
 /// token in the query string (as the contract asks of native clients). It skips negotiation, which ASP.NET Core
 /// allows for WebSocket-only clients. Reconnects on its own (0, 2, 5, then every 10 s) until stopped.
+/// Not final: the tests of `RemoteControl.leave()` record its calls.
 @MainActor
-final class PlaybackHub {
+class PlaybackHub {
     /// A server-to-client call: the method name and its arguments, each still JSON.
     var onMessage: ((String, [Data]) -> Void)?
     var onConnected: (() -> Void)?

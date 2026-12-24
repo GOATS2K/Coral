@@ -1,5 +1,5 @@
 import { useAtomValue } from 'jotai'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api, art, get, type PlaylistSummary, type SimpleAlbum, type Track } from '../api/client'
 import { dominantColor, type Dominant } from '../lib/color'
@@ -25,14 +25,14 @@ export function ArtistYear({ artist, year }: { artist: string; year?: number | n
   )
 }
 
-export function AlbumCard({ album, subtitle = 'artist', subtitleText }: { album: SimpleAlbum; subtitle?: 'artist' | 'type' | 'compilation'; subtitleText?: string }) {
+export function AlbumCard({ album, subtitle = 'artist', subtitleText, style }: { album: SimpleAlbum; style?: CSSProperties; subtitle?: 'artist' | 'type' | 'compilation'; subtitleText?: string }) {
   const sub = subtitleText ?? (subtitle !== 'artist'
     ? [subtitle === 'type' ? kindLabel(album.type) : 'Compilation', album.releaseYear || null].filter(Boolean).join(' · ')
     : <ArtistYear artist={artistLine(album.artists, album.type)} year={album.releaseYear} />)
   const small = art(album.artworks, 'small')
   return (
     <HoverCard to={`/albums/${album.id}`} menu={() => albumMenu(album)} urls={small ? [small] : []} kind="album" id={album.id} label={album.name}
-      load={() => albumTracks(album.id)}>
+      load={() => albumTracks(album.id)} style={style}>
       <Cover artwork={album.artworks} alt={`Cover of ${album.name}`} />
       <b className="ell">{album.name}</b>
       <i className={typeof sub === 'string' ? 'ell sub' : 'sub split'}>{sub}</i>
@@ -65,9 +65,9 @@ const PlayGlyph = () => (
  * On mouse layouts, hovering or focusing a card dims its art and shows play (in the cover's dominant
  * colour) and ··· (the card's menu). The buttons sit beside the link, not inside it. The colour is read on first hover.
  */
-function HoverCard({ to, menu, urls, kind, id, label, load, canPlay = true, children }: {
+function HoverCard({ to, menu, urls, kind, id, label, load, canPlay = true, style, children }: {
   to: string; menu: () => MenuSpec; urls: string[]; kind: 'album' | 'playlist'; id: string; label: string
-  load: () => Promise<Track[]>; canPlay?: boolean; children: ReactNode
+  load: () => Promise<Track[]>; canPlay?: boolean; style?: CSSProperties; children: ReactNode
 }) {
   const context = useAtomValue(contextAtom)
   const paused = useAtomValue(pausedAtom)
@@ -78,7 +78,7 @@ function HoverCard({ to, menu, urls, kind, id, label, load, canPlay = true, chil
   if (here && !dom) warm()
   const play = async () => here ? engine.toggle() : engine.playTracks(await load(), 0, { kind, id }, false)
   return (
-    <div className={`card-wrap${here ? ' here' : ''}`} onPointerEnter={warm} onFocus={warm}>
+    <div className={`card-wrap${here ? ' here' : ''}`} style={style} onPointerEnter={warm} onFocus={warm}>
       <Link ref={card} to={to} className="card" {...menuProps(menu)}>{children}</Link>
       <div className="card-hover">
         <span className="card-dim" />

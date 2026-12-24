@@ -198,8 +198,11 @@ public partial class MixService(
         foreach (var gone in before.Values) mix.Tunes.Remove(gone);
 
         mix.Edited = !update.Undo || update.Edited;
+        // A search always leaves a line, so this list never had one that ended: Undo of an import asks for it again
+        var searchAgain = !mix.Edited && after.Count == 0 && mix.State != MixState.Searching;
+        if (searchAgain) mix.State = await StartState();
         // An edited list is never searched by itself, and a search that failed matters no more
-        if (mix.State is MixState.Learning or MixState.Waiting or MixState.Failed or MixState.SearchFailed) mix.State = MixState.Ready;
+        else if (mix.State is MixState.Learning or MixState.Waiting or MixState.Failed or MixState.SearchFailed) mix.State = MixState.Ready;
         mix.Revision++;
         try
         {
@@ -209,6 +212,7 @@ public partial class MixService(
         {
             return MixOutcome.Changed;
         }
+        if (searchAgain) queue.Wake();
         await events.Changed(trackId);
         return MixOutcome.Done;
     }

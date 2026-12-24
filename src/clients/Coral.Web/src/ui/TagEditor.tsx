@@ -280,7 +280,8 @@ function localRenames(pattern: string, files: TagFile[]) {
     const now = baseName(f.path)
     const parts = splitPath(out.pieces)
     // As the server cleans them: no characters a name can't have, no spaces at the ends of a part, no dots at its end
-    const clean = (t: string) => t.replace(/[\\:*?"<>|]/g, '-').trim().replace(/[. ]+$/, '')
+    // eslint-disable-next-line no-control-regex
+    const clean = (t: string) => t.replace(/[\\:*?"<>|\u0000-\u001f]/g, '-').trim().replace(/[. ]+$/, '')
     const folder = parts.folder.map((p) => p.text).join('').split('/').map(clean).join('/')
     const name = clean(parts.file.map((p) => p.text).join('')) + now.slice(now.lastIndexOf('.'))
     const blocked = out.empty.length > 0

@@ -306,6 +306,19 @@ public class TagWriterTests : IDisposable
         }
     }
 
+    /// <summary>A file name of 255 bytes, the most a name can have: its copy still fits.</summary>
+    [SkippableFact]
+    public async Task Write_AFileWithTheLongestName_IsWritten()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var path = await Make("flac");
+        var longest = Path.Combine(_directory, new string('a', 250) + ".flac");
+        File.Move(path, longest);
+
+        Assert.True((await Write(longest, Changes(("title", "Sun Song")))).Ok);
+        Assert.Equal("Sun Song", TagWriter.Read(longest)!["title"]);
+    }
+
     [SkippableFact]
     public async Task Write_KeepsThePermissions()
     {

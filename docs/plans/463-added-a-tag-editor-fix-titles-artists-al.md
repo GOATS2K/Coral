@@ -86,7 +86,7 @@ Two answers the coordinating agent gave first, now settled by the user (the pull
 - **A blank name, or the same name twice in a folder, is refused** ("The template gives no file name.", "Some files
   would get the same name."). The server checks this too, also against files already in the folder.
 - Every file's new name before anything changes, folders grouped: the new name, then "Now …", "Same name" or "Keeps
-  its name". **No list of warnings.** Characters a file name cannot have become "-".
+  its name". **No list of warnings.** Characters a file name cannot have become "-" (also tabs and other control characters).
 - "Other apps, such as Rekordbox, lose renamed files." when something would be renamed.
 
 ### Filename to tag
@@ -233,7 +233,7 @@ Unchanged from the approved plan. For each file, alone, so one failure never sto
 
 1. **Checks**: playing (written later, see above), read-only, drive gone, a format left out, changed since the editor
    read it.
-2. **Copy** it to `.<name>.<random>.coral-tmp` in the same folder (one rename to swap; the scanner and watcher skip
+2. **Copy** it to `.coral-<random>.coral-tmp` in the same folder (a short name, so a file with the longest name a name may have still gets its copy) (one rename to swap; the scanner and watcher skip
    it). The copy's name goes into a journal in the data folder (`tag-journal/`) first, so a copy a power cut left is
    removed at the next start. Every ATL read goes through #470's `AtlFile.Read`, never `new ATL.Track(path)`.
 3. **Write** only the changed tags to the copy, with Coral's own writer for the format (see "Formats"). Every other

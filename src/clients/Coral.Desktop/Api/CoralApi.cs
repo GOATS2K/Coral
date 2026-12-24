@@ -36,6 +36,8 @@ public interface ICoralApi
     Task<AlbumDto> Album(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<AlbumRecommendationDto>> RecommendationsForAlbum(Guid id, CancellationToken ct = default);
     Task<ArtistDto> Artist(Guid id, CancellationToken ct = default);
+    /// <summary>The artist's releases with their tracks, in the artist page's order, a page at a time.</summary>
+    Task<AlbumDtoPaginatedQuery> Discography(Guid id, int offset, int limit, CancellationToken ct = default);
     Task<PlayedTrackDtoPaginatedQuery> MostPlayedArtistTracks(Guid id, int limit, CancellationToken ct = default);
     Task<IReadOnlyList<PlaylistSummaryDto>> Playlists(CancellationToken ct = default);
     Task<FavoritesSummaryDto> FavoritesSummary(CancellationToken ct = default);
@@ -370,6 +372,8 @@ public sealed class CoralApi : ICoralApi
         Get<IReadOnlyList<AlbumRecommendationDto>>($"api/albums/{id}/recommendations", ct);
 
     public Task<ArtistDto> Artist(Guid id, CancellationToken ct = default) => Get<ArtistDto>($"api/artists/{id}", ct);
+    public Task<AlbumDtoPaginatedQuery> Discography(Guid id, int offset, int limit, CancellationToken ct = default) =>
+        Get<AlbumDtoPaginatedQuery>($"api/artists/{id}/discography?offset={offset}&limit={limit}", ct);
 
     public Task<PlayedTrackDtoPaginatedQuery> MostPlayedArtistTracks(Guid id, int limit, CancellationToken ct = default) =>
         Get<PlayedTrackDtoPaginatedQuery>($"api/history/artists/{id}/tracks?limit={limit}", ct);

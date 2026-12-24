@@ -1,25 +1,42 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
 
 /// <summary>
-/// The artist page. It places the small bar: while a release's line has scrolled up under the top bar and its tracks
-/// are still on screen, the bar shows that release just under the top bar.
+/// The artist page. It places two bars just under the top bar, inside the scroller (so the scroll bar stays above them
+/// and keeps its clicks): the pill bar, once the pills have scrolled up under the top bar, and under it the small bar,
+/// while a release's line has scrolled up and its tracks are still on screen.
 /// </summary>
 public partial class ArtistView : UserControl
 {
     private ScrollViewer? _scroller;
     private Control? _topBar;
-    private Border _mini = null!;
+    private readonly Border _mini;
+    private readonly Border _pillBar;
+    private readonly Control _pills;
+    private readonly Control _heading;
+    private ArtistPageViewModel? _page;
 
     public ArtistView()
     {
         AvaloniaXamlLoader.Load(this);
         _mini = this.FindControl<Border>("MiniBar")!;
+        _pillBar = this.FindControl<Border>("PillBar")!;
+        _pills = this.FindControl<Control>("Pills")!;
+        _heading = this.FindControl<Control>("DiscographyHeading")!;
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_page is not null) _page.Regrouped -= KeepPills;
+        _page = DataContext as ArtistPageViewModel;
+        if (_page is not null) _page.Regrouped += KeepPills;
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -40,23 +57,67 @@ public partial class ArtistView : UserControl
         base.OnDetachedFromVisualTree(e);
     }
 
+    private double TopBarHeight => _topBar?.Bounds.Height ?? 64;
+
+    /// <summary>Where a control's top is in the scroller's window (0: the window's top edge).</summary>
+    private double? TopInWindow(Control c) => _scroller is null ? null : c.TranslatePoint(default, _scroller)?.Y;
+
+    /// <summary>Whether the pills have scrolled up under the top bar, so the pill bar shows.</summary>
+    private bool PillsUnder() => _page is { HasFilters: true } && TopInWindow(_pills) is { } y && y < TopBarHeight;
+
     private void OnScrolled(object? sender, EventArgs e)
     {
         if (_scroller is null) return;
-        var top = _topBar?.Bounds.Height ?? 64;
+        GoToDiscography();
+        var top = TopBarHeight;
+        var at = _scroller.TranslatePoint(new Point(0, top), this)?.Y;
+        var pills = at is not null && PillsUnder();
+        Place(_pillBar, pills ? at : null);
+        // The small bar goes under the pill bar.
+        var under = top + (pills ? _pillBar.Height : 0);
         ReleaseTracksViewModel? current = null;
         foreach (var block in this.GetVisualDescendants().OfType<ReleaseTracksView>())
         {
             if (block.DataContext is not ReleaseTracksViewModel release || block.FindControl<Border>("Line") is not { } line) continue;
             var lineBottom = line.TranslatePoint(new Point(0, line.Bounds.Height), _scroller)?.Y;
             var blockBottom = block.TranslatePoint(new Point(0, block.Bounds.Height), _scroller)?.Y;
-            if (lineBottom < top && blockBottom > top + _mini.Height) { current = release; break; }
+            if (lineBottom < under && blockBottom > under + _mini.Height) { current = release; break; }
         }
-        var y = current is null ? null : _scroller.TranslatePoint(new Point(0, top), this)?.Y;
-        _mini.IsVisible = y is not null;
-        (TopLevel.GetTopLevel(this) as MainWindow)?.SolidTopBar(_mini.IsVisible);
-        if (y is not { } at) return;
-        if (!ReferenceEquals(_mini.DataContext, current)) _mini.DataContext = current;
-        if (_mini.Margin.Top != at) _mini.Margin = new Thickness(0, at, 0, 0);
+        if (current is not null && !ReferenceEquals(_mini.DataContext, current)) _mini.DataContext = current;
+        Place(_mini, current is null ? null : at + (pills ? _pillBar.Height : 0));
+        (TopLevel.GetTopLevel(this) as MainWindow)?.SolidTopBar(_mini.IsVisible || _pillBar.IsVisible);
+    }
+
+    /// <summary>Shows a bar at this height on the page, or hides it (null).</summary>
+    private static void Place(Border bar, double? y)
+    {
+        bar.IsVisible = y is not null;
+        if (y is { } at && bar.Margin.Top != at) bar.Margin = new Thickness(0, at, 0, 0);
+    }
+
+    /// <summary>
+    /// A pill, the sort or the view made the sections again. With the pill bar showing, the page scrolls so the pills
+    /// stay where they are on screen: the new list starts just under the pill bar.
+    /// </summary>
+    private void KeepPills()
+    {
+        if (!PillsUnder()) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_scroller is null || TopInWindow(_pills) is not { } y) return;
+            _scroller.Offset = new Vector(_scroller.Offset.X, Math.Max(0, _scroller.Offset.Y + y - TopBarHeight));
+        }, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Opened from the album page's See discography: once the releases show, the Discography heading goes to the top.</summary>
+    private void GoToDiscography()
+    {
+        if (_page is not { AtDiscography: true, HasReleases: true } || _scroller is null) return;
+        _page.AtDiscography = false;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_scroller is null || TopInWindow(_heading) is not { } now) return;
+            _scroller.Offset = new Vector(_scroller.Offset.X, Math.Max(0, _scroller.Offset.Y + now - TopBarHeight - 24));
+        }, DispatcherPriority.Loaded);
     }
 }

@@ -27,15 +27,18 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
     private readonly SimpleAlbumDto _release;
     private readonly Guid _artistId;
     private readonly string? _by;
+    private readonly Func<Guid, Task<AlbumDto>> _album;
     private List<SimpleTrackDto> _tracks = [];
     private Task? _load;
 
     /// <param name="artistId">The page's artist: other artists are named, the page's artist is not.</param>
     /// <param name="by">The line's first part for other artists' releases ("Riya", "Compilation"); own releases start
     /// with the year, or "with" and the other artists.</param>
-    public ReleaseTracksViewModel(ShellViewModel shell, SimpleAlbumDto release, Guid artistId, string? by = null)
+    /// <param name="album">Loads the release with its tracks (the artist page loads 20 releases at a time).</param>
+    public ReleaseTracksViewModel(ShellViewModel shell, SimpleAlbumDto release, Guid artistId, string? by = null, Func<Guid, Task<AlbumDto>>? album = null)
     {
         _shell = shell;
+        _album = album ?? (id => shell.Api!.Album(id));
         _release = release;
         _artistId = artistId;
         _by = by;
@@ -63,7 +66,9 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
     /// <summary>What follows the names in the line: " · 2015 · 26 tracks · 2 h 12 min", or the whole line without names.</summary>
     public string LineRest => HasLinks && Details.Length > 0 ? $" · {Details}" : Details;
     [ObservableProperty] private bool _favorited;
-    [ObservableProperty] private IReadOnlyList<TrackRowViewModel> _rows = [];
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(PendingHeight))] private IReadOnlyList<TrackRowViewModel> _rows = [];
+    /// <summary>Before the tracks load: the height of their rows (52 each), so the page keeps its length.</summary>
+    public double PendingHeight => Rows.Count > 0 ? 0 : 52 * (_release.TrackCount ?? 0);
     /// <summary>For the ··· menu (the album's menu).</summary>
     public AlbumTarget Target => new(_release.Id, _release.Name, _release.Artists, _release.Artworks, Favorited, _release.Type);
 
@@ -81,7 +86,7 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
 
     private async Task LoadNow()
     {
-        var album = await _shell.Api!.Album(_release.Id);
+        var album = await _album(_release.Id);
         _tracks = album.Tracks.AlbumOrder().ToList();
         static int Disc(SimpleTrackDto t) => Math.Max(t.DiscNumber, 1);
         var discs = _tracks.Select(Disc).Distinct().Count() > 1;
@@ -136,4 +141,52 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
 
     [RelayCommand]
     private void GoToAlbum() => _shell.OpenAlbum(_release.Id);
+}
+
+/// <summary>An artist's releases of one kind ("EPs", "Featured in"...).</summary>
+public sealed record ReleaseGroup(string Title, IReadOnlyList<SimpleAlbumDto> Albums);
+
+/// <summary>A discography filter pill: All, or one type of release.</summary>
+public sealed partial class DiscographyFilter(string title, Action<DiscographyFilter> pick) : ObservableObject
+{
+    public string Title { get; } = title;
+    [ObservableProperty] private bool _isSelected;
+
+    [RelayCommand]
+    private void Pick() => pick(this);
+}
+
+/// <summary>The artist page's types of release and their orders.</summary>
+internal static class Discography
+{
+    private static int Kind(SimpleAlbumDto a) => a.Type switch { AlbumType.EP or AlbumType.MiniAlbum => 1, AlbumType.Single => 2, _ => 0 };
+
+    /// <summary>Newest first (year, then the full date), then albums, EPs, singles, then title (iOS ReleaseGroup.newest).</summary>
+    internal static IEnumerable<SimpleAlbumDto> Newest(IEnumerable<SimpleAlbumDto> r) =>
+        r.NewestFirst().ThenBy(Kind).ThenBy(a => a.Name, Grid.Text);
+
+    /// <summary>The sort menu's order: Newest, Oldest or Title.</summary>
+    internal static IEnumerable<SimpleAlbumDto> Ordered(IEnumerable<SimpleAlbumDto> r, string sort) => sort switch
+    {
+        "Oldest" => r.OldestFirst().ThenBy(Kind).ThenBy(a => a.Name, Grid.Text),
+        "Title" => r.OrderBy(a => a.Name, Grid.Text),
+        _ => Newest(r),
+    };
+
+    /// <summary>The artist's releases split as iOS does: own Albums / EPs / Singles, then Featured in, Remixer in, Appears in.</summary>
+    internal static List<ReleaseGroup> Groups(ArtistDto a)
+    {
+        var seen = a.Releases.Select(r => r.Id).ToHashSet();
+        List<SimpleAlbumDto> Fresh(IEnumerable<SimpleAlbumDto> list) => list.Where(x => seen.Add(x.Id)).ToList();
+        List<ReleaseGroup> groups =
+        [
+            new("Albums", a.Releases.Where(r => Kind(r) == 0).ToList()),
+            new("EPs", a.Releases.Where(r => Kind(r) == 1).ToList()),
+            new("Singles", a.Releases.Where(r => Kind(r) == 2).ToList()),
+            new("Featured in", Fresh(Newest(a.FeaturedIn))),
+            new("Remixer in", Fresh(Newest(a.RemixerIn))),
+            new("Appears in", Fresh(Newest(a.InCompilation))),
+        ];
+        return groups.Where(g => g.Albums.Count > 0).ToList();
+    }
 }

@@ -558,9 +558,10 @@ public sealed partial class ShellViewModel : ObservableObject
     [RelayCommand] private void GoTracks() => Navigate(new TracksPageViewModel(this));
     [RelayCommand] private void OpenSidebarPlaylist(SidebarPlaylist p) => OpenPlaylist(p.Playlist.Id, p.Name);
     public void OpenPlaylist(Guid id, string name) => Navigate(new PlaylistPageViewModel(this, id, name));
-    public void OpenDiscography(Guid artistId, string name) => Navigate(new DiscographyPageViewModel(this, artistId, name));
     public void OpenAlbum(Guid id) => Navigate(new AlbumPageViewModel(this, id));
-    public void OpenArtist(Guid id, string name) => Navigate(new ArtistPageViewModel(this, id, name));
+    /// <param name="atDiscography">Opens the page at its Discography heading (the album page's See discography).</param>
+    public void OpenArtist(Guid id, string name, bool atDiscography = false) =>
+        Navigate(new ArtistPageViewModel(this, id, name) { AtDiscography = atDiscography });
 
     [RelayCommand]
     private void OpenPlayingArtist()

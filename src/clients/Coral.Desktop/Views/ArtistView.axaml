@@ -58,8 +58,8 @@
     <!-- Discography: every type of release on the page. The pills pick one type (no pills under 2 types). The list view
          (the default) shows every release with its tracks; in the grid a cover opens the album page. -->
     <StackPanel IsVisible="{Binding HasReleases}">
-      <TextBlock Classes="h2" Text="Discography" FontSize="28" LineHeight="36" Margin="0,0,0,24" />
-      <ItemsControl ItemsSource="{Binding Filters}" IsVisible="{Binding HasFilters}" Margin="0,0,0,32">
+      <TextBlock Name="DiscographyHeading" Classes="h2" Text="Discography" FontSize="28" LineHeight="36" Margin="0,0,0,24" />
+      <ItemsControl Name="Pills" ItemsSource="{Binding Filters}" IsVisible="{Binding HasFilters}" Margin="0,0,0,32">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
@@ -80,8 +80,9 @@
                 <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" VerticalAlignment="Bottom" AutomationProperties.HeadingLevel="3" />
               </DockPanel>
               <ItemsControl ItemsSource="{Binding Rows}" ClipToBounds="False">
+                <!-- Only the releases near the window are built, so 300 releases (3,000 tracks) scroll smoothly. -->
                 <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate><StackPanel Spacing="{Binding $parent[v:ArtistView].((vm:ArtistPageViewModel)DataContext).ReleaseGap, FallbackValue=0}" /></ItemsPanelTemplate>
+                  <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.DataTemplates>
                   <!-- A card row. -->
@@ -97,7 +98,8 @@
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
                   </DataTemplate>
-                  <DataTemplate DataType="vm:ReleaseTracksViewModel"><v:ReleaseTracksView /></DataTemplate>
+                  <!-- Releases 72 apart; the last one's 72 is the type's gap. -->
+                  <DataTemplate DataType="vm:ReleaseTracksViewModel"><v:ReleaseTracksView Margin="0,0,0,72" /></DataTemplate>
                 </ItemsControl.DataTemplates>
               </ItemsControl>
             </StackPanel>
@@ -106,6 +108,22 @@
       </ItemsControl>
     </StackPanel>
   </StackPanel>
+
+  <!-- The pill bar: once the pills have scrolled up under the top bar, the same pills stay in reach just under it, 56
+       tall on the ground with a hairline. ArtistView.axaml.cs places it, as the small bar. -->
+  <Border Name="PillBar" VerticalAlignment="Top" Height="56" Padding="32,0" IsVisible="False" Background="{DynamicResource Ground}"
+          BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1">
+    <ItemsControl ItemsSource="{Binding Filters}" VerticalAlignment="Center">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:DiscographyFilter">
+          <Button Classes="plain filter" Classes.selected="{Binding IsSelected}" Content="{Binding Title}" Command="{Binding PickCommand}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </Border>
 
   <!-- The small bar: while a release's tracks scroll under the top bar, its cover (44), title (17/22 SemiBold) and Play
        (a glass circle, 40) stay at the top, 64 tall on the ground with a hairline. ArtistView.axaml.cs places it. It

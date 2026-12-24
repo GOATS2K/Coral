@@ -69,7 +69,7 @@
           </DockPanel>
         </Grid>
       </Border>
-      <ItemsControl ItemsSource="{Binding Rows}" Margin="-12,16,-12,0" ClipToBounds="False">
+      <ItemsControl ItemsSource="{Binding Rows}" Margin="-12,16,-12,0" ClipToBounds="False" MinHeight="{Binding PendingHeight}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackNumberRow /></DataTemplate>
         </ItemsControl.ItemTemplate>

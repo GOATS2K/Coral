@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -62,7 +63,9 @@ public class ArtistPageTests
         var ui = await ViewShell.Create(Api(), name: "artist-page");
         ui.Shell.OpenArtist(Me.Id, Me.Name);
         var page = Assert.IsType<ArtistPageViewModel>(ui.Shell.CurrentPage);
-        await ServerModeViewTests.Pump(() => page is { IsLoading: false } && Blocks(page).All(b => b.Rows.Count > 0), TimeSpan.FromSeconds(5));
+        await ServerModeViewTests.Pump(() => page is { IsLoading: false } && Blocks(page).Any(), TimeSpan.FromSeconds(5));
+        // In a window a block loads once it is near; here every one loads.
+        foreach (var block in Blocks(page)) await page.LoadBlock(block);
         return (ui, page);
     }
 
@@ -101,12 +104,16 @@ public class ArtistPageTests
             var mini = window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "MiniBar");
             Assert.False(mini.IsVisible);
 
-            // Scrolled into Earth Sounds' tracks: the small bar shows it under the top bar.
+            // Scrolled into Earth Sounds' tracks: the pill bar shows under the top bar, and the small bar shows Earth
+            // Sounds under it.
+            var pills = window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "PillBar");
             scroller.Offset = new Vector(0, 700);
             await ServerModeViewTests.Pump(() => mini.IsVisible, TimeSpan.FromSeconds(2));
             Assert.True(mini.IsVisible);
+            Assert.True(pills.IsVisible);
             Assert.Equal(Solo.Id, Assert.IsType<ReleaseTracksViewModel>(mini.DataContext).Id);
-            Assert.Equal(64, mini.TranslatePoint(new Point(0, 0), scroller)!.Value.Y, 0.5);
+            Assert.Equal(64, pills.TranslatePoint(new Point(0, 0), scroller)!.Value.Y, 0.5);
+            Assert.Equal(64 + 56, mini.TranslatePoint(new Point(0, 0), scroller)!.Value.Y, 0.5);
 
             var cover = window.GetVisualDescendants().OfType<ReleaseTracksView>().First(v => v.DataContext == Blocks(page).First())
                 .GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("coverLink"));
@@ -171,5 +178,120 @@ public class ArtistPageTests
         {
             window.Close();
         }
+    }
+
+    private static ScrollViewer Scroller(Window window) => window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "Scroller");
+    private static Border Bar(Window window, string name) => window.GetVisualDescendants().OfType<Border>().First(b => b.Name == name);
+    private static double TopIn(Visual v, Visual of) => v.TranslatePoint(default, of)!.Value.Y;
+
+    [AvaloniaFact]
+    public async Task ThePillBarStaysInReachAndAPickKeepsItWhereItIs()
+    {
+        var (ui, page) = await Open();
+        var window = ui.Window(1440, 700);
+        try
+        {
+            await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(300));
+            var scroller = Scroller(window);
+            var pillBar = Bar(window, "PillBar");
+            Assert.False(pillBar.IsVisible);
+            scroller.Offset = new Vector(0, 700);
+            await ServerModeViewTests.Pump(() => pillBar.IsVisible, TimeSpan.FromSeconds(2));
+            Assert.Equal(64, TopIn(pillBar, scroller), 0.5);
+
+            // A pick in the pill bar: the type changes, and the page scrolls so the pills stay under the top bar.
+            var albums = pillBar.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Albums");
+            albums.Command!.Execute(null);
+            Assert.Equal("Albums", page.Filters.Single(f => f.IsSelected).Title);
+            await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(300));
+            var pills = window.GetVisualDescendants().OfType<ItemsControl>().First(c => c.Name == "Pills");
+            Assert.Equal(64, TopIn(pills, scroller), 1);
+            Assert.Equal([Solo.Id], window.GetVisualDescendants().OfType<ReleaseTracksView>()
+                .Select(v => Assert.IsType<ReleaseTracksViewModel>(v.DataContext).Id));
+
+            // The scroll bar stays above both bars and keeps its clicks at their height.
+            var bar = scroller.GetVisualDescendants().OfType<ScrollBar>().First(b => b.Name == "PART_VerticalScrollBar");
+            var at = new Point(bar.TranslatePoint(default, window)!.Value.X + 3, TopIn(pillBar, window) + 20);
+            Assert.NotNull(window.InputHitTest(at) is Visual hit ? hit.FindAncestorOfType<ScrollBar>(includeSelf: true) : null);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SeeDiscographyOpensThePageAtItsHeading()
+    {
+        var ui = await ViewShell.Create(Api(), name: "artist-page");
+        var window = ui.Window(1440, 500);
+        try
+        {
+            ui.Shell.OpenArtist(Me.Id, Me.Name, atDiscography: true);
+            TextBlock? Heading() => window.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Name == "DiscographyHeading" && t.IsEffectivelyVisible);
+            await ServerModeViewTests.Pump(() => Heading() is not null, TimeSpan.FromSeconds(5));
+            var heading = Heading()!;
+            var scroller = Scroller(window);
+            await ServerModeViewTests.Pump(() => Math.Abs(TopIn(heading, scroller) - 88) < 1, TimeSpan.FromSeconds(2));
+            Assert.Equal(64 + 24, TopIn(heading, scroller), 1);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OnlyTheReleasesNearTheWindowAreBuiltAndLoad()
+    {
+        var releases = Enumerable.Range(0, 60).Select(i => Release($"LP {i}", 1960 + i, AlbumType.Album, Me)).ToList();
+        var api = Make.Api();
+        api.Artist(Me.Id, Arg.Any<CancellationToken>()).Returns(new ArtistDto
+        {
+            Id = Me.Id, Name = Me.Name, Favorited = false, Releases = releases, FeaturedIn = [], RemixerIn = [], InCompilation = [],
+        });
+        api.MostPlayedArtistTracks(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(new PlayedTrackDtoPaginatedQuery { AvailableRecords = 0, TotalRecords = 0, ResultCount = 0, Data = [] });
+        var newest = releases.AsEnumerable().Reverse().ToList();
+        api.Discography(Me.Id, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(c =>
+        {
+            var data = newest.Skip(c.ArgAt<int>(1)).Take(c.ArgAt<int>(2)).Select(a => new AlbumDto
+            {
+                Id = a.Id, Name = a.Name, ReleaseYear = a.ReleaseYear, CreatedAt = a.CreatedAt, Favorited = false, Genres = [], Type = a.Type,
+                Artists = a.Artists, Tracks = Enumerable.Range(1, 10).Select(n => Make.Track($"{a.Name} {n}", a.Id) with { TrackNumber = n }).ToList(),
+            }).ToList();
+            return new AlbumDtoPaginatedQuery { Data = data, TotalRecords = 60, ResultCount = data.Count, AvailableRecords = 0 };
+        });
+        var ui = await ViewShell.Create(api, name: "artist-page");
+        var window = ui.Window(1440, 900);
+        try
+        {
+            ui.Shell.OpenArtist(Me.Id, Me.Name);
+            await ServerModeViewTests.Pump(() => window.GetVisualDescendants().OfType<TrackNumberRow>().Any(), TimeSpan.FromSeconds(5));
+            await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(300));
+            Assert.InRange(window.GetVisualDescendants().OfType<ReleaseTracksView>().Count(), 1, 10);
+            await api.Received(1).Discography(Me.Id, 0, 20, Arg.Any<CancellationToken>());
+            await api.DidNotReceive().Discography(Me.Id, 40, 20, Arg.Any<CancellationToken>());
+            await api.DidNotReceiveWithAnyArgs().Album(default, default);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TheChosenViewIsRemembered()
+    {
+        var (ui, page) = await Open();
+        Assert.True(page.ListView);
+        page.ShowGridCommand.Execute(null);
+        Assert.True(ui.Shell.Prefs.ArtistGrid);
+        ui.Shell.OpenArtist(Me.Id, Me.Name);
+        var again = Assert.IsType<ArtistPageViewModel>(ui.Shell.CurrentPage);
+        await ServerModeViewTests.Pump(() => again is { IsLoading: false } && again.HasReleases, TimeSpan.FromSeconds(5));
+        Assert.False(again.ListView);
+        again.ShowListCommand.Execute(null);
+        Assert.False(ui.Shell.Prefs.ArtistGrid);
     }
 }

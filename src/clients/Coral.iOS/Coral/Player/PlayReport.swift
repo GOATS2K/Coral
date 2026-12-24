@@ -38,15 +38,25 @@ struct ListenedClock {
 /// Where a play is sent: POST api/history/plays with its id, then PUT api/history/plays/{id} with the seconds heard.
 @MainActor
 protocol PlaySink {
-    /// Logs the play. False when the server doesn't have it (offline, an error): its reports are then skipped.
+    /// Logs the play. False when the server refused it: its reports are then skipped.
     func log(id: UUID, item: QueueItem) async -> Bool
     func update(id: UUID, seconds: Int) async
 }
 
-/// The app's sink: the server this play started on. Each request may finish with the app in the background (a pause
-/// on the lock screen), so it runs as a background task. A failure is logged and goes nowhere else.
-struct APIPlaySink: PlaySink {
-    let api: CoralAPI
+/// The app's sink for one play: the server it started on. Each request may finish with the app in the background (a
+/// pause on the lock screen), so it runs as a background task. A play that can't be sent goes to the account's unsent
+/// plays.
+final class APIPlaySink: PlaySink {
+    private let api: CoralAPI
+    private let unsent: UnsentPlays
+    private let started = Date()
+    /// The play as `log` sent it.
+    private var request: Components.Schemas.LogPlayRequest?
+
+    init(api: CoralAPI, unsent: UnsentPlays) {
+        self.api = api
+        self.unsent = unsent
+    }
 
     /// The play's request: the playlist it was played from and at most one recommendation seed (the server answers
     /// 400 to two). A seed track equal to the track is no seed (a radio's first track).
@@ -62,29 +72,42 @@ struct APIPlaySink: PlaySink {
 
     func log(id: UUID, item: QueueItem) async -> Bool {
         let body = Self.request(id: id, item: item)
+        request = body
         let seed = body.seedTrackId.map { ", seed track \($0)" } ?? body.seedPlaylistId.map { ", seed playlist \($0)" } ?? ""
-        return await Self.inBackground("log play") {
+        return await Self.inBackground("log play") { [self] in
             do {
                 _ = try await api.run { try await $0.logPlay(body: .json(body)).noContent }
                 Log.player.debug("play \(id.hub, privacy: .public): started \(item.track.title, privacy: .public)\(seed, privacy: .public)")
                 return true
             } catch {
                 PlayLog.add("couldn't log play \(id.hub) of \(item.track.id): \(error.localizedDescription)")
-                return false
+                return keep(0, after: error)
             }
         }
     }
 
     func update(id: UUID, seconds: Int) async {
+        // Not sent yet: it goes with its seconds.
+        if unsent.contains(id.hub) { return unsent.heard(id.hub, seconds) }
         let body = Components.Schemas.UpdatePlayRequest(listenedSeconds: Int32(clamping: seconds))
-        await Self.inBackground("report play") {
+        await Self.inBackground("report play") { [self] in
             do {
                 _ = try await api.run { try await $0.updatePlay(path: .init(id: id.hub), body: .json(body)).noContent }
                 Log.player.debug("play \(id.hub, privacy: .public): \(seconds, privacy: .public) s")
             } catch {
                 PlayLog.add("couldn't report play \(id.hub) (\(seconds) s): \(error.localizedDescription)")
+                keep(seconds, after: error)
             }
         }
+    }
+
+    /// Keeps the play for later, with its start time. False: the server refused it.
+    @discardableResult
+    private func keep(_ seconds: Int, after error: any Error) -> Bool {
+        guard var request, UnsentPlays.keeps(error) else { return false }
+        request.playedAt = started
+        unsent.add(UnsentPlay(request: request, seconds: seconds))
+        return true
     }
 
     private static func inBackground<T: Sendable>(_ name: String, _ work: @escaping @MainActor () async -> T) async -> T {

@@ -26,6 +26,7 @@ public class GpuProviderTests
         using var gpu = OnnxSessions.Choose(false, new OrtProviderSource(), s => ProviderCheck.Run(s,
             [new(model, s.Provider.BatchSize), new(backbone, MoodModel.PatchesPerTrack)]));
         Skip.If(gpu.FallbackReason == "this build of ONNX Runtime has no GPU provider", gpu.FallbackReason);
+        Skip.If(gpu.FallbackReason?.Contains(OrtProviderSource.NoMetalGpu) == true, gpu.FallbackReason);
         Assert.Null(gpu.FallbackReason);
         using var cpu = OnnxSessions.Cpu(false);
 

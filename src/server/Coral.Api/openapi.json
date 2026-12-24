@@ -5136,6 +5136,108 @@
         }
       }
     },
+    "/api/tracks/group": {
+      "get": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "Up to limit tracks of one label, genre or year, or of the compilations, to play. In order: the releases newest or oldest first (albums without a year last), each in disc and track order. With shuffle: in random order, without tracks over 20 minutes and hidden tracks, unless that leaves none. A label or genre is found by the id of any of its spellings. A year after next year has no tracks.",
+        "operationId": "GroupTracks",
+        "parameters": [
+          {
+            "name": "labelId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "genreId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "compilations",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseOrder"
+            }
+          },
+          {
+            "name": "shuffle",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SimpleTrackDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracks/{trackId}/recommendations": {
       "get": {
         "tags": [
@@ -5726,16 +5828,25 @@
           "favorited": {
             "type": "boolean"
           },
-          "tracks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SimpleTrackDto"
-            }
+          "label": {
+            "$ref": "#/components/schemas/LabelDto"
+          },
+          "catalogNumber": {
+            "type": "string",
+            "description": "The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.",
+            "nullable": true
           },
           "genres": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GenreDto"
+            },
+            "description": "The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs."
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimpleTrackDto"
             }
           }
         }
@@ -6875,6 +6986,23 @@
             "format": "uuid"
           }
         }
+      },
+      "LabelDto": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "description": "An album's label: spellings that differ only in case and signs are one. An album's label is null without one, and in the albums of the tracks of GET /api/tracks and of download jobs."
       },
       "LastFmConfigRequest": {
         "required": [
@@ -8372,6 +8500,13 @@
           }
         }
       },
+      "ReleaseOrder": {
+        "enum": [
+          "Newest",
+          "Oldest"
+        ],
+        "type": "string"
+      },
       "RenameDeviceRequest": {
         "type": "object",
         "properties": {
@@ -8761,6 +8896,7 @@
           "artists",
           "createdAt",
           "favorited",
+          "genres",
           "id",
           "name",
           "releaseYear"
@@ -8800,6 +8936,21 @@
           },
           "favorited": {
             "type": "boolean"
+          },
+          "label": {
+            "$ref": "#/components/schemas/LabelDto"
+          },
+          "catalogNumber": {
+            "type": "string",
+            "description": "The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.",
+            "nullable": true
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenreDto"
+            },
+            "description": "The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs."
           }
         }
       },

@@ -1,3 +1,4 @@
+using Coral.Inference.GpuRuntime;
 using Microsoft.ML.OnnxRuntime;
 
 namespace Coral.Inference.Tests;
@@ -150,6 +151,46 @@ public class OnnxSessionsTests
         Assert.False(ExecutionProvider.Cuda.FixedShapes);
     }
 
+    [Fact]
+    public void UnusableGpu_IsNeverTried_Cpu_WithTheReason()
+    {
+        // CoreML without a Metal GPU ends the process at the first model call, so the check must not run on it.
+        var tried = new List<string>();
+        var source = new FakeProviders("CUDAExecutionProvider", "CoreMLExecutionProvider") { Unusable = ExecutionProvider.CoreMl };
+
+        var sessions = OnnxSessions.Choose(false, source, s =>
+        {
+            tried.Add(s.Provider.DisplayName);
+            return "no kernel image for this GPU";
+        });
+
+        Assert.Equal(["CUDA"], tried);
+        Assert.Equal(ExecutionProvider.Cpu, sessions.Provider);
+        Assert.Equal("CUDA: no kernel image for this GPU; CoreML: unusable here", sessions.FallbackReason);
+    }
+
+    [Fact]
+    public void UnusableGpu_TheNextOneIsUsed()
+    {
+        var source = new FakeProviders("CUDAExecutionProvider", "CoreMLExecutionProvider") { Unusable = ExecutionProvider.Cuda };
+
+        using var sessions = OnnxSessions.Choose(false, source, _ => null);
+
+        Assert.Equal(ExecutionProvider.CoreMl, sessions.Provider);
+        Assert.Null(sessions.FallbackReason);
+    }
+
+    [Fact]
+    public void OnnxRuntime_CoreMl_IsUnusableOnlyWithoutAMetalGpu()
+    {
+        IProviderSource source = new OrtProviderSource();
+
+        Assert.Equal(AppleGpu.HasMetalGpu() ? null : OrtProviderSource.NoMetalGpu, source.Unusable(ExecutionProvider.CoreMl));
+        Assert.Null(source.Unusable(ExecutionProvider.Cuda));
+        Assert.Null(source.Unusable(ExecutionProvider.DirectMl));
+        if (!OperatingSystem.IsMacOS()) Assert.False(AppleGpu.HasMetalGpu());
+    }
+
     [Theory]
     [InlineData(1, 16)]
     [InlineData(12, 16)]
@@ -202,6 +243,9 @@ public class OnnxSessionsTests
         public bool Throws { get; init; }
         public bool AppendThrows { get; init; }
         public bool AppendNothing { get; init; }
+        public ExecutionProvider? Unusable { get; init; }
+
+        string? IProviderSource.Unusable(ExecutionProvider provider) => provider == Unusable ? "unusable here" : null;
 
         public IReadOnlyList<string> Available() =>
             Throws ? throw new InvalidOperationException("broken") : available;

@@ -102,6 +102,27 @@ test.describe('on a desktop', () => {
     await expect.poll(() => widths(page)).toEqual([200, 704, 376])
   })
 
+  test('arrow keys with a modifier stay the browser’s', async ({ page }) => {
+    await page.goto('/albums')
+    await left(page).focus()
+    await page.evaluate(() => {
+      const taken: string[] = []
+      Object.assign(window, { taken })
+      // On window, after React's own handlers.
+      window.addEventListener('keydown', (e) => { if (e.defaultPrevented) taken.push(`${e.altKey} ${e.key}`) })
+    })
+    const taken = () => page.evaluate(() => (window as unknown as { taken: string[] }).taken)
+    // Right first: a browser that goes Back on Alt+Left has no page to go forward to.
+    for (const modifier of ['Shift', 'Control', 'Meta', 'Alt']) await left(page).press(`${modifier}+ArrowRight`)
+    for (const modifier of ['Shift', 'Control', 'Meta']) await left(page).press(`${modifier}+ArrowLeft`)
+    expect(await taken()).toEqual([])
+    expect(await saved(page)).toEqual([null, null])
+    expect((await widths(page))[0]).toBe(240)
+    await left(page).press('ArrowRight')
+    expect(await taken()).toEqual(['false ArrowRight'])
+    await expect.poll(async () => (await widths(page))[0]).toBe(256)
+  })
+
   for (const [side, panel, shown] of [['5000', '"x"', 420], ['"x"', '-3', 240], ['{', 'null', 240]] as const) {
     test(`a broken saved width (${side}, ${panel}) keeps the layout`, async ({ page }) => {
       await page.addInitScript(([s, p]) => {

@@ -64,7 +64,8 @@ public partial class ArtistView : UserControl
 
     /// <summary>Whether the pills have scrolled up to the top bar's edge or under it, so the pill bar shows (in their place
     /// at the edge).</summary>
-    private bool PillsUnder() => _page is { HasFilters: true } && TopInWindow(_pills) is { } y && y < TopBarHeight + 0.5;
+    private bool PillsUnder() =>
+        _page is { HasFilters: true } && _pills.Bounds.Height > 0 && TopInWindow(_pills) is { } y && y < TopBarHeight + 0.5;
 
     private void OnScrolled(object? sender, EventArgs e)
     {
@@ -102,7 +103,8 @@ public partial class ArtistView : UserControl
     /// </summary>
     private void KeepPills()
     {
-        if (!PillsUnder()) return;
+        // Only while the pill bar shows, from a layout that has the pills in place.
+        if (!_pillBar.IsVisible || !PillsUnder()) return;
         Dispatcher.UIThread.Post(() =>
         {
             if (_scroller is null || TopInWindow(_pills) is not { } y) return;

@@ -336,4 +336,35 @@ public class ArtistPageTests
         Assert.True(solo.ShowsPause);
         Assert.Equal(playing, player.Current!.Track.Id);
     }
+
+    [AvaloniaFact]
+    public async Task AnArtistAlwaysOpensAtTheTop()
+    {
+        // The artist comes after the page is on screen, as from a real server.
+        var api = Api();
+        var artist = await api.Artist(Me.Id);
+        api.Artist(Me.Id, Arg.Any<CancellationToken>()).Returns(async _ => { await Task.Delay(150); return artist; });
+        var ui = await ViewShell.Create(api, name: "artist-page");
+        var window = ui.Window(1440, 700);
+        try
+        {
+            var scroller = Scroller(window);
+            for (var i = 0; i < 6; i++)
+            {
+                // From another page scrolled down, as from Albums or an album page.
+                ui.Shell.OpenAlbum(Solo.Id);
+                await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(200));
+                scroller.Offset = new Vector(0, 300);
+                ui.Shell.OpenArtist(Me.Id, Me.Name);
+                var page = Assert.IsType<ArtistPageViewModel>(ui.Shell.CurrentPage);
+                await ServerModeViewTests.Pump(() => page is { IsLoading: false, HasReleases: true }, TimeSpan.FromSeconds(5));
+                await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(400));
+                Assert.Equal(0, scroller.Offset.Y, 0.5);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
 }

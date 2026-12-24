@@ -624,8 +624,10 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     public bool HasReleases => Releases.Count > 0;
     /// <summary>Types 72 apart in the list, where the last release brings them; 48 in the grid, where the last card row brings 24.</summary>
     public Avalonia.Thickness TypeGap => new(0, 0, 0, ListView ? 0 : 24);
-    /// <summary>The sections were made again (a pill, the sort or the view): the page keeps the pills where they are.</summary>
+    /// <summary>The sections were made again for a pick, the sort, the view or the width (never while the artist
+    /// loads): the page keeps the pills where they are.</summary>
     public event Action? Regrouped;
+    private bool _loading;
     /// <summary>Card columns: covers 180 wide at least.</summary>
     [ObservableProperty] private int _gridColumns = 6;
     public ObservableCollection<TrackRowViewModel> MostPlayedLeft { get; } = [];
@@ -680,7 +682,9 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         if (types.Count >= 2)
             foreach (var title in types.Prepend("All")) Filters.Add(new DiscographyFilter(title, Pick) { IsSelected = title == (_filter ?? "All") });
         OnPropertyChanged(nameof(HasFilters));
-        Resort();
+        _loading = true;
+        try { Resort(); }
+        finally { _loading = false; }
         try
         {
             var most = await Api.MostPlayedArtistTracks(Id, 10);
@@ -784,7 +788,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         foreach (var s in sections) Releases.Add(s);
         OnPropertyChanged(nameof(HasReleases));
         GridColumns = columns;
-        Regrouped?.Invoke();
+        if (!_loading) Regrouped?.Invoke();
     }
 
     private IEnumerable<SimpleAlbumDto> Ordered(IEnumerable<SimpleAlbumDto> r) => Discography.Ordered(r, CurrentSort);

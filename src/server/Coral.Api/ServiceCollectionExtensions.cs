@@ -62,7 +62,7 @@ namespace Coral.Api
             services.AddSingleton<Coral.Services.Tagging.OwnChanges>();
             services.AddSingleton(new Coral.Services.Tagging.TagUndoStore(
                 Path.Combine(Coral.Configuration.ApplicationConfiguration.AppData, "tag-undo")));
-            services.AddScoped<Coral.Services.Tagging.LibraryRefresh>();
+            services.AddScoped<Coral.Services.Tagging.ILibraryRefresh, Coral.Services.Tagging.LibraryRefresh>();
             services.AddScoped<Coral.Services.Tagging.TagEditService>();
             services.AddSingleton<IHostServiceProxy, HostServiceProxy>();
             services.AddSingleton<IPluginContext, PluginContext>();

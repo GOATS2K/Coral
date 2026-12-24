@@ -8,12 +8,17 @@ namespace Coral.Services.Tagging;
 /// Shows a change at once: the changed files are read again by a scan (it reads only files whose write time differs
 /// from the one stored, so this clears the stored one), and the save waits for that scan for a short while.
 /// </summary>
-public class LibraryRefresh(CoralDbContext context, IScanChannel scans)
+public interface ILibraryRefresh
+{
+    /// <param name="wait">False where the queue runs it: the next change must not wait for a scan.</param>
+    Task Refresh(IReadOnlyCollection<Guid> trackIds, CancellationToken cancellationToken, bool wait = true);
+}
+
+public class LibraryRefresh(CoralDbContext context, IScanChannel scans) : ILibraryRefresh
 {
     /// <summary>How long a save waits for the scan; a long scan already running finishes the job later.</summary>
     public static TimeSpan Wait { get; set; } = TimeSpan.FromSeconds(20);
 
-    /// <param name="wait">False where the queue runs it: the next change must not wait for a scan.</param>
     public async Task Refresh(IReadOnlyCollection<Guid> trackIds, CancellationToken cancellationToken, bool wait = true)
     {
         if (trackIds.Count == 0)

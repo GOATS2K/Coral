@@ -59,10 +59,13 @@ public sealed partial class ShellViewModel : ObservableObject
     }
     private int _volumeVersion;
 
+    /// <summary>How long the volume must stay the same before it is saved, so a drag saves once.</summary>
+    public static readonly TimeSpan VolumeSaveDelay = TimeSpan.FromMilliseconds(400);
+
     private async void SaveVolume(double volume)
     {
         var version = ++_volumeVersion;
-        await Task.Delay(400);
+        await Task.Delay(VolumeSaveDelay, Player.Time);
         if (version == _volumeVersion && Prefs.Volume != volume) SavePrefs(Prefs with { Volume = volume });
     }
 
@@ -266,12 +269,21 @@ public sealed partial class ShellViewModel : ObservableObject
         UsesThisComputer = false;
         OnThisComputer = false;
         Player.ThisComputer = null;
-        var api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
-            onTokens: t => _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh }),
-            onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(SignOut), handler: ApiHandler,
+        // A slow answer can come after Sign out, or after the next sign-in: only the open session's answers count.
+        CoralApi? api = null;
+        void IfOpen(Action act)
+        {
+            if (api is not null && Api == api) act();
+        }
+        api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
+            onTokens: t => IfOpen(() =>
+            {
+                if (!_signingOut) _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh });
+            }),
+            onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(() => IfOpen(SignOut)), handler: ApiHandler,
             // Per server and user: what one user's library, favourites and history looked like is never shown to another.
             cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash($"{server}\n{session.Username}")),
-            onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(GoOffline));
+            onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(() => IfOpen(GoOffline)));
         Opened(api, new SignalRPlaybackHub(server, api.HubToken), new SignalRLibraryHub(server, api.HubToken), session.DeviceId);
     }
 
@@ -343,18 +355,39 @@ public sealed partial class ShellViewModel : ObservableObject
     }
     private bool _warnedNoAudio;
 
-    /// <summary>Sign out: ends this device's session on the server, then shows the sign-in screen and stays there.</summary>
+    /// <summary>
+    /// Sign out: ends this device's session on the server, then shows the sign-in screen and stays there. It waits for
+    /// the server at most <see cref="SignOutWait"/>; the request goes on after that. Offline it sends nothing and waits
+    /// for nothing: the server's session ends when its token runs out. A second click while it waits does nothing (the
+    /// command runs once at a time).
+    /// </summary>
     [RelayCommand]
     private async Task SignOutHere()
     {
-        if (Api is { } api)
+        var api = Api;
+        if (api is not null && !Offline)
         {
-            // The play heard here is reported while the session still works.
-            await Task.WhenAny(Player.EndPlay(), Task.Delay(TimeSpan.FromSeconds(2)));
-            try { await api.Logout(); }
-            catch (CoralApiException e) { Console.Error.WriteLine($"[Coral] logout: {e.Message}"); }
+            // Gone at once, so a start after closing Coral while it waits shows the sign-in page.
+            _signingOut = true;
+            _sessions.Save(null);
+            try { await Task.WhenAny(EndSession(api), Task.Delay(SignOutWait, Player.Time)); }
+            finally { _signingOut = false; }
         }
-        SignOut();
+        // Another library may be open by now (Use this computer, or the session ended and the user signed in again).
+        if (Api == api) SignOut();
+    }
+
+    /// <summary>The longest Sign out waits for the server; the last play's report gets the first half.</summary>
+    internal static readonly TimeSpan SignOutWait = TimeSpan.FromSeconds(2);
+    /// <summary>Sign out is waiting for the server: a refreshed token isn't saved any more.</summary>
+    private bool _signingOut;
+
+    private async Task EndSession(ICoralApi api)
+    {
+        // The play heard here is reported while the session still works.
+        await Task.WhenAny(Player.EndPlay(), Task.Delay(SignOutWait / 2, Player.Time));
+        try { await api.Logout(); }
+        catch (CoralApiException e) { Console.Error.WriteLine($"[Coral] logout: {e.Message}"); }
     }
 
     public void SignOut()
@@ -375,10 +408,11 @@ public sealed partial class ShellViewModel : ObservableObject
         ForgetGpuOffer();
         Modal = null;
         Toast = null;
-        Offline = false;
         // Nothing of this user's listening is left for the next one: the player bar and the queue are cleared.
         Player.Reset();
         Api = null;
+        // After the API is gone, so the closed library's pages don't take it as their server answering again.
+        Offline = false;
         UsesThisComputer = false;
         OnThisComputer = false;
         Player.ThisComputer = null;
@@ -568,8 +602,24 @@ public sealed partial class ShellViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] private bool _tablet;
 
+    /// <summary>The icon rail shows: the tablet layout, or the sidebar pulled in. Set by the main window.</summary>
+    [ObservableProperty] private bool _railShown;
+
     /// <summary>Under this width the window uses the tablet layout.</summary>
     public const double TabletBelow = 1024;
+
+    /// <summary>The widths the user chose for the sidebar and Up next, saved with the other preferences.</summary>
+    public double SidebarWidth
+    {
+        get => BarWidths.Sidebar.Saved(Prefs.SidebarWidth);
+        set => SavePrefs(Prefs with { SidebarWidth = value });
+    }
+
+    public double UpNextWidth
+    {
+        get => BarWidths.UpNext.Saved(Prefs.UpNextWidth);
+        set => SavePrefs(Prefs with { UpNextWidth = value });
+    }
 
     [RelayCommand] private void GoSearch() => OpenSearch();
 
@@ -612,7 +662,10 @@ public sealed partial class ShellViewModel : ObservableObject
     /// </summary>
     public int CardColumns => Columns(ContentWidth);
 
-    public static int Columns(double contentWidth) => Math.Max(1, (int)((contentWidth - 2 * 32 + 24) / (150 + 24)));
+    public static int Columns(double contentWidth) => Math.Max(1, (int)((contentWidth - PageMargins + 24) / (150 + 24)));
+
+    /// <summary>The 32 gutters at both sides of a page.</summary>
+    public const double PageMargins = 2 * 32;
 
     [RelayCommand]
     private void ToggleNowPlaying() => NowPlayingOpen = !NowPlayingOpen && Player.Current is not null;

@@ -37,12 +37,7 @@
         <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
-    <ItemsControl ItemsSource="{Binding AlbumRows}" IsVisible="{Binding OnAlbums}">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate DataType="vm:CardGridRow"><v:CardGridRowView /></DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <v:CardGrid Cards="{Binding AlbumCards}" IsVisible="{Binding OnAlbums}" />
     <ItemsControl ItemsSource="{Binding ArtistRows}" IsVisible="{Binding OnArtists}">
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>

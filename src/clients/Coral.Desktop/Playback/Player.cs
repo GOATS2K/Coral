@@ -68,6 +68,9 @@ public sealed partial class Player : ObservableObject
 
     private readonly TimeProvider _time;
 
+    /// <summary>The clock the player waits on; tests pass a fake one.</summary>
+    public TimeProvider Time => _time;
+
     /// <summary>The play heard here: logged with its id, and its listened seconds reported.</summary>
     private readonly PlayReporter _plays;
 
@@ -150,6 +153,43 @@ public sealed partial class Player : ObservableObject
     {
         _volumeHoldVersion++;
         _volumeHeld = false;
+        _volumeSendVersion++;
+        _volumeSendWaiting = false;
+    }
+
+    /// <summary>
+    /// Play on: a dragged slider changes the volume at every move. The playing device gets at most one SetVolume per
+    /// <see cref="VolumeSendGap"/>, and always the last value.
+    /// </summary>
+    public static readonly TimeSpan VolumeSendGap = TimeSpan.FromMilliseconds(150);
+    private long? _volumeSentAt;
+    /// <summary>A send is waiting for the gap to pass; it sends the volume of that moment.</summary>
+    private bool _volumeSendWaiting;
+    /// <summary>Bumped when the hold ends early (leaving Play on): a waiting send is dropped.</summary>
+    private int _volumeSendVersion;
+
+    private void SendVolume()
+    {
+        if (_volumeSendWaiting) return;
+        var wait = _volumeSentAt is { } at ? VolumeSendGap - _time.GetElapsedTime(at) : TimeSpan.Zero;
+        if (wait <= TimeSpan.Zero) SendVolumeNow();
+        else _ = SendVolumeAfter(wait);
+    }
+
+    private async Task SendVolumeAfter(TimeSpan wait)
+    {
+        var version = _volumeSendVersion;
+        _volumeSendWaiting = true;
+        await Task.Delay(wait, _time);
+        if (version != _volumeSendVersion) return;
+        _volumeSendWaiting = false;
+        SendVolumeNow();
+    }
+
+    private void SendVolumeNow()
+    {
+        _volumeSentAt = _time.GetTimestamp();
+        Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetVolume, Volume: Math.Clamp(Volume / 100, 0, 1)));
     }
 
     /// <summary>Shows a volume on the slider without sending or playing it.</summary>
@@ -568,8 +608,9 @@ public sealed partial class Player : ObservableObject
     {
         // Mirroring another device shows its volume; it reaches mpv once playback starts here (PlayingHere).
         if (Mirroring) return;
-        if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.SetVolume, Volume: Math.Clamp(value / 100, 0, 1))))
+        if (Remote is not null)
         {
+            SendVolume();
             _ = HoldVolume();
             return;
         }

@@ -3,11 +3,13 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api, APIError, get, setUnauthorizedHandler, type User } from './api/client'
-import { clearUserData, keys, loadExcluded, scanFinished, usePlaylists } from './api/queries'
+import { clearUserData, keys, loadExcluded, scanFinished, scanMoved, usePlaylists } from './api/queries'
+import { panelLimits, sideLimits } from './lib/barWidths'
 import { onLibrary } from './lib/libraryHub'
 import { loadAlbums } from './lib/albums'
 import { startHub, stopHub } from './remote/hub'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from './lib/device'
+import { endSession } from './lib/signOut'
 import { Album } from './pages/Album'
 import { Artist } from './pages/Artist'
 import { CantReachPage, SignIn, Setup } from './pages/Auth'
@@ -18,9 +20,10 @@ import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
 import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
-import { currentAtom, isLightAtom, nowPlayingOpenAtom, systemDarkAtom, userAtom } from './state/atoms'
+import { currentAtom, isLightAtom, nowPlayingOpenAtom, panelWidthAtom, sideWidthAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
+import { Edge } from './ui/Edge'
 import { MenuHost } from './ui/MenuHost'
 import { HeldScanOffer } from './ui/GpuOffer'
 import { ToastHost } from './ui/Toast'
@@ -62,8 +65,8 @@ function Shell() {
   usePlaylists()
   useQuery({ queryKey: keys.excluded, queryFn: loadExcluded })
   // A scan finished anywhere (another client, the file watcher): every library page refreshes. After the hub was
-  // down, a scan may have finished unheard: the same refresh, once.
-  useEffect(() => onLibrary({ complete: () => void scanFinished(), reconnected: () => void scanFinished() }), [])
+  // down, a scan may have finished unheard: the same refresh, once. While a scan runs, its saved tracks show on Home.
+  useEffect(() => onLibrary({ progress: scanMoved, complete: () => void scanFinished(), reconnected: () => void scanFinished() }), [])
   return (
     <div id="shell" style={style} className={playing ? undefined : 'no-player'}>
       <div className="app">
@@ -97,6 +100,8 @@ function Shell() {
           </Routes>
         </div>
         {open && playing && <NowPlayingPanel style={style} />}
+        <Edge side="left" atom={sideWidthAtom} limits={sideLimits} label="Width of the sidebar" />
+        {open && playing && <Edge side="right" atom={panelWidthAtom} limits={panelLimits} label="Width of Up next" />}
       </div>
       <PlayerBar />
       <NarrowChrome />
@@ -111,22 +116,32 @@ function Shell() {
   )
 }
 
-type Session = { setup: boolean; user: User | null; unreachable?: boolean }
+/** `local`: with no user, whether the server lets this device in without a password. Unset: not known, SignIn asks. */
+type Session = { setup: boolean; user: User | null; local?: boolean; unreachable?: boolean }
 
 async function loadSession(): Promise<Session> {
   try {
     const status = await get(api.GET('/api/Auth/status'))
     if (status.requiresSetup) return { setup: true, user: null }
-    // Local network: sign in as the owner without a password, unless the user signed out (then the login screen stays).
-    if (!status.isAuthenticated && status.localSignInAvailable && !localStorage.getItem(signedOutKey)) {
+    // Signed out: the login screen stays until the user signs in. The server may have missed the sign-out, so the
+    // cookie still works: ask it again.
+    if (localStorage.getItem(signedOutKey)) {
+      if (status.isAuthenticated) void endSession()
+      return { setup: false, user: null, local: status.localSignInAvailable }
+    }
+    // Local network: sign in as the owner without a password.
+    if (!status.isAuthenticated && status.localSignInAvailable) {
       try {
         saveDeviceId((await get(api.POST('/api/Auth/local', { body: { device, deviceId: savedDeviceId() } }))).deviceId)
         return { setup: false, user: await get(api.GET('/api/Auth/me')) }
       } catch (e) {
         console.info('[app] local sign-in unavailable', e)
+        // The status said yes and the server refused: Sign in would be refused too.
+        return { setup: false, user: null, local: e instanceof APIError && e.status === 403 ? false : undefined }
       }
     }
-    return { setup: false, user: status.isAuthenticated ? await get(api.GET('/api/Auth/me')) : null }
+    if (!status.isAuthenticated) return { setup: false, user: null, local: false }
+    return { setup: false, user: await get(api.GET('/api/Auth/me')) }
   } catch (e) {
     console.warn('[app] status', e)
     // No server behind /api: the can't-reach state until it answers.
@@ -147,6 +162,7 @@ export default function App() {
   useTheme()
   const [user, setUser] = useAtom(userAtom)
   const [setup, setSetup] = useState(false)
+  const [local, setLocal] = useState<boolean>()
   const [down, setDown] = useState(false)
   const [tick, setTick] = useState(0)
   const recheck = () => setTick((t) => t + 1)
@@ -156,6 +172,7 @@ export default function App() {
     void loadSession().then((s) => {
       if (!live) return
       setSetup(s.setup)
+      setLocal(s.local)
       setDown(!!s.unreachable)
       setUser(s.user)
     })
@@ -177,6 +194,6 @@ export default function App() {
   if (user === undefined) return null
   if (down) return <CantReachPage onBack={recheck} />
   if (setup) return <Setup onDone={recheck} />
-  if (!user) return <SignIn onSignedIn={recheck} />
+  if (!user) return <SignIn local={local} onSignedIn={recheck} />
   return <BrowserRouter><Shell /></BrowserRouter>
 }

@@ -99,6 +99,17 @@ public class SoundAnalysisProgressTests(DatabaseFixture fixture) : TransactionTe
         .Select(t => t.Id)
         .ToListAsync();
 
+    /// <summary>Waits until the worker has taken every "Analyse again" job from the channel.</summary>
+    private static async Task WaitUntilTaken(TestHost test, List<Guid> trackIds)
+    {
+        var deadline = DateTime.UtcNow + Timeout;
+        while (!trackIds.All(test.Worker.IsReanalysing))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The worker never took the queued jobs");
+            await Task.Delay(10);
+        }
+    }
+
     private static async Task WaitForCompleted(TestHost test, int count)
     {
         var deadline = DateTime.UtcNow + Timeout;
@@ -131,13 +142,18 @@ public class SoundAnalysisProgressTests(DatabaseFixture fixture) : TransactionTe
             Assert.Equal(all.Count, before.AnalysedTracks);
             Assert.Equal(0, before.RemainingTracks);
             Assert.False(before.Analysing);
+            Assert.Null(before.SecondsLeft);
 
             var requests = new AnalysisRequests(TestDatabase.Context, embeddings, test.Channel);
             Assert.Equal(albumTracks, await requests.AnalyseAlbum(album));
             await test.Analyser.Started.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+            // The worker takes the queued jobs one by one, and the first can start before it has taken the last
+            await WaitUntilTaken(test, await TestDatabase.Context.Tracks.Where(t => t.AlbumId == album).Select(t => t.Id).ToListAsync());
 
             var during = await Status(test, embeddings);
             Assert.Equal(all.Count, during.TotalTracks);
+            // The speed isn't known at the start of a run.
+            Assert.Null(during.SecondsLeft);
             Assert.Equal(all.Count - albumTracks, during.AnalysedTracks);
             Assert.Equal(albumTracks, during.RemainingTracks);
             Assert.Equal(0, during.FailedTracks);

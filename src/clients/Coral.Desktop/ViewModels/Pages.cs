@@ -64,6 +64,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     internal void ScanCardChanged()
     {
         OnPropertyChanged(nameof(ShowAddMusic));
+        OnPropertyChanged(nameof(ShowAnalysisCard));
         if (NoMusic && Shell.Scans.Line is not null && Shell.CurrentPage == this) StartFollowing();
     }
 
@@ -89,6 +90,115 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
 
     public override bool ShowsLibrary => true;
 
+    /// <summary>The server's sound analysis status, for the card of the first analysis (admins).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAnalysisCard), nameof(AnalysisCardLine), nameof(AnalysisFraction))]
+    private SoundAnalysisStatusDto? _analysis;
+
+    /// <summary>The card shows (see <see cref="AnalysisNotice"/>). Never together with the scan card.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowAnalysisCard))] private bool _analysisNoticeShows;
+
+    public bool ShowAnalysisCard => AnalysisNoticeShows && Shell.Scans.Line is null;
+    public string AnalysisCardLine => Analysis is { } a
+        ? $"Coral is finding music that sounds alike · {AnalysisNotice.TimeLeft(a) ?? $"{a.AnalysedTracks:N0} of {a.TotalTracks:N0}"}"
+        : "";
+    public double AnalysisFraction => Analysis is { TotalTracks: > 0 } a ? (double)a.AnalysedTracks / a.TotalTracks : 0;
+
+    /// <summary>How often Home reads the analysis status while it is the page.</summary>
+    internal static TimeSpan AnalysisPoll { get; set; } = TimeSpan.FromSeconds(10);
+    /// <summary>The clock for the analysis' pauses (tests move it).</summary>
+    internal static TimeProvider Clock { get; set; } = TimeProvider.System;
+
+    /// <summary>When the status last said the analysis paused; null while it analyses.</summary>
+    private DateTimeOffset? _idleSince;
+    private bool _watchingAnalysis;
+
+    /// <summary>The card's state on this server, as the device keeps it.</summary>
+    private string? NoticeKey => Shell.Api is { } api ? ShellViewModel.Hash(api.Base.ToString()) : null;
+
+    private AnalysisNoticeState NoticeState =>
+        NoticeKey is { } k && Shell.Prefs.AnalysisNotices?.TryGetValue(k, out var s) == true ? s : new();
+
+    private void SaveNoticeState(AnalysisNoticeState state)
+    {
+        if (NoticeKey is not { } k || state == NoticeState) return;
+        var all = new Dictionary<string, AnalysisNoticeState>(Shell.Prefs.AnalysisNotices ?? new Dictionary<string, AnalysisNoticeState>()) { [k] = state };
+        Shell.SavePrefs(Shell.Prefs with { AnalysisNotices = all });
+    }
+
+    /// <summary>A new status: whether the card shows, and what the device keeps.</summary>
+    private void Analysed(SoundAnalysisStatusDto status)
+    {
+        var now = Clock.GetUtcNow();
+        _idleSince = status.Analysing ? null : _idleSince ?? now;
+        Analysis = status;
+        var state = NoticeState;
+        var result = AnalysisNotice.Decide(status, state, now - (_idleSince ?? now));
+        SaveNoticeState(state with { Shown = result.Shown });
+        AnalysisNoticeShows = result.Show;
+    }
+
+    /// <summary>
+    /// Reads the status again every 10 s while Home is the page and tracks wait or analysis runs. An idle Home asks
+    /// nothing more: a scan that saves tracks starts it again (<see cref="ScanSaved"/>).
+    /// </summary>
+    private async Task WatchAnalysis()
+    {
+        if (_watchingAnalysis) return;
+        _watchingAnalysis = true;
+        try
+        {
+            while (Shell.CurrentPage == this && !NoticeState.Closed && Analysis is { Analysing: true } or { RemainingTracks: > 0 })
+            {
+                await Task.Delay(AnalysisPoll);
+                if (Shell.CurrentPage != this) return;
+                await ReadAnalysis();
+            }
+        }
+        finally
+        {
+            _watchingAnalysis = false;
+        }
+    }
+
+    private async Task LoadAnalysis()
+    {
+        if (!IsAdmin || NoticeState.Closed) return;
+        await ReadAnalysis();
+        _ = WatchAnalysis();
+    }
+
+    /// <summary>
+    /// A scan saved tracks, or all of them: tracks may wait for analysis now. An idle Home reads the status again and
+    /// watches it while they wait.
+    /// </summary>
+    internal void ScanSaved()
+    {
+        if (_watchingAnalysis || Shell.CurrentPage != this) return;
+        _ = LoadAnalysis();
+    }
+
+    /// <summary>One read of the status. The card is extra: Home goes on without it whatever went wrong.</summary>
+    private async Task ReadAnalysis()
+    {
+        try
+        {
+            Analysed(await Api.SoundAnalysis());
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Console.Error.WriteLine($"[Coral] sound analysis status: {e.Message}");
+        }
+    }
+
+    /// <summary>The card's ✕: it never shows again on this computer for this server.</summary>
+    [RelayCommand]
+    private void HideAnalysis()
+    {
+        SaveNoticeState(NoticeState with { Closed = true });
+        AnalysisNoticeShows = false;
+    }
+
     protected override async Task Load()
     {
         var recent = Api.RecentlyAddedAlbums();
@@ -113,6 +223,8 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             Sections.Clear();
             return;
         }
+        // The analysis card is extra: it loads beside the rows and never holds them up.
+        Extras = LoadAnalysis();
         List<CardSection> sections = [];
         void Add(string title, IEnumerable<CardViewModel> cards, string? seeAll = null, Action? openAll = null)
         {
@@ -390,7 +502,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         try
         {
             var a = await Api.Artist(artist.Id);
-            var others = a.Releases.Where(r => r.Id != album.Id).OrderByDescending(r => r.ReleaseYear).Take(4)
+            var others = a.Releases.Where(r => r.Id != album.Id).NewestFirst().ThenBy(r => r.Name, Grid.Text).Take(4)
                 .Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
             _moreBy = others.Count > 0
                 ? new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenDiscography(artist.Id, artist.Name))
@@ -618,7 +730,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
                 cut = _filter is null && groups.Count > 1 && sorted.Count > columns * 2;
                 var shown = cut ? sorted.Take(columns * 2) : sorted;
                 var cards = shown.Select(a => Shell.AlbumCard(a, own ? (a.ReleaseYear > 0 ? $"{a.ReleaseYear}" : "") : null)).ToList();
-                rows.AddRange(Grid.Rows(cards, columns));
+                rows.AddRange(cards.Chunk(columns).Select(c => new ArtistCardRow(c)));
             }
             sections.Add(new ArtistReleaseSection(title, _filter is null, cut, rows, () => Pick(Filters.First(f => f.Title == title))));
         }
@@ -643,7 +755,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     private async Task<List<SimpleTrackDto>> AllTracks()
     {
         if (_artist is null) return [];
-        var albums = await Task.WhenAll(_artist.Releases.OrderByDescending(r => r.ReleaseYear).Select(r => Api.Album(r.Id)));
+        var albums = await Task.WhenAll(_artist.Releases.NewestFirst().ThenBy(r => r.Name, Grid.Text).Select(r => Api.Album(r.Id)));
         return albums.SelectMany(a => a.Tracks.AlbumOrder()).ToList();
     }
 
@@ -692,6 +804,9 @@ public sealed partial class LibraryCard(string title, string? detail, string ico
     /// <summary>Offline, none of its tracks downloaded (Recently played, Tracks): .4, and a click says why.</summary>
     [ObservableProperty] private bool _dimmed;
     public Action? Blocked { get; init; }
+
+    /// <summary>Tracks: the sidebar has its row, so the card shows only with the rail (which has no Tracks).</summary>
+    public bool SidebarRow { get; init; }
 
     [RelayCommand]
     private void Open()
@@ -756,6 +871,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         var tracksCard = new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null))
         {
             Blocked = Shell.ShowNothingDownloaded,
+            SidebarRow = true,
         };
         Library.ShowInstead([favourites, recent, tracksCard]);
         (_recent, _tracksCard) = (Library[1], Library[2]);
@@ -862,7 +978,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     public bool ShowArtists => Filter is SearchFilter.Artists && Artists.Count > 0;
     /// <summary>All shows 4 tracks beside the Top result and one row of albums, each with See all; the pills show everything.</summary>
     public IEnumerable<TrackRowViewModel> ShownTracks => Filter == SearchFilter.All ? Tracks.Take(4) : Tracks;
-    public IEnumerable<CardViewModel> ShownAlbums => Filter == SearchFilter.All ? Albums.Take(Shell.CardColumns) : Albums;
+    public IReadOnlyList<CardViewModel> ShownAlbums => Filter == SearchFilter.All ? Albums.Take(Shell.CardColumns).ToList() : Albums;
     public bool MoreTracks => Filter == SearchFilter.All && Tracks.Count > 4;
     public bool MoreAlbums => Filter == SearchFilter.All && Albums.Count > Shell.CardColumns;
     public string TopTitle => Top?.Artist?.Name ?? Top?.Album?.Name ?? Top?.Track?.Title ?? "";

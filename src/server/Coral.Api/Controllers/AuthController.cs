@@ -9,6 +9,7 @@ using Coral.Services.Helpers;
 using Coral.Configuration.Models;
 using Microsoft.Extensions.Options;
 using Coral.Api.Attributes;
+using Coral.Api.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -72,7 +73,7 @@ public class AuthController : ControllerBase
         "For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, "
         + "IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers "
         + "like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must "
-        + "name the server by IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser "
+        + "name the server by its local IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser "
         + "page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). "
         + "403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.")]
     [ProducesResponseType<LoginResponse>(StatusCodes.Status200OK)]
@@ -102,6 +103,7 @@ public class AuthController : ControllerBase
         LocalSignInPolicy.Decide(
             new LocalSignInRequest(
                 HttpContext.Connection.RemoteIpAddress,
+                Request.ForwardedFor(),
                 Request.Host.Host,
                 Request.Host.Value ?? "",
                 Request.Headers.Origin.FirstOrDefault()),
@@ -193,10 +195,13 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Logout()
     {
         var deviceIdClaim = User.FindFirst(AuthConstants.ClaimTypes.DeviceId)?.Value;
-        if (Guid.TryParse(deviceIdClaim, out var deviceId))
-        {
-            await _authService.LogoutAsync(deviceId);
-        }
+        // As SessionAuthMiddleware reads it: jti in a JWT, Coral's own claim in the cookie
+        var tokenIdClaim = User.FindFirst(JwtRegisteredClaimNames.Jti)?.Value
+            ?? User.FindFirst(AuthConstants.ClaimTypes.TokenId)?.Value;
+        // The browser signed in again before this sign-out ran: its cookie is the new session's, so it stays.
+        if (Guid.TryParse(deviceIdClaim, out var deviceId) && Guid.TryParse(tokenIdClaim, out var tokenId)
+            && !await _authService.LogoutAsync(deviceId, tokenId))
+            return NoContent();
 
         // Sign out from cookie authentication
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);

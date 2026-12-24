@@ -39,7 +39,7 @@ public record MergeArtistsRequest(Guid KeepId, List<Guid> MergeIds);
 /// <param name="KeptName">The name every release will show.</param>
 /// <param name="ChangingCount">Releases whose artist name changes.</param>
 /// <param name="TotalCount">Every release of the chosen artists.</param>
-/// <param name="Releases">Newest first.</param>
+/// <param name="Releases">Newest first (by year, then the full date, then the name).</param>
 public record MergePreviewDto(string KeptName, int ChangingCount, int TotalCount, List<MergePreviewReleaseDto> Releases);
 
 /// <summary>A release of one of the chosen artists.</summary>

@@ -4,7 +4,7 @@ using Coral.Desktop.Api;
 
 namespace Coral.Desktop.ViewModels;
 
-public enum NavSection { None, Home, Artists, Albums, Playlists, Downloads, Settings, Favourites, RecentlyPlayed, Search }
+public enum NavSection { None, Home, Artists, Albums, Playlists, Downloads, Settings, Favourites, RecentlyPlayed, Search, Tracks }
 
 /// <summary>A row of the top bar's sort menu: a label, ticked when it's the current order.</summary>
 public sealed partial class SortChoice(string label, bool selected, Action pick)
@@ -148,13 +148,15 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     protected bool Shows(MenuTarget? target) =>
         !DownloadedOnly || DownloadMarks.Of(target) is { } r && Shell.Downloads.HasLocal(r.Scope, r.Id);
 
-    /// <summary>The sort order, the view or the card columns changed: rebuild what's shown.</summary>
+    /// <summary>The sort order or the view changed: rebuild what's shown.</summary>
     public virtual void Resort()
     {
     }
 
-    /// <summary>The card columns changed (the window or the Up next panel): lay the cards out again.</summary>
-    public virtual void ColumnsChanged() => Resort();
+    /// <summary>The card columns changed (the window, the sidebar or the Up next panel). The grids lay themselves out.</summary>
+    public virtual void ColumnsChanged()
+    {
+    }
 
     // MARK: Loading and errors
 
@@ -179,7 +181,9 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>Album, artist and playlist load behind a skeleton of their header and rows.</summary>
     public virtual bool HasSkeleton => false;
 
-    /// <summary>Sections a page fetches after it counts as loaded (the album's Sonically similar and More by).</summary>
+    /// <summary>
+    /// What a page fetches after it counts as loaded (the album's Sonically similar and More by, Home's analysis card).
+    /// </summary>
     public Task Extras { get; protected set; } = Task.CompletedTask;
 
     /// <summary>The line beside the spinner (Home: "Loading your library…"); null shows no spinner.</summary>
@@ -201,6 +205,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
         }
         _loaded = true;
         NoteLoad();
+        var api = Shell.Api;
         IsLoading = true;
         _ = RevealLoading();
         try
@@ -212,6 +217,8 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
         catch (CoralApiException e)
         {
             _loaded = false;
+            // The library was closed meanwhile (switched or signed out): its failure says nothing about the new one.
+            if (Shell.Api != api) return;
             // A page that's showing keeps what it has; the failure goes to the shell (the offline card).
             if (_everLoaded) Shell.Failed(e);
             else ShowError(e);

@@ -8,7 +8,7 @@
              x:DataType="vm:PlaylistsPageViewModel">
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Playlists" Margin="0,0,0,24" />
-    <!-- Favourites / Recently played / Tracks: 80px tiles. -->
+    <!-- Favourites / Recently played / Tracks: 80px tiles. Tracks only with the rail: the sidebar has its row. -->
     <ItemsControl ItemsSource="{Binding Library}" Margin="0,0,-16,48">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
@@ -17,6 +17,12 @@
         <DataTemplate DataType="vm:LibraryCard">
           <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Detail}" Classes="plain" Command="{Binding OpenCommand}" Margin="0,0,16,0" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                   Opacity="{Binding Dimmed, Converter={x:Static c:Converters.DimWhen}}">
+          <Button.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.Or}">
+              <Binding Path="!SidebarRow" />
+              <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).RailShown" FallbackValue="False" />
+            </MultiBinding>
+          </Button.IsVisible>
           <!-- The Pill fill with the glass pill edge. -->
           <Border Height="80" CornerRadius="12" Background="{DynamicResource Pill}" BoxShadow="{DynamicResource PillEdge}" Padding="16,0">
             <DockPanel>
@@ -61,18 +67,7 @@
       </Button>
       <TextBlock Text="Make a playlist here, or with Add to playlist in any track’s ··· menu." FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
     </StackPanel>
-    <ItemsControl ItemsSource="{Binding Playlists}" Margin="0,0,-24,0" ClipToBounds="False">
-      <ItemsControl.ItemsPanel>
-        <ItemsPanelTemplate>
-          <UniformGrid Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" />
-        </ItemsPanelTemplate>
-      </ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate DataType="vm:CardViewModel">
-          <v:CardTile Margin="0,0,24,24" />
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <v:CardGrid Cards="{Binding Playlists}" />
     <!-- Downloaded only hid everything. -->
     <v:FilterEmptyView />
   </StackPanel>

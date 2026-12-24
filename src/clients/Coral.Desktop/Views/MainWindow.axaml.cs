@@ -8,6 +8,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Coral.Desktop.ViewModels;
+using Coral.Desktop.Views.Controls;
 
 namespace Coral.Desktop.Views;
 
@@ -74,6 +75,12 @@ public partial class MainWindow : Window
                 : e is { Key: Key.None, PhysicalKey: PhysicalKey.BrowserForward } ? Key.BrowserForward
                 : e.Key;
             if (e.Key == Key.Space) _spaceTaken = false;
+            // Ctrl + and Ctrl − zoom, also while typing: no text field uses them.
+            if (shell.HandleZoomKey(e.Key, e.KeySymbol, e.KeyModifiers))
+            {
+                e.Handled = true;
+                return;
+            }
             if (!shell.HandleKey(key, e.KeyModifiers, typing, MenuHost.IsOpen)) return;
             e.Handled = true;
             _spaceTaken = e.Key == Key.Space;
@@ -118,18 +125,33 @@ public partial class MainWindow : Window
         {
             if (e.Property == BoundsProperty && Shell is { } shell && ContentArea.Bounds.Width > 0) shell.ContentWidth = ContentArea.Bounds.Width;
         };
-        // Under 1024 wide (the app's own units, so any display scaling) the tablet layout: rail, overlaid Up next.
+        // Under 1024 wide (the app's own units, so any display scaling, divided by the zoom) the tablet layout: rail,
+        // overlaid Up next.
         PropertyChanged += (_, e) =>
         {
             if (e.Property == ClientSizeProperty) UpdateLayoutMode();
+            if (e.Property == ClientSizeProperty && _growTo is { } to && ClientSize.Width >= to.Width && ClientSize.Height >= to.Height)
+            {
+                _growTo = null;
+                if (WindowState == WindowState.Normal) KeepOnScreen(FrameSize ?? ClientSize);
+            }
             if (e.Property == ClientSizeProperty || e.Property == WindowStateProperty) PlaceChanged();
+            if (e.Property == WindowStateProperty || e.Property == ClientSizeProperty && WindowState != WindowState.Normal) UpdateMaxZoom();
             if (e.Property == WindowStateProperty && _closeAfterFullScreen && WindowState != WindowState.FullScreen)
             {
                 _closeAfterFullScreen = false;
                 Avalonia.Threading.Dispatcher.UIThread.Post(HideWindow);
             }
         };
-        PositionChanged += (_, _) => PlaceChanged();
+        AttachEdges();
+        PositionChanged += (_, _) =>
+        {
+            PlaceChanged();
+            UpdateMaxZoom();
+        };
+        ScalingChanged += (_, _) => UpdateMaxZoom();
+        Opened += (_, _) => UpdateMaxZoom();
+        Zoom.Shared.PropertyChanged += OnZoom;
         Opened += (_, _) => PlaceChanged();
         _placeSettled.Tick += (_, _) => NotePlace();
         Activated += (_, _) => Services.MacApp.RememberMenuBar();
@@ -152,6 +174,9 @@ public partial class MainWindow : Window
         DataContextChanged += (_, _) =>
         {
             if (DataContext is not ShellViewModel shell) return;
+            UpdateMaxZoom();
+            Zoom.Shared.Set(shell.ShownZoom);
+            ApplyZoom();
             OpenWhereItWas(shell.Prefs.Window);
             UpdateLayoutMode();
             // The library on this computer: its folders come from the system's folder picker.
@@ -161,6 +186,8 @@ public partial class MainWindow : Window
                 if (e.PropertyName == nameof(ShellViewModel.Modal)) QuickSearchFocus(shell.Modal);
                 if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) ShowPlace(shell.CurrentPage);
                 if (e.PropertyName == nameof(ShellViewModel.Tablet)) ApplyLayoutMode(shell.Tablet);
+                if (e.PropertyName == nameof(ShellViewModel.NowPlayingOpen)) ApplyBars();
+                if (e.PropertyName == nameof(ShellViewModel.ShownZoom)) Zoom.Shared.Set(shell.ShownZoom);
                 // The banner's menu goes with the banner.
                 if (e.PropertyName == nameof(ShellViewModel.Toast) && shell.Toast is not { OpensMenu: true }) _bannerMenu?.Hide();
             };
@@ -181,32 +208,99 @@ public partial class MainWindow : Window
     private void UpdateLayoutMode()
     {
         if (Shell is not { } shell || ClientSize.Width <= 0) return;
-        var tablet = ClientSize.Width < ShellViewModel.TabletBelow;
-        if (tablet == shell.Tablet)
-        {
-            ApplyLayoutMode(tablet);
-            return;
-        }
-        // Typing in one search field: the other one takes over, with the caret where it was.
-        var typing = FocusManager?.GetFocusedElement() is TextBox box && (box == Search || box == PageSearchBox()) ? box : null;
-        var caret = typing?.CaretIndex ?? 0;
+        var tablet = LayoutWidth < ShellViewModel.TabletBelow;
         shell.Tablet = tablet;
         ApplyLayoutMode(tablet);
+    }
+
+    /// <summary>The rail or the sidebar. Typing in one search field: the other one takes over, with the caret where it was.</summary>
+    private void ShowRail(ShellViewModel shell, bool rail)
+    {
+        if (rail == shell.RailShown) return;
+        var typing = FocusManager?.GetFocusedElement() is TextBox box && (box == Search || box == PageSearchBox()) ? box : null;
+        var caret = typing?.CaretIndex ?? 0;
+        shell.RailShown = rail;
         if (typing is not null) Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusSearchField(caret), Avalonia.Threading.DispatcherPriority.Loaded);
     }
 
-    /// <summary>The Search page's own field (tablet), when the Search page is open.</summary>
+    /// <summary>The Search page's own field (with the rail), when the Search page is open.</summary>
     private TextBox? PageSearchBox() =>
         this.GetVisualDescendants().OfType<SearchView>().FirstOrDefault()?.FindControl<TextBox>("PageSearchBox");
 
-    /// <summary>The rail's 76 or the sidebar's 240; the Up next panel beside the content, or over it with the panel shadow.</summary>
+    /// <summary>The Up next panel beside the content, or over it with the panel shadow.</summary>
     private void ApplyLayoutMode(bool tablet)
     {
-        Frame.ColumnDefinitions[0].Width = new GridLength(tablet ? 76 : 240);
         Avalonia.Controls.Grid.SetColumn(UpNextHost, tablet ? 1 : 2);
         Avalonia.Controls.Grid.SetColumnSpan(UpNextHost, tablet ? 2 : 1);
         if (tablet) UpNextHost[!Border.BoxShadowProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("PanelShadow");
         else UpNextHost.ClearValue(Border.BoxShadowProperty);
+        ApplyBars();
+    }
+
+    // MARK: The edges of the sidebar and Up next
+
+    /// <summary>The width of a bar while its edge is dragged; the preferences get it at the end.</summary>
+    private double? _draggedSidebar, _draggedUpNext;
+
+    /// <summary>While the sidebar is dragged: Up next's width when the drag began, which it holds until the end.</summary>
+    private double? _heldUpNext;
+
+    private void AttachEdges()
+    {
+        SidebarEdge.Room = () => Room(shown => shown.Sidebar);
+        UpNextEdge.Room = () => Room(shown => shown.UpNext);
+        SidebarEdge.Moved += width =>
+        {
+            if (_draggedSidebar is null && Shell is { NowPlayingOpen: true } shell) _heldUpNext = ShownBars(shell).UpNext;
+            _draggedSidebar = width;
+            ApplyBars();
+        };
+        UpNextEdge.Moved += width =>
+        {
+            _draggedUpNext = width;
+            ApplyBars();
+        };
+        SidebarEdge.Chosen += width =>
+        {
+            _draggedSidebar = null;
+            _heldUpNext = null;
+            if (width is { } chosen && Shell is { } shell) shell.SidebarWidth = chosen;
+            ApplyBars();
+        };
+        UpNextEdge.Chosen += width =>
+        {
+            _draggedUpNext = null;
+            if (width is { } chosen && Shell is { } shell) shell.UpNextWidth = chosen;
+            ApplyBars();
+        };
+    }
+
+    /// <summary>The window's width in the app's own units.</summary>
+    private double LayoutWidth => ClientSize.Width / Zoom.Shared.Value;
+
+    private Services.ShownBars ShownBars(ShellViewModel shell) => Services.BarWidths.Show(
+        LayoutWidth, _draggedSidebar ?? shell.SidebarWidth, _heldUpNext ?? _draggedUpNext ?? shell.UpNextWidth, shell.NowPlayingOpen);
+
+    /// <summary>What an edge starts from: its bar's width, and the most it can take before the content gets under its minimum.</summary>
+    private BarRoom Room(Func<Services.ShownBars, double> bar)
+    {
+        if (Shell is not { } shell) return new BarRoom(0, 0);
+        var shown = ShownBars(shell);
+        var content = LayoutWidth - shown.Sidebar - shown.UpNext;
+        return new BarRoom(bar(shown), bar(shown) + content - Services.BarWidths.ContentMin);
+    }
+
+    /// <summary>The widths of the sidebar and Up next. In the tablet layout: the rail's 76 and 360, with no edges.</summary>
+    private void ApplyBars()
+    {
+        if (Shell is not { } shell || ClientSize.Width <= 0) return;
+        var narrow = Services.BarWidths.Sidebar.Narrow!.Value;
+        var shown = shell.Tablet ? new Services.ShownBars(narrow, Services.BarWidths.UpNext.Normal) : ShownBars(shell);
+        ShowRail(shell, shown.Sidebar == narrow);
+        Frame.ColumnDefinitions[0].Width = new GridLength(shown.Sidebar);
+        UpNextHost.Width = shown.UpNext;
+        SidebarEdge.IsVisible = !shell.Tablet;
+        UpNextEdge.IsVisible = shell.NowPlayingOpen && LayoutWidth >= Services.BarWidths.UpNextMovesFrom;
     }
 
     /// <summary>The press that light-dismisses a menu, which a ContextMenu passes on to the control under it.</summary>
@@ -321,10 +415,10 @@ public partial class MainWindow : Window
     /// <summary>The pointer of the last press (see the Holding handler).</summary>
     private IPointer? _pressing;
 
-    /// <summary>Up from the first recent search: back to the search field (the sidebar's, or the Search page's in tablet).</summary>
+    /// <summary>Up from the first recent search: back to the search field (the sidebar's, or the Search page's with the rail).</summary>
     public void FocusSearchField(int? caret = null)
     {
-        var field = Shell is { Tablet: true } ? PageSearchBox() : Search;
+        var field = Shell is { RailShown: true } ? PageSearchBox() : Search;
         if (field is null) return;
         field.Focus(NavigationMethod.Directional);
         if (caret is { } at) field.CaretIndex = Math.Min(at, field.Text?.Length ?? 0);
@@ -349,6 +443,9 @@ public partial class MainWindow : Window
 
     private static bool IsMenuSource(Control c) =>
         c.Classes.Contains("menuSource") || c is Button && (c.Classes.Contains("tr") || c.Classes.Contains("card") || c.Classes.Contains("cell") || c.Classes.Contains("lr"));
+
+    /// <summary>The Offline popover's Settings: the popover closes as Settings opens.</summary>
+    private void OnOfflineSettings(object? sender, RoutedEventArgs e) => OfflinePill.Flyout?.Hide();
 
     /// <summary>Every ··· button (class "more") opens its menu under itself, right edges aligned.</summary>
     private void OnMoreClicked(object? sender, RoutedEventArgs e)
@@ -402,6 +499,8 @@ public partial class MainWindow : Window
             SidebarPanel.Margin = new Thickness(12, 44, 12, 16);
             RailPanel.Margin = new Thickness(8, 44, 8, 16);
             CaptionButtons.IsVisible = true;
+            // Windows 11 opens its snap layouts over the button the system takes for the maximise button.
+            Win32Properties.SetNonClientHitTestResult(MaximizeButton, Win32Properties.Win32HitTestValue.MaxButton);
             // Styles.axaml keeps the scroll bars out of the resize border and the taller top bar.
             Classes.Add("win");
             // The top bar moves below the 32px caption strip, its back/forward row centred at y=60
@@ -562,7 +661,7 @@ public partial class MainWindow : Window
     public void Find()
     {
         if (Shell is not { } shell) return;
-        if (shell.Tablet) shell.OpenSearch();
+        if (shell.RailShown) shell.OpenSearch();
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             FocusSearchField();
@@ -623,6 +722,75 @@ public partial class MainWindow : Window
     /// <summary>After Avalonia has taken the window's menus out of the bar, which it does as the window lets go.</summary>
     private static void KeepMenuBar() => Avalonia.Threading.Dispatcher.UIThread.Post(Services.MacApp.KeepMenuBar);
 
+    // MARK: Zoom
+
+    private void OnZoom(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(Zoom.Value)) ApplyZoom();
+    }
+
+    /// <summary>
+    /// The layout never goes under 768×640: the window's minimum is that times the zoom, and a smaller window grows,
+    /// staying on its screen. macOS keeps 52 real pixels of room for the traffic lights.
+    /// </summary>
+    private void ApplyZoom()
+    {
+        var z = Zoom.Shared.Value;
+        MinWidth = ShellViewModel.SmallestLayout.Width * z;
+        MinHeight = ShellViewModel.SmallestLayout.Height * z;
+        if (Chrome.Mac)
+        {
+            SidebarPanel.Margin = new Thickness(12, 52 / z, 12, 16);
+            RailPanel.Margin = new Thickness(8, 52 / z, 8, 16);
+        }
+        UpdateLayoutMode();
+        if (!IsVisible || WindowState != WindowState.Normal) return;
+        var width = Math.Max(ClientSize.Width, MinWidth);
+        var height = Math.Max(ClientSize.Height, MinHeight);
+        if (width == ClientSize.Width && height == ClientSize.Height) return;
+        // The native window takes the new size later, during layout: the new frame is the new size plus the old margins.
+        var margins = FrameSize is { } old ? old - ClientSize : default;
+        _growTo = new Size(width, height);
+        Width = width;
+        Height = height;
+        KeepOnScreen(new Size(width + margins.Width, height + margins.Height));
+    }
+
+    /// <summary>
+    /// The size a zoom is growing the window to: once the native window has it, its real frame is checked again
+    /// (ApplyZoom). Cleared then, or when the place settles.
+    /// </summary>
+    private Size? _growTo;
+
+    /// <summary>Moves the window so a frame of <paramref name="frame"/> (the app's units) is inside its screen's work area.</summary>
+    private void KeepOnScreen(Size frame)
+    {
+        if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen) return;
+        var area = screen.WorkingArea;
+        var pixels = PixelSize.FromSize(frame, screen.Scaling);
+        Position = new PixelPoint(Math.Max(area.X, Math.Min(Position.X, area.Right - pixels.Width)),
+            Math.Max(area.Y, Math.Min(Position.Y, area.Bottom - pixels.Height)));
+    }
+
+    /// <summary>
+    /// The largest zoom whose 768×640 layout fits the work area (without the taskbar, Dock or menu bar) of the screen
+    /// the window is on, less the window's own frame. A maximised or full screen window keeps its size: the zoom has to
+    /// fit in it.
+    /// </summary>
+    private void UpdateMaxZoom()
+    {
+        if (Shell is not { } shell) return;
+        if (IsVisible && WindowState is WindowState.Maximized or WindowState.FullScreen && ClientSize.Width > 0)
+        {
+            shell.MaxZoom = ShellViewModel.LargestZoom(ClientSize);
+            return;
+        }
+        if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen) return;
+        var area = screen.WorkingArea.ToRect(screen.Scaling).Size;
+        var frame = FrameSize is { } f && IsVisible ? f - ClientSize : default;
+        shell.MaxZoom = ShellViewModel.LargestZoom(new Size(Math.Max(0, area.Width - frame.Width), Math.Max(0, area.Height - frame.Height)));
+    }
+
     // MARK: Size and position
 
     /// <summary>Reads the place once a move, a resize or a zoom has settled: during one, the size and the state don't match.</summary>
@@ -639,6 +807,7 @@ public partial class MainWindow : Window
     private void NotePlace()
     {
         _placeSettled.Stop();
+        _growTo = null;
         if (!IsVisible || ClientSize.Width <= 0) return;
         switch (WindowState)
         {
@@ -676,6 +845,9 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        Zoom.Shared.PropertyChanged -= OnZoom;
+        // A main window opened after this one (tests) starts from its own shell's zoom; anything before it sees 100 %.
+        Zoom.Shared.Set(1);
         _placeSettled.Stop();
         _mini?.Close();
         base.OnClosed(e);

@@ -16,21 +16,38 @@
           <TextBlock Text="Coral" FontSize="34" LineHeight="41" FontWeight="Bold" LetterSpacing="-0.68" HorizontalAlignment="Center" />
         </StackPanel>
 
-        <!-- One glass group: 52px rows, 22px icons, 17px text, full-width separators between the rows. -->
-        <Border Classes="authGroup">
+        <!-- Two glass groups, 12 apart: 52px rows, 22px icons, 17px text, full-width separators between the rows. -->
+        <Border Classes="authGroup" Margin="0,0,0,12">
+          <Border Classes="field" Classes.problem="{Binding ServerProblem}">
+            <DockPanel>
+              <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Server}" Margin="0,0,16,0" />
+              <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Warning}" Size="20" Foreground="{DynamicResource Error}" IsVisible="{Binding ServerProblem}" ToolTip.Tip="Problem with this field" />
+              <TextBox Name="ServerBox" Classes="bare" Watermark="Server" Text="{Binding Server}" />
+            </DockPanel>
+          </Border>
+        </Border>
+
+        <!-- Screen readers read out a live region when its text changes, so this one is always here and takes no room. -->
+        <Canvas>
+          <TextBlock Name="LocalStatus" Text="{Binding LocalText}" Opacity="0" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite" />
+        </Canvas>
+        <!-- The server lets this device in without a password: the card, in the fields' place. -->
+        <Border Name="LocalCard" Classes="authGroup" IsVisible="{Binding IsLocalSignIn}" Padding="17.5,13,15,13">
+          <DockPanel>
+            <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.LockOpen}" Size="22" VerticalAlignment="Top" Margin="0,1,16,0" />
+            <StackPanel>
+              <TextBlock Text="{x:Static vm:SignInViewModel.LocalTitle}" FontSize="17" LineHeight="22" FontWeight="SemiBold" AutomationProperties.AccessibilityView="Raw" />
+              <TextBlock Text="{x:Static vm:SignInViewModel.LocalLine}" FontSize="15" LineHeight="20" TextWrapping="Wrap"
+                         Foreground="{DynamicResource SignIn.Secondary}" AutomationProperties.AccessibilityView="Raw" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Name="Fields" Classes="authGroup" IsVisible="{Binding !IsLocalSignIn}">
           <StackPanel>
-            <Border Classes="field" Classes.problem="{Binding ServerProblem}">
-              <DockPanel>
-                <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Server}" Margin="0,0,16,0" />
-                <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Warning}" Size="20" Foreground="{DynamicResource Error}" IsVisible="{Binding ServerProblem}" ToolTip.Tip="Problem with this field" />
-                <TextBox Name="ServerBox" Classes="bare" Watermark="Server" Text="{Binding Server}" />
-              </DockPanel>
-            </Border>
-            <Border Height="1" Background="{DynamicResource Hairline}" />
             <Border Classes="field">
               <DockPanel>
                 <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Person}" Margin="0,0,16,0" />
-                <TextBox Classes="bare" Watermark="Username" Text="{Binding Username}" />
+                <TextBox Name="SignInUsernameBox" Classes="bare" Watermark="Username" Text="{Binding Username}" />
               </DockPanel>
             </Border>
             <Border Height="1" Background="{DynamicResource Hairline}" />
@@ -53,16 +70,19 @@
         <!-- Not set up, or set up by someone else meanwhile: one line in the wash's secondary colour. -->
         <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" Margin="4,12,4,0" FontSize="15" TextWrapping="Wrap"
                    Foreground="{DynamicResource SignIn.Secondary}" />
-        <!-- Sign in shares Settings' Sign out button; busy: a spinner in the label's place. -->
-        <Button AutomationProperties.Name="{Binding SubmitLabel}" Classes="authButton" Margin="0,24,0,0" Command="{Binding SubmitCommand}"
+        <!-- Busy: a spinner in the label's place. -->
+        <Button Name="SubmitButton" AutomationProperties.Name="{Binding SubmitLabel}" Classes="accentButton" Classes.busy="{Binding SubmitCommand.IsRunning}" Margin="0,20,0,0" Command="{Binding SubmitCommand}"
                 IsDefault="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ShowsSignIn}">
           <Panel>
             <TextBlock Text="{Binding SubmitLabel}" IsVisible="{Binding !SubmitCommand.IsRunning}" />
             <Arc Classes="spinner" Width="18" Height="18"
-                  Stroke="{DynamicResource BrandNav}" StrokeThickness="2" IsVisible="{Binding SubmitCommand.IsRunning}"
+                  Stroke="{DynamicResource OnAccent}" StrokeThickness="2" IsVisible="{Binding SubmitCommand.IsRunning}"
                   AutomationProperties.Name="Signing in" />
           </Panel>
         </Button>
+        <Button Name="OtherWayButton" Classes="plain" HorizontalAlignment="Center" Margin="0,16,0,0" Padding="8,4" FontSize="15"
+                Foreground="{DynamicResource SignIn.Secondary}" Content="{Binding OtherWayLabel}" Command="{Binding OtherWayCommand}"
+                IsVisible="{Binding LocalAvailable}" IsEnabled="{Binding !SubmitCommand.IsRunning}" />
         <Button Classes="plain" HorizontalAlignment="Center" Margin="0,16,0,0" Padding="8,4" FontSize="15"
                 Foreground="{DynamicResource SignIn.Secondary}" Content="Use this computer" Command="{Binding UseThisComputerCommand}" />
       </StackPanel>

@@ -772,6 +772,50 @@ public partial class IndexerServiceTests
     }
 
     [Fact]
+    public async Task AStoppedScan_ThenARegroupWithoutMoves_KeepsTheEmptiedAlbumsRedirect()
+    {
+        var me = TestDatabase.SignIn();
+        var root = NewLibraryFolder();
+        var one = CopyTestFile(Path.Combine(root, "Tides"), 1, "1.flac");
+        await Tag(one, "Tides", "Cy", "Cy", "Shore");
+        // Loose files that stay one album with either choice
+        await Loose(Path.Combine(root, "Tape"), "1.flac", "Ana", "Side A", SolidPng(SkiaSharp.SKColors.Lime));
+        await Loose(Path.Combine(root, "Tape"), "2.flac", "Bo", "Side B", SolidPng(SkiaSharp.SKColors.Lime));
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        TestDatabase.Context.ChangeTracker.Clear();
+        var old = await AlbumIdOf(one);
+        await Favorite(old, me);
+        await Tag(one, "High Tides", "Cy", "Cy", "Shore");
+        File.SetLastWriteTimeUtc(one, DateTime.UtcNow.AddMinutes(1));
+
+        using var stop = new CancellationTokenSource();
+        var services = CreateServices();
+        var stored = await TestDatabase.Context.MusicLibraries.SingleAsync(l => l.Id == library.Id);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var _ in services.IndexerService.IndexDirectoryGroups(services.DirectoryScanner.ScanLibrary(stored), stored, stop.Token))
+                stop.Cancel();
+            await services.IndexerService.FinalizeIndexing(stored, stop.Token);
+        });
+        TestDatabase.Context.ChangeTracker.Clear();
+        var renamed = await AlbumIdOf(one);
+        Assert.NotEqual(old, renamed);
+        // The emptied album is still there, beside its redirect
+        Assert.True(await TestDatabase.Context.Albums.AnyAsync(a => a.Id == old));
+        Assert.True(await TestDatabase.Context.AlbumRedirects.AnyAsync(r => r.FromAlbumId == old));
+
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+        await ScanLibrary(CreateServices(), await TestDatabase.Context.MusicLibraries.SingleAsync(l => l.Id == library.Id));
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        Assert.False(await TestDatabase.Context.Albums.AnyAsync(a => a.Id == old));
+        Assert.Equal(renamed, await AlbumRedirects.Resolve(TestDatabase.Context, old));
+        Assert.Equal([renamed], await FavoritesOf(me));
+        await AssertNoOrphans();
+    }
+
+    [Fact]
     public async Task AFileThatCantBeReadNow_KeepsTheChoicePending_AndTheNextScanGroupsIt()
     {
         var root = NewLibraryFolder();

@@ -7,6 +7,7 @@ import { totalLength } from '../lib/format'
 import { useServer } from '../lib/hooks'
 import { analysisNoticeClosedAtom, analysisNoticeShownAtom, userAtom } from '../state/atoms'
 import * as I from './icons'
+import { Ring } from './States'
 
 /**
  * Home's card while the first sound analysis runs (admins): the music is ready to play, and how far the analysis is.
@@ -55,17 +56,5 @@ export function AnalysisNotice() {
         <span className="num">Coral is finding music that sounds alike · <span className="keep">{left ?? count}</span></span></span>
       <button className="ib dim" aria-label="Hide" title="Hide" onClick={() => setClosed(true)}><I.Close size={18} /></button>
     </div>
-  )
-}
-
-/** A progress ring in the text colour on the ring track, as the desktop scan card's. */
-function Ring({ fraction }: { fraction: number }) {
-  const r = 9
-  const c = 2 * Math.PI * r
-  return (
-    <svg className="ring" width="22" height="22" viewBox="0 0 24 24" fill="none" strokeWidth="2.4" aria-hidden="true">
-      <circle cx="12" cy="12" r={r} stroke="var(--ring-track)" />
-      <circle cx="12" cy="12" r={r} stroke="var(--text)" strokeLinecap="round" strokeDasharray={`${c * fraction} ${c}`} transform="rotate(-90 12 12)" />
-    </svg>
   )
 }

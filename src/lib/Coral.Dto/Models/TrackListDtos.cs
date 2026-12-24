@@ -15,3 +15,10 @@ public class TrackPageDto
     public int Total { get; init; }
     public List<SimpleTrackDto> Tracks { get; init; } = new();
 }
+
+/// <summary>The order of releases when a label, genre, year or the compilations play: as the page shows them.</summary>
+public enum ReleaseOrder
+{
+    Newest,
+    Oldest,
+}

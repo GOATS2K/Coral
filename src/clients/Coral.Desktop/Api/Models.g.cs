@@ -40,10 +40,14 @@ public sealed record AlbumDto
     public required DateTimeOffset CreatedAt { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
-    [JsonPropertyName("tracks")]
-    public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
+    [JsonPropertyName("label")]
+    public LabelDto? Label { get; init; }
+    [JsonPropertyName("catalogNumber")]
+    public string? CatalogNumber { get; init; }
     [JsonPropertyName("genres")]
     public required IReadOnlyList<GenreDto> Genres { get; init; }
+    [JsonPropertyName("tracks")]
+    public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
 }
 
 public sealed record AlbumRecommendationDto
@@ -521,6 +525,14 @@ public sealed record KeepApartRequest
     public required string Id { get; init; }
 }
 
+public sealed record LabelDto
+{
+    [JsonPropertyName("id")]
+    public required Guid Id { get; init; }
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+}
+
 public sealed record LastFmConfigRequest
 {
     [JsonPropertyName("apiKey")]
@@ -831,6 +843,13 @@ public sealed record RegisterRequest
     public required DeviceInfo Device { get; init; }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<ReleaseOrder>))]
+public enum ReleaseOrder
+{
+    Newest,
+    Oldest,
+}
+
 public sealed record ScanInitiatedDto
 {
     [JsonPropertyName("scans")]
@@ -1042,6 +1061,12 @@ public sealed record SimpleAlbumDto
     public required DateTimeOffset CreatedAt { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
+    [JsonPropertyName("label")]
+    public LabelDto? Label { get; init; }
+    [JsonPropertyName("catalogNumber")]
+    public string? CatalogNumber { get; init; }
+    [JsonPropertyName("genres")]
+    public IReadOnlyList<GenreDto>? Genres { get; init; }
 }
 
 public sealed record SimpleAlbumDtoPaginatedQuery

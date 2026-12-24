@@ -42,12 +42,16 @@ namespace Coral.Services
 
         private readonly CoralDbContext _context;
         private readonly IFavoritedMappingHelper _favoritedMappingHelper;
+        private readonly IAlbumMappingHelper _albumMappingHelper;
         private static readonly Regex _keywordExtractionRegex = RegexPatterns.KeywordExtraction();
 
-        public SearchService(CoralDbContext context, IFavoritedMappingHelper favoritedMappingHelper)
+        /// <param name="albumMappingHelper">Fills the albums' label, catalogue number and genres; null: one of its own.</param>
+        public SearchService(CoralDbContext context, IFavoritedMappingHelper favoritedMappingHelper,
+            IAlbumMappingHelper? albumMappingHelper = null)
         {
             _context = context;
             _favoritedMappingHelper = favoritedMappingHelper;
+            _albumMappingHelper = albumMappingHelper ?? new AlbumMappingHelper(context);
         }
 
         private record RankedTrack
@@ -300,6 +304,7 @@ namespace Coral.Services
                     } : null
                 })
                 .ToListAsync();
+            await _albumMappingHelper.MapAlbums(albums);
             return albums.OrderBy(a => ids.IndexOf(a.Id)).ToList();
         }
 
@@ -368,6 +373,7 @@ namespace Coral.Services
                     }
                 })
                 .ToListAsync();
+            await _albumMappingHelper.MapAlbums(tracks.Select(t => t.Album));
             // the database returns them in its own order: put them back in bm25 order
             return tracks.OrderBy(t => ids.IndexOf(t.Id)).ToList();
         }

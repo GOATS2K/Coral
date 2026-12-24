@@ -48,7 +48,8 @@ length (labels 16 letters, genres 11), and an album has 2.4 genres.
 
 They are filled in all answers that fill the album's artwork: all, paged, recently added, one album, artist,
 favourites, history, recommendations and search. `GET /api/tracks` streams 28,752 tracks, and its albums have no
-artwork today. It leaves the new fields empty too: the album list has them.
+artwork today. It leaves the new fields empty too: the album list has them. So do the tracks of a download job. The API
+description of each new field says where it is empty.
 
 `ArtworkMappingHelper.MapArtworksToAlbums` is called in almost all these places. It becomes
 `AlbumMappingHelper.MapAlbums` and fills artwork, label, number and genres. Search builds its albums by hand and calls it too.
@@ -82,19 +83,25 @@ is no migration for it and #489's regroup needs no change. A track's own `genres
 
 ### 3. Play and Shuffle
 
-`GET /api/tracks/group?labelId= | genreId= | year= | compilations=true` with `shuffle=false` and `limit=500` (1 to 500).
+`GET /api/tracks/group?labelId= | genreId= | year= | compilations=true` with `order=Newest|Oldest`, `shuffle=false`
+and `limit=500` (1 to 500).
 It answers a list of `SimpleTrackDto`, as `GET /api/tracks/shuffle` does.
 
-- **In order**: newest release first, as the label page and the artist page do. Then album, disc and track
-  (`SortIndex`). An album stays together when two came out on one day. Albums without a usable year come last.
+- **In order**: as the page shows it. `Newest` (the default) is newest release first, as the label page and the artist
+  page do. `Oldest` is oldest first. Then album, disc and track (`SortIndex`). An album stays together when two came out
+  on one day. Albums without a usable year come last in both orders.
 - **Shuffle**: random tracks of the whole group, with #466's rule: no tracks over 20 minutes and none the user has hidden. When
   that leaves nothing (a label with only mixes), it takes all of them.
 - **Genre**: the tracks that have the genre. One Hip Hop track on a compilation of 70 plays that one track.
-- **Compilations**: albums of type Compilation. The design's `isCompilation` also counts an album with 4 main artists.
-  The app's Compilations page should use the type alone, so the page and Play agree.
-- None or two of the four: 400. A label or genre that is gone: 404. A year without music: an empty list.
+- **Compilations**: albums of type Compilation. The app's Compilations page uses the type alone too, so the page and
+  Play agree.
+- None or two of the four: 400. A label or genre that is gone: 404. The app's task (#511) then loads its album list
+  again. A year without music: an empty list.
 
-### 4. Mixes (on #460)
+### 4. Mixes (on #460): not built here
+
+#460 is not merged, and this task does not build on an unmerged branch. Parts 1 to 3 go in without it, and part 4
+becomes a task of its own. This is what that task builds:
 
 `GET /api/mixes/tracks?offset=&limit=` answers `{ total, tracks }`: `TrackDto` with its album's artwork, longest first.
 `total` is the count for the tile. (`GET /api/mixes` is #460's list of tracklists.)
@@ -106,8 +113,9 @@ genre of speech. The last part is #460's rule for its offer (`SuggestFromSeconds
 `PUT /api/mixes/marks` with `{ trackIds, isMix: true | false | null }` sets it for everyone on the server. It takes several tracks,
 so a whole podcast album goes at once. Either all change or none.
 
-- Only for tracks over 15 minutes, as tracklists are. A shorter one: 400.
-- The answer is `{ otherTrackIds }`. After "no", these are the other tracks of the same albums that are still in Mixes. Their
+- Only tracks over 15 minutes can be marked. For "no" and "not set", shorter ones are left out. For "yes", a shorter one
+  is a 400. The answer says which tracks changed (`changed`).
+- The answer also has `otherTrackIds`. After "no", these are the other tracks of the same albums that are still in Mixes. Their
   number is the count the app shows, and the ids are what it sends when the user takes them out too. Otherwise it is empty.
 - `GET /api/mixes` also lists the marks (`marked: [{ trackId, isMix }]`), so an app knows what to offer in a track's menu.
 
@@ -128,8 +136,6 @@ so a whole podcast album goes at once. Either all change or none.
 - Making a tracklist for a track marked "no" takes the "no" away.
 - The migration turns hidden offers from #460 (Hidden, without lines) into "no".
 
-#460 is not merged. Parts 1 to 3 do not need it and are built first. Then I merge #460's branch into this one for
-part 4, as #475 did with #462. The pull request says at the top to merge #460 first.
 
 ### 5. Years like 2935
 
@@ -144,14 +150,13 @@ The play call uses the same rule, so such albums come last in order.
 
 ## Files
 
-- `src/lib/Coral.Dto`: `SimpleAlbumDto`, `AlbumDto`, new `LabelDto`, mix DTOs, `Mapping/DtoMapper.cs`
-- `src/lib/Coral.Services`: new `MergedNames.cs`, new `TrackGroupService.cs` (Play and Shuffle),
-  `Helpers/AlbumMappingHelper.cs` (was `ArtworkMappingHelper.cs`) and its callers, `SearchService.cs`
-- `src/lib/Coral.Services/Mixes`: new `MixRule.cs`, `MixService.cs`, `MixSearches.cs`
-- `src/lib/Coral.Database.Models/MixTracklist.cs`, `CoralDbContext.cs` and one migration (`IsMix`, `IsMixBefore`)
+- `src/lib/Coral.Dto`: `SimpleAlbumDto`, `AlbumDto`, new `LabelDto`, `Mapping/DtoMapper.cs`
+- `src/lib/Coral.Services`: new `MergedNames.cs` (with a short-lived cache that a scan empties, as the Tracks list's),
+  new `ReleaseYears.cs`, new `TrackGroupService.cs` (Play and Shuffle), `Helpers/AlbumMappingHelper.cs` (was
+  `ArtworkMappingHelper.cs`) and its callers, `SearchService.cs`
+- `src/server/Coral.Api`: `TracksController`, `ServiceCollectionExtensions`, `ScanReporter`, `CoralServer` (gzip for
+  `/api/albums/all`), and the schema filter, which writes the fields' descriptions
 - `src/clients/Coral.Desktop/Api/generate-models.py` and `src/clients/Coral.iOS/scripts/generate-client.sh`: `genres` optional
-- `src/server/Coral.Api`: `TracksController`, `MixesController`, `ServiceCollectionExtensions` and gzip for
-  `/api/albums/all`
 - Made by the build and scripts: `openapi.json`, Coral.Web's `schema.d.ts`, Desktop's `Models.g.cs`
 - `VERSION`: one minor above main when this is merged (now 2.4.0, which #489 takes too)
 
@@ -160,31 +165,25 @@ and no label. They then have no label or year here either. Whichever merges seco
 
 ## Texts the user can see (errors)
 
-- — → "Choose one label, genre or year."
+- — → "Choose one label, genre, year or the compilations."
 - — → "Label not found."
 - — → "Genre not found."
-- — → "Only tracks over 15 minutes can be mixes."
 
 ## Tests
 
 - `MergedNames`: the examples above, Thai and Hindi names, names of signs only, the most used name, the same id after the most used spelling changes.
 - Album answers: label, number, null for empty strings, and the order of genres, in every answer listed in part 1.
-- Play: the order across dates of different lengths, two albums on one day, 2935 last, the 500 limit, Shuffle without long and
-  hidden tracks, a group with only long tracks, any spelling's id, 400 and 404.
-- Mixes: longest first, pages and total, spoken word, yes from 15 minutes, no, and not set again. Hiding the offer
-  and "no" give the same row. Removing a tracklist keeps the track in Mixes. The mark stays after a rescan, a move and new tags. The
-  other tracks of the album.
-- Undo of a hidden offer: a 20 minute track and a podcast marked "yes" are "yes" again, also after hiding twice. A track without a mark is
-  "not set" again.
+- Play: the order across dates of different lengths, `Oldest`, two albums on one day, 2935 last, the 500 limit, Shuffle
+  without long and hidden tracks, a group with only long tracks, any spelling's id, 400 and 404.
 - Desktop: a `prefs.json` from before the update, with an album in Recent searches, loads with its server address,
   library choice, download folder and searches.
 - gzip only when asked for, and the same JSON after unpacking.
-- By hand on the large library, for the report: size and time of `/api/albums/all` before and after, and times of the play call and the Mixes list. On the
-  test library: "Hip Hop" as one genre, and its Play. No time limits in tests.
+- By hand on the large library, for the report: size and time of `/api/albums/all` before and after, and the time of
+  the play call. On the test library: "Hip Hop" as one genre, and its Play. No time limits in tests.
 
-## Open questions (my picks, unless you say otherwise)
+## Decided
 
 1. Play for a genre takes only the tracks with that genre. The design plays the whole albums.
-2. Play in order starts with the newest release, also when the label page shows the oldest first.
+2. Play in order follows the page's order (`order`), newest first by default.
 3. An album page's tracks keep the genre as tagged, so a track can say "Hip-Hop" while the album says "Hip Hop".
-4. Everyone on the server can mark mixes, as everyone can edit tracklists.
+4. Compilations are albums of type Compilation, on the page and for Play.

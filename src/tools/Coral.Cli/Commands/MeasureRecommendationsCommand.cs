@@ -79,7 +79,7 @@ internal class MeasureRecommendationsCommand : AsyncCommand<MeasureRecommendatio
 
         using var _ = embeddings;
         var library = new LibraryService(db, new ScanChannel(), NullLogger<LibraryService>.Instance, embeddings,
-            new ArtworkMappingHelper(db), new FavoritedMappingHelper(db));
+            new AlbumMappingHelper(db), new FavoritedMappingHelper(db));
         var recommender = new PlaylistRecommender(library, embeddings);
 
         var byId = all.ToDictionary(p => p.Id);

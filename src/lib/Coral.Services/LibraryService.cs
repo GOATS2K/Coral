@@ -70,13 +70,13 @@ namespace Coral.Services
         private readonly IScanChannel _scanChannel;
         private readonly ILogger<LibraryService> _logger;
         private readonly IEmbeddingService _embeddingService;
-        private readonly IArtworkMappingHelper _artworkMappingHelper;
+        private readonly IAlbumMappingHelper _albumMappingHelper;
         private readonly IFavoritedMappingHelper _favoritedMappingHelper;
 
         private readonly TrackListCache? _trackList;
 
         /// <param name="trackList">The server's one cache of the Tracks list (a singleton); null: none.</param>
-        public LibraryService(CoralDbContext context, IScanChannel scanChannel, ILogger<LibraryService> logger, IEmbeddingService embeddingService, IArtworkMappingHelper artworkMappingHelper, IFavoritedMappingHelper favoritedMappingHelper,
+        public LibraryService(CoralDbContext context, IScanChannel scanChannel, ILogger<LibraryService> logger, IEmbeddingService embeddingService, IAlbumMappingHelper albumMappingHelper, IFavoritedMappingHelper favoritedMappingHelper,
             TrackListCache? trackList = null)
         {
             _trackList = trackList;
@@ -84,7 +84,7 @@ namespace Coral.Services
             _scanChannel = scanChannel;
             _logger = logger;
             _embeddingService = embeddingService;
-            _artworkMappingHelper = artworkMappingHelper;
+            _albumMappingHelper = albumMappingHelper;
             _favoritedMappingHelper = favoritedMappingHelper;
         }
 
@@ -96,7 +96,7 @@ namespace Coral.Services
                 .Take(20)
                 .ProjectToSimpleAlbumDto()
                 .ToListAsync();
-            await _artworkMappingHelper.MapArtworksToAlbums(albums);
+            await _albumMappingHelper.MapAlbums(albums);
             return albums;
         }
 
@@ -157,7 +157,7 @@ namespace Coral.Services
                 .ProjectToSimpleAlbumDto()
                 .ToListAsync();
 
-            await _artworkMappingHelper.MapArtworksToAlbums(albums);
+            await _albumMappingHelper.MapAlbums(albums);
 
             foreach (var album in albums)
             {
@@ -264,7 +264,7 @@ namespace Coral.Services
                 .OrderBy(a => a.Id)
                 .ProjectToSimpleAlbumDto()
                 .ToListAsync();
-            await _artworkMappingHelper.MapArtworksToAlbums(albums);
+            await _albumMappingHelper.MapAlbums(albums);
 
             // An album is in every list one of its credits puts it in
             List<SimpleAlbumDto> In(Func<ArtistAlbumCredit, bool> belongs) =>
@@ -341,14 +341,10 @@ namespace Coral.Services
                 return null;
             }
 
-            await _artworkMappingHelper.MapArtworksToAlbums(album);
+            await _albumMappingHelper.MapAlbums(album);
             await _favoritedMappingHelper.MapFavoritedToTracks(album.Tracks);
 
             album.Tracks = album.Tracks.OrderBy(t => t.SortIndex).ToList();
-            album.Genres = album.Tracks
-                .SelectMany(t => t.Genres)
-                .DistinctBy(g => g.Id)
-                .ToList();
             return album;
         }
 
@@ -783,7 +779,7 @@ namespace Coral.Services
 
             // Populate artwork for all recommended albums
             var albumDtos = recommendations.Select(r => r.Album).ToList();
-            await _artworkMappingHelper.MapArtworksToAlbums(albumDtos);
+            await _albumMappingHelper.MapAlbums(albumDtos);
 
             _logger.LogInformation("Found {Count} similar albums for album {AlbumId}", recommendations.Count, albumId);
             return recommendations;

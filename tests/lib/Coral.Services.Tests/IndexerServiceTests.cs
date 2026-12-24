@@ -852,7 +852,7 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         new ScanChannel(),
         Substitute.For<ILogger<LibraryService>>(),
         Substitute.For<IEmbeddingService>(),
-        Substitute.For<IArtworkMappingHelper>(),
+        Substitute.For<IAlbumMappingHelper>(),
         Substitute.For<IFavoritedMappingHelper>());
 
     /// <summary>A copy of the Discovery album, every track tagged with this artist and album artist.</summary>
@@ -1738,7 +1738,7 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         // A's page: the compilation under "Appears on", not among A's releases
         var libraryService = new LibraryService(TestDatabase.Context, Substitute.For<IScanChannel>(),
             Substitute.For<ILogger<LibraryService>>(), Substitute.For<IEmbeddingService>(),
-            Substitute.For<IArtworkMappingHelper>(), Substitute.For<IFavoritedMappingHelper>());
+            Substitute.For<IAlbumMappingHelper>(), Substitute.For<IFavoritedMappingHelper>());
         var artistA = await TestDatabase.Context.Artists.SingleAsync(x => x.Name == "A");
         var page = (await libraryService.GetArtist(artistA.Id))!;
         Assert.Empty(page.Releases);

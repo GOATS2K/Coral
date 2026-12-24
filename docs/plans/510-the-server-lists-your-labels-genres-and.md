@@ -53,6 +53,15 @@ artwork today. It leaves the new fields empty too: the album list has them.
 `ArtworkMappingHelper.MapArtworksToAlbums` is called in almost all these places. It becomes
 `AlbumMappingHelper.MapAlbums` and fills artwork, label, number and genres. Search builds its albums by hand and calls it too.
 
+**Albums the apps have saved.** `genres` is never null, so the generated clients would require it, and an album saved
+before the update has none. Desktop keeps albums in `prefs.json` (Recent searches). One that can't be read makes
+`PreferencesStore.Load` answer empty preferences, and the next save then loses the server address, the library choice,
+the download folder and the searches. So `genres` of `SimpleAlbumDto` is optional in the generated clients:
+
+- Desktop: `("SimpleAlbumDto", "genres")` in `OPTIONAL` of `generate-models.py`. Answers of older servers then still read too.
+- iOS: `SimpleAlbumDto.genres` in the `optional` list of `generate-client.sh`, for its saved album list. The app's
+  task generates the client from it.
+
 ### 2. One name per genre and per label
 
 `MergedNames` (new, no database) groups spellings by a key:
@@ -107,7 +116,11 @@ so a whole podcast album goes at once. Either all change or none.
 - That row already follows its file through rescans, moves and new tags (`MixFiles`), so the mark does too.
 - A new state `None` is for a row that has only a mark and no tracklist. No answer contains it. Going back to "not set" deletes such a row.
 - **Hiding the offer is the same as "no".** `DELETE /api/mixes/{id}` on a track without a tracklist sets "no".
-  `POST …/offer` (its Undo) sets "not set". There is no second state that can disagree.
+  There is no second state that can disagree.
+- **Undo of a hidden offer** (`POST …/offer`) brings back what the mark was: "yes" or "not set". So a 20 minute track or
+  a podcast that a user had marked "yes" is in Mixes again. `DELETE` keeps the old mark in a second column, `IsMixBefore`, and
+  does not overwrite it when the track is "no" already. Only Undo reads it. `PUT /api/mixes/marks` clears it. Undo on
+  a track that is not "no" changes nothing.
 - `DELETE` on a track with a tracklist removes only the tracklist. The track stays in Mixes, and Coral does not offer
   again, as in #460.
 - "No" on a track with a tracklist: the tracklist no longer shows, and its lines stay stored. Taking the "no" back shows it as it was.
@@ -135,7 +148,8 @@ The play call uses the same rule, so such albums come last in order.
 - `src/lib/Coral.Services`: new `MergedNames.cs`, new `TrackGroupService.cs` (Play and Shuffle),
   `Helpers/AlbumMappingHelper.cs` (was `ArtworkMappingHelper.cs`) and its callers, `SearchService.cs`
 - `src/lib/Coral.Services/Mixes`: new `MixRule.cs`, `MixService.cs`, `MixSearches.cs`
-- `src/lib/Coral.Database.Models/MixTracklist.cs`, `CoralDbContext.cs` and one migration (`IsMix`)
+- `src/lib/Coral.Database.Models/MixTracklist.cs`, `CoralDbContext.cs` and one migration (`IsMix`, `IsMixBefore`)
+- `src/clients/Coral.Desktop/Api/generate-models.py` and `src/clients/Coral.iOS/scripts/generate-client.sh`: `genres` optional
 - `src/server/Coral.Api`: `TracksController`, `MixesController`, `ServiceCollectionExtensions` and gzip for
   `/api/albums/all`
 - Made by the build and scripts: `openapi.json`, Coral.Web's `schema.d.ts`, Desktop's `Models.g.cs`
@@ -160,6 +174,10 @@ and no label. They then have no label or year here either. Whichever merges seco
 - Mixes: longest first, pages and total, spoken word, yes from 15 minutes, no, and not set again. Hiding the offer
   and "no" give the same row. Removing a tracklist keeps the track in Mixes. The mark stays after a rescan, a move and new tags. The
   other tracks of the album.
+- Undo of a hidden offer: a 20 minute track and a podcast marked "yes" are "yes" again, also after hiding twice. A track without a mark is
+  "not set" again.
+- Desktop: a `prefs.json` from before the update, with an album in Recent searches, loads with its server address,
+  library choice, download folder and searches.
 - gzip only when asked for, and the same JSON after unpacking.
 - By hand on the large library, for the report: size and time of `/api/albums/all` before and after, and times of the play call and the Mixes list. On the
   test library: "Hip Hop" as one genre, and its Play. No time limits in tests.

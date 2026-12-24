@@ -365,11 +365,31 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     public string ArtistLine => Album?.ArtistLine() ?? "";
     /// <summary>A compilation's "Various Artists" isn't an artist, so it's plain text (no hand, no underline).</summary>
     public bool ArtistLinks => Album is { } a && !a.IsCompilation() && a.Artists.Any(x => !x.IsVariousArtists());
-    private string _details = "";
-    /// <summary>Offline: "&lt;year&gt; · N of M tracks downloaded".</summary>
-    public string Details => Download is { Offline: true } d && Album is { } a
-        ? string.Join(" · ", new[] { a.ReleaseYear > 0 ? a.ReleaseYear.ToString() : null, $"{d.LocalCount} of {ModelExtensions.Count(a.Tracks.Count, "track")} downloaded" }.OfType<string>())
-        : _details;
+    /// <summary>Offline: "14 May 2021 · N of M tracks downloaded".</summary>
+    public string Details => DetailsText(fullMonth: false);
+    /// <summary>The start of <see cref="Details"/>, which gets shorter when the line doesn't fit; empty offline.</summary>
+    public string DetailsGenre => Album is { } a && Download is not { Offline: true } ? MainGenre(a) ?? "" : "";
+    /// <summary>The rest of <see cref="Details"/>, which stays whole: " · 14 May 2021 · 8 tracks · 39 min".</summary>
+    public string DetailsAfterGenre => Details[DetailsGenre.Length..];
+    /// <summary><see cref="Details"/> with the month's full name, for screen readers.</summary>
+    public string SpokenDetails => DetailsText(fullMonth: true);
+
+    private string DetailsText(bool fullMonth) => Album is not { } a ? ""
+        : Download is { Offline: true } d
+            ? ModelExtensions.DotLine(ReleaseDateText(a, fullMonth), $"{d.LocalCount} of {ModelExtensions.Count(a.Tracks.Count, "track")} downloaded")
+            : DetailsLine(a, fullMonth);
+
+    private static string ReleaseDateText(AlbumDto a, bool fullMonth) =>
+        ReleaseDate.Of(a)?.Text(System.Globalization.CultureInfo.CurrentCulture, fullMonth) ?? "";
+
+    private void DetailsChanged()
+    {
+        OnPropertyChanged(nameof(Details));
+        OnPropertyChanged(nameof(DetailsGenre));
+        OnPropertyChanged(nameof(DetailsAfterGenre));
+        OnPropertyChanged(nameof(SpokenDetails));
+    }
+
     public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
     public ObservableCollection<CardSection> Sections { get; } = [];
 
@@ -423,14 +443,13 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         var album = await Fetch();
         Album = album;
         Favorited = Shell.IsFavourite(Id, album.Favorited);
-        _details = DetailsLine(album);
         if (Shell.HasDownloads && Download is null)
         {
             Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Album, Id, () => Shell.DownloadAlbum(Album!), () => Ordered)
             {
                 OfflineClick = Shell.ShowOfflineDownload,
             };
-            Download.Changed += () => OnPropertyChanged(nameof(Details));
+            Download.Changed += DetailsChanged;
             OnPropertyChanged(nameof(Download));
         }
         var tracks = album.Tracks.AlbumOrder();
@@ -458,7 +477,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         RefreshOffer();
         // The tracks are in: Play/Shuffle and the offline details line count what's on this computer.
         Download?.Refresh();
-        OnPropertyChanged(nameof(Details));
+        DetailsChanged();
         PlayerChanged();
         if (!_hooked)
         {
@@ -526,16 +545,22 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         }
     }
 
-    /// <summary>"Drum & Bass · 2021 · 8 tracks · 39 min"; the genre leads when more than half the tracks share it.</summary>
-    internal static string DetailsLine(AlbumDto album)
+    /// <summary>"Drum & Bass · 14 May 2021 · 8 tracks · 39 min"; the genre leads when more than half the tracks share it.</summary>
+    internal static string DetailsLine(AlbumDto album, bool fullMonth = false)
     {
         var parts = new List<string>();
-        var genre = album.Tracks.Select(t => FirstGenre(t.Genre?.Name)).OfType<string>().GroupBy(g => g).MaxBy(g => g.Count());
-        if (genre is not null && genre.Count() * 2 > album.Tracks.Count) parts.Add(genre.Key);
-        if (album.ReleaseYear > 0) parts.Add(album.ReleaseYear.ToString());
+        if (MainGenre(album) is { } genre) parts.Add(genre);
+        if (ReleaseDateText(album, fullMonth) is { Length: > 0 } date) parts.Add(date);
         parts.Add(ModelExtensions.Count(album.Tracks.Count, "track"));
         parts.Add(ModelExtensions.Length(album.Tracks.Sum(t => t.DurationInSeconds)));
         return string.Join(" · ", parts);
+    }
+
+    /// <summary>The genre more than half the tracks share, or null.</summary>
+    private static string? MainGenre(AlbumDto album)
+    {
+        var genre = album.Tracks.Select(t => FirstGenre(t.Genre?.Name)).OfType<string>().GroupBy(g => g).MaxBy(g => g.Count());
+        return genre is not null && genre.Count() * 2 > album.Tracks.Count ? genre.Key : null;
     }
 
     /// <summary>

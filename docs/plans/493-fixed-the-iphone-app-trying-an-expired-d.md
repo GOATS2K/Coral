@@ -40,9 +40,9 @@ Adding 401 to the list alone would fix the first fault and make the described lo
 ## What changes
 
 1. **401 counts as a refused link**, with 403, 404 and 410.
-2. **Items that need new links are kept in a set** (`needsLinks`, in memory). `replan` adds the item and cancels its
+2. **Items that need new links are kept in a set** (`needsLinks`, in memory; it replaces `replanning`). `replan` adds the item and cancels its
    other tasks, as today. `enqueue` skips items in the set. The item leaves it when a new job is applied or the item is
-   removed.
+   removed, stopped or added again.
 3. **Signed out, `replan` stops there.** The item also goes in `failed`, as when the server can't be reached.
 4. **`resume()` makes a new job for each item in the set**, next to the items with no job. Sign-in already calls it.
 5. **A new link that is refused too fails the track**, with Retry, as an HTTP 500 does today. Without this, a proxy
@@ -65,10 +65,10 @@ No new words. A waiting download uses what is there: "Waiting for the server" in
 | File | Change |
 | --- | --- |
 | `Coral/Player/DownloadRunner.swift` | 401, `replan` with no session, `enqueue` skips waiting items, a second refusal fails the track |
-| `Coral/Player/Downloads.swift` | the two sets, `resume()`, `retry`, `remove`, `deleteAll` and `stopQueue` clear them |
+| `Coral/Player/Downloads.swift` | the two sets, `resume()`, `start`, `retry`, `remove`, `deleteAll` and `stopQueue` clear them |
 | `Coral/Player/Downloads+Jobs.swift` | `apply` ends the wait, the check of the session after an error |
 | `CoralTests/DownloadLinkRenewalTests.swift` | new |
-| `CoralTests/DownloadSessionTests.swift` | 3 tests rely on the loop (no app, same link started again): they get a signed-in app with a fake server |
+| `CoralTests/DownloadSessionTests.swift` | 3 tests relied on the loop (no app, same link started again): their refused-link parts move to the new file, which has a signed-in app with a fake server. The fake transport notes each link |
 
 ## Tests
 
@@ -82,6 +82,7 @@ main:
 - The finished file of the same album is still on the phone and listed, before and after.
 - Another account signs in: the downloads go, as in #488.
 - A new link that is refused too: the track fails, no third request. Retry makes a new job.
+- Stop while a download waits: the next sign-in doesn't bring the stopped tracks back.
 - The old session's job request fails after the new sign-in: the item is not marked failed.
 
 Then:
@@ -92,9 +93,7 @@ Then:
   and `SignOutUITests`.
 - `scripts/lint.sh`.
 
-## Open questions
+## Decided
 
-1. **Fix or close?** The task says to close when the fault isn't true. As written it isn't, but the two faults above are
-   real and have the result the task asks for. The plan assumes: fix them here.
-2. **The title.** It says the app tried an expired link again and again, which did not happen. Proposed pull request
-   title: "Fixed iPhone downloads failing when their link expired, or trying again and again while signed out".
+The user approved the plan: both faults are fixed here. Proposed pull request title: "Fixed iPhone downloads failing when
+their link expired, or trying again and again while signed out".

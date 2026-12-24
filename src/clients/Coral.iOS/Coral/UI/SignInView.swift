@@ -4,6 +4,7 @@ import SwiftUI
 /// This screen is always dark.
 struct SignInView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var server: String
     @State private var username: String
     @State private var password = ""
@@ -13,6 +14,8 @@ struct SignInView: View {
     /// The server lets this device in without a password (local network or Tailscale): Sign in works with only
     /// the server address, like the web and desktop clients.
     @State private var local: Bool
+    /// "Use a username and password" was picked: the fields show although the server lets this device in without them.
+    @State private var withPassword: Bool
     /// False in previews and shots: they keep their starting state.
     private let asksServer: Bool
     @FocusState private var field: Field?
@@ -30,16 +33,18 @@ struct SignInView: View {
     }
 
     /// A given state, for previews and shots.
-    init(server: String, username: String = "", local: Bool = false, error: SignInError? = nil, asksServer: Bool = false) {
+    init(server: String, username: String = "", local: Bool = false, withPassword: Bool = false,
+         error: SignInError? = nil, asksServer: Bool = false) {
         self.asksServer = asksServer
         _server = State(initialValue: server)
         _username = State(initialValue: username)
         _local = State(initialValue: local)
+        _withPassword = State(initialValue: withPassword)
         _error = State(initialValue: error)
     }
 
-    /// Sign in without a password: the server allows it and both fields are empty.
-    private var localSignIn: Bool { local && username.isEmpty && password.isEmpty }
+    /// Sign in without a password: the server allows it and the card is in place of the fields.
+    private var localSignIn: Bool { local && !withPassword }
 
     // Sign in colours.
     static let coral = Color(uiColor: UIColor(hex: 0xFF6B5E))
@@ -47,37 +52,42 @@ struct SignInView: View {
     static let label = Color(uiColor: UIColor(hex: 0x9AA4B0))
     static let text = Color(uiColor: UIColor(hex: 0xEEF2F6))
     static let alert = Color(uiColor: UIColor(hex: 0xFF9B90))
+    /// Accent text over the wash, in coral's hue.
+    static let accentText = Color(uiColor: UIColor(hue: 5, saturation: 0.85, lightness: 0.85))
 
     private var filled: Bool { !server.isEmpty && (localSignIn || !username.isEmpty && !password.isEmpty) }
-    /// With the keyboard up the mark shrinks into a header.
-    private var compact: Bool { field != nil }
+    /// With the keyboard up, or at the accessibility text sizes, the mark shrinks into a header.
+    private var compact: Bool { field != nil || typeSize.isAccessibilitySize }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if compact {
-                HStack(spacing: 8) {
-                    mark.frame(width: 72, height: 72).padding(.leading, -8)
-                    title(28)
-                    Spacer(minLength: 0)
+        ScrollView {
+            VStack(spacing: 0) {
+                if compact {
+                    HStack(spacing: 8) {
+                        mark.frame(width: 72, height: 72).padding(.leading, -8)
+                        title(28)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.top, 16)
+                    .padding(.bottom, 24)
+                } else {
+                    VStack(spacing: -8) {
+                        mark.frame(width: 176, height: 176)
+                            .shadow(color: Self.coral.opacity(0.18), radius: 20, y: 18)
+                        title(34)
+                    }
+                    .padding(.top, 97)
+                    .padding(.bottom, 39)
                 }
-                .padding(.top, 16)
-                .padding(.bottom, 24)
-            } else {
-                VStack(spacing: -8) {
-                    mark.frame(width: 176, height: 176)
-                        .shadow(color: Self.coral.opacity(0.18), radius: 20, y: 18)
-                    title(34)
-                }
-                .padding(.top, 97)
-                .padding(.bottom, 39)
+                form
             }
-            form
-            Spacer(minLength: 0)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
         }
-        .padding(.horizontal, 16)
+        // It scrolls only when the text is too large for the screen.
+        .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background { Background() }
-        .ignoresSafeArea(.keyboard)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: compact)
         .environment(\.colorScheme, .dark)
         .modifier(StatusBarScheme(scheme: .dark))
@@ -112,43 +122,45 @@ struct SignInView: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 0) {
-                row(.server, icon: "field-server", divider: true) {
+                row(.server, icon: "field-server", divider: !localSignIn) {
                     TextField("", text: $server, prompt: prompt("Server"))
                         .keyboardType(.URL).textContentType(.URL).submitLabel(.next).accessibilityIdentifier("server")
                         .onSubmit { field = .username }
                 }
-                row(.username, icon: "field-user", divider: true) {
-                    TextField("", text: $username, prompt: prompt("Username"))
-                        .textContentType(.username).submitLabel(.next).accessibilityIdentifier("username")
-                        .onSubmit { field = .password }
-                }
-                row(.password, icon: "field-lock", divider: false) {
-                    // One field throughout: swapping a SecureField out makes iOS offer to save the password.
-                    // Shown, the field's own dots go clear and the text is drawn over it.
-                    SecureField("", text: $password, prompt: prompt("Password"))
-                        .foregroundStyle(showPassword ? Color.clear : Self.text)
-                        .overlay(alignment: .leading) {
-                            if showPassword { Text(password).foregroundStyle(Self.text).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true) }
-                        }
-                        .accessibilityValue(showPassword ? password : "")
-                        .textContentType(.password).submitLabel(.go).accessibilityIdentifier("password")
-                        .onSubmit { Task { await signIn() } }
-                } trailing: {
-                    Button { showPassword.toggle() } label: {
-                        Image(showPassword ? "field-eye-off" : "field-eye").resizable().frame(width: 22, height: 22)
-                            .foregroundStyle(Self.label).frame(width: 44, height: 44)
+                if !localSignIn {
+                    row(.username, icon: "field-user", divider: true) {
+                        TextField("", text: $username, prompt: prompt("Username"))
+                            .textContentType(.username).submitLabel(.next).accessibilityIdentifier("username")
+                            .onSubmit { field = .password }
                     }
-                    .buttonStyle(.plain)
-                    .padding(.trailing, -6)
-                    .accessibilityLabel(showPassword ? "Hide password" : "Show password")
+                    row(.password, icon: "field-lock", divider: false) {
+                        // One field throughout: swapping a SecureField out makes iOS offer to save the password.
+                        // Shown, the field's own dots go clear and the text is drawn over it.
+                        SecureField("", text: $password, prompt: prompt("Password"))
+                            .foregroundStyle(showPassword ? Color.clear : Self.text)
+                            .overlay(alignment: .leading) {
+                                if showPassword { Text(password).foregroundStyle(Self.text).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true) }
+                            }
+                            .accessibilityValue(showPassword ? password : "")
+                            .textContentType(.password).submitLabel(.go).accessibilityIdentifier("password")
+                            .onSubmit { Task { await signIn() } }
+                    } trailing: {
+                        Button { showPassword.toggle() } label: {
+                            Image(showPassword ? "field-eye-off" : "field-eye").resizable().frame(width: 22, height: 22)
+                                .foregroundStyle(Self.label).frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.trailing, -6)
+                        .accessibilityLabel(showPassword ? "Hide password" : "Show password")
+                    }
                 }
             }
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .tint(Self.coral)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.07)))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+            .modifier(GlassGroup())
+
+            if localSignIn { availableCard.padding(.top, 12) }
 
             if let error {
                 // 15/20: SF sets 15pt lines about 18pt apart, so 2pt between lines and half of it above and below.
@@ -173,6 +185,45 @@ struct SignInView: View {
             .disabled(busy || !filled)
             .accessibilityHint(localSignIn ? "Signs in without a password on this network" : "")
             .padding(.top, 16)
+
+            if local {
+                Button { withPassword.toggle() } label: {
+                    Text(withPassword ? "Sign in without a password" : "Use a username and password")
+                        .font(.subheadline).foregroundStyle(Self.accentText).multilineTextAlignment(.center)
+                        .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .disabled(busy)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 8)
+            }
+        }
+    }
+
+    /// In place of Username and Password when the server lets this device in without them.
+    private var availableCard: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: "lock.open").font(.body).frame(minWidth: 22).foregroundStyle(Self.text)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Sign in available").font(.headline).foregroundStyle(Self.text)
+                Text("No password needed on this network.").font(.subheadline).foregroundStyle(Self.label)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .modifier(GlassGroup())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("signin-available")
+    }
+
+    /// The glass behind the fields and the card.
+    private struct GlassGroup: ViewModifier {
+        private let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        func body(content: Content) -> some View {
+            content.background(shape.fill(Color.white.opacity(0.07)))
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
         }
     }
 
@@ -189,7 +240,7 @@ struct SignInView: View {
             Image(icon).resizable().frame(width: 22, height: 22).foregroundStyle(bad ? Self.alert : Self.label)
             HStack(spacing: 0) {
                 HStack(spacing: 0) { content() }
-                    .font(.system(size: 17)).foregroundStyle(Self.text).focused($field, equals: f)
+                    .font(.body).foregroundStyle(Self.text).focused($field, equals: f)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if bad {
                     Image("field-warning").resizable().frame(width: 20, height: 20).foregroundStyle(Self.alert)
@@ -285,6 +336,12 @@ struct SignInView: View {
 
 #Preview("Empty") { SignInView(server: "").environment(AppModel()) }
 #Preview("Local sign-in") { SignInView(server: "http://192.168.1.20:5031", local: true).environment(AppModel()) }
+#Preview("Local sign-in, with a password") {
+    SignInView(server: "http://192.168.1.20:5031", local: true, withPassword: true).environment(AppModel())
+}
+#Preview("Local sign-in, large text") {
+    SignInView(server: "http://192.168.1.20:5031", local: true).environment(AppModel()).dynamicTypeSize(.accessibility3)
+}
 #Preview("Local sign-in refused") {
     SignInView(server: "http://192.168.1.20:5031",
                error: .init(field: .password, message: "Enter your username and password")).environment(AppModel())

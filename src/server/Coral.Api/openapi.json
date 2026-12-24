@@ -4916,6 +4916,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "releaseDate": {
+            "type": "string",
+            "nullable": true
+          },
           "artworks": {
             "$ref": "#/components/schemas/ArtworkDto"
           },
@@ -7583,6 +7587,10 @@
           "releaseYear": {
             "type": "integer",
             "format": "int32"
+          },
+          "releaseDate": {
+            "type": "string",
+            "nullable": true
           },
           "artworks": {
             "$ref": "#/components/schemas/ArtworkDto"

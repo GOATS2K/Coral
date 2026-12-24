@@ -7,7 +7,7 @@ namespace Coral.Desktop.ViewModels;
 
 /// <summary>
 /// Desktop sign-in: Server, Username, Password; the button stays disabled until all three are filled. When the server
-/// allows local sign-in, Server alone is enough: with Username and Password both empty, Sign in uses it.
+/// lets this device in without a password, a card takes the place of Username and Password, and Server alone is enough.
 /// </summary>
 public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableObject
 {
@@ -17,9 +17,20 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
     [ObservableProperty] private bool _showPassword;
 
     /// <summary>The server in Server said it allows local sign-in (asked once typing pauses).</summary>
-    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SubmitCommand))] private bool _localAvailable;
-    /// <summary>Sign in without a password: the server allows it and Username and Password are both empty.</summary>
-    public bool IsLocalSignIn => LocalAvailable && Username.Trim().Length == 0 && Password.Length == 0;
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
+    [NotifyPropertyChangedFor(nameof(IsLocalSignIn), nameof(LocalText))]
+    private bool _localAvailable;
+    /// <summary>The user chose Username and Password, by the button under Sign in or by typing before the server answered.</summary>
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
+    [NotifyPropertyChangedFor(nameof(IsLocalSignIn), nameof(LocalText), nameof(OtherWayLabel))]
+    private bool _withPassword;
+    /// <summary>Sign in works without a password: the card shows in the fields' place.</summary>
+    public bool IsLocalSignIn => LocalAvailable && !WithPassword;
+    public const string LocalTitle = "Sign in available";
+    public const string LocalLine = "No password needed on this network.";
+    /// <summary>The card's text for screen readers, empty while the fields show.</summary>
+    public string LocalText => IsLocalSignIn ? $"{LocalTitle}. {LocalLine}" : "";
+    public string OtherWayLabel => WithPassword ? "Sign in without a password" : "Use a username and password";
 
     /// <summary>For tests: the HTTP handler of the sign-in calls (null: a real connection).</summary>
     internal HttpMessageHandler? Handler { get; set; }
@@ -53,7 +64,8 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
 
     partial void OnServerChanged(string value)
     {
-        ServerProblem = false;
+        ServerProblem = PasswordProblem = false;
+        Message = null;
         Note = null;
         CheckLocal();
     }
@@ -66,6 +78,7 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
     public void CheckLocal()
     {
         LocalAvailable = false;
+        WithPassword = false;
         ServerNeedsSetup = false;
         if (Note == CoralApi.NotSetUp) Note = null;
         _ask?.Cancel();
@@ -97,7 +110,33 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
             // Unreachable or an error: Sign in needs a username and password, and Submit says what went wrong.
         }
     }
+
     partial void OnPasswordChanged(string value) => PasswordProblem = false;
+
+    /// <summary>The user typed or pasted in Username or Password (the view says so). Text that code fills in doesn't count.</summary>
+    internal void Typed() => WithPassword = true;
+
+    /// <summary>
+    /// The server refused to sign in without a password (it turned that off, or this address isn't trusted). The
+    /// refusal stands until the address changes, so a running ask is dropped.
+    /// </summary>
+    internal void RefusedLocal()
+    {
+        _ask?.Cancel();
+        Interlocked.Increment(ref _asked);
+        LocalAvailable = false;
+        PasswordProblem = true;
+        Message = "Enter your username and password";
+    }
+
+    /// <summary>The button under Sign in: from the card to the fields, and back.</summary>
+    [RelayCommand]
+    private void OtherWay()
+    {
+        PasswordProblem = false;
+        Message = null;
+        WithPassword = !WithPassword;
+    }
 
     [RelayCommand] private void TogglePassword() => ShowPassword = !ShowPassword;
 
@@ -119,13 +158,20 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
         Note = null;
         var local = IsLocalSignIn;
+        // Server can change while this runs: the answer is about the address it was sent to.
+        var typed = Server.Trim();
+        var asked = Volatile.Read(ref _asked);
         try
         {
             var login = local
                 ? await CoralApi.LocalLogin(server, deviceId: null, Handler)
                 : await CoralApi.Login(server, Username.Trim(), Password, deviceId: null, Handler);
             Password = "";
-            shell.SignedIn(server, Server.Trim(), login);
+            shell.SignedIn(server, typed, login);
+        }
+        catch (CoralApiException e) when (Volatile.Read(ref _asked) != asked)
+        {
+            Console.Error.WriteLine($"[Coral] sign in to {typed}, an address since changed: {e.Message}");
         }
         catch (CoralApiException e) when (e.Unreachable)
         {
@@ -134,11 +180,8 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
         catch (CoralApiException e) when (local && e.Status is HttpStatusCode.Forbidden)
         {
-            // The server refused it after all (it turned local sign-in off, or this address isn't trusted).
             Console.Error.WriteLine($"[Coral] local sign in refused: {e.Message}");
-            LocalAvailable = false;
-            PasswordProblem = true;
-            Message = "Enter your username and password";
+            RefusedLocal();
         }
         catch (CoralApiException e) when (e.Status is HttpStatusCode.Unauthorized)
         {

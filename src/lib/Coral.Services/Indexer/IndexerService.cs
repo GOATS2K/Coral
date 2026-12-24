@@ -793,14 +793,15 @@ public class IndexerService : IIndexerService
             ? atlTrack.Title
             : Path.GetFileName(atlTrack.Path))!;
         var trackIsrc = TextSanitizer.SanitizeForUtf8(atlTrack.ISRC);
+        var tags = ReleaseTags.Read(atlTrack);
+        var label = await GetRecordLabelBulk(tags.Label);
         var searchText = BuildTrackSearchText(
             trackTitle,
             artists,
             album.Name,
             album.ReleaseYear,
             GenreSearchText(genres),
-            album.Label?.Name,
-            album.CatalogNumber,
+            tags,
             trackIsrc);
 
         var keyAndBpm = MusicalKeys.ReadTags(atlTrack);
@@ -832,6 +833,7 @@ public class IndexerService : IIndexerService
                 CreatedAt = DateTime.UtcNow
             });
         SetOwnRelease(track, album, atlTrack);
+        SetOwnTags(track, tags, label);
 
         // Register track-artist relationships for new tracks, in the order they appear
         for (var i = 0; i < artists.Count; i++)
@@ -900,6 +902,8 @@ public class IndexerService : IIndexerService
         // its format is read again like everything else.
         var audioMetadata = await GetAudioMetadataBulk(atlTrack);
         var formatChanged = existingTrack.AudioFile!.AudioMetadataId != audioMetadata.Id;
+        var tags = ReleaseTags.Read(atlTrack);
+        var label = await GetRecordLabelBulk(tags.Label);
 
         // If album, genre, artists or format changed, we need to persist the bulk cache first
         // because the new entities might only exist in the bulk cache, not in the database
@@ -936,6 +940,7 @@ public class IndexerService : IIndexerService
         existingTrack.ArtistTag = TextSanitizer.SanitizeForUtf8(atlTrack.Artist);
         MusicalKeys.Apply(existingTrack, MusicalKeys.ReadTags(atlTrack));
         SetOwnRelease(existingTrack, newAlbum, atlTrack);
+        SetOwnTags(existingTrack, tags, label);
 
         // Another album (its name, year, totals or album artist changed, or the grouping did): move the track.
         // Its old album is deleted once empty, and a favourite on it follows the tracks (see MoveFavorites).
@@ -1015,21 +1020,9 @@ public class IndexerService : IIndexerService
             album.Name,
             album.ReleaseYear,
             GenreSearchText(newGenres),
-            album.Label?.Name,
-            album.CatalogNumber,
+            tags,
             existingTrack.Isrc);
-
-        // Also update album SearchText if album metadata changed (a new album's was written when it was created)
-        if (!moved && existingTrack.Album != null)
-        {
-            existingTrack.Album.SearchText = BuildAlbumSearchText(
-                existingTrack.Album.Name,
-                newArtists,
-                existingTrack.Album.ReleaseYear,
-                GenreSearchText(newGenres),
-                existingTrack.Album.Label?.Name,
-                existingTrack.Album.CatalogNumber);
-        }
+        // The album's search text is written from all its tracks after the batch (RefreshAlbums)
 
         // Save updates immediately via EF Core (don't mix with bulk operations)
         await _context.SaveChangesAsync();
@@ -1132,19 +1125,16 @@ public class IndexerService : IIndexerService
         return artistList;
     }
 
-    private async Task<RecordLabel?> GetRecordLabelBulk(ATL.Track atlTrack)
+    private async Task<RecordLabel?> GetRecordLabelBulk(string? name)
     {
-        var trackHasLabel = atlTrack.AdditionalFields.TryGetValue("LABEL", out var labelName);
-        if (!trackHasLabel) return null;
-
-        var sanitizedName = TextSanitizer.SanitizeForUtf8(labelName)!;
+        if (name == null) return null;
 
         return await _context.RecordLabels.GetOrAddBulk(
             keySelector: l => l.Name,
             createFunc: () => new RecordLabel
             {
                 Id = Guid.NewGuid(),
-                Name = sanitizedName,
+                Name = name,
                 CreatedAt = DateTime.UtcNow
             });
     }
@@ -1157,9 +1147,13 @@ public class IndexerService : IIndexerService
             : !string.IsNullOrEmpty(atlTrack.Album) ? atlTrack.Album
             : Directory.GetParent(atlTrack.Path)?.Name;
 
-        var label = await GetRecordLabelBulk(atlTrack);
+        // A new album starts with its first track's values. They come from all its tracks after the batch
+        // (AlbumReleaseInfo), so the file a scan reads first doesn't decide. An album without an album tag has none.
+        var tags = !ownAlbum && !string.IsNullOrEmpty(atlTrack.Album)
+            ? ReleaseTags.Read(atlTrack)
+            : new ReleaseTags(null, null, null, atlTrack.Year is > 0 ? atlTrack.Year.Value.ToString("D4") : null);
+        var label = await GetRecordLabelBulk(tags.Label);
         var sanitizedAlbumName = TextSanitizer.SanitizeForUtf8(albumName)!;
-        var sanitizedCatalogNumber = TextSanitizer.SanitizeForUtf8(atlTrack.CatalogNumber);
 
         // Build SearchText for album
         var searchText = BuildAlbumSearchText(
@@ -1167,8 +1161,7 @@ public class IndexerService : IIndexerService
             artists,
             atlTrack.Year,
             atlTrack.Genre,
-            label?.Name,
-            sanitizedCatalogNumber);
+            tags);
 
         // The same album: name, year and totals as tagged, plus its album artist or folder (AlbumIdentity)
         var groupKey = ownAlbum ? LooseFiles.GroupKey(atlTrack.Path) : AlbumIdentity.GroupKey(atlTrack);
@@ -1191,7 +1184,9 @@ public class IndexerService : IIndexerService
                 ReleaseYear = atlTrack.Year,
                 DiscTotal = atlTrack.DiscTotal,
                 TrackTotal = atlTrack.TrackTotal,
-                CatalogNumber = sanitizedCatalogNumber,
+                ReleaseDate = tags.Date,
+                CatalogNumber = tags.CatalogNumber,
+                Upc = tags.Upc,
                 Label = label,
                 AlbumArtistTag = AlbumArtistTag(atlTrack),
                 GroupKey = groupKey,
@@ -1205,6 +1200,18 @@ public class IndexerService : IIndexerService
         return album;
     }
     
+    /// <summary>
+    /// The label, catalog number, UPC and date of the track's own tags. The label by its id only: a new one is saved
+    /// with the batch, and Tracks has no foreign key to it.
+    /// </summary>
+    private static void SetOwnTags(Track track, ReleaseTags tags, RecordLabel? label)
+    {
+        track.OwnLabelId = label?.Id;
+        track.OwnCatalogNumber = tags.CatalogNumber;
+        track.OwnUpc = tags.Upc;
+        track.OwnReleaseDate = tags.Date;
+    }
+
     /// <summary>The album the track's own tags make, kept on the track for AlbumJoins.</summary>
     private static void SetOwnRelease(Track track, Album ownAlbum, ATL.Track atlTrack)
     {
@@ -1260,37 +1267,19 @@ public class IndexerService : IIndexerService
         string albumName,
         int? releaseYear,
         string? genreName,
-        string? labelName,
-        string? catalogNumber,
-        string? isrc)
-    {
-        var sb = new StringBuilder();
-        sb.Append(title);
-        foreach (var artist in artists)
-        {
-            sb.Append(' ').Append(artist.Artist.Name);
-        }
-        sb.Append(' ').Append(albumName);
-        if (releaseYear.HasValue) sb.Append(' ').Append(releaseYear.Value);
-        if (!string.IsNullOrEmpty(genreName)) sb.Append(' ').Append(genreName);
-        if (!string.IsNullOrEmpty(labelName)) sb.Append(' ').Append(labelName);
-        if (!string.IsNullOrEmpty(catalogNumber)) sb.Append(' ').Append(catalogNumber);
-        if (!string.IsNullOrEmpty(isrc)) sb.Append(' ').Append(isrc);
-
-        // Store both original (for exact match) and normalized (for diacritics-insensitive match)
-        var original = sb.ToString().ToLowerInvariant();
-        var normalized = original.RemoveDiacritics();
-        return original == normalized ? original : $"{original} {normalized}";
-    }
+        ReleaseTags tags,
+        string? isrc) =>
+        TrackSearchText.Build(title, artists.Select(a => a.Artist.Name), albumName, releaseYear, genreName,
+            tags.Label, tags.CatalogNumber, tags.Upc, isrc);
 
     private static string BuildAlbumSearchText(
         string albumName,
         IEnumerable<ArtistWithRole> artists,
         int? releaseYear,
         string? genreName,
-        string? labelName,
-        string? catalogNumber) =>
-        AlbumSearchText.Build(albumName, artists.Select(a => a.Artist.Name), releaseYear, genreName, labelName, catalogNumber);
+        ReleaseTags tags) =>
+        AlbumSearchText.Build(albumName, artists.Select(a => a.Artist.Name), releaseYear, genreName, tags.Label,
+            tags.CatalogNumber, tags.Upc);
 
     /// <summary>Stores the files skipped in a folder with their write time, so the next scan leaves them unread.</summary>
     private async Task RememberSkipped(MusicLibrary library, List<string> skipped)
@@ -1581,6 +1570,7 @@ public class IndexerService : IIndexerService
                 try
                 {
                     var track = AtlFile.Read(file.FullName);
+                    track.TrackNumber = ReleaseTags.TrackNumber(track.TrackNumber);
                     if (await HasAudio(track, cancellationToken))
                     {
                         analyzedTracks.Add(track);
@@ -1750,6 +1740,14 @@ public class IndexerService : IIndexerService
         var retyped = await AlbumTypes.Refresh(_context, cancellationToken, albumIds);
         if (retyped > 0)
             _logger.LogInformation("Updated the type of {Count} albums", retyped);
+
+        var described = await AlbumReleaseInfo.Refresh(_context, cancellationToken, albumIds);
+        if (described.Count > 0)
+            _logger.LogInformation("Updated the label, catalogue number, UPC or date of {Count} albums", described.Count);
+        // Their credits and values are in: what search finds them by follows
+        await AlbumSearchText.Refresh(_context, albumIds, cancellationToken);
+        if (albumIds == null)
+            await UnusedLabels.Delete(_context, cancellationToken);
         return credited > 0;
     }
 

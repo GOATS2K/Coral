@@ -110,7 +110,8 @@ final class BackgroundDownloadsUITests: CoralUITestCase {
     }
 
     private func waitForCardToGo(_ name: String) {
-        let ended = waitUntil(timeout: 120) { !self.coralBar() }
+        // Less than 2 minutes: then a card nobody updates goes grey, and its coral bar is gone too.
+        let ended = waitUntil(timeout: 90) { !self.coralBar() }
         shot(name)
         XCTAssertTrue(ended, "the download card stayed on the Lock Screen")
     }

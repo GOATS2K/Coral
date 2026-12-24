@@ -90,9 +90,12 @@ public static class AlbumRedirects
         return albums;
     }
 
-    /// <summary>Redirects of ids that are albums again (a scan gave them back): they lead nowhere now.</summary>
+    /// <summary>
+    /// Redirects of ids that are albums again (a scan gave them back): they lead nowhere now. Only of albums with tracks:
+    /// a stopped scan leaves an emptied album beside its redirect, and the id needs it once that album is deleted.
+    /// </summary>
     public static Task<int> DeleteGivenBack(CoralDbContext context) =>
-        context.AlbumRedirects.Where(r => context.Albums.Any(a => a.Id == r.FromAlbumId)).ExecuteDeleteAsync();
+        context.AlbumRedirects.Where(r => context.Tracks.Any(t => t.AlbumId == r.FromAlbumId)).ExecuteDeleteAsync();
 
     /// <summary>The id to answer with: the album it leads to, else the id as it was (so a 404 stays a 404).</summary>
     public static async Task<Guid> ResolveOrSame(CoralDbContext context, Guid albumId, CancellationToken cancellationToken = default) =>

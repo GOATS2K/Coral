@@ -18,7 +18,7 @@ desktop (`design/sign-in-available`, `SignInDesign.tsx`), with the same words an
 
 ## What changes
 
-### Done on this branch, for the user to approve (UI only)
+### Done on this branch, approved by the user (UI only)
 
 - `SignInView`: when the server has answered yes, a glass card takes the place of Username and Password. It has the SF
   Symbol `lock.open`, a headline and a line. The server field stands alone above it. Sign in is coral and ready.
@@ -28,7 +28,7 @@ desktop (`design/sign-in-available`, `SignInDesign.tsx`), with the same words an
 - `#Preview`s and `ShotCases`: the card, the fields with "Sign in without a password", and the card in large text.
   The screen is always dark, so there are no light pictures.
 
-### After approval
+### To build
 
 1. **What Sign in sends.** With the card showing, send an empty username and password, also when a username is saved
    from before. With the fields showing, Sign in needs both. `AppModel.signIn` stays as it is.
@@ -40,12 +40,14 @@ desktop (`design/sign-in-available`, `SignInDesign.tsx`), with the same words an
    the saved one filled in at the start. Then `withPassword` is true and "Sign in without a password" shows under
    Sign in.
 4. **Focus and the keyboard.** "Use a username and password" puts the cursor in Username. "Sign in without a password"
-   closes the keyboard and clears an error on those fields. The return key in Server closes the keyboard while the
+   closes the keyboard and clears a typed password. The return key in Server closes the keyboard while the
    card shows; it does not sign in.
-5. **VoiceOver.** The card is announced when the server's answer brings it, and reads as one element. The hint on
+5. **Errors.** An error on Username or Password goes whenever the card appears, from the server's answer or from "Sign
+   in without a password".
+6. **VoiceOver.** The card is announced when the server's answer brings it, and reads as one element. The hint on
    Sign in goes, because the card says the same.
-6. **Motion.** The card and the fields crossfade. With Reduce Motion it is the 200 ms crossfade of the design rules.
-7. **Refused after all (403).** As today: the fields come back with "Enter your username and password".
+7. **Motion.** The card and the fields crossfade. With Reduce Motion it is the 200 ms crossfade of the design rules.
+8. **Refused after all (403).** As today: the fields come back with "Enter your username and password".
 
 **Never:** sign in by itself. After Sign out the server is asked again and the card shows. Only a press on Sign in
 signs in. No code calls `signIn()` from the server's answer.
@@ -77,7 +79,8 @@ No server or API change.
 - `testWrongPasswordShowsError` and the shared `signIn()`: wait for the server's answer, press "Use a username and
   password" when it is there, then type. Without this they fail, since the card replaces the fields.
 - New `testUsernameAndPasswordInstead`: the button brings the fields back, "Sign in without a password" brings the
-  card back, and a changed address brings the fields back at once.
+  card back, and the password is empty when the fields show again. A changed address brings the fields back at once.
+- `testWrongPasswordShowsError` then presses "Sign in without a password" and checks that the error is gone.
 - New `testSignOutStaysSignedOut`: sign in without a password, sign out, wait for the card, and check that the sign-in
   screen is still there and Home is not.
 - New `testReturnKeyStillShowsTheCard`: type the address, press return, wait for the card, and check that the keyboard

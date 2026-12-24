@@ -114,7 +114,7 @@ Write and run a test (`src/clients/Coral.Web/e2e/`, `playwright.config.ts`):
 - Import `test` and `expect` from `./mock-api.ts`. It mocks the API with a fake library and a 4 s audio stream, and cuts off Play on (`/hubs`). An API call with no mock answers 404 and is named in the test output: add it to `routes` in `mock-api.ts`.
 - Wait with assertions that retry (`expect(...).toBeVisible()`, `toHaveAttribute`, `expect.poll`). Never `waitForTimeout`.
 - Every test runs on a phone (390x844) and a desktop (1280x800) size. Give a test about scrolling, focus, dragging, audio or sign-in `{ tag: '@firefox' }`: it also runs in Firefox (`bun run e2e --project=firefox`, about 90 s in a box). QA of a web change also looks at the page in Firefox: `playwright-cli open --browser=firefox <url>`.
-- In src/clients/Coral.Web: `bun run e2e` (mocked, as in CI), `CORAL_E2E=coral bun run e2e` (the coral service's real music, in a box), `bun run e2e --project=phone -g playing` for one size and one test. All six take about 10 s.
+- In src/clients/Coral.Web: `bun run e2e` (mocked, as in CI), `CORAL_E2E=coral bun run e2e` (the coral service's real music, in a box), `bun run e2e --project=phone -g playing` for one size and one test. All of them take about 8 minutes in a box, so run the ones your change touches first.
 - CI runs them on pull requests that change Coral.Web (`.github/workflows/web-e2e.yml`).
 - Coral.Web's `package.json` sets the versions of `@playwright/test` and `@playwright/cli`. Change `.kiruna/Dockerfile.agent`'s `PLAYWRIGHT_VERSION` and `PLAYWRIGHT_CLI_VERSION` with them. `bun .kiruna/check-playwright.ts` fails when they differ, when the two use different browser builds, or when the image lacks Chromium or Firefox.
 

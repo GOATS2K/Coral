@@ -70,7 +70,7 @@ public partial class TagEditService
         // Written down before the first move: a rename cut off is finished or taken back at the next start (Recover)
         var record = undo.Begin(userId, "rename");
         foreach (var r in plan.Results.Where(r => r.Changes))
-            record.Moves.Add(new UndoMove(r.TrackId, r.From, r.Target));
+            record.Moves.Add(new UndoMove(r.TrackId, r.From, r.Target) { Moved = File.Exists(r.From) ? FileProof.Of(r.From) : null });
         undo.Save(userId, record);
         var results = new List<FileResultDto>();
         var covers = CoverMoves(plan);
@@ -127,7 +127,7 @@ public partial class TagEditService
         foreach (var folder in record.Moves.Select(m => Path.GetDirectoryName(m.From)!).Distinct())
             RemoveIfEmpty(folder);
 
-        undo.Save(userId, record);
+        undo.Finish(userId, record);
         var saved = results.Count(r => r.Outcome != FileOutcome.NotSaved);
         return new TagsSaveResultDto(results, saved, saved > 0);
     }
@@ -153,9 +153,12 @@ public partial class TagEditService
                 return TagWriteOutcome.ChangedSince;
             File.Move(from, to, overwrite: false);
             if (record.Moves.FirstOrDefault(m => m.From == from && m.To == to && !m.Done) is { } planned)
+            {
                 planned.Done = true;
+                planned.Moved = FileProof.Of(to);
+            }
             else
-                record.Moves.Add(new UndoMove(null, from, to) { Done = true });
+                record.Moves.Add(new UndoMove(null, from, to) { Done = true, Moved = FileProof.Of(to) });
             return TagWriteOutcome.Written;
         }
         catch (UnauthorizedAccessException)
@@ -246,35 +249,34 @@ public partial class TagEditService
     internal Func<string, bool>? StopAt { get; set; }
 
     /// <summary>
-    /// At start, before any scan: a rename a crash cut off is finished or taken back, file by file, by where the file
-    /// is. A file found at its new path gets that path in the library; one still at its old path keeps it. So the
-    /// track keeps its id, plays and playlists, and the save's Undo knows what was moved.
+    /// At start, before any scan: a rename a crash cut off is finished or taken back in the library, file by file, by
+    /// where the file is. Only a save that isn't finished: a finished one leaves nothing for a start to do. Recover
+    /// never moves, deletes or hides a file. It only points the track at the end where its own file is (the size and
+    /// time the move kept), so the track keeps its id, plays and playlists. A file at both ends, or one that isn't
+    /// the moved file, is left as it is, and so is the track.
     /// </summary>
     public async Task Recover(CancellationToken cancellationToken)
     {
-        foreach (var (userId, record) in undo.All().ToList())
+        foreach (var (userId, record) in undo.All().Where(r => !r.Record.Finished).ToList())
         {
-            var changed = false;
             foreach (var move in record.Moves)
             {
-                var libraryPath = move.TrackId is { } id
-                    ? await context.Tracks.Where(t => t.Id == id).Select(t => t.AudioFile.FilePath).FirstOrDefaultAsync(cancellationToken)
-                    : null;
-                var (atFrom, atTo) = WhereIs(move, libraryPath);
-                if (atTo && !atFrom && !move.Done)
+                var (atFrom, atTo) = WhereIs(move);
+                if (atFrom && atTo)
                 {
-                    move.Done = true;
-                    changed = true;
+                    logger.LogWarning("A rename was cut off and both {From} and {To} are there; Coral leaves both", move.From, move.To);
+                    continue;
                 }
-                else if (atFrom && !atTo && move.Done)
+                if (atTo && move.Moved is { } proof && !RenamePlanner.PathComparer.Equals(move.From, move.To) && !proof.SameAs(move.To))
                 {
-                    move.Done = false;
-                    changed = true;
+                    logger.LogWarning("A rename was cut off and {To} is another file; Coral leaves it", move.To);
+                    continue;
                 }
+                move.Done = atTo && !atFrom;
                 if (move.TrackId is not { } trackId)
                     continue;
                 var file = await context.Tracks.Where(t => t.Id == trackId).Select(t => t.AudioFile).FirstOrDefaultAsync(cancellationToken);
-                var now = atTo && !atFrom ? move.To : atFrom && !atTo ? move.From : null;
+                var now = atTo ? move.To : atFrom ? move.From : null;
                 if (file != null && now != null && file.FilePath != now && (file.FilePath == move.From || file.FilePath == move.To))
                 {
                     logger.LogInformation("A rename was cut off; {Path} is where the file is", now);
@@ -282,64 +284,32 @@ public partial class TagEditService
                 }
             }
             await context.SaveChangesAsync(cancellationToken);
-            if (changed)
-                undo.Save(userId, record);
+            undo.Finish(userId, record);
         }
         undo.Prune();
     }
 
+    /// <summary>Which end of a move has the file. A name that only changes its case is told by the name on disk.</summary>
+    private static (bool AtFrom, bool AtTo) WhereIs(UndoMove move)
+    {
+        if (!RenamePlanner.PathComparer.Equals(move.From, move.To) || string.Equals(move.From, move.To, StringComparison.Ordinal))
+            return (File.Exists(move.From), File.Exists(move.To));
+        var folder = Path.GetDirectoryName(move.To)!;
+        var name = Directory.Exists(folder)
+            ? new DirectoryInfo(folder).EnumerateFiles().FirstOrDefault(f => RenamePlanner.PathComparer.Equals(f.Name, Path.GetFileName(move.To)))?.Name
+            : null;
+        if (name == null)
+            return (false, false);
+        var atTo = name == Path.GetFileName(move.To);
+        return (!atTo, atTo);
+    }
+
     /// <summary>
-    /// Where a moved file is after a crash. The place is enough, with no hash: a move never overwrites, and a move in
-    /// one drive is one rename, so the file is at one end. A name that only changes its case is told by the name on
-    /// disk. A move between drives (a folder on another mount) copies, then deletes, so both ends can be there: the end
-    /// the library has is whole (its path is saved only after a move), and the other end is a copy. An equal copy is
-    /// removed; one that differs was cut off and is set aside under a hidden name the scan skips, never deleted.
+    /// Undo of a rename: every file back to its old name and folder, then the folders the rename made go. A file moves
+    /// back only while it is still the file the rename moved (its size and time); any other is somebody else's and stays,
+    /// with "This file changed since.", and its move is kept in <paramref name="left"/> for a second try.
     /// </summary>
-    private (bool AtFrom, bool AtTo) WhereIs(UndoMove move, string? libraryPath)
-    {
-        if (RenamePlanner.PathComparer.Equals(move.From, move.To) && !string.Equals(move.From, move.To, StringComparison.Ordinal))
-        {
-            var folder = Path.GetDirectoryName(move.To)!;
-            var name = Directory.Exists(folder)
-                ? new DirectoryInfo(folder).EnumerateFiles().FirstOrDefault(f => RenamePlanner.PathComparer.Equals(f.Name, Path.GetFileName(move.To)))?.Name
-                : null;
-            if (name == null)
-                return (false, false);
-            var atTo = name == Path.GetFileName(move.To);
-            return (!atTo, atTo);
-        }
-        var to = File.Exists(move.To);
-        var from = File.Exists(move.From);
-        if (!(to && from))
-            return (from, to);
-        // Both ends: keep the one the library has (for a cover image, which has no track, the old one)
-        var keepTo = libraryPath == move.To;
-        var copy = keepTo ? move.From : move.To;
-        try
-        {
-            if (SameBytes(move.From, move.To))
-                File.Delete(copy);
-            else
-                File.Move(copy, Path.Combine(Path.GetDirectoryName(copy)!, $".{Path.GetFileName(copy)}.{Guid.NewGuid().ToString("N")[..8]}.cut-off{TagWriter.TempSuffix}"));
-            logger.LogWarning("A move between drives was cut off; {Path} stays, its copy {Copy} is gone or set aside", keepTo ? move.To : move.From, copy);
-            return (!keepTo, keepTo);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            logger.LogWarning(e, "Coral could not set aside the copy {Path} of a move that was cut off", copy);
-            return (true, true);
-        }
-    }
-
-    private static bool SameBytes(string a, string b)
-    {
-        using var x = new FileStream(a, FileMode.Open, FileAccess.Read, FileShare.Read);
-        using var y = new FileStream(b, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return x.Length == y.Length && StreamCompare.SameRange(x, 0, x.Length, y, 0, y.Length);
-    }
-
-    /// <summary>Undo of a rename: every file back to its old name and folder, then the folders the rename made go.</summary>
-    private async Task<List<FileResultDto>> UndoMoves(UndoRecord record, CancellationToken cancellationToken)
+    private async Task<List<FileResultDto>> UndoMoves(UndoRecord record, UndoRecord left, CancellationToken cancellationToken)
     {
         var results = new List<FileResultDto>();
         // A rename that still waits is dropped: the file keeps its name
@@ -358,12 +328,14 @@ public partial class TagEditService
         {
             var file = await context.AudioFiles.FirstOrDefaultAsync(f => f.FilePath == move.To, cancellationToken);
             var track = file == null ? null : await context.Tracks.FirstOrDefaultAsync(t => t.AudioFileId == file.Id, cancellationToken);
-            var outcome = Move(move.To, move.From, back);
+            var outcome = move.Moved is { } proof && proof.SameAs(move.To) ? Move(move.To, move.From, back) : TagWriteOutcome.ChangedSince;
             if (outcome == TagWriteOutcome.Written && file != null)
                 file.FilePath = move.From;
+            if (outcome != TagWriteOutcome.Written)
+                left.Moves.Insert(0, move);
             if (track != null)
                 results.Add(new FileResultDto(track.Id, Path.GetFileName(move.From), outcome == TagWriteOutcome.Written ? FileOutcome.Saved : FileOutcome.NotSaved,
-                    outcome == TagWriteOutcome.Written ? null : "This file changed since.", false));
+                    outcome switch { TagWriteOutcome.Written => null, TagWriteOutcome.InUse => InUseReason, _ => ChangedSinceSave }, false));
         }
         await context.SaveChangesAsync(cancellationToken);
         foreach (var folder in Enumerable.Reverse(record.CreatedFolders))

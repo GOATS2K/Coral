@@ -136,7 +136,7 @@ public partial class TagEditService
             var written = await WriteFile(track.Path, new TagChanges(new Dictionary<string, string?>(), cover), null, cancellationToken);
             if (written.Ok)
             {
-                kept.Done = true;
+                MarkWritten(kept);
                 undo.Save(userId, record);
                 results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Saved, null, false));
             }
@@ -150,7 +150,7 @@ public partial class TagEditService
         }
         await ClearCoralCover(trackIds, record, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
-        undo.Save(userId, record);
+        undo.Finish(userId, record);
         var count = results.Count(r => r.Outcome != FileOutcome.NotSaved);
         return new TagsSaveResultDto(results, count, count > 0);
     }
@@ -203,7 +203,7 @@ public partial class TagEditService
         }
         await ClearCoralCover(trackIds, record, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
-        undo.Save(userId, record);
+        undo.Finish(userId, record);
         var results = trackIds.Select(id => new FileResultDto(id, "", FileOutcome.Saved, null, false)).ToList();
         return new TagsSaveResultDto(results, results.Count, true);
     }
@@ -237,7 +237,7 @@ public partial class TagEditService
             record.Artworks.Add(new UndoArtwork(albumId, old, album.Artwork?.Id));
         }
         await context.SaveChangesAsync(cancellationToken);
-        undo.Save(userId, record);
+        undo.Finish(userId, record);
         var results = trackIds.Select(id => new FileResultDto(id, "", FileOutcome.Saved, null, false)).ToList();
         return new TagsSaveResultDto(results, results.Count, true);
     }
@@ -290,7 +290,11 @@ public partial class TagEditService
     /// Undo of a cover in Coral and of a folder image (the files' tags come back with the other files of the save): the
     /// image the save wrote goes only while it is what the save wrote, then the images it moved away come back.
     /// </summary>
-    private async Task<List<FileResultDto>> UndoCover(Guid userId, UndoRecord record, CancellationToken cancellationToken)
+    /// <summary>
+    /// Folder images back: the image the save wrote goes only while its digest is the save's; the image that was there
+    /// comes back only to a free name. One that can't come back stays kept, in <paramref name="left"/>.
+    /// </summary>
+    private async Task<List<FileResultDto>> UndoCover(Guid userId, UndoRecord record, UndoRecord left, CancellationToken cancellationToken)
     {
         await UndoArtworks(record, cancellationToken);
         var roots = await context.MusicLibraries.Select(l => l.LibraryPath).ToListAsync(cancellationToken);
@@ -311,6 +315,8 @@ public partial class TagEditService
                 own.Add(image.Path);
                 File.Move(kept, image.Path);
             }
+            else if (File.Exists(kept))
+                left.Images.Insert(0, image);
         }
         return [];
     }

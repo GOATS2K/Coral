@@ -96,7 +96,7 @@ public sealed partial class ShellViewModel
     /// <summary>The menu for whatever a ··· or right-click came from, or null when it has none.</summary>
     public IReadOnlyList<MenuEntry>? MenuFor(object? source) => source switch
     {
-        TrackRowViewModel r => TrackMenu(r.Target),
+        TrackRowViewModel r => RowMenu(r),
         CardViewModel { Target: { } t } => MenuFor(t),
         ListRowViewModel { Target: { } t } => MenuFor(t),
         ArtistCellViewModel { Id: { } id } c => ArtistMenu(new ArtistTarget(id, c.Name)),
@@ -314,8 +314,11 @@ public sealed partial class ShellViewModel
 
     // MARK: Actions
 
-    /// <summary>Play next / Add to queue, then the toast with Undo. <paramref name="moving"/>: a queue row's own entry.</summary>
-    private void QueueTracks(IReadOnlyList<SimpleTrackDto> tracks, bool next, Uri? cover, Guid? moving = null)
+    /// <summary>
+    /// Play next / Add to queue, then the toast with Undo. <paramref name="moving"/>: a queue row's own entry.
+    /// <paramref name="text"/>: the toast's text in place of "Playing next" or "Added to queue".
+    /// </summary>
+    private void QueueTracks(IReadOnlyList<SimpleTrackDto> tracks, bool next, Uri? cover, Guid? moving = null, string? text = null)
     {
         if (tracks.Count == 0) return;
         if (moving is { } id) Player.Remove(id);
@@ -324,7 +327,7 @@ public sealed partial class ShellViewModel
         var remote = Player.Remote is not null;
         var ids = next ? Player.PlayNext(items) : Player.Enqueue(items);
         if (started) return;
-        var text = next ? "Playing next" : "Added to queue";
+        text ??= next ? "Playing next" : "Added to queue";
         // Nothing added (this computer can't play) shows no toast, so the banner saying so stays; another
         // device's queue gets the toast without Undo (the ids are that device's, unknown here).
         if (remote) ShowToast(new ToastViewModel(cover, text, null));

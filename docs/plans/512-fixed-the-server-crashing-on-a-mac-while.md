@@ -73,12 +73,13 @@ in a Mac host task then uses the CPU by itself, with no `CORAL_Inference__Device
    - **CoreGraphics is loaded first**, with `NativeLibrary.Load`. A comment says why: Metal needs it in the process,
      and Coral.Api is a console program that does not link it. Coral must not count on ONNX Runtime's library to bring
      it in (it links Cocoa), because this check can run before that library loads.
-   - The functions are `[LibraryImport]`s and no pointer leaves the class. The answer is kept after the first call.
-   - Only an empty list means "no GPU". If a framework or function can't be loaded, CoreML is tried as today.
+   - The functions are `[DllImport]`s, as the class's `sysctlbyname` is (`[LibraryImport]` would turn on unsafe code for
+     the whole project). No pointer leaves the class. The answer is kept after the first call.
+   - Only an empty list, or none at all, means "no GPU". If a framework or function can't be loaded, CoreML is tried as today.
 2. **`src/lib/Coral.Inference/OnnxSessions.cs`**:
    - `IProviderSource` gets `string? Unusable(ExecutionProvider provider) => null`, a default method. The three test
      fakes need no change.
-   - `OrtProviderSource` answers "Metal finds no GPU on this Mac." for CoreML when `AppleGpu.HasMetalGpu()` is false.
+   - `OrtProviderSource` answers "Metal finds no GPU on this Mac" for CoreML when `AppleGpu.HasMetalGpu()` is false.
    - `Choose` asks it before it opens the candidate. The candidate is skipped, and its reason joins the others in
      `FallbackReason`.
 3. **Nothing new in Settings.** `InferenceService` already reports a CPU fallback (`ReportProvider(false)`), so
@@ -92,8 +93,8 @@ in a Mac host task then uses the CPU by itself, with no `CORAL_Inference__Device
 
 Every line is a log line. Nothing new shows in the apps.
 
-- — → "Metal finds no GPU on this Mac." (the CoreML part of `FallbackReason`). The whole log line becomes
-  "Analysis runs on the CPU: no GPU could be used (CoreML: Metal finds no GPU on this Mac.)", in the form the
+- — → "Metal finds no GPU on this Mac" (the CoreML part of `FallbackReason`). The whole log line becomes
+  "Analysis runs on the CPU: no GPU could be used (CoreML: Metal finds no GPU on this Mac).", in the form the
   CUDA and DirectML reasons already have.
 
 ## Tests

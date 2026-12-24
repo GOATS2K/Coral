@@ -34,7 +34,10 @@ public static class AlbumTypes
                 TrackCount = a.Tracks.Count,
                 IsCompilation = a.IsCompilation || a.ArtistLinks.Any(l =>
                     l.ArtistWithRole.Role == ArtistRole.Main && l.ArtistWithRole.Artist.Name == AlbumIdentity.VariousArtists),
-                MainArtistCount = a.ArtistLinks.Count(l => l.ArtistWithRole.Role == ArtistRole.Main),
+                // An Unknown Album is by one artist tag, however many artists that names: never a compilation
+                MainArtistCount = a.GroupKey != null && a.GroupKey.StartsWith(UnknownAlbum.KeyPrefix)
+                    ? 1
+                    : a.ArtistLinks.Count(l => l.ArtistWithRole.Role == ArtistRole.Main),
             })
             .Where(a => a.TrackCount > 0)
             .ToListAsync(cancellationToken);

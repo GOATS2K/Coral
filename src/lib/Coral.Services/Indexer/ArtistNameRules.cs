@@ -29,6 +29,10 @@ public record ArtistNameRules(IReadOnlyList<string> NeverSplit, IReadOnlyDiction
         return new ArtistNameRules(neverSplit, aliases);
     }
 
+    public bool SameAs(ArtistNameRules other) =>
+        NeverSplit.SequenceEqual(other.NeverSplit) && Aliases.Count == other.Aliases.Count
+        && Aliases.All(a => other.Aliases.TryGetValue(a.Key, out var name) && name == a.Value);
+
     /// <summary>The name an artist is credited as: through merges, which can chain (A into B, then B into C).</summary>
     public string Resolve(string name)
     {

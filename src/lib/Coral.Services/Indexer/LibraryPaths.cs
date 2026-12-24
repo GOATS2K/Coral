@@ -23,10 +23,24 @@ public static class LibraryPaths
     /// </summary>
     public static string Normalize(string path)
     {
-        var full = Path.GetFullPath(path);
+        var full = Path.GetFullPath(WholeDrive(path, OperatingSystem.IsWindows()));
         if (OperatingSystem.IsWindows())
             full = LongPath(full);
         return Path.TrimEndingDirectorySeparator(full);
+    }
+
+    /// <summary>
+    /// A drive alone ("C:", as root-directories lists it) as its root. Windows reads "C:" as the folder that is
+    /// current on that drive.
+    /// </summary>
+    public static string WholeDrive(string path, bool windows) =>
+        windows && path.Trim() is [var letter, ':'] && char.IsAsciiLetter(letter) ? path.Trim() + '\\' : path;
+
+    /// <summary>Whether a folder is inside another one, at any depth. Both normalized.</summary>
+    public static bool IsInside(string folder, string outer)
+    {
+        var prefix = Path.EndsInDirectorySeparator(outer) ? outer : outer + Path.DirectorySeparatorChar;
+        return folder.Length > prefix.Length && Comparer.Equals(folder[..prefix.Length], prefix);
     }
 
     /// <summary>The library of this folder, in any spelling of its path (a library stored before paths had one spelling too).</summary>

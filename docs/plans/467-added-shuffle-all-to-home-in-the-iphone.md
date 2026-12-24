@@ -44,12 +44,25 @@ The endpoints are in main and answer on the test server. Nothing is missing.
 - **Play and a row:** with the server's list on screen, one `GET /api/tracks/page` request, with up to 100 rows before the row and 500 from it. The queue
   starts at that row. With the shuffle button on, that row plays first and the rest follow in random order.
 - **Late answers:** an answer is dropped when the user started something else after the tap.
+- **Same session:** each request notes the session before it waits and checks it after. After Sign out, also when
+  someone signed in again since, the answer starts no music and a failure shows no notice. This is #488's rule for every
+  request that starts music. When #488 is merged first, this uses its check. Else it compares
+  `Catalog.libraryGeneration`, which Sign out already raises.
 - **Failure:** the glass notice says "Can’t shuffle. Try again." or "Can’t play. Try again." The queue stays.
 - **The downloaded list on screen** (offline, while the server's first answer loads, or after it failed): Play, a row
   and Shuffle play from that list, with no request. Its rows have other places than the server's, so its places are
   never sent to the server. The list a row was drawn from decides, also when the server's list arrives during the tap.
   - Play and a row: the same window, up to 100 rows before the row and 500 from it, in the list's sort and Find.
   - Shuffle: up to 500 of the downloaded tracks, with the same rules for long and hidden tracks and for Find.
+- **The server's list on screen, then the phone goes offline:** the rows stay as they are, and Play, a row and Shuffle
+  send no request. They play from the downloaded tracks, in the same sort and Find.
+  - A downloaded row: the queue is the downloaded tracks, and it starts at that track, found by its id.
+  - A row that is not downloaded: the banner "<title> isn’t downloaded", as today, and the queue stays. This also holds
+    for the first row, where today another track starts.
+  - Play starts at the first downloaded track. With nothing downloaded, today's "Nothing here is downloaded" shows.
+  - A request already on its way that fails because the phone went offline follows the same rules.
+  - More rows load again when Coral is back online. A new sort or Find while offline shows the downloaded list.
+  - Rows look as they do today: the Tracks page does not grey rows, so this adds no new look.
 - **Hidden tracks are saved on the phone.** Today `Recommendations.hidden` is only in memory and starts empty, so after
   an offline launch no track counts as hidden. The ids go into the app database (`LibraryStore`, a new table) after
   each load from the server and each hide or recommend again, and only the rows that changed are written. The launch's
@@ -96,7 +109,11 @@ The two error lines are #466's.
   nothing; a failure keeps the queue and shows the notice; offline Shuffle leaves out long and hidden tracks and stops
   at 500; with the downloaded list on screen (offline, loading, failed) Play and a row start the right track and send no
   request, also when the server's list arrives after the tap; the hidden ids come back after a relaunch with no server,
-  follow a hide and a recommend again, and are gone after Sign out, also when it comes during the restore. `TrackListTests` changes with the list.
+  follow a hide and a recommend again, and are gone after Sign out, also when it comes during the restore;
+  with the server's list on screen and the phone offline, a downloaded row plays, a row that is not downloaded shows the
+  banner and keeps the queue (the first row too), Play and Shuffle use only downloaded tracks, no request is sent, and a
+  request that fails on the way does the same; a Shuffle, Play or row answer after Sign out, and after a new sign-in,
+  starts nothing and shows no notice. `TrackListTests` changes with the list.
 - **UI** (`TracksUITests`, coral service): the Home pill opens Tracks; Shuffle plays; two Shuffles give two queues;
   Find then Shuffle plays only matches. Then `LibraryUITests`, `PlaylistsUITests`, `OfflineUITests` and the smoke tests.
 - **By hand, for the report:** Release build with 30,000 tracks, before and after: time to Home's first frame, time to
@@ -109,8 +126,11 @@ Real views with the coral service's music, dark and light. Repeated rows come fr
 The empty library is a real server with no music. The failed Shuffle is the real notice, triggered by hand.
 Not shot: offline with downloads.
 
-## Open questions
+## Settled by the user
 
-1. "#" first on the Tracks page (section 3). My pick is yes: it is the order web and desktop have.
-2. An empty library leaves Home on "Loading your library…" for good. That is not part of this task. I suggest a task
-   of its own.
+- The Home pill. The two other designs and the switch between them are deleted from this branch.
+- "#" comes first on the Tracks page, as on web and desktop.
+- The endless "Loading your library…" on an empty library is a task of its own, filed by the operator. This task leaves
+  it as it is.
+
+No open questions.

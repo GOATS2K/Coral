@@ -11,6 +11,7 @@ import { AlbumCard, Section } from '../ui/Cards'
 import { HeroButtons } from '../ui/Hero'
 import * as I from '../ui/icons'
 import { Page } from '../ui/Shell'
+import { PickList } from '../lib/picking'
 import { TrackRow } from '../ui/TrackRow'
 import { PageState } from '../ui/States'
 
@@ -56,12 +57,14 @@ export function Artist() {
       )}
       {!!mostPlayed.length && (
         <Section title="Your most played">
+          <PickList.Provider value={mostPlayed}>
           <div role="list" className="most-played">
             {mostPlayed.map((t, i) => (
               <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} subtitle={t.album.name} menu={() => trackMenu(t)}
                 onPlay={() => engine.playTracks(mostPlayed, i, { kind: 'artist', id: a.id })} />
             ))}
           </div>
+          </PickList.Provider>
         </Section>
       )}
       {!!appears.length && (

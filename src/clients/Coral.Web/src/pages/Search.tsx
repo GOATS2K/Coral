@@ -14,6 +14,7 @@ import { Cover } from '../ui/Cover'
 import * as I from '../ui/icons'
 import { SearchField } from '../ui/SearchField'
 import { Page } from '../ui/Shell'
+import { PickList } from '../lib/picking'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { LoadError } from '../ui/States'
 
@@ -102,12 +103,14 @@ export function Search() {
         </>
       )}
       {r && filter === 'Tracks' && (
+        <PickList.Provider value={tracks}>
         <div role="list" className="tracks">
           {tracks.map((t, i) => (
             <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} menu={() => trackMenu(t)}
               onPlay={() => engine.playTracks(tracks, i, { kind: 'search', id: q })} />
           ))}
         </div>
+        </PickList.Provider>
       )}
       {r && filter === 'Albums' && <div className="cards wrap">{r.albums.map((a) => <AlbumCard key={a.id} album={a} />)}</div>}
       {r && filter === 'Artists' && <div className="cards wrap">{r.artists.map((a) => <ArtistCard key={a.id} artist={a} />)}</div>}

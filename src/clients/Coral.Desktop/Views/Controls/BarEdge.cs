@@ -35,7 +35,7 @@ public sealed class BarEdge : Border
         DoubleTapped += (_, _) =>
         {
             Stop();
-            Chosen?.Invoke(Limits.Normal);
+            Chosen?.Invoke(Limits!.Normal);
         };
     }
 

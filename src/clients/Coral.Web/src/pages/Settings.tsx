@@ -14,7 +14,7 @@ import { serverAbout, versionError, versionText, type BuildInfo, type ServerAbou
 import { openMerge, type ArtistListItem } from '../state/artistNames'
 import { keyNotationAtom, showBpmAtom, showKeyAtom, seekBarTimeAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type SeekBarTime, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
-import { AddFolder, FolderOptions } from '../ui/AddFolder'
+import { AddFolder, FolderOptions, FolderPath } from '../ui/AddFolder'
 import { Cover } from '../ui/Cover'
 import { Dialog } from '../ui/Dialog'
 import { bytes, cancelDownload, currentDownload, downloadLine, removeFiles, startDownload, useGpu } from '../lib/gpu'
@@ -383,7 +383,7 @@ export function MusicFolders() {
           {(folders.data ?? []).map((f) => (
             <button key={f.id} type="button" className="set-row with-icon" onClick={() => setOpened(f)}>
               <span className="ico"><I.Folder size={22} /></span>
-              <span className="title ell">{f.path}</span>
+              <span className="title"><FolderPath path={f.path} /></span>
               <span className="value small num">{folderStatus(f)}</span>
               <span className="chev"><I.Chevron size={16} /></span>
             </button>

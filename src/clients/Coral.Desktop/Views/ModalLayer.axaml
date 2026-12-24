@@ -487,7 +487,7 @@
               <TextBlock Classes="h2" Text="Music folder" Margin="0,0,0,16" />
               <DockPanel Margin="0,0,0,20">
                 <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,10,0" />
-                <TextBlock Text="{Binding Path}" FontSize="15" Foreground="{DynamicResource Secondary}" TextTrimming="CharacterEllipsis" />
+                <c:FolderPath Path="{Binding Path}" TextElement.FontSize="15" TextElement.Foreground="{DynamicResource Secondary}" />
               </DockPanel>
               <v:AlbumsWithoutNameView />
               <TextBlock Classes="t13" Text="{Binding Message}" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource Error}" Margin="0,8,0,0"

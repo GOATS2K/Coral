@@ -11,18 +11,23 @@ public sealed partial class PickedFolder(string path, AlbumsWithoutName names) :
     public string Path { get; } = path;
     public AlbumsWithoutName Names { get; } = names;
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Detail), nameof(Error), nameof(HasError))] private FolderCount? _count;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Detail), nameof(Error), nameof(HasError), nameof(Spoken))] private FolderCount? _count;
     /// <summary>Why Done couldn't add it.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Error), nameof(HasError))] private FolderProblem? _problem;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Error), nameof(HasError), nameof(Spoken))] private FolderProblem? _problem;
     /// <summary>Why its tracks couldn't be counted.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Error), nameof(HasError))] private string? _countFailed;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Error), nameof(HasError), nameof(Spoken))] private string? _countFailed;
 
     /// <summary>"Counting · 3,165", then "4,009 tracks".</summary>
     public string Detail => Count is { Done: true } c ? ModelExtensions.Count(c.Found, "track") : $"Counting · {Count?.Found ?? 0:N0}";
     public string? Error => Problem?.Message ?? Count?.Error ?? CountFailed;
     public bool HasError => Error is not null;
+    /// <summary>What screen readers say when the row gets the focus.</summary>
+    public string Spoken => HasError ? $"{Path}. {Error}" : Path;
     internal bool Counted => Count is { Done: true } || CountFailed is not null;
 }
+
+/// <summary>A path cut in two: the folders above, and the folder's own name with the separator before it.</summary>
+public sealed record PathParts(string Above, string Name);
 
 /// <summary>A row of the server's folder list; <paramref name="Up"/> is "Up one folder".</summary>
 public sealed record DirectoryRow(string Path, string Name, bool Up = false);
@@ -105,8 +110,11 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
     [ObservableProperty] private string? _message;
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(DoneCommand), nameof(AddCommand))] private bool _busy;
 
+    /// <summary>The field's path. Windows' "Copy as path" puts quotation marks around it: they come off.</summary>
+    private string Typed => Path.Trim() is ['"', .. var inner, '"'] ? inner.Trim() : Path.Trim();
+
     /// <summary>The folders in the field and from the system's window, as the server needs them.</summary>
-    private IEnumerable<string> Next => Path.Trim() is { Length: > 0 } typed ? Chosen.Append(Expand(typed)) : Chosen;
+    private IEnumerable<string> Next => Typed is { Length: > 0 } typed ? Chosen.Append(Expand(typed)) : Chosen;
 
     private bool InCoral(string path) => _inCoral.Any(f => Same(f.Path, path));
     private bool OnList(string path) => Picked.Any(f => Same(f.Path, path));
@@ -167,6 +175,14 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
         return cut < 0 ? "" : cut == 0 ? "/" : p[..cut];
     }
 
+    /// <summary>The path up to its last folder, and that folder with the separator before it.</summary>
+    internal static PathParts Split(string path)
+    {
+        char[] separators = IsWindowsPath(path) ? ['\\', '/'] : ['/'];
+        var cut = path.TrimEnd(separators).LastIndexOfAny(separators);
+        return cut > 0 ? new PathParts(path[..cut], path[cut..]) : new PathParts("", path);
+    }
+
     private static string LastPart(string path) =>
         path.Split(IsWindowsPath(path) ? ['\\', '/'] : ['/'], StringSplitOptions.RemoveEmptyEntries) is [.., var last] ? last : path;
 
@@ -220,7 +236,7 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
         _listing.Cancel();
         if (_closed.IsCancellationRequested) return;
         var listing = _listing = CancellationTokenSource.CreateLinkedTokenSource(_closed.Token);
-        var path = Path.Trim();
+        var path = Typed;
         await Ask(async ct =>
         {
             if (pause > TimeSpan.Zero) await Task.Delay(pause, ct);
@@ -322,10 +338,13 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
     public void Enter()
     {
         if (AddCommand.CanExecute(null)) AddCommand.Execute(null);
-        else if (!Next.Any() && DoneCommand.CanExecute(null)) DoneCommand.Execute(null);
+        else if (Path.Trim().Length == 0 && !HasChosen && DoneCommand.CanExecute(null)) DoneCommand.Execute(null);
     }
 
     // MARK: Done
+
+    /// <summary>Done came back with problems: the list shows the first one.</summary>
+    public event Action? Refused;
 
     private bool CanDone() => HasPicked && !Busy;
 
@@ -360,6 +379,7 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
         catch (CoralApiException e) when (e.FolderProblems is { Count: > 0 } problems)
         {
             foreach (var f in Picked) f.Problem = problems.FirstOrDefault(p => p.Path == f.Path);
+            Refused?.Invoke();
         }
         catch (CoralApiException e)
         {

@@ -1,21 +1,45 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { api, get, type Schemas } from '../api/client'
 import { foldersAdded } from '../api/queries'
-import { lastPart, useAddMusic, type AddMusic, type Names, type PickedFolder } from '../lib/addMusic'
+import { lastPart, splitPath, useAddMusic, type AddMusic, type Names, type PickedFolder } from '../lib/addMusic'
 import { plural } from '../lib/format'
 import { Dialog } from './Dialog'
 import * as I from './icons'
 
-/** "Your folders": the path and the count, or why Coral can't add the folder. */
-function YourFolders({ picked, onRemove }: { picked: PickedFolder[]; onRemove: (path: string) => void }) {
+/**
+ * A folder's path. When it is too long its start is cut, and a long name of the folder itself wraps: it can always be
+ * read. The whole path is the tooltip, and what screen readers say.
+ */
+export function FolderPath({ path, id }: { path: string; id?: string }) {
+  const [above, name] = splitPath(path)
   return (
-    <ul className="af-added" aria-label="Your folders" aria-live="polite">
-      {picked.map((f) => (
-        <li key={f.path} className={f.error ? 'bad' : undefined}>
+    <span className="folder-path" title={path}>
+      <span className="sr-only" id={id}>{path}</span>
+      {above && <span className="above" aria-hidden="true"><bdi dir="ltr">{above}</bdi></span>}
+      <span className="name" aria-hidden="true">{name}</span>
+    </span>
+  )
+}
+
+/** "Your folders": the path and the count, or why Coral can't add the folder. */
+function YourFolders({ picked, refused, onRemove }: { picked: PickedFolder[]; refused: number; onRemove: (path: string) => void }) {
+  // Done came back with problems: the first one gets the focus, in view (the list may be longer than its box). Screen
+  // readers say the focused row, so the list itself is no live region.
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    if (!refused) return
+    const first = list.current?.querySelector<HTMLLIElement>('.bad')
+    first?.focus({ preventScroll: true })
+    first?.scrollIntoView({ block: 'nearest' })
+  }, [refused])
+  return (
+    <ul ref={list} className="af-added" aria-label="Your folders">
+      {picked.map((f, i) => (
+        <li key={f.path} {...(f.error && { className: 'bad', tabIndex: -1, 'aria-labelledby': `af-path-${i} af-error-${i}` })}>
           <I.Folder size={18} />
-          {f.error ? <span className="what"><span className="ell">{f.path}</span><span className="af-error">{f.error}</span></span> : (
+          {f.error ? <span className="what"><FolderPath path={f.path} id={`af-path-${i}`} /><span className="af-error" id={`af-error-${i}`}>{f.error}</span></span> : (
             <>
-              <span className="ell">{f.path}</span>
+              <FolderPath path={f.path} />
               <span className="num">{f.counted ? plural(f.tracks, 'track') : `Counting · ${f.tracks.toLocaleString('en-GB')}`}</span>
             </>
           )}
@@ -58,7 +82,7 @@ function Content({ m }: { m: AddMusic }) {
       {m.picked.length > 0 && (
         <>
           <p className="dlg-label">Your folders</p>
-          <YourFolders picked={m.picked} onRemove={m.remove} />
+          <YourFolders picked={m.picked} refused={m.refused} onRemove={m.remove} />
           <p className="dlg-label">Add another folder</p>
         </>
       )}
@@ -69,7 +93,7 @@ function Content({ m }: { m: AddMusic }) {
       </div>
       <div ref={browse} className="af-browse" role="listbox" aria-label="Folders">
         {up !== null && <button type="button" className="af-dir up" onClick={() => m.go(up)}><I.Back size={18} />Up one folder</button>}
-        {dirs?.map((d) => <button key={d} type="button" role="option" aria-selected={false} className="af-dir" onClick={() => m.go(d)}><I.Folder size={18} /><span className="ell">{lastPart(d)}</span></button>)}
+        {dirs?.map((d) => <button key={d} type="button" role="option" aria-selected={false} title={lastPart(d)} className="af-dir" onClick={() => m.go(d)}><I.Folder size={18} /><span className="ell">{lastPart(d)}</span></button>)}
         {dirs?.length === 0 && <p className="af-none">No folders in here.</p>}
         {m.dirsError && <p className="af-none" role="status">{m.dirsError}</p>}
       </div>
@@ -123,7 +147,7 @@ export function FolderOptions({ folder, onClose }: { folder: Schemas['MusicFolde
   return (
     <Dialog title="Music folder" className="add-folder" onCancel={busy ? ignore : onClose} confirm="Save" busy={busy}
       confirmDisabled={names === folder.albumsWithoutName} onConfirm={() => void save()}>
-      <p className="af-path"><I.Folder size={18} /><span className="ell">{folder.path}</span></p>
+      <p className="af-path"><I.Folder size={18} /><FolderPath path={folder.path} /></p>
       <NameChoice value={names} set={setNames} />
       {error && <p className="dlg-note error" role="alert">{error}</p>}
     </Dialog>

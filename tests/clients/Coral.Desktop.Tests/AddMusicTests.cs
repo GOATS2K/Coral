@@ -336,4 +336,35 @@ public class AddMusicTests : IDisposable
         Assert.Null(ui.Shell.Modal);
         Assert.Equal("Waiting to scan", page.Folders[0].Detail);
     }
+
+    [AvaloniaFact]
+    public async Task QuotationMarksAroundAPathComeOff()
+    {
+        _folders.Add(Folder(@"C:\Old"));
+        var (_, wizard) = await Open(os: DeviceOs.Windows);
+        wizard.Path = "\"C:\\Old\"";
+        Assert.Equal("In Coral", wizard.AddLabel);
+        wizard.Path = " \"C:\\Music\" ";
+        await Gpus.Pump(() => _api.ReceivedCalls().Any(c => c.GetMethodInfo().Name == nameof(ICoralApi.ListDirectories) && c.GetArguments()[0] is @"C:\Music"));
+        wizard.Enter();
+        Assert.Equal(@"C:\Music", Assert.Single(wizard.Picked).Path);
+        await _api.Received().CountMusic(@"C:\Music", Arg.Any<CancellationToken>());
+        // Only the marks: nothing to add, and the field isn't empty.
+        wizard.Path = "\"\"";
+        wizard.Enter();
+        Assert.Empty(_batches);
+        wizard.Path = "";
+        await wizard.DoneCommand.ExecuteAsync(null);
+        Assert.Equal(@"C:\Music", Assert.Single(Assert.Single(_batches).Folders).Path);
+    }
+
+    [Theory]
+    [InlineData("/srv/music/Untrue", "/srv/music", "/Untrue")]
+    [InlineData("/srv/music/", "/srv", "/music/")]
+    [InlineData("/music", "", "/music")]
+    [InlineData("/", "", "/")]
+    [InlineData(@"C:\Music\a", @"C:\Music", @"\a")]
+    [InlineData("C:", "", "C:")]
+    public void ThePathAndTheFoldersOwnName(string path, string above, string name) =>
+        Assert.Equal(new PathParts(above, name), AddMusicWizard.Split(path));
 }

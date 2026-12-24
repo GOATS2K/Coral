@@ -12,6 +12,17 @@ export type Names = Schemas['AlbumsWithoutName']
 /** A folder picked in the wizard. Coral only counts its tracks; nothing is added before Done. */
 export interface PickedFolder { path: string; names: Names; tracks: number; counted: boolean; error?: string }
 
+/** A path as it is typed or pasted: Windows' "Copy as path" puts quotation marks around it. */
+const typedPath = (p: string) => p.trim().replace(/^"(.*)"$/, '$1').trim()
+
+/** The path up to its last folder, and that folder with the separator before it. */
+export function splitPath(path: string): [string, string] {
+  const windows = isWindowsPath(path)
+  const p = path.replace(windows ? /[\\/]+$/ : /\/+$/, '')
+  const cut = Math.max(p.lastIndexOf('/'), windows ? p.lastIndexOf('\\') : -1)
+  return cut > 0 ? [path.slice(0, cut), path.slice(cut)] : ['', path]
+}
+
 /** The path's last folder. A drive or "/" is its own name. */
 export const lastPart = (p: string) => p.split(isWindowsPath(p) ? /[\\/]/ : '/').filter(Boolean).at(-1) ?? p
 
@@ -59,6 +70,8 @@ export function useAddMusic(onAdded: () => void, { setup = false } = {}) {
   const [picked, setPicked] = useState<Picked[]>([])
   const [message, setMessage] = useState<string>()
   const [busy, setBusy] = useState(false)
+  // How often Done came back with problems: each time the list shows the first one.
+  const [refused, setRefused] = useState(0)
   // Setup: Done got no answer, so Coral may have the folders. `back` finds out.
   const [lost, setLost] = useState(false)
 
@@ -87,7 +100,7 @@ export function useAddMusic(onAdded: () => void, { setup = false } = {}) {
     })),
   })
 
-  const at = path.trim()
+  const at = typedPath(path)
   useEffect(() => {
     if (at === listed) return
     const t = setTimeout(() => setListed(at), typingPause)
@@ -136,8 +149,10 @@ export function useAddMusic(onAdded: () => void, { setup = false } = {}) {
       else if (isUnreachable(e)) {
         if (await arrived().catch(() => false)) return
         setMessage(unreachableMessage)
-      } else if (problems.length) setPicked(picked.map((f) => ({ ...f, problem: problems.find((p) => p.path === f.path) })))
-      else setMessage(text(e))
+      } else if (problems.length) {
+        setPicked(picked.map((f) => ({ ...f, problem: problems.find((p) => p.path === f.path) })))
+        setRefused((n) => n + 1)
+      } else setMessage(text(e))
     }
     setBusy(false)
   }
@@ -157,7 +172,7 @@ export function useAddMusic(onAdded: () => void, { setup = false } = {}) {
   }
 
   return {
-    path, setPath, go, names, setNames, add, remove, known, message, busy, done, down, back,
+    path, setPath, go, names, setNames, add, remove, known, message, busy, refused, done, down, back,
     /** A folder is in the field and not on the list yet: Add is the next step. */
     picking: !!at && !known,
     picked: picked.map((f, i): PickedFolder => {

@@ -14,7 +14,7 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:FolderRow">
               <StackPanel>
-                <Button Classes="plain setRow" Command="{Binding $parent[UserControl].((vm:MusicFoldersPageViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"
+                <Button Classes="plain setRow" Height="NaN" MinHeight="52" Command="{Binding $parent[UserControl].((vm:MusicFoldersPageViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"
                         AutomationProperties.Name="{Binding Path}" AutomationProperties.HelpText="{Binding Detail}">
                   <DockPanel>
                     <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
@@ -24,7 +24,7 @@
                         <Style Selector="TextBlock.missing"><Setter Property="Foreground" Value="{DynamicResource Error}" /></Style>
                       </TextBlock.Styles>
                     </TextBlock>
-                    <TextBlock Text="{Binding Path}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <c:FolderPath Path="{Binding Path}" TextElement.FontSize="15" VerticalAlignment="Center" Margin="0,8" />
                   </DockPanel>
                 </Button>
                 <Border Classes="setRule" />

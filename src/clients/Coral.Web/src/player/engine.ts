@@ -15,7 +15,8 @@ import { Gapless } from './gapless'
 import { ListenedTime } from './listened'
 import { Plays } from './plays'
 import * as prefetch from './prefetch'
-import { gaplessMime, mse, streamKey, streamLink, wantsGapless, type Stream } from './stream'
+import { parsePlaylist, segmentAt } from './playlist'
+import { gaplessMime, mse, qualityFor, streamKey, streamLink, wantsGapless, type Stream } from './stream'
 import { upNext } from './upNext'
 import { skipTo } from '../state/tracklist'
 
@@ -72,19 +73,30 @@ export const finishPlay = () => Promise.race([endPlay(false), new Promise<void>(
 
 const nativeHls = audio.canPlayType('application/vnd.apple.mpegurl') !== ''
 
-/** The heard track's position: relative to the track on the gapless path, the element's time otherwise. */
-const position = () => (gapless ? gapless.position() : audio.currentTime)
-/** A seek while the stream's link is asked for (Play on sends PlayTracks and Seek at once): the track starts there. */
+/** Where the loading track is to start, until its audio is there: the bar stays on it. */
+let startsAt: number | null = null
+/** A load is getting its stream ready. A seek then only moves `startsAt` (Play on sends PlayTracks and Seek at once). */
 let linking = false
-let seekWhileLinking: number | null = null
+/** Without gapless: where the stream begins in the track, and up to which time of the stream the server has made audio. */
+let streamStart = 0
+let madeTo = Infinity
 
-function seekTo(seconds: number) {
-  if (linking) {
-    seekWhileLinking = seconds
-    return
-  }
+/** The heard track's position: where it is to start until it plays, then the element's time as time of the track. */
+const position = () => startsAt ?? (gapless ? gapless.position() : streamStart + audio.currentTime)
+
+/**
+ * Plays from `seconds`. The stream has no audio before its start, and none past what the server has made (the browser
+ * would go to its end): there the track loads again at that time. True then; `playing`: it starts when it has loaded.
+ */
+function seekTo(seconds: number, playing = !audio.paused) {
+  if (startsAt !== null) startsAt = seconds
+  if (linking) return true
   if (gapless) gapless.seek(seconds)
-  else audio.currentTime = seconds
+  else if (seconds < streamStart || seconds - streamStart >= madeTo || (hls && startsAt !== null)) {
+    void load(playing, seconds, true)
+    return true
+  } else audio.currentTime = seconds - streamStart
+  return false
 }
 
 /**
@@ -221,7 +233,7 @@ export function play() {
     return void load(true, store.get(positionAtom))
   }
   if (!audio.paused) return
-  if (!audio.src && !hls) void load(true)
+  if (!audio.src && !hls) void load(true, startsAt ?? 0)
   else void audio.play().catch(onPlayError)
 }
 
@@ -255,8 +267,8 @@ export function next(auto = false) {
   }
   if (auto && store.get(repeatAtom) === 'one') {
     void endPlay(true)
-    seekTo(0)
-    return void audio.play().catch(onPlayError)
+    if (!seekTo(0, true)) void audio.play().catch(onPlayError)
+    return
   }
   if (index + 1 < queue.length) return playIndex(index + 1)
   if (store.get(repeatAtom) === 'all' && queue.length) return playIndex(0)
@@ -264,7 +276,7 @@ export function next(auto = false) {
   if (auto) {
     audio.pause()
     void endPlay(true)
-    seekTo(0)
+    seekTo(0, false)
   }
 }
 
@@ -491,6 +503,10 @@ function detach() {
   gapless = null
   hls?.destroy()
   hls = null
+  startsAt = null
+  linking = false
+  streamStart = 0
+  madeTo = Infinity
   audio.removeAttribute('src')
   audio.load()
 }
@@ -517,14 +533,14 @@ async function load(autoplay: boolean, at = 0, relink = false) {
   store.set(bufferingAtom, true)
   updatePosition()
   if (!relink) void loadMoreLikeThis(current.track)
-  let stream: Stream
+  startsAt = at
   linking = true
-  seekWhileLinking = null
+  let stream: Stream
   try {
-    stream = await streamLink(current.track)
+    stream = await streamLink(current.track, at)
   } catch (e) {
-    if (token === loadToken) linking = false
     if (token !== loadToken) return
+    linking = false
     store.set(bufferingAtom, false)
     console.warn('[player] no stream for', current.track.id, e)
     // Unreachable server: the offline card says so, and skipping would only fail on every track.
@@ -534,8 +550,12 @@ async function load(autoplay: boolean, at = 0, relink = false) {
   }
   if (token !== loadToken) return
   linking = false
-  if (seekWhileLinking !== null) at = seekWhileLinking
   linkedToken = token
+  if (startsAt !== at) {
+    at = startsAt
+    // A converted stream that begins later, or that should: ask for the one of the new time
+    if (at < stream.start || qualityFor(current.track)) return void load(autoplay, at, true)
+  }
   const src = stream.link
   console.info('[player] loading', current.track.title, src)
   if (mse && wantsGapless(current.track) && gaplessMime(stream)) {
@@ -549,14 +569,17 @@ async function load(autoplay: boolean, at = 0, relink = false) {
       g.destroy()
       gapless = null
       audio.removeAttribute('src')
-      startHls(src, at)
+      startHls(stream, startsAt ?? at)
     }
     if (token !== loadToken) return
+    // A seek while it started
+    if (gapless && startsAt !== null && startsAt !== at) gapless.seek(startsAt)
   } else if (mse) {
-    startHls(src, at)
+    startHls(stream, at)
   } else if (nativeHls) {
+    streamStart = stream.start
     audio.src = src
-    if (at) audio.addEventListener('loadedmetadata', () => { audio.currentTime = at }, { once: true })
+    if (at > stream.start) audio.addEventListener('loadedmetadata', () => { audio.currentTime = at - stream.start }, { once: true })
   } else {
     store.set(playerErrorAtom, 'This browser can’t play streams.')
     return
@@ -567,14 +590,20 @@ async function load(autoplay: boolean, at = 0, relink = false) {
   else prefetch.ready()
 }
 
-function startHls(src: string, at: number) {
+/** Plays the stream with hls.js from `at` (seconds of the track), once the server has made that much. */
+function startHls(stream: Stream, at: number) {
+  const src = stream.link
+  const from = Math.max(0, at - stream.start)
+  streamStart = stream.start
+  madeTo = 0
   // The server's playlists are EVENT playlists that grow while it remuxes or encodes. hls.js treats them as live
   // and would start at the live edge and chase it; Coral wants on-demand playback from the start.
   const h = new Hls({
-    enableWorker: true, lowLatencyMode: false, maxBufferLength: 60, startPosition: at,
+    enableWorker: true, lowLatencyMode: false, maxBufferLength: 60, startPosition: from,
     liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 1e9,
   })
   hls = h
+  h.on(Hls.Events.LEVEL_LOADED, (_e, { details }) => { if (hls === h) madeTo = details.live ? details.edge : Infinity })
   h.on(Hls.Events.ERROR, (_e, data) => {
     if (!data.fatal || hls !== h) return
     console.warn('[player] hls fatal error', data.type, data.details)
@@ -584,8 +613,30 @@ function startHls(src: string, at: number) {
     else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) h.recoverMediaError()
     else cantPlay()
   })
-  h.loadSource(src)
+  // Attached first: play() and pause() work on the element while it waits
   h.attachMedia(audio)
+  if (from > 0) void untilMade(src, from, () => hls !== h).then((made) => { if (made) h.loadSource(src) })
+  else h.loadSource(src)
+}
+
+/** Waits until the stream's playlist reaches `at`: hls.js would start at its end. False when `gone` (something else plays). */
+async function untilMade(src: string, at: number, gone: () => boolean) {
+  for (let tries = 0; !gone(); tries++) {
+    try {
+      const r = await fetch(src, { cache: 'no-store' })
+      if (gone()) return false
+      if (r.status === 404) {
+        relink()
+        return false
+      }
+      if (r.ok && segmentAt(parsePlaylist(await r.text(), new URL(src, location.href).toString()), at) !== null) return !gone()
+      if (!tries) console.info('[player] waiting until the stream reaches', at)
+    } catch (e) {
+      console.warn('[player] playlist', e)
+    }
+    await new Promise((done) => setTimeout(done, 500))
+  }
+  return false
 }
 
 /** Loads the current track again from where it is, with a new link; after 3 in a row it can't play. */
@@ -665,6 +716,8 @@ function cantPlay() {
 }
 
 function onPlayError(e: unknown) {
+  // Paused, or loaded again, before it played
+  if (e instanceof DOMException && e.name === 'AbortError') return
   // Autoplay policies reject play() until the user has interacted; just show paused.
   console.info('[player] play() rejected', e)
   if (e instanceof DOMException && e.name === 'NotAllowedError') onPlayRejected?.()
@@ -704,6 +757,9 @@ audio.addEventListener('playing', () => {
 })
 audio.addEventListener('play', () => store.set(pausedAtom, false))
 audio.addEventListener('playing', () => onStarted?.())
+// The audio is there: from here on the element's time counts.
+for (const e of ['playing', 'seeked']) audio.addEventListener(e, () => { if (!linking) startsAt = null })
+audio.addEventListener('canplay', () => { if (audio.paused) store.set(bufferingAtom, false) })
 // The track starts playing here: log its play.
 audio.addEventListener('playing', () => {
   const cur = store.get(currentAtom)

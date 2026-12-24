@@ -160,6 +160,7 @@ test('an import without times says why it can’t', async ({ page, server }) => 
   await page.getByRole('button', { name: 'Import' }).click()
   const dialog = page.getByRole('dialog', { name: 'Import a tracklist' })
   await dialog.getByLabel('Tracklist').fill('Salt Marsh 1\nUntitled Dub\nID')
+  await expect(dialog.getByText('Reading…')).toBeVisible()
   await expect(dialog.getByText('Without a time: 3')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Import' })).toBeDisabled()
   await dialog.getByLabel('Tracklist').fill('0:00 Salt Marsh 1')
@@ -259,6 +260,80 @@ test('a mix that can’t play is skipped, past its tunes', async ({ page, server
   await expect(now).toContainText('Can’t play this track · skipping')
   await expect(now).toContainText('Low Tide 3')
   await expect(now).not.toContainText('Can’t play')
+})
+
+/** Plays the mix and notes where its sound is heard, in seconds of the stream. */
+async function listen(page: Page, at: number, track: object = mixTrack) {
+  await page.evaluate(async ({ track, at }) => {
+    const engine = (await import('/src/player/engine.ts')) as unknown as Record<string, (...x: unknown[]) => unknown>
+    const { audio } = (window as unknown as { __coral: { audio: HTMLAudioElement } }).__coral
+    const heard: number[] = []
+    Object.assign(window, { heard, engine })
+    audio.addEventListener('timeupdate', () => { if (!audio.paused && audio.readyState > 2) heard.push(audio.currentTime) })
+    engine.playTracks([track], 0, null, undefined, null, at)
+  }, { track, at })
+}
+const heard = (page: Page) => page.evaluate(() => (window as unknown as { heard: number[] }).heard)
+
+test('a tune the server hasn’t made yet waits for its audio, and starts there', async ({ page, server }, info) => {
+  server.mix = mixOf([tune(0, { track: low1 }), tune(1, { track: salt1 }), tune(2.5, { track: low2 })])
+  server.streamGrows = 1 // the first 2 s
+  const playlists = server.count(/playlist\.m3u8$/)
+  await page.goto(page1)
+  await expect(rows(page)).toHaveCount(3)
+  await listen(page, 2.5)
+  const now = player(page, info.project.name === 'desktop')
+  await expect.poll(playlists).toBeGreaterThan(2)
+  await expect(now).toContainText('Low Tide 2')
+  await expect(rows(page).nth(2)).toHaveClass(/playing/)
+  if (info.project.name === 'desktop') await expect(page.locator('.player .pp')).toHaveAttribute('aria-busy', 'true')
+  expect(await heard(page)).toEqual([])
+  server.streamGrows = 0
+  await expect.poll(async () => (await heard(page)).length).toBeGreaterThan(1)
+  const times = await heard(page)
+  expect(Math.min(...times)).toBeGreaterThanOrEqual(2.49)
+  expect(times[0]).toBeLessThan(3.2)
+  await expect(now).toContainText('Low Tide 2')
+})
+
+test('a seek past what the server has made waits for its audio too', async ({ page, server }) => {
+  server.streamGrows = 1
+  const playlists = server.count(/playlist\.m3u8$/)
+  await page.goto('/albums')
+  await listen(page, 0)
+  await expect.poll(async () => (await heard(page)).length).toBeGreaterThan(1)
+  const before = await page.evaluate(() => {
+    const w = window as unknown as { heard: number[]; engine: { seek(s: number): void } }
+    w.engine.seek(3)
+    return w.heard.length
+  })
+  const asked = playlists()
+  await expect.poll(playlists).toBeGreaterThan(asked + 2)
+  expect((await heard(page)).length).toBe(before)
+  server.streamGrows = 0
+  await expect.poll(async () => (await heard(page)).length).toBeGreaterThan(before)
+  expect(Math.min(...(await heard(page)).slice(before))).toBeGreaterThanOrEqual(2.99)
+})
+
+test('a converted stream begins at the time asked for, and a seek back gets the start again', async ({ page }) => {
+  const starts: (string | null)[] = []
+  page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === `/api/stream/tracks/${mixTrack.id}`) starts.push(u.searchParams.get('start')) })
+  await page.addInitScript(() => localStorage.setItem('coral.streamQuality', JSON.stringify('128')))
+  await page.goto('/albums')
+  await listen(page, 1200.5, { ...mixTrack, format: { ...mixTrack.format, codec: 'flac' } })
+  const position = () => page.evaluate(async () => {
+    const { positionAtom } = (await import('/src/state/atoms.ts')) as { positionAtom: unknown }
+    return (window as unknown as { __coral: { store: { get(a: unknown): number } } }).__coral.store.get(positionAtom)
+  })
+  await expect.poll(async () => (await heard(page)).length).toBeGreaterThan(1)
+  expect(starts[0]).toBe('1200')
+  expect((await heard(page))[0]).toBeLessThan(1.5)
+  expect(await position()).toBeGreaterThan(1200.4)
+  await page.evaluate(() => (window as unknown as { engine: { seek(s: number): void } }).engine.seek(1))
+  await expect.poll(() => starts.length).toBe(2)
+  expect(starts[1]).toBeNull()
+  await expect.poll(position).toBeGreaterThan(1.2)
+  expect(await position()).toBeLessThan(5)
 })
 
 test('a seek right after Play starts the track there, as Play on sends them', async ({ page, server }) => {

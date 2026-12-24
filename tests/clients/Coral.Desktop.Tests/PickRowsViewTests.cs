@@ -44,7 +44,7 @@ public class PickRowsViewTests
             {
                 TrackId = id, FileName = $"{i + 1:00}.flac", Folder = "Test Artist/Made Up Album", Format = "FLAC", Writable = true, HasCover = false,
                 Stamp = $"stamp-{i}", AppData = [],
-                Tags = [new TagValueDto { Key = "title", Value = Tracks.First(t => t.Id == id).Title, CoralOnly = false }],
+                Tags = [new TagValueDto { Key = "title", Value = Tracks.First(t => t.Id == id).Title, CoralOnly = false, Count = 1 }],
             }).ToList()));
         api.TagEditorSettings(Arg.Any<CancellationToken>()).Returns(new TagEditorSettingsDto
         {

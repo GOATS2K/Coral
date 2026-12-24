@@ -33,7 +33,7 @@ public class TagEditorViewTests
         Make.Track("Copper Field", AlbumId, "Test Artist") with { TrackNumber = 3 },
     ];
 
-    private static TagValueDto Tag(string key, string value) => new() { Key = key, Value = value, CoralOnly = false };
+    private static TagValueDto Tag(string key, string value) => new() { Key = key, Value = value, CoralOnly = false, Count = 1 };
 
     /// <summary>The tags of track <paramref name="n"/> (1-based), named "0n - Title.flac".</summary>
     private static TrackTagsDto Tags(int n)
@@ -110,10 +110,10 @@ public class TagEditorViewTests
     {
         var api = Api();
         TagsBatchSaveDto? sent = null;
-        api.SaveTags(Arg.Any<IReadOnlyList<TrackTagsChangeDto>>(), Arg.Any<SaveTarget>(), Arg.Any<CancellationToken>())
+        api.SaveTags(Arg.Any<IReadOnlyList<TrackTagsChangeDto>>(), Arg.Any<SaveTarget>(), Arg.Any<CancellationToken>(), Arg.Any<bool>())
             .Returns(ci =>
             {
-                sent = new TagsBatchSaveDto { Tracks = ci.ArgAt<IReadOnlyList<TrackTagsChangeDto>>(0), SaveTo = ci.ArgAt<SaveTarget>(1) };
+                sent = new TagsBatchSaveDto { Tracks = ci.ArgAt<IReadOnlyList<TrackTagsChangeDto>>(0), SaveTo = ci.ArgAt<SaveTarget>(1), Remember = ci.ArgAt<bool>(3) };
                 return Saved(3, File(1, FileOutcome.Saved), File(2, FileOutcome.Waiting), File(3, FileOutcome.Saved));
             });
         var view = await ViewShell.Create(api, name: "tag-editor-open");
@@ -201,6 +201,7 @@ public class TagEditorViewTests
         Assert.Equal("/api/tracks/tags", handler.Path);
         using var body = JsonDocument.Parse(handler.Body!);
         Assert.Equal("Coral", body.RootElement.GetProperty("saveTo").GetString());
+        Assert.True(body.RootElement.GetProperty("remember").GetBoolean());
         var track = Assert.Single(body.RootElement.GetProperty("tracks").EnumerateArray());
         Assert.Equal(id, track.GetProperty("trackId").GetGuid());
         Assert.Equal("stamp-1", track.GetProperty("stamp").GetString());
@@ -213,11 +214,11 @@ public class TagEditorViewTests
     {
         var api = Api();
         var saves = new List<TagsBatchSaveDto>();
-        api.SaveTags(Arg.Any<IReadOnlyList<TrackTagsChangeDto>>(), Arg.Any<SaveTarget>(), Arg.Any<CancellationToken>())
+        api.SaveTags(Arg.Any<IReadOnlyList<TrackTagsChangeDto>>(), Arg.Any<SaveTarget>(), Arg.Any<CancellationToken>(), Arg.Any<bool>())
             .Returns(ci =>
             {
                 var to = ci.ArgAt<SaveTarget>(1);
-                saves.Add(new TagsBatchSaveDto { Tracks = ci.ArgAt<IReadOnlyList<TrackTagsChangeDto>>(0), SaveTo = to });
+                saves.Add(new TagsBatchSaveDto { Tracks = ci.ArgAt<IReadOnlyList<TrackTagsChangeDto>>(0), SaveTo = to, Remember = ci.ArgAt<bool>(3) });
                 return to == SaveTarget.Coral
                     ? Saved(1, File(2, FileOutcome.Saved))
                     : Saved(2, File(1, FileOutcome.Saved), File(2, FileOutcome.NotSaved, "This file is read-only."), File(3, FileOutcome.Saved));
@@ -245,6 +246,9 @@ public class TagEditorViewTests
             inCoral.Command!.Execute(null);
             await Pump(() => saves.Count == 2 && !Texts(window).Contains("This file is read-only."));
             Assert.Equal(SaveTarget.Coral, saves[1].SaveTo);
+            // Save in Coral once leaves "Save to" as it was
+            Assert.False(saves[1].Remember);
+            Assert.True(saves[0].Remember);
             var only = Assert.Single(saves[1].Tracks);
             Assert.Equal(Tracks[1].Id, only.TrackId);
             Assert.Equal(new Dictionary<string, string> { ["album_artist"] = "Someone Else" }, only.Tags);
@@ -350,7 +354,7 @@ public class TagEditorViewTests
                 }],
             };
         });
-        api.SaveTags(Arg.Any<IReadOnlyList<TrackTagsChangeDto>>(), Arg.Any<SaveTarget>(), Arg.Any<CancellationToken>()).Returns(Saved(1));
+        api.SaveTags(Arg.Any<IReadOnlyList<TrackTagsChangeDto>>(), Arg.Any<SaveTarget>(), Arg.Any<CancellationToken>(), Arg.Any<bool>()).Returns(Saved(1));
         api.SaveCover(Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<SaveTarget>(), Arg.Any<CancellationToken>()).Returns(Saved(1));
         var view = await ViewShell.Create(api, name: "tag-editor-one");
         var window = view.Window();

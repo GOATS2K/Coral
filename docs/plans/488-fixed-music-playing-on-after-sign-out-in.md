@@ -132,8 +132,8 @@ folder. An old `index.json` (the list of older versions) goes too, so no later l
   downloads". It has no title.
 - Right after launch it first waits for the saved list, so the size is known when it decides whether to ask.
 - With nothing on the phone it signs out without asking, also when a first download has only started.
-- The dialog is built first, with a `#Preview` and a shot case. Its picture goes to the user with `add_screenshot`, light
-  and dark, before QA. The rest is built meanwhile. If the user changes the dialog, it is changed before QA.
+- The question is built first, with a `#Preview` and a shot case. Its picture goes to the user with `add_screenshot`, light
+  and dark, before QA. The rest is built meanwhile. If the user changes it, it is changed before QA.
 
 Listening history and saved covers stay on the phone at Sign out. That is today's choice and stays.
 
@@ -164,7 +164,7 @@ Listening history and saved covers stay on the phone at Sign out. That is today'
 | `docs/design/ios/README.md` | Sign out in the list of the action sheet's uses |
 | `Coral/App/UITestProbe.swift`, `StartRadio.swift` | the DEBUG value for silence; no notice after a sign-out |
 | `Coral/UI/Library/ArtistView.swift`, `Coral/UI/SearchView.swift` | the check after the wait |
-| `CoralTests/Shots/ShotCases.swift` | the dialog's shot case |
+| `CoralTests/Shots/ShotCases.swift` | the question's shot case |
 | `CoralTests/SignOutTests.swift` | new |
 | `CoralUITests/SignOutUITests.swift` | new |
 
@@ -211,7 +211,7 @@ new tests run three times each. They are not added to CI's smoke tests; the unit
 
 ## Open questions
 
-None. The user decided what happens to downloads (part 4). The user approved the plan. Only the dialog's picture
+None. The user decided what happens to downloads (part 4). The user approved the plan. Only the question's picture
 still waits for the user: it is shown in light and dark before QA, and the rest is built meanwhile.
 
 ## Found, not part of this task

@@ -14,6 +14,8 @@ enum APIError: LocalizedError, Equatable {
     case notFound(String)
     /// A 403: the server refuses this request (local sign-in turned off, or this address isn't trusted).
     case forbidden(String)
+    /// A 400 or 409: the server refuses what was sent, and would again.
+    case refused(String)
     case needsSetup
     /// The server didn't answer within the request's time limit (`withTimeout`, or the session's own limits).
     case timedOut
@@ -26,7 +28,7 @@ enum APIError: LocalizedError, Equatable {
         case .unreachable: "Couldn’t reach the server. Check the address and that Coral is running."
         case .timedOut: "The server took too long to answer."
         case .unauthorized: "Username or password is incorrect"
-        case .server(let m), .notFound(let m), .forbidden(let m): m
+        case .server(let m), .notFound(let m), .forbidden(let m), .refused(let m): m
         case .needsSetup: "This server isn’t set up yet. Finish setting it up in a browser."
         }
     }
@@ -265,6 +267,7 @@ private struct Session: ClientMiddleware {
             switch response.status.code {
             case 404: throw APIError.notFound(message)
             case 403: throw APIError.forbidden(message)
+            case 400, 409: throw APIError.refused(message)
             default: throw APIError.server(message)
             }
         }

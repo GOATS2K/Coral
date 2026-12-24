@@ -145,6 +145,20 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/history/recent`.
     /// - Remark: Generated from `#/paths//api/history/recent/get(RecentlyPlayed)`.
     func recentlyPlayed(_ input: Operations.RecentlyPlayed.Input) async throws -> Operations.RecentlyPlayed.Output
+    /// The albums the current user played most.
+    ///
+    /// Ranked by the user's plays of each album's tracks, summed, counting only plays the user listened to for half the track or 4 minutes (plays without a listened time count); ties broken by the most recent play. Empty when the user has no history. limit is 1-100.
+    ///
+    /// - Remark: HTTP `GET /api/history/albums/most-played`.
+    /// - Remark: Generated from `#/paths//api/history/albums/most-played/get(MostPlayedAlbums)`.
+    func mostPlayedAlbums(_ input: Operations.MostPlayedAlbums.Input) async throws -> Operations.MostPlayedAlbums.Output
+    /// The current user's most played tracks by an artist.
+    ///
+    /// Tracks the artist appears on in any role (main, guest or remixer) that the current user has played, ranked by play count (only plays the user listened to for half the track or 4 minutes; plays without a listened time count), ties broken by the most recent play. availableRecords is how many more follow this page. Empty when the user hasn't played the artist; 404 if the artist doesn't exist.
+    ///
+    /// - Remark: HTTP `GET /api/history/artists/{artistId}/tracks`.
+    /// - Remark: Generated from `#/paths//api/history/artists/{artistId}/tracks/get(MostPlayedArtistTracks)`.
+    func mostPlayedArtistTracks(_ input: Operations.MostPlayedArtistTracks.Input) async throws -> Operations.MostPlayedArtistTracks.Output
     /// Every music folder with its track count, last check and running scan, by path.
     ///
     /// - Remark: HTTP `GET /api/music-folders`.
@@ -620,6 +634,38 @@ extension APIProtocol {
         headers: Operations.RecentlyPlayed.Input.Headers = .init()
     ) async throws -> Operations.RecentlyPlayed.Output {
         try await recentlyPlayed(Operations.RecentlyPlayed.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// The albums the current user played most.
+    ///
+    /// Ranked by the user's plays of each album's tracks, summed, counting only plays the user listened to for half the track or 4 minutes (plays without a listened time count); ties broken by the most recent play. Empty when the user has no history. limit is 1-100.
+    ///
+    /// - Remark: HTTP `GET /api/history/albums/most-played`.
+    /// - Remark: Generated from `#/paths//api/history/albums/most-played/get(MostPlayedAlbums)`.
+    internal func mostPlayedAlbums(
+        query: Operations.MostPlayedAlbums.Input.Query = .init(),
+        headers: Operations.MostPlayedAlbums.Input.Headers = .init()
+    ) async throws -> Operations.MostPlayedAlbums.Output {
+        try await mostPlayedAlbums(Operations.MostPlayedAlbums.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// The current user's most played tracks by an artist.
+    ///
+    /// Tracks the artist appears on in any role (main, guest or remixer) that the current user has played, ranked by play count (only plays the user listened to for half the track or 4 minutes; plays without a listened time count), ties broken by the most recent play. availableRecords is how many more follow this page. Empty when the user hasn't played the artist; 404 if the artist doesn't exist.
+    ///
+    /// - Remark: HTTP `GET /api/history/artists/{artistId}/tracks`.
+    /// - Remark: Generated from `#/paths//api/history/artists/{artistId}/tracks/get(MostPlayedArtistTracks)`.
+    internal func mostPlayedArtistTracks(
+        path: Operations.MostPlayedArtistTracks.Input.Path,
+        query: Operations.MostPlayedArtistTracks.Input.Query = .init(),
+        headers: Operations.MostPlayedArtistTracks.Input.Headers = .init()
+    ) async throws -> Operations.MostPlayedArtistTracks.Output {
+        try await mostPlayedArtistTracks(Operations.MostPlayedArtistTracks.Input(
+            path: path,
             query: query,
             headers: headers
         ))

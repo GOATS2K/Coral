@@ -173,7 +173,7 @@ final class Player {
     init(silentOutput: SilentOutput? = nil) {
         silence = SilentSession(output: silentOutput ?? AudioEngineSilence())
         mpv.onEvent = { [weak self] in self?.handle($0) }
-        playSink = { [weak self] in self?.app?.api.map(APIPlaySink.init) }
+        playSink = { [weak self] in self?.app.flatMap { app in app.api.map { APIPlaySink(api: $0, unsent: app.unsent) } } }
         let mpv = mpv
         equalizer.apply = { mpv.setAudioFilter($0) }
         mpv.setAudioFilter(equalizer.filter)

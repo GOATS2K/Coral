@@ -1,6 +1,7 @@
 import XCTest
 
-/// Signing out: the music stops, the downloads go, and the next session stays signed in (task 488).
+/// Signing out: the music stops, the downloads and the listening history go, and the next session stays signed in
+/// (tasks 488 and 504).
 final class SignOutUITests: CoralUITestCase {
     /// Signs in with only the address, as a user does: the app keeps its device id, and no password sheet comes up.
     override class var startsOnSignIn: Bool { true }
@@ -64,6 +65,45 @@ final class SignOutUITests: CoralUITestCase {
         XCTAssertFalse(app.textFields["server"].exists, "signed out again")
         XCTAssertTrue(app.buttons["Open now playing"].exists, "no mini player")
     }
+
+    /// The next user sees no artist and no search of the last one. Signing in again brings the artist back.
+    func testTheNextUserSeesNoHistory() throws {
+        let (user, password) = try TestLibrary.secondUser(env)
+        let album = try TestLibrary.album(env)
+        signInLocally()
+        playAlbum(album.name)
+        tapBack()
+        XCTAssertTrue(favourite(album.artist).appears(within: 5), "\(album.artist) isn't in Favourites after a play")
+        openSettings().tap()
+
+        XCTAssertTrue(app.textFields["server"].appears(within: 5), "no sign-in page")
+        useUsernameAndPassword()
+        app.textFields["username"].enter(user, in: app)
+        typePassword(password)
+        tapWhenReady(app.buttons["Sign in"], "Sign in")
+        // iOS asks to save the password a moment later, over the whole app.
+        XCTAssertTrue(waitUntil(timeout: 30) { dismissSavePassword(); return app.buttons["Account"].firstMatch.exists }, "\(user) isn't signed in")
+        waitForHub()
+        scrollTo(app.staticTexts["Favourites"].firstMatch)
+        XCTAssertTrue(app.staticTexts["Play a few albums. Artists you play often appear here."].appears(within: 5), "Favourites isn't empty")
+        XCTAssertFalse(favourite(album.artist).exists, "\(user) sees \(album.artist)")
+        settledShot("sign-out-next-user-home")
+        dismissSavePassword()
+        tapButton("Search")
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.appears(within: 10), "no search page")
+        XCTAssertFalse(app.buttons["Clear recent searches"].exists, "\(user) sees the last user's searches")
+        settledShot("sign-out-next-user-search")
+        tapWhenReady(app.buttons["Cancel"].firstMatch, "Cancel")
+
+        openSettings().tap()
+        signInLocally()
+        scrollTo(app.staticTexts["Favourites"].firstMatch)
+        XCTAssertTrue(favourite(album.artist).appears(within: 15), "\(album.artist) didn't come back")
+        settledShot("sign-out-first-user-again")
+    }
+
+    /// The artist in Home's Favourites.
+    private func favourite(_ artist: String) -> XCUIElement { app.buttons[artist].firstMatch }
 
     /// With a download on the phone Sign out asks. Cancel keeps it; Sign out deletes it.
     func testSignOutAsksWithDownloads() throws {

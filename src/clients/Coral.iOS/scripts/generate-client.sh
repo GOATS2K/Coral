@@ -18,11 +18,16 @@ mkdir -p "$build"
 
 cp "$spec" "$tmp/openapi.json"
 
-# Fields the spec marks required that older servers don't send (the folder scan states of PR #340, an album's genres
-# of #510, which the saved album list has none of).
-# The generated decoder fails on a missing required field, so here they are optional, and the app still reads an
-# older server's answer. Schema.field, one per line.
+# Fields the spec marks required that older servers don't send. The generated decoder fails on a missing required
+# field, so here they are optional: the app still reads an older server's answer, and the albums it saved on the phone
+# before the field came. Schema.field, one per line.
 optional='
+AlbumDto.trackCount
+AlbumDto.discCount
+SimpleAlbumDto.trackCount
+SimpleAlbumDto.discCount
+StreamDto.start
+MusicFolderDto.albumsWithoutName
 MusicFolderDto.scanHeld
 ScanJobProgress.filesFound
 ScanJobProgress.phase

@@ -18,14 +18,39 @@ public record UndoPictures(Guid TrackId, string Path, string Saved, FileStamp Af
 /// <param name="WrittenImage">The image a cover save wrote into a folder.</param>
 public record UndoRecord(string Kind, DateTime At, List<UndoFile> Files, List<UndoOverride> Overrides, List<UndoMove> Moves,
     List<UndoPictures> Pictures, UndoMove? FolderImage, List<string> CreatedFolders, Guid? CoverAlbumId = null,
-    string? WrittenImage = null);
+    string? WrittenImage = null)
+{
+    /// <summary>Album covers a save changed in Coral (Only Coral, or a Coral-only cover a file or folder save replaced).</summary>
+    public List<UndoArtwork> Artworks { get; init; } = [];
+
+    /// <summary>Renames that wait for their file: undo drops them, so the file keeps its name.</summary>
+    public List<Guid> PendingRenames { get; init; } = [];
+}
+
+/// <summary>An album's cover in Coral as it was (null: none), and the one the save made (null: none).</summary>
+public record UndoArtwork(Guid AlbumId, ArtworkSnapshot? Old, Guid? NewArtworkId);
+
+/// <summary>A cover row's own values; its image files stay on disk while the row is gone, so undo can bring it back.</summary>
+public record ArtworkSnapshot(List<Database.Models.ArtworkPath> Paths, string[] Colors, bool CoralOnly);
 
 /// <summary>
 /// The last save of each user, for Undo. A new save replaces it; pictures a save replaced stay in the user's undo
 /// folder until then.
 /// </summary>
-public class TagUndoStore(string directory)
+public class TagUndoStore(string directory, string? pendingDirectory = null)
 {
+    private readonly string _pending = pendingDirectory ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(directory))!, "tag-pending");
+
+    /// <summary>
+    /// Where a cover that waits for its file is kept until it is written: outside the undo folder, which the next
+    /// save and every undo clear. Each save gets its own file.
+    /// </summary>
+    public string NewPendingPicture(Guid trackId)
+    {
+        Directory.CreateDirectory(_pending);
+        return Path.Combine(_pending, $"{trackId}-{Guid.NewGuid():N}.picture");
+    }
+
     private string FileOf(Guid userId) => Path.Combine(directory, $"{userId}.json");
 
     /// <summary>A folder for the pictures of the user's next save; the last save's are removed.</summary>

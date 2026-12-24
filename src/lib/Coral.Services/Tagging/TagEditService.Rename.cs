@@ -72,14 +72,14 @@ public partial class TagEditService
             }
             if (OperatingSystem.IsWindows() && playing.IsPlaying(r.TrackId))
             {
-                await WaitRename(r.TrackId, r.Target, cancellationToken);
+                await WaitRename(r.TrackId, r.Target, record, cancellationToken);
                 results.Add(new FileResultDto(r.TrackId, name, FileOutcome.Waiting, null, false));
                 continue;
             }
             var moved = Move(track.Path, r.Target, record);
             if (moved == TagWriteOutcome.InUse)
             {
-                await WaitRename(r.TrackId, r.Target, cancellationToken);
+                await WaitRename(r.TrackId, r.Target, record, cancellationToken);
                 results.Add(new FileResultDto(r.TrackId, name, FileOutcome.Waiting, null, false));
                 continue;
             }
@@ -167,8 +167,9 @@ public partial class TagEditService
         }
     }
 
-    private async Task WaitRename(Guid trackId, string target, CancellationToken cancellationToken)
+    private async Task WaitRename(Guid trackId, string target, UndoRecord record, CancellationToken cancellationToken)
     {
+        record.PendingRenames.Add(trackId);
         var row = await context.PendingRenames.FirstOrDefaultAsync(r => r.TrackId == trackId, cancellationToken);
         if (row == null)
             context.PendingRenames.Add(new Database.Models.PendingRename { TrackId = trackId, TargetPath = target });
@@ -212,6 +213,12 @@ public partial class TagEditService
     private async Task<List<FileResultDto>> UndoMoves(UndoRecord record, CancellationToken cancellationToken)
     {
         var results = new List<FileResultDto>();
+        // A rename that still waits is dropped: the file keeps its name
+        if (record.PendingRenames.Count > 0)
+        {
+            await context.PendingRenames.Where(r => record.PendingRenames.Contains(r.TrackId)).ExecuteDeleteAsync(cancellationToken);
+            results.AddRange(record.PendingRenames.Select(id => new FileResultDto(id, "", FileOutcome.Saved, null, false)));
+        }
         if (record.Moves.Count == 0)
             return results;
         var back = NewRecord("rename");

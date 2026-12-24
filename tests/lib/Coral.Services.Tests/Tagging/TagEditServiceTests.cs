@@ -26,6 +26,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     private readonly TagWriteQueue _queue = new();
     private readonly CancellationTokenSource _stop = new();
     private MusicLibrary _library = null!;
+    private TagUndoStore _undo = null!;
 
     public void Dispose()
     {
@@ -81,6 +82,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         await TestDatabase.Context.SaveChangesAsync();
         await Scan();
 
+        _undo = new TagUndoStore(Path.Combine(_root, ".undo"));
         _ = Task.Run(async () =>
         {
             await foreach (var work in _queue.Reader.ReadAllAsync(_stop.Token))
@@ -88,7 +90,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         });
         return new TagEditService(TestDatabase.Context,
             new TagWriter(Path.Combine(_root, ".journal"), new FfmpegAudioHash(), NullLogger<TagWriter>.Instance),
-            _queue, _playing, new ScanNow(this), new TagUndoStore(Path.Combine(_root, ".undo")), new OwnChanges(TimeProvider.System),
+            _queue, _playing, new ScanNow(this), _undo, new OwnChanges(TimeProvider.System),
             NullLogger<TagEditService>.Instance);
     }
 
@@ -287,5 +289,71 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         Assert.Equal("GALILEO", file.Values![2]);
         Assert.Equal("GALILEO", file.Changes["title"]);
         Assert.False(file.Changes.ContainsKey("track"));
+    }
+
+    [SkippableFact]
+    public async Task WaitingCover_SurvivesALaterSaveAndUndo_AndIsWrittenWhenFree()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
+        var service = await Start();
+        var first = await Track("Gallileo");
+        var other = await Track("Urbain");
+        var blue = await TagFixtures.Picture(_root, "blue");
+        _playing.Update([first.Id]);
+
+        var waiting = await service.SaveCover(_user, [first.Id], blue, Dto.Models.SaveTarget.Files, CancellationToken.None);
+        Assert.Equal(FileOutcome.Waiting, Assert.Single(waiting.Results).Outcome);
+        // A later cover save and its undo clear the undo folder; the waiting picture is kept elsewhere
+        await service.SaveCover(_user, [other.Id], await TagFixtures.Picture(_root, "green"), Dto.Models.SaveTarget.Files, CancellationToken.None);
+        await service.Undo(_user, CancellationToken.None);
+
+        _playing.Update([]);
+        await service.WriteWaiting(null, CancellationToken.None);
+
+        var cover = FlacPictureOf(first.AudioFile.FilePath);
+        Assert.Equal(blue, cover);
+    }
+
+    private static byte[]? FlacPictureOf(string path)
+    {
+        var read = TagWriter.Read(path)!;
+        return read.Pictures.FirstOrDefault(p => p.Type == 3)?.Data;
+    }
+
+    [SkippableFact]
+    public async Task CoverOnlyInCoral_CanBeUndone()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
+        var service = await Start();
+        var track = await Track("Gallileo");
+        var before = await TestDatabase.Context.Artworks.AsNoTracking().Where(a => a.AlbumId == track.AlbumId).Select(a => a.Paths.Count).ToListAsync();
+
+        var result = await service.SaveCover(_user, [track.Id], await TagFixtures.Picture(_root, "blue"), Dto.Models.SaveTarget.Coral, CancellationToken.None);
+        Assert.True(result.CanUndo);
+        Assert.True(await TestDatabase.Context.Artworks.AnyAsync(a => a.AlbumId == track.AlbumId && a.CoralOnly));
+
+        await service.Undo(_user, CancellationToken.None);
+
+        Assert.False(await TestDatabase.Context.Artworks.AnyAsync(a => a.AlbumId == track.AlbumId && a.CoralOnly));
+        Assert.Equal(before.Count, await TestDatabase.Context.Artworks.CountAsync(a => a.AlbumId == track.AlbumId));
+    }
+
+    [SkippableFact]
+    public async Task Undo_OfARenameThatWaits_DropsIt()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var track = await Track("Gallileo");
+        TestDatabase.Context.PendingRenames.Add(new PendingRename { TrackId = track.Id, TargetPath = track.AudioFile.FilePath + ".new.flac" });
+        await TestDatabase.Context.SaveChangesAsync();
+        _undo.Save(_user, new UndoRecord("rename", DateTime.UtcNow, [], [], [], [], null, []) { PendingRenames = [track.Id] });
+
+        await service.Undo(_user, CancellationToken.None);
+        await service.WriteWaiting(null, CancellationToken.None);
+
+        Assert.False(await TestDatabase.Context.PendingRenames.AnyAsync());
+        Assert.True(File.Exists(track.AudioFile.FilePath));
     }
 }

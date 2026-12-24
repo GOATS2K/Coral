@@ -77,7 +77,7 @@ and logs.
 | Side panel | — → "Tracklist", "Close the tracklist" |
 | Name dialog | — → title "Change track" or "Name this track", field "Artist - Title", "At 14:18. Choose it from your library, or write its name." "Use this name" |
 | Name dialog, several matches | — → title "Choose track", "At 17:52. Choose a match, search your library, or write its name.", "3 matches" |
-| Import dialog | — → "Import a tracklist", "Paste it here, for example from a YouTube comment. It replaces this tracklist.", "Import", "26 tracks, 24 in your library. Without a time: 1", "1 track, 1 in your library", and with no time at all "Without a time: 3" |
+| Import dialog | — → "Import a tracklist", "Paste it here, for example from a YouTube comment. It replaces this tracklist.", "Import", "26 tracks, 24 in your library. Without a time: 1", "1 track, 1 in your library", "Reading…" until the text is read, and with no time at all "Without a time: 3" |
 | Import field, example | — → "00:00 Artist - Title", "01:28 ID - ID", "04:15 Artist - Title" |
 | Export dialog | — → "Export the tracklist", "Copy", "Copied", "Save as .txt" |
 | Toasts, with Undo | — → "Saved", "Added", "Removed", "Imported", "Moved to 04:15", "Changed to ID - ID", "Tracklist removed", "Hidden" |
@@ -156,7 +156,9 @@ rules don't change. Coral never makes a "w/" line: it comes from an import.
 Three SQLite tables and one migration:
 
 - `MixTracklist`: `TrackId` (unique, set to null when the track goes), `FileSizeInBytes`, `DurationInSeconds`, `FileName`,
-  `State` (Hidden, Learning, Waiting, Searching, Ready, Failed, SearchFailed), `Edited`, `Revision` (concurrency token).
+  `State` (NotAMix, Learning, Waiting, Searching, Ready, Failed, SearchFailed, Removed), `Edited`, `Revision` (concurrency
+  token). NotAMix is a hidden offer, with no lines. Removed is a tracklist the user removed: its lines stay. #510 ("not a mix"
+  for a track) uses NotAMix.
 - `MixTune`: `StartSeconds`, `Order`, `TrackId` (set to null when that track goes), `Artist`, `Title`, `Maybe`, `Over`,
   `ByUser`. Artist and title are also kept for a library tune, so the line keeps its name when the file goes.
 - `MixTuneMatch`: the line, `Position` and `TrackId` (deleted with the track, so a match that is gone is left out).
@@ -188,7 +190,7 @@ track again by the same artist and exact title, also after a scan.
 - On an edited list it only names "ID - ID" lines that are not `ByUser`. It never adds, moves or removes a line there. A
   line gets the found tune that fills at least half of it, never a neighbour's title, and "Maybe" stays "Maybe". A
   free line that gets no name gets the matches found for it. The matches of a `ByUser` line never change.
-- "Remove tracklist" hides it and keeps the lines, so Undo and a later "Make a tracklist" bring the user's work back.
+- "Remove tracklist" makes it Removed and keeps the lines, so Undo and a later "Make a tracklist" bring the user's work back.
 
 **The user saves while a search runs.** Import and edits work in every state. The worker decides what to do when it saves,
 never when it starts:
@@ -199,7 +201,7 @@ never when it starts:
 - A save while the mix is Learning or Waiting ends the wait: the state becomes Ready. After Failed and SearchFailed too. An edited list is never searched by
   itself.
 - A restart queues a stopped search again only when nobody edited the list. An edited one becomes Ready.
-- A list hidden during the search stays hidden, and the result is dropped. "Remove tracklist" raises `Revision`, so a search that
+- A list removed during the search stays removed, and the result is dropped. "Remove tracklist" raises `Revision`, so a search that
   read the list before can't bring it back.
 - `State` changes don't raise `Revision`, so a search never makes the user's save fail with 409 by starting. When its result
   changed the lines, `Revision` goes up.
@@ -260,7 +262,7 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 | `PUT /api/mixes/{trackId}/tunes` | saves the whole list with its revision; 409 when it changed since |
 | `POST /api/mixes/{trackId}/import` | reads pasted text and matches it with the library; saves nothing |
 | `GET /api/mixes/{trackId}/text` | the text for Export |
-| `DELETE /api/mixes/{trackId}` | hides the tracklist or the offer |
+| `DELETE /api/mixes/{trackId}` | removes the tracklist, or hides the offer |
 | `POST /api/mixes/{trackId}/offer` | Undo for a hidden offer |
 | `GET /api/tracks/{trackId}/mixes` | in which mixes this tune plays, and when |
 
@@ -272,6 +274,8 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 - **Import** leaves out a number at the start of a line and "(?)" at its end. "(?)" makes the line a "Maybe". A last "[Label]"
   is left out when the library has no track with it in its title; "[VIP]", "[Someone Remix]" and other versions stay. A number
   with no sign after it goes only when the numbers count the lines, as artists can start with one.
+- All lines are found with two queries: every title in the library once, compared in C#, then the artists of the tracks that match.
+  One search over the table for each line took 200 ms, twice for a line with a label.
 - **Export** writes a "Maybe" as "Artist - Title (?)".
 - `/hubs/library` gets `MixChanged(trackId)`: the page fills in when the search is done or another device edits.
   While Learning the page asks again every 5 s for the numbers.
@@ -288,6 +292,15 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
   player. A web or desktop player that gets Next from an iPhone steps too. The media keys in remote mode go through the
   engine as well (`mediaSession.ts` sends the command directly today). A player that gets Seek right after PlayTracks, before
   the file is there, starts the track at that time (web and Desktop).
+- **A time the server hasn't made yet** (`engine.ts`, for every track, also when the bar is dragged): a stream grows while the
+  server makes it, and the browser goes to its end when asked for more. So a start or a seek past that end waits until the
+  playlist has the time, then starts exactly there. Until then the player shows that it loads, and the position and the marks
+  stay at the chosen time.
+- **Converted streams begin there.** Copying (MP3, M4A, FLAC at Original) reaches 20:00 in 1 to 3 s and 1:00:00 in 4 to 14 s.
+  Converting to 128 kbps took 65 s and over 200 s. So `GET /api/stream/tracks/{trackId}` takes `start`: FFmpeg jumps there, and
+  the answer's `start` says where the stream begins. The web asks for it from 1:00 on. A seek before its start, or past what
+  is made, asks for another one. When the whole track is converted already, the server answers with that.
+- Gapless playback (lossless at Original) waits and never uses `start`: its tracks are joined by the audio's own times.
 - "Play the mix from here" starts the mix at that time, and counts as a play of the mix. Today's design code starts it at 0 and then jumps.
 - The cover and the name in the player bar show the tune. The cover opens the tune's album, the title the mix's page.
   A "Maybe" has its pill before the artist, here, in the mini player and on Now playing.

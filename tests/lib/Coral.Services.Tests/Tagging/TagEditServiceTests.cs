@@ -1009,6 +1009,25 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         Assert.True(File.Exists(record));
     }
 
+    /// <summary>The server's scan after a save fails (a file nobody may read): the save is done, and says so.</summary>
+    [SkippableFact]
+    public async Task AScanThatFailsAfterASave_NeverFailsTheSave()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        await Start();
+        var track = await Track("Gallileo");
+        var scans = Substitute.For<Coral.Services.ChannelWrappers.IScanChannel>();
+        scans.Queue(Arg.Any<Coral.Services.ChannelWrappers.ScanJob>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                ci.Arg<Coral.Services.ChannelWrappers.ScanJob>().Done?.SetException(new UnauthorizedAccessException("Permission denied"));
+                return ValueTask.CompletedTask;
+            });
+        var refresh = new LibraryRefresh(TestDatabase.Context, scans, NullLogger<LibraryRefresh>.Instance);
+
+        await refresh.Refresh([track.Id], CancellationToken.None);
+    }
+
     // MARK: Every step stopped (the user's test after QA of 04299b3)
 
     /// <summary>A track's file: where the library says it is, and its bytes.</summary>

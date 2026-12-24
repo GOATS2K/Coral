@@ -19,7 +19,7 @@ namespace Coral.Desktop.Tests;
 /// (3 albums and a compilation), and the same artist with 300 releases (the library's albums again under new ids, see
 /// <see cref="ManyReleases"/>). The list, scrolled so the small bar shows, a row under the mouse, and the grid, dark and
 /// light, in a wide window and a tablet-sized one. Saves PNGs to
-/// CORAL_VIEW_OUT; returns at once without the server.
+/// CORAL_VIEW_OUT; returns at once without the server. CORAL_VIEW_ARTIST names another artist.
 /// </summary>
 [Collection(nameof(Snapshots))]
 public class ArtistDiscographyViewTests
@@ -31,7 +31,9 @@ public class ArtistDiscographyViewTests
         if (RealServer.Url is null || dir is null) return;
         var real = await RealServer.SignIn();
         var albums = await real.AllAlbums();
-        var artist = albums.First(a => a.Name == "Elements").Artists[0];
+        // CORAL_VIEW_ARTIST picks another artist, for a server with other music.
+        var named = Environment.GetEnvironmentVariable("CORAL_VIEW_ARTIST");
+        var artist = named is null ? albums.First(a => a.Name == "Elements").Artists[0] : albums.SelectMany(a => a.Artists).First(x => x.Name == named);
         var api = ManyReleases.Wrap(real, artist.Id, albums.Where(a => a.Artists.Count > 0 && a.Artists[0].Name != "Various Artists").ToList());
         Motion.Override = true;
         var ui = await ViewShell.Create(api, name: "artist-page");
@@ -49,8 +51,7 @@ public class ArtistDiscographyViewTests
                         ManyReleases.On = false;
                         await Open(shell, artist, list: true);
                         await Save(window, dir, $"{size}-list-{theme}.png");
-                        Scroll(window, 900);
-                        await Save(window, dir, $"{size}-list-small-bar-{theme}.png");
+                        ScrollIntoTracks(window);
                         // The mouse on a row in the scrolled list: its highlight reaches past the cover's edge and the times.
                         var row = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tr") && b.IsEffectivelyVisible)
                             .First(b => b.TranslatePoint(new Point(0, 0), window) is { Y: > 400 });
@@ -64,6 +65,8 @@ public class ArtistDiscographyViewTests
                         ManyReleases.On = true;
                         await Open(shell, artist, list: true);
                         await Save(window, dir, $"{size}-many-list-{theme}.png");
+                        ScrollIntoTracks(window);
+                        await Save(window, dir, $"{size}-list-small-bar-{theme}.png");
                         Scroll(window, 6000);
                         await Save(window, dir, $"{size}-many-list-scrolled-{theme}.png");
                         await Open(shell, artist, list: false);
@@ -92,6 +95,15 @@ public class ArtistDiscographyViewTests
         if (shell.CurrentPage!.ListView == list) return;
         shell.CurrentPage!.ListView = list;
         await Settle(shell);
+    }
+
+    /// <summary>Scrolls the first release's line just under the top bar, so its tracks scroll and the small bar shows.</summary>
+    private static void ScrollIntoTracks(Window window)
+    {
+        var scroller = window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "Scroller");
+        var line = window.GetVisualDescendants().OfType<ReleaseTracksView>().First().FindControl<Border>("Line")!;
+        var bottom = line.TranslatePoint(new Point(0, line.Bounds.Height), scroller)!.Value.Y + scroller.Offset.Y;
+        scroller.Offset = new Vector(0, bottom - 40);
     }
 
     private static void Scroll(Window window, double y)

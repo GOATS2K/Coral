@@ -470,17 +470,23 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - Quick search only: no commands.
 - **Desktop:** the same panel and rules, on its menu surface. The empty panel shows its recent searches. The keys are Ctrl+K, and ⌘K on macOS.
 
-### Card button (Sign in and Sign out)
+### Card button (Sign out)
 
-Sign in and Sign out share one button.
 - A full-width card, 52 px tall, radius 12, in the settings-group fill (dark rgba(255,255,255,.05) with no border; light rgba(255,255,255,.55) with an inset 1 px rgba(17,24,33,.10) hairline). The label is centred, 15/600, in Coral's text colour (dark #FF8A7F, light #7C403C). It is never styled as destructive.
 - **Pressed and hover:** the fill gets the row hover overlay.
-- **Disabled** (Sign in before both fields are filled): the label at .4 opacity. The card stays.
+- **Disabled:** the label at .4 opacity. The card stays.
 - **Busy:** a small spinner in the same colour replaces the label. The button keeps its size.
 - **Keyboard focus:** a 2 px focus ring, offset 2, radius 14.
-- **Where:** Sign in on the web sign-in page at every width, its error state, desktop's sign-in and server setup, and the sign-in page shown after a session expires. Sign out in Settings, web and desktop.
-- Onboarding's "Continue" buttons are step buttons and keep their own style. Dialog buttons, such as "Sign out" for another device in Sessions, stay dialog button pairs.
+- **Where:** Sign out in Settings, web and desktop. Desktop's server setup (Continue, Done, Try again).
+- Dialog buttons, such as "Sign out" for another device in Sessions, stay dialog button pairs.
 - Other card rows with centred 15/600 brand text ("Sign out all other sessions", "Scan all folders now") use the same look.
+
+### Accent button (Sign in)
+
+- A full-width pill, 50 tall, full radius, the label centred, 17/600. Dark: `hsl(5 85% 66%)` with `#10141A` text and the shadow `0 8px 24px hsla(5, 70%, 55%, .3)`. Light: `#7C403C` with white text and `0 8px 24px hsla(5, 50%, 40%, .2)`.
+- **Disabled:** the whole button at .4 opacity.
+- **Busy** (Sign in): an 18px spinner in the text colour replaces the label. The button keeps its size and colour.
+- **Where:** Sign in on the sign-in page, web and desktop, with and without a password, and desktop's "Set up" there. On the web also "Continue" and "Done" in setup, and "Try again" in "Can’t reach Coral".
 
 ### Pills and segments
 
@@ -540,18 +546,25 @@ Sign in and Sign out share one button.
   - Row: 52 tall, padding 0 12 0 16, gap 16, a 22px icon, 17px text. Icon and placeholder in the secondary colour. Separators span the full width of the group.
   - Password row: a 32px eye button at the right ("Show password"). Masked dots are 20px with 4px letter spacing (desktop: the system's dots at 17px).
   - Error field: a 1.5px ring in the error colour around the group (r12; desktop rings the field row that is wrong), the field's icon in the error colour, and a trailing warning icon ("Problem with this field"). The error line is 15px in the error colour, margin 12 4 0.
-- **Button:** the card button, 20 below the group (desktop: 24). It stays disabled until every field is filled. Enter in the password field submits.
-- **Web sign-in:** Username and Password only. The server serves the web app, so there's no Server field. On a failed login (401), the Password field gets the error ring and warning icon, and "Username or password is incorrect" shows under the group.
+- **Button:** the accent button, 20 below the group. It stays disabled until every field is filled. Enter in the password field submits. Desktop's setup uses the card button, 24 below.
+- **Without a password** (web and desktop): once the server says it lets this device in, a card takes the place of Username and Password, and Sign in is ready.
+  - The card: the field group's fill and edge, padding 14 16, gap 16. A 22px open lock in the text colour, "Sign in available" 17/22 600, and "No password needed on this network." 15/20 in the wash's secondary colour.
+  - Under Sign in, 16 below, a plain text button (15/20, the wash's secondary colour, padding 4 8): "Use a username and password" with the card, "Sign in without a password" with the fields. It shows only while the server allows signing in without a password. Switching clears the error line and ring.
+  - Until the server answers, and when it is slow, can't be reached, isn't set up or doesn't allow it: the fields.
+  - Someone who types in Username or Password before the answer keeps the fields. Text that the browser or Coral fills in does not count.
+  - The server refuses it after all: the fields come back, Password gets the ring, "Enter your username and password" shows under the group, and the text button goes away.
+  - Focus moves to what took the place: Sign in with the card (no ring), Username with the fields. On desktop it stays on Server when it is there. An Enter still held down from Sign out does nothing.
+  - Screen readers hear "Sign in available" and the line when the card appears.
+- **Web sign-in:** Username and Password, or the card. The server serves the web app, so there's no Server field. On a failed login (401), the Password field gets the error ring and warning icon, and "Username or password is incorrect" shows under the group.
 - **Web first run** (`/api/auth/status` → requiresSetup): two steps.
   - Step indicator: gap 8, 24 below. Active: a 20×6 pill, full radius, `#FF8A7F` (light `#7C403C`). Inactive: a round 6px dot, `rgba(255,255,255,.28)` (light `rgba(17,24,33,.2)`). The step title is 22/28 700, centred, 16 below.
   1. "Create the admin account": Username and Password, then Continue. This calls register.
   2. "Add your music": one list of folders, each row showing its track count or its scan ("Waiting to scan", "Scanning", "Scanning · 12,400 files found", "Scanning · 3,240 of 8,300"), then an add field with the placeholder "/path/to/music" and Add (disabled while the field is empty), then Done. Done goes to Home, which shows its scanning state.
   - Folder rows: 56 tall, the path 17px, the count 13px tabular secondary, a hairline under each. The add row has a text "Add" button (17/600, 40 tall, padding 0 12, .4 while disabled).
-- **Desktop sign-in:** inside the window chrome. Fields are Server, Username and Password. The column sits at top 90 in a 1040×720 window, and the coral wash is 503 tall. On sign out the Server field stays filled.
-  - Under the button, a plain "Use this computer" (15, the wash's secondary colour, 16 below) goes back to the first start's choice (see "This computer").
+- **Desktop sign-in:** inside the window chrome. Server is a field group of its own. The card or the group with Username and Password is 12 under it. The column sits at top 90 in a 1040×720 window, and the coral wash is 503 tall. On sign out the Server field stays filled.
+  - Last, a plain "Use this computer" (15, the wash's secondary colour, 16 below) goes back to the first start's choice (see "This computer").
   - An unreachable server gives a ring on Server and "Can’t reach this server".
-  - When the server allows local sign-in, Sign in works with only the server address.
-  - A refused local sign-in rings Password and shows "Enter your username and password".
+  - A change to the server's address brings the fields back and clears the errors until the new server has answered.
   - **Server not set up:** when the status says so, "This server isn’t set up yet." shows under the group in the wash's secondary colour, and the button reads "Set up". It works with only the server address and opens Desktop setup. A Sign in pressed before the status answers opens setup too.
   - **Set up by someone else:** back from setup, the page shows "This server is set up. Sign in." in the same place, with the username kept and the password empty.
 - **Desktop setup:** web's two steps ("Create the admin account", then "Add your music") inside the window chrome, on the sign-in page's ground (wash, dot grid, logo, "Coral") with a 400px column. Under the step title, the server address as typed, 15 secondary.

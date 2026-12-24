@@ -3,14 +3,15 @@
 ## Goal
 
 In the web and desktop apps, people drag the sidebar's edge and the Up next panel's edge. Both apps have the same
-limits and remember both widths. The approved design is `design/resizable-bars` (7a8ad10b). This plan starts from it.
+limits and remember both widths. The approved design is `design/resizable-bars` at **0e5fa5b7**. The user tried it in
+Firefox on their PC: "Dragging is great!" The web build takes that version over and keeps how it drags.
 
 ## In the app now
 
 **Web, main:** the sidebar is 240 and Up next 360. Neither has an edge to drag. The 76 rail comes only under 1024, and
 its circle at the bottom does nothing.
 
-**Web, the design branch**, with the test library, playing an album, Up next open, on Albums:
+**Web, the first design (7a8ad10b)**, with the test library, playing an album, Up next open, on Albums:
 
 | What I did | What I saw |
 |---|---|
@@ -22,10 +23,14 @@ its circle at the bottom does nothing.
 | Double-clicked the sidebar's edge | 240 again. Good |
 | Saved 5000 and `"x"` as widths, then reloaded | Sidebar 5000, content 0. The page is unusable |
 
-**Speed:** with 3,000 albums, Albums draws 200 cards first and more on scroll. With 200 cards a drag step took a median
-of 23 to 27 ms of layout, over the 16 ms of a frame. With off-screen cards skipped (`content-visibility: auto`) it took
-8 ms. The box was busy, so only the difference counts. The branch also draws the whole page again in React and writes
-to localStorage on every step.
+**The design now (0e5fa5b7)**, from reading its code: a width outside the limits is corrected, but `"x"` still gives no
+width. The content at 1100 and the missing search field are as in the table. Its measured times at 1908x1000, given with
+the design:
+
+| Browser | First design | Now |
+|---|---|---|
+| Chromium, 125 covers | about 100 ms a movement | 95 % of the frames within 14 ms |
+| Playwright's Firefox, no graphics card | about 130 ms a frame | 56 ms (14 layout, about 27 there without any cards) |
 
 **Desktop, main** (headless, real music): the sidebar is 240 at 1440 wide. At 950 the rail shows. Its circle opens a
 menu with Favourites, Recently played and Settings, so Desktop already has a way to Settings.
@@ -41,8 +46,9 @@ menu with Favourites, Recently played and Settings, so Desktop already has a way
 
 - **The content keeps at least 420.** That is about what Desktop has today at 1024 with Up next open (424).
 - When both bars don't fit, Up next gives way first, down to 300, then the sidebar. **With both at their widest in a
-  window of 1100: sidebar 380, Up next 300, content 420.** At 1024: 304, 300 and 420.
+  window of 1100: sidebar 380, Up next 300, content 420.** At 1024: 244, 360 and 420.
 - Giving way changes only what shows. The chosen widths stay saved and come back in a larger window or when Up next closes.
+- From 1024 to 1099 Up next stays at 360 with no edge, as in the design. There only the sidebar gives way.
 - A drag stops where the content would go under 420. It never moves the other bar.
 - Arrow keys move a focused edge by 16. From 200 the next step in gives 76, and one step out gives 200 again.
 - A saved width that is not a number becomes the normal one. One outside the limits becomes the nearest allowed.
@@ -50,18 +56,21 @@ menu with Favourites, Recently played and Settings, so Desktop already has a way
 
 ### Web
 
-- `Edge` as in the branch, split into small named functions.
-- During a drag the edge sets the CSS variable on `#shell` directly, at most once per frame. The atom and localStorage
-  get the width once, when the drag ends. So React draws nothing during a drag, except when the sidebar snaps.
-- Making room is CSS `min()` and `max()` on the two variables, so a window resize needs no code.
-- Off-screen cards and album rows skip layout with `content-visibility: auto`. I check that the scroll position, the
-  "Artist · Year" fitting and the cards' hover look stay the same. If they don't, I look for another way to reach the
-  speed goal and say so in the PR.
+- **Take over the design's code as it is on the branch.** These parts make the drag fast and stay:
+  - `--side-user` and `--np-user` are `@property` lengths on `.app` that are not inherited. A movement gives new styles
+    to `.app` alone.
+  - `Edge` writes them directly, once per frame. No React render and no write to storage until the mouse is let go.
+  - `fitYears` waits while an edge is dragged. `fitYearsAgain()` runs once at the end.
+  - Only while dragging: cards outside the window are skipped (`content-visibility`), and hover buttons and blur are
+    left out.
+- **The narrow sidebar's circle** has the colours of the wide one, in light and dark, as on the branch.
+- Added to the design, with no extra work per movement in script:
+  - `min()` and `max()` in the two `grid-template-columns` lines make room for the content.
+  - A drag starts from the width that shows and stops at the room there is. The room is read once, when the drag starts.
+  - A saved value that is not a number becomes the normal width.
 - With the narrow sidebar at any width, the Search page shows its own field and Playlists shows its Tracks tile, as
   under 1024. "+ Add music" on a playlist opens Search.
 - The rail's circle is a link to Settings, also from 768 to 1023 (as in the branch).
-- The right edge works from 1024. The branch has it from 1100, but the panel is already beside the content at 1024, and
-  Desktop does the same.
 
 ### Desktop
 
@@ -74,7 +83,15 @@ menu with Favourites, Recently played and Settings, so Desktop already has a way
   bar, the header sizes and Up next over the content.
 - `Preferences` gets `SidebarWidth` and `UpNextWidth` (null: the normal width), saved when a drag ends.
 - The circle keeps its menu, which has Settings.
-- Card rows are built again only when the number of columns changes, as when the window is resized today.
+- Up next has its edge from 1100, as on the web.
+- **The drag takes the same care as the web:**
+  - Pointer moves only note the width. The column gets it once per frame. Preferences are saved once, at the end.
+  - Only what is visible is laid out. Albums, Artists, Tracks and playlists already draw only the rows near the window.
+    Home, Search, an artist's page and Discography have no such list: I measure them and leave out what is off screen
+    while dragging.
+  - Hover buttons are left out while dragging.
+  - Card rows are built again only when the number of columns changes. With thousands of albums I measure that step
+    too. If it is over a frame, only the rows near the window are built during the drag, and the rest at the end.
 
 ### Copy
 
@@ -84,13 +101,14 @@ menu with Favourites, Recently played and Settings, so Desktop already has a way
 | Up next's edge, for screen readers, both apps | — → Width of Up next |
 | Rail's circle, web: name and tooltip | — → Settings |
 
-The branch says "Width of the panel". The app calls it Up next everywhere.
+The branch says "Width of the panel". The app calls it Up next everywhere. No other text differs from the branch.
 
 ## Files
 
 Web (`src/clients/Coral.Web`)
-- `src/lib/barWidths.ts` (new): the limits, snap, key steps and reading a saved value. No imports, so `bun test` can run it.
-- `src/ui/Edge.tsx` (new), `src/App.tsx`, `src/state/atoms.ts`, `src/ui/Shell.tsx`, `src/index.css`
+- `src/lib/barWidths.ts` (new): the branch's limits, `fit` and `step`, moved out of `Edge.tsx`, with the room rule and
+  reading a saved value. No imports, so `bun test` can run it.
+- `src/ui/Edge.tsx` (new), `src/lib/fitYears.ts`, `src/App.tsx`, `src/state/atoms.ts`, `src/ui/Shell.tsx`, `src/index.css`
 - `src/pages/Library.tsx`: "+ Add music" checks that the sidebar's field shows
 - `e2e/resizable-bars.spec.ts` (new), `tests/clients/Coral.Web.Tests/barWidths.test.ts` (new)
 
@@ -108,16 +126,27 @@ No server, API, database or iOS change.
 
 ## Tests
 
-1. **Rules, both apps:** limits, snap, key steps, 1100 and 1024 with both at their widest, bad saved values.
+1. **Rules, both apps:** limits, snap, key steps, 1100, 1099 and 1024 with both at their widest, bad saved values.
 2. **Web e2e (desktop size):** drag each edge, snap and pull out, double-click, arrow keys, reload, bad saved values,
    1100, then 900 and back, Search and Settings from the narrow sidebar. Phone size: no edges.
 3. **Desktop view tests** with a real window and mouse input: the same list, with a new window on the same preferences
    as the reload, and one run at 150 % zoom.
-4. **No stutter:** 3,000 albums, scrolled down so that many cards are loaded, before and after. Goal: a median drag step
-   under 16 ms on a quiet box. A web e2e test checks that a drag saves once and does not draw the page again. A Desktop
-   test counts how often card rows are built. The numbers go in the PR.
-5. The full existing web and desktop suites, and eslint.
-6. **Screenshots for the PR**, real music: normal, widest, narrow, and 1100 with both at their widest, for both apps.
+4. **Web times, Chromium and Firefox**, both at 1908x1000 with 125 covers, then with 3,000 albums and many loaded by
+   scrolling. The same script runs on 0e5fa5b7 and on the build, in the same box, one after the other:
+   - Chromium: 95 % of the frames within 14 ms, as in the design.
+   - Firefox without a graphics card: no slower than the design (56 ms a frame), with layout listed apart.
+   - A change that helps one browser and slows the other stays out.
+   - Firefox comes from Playwright, matching the repo's version, in the work folder. The repo and CI don't change.
+   - A web e2e test checks that a drag writes storage once and does not render the page in React.
+5. **Desktop times, release build:** Albums and Home at 1908x1000 with at least 300 covers on the page, and Albums with
+   3,000 albums. A script moves the edge for a few hundred frames and lists median, 95 % and longest, with layout and
+   drawing apart. Goal: 95 % of the frames within 14 ms, as in Chromium. The box has no graphics card, so if drawing
+   alone is over that, the PR says so and layout has to stay within it.
+   A view test checks that rows off screen are not laid out during a drag, and that preferences are saved once.
+6. **The PR has a table with the times of Chromium, Firefox and Desktop**, next to the design's numbers.
+7. The full existing web and desktop suites, and eslint.
+8. **Screenshots for the PR**, real music: normal, widest, narrow (light and dark), and 1100 with both at
+   their widest, for both apps.
 
 ## Open questions
 

@@ -58,7 +58,11 @@ public partial class TagEditService
         if (plan.Error != null)
             throw new ArgumentException(plan.Error);
 
-        var record = NewRecord("rename");
+        // Written down before the first move: a rename cut off is finished or taken back at the next start (Recover)
+        var record = undo.Begin(userId, "rename");
+        foreach (var r in plan.Results.Where(r => r.Changes))
+            record.Moves.Add(new UndoMove(r.TrackId, r.From, r.Target));
+        undo.Save(userId, record);
         var results = new List<FileResultDto>();
         var covers = CoverMoves(plan);
         foreach (var r in plan.Results.Where(r => r.Changes))
@@ -89,9 +93,14 @@ public partial class TagEditService
                     moved == TagWriteOutcome.ChangedSince ? SameNameReason : Reason(moved), false));
                 continue;
             }
+            if (StopAt?.Invoke("moved") == true)
+                throw new OperationCanceledException("stopped");
             // The track keeps its id: plays, favourites, playlists and analysis stay
             track.Track.AudioFile.FilePath = r.Target;
             await context.SaveChangesAsync(cancellationToken);
+            undo.Save(userId, record);
+            if (StopAt?.Invoke("saved") == true)
+                throw new OperationCanceledException("stopped");
             results.Add(new FileResultDto(r.TrackId, name, FileOutcome.Saved, null, false));
         }
 
@@ -102,6 +111,7 @@ public partial class TagEditService
             if (Directory.EnumerateFiles(folder).Any(DirectoryScanner.IsAudioPath))
                 continue;
             Move(image, target, record);
+            undo.Save(userId, record);
         }
         foreach (var folder in record.Moves.Select(m => Path.GetDirectoryName(m.From)!).Distinct())
             RemoveIfEmpty(folder);
@@ -131,7 +141,10 @@ public partial class TagEditService
             if (File.Exists(to) && !caseOnly)
                 return TagWriteOutcome.ChangedSince;
             File.Move(from, to, overwrite: false);
-            record.Moves.Add(new UndoMove(from, to));
+            if (record.Moves.FirstOrDefault(m => m.From == from && m.To == to && !m.Done) is { } planned)
+                planned.Done = true;
+            else
+                record.Moves.Add(new UndoMove(null, from, to) { Done = true });
             return TagWriteOutcome.Written;
         }
         catch (UnauthorizedAccessException)
@@ -193,7 +206,7 @@ public partial class TagEditService
                 context.PendingRenames.Remove(row);
                 continue;
             }
-            var moved = Move(file.FilePath, row.TargetPath, NewRecord("rename"));
+            var moved = Move(file.FilePath, row.TargetPath, Scratch("rename"));
             if (moved == TagWriteOutcome.InUse)
                 continue;
             if (moved == TagWriteOutcome.Written)
@@ -209,6 +222,50 @@ public partial class TagEditService
         return done;
     }
 
+    /// <summary>Tests: returns true to stop a rename at a step ("moved", "saved") as a crash would.</summary>
+    internal Func<string, bool>? StopAt { get; set; }
+
+    /// <summary>
+    /// At start, before any scan: a rename a crash cut off is finished or taken back, file by file, by where the file
+    /// is. A file found at its new path gets that path in the library; one still at its old path keeps it. So the
+    /// track keeps its id, plays and playlists, and the save's Undo knows what was moved.
+    /// </summary>
+    public async Task Recover(CancellationToken cancellationToken)
+    {
+        foreach (var (userId, record) in undo.All().ToList())
+        {
+            var changed = false;
+            foreach (var move in record.Moves)
+            {
+                var atTo = File.Exists(move.To);
+                var atFrom = File.Exists(move.From);
+                if (atTo && !atFrom && !move.Done)
+                {
+                    move.Done = true;
+                    changed = true;
+                }
+                else if (atFrom && !atTo && move.Done)
+                {
+                    move.Done = false;
+                    changed = true;
+                }
+                if (move.TrackId is not { } trackId)
+                    continue;
+                var file = await context.Tracks.Where(t => t.Id == trackId).Select(t => t.AudioFile).FirstOrDefaultAsync(cancellationToken);
+                var now = atTo && !atFrom ? move.To : atFrom && !atTo ? move.From : null;
+                if (file != null && now != null && file.FilePath != now && (file.FilePath == move.From || file.FilePath == move.To))
+                {
+                    logger.LogInformation("A rename was cut off; {Path} is where the file is", now);
+                    file.FilePath = now;
+                }
+            }
+            await context.SaveChangesAsync(cancellationToken);
+            if (changed)
+                undo.Save(userId, record);
+        }
+        undo.Prune();
+    }
+
     /// <summary>Undo of a rename: every file back to its old name and folder, then the folders the rename made go.</summary>
     private async Task<List<FileResultDto>> UndoMoves(UndoRecord record, CancellationToken cancellationToken)
     {
@@ -221,8 +278,11 @@ public partial class TagEditService
         }
         if (record.Moves.Count == 0)
             return results;
-        var back = NewRecord("rename");
-        foreach (var move in Enumerable.Reverse(record.Moves))
+        var back = Scratch("rename");
+        var roots = await context.MusicLibraries.Select(l => l.LibraryPath).ToListAsync(cancellationToken);
+        bool Inside(string path) => roots.Any(root => RenamePlanner.IsInside(path, root));
+        // The record is Coral's own, but its paths are checked as if they weren't: both ends in a music folder
+        foreach (var move in Enumerable.Reverse(record.Moves).Where(m => m.Done && Inside(m.From) && Inside(m.To)))
         {
             var file = await context.AudioFiles.FirstOrDefaultAsync(f => f.FilePath == move.To, cancellationToken);
             var track = file == null ? null : await context.Tracks.FirstOrDefaultAsync(t => t.AudioFileId == file.Id, cancellationToken);

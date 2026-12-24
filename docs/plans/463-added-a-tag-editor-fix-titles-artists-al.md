@@ -53,6 +53,8 @@ Two answers from the coordinating agent (not from the user) while bringing the p
   files: a table of tracks (#, Title, Artist, Key, BPM, ISRC) under the shared fields.
 - Fields that differ between the files read "Different values". A field the user didn't change is kept as it is in
   every file: Save sends only the changed tags.
+- **A field stored several times or under two names** (two ARTIST lines, TPUB and TXXX:LABEL) shows all its values
+  joined with "; " and says how many ("2 values" after its name). It is kept as stored unless the user edits it.
 - A changed field gets a light edge, never red.
 - **Year shows and saves the whole tag** (the user's rule). "2021-05-14" stays that, is never cut to 2021, and can be
   typed that way; the field takes any text and Save writes it as typed. Several files with "2025" and "2025-12-12" read
@@ -268,13 +270,27 @@ any other date is written into TYER as typed.
 
 ## Undo
 
-**Only the last save per user** (tags, renames, cover) is kept, and a new save replaces it. It is undone from the save toast's Undo ("Saved 13 files." / "Renamed 13
-files." / "Saved the cover."). There is no undo control in the editor (the coordinating agent's answer). Coral stores the old
-values, Coral-only rows, paths and the old cover under the data folder and undoes through the same safe write and
-rename steps. A file changed since is skipped ("This file changed since."). Undo of a rename brings the old names and
-folders back, and drops a rename that still waits. A cover saved only in Coral, or a Coral-only cover a later save
-replaced, comes back on Undo. A cover that waits for its file is kept in `tag-pending/` in the data folder, outside the
-undo folder.
+**Undo puts back the exact old bytes, never values** (the user's decision after QA of cd2b87d). Before a file is
+written, Coral keeps its whole old tag region, as stored, in the save's own folder in the data folder (`tag-undo/`),
+with a SHA-256 of its audio: FLAC: every metadata block; MP3: the ID3v2 tag in front and the ID3v1 tag at the end
+(Coral never changes what lies between, such as Lyrics3 or APE); Ogg/Opus: the comment header. Undo puts that region
+back through the same safe write, and only while the audio's digest still matches and the file is still the track's
+file; the check is that the copy's region is exactly the kept one. Repeated fields, a second picture and frames Coral
+doesn't know come back without special cases. A kept region that is missing means the file stays as it is ("This file
+changed since."), never "remove the cover".
+
+- **Only the last save per user**; a new save replaces it. Saves older than **7 days** go, and when `tag-undo/` holds
+  more than **2 GB** the oldest go first (at each start).
+- **Written down before it starts**: the save's record is written before the first change, then after each file, so
+  a save or rename a crash cut off has its Undo too. A rename's record lists every move (old path, new path) before
+  the first one; at the next start, before any scan, each is finished or taken back by where the file is
+  (`TagEditService.Recover`, `TagStartup`), so a killed rename keeps ids, plays and playlists. Tested with 100 kills
+  (after a move, and after its path is saved).
+- **Folder images are never overwritten**: the folder's cover, and whatever has the new image's name, are moved into
+  the save's folder first; Undo deletes only the image the save wrote, checked by its SHA-256, and moves them back.
+- Values only in Coral (rows, Coral-only covers) are undone in the database as before.
+- Undo lives in the save toast ("Saved 13 files." / "Renamed 13 files." / "Saved the cover."). There is no undo control
+  in the editor (the coordinating agent's answer).
 
 ## Library at once
 
@@ -291,6 +307,16 @@ scan already reads only changed files, and its listing of the library takes seco
 - Indexing: ScanWorker only.
 - `OwnChanges`: a singleton `ConcurrentDictionary<string, DateTime>`.
 - Settings (Save to, recent templates): rows per user in SQLite; the last write wins.
+
+## No path from a request
+
+- Tag names that start with `_` (Coral's own keys) or aren't printable ASCII without `=` are refused with 400.
+- A cover that waits for its file is kept under an id of Coral's own in `tag-pending/`; the row holds the id, never a
+  path. A waiting row that fails is logged and left; it never stops the other waiting writes.
+- Every stored path is checked before use: a track's file must still be its file, moves and folder images of an undo
+  must lie in a music folder, a waiting rename's target too, and names in the undo store are Coral's own ids.
+- Links and junctions are resolved: a file or target reached through one that leads out of its music folder is not
+  written ("This file is outside the music folder.").
 
 ## API (approved by the user)
 

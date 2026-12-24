@@ -88,7 +88,22 @@ internal sealed class OggFile : ITagFormat
         return new FileTags(comments.View(), comments.AppData(), comments.Pictures());
     }
 
-    public void Write(Stream source, Stream target, TagChanges changes)
+    public void Write(Stream source, Stream target, TagChanges changes) => Write(source, target, headers =>
+    {
+        var comments = Comments(headers, out var rest);
+        comments.Apply(changes.Tags);
+        if (changes.Cover is { } cover)
+            comments.ApplyCover(cover);
+        var magic = headers.Packets[1].AsSpan(0, MagicLength(headers.Opus)).ToArray();
+        return magic.Concat(comments.ToBytes(rest)).ToArray();
+    });
+
+    /// <summary>The comment packet, as stored.</summary>
+    public byte[] Snapshot(Stream stream) => ParseHeaders(stream).Packets[1];
+
+    public void Restore(Stream source, Stream target, byte[] snapshot) => Write(source, target, _ => snapshot);
+
+    private static void Write(Stream source, Stream target, Func<Headers, byte[]> commentPacket)
     {
         var headers = ParseHeaders(source);
         // Only one stream: a page of another one after the headers means a file Coral doesn't write
@@ -102,12 +117,7 @@ internal sealed class OggFile : ITagFormat
             audio.Add(page);
         }
 
-        var comments = Comments(headers, out var rest);
-        comments.Apply(changes.Tags);
-        if (changes.Cover is { } cover)
-            comments.ApplyCover(cover);
-        var magic = headers.Packets[1].AsSpan(0, MagicLength(headers.Opus)).ToArray();
-        var packet = magic.Concat(comments.ToBytes(rest)).ToArray();
+        var packet = commentPacket(headers);
 
         var first = headers.Pages[0];
         WritePage(target, first with { });
@@ -168,6 +178,24 @@ internal sealed class OggFile : ITagFormat
         page.Data.CopyTo(bytes, 27 + page.Segments.Length);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(22), OggCrc.Compute(bytes));
         target.Write(bytes);
+    }
+
+    /// <summary>The audio pages' data, flags and positions (not their numbers, which a longer header moves).</summary>
+    public string AudioDigest(Stream stream)
+    {
+        stream.Position = ParseHeaders(stream).AudioStart;
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var head = new byte[13];
+        while (ReadPage(stream) is { } page)
+        {
+            head[0] = page.Flags;
+            BinaryPrimitives.WriteInt64LittleEndian(head.AsSpan(1), page.Granule);
+            BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(9), page.Serial);
+            sha.AppendData(head);
+            sha.AppendData(page.Segments);
+            sha.AppendData(page.Data);
+        }
+        return Convert.ToHexString(sha.GetHashAndReset());
     }
 
     /// <summary>The audio pages: the same data, flags, positions and stream, page for page. Numbers may differ.</summary>

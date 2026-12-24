@@ -61,6 +61,7 @@ namespace Coral.Api
                 sp.GetRequiredService<ILogger<Coral.Services.Tagging.TagWriter>>()));
             services.AddSingleton<Coral.Services.Tagging.TagWriteQueue>();
             services.AddSingleton<Coral.Services.Tagging.OwnChanges>();
+            services.AddSingleton<Coral.Services.Tagging.TagStartup>();
             services.AddSingleton(new Coral.Services.Tagging.TagUndoStore(
                 Path.Combine(Coral.Configuration.ApplicationConfiguration.AppData, "tag-undo")));
             services.AddScoped<Coral.Services.Tagging.ILibraryRefresh, Coral.Services.Tagging.LibraryRefresh>();

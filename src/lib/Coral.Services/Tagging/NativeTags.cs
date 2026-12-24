@@ -69,8 +69,10 @@ internal static class NativeTags
             var key = naming.KeyOf(entry.Name);
             if (firstName.TryAdd(key, entry.Name))
             {
-                var values = entries.Where(e => naming.Comparer.Equals(e.Name, entry.Name)).Select(e => e.Value);
-                result.Add(new TagEntry(key, string.Join(Separator, values)));
+                // Every value the file holds for the key, under each of its names (TPUB and TXXX:LABEL), once each:
+                // the editor shows them all and says how many; a save that doesn't edit the key keeps them as stored
+                var values = entries.Where(e => naming.KeyOf(e.Name) == key).Select(e => e.Value).Distinct().ToList();
+                result.Add(new TagEntry(key, string.Join(Separator, values), values.Count));
             }
         }
 

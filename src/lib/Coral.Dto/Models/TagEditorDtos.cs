@@ -11,7 +11,9 @@ public enum NameCase { Keep, Title, Sentence, Lower, Upper }
 
 /// <param name="Value">What Coral shows; null when the tag is removed only in Coral.</param>
 /// <param name="CoralOnly">The value is only in Coral; <paramref name="FileValue"/> is the file's own.</param>
-public record TagValueDto(string Key, string? Value, bool CoralOnly, string? FileValue);
+/// <param name="Count">How many different values the file stores for the tag (several fields, or two names): Value joins
+/// them with "; ", and a save that doesn't edit the tag keeps them all as stored.</param>
+public record TagValueDto(string Key, string? Value, bool CoralOnly, string? FileValue, int Count = 1);
 
 /// <summary>Data another app keeps in the file (Serato's markers): shown, never changed.</summary>
 public record AppDataDto(string Name, int Size);

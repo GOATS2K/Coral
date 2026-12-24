@@ -49,7 +49,11 @@ public static class TagKeys
         return Aliases.TryGetValue(trimmed, out var key) ? key : trimmed.ToLowerInvariant();
     }
 
-    /// <summary>Whether a name can be a tag's key: letters, digits and a few signs, no "=" or control characters.</summary>
+    /// <summary>
+    /// Whether a request may name a tag so: printable ASCII, no "=", and not starting with "_" (Coral's own keys, such
+    /// as a waiting cover, start so and never come from a request).
+    /// </summary>
     public static bool IsValidName(string name) =>
-        name.Length is > 0 and <= 64 && name.All(c => c is >= ' ' and <= '~' and not '=');
+        name.Length is > 0 and <= 64 && name[0] != '_' && name.Trim().Length == name.Length
+        && name.All(c => c is >= ' ' and <= '~' and not '=');
 }

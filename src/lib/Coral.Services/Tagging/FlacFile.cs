@@ -183,6 +183,26 @@ internal sealed class FlacFile : ITagFormat
         return padding >= 0 ? padding : blocks.Count;
     }
 
+    public byte[] Snapshot(Stream stream)
+    {
+        var parsed = Parse(stream);
+        var bytes = new byte[parsed.AudioStart - 4];
+        stream.Position = 4;
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
+
+    public void Restore(Stream source, Stream target, byte[] snapshot)
+    {
+        var parsed = Parse(source);
+        target.Write("fLaC"u8);
+        target.Write(snapshot);
+        source.Position = parsed.AudioStart;
+        source.CopyTo(target);
+    }
+
+    public string AudioDigest(Stream stream) => StreamCompare.Digest(stream, Parse(stream).AudioStart, stream.Length);
+
     public bool SameAudio(Stream a, Stream b) =>
         StreamCompare.SameTail(a, Parse(a).AudioStart, b, Parse(b).AudioStart);
 }

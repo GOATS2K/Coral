@@ -108,7 +108,10 @@ internal sealed class Mp3File : ITagFormat
         if (version is < 2 or > 4)
             throw new UnsupportedTagFormatException($"Coral doesn't write ID3v2.{version}.");
         var flags = header[5];
-        if ((flags & 0x80) != 0)
+        // 2.2 and 2.3 unsynchronise the whole tag: read without it, and written new without it (a valid tag too).
+        // 2.4 does it frame by frame, which Coral doesn't write.
+        var unsynchronised = (flags & 0x80) != 0;
+        if (unsynchronised && version == 4)
             throw new UnsupportedTagFormatException("The ID3 tag is unsynchronised.");
         if ((flags & 0x40) != 0)
             throw new UnsupportedTagFormatException(version == 2 ? "The ID3 tag is compressed." : "The ID3 tag has an extended header.");
@@ -120,6 +123,8 @@ internal sealed class Mp3File : ITagFormat
             throw new InvalidDataException("The ID3 tag is longer than the file.");
         var area = new byte[size];
         stream.ReadExactly(area);
+        if (unsynchronised)
+            area = Resynchronise(area);
 
         var frames = new List<Frame>();
         var idLength = version == 2 ? 3 : 4;
@@ -148,6 +153,30 @@ internal sealed class Mp3File : ITagFormat
             position += headerLength + length;
         }
         return new Tag(version, frames, 10 + size, size, true);
+    }
+
+    /// <summary>An unsynchronised tag as written before: each 0xFF 0x00 is 0xFF.</summary>
+    private static byte[] Resynchronise(byte[] area)
+    {
+        var result = new List<byte>(area.Length);
+        for (var i = 0; i < area.Length; i++)
+        {
+            result.Add(area[i]);
+            if (area[i] == 0xFF && i + 1 < area.Length && area[i + 1] == 0x00)
+                i++;
+        }
+        return result.ToArray();
+    }
+
+    /// <summary>A Lyrics3 block just before the ID3v1 tag. ffmpeg reads them as audio, so their ID3v1 tag stays as it is.</summary>
+    private static bool HasLyrics3(Stream stream)
+    {
+        if (stream.Length < V1Size + 9)
+            return false;
+        var marker = new byte[9];
+        stream.Position = stream.Length - V1Size - 9;
+        stream.ReadExactly(marker);
+        return marker.AsSpan().SequenceEqual("LYRICS200"u8) || marker.AsSpan().SequenceEqual("LYRICSEND"u8);
     }
 
     // MARK: Text
@@ -408,7 +437,7 @@ internal sealed class Mp3File : ITagFormat
             var old = new byte[V1Size];
             source.Position = v1;
             source.ReadExactly(old);
-            target.Write(UpdateV1(old, changes.Tags));
+            target.Write(HasLyrics3(source) ? old : UpdateV1(old, changes.Tags));
         }
     }
 
@@ -583,10 +612,51 @@ internal sealed class Mp3File : ITagFormat
         }
     }
 
+    /// <summary>Where the ID3v2 tag ends, as its header says (0 without one), for any form of the tag.</summary>
+    private static long RawTagEnd(Stream stream)
+    {
+        stream.Position = 0;
+        var header = new byte[10];
+        if (stream.ReadAtLeast(header, 10, throwOnEndOfStream: false) < 10 || !header.AsSpan(0, 3).SequenceEqual("ID3"u8))
+            return 0;
+        return 10L + Synchsafe(header.AsSpan(6)) + ((header[5] & 0x10) != 0 ? 10 : 0);
+    }
+
+    /// <summary>The ID3v2 tag's bytes as stored, then the ID3v1 tag's (if any): a 4-byte length leads the first.</summary>
+    public byte[] Snapshot(Stream stream)
+    {
+        var end = RawTagEnd(stream);
+        var v2 = new byte[end];
+        stream.Position = 0;
+        stream.ReadExactly(v2);
+        var v1 = HasV1(stream) ? new byte[V1Size] : [];
+        if (v1.Length > 0)
+        {
+            stream.Position = stream.Length - V1Size;
+            stream.ReadExactly(v1);
+        }
+        var length = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(length, v2.Length);
+        return [.. length, .. v2, .. v1];
+    }
+
+    public void Restore(Stream source, Stream target, byte[] snapshot)
+    {
+        var v2Length = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(snapshot);
+        target.Write(snapshot, 4, v2Length);
+        var start = RawTagEnd(source);
+        var end = HasV1(source) ? source.Length - V1Size : source.Length;
+        CopyRange(source, target, start, end);
+        target.Write(snapshot, 4 + v2Length, snapshot.Length - 4 - v2Length);
+    }
+
+    public string AudioDigest(Stream stream) =>
+        StreamCompare.Digest(stream, RawTagEnd(stream), HasV1(stream) ? stream.Length - V1Size : stream.Length);
+
     public bool SameAudio(Stream a, Stream b)
     {
-        var x = ParseTag(a).End;
-        var y = ParseTag(b).End;
+        var x = RawTagEnd(a);
+        var y = RawTagEnd(b);
         var xEnd = HasV1(a) ? a.Length - V1Size : a.Length;
         var yEnd = HasV1(b) ? b.Length - V1Size : b.Length;
         return StreamCompare.SameRange(a, x, xEnd, b, y, yEnd);

@@ -1,7 +1,10 @@
 namespace Coral.Services.Tagging;
 
-/// <summary>One tag of a file as the editor shows it: Coral's key ("title", "album_artist", or a lower-case name).</summary>
-public record TagEntry(string Key, string Value);
+/// <summary>
+/// One tag of a file as the editor shows it: Coral's key ("title", "album_artist", or a lower-case name). Count: how
+/// many different values the file stores for it (several ARTIST lines, or TPUB and TXXX:LABEL); Value joins them.
+/// </summary>
+public record TagEntry(string Key, string Value, int Count = 1);
 
 /// <summary>
 /// Data another app keeps in a file (Serato's cue points, an ID3 PRIV frame): shown read-only, never changed.

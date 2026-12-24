@@ -51,6 +51,7 @@ public partial class TagEditService(
     public const string ChangedReason = "This file changed since you opened it.";
     public const string CheckReason = "The check failed. The file is not changed.";
     public const string SameNameReason = "Another file has this name.";
+    public const string OutsideReason = "This file is outside the music folder.";
 
     // MARK: Reading
 
@@ -68,6 +69,9 @@ public partial class TagEditService(
         {
             var path = t.AudioFile.FilePath;
             var (tags, writable, reason) = ReadFile(path);
+            // Reached through a link out of the music folder: nothing is written there
+            if (writable && !RenamePlanner.IsInside(path, t.AudioFile.Library.LibraryPath))
+                (writable, reason) = (false, OutsideReason);
             return new EditedTrack(t, path, t.AudioFile.Library.LibraryPath, tags, overrides.GetValueOrDefault(t.Id) ?? [], writable, reason);
         }).ToList();
     }
@@ -87,7 +91,8 @@ public partial class TagEditService(
             // Read through ATL below
         }
 
-        var tags = track.FileTags.Select(t => new TagValueDto(t.Key, t.Value, false, null)).ToList();
+        var counts = file?.Tags.ToDictionary(t => t.Key, t => t.Count) ?? [];
+        var tags = track.FileTags.Select(t => new TagValueDto(t.Key, t.Value, false, null, counts.GetValueOrDefault(t.Key, 1))).ToList();
         foreach (var (key, row) in track.Overrides.Where(o => !o.Key.StartsWith('_')))
         {
             var index = tags.FindIndex(t => t.Key == key);
@@ -226,7 +231,7 @@ public partial class TagEditService(
     private async Task<TagsSaveResultDto> SaveInCoral(Guid userId, List<TrackTagsChangeDto> changes, CancellationToken cancellationToken)
     {
         var tracks = await Load(changes.Select(c => c.TrackId).ToList(), cancellationToken);
-        var record = NewRecord("tags");
+        var record = undo.Begin(userId, "tags");
         var results = new List<FileResultDto>();
         foreach (var track in tracks)
         {
@@ -271,7 +276,7 @@ public partial class TagEditService(
     private async Task<TagsSaveResultDto> SaveInFiles(Guid userId, List<TrackTagsChangeDto> changes, CancellationToken cancellationToken)
     {
         var tracks = await Load(changes.Select(c => c.TrackId).ToList(), cancellationToken);
-        var record = NewRecord("tags");
+        var record = undo.Begin(userId, "tags");
         var results = new List<FileResultDto>();
         foreach (var track in tracks)
         {
@@ -291,12 +296,17 @@ public partial class TagEditService(
                 continue;
             }
 
-            var old = tags.Keys.ToDictionary(k => k, k => track.FileTags.GetValueOrDefault(k));
+            var kept = KeepForUndo(userId, record, track);
+            if (kept == null)
+            {
+                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, CheckReason, true));
+                continue;
+            }
             var written = await WriteFile(track.Path, new TagChanges(tags), ParseStamp(change.Stamp), cancellationToken);
             switch (written.Outcome)
             {
                 case TagWriteOutcome.Written:
-                    record.Files.Add(new UndoFile(track.Track.Id, track.Path, old, FileStamp.Of(track.Path)));
+                    kept.Done = true;
                     // The file holds the value now: a Coral-only value of the same tag goes
                     foreach (var key in tags.Keys)
                     {
@@ -318,10 +328,35 @@ public partial class TagEditService(
             }
         }
         await context.SaveChangesAsync(cancellationToken);
+        undo.Save(userId, record);
         var saved = results.Count(r => r.Outcome != FileOutcome.NotSaved);
-        if (saved > 0)
-            undo.Save(userId, record);
         return new TagsSaveResultDto(results, saved, saved > 0);
+    }
+
+    /// <summary>
+    /// The file's whole tag and its audio's digest, kept in the save's folder and written into the record before the
+    /// file is written: Undo then puts back the exact old bytes, also after a crash. Null when it can't be kept (the
+    /// write then fails on the same reason).
+    /// </summary>
+    private UndoFile? KeepForUndo(Guid userId, UndoRecord record, EditedTrack track)
+    {
+        try
+        {
+            var snapshot = TagWriter.Snapshot(track.Path);
+            if (snapshot == null)
+                return null;
+            var name = $"{track.Track.Id:N}-{record.Files.Count}.tag";
+            File.WriteAllBytes(undo.FileIn(userId, record, name), snapshot);
+            var kept = new UndoFile(track.Track.Id, track.Path, name, TagWriter.AudioDigest(track.Path));
+            record.Files.Add(kept);
+            undo.Save(userId, record);
+            return kept;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UnsupportedTagFormatException or InvalidDataException)
+        {
+            logger.LogWarning(e, "Coral could not keep the tag of {Path} for Undo", track.Path);
+            return null;
+        }
     }
 
     private void Wait(EditedTrack track, Dictionary<string, string?> tags, UndoRecord record)
@@ -346,7 +381,8 @@ public partial class TagEditService(
         _ => CheckReason,
     };
 
-    private static UndoRecord NewRecord(string kind) => new(kind, DateTime.UtcNow, [], [], [], [], null, []);
+    /// <summary>A record for steps no undo will ever use (a waiting rename's own move).</summary>
+    private static UndoRecord Scratch(string kind) => new(kind, DateTime.UtcNow, "");
 
     // MARK: Waiting writes
 
@@ -368,7 +404,18 @@ public partial class TagEditService(
         var written = new List<Guid>();
         foreach (var track in await Load(ids.Where(id => !playing.IsPlaying(id)).ToList(), cancellationToken))
         {
-            if (await WriteOneWaiting(track, cancellationToken))
+            // One file that fails never stops the others
+            bool done;
+            try
+            {
+                done = await WriteOneWaiting(track, cancellationToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogWarning(e, "Coral could not write the waiting changes of {Path}; it tries again later", track.Path);
+                done = false;
+            }
+            if (done)
                 written.Add(track.Track.Id);
         }
         written.AddRange(await RenameWaiting(renameIds.Where(id => !playing.IsPlaying(id)).ToList(), cancellationToken));
@@ -409,16 +456,12 @@ public partial class TagEditService(
         if (track.Overrides.GetValueOrDefault(CoverKey) is { WritePending: true } cover)
         {
             var written = await WriteWaitingCover(track, cover, cancellationToken);
-            if (written.Outcome is TagWriteOutcome.InUse or TagWriteOutcome.ChangedSince)
+            if (written?.Outcome is TagWriteOutcome.InUse or TagWriteOutcome.ChangedSince)
                 return true;
-            if (!written.Ok)
+            if (written is { Ok: false })
                 logger.LogWarning("Coral could not write the waiting cover of {Path} ({Outcome})", track.Path, written.Outcome);
             context.TagOverrides.Remove(cover);
-            if (!string.IsNullOrEmpty(cover.Value))
-            {
-                File.Delete(cover.Value);
-                File.Delete(cover.Value + ".mime");
-            }
+            DropPendingPicture(cover);
         }
         return true;
     }
@@ -525,27 +568,57 @@ public partial class TagEditService(
 
     // MARK: Undo
 
+    private async Task<FileResultDto> RestoreFile(Guid userId, UndoRecord record, UndoFile file, CancellationToken cancellationToken)
+    {
+        var name = Path.GetFileName(file.Path);
+        FileResultDto Changed() => new(file.TrackId, name, FileOutcome.NotSaved, ChangedSinceSave, false);
+        var track = await context.Tracks.Include(t => t.AudioFile).FirstOrDefaultAsync(t => t.Id == file.TrackId, cancellationToken);
+        if (track == null || track.AudioFile.FilePath != file.Path || !File.Exists(file.Path))
+            return Changed();
+        var kept = undo.FileIn(userId, record, file.Snapshot);
+        if (!File.Exists(kept))
+            return Changed();
+        try
+        {
+            var snapshot = await File.ReadAllBytesAsync(kept, cancellationToken);
+            // Cut off before its write: the file still has its old tag
+            if (TagWriter.Snapshot(file.Path) is { } now && now.AsSpan().SequenceEqual(snapshot))
+                return new FileResultDto(file.TrackId, name, FileOutcome.Saved, null, false);
+            if (TagWriter.AudioDigest(file.Path) != file.AudioDigest)
+                return Changed();
+            own.Add(file.Path);
+            var result = await writer.RestoreAsync(file.Path, snapshot, null, cancellationToken);
+            return result.Ok ? new FileResultDto(file.TrackId, name, FileOutcome.Saved, null, false)
+                : new FileResultDto(file.TrackId, name, FileOutcome.NotSaved, Reason(result.Outcome), false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UnsupportedTagFormatException or InvalidDataException)
+        {
+            logger.LogWarning(e, "Coral could not undo the save of {Path}", file.Path);
+            return Changed();
+        }
+    }
+
     /// <summary>Takes back the user's last save. A file changed since is left as it is.</summary>
     public async Task<TagsSaveResultDto?> Undo(Guid userId, CancellationToken cancellationToken)
     {
         var record = undo.Last(userId);
         if (record == null)
             return null;
-        var result = await queue.Run(ct => UndoRecord(record, ct));
+        var result = await queue.Run(ct => UndoRecord(userId, record, ct));
         undo.Clear(userId);
-        await refresh.Refresh(result.Results.Select(r => r.TrackId).Distinct().ToList(), cancellationToken);
+        await refresh.Refresh(result.Results.Select(r => r.TrackId).Distinct().ToList(), CancellationToken.None);
         return result;
     }
 
-    private async Task<TagsSaveResultDto> UndoRecord(UndoRecord record, CancellationToken cancellationToken)
+    public const string ChangedSinceSave = "This file changed since.";
+
+    private async Task<TagsSaveResultDto> UndoRecord(Guid userId, UndoRecord record, CancellationToken cancellationToken)
     {
         var results = new List<FileResultDto>();
-        foreach (var file in record.Files)
-        {
-            var result = await WriteFile(file.Path, new TagChanges(file.Old), file.After, cancellationToken);
-            results.Add(new FileResultDto(file.TrackId, Path.GetFileName(file.Path), result.Ok ? FileOutcome.Saved : FileOutcome.NotSaved,
-                result.Ok ? null : result.Outcome == TagWriteOutcome.ChangedSince ? "This file changed since." : Reason(result.Outcome), false));
-        }
+        // Each file gets its old tag back, byte for byte, while its audio is the one the save wrote and it is still
+        // the track's file. Anything missing (the kept tag, the file) leaves the file as it is: never a guess.
+        foreach (var file in Enumerable.Reverse(record.Files))
+            results.Add(await RestoreFile(userId, record, file, cancellationToken));
 
         // Coral-only rows back as they were, in reverse order (a save can touch one row twice)
         foreach (var row in Enumerable.Reverse(record.Overrides))
@@ -571,7 +644,7 @@ public partial class TagEditService(
             results.Add(new FileResultDto(id, "", FileOutcome.Saved, null, false));
 
         results.AddRange(await UndoMoves(record, cancellationToken));
-        results.AddRange(await UndoCover(record, cancellationToken));
+        results.AddRange(await UndoCover(userId, record, cancellationToken));
         await context.SaveChangesAsync(cancellationToken);
         return new TagsSaveResultDto(results, results.Count(r => r.Outcome == FileOutcome.Saved), false);
     }

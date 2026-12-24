@@ -39,7 +39,7 @@ struct HubView: View {
                 switch s {
                 case .artists: ArtistsSortButton()
                 case .home: TracksPill()
-                case .albums: AlbumsTabControls()
+                case .albums: AlbumsControls()
                 case .playlists: PlaylistsControls()
                 default: EmptyView()
                 }
@@ -91,7 +91,7 @@ struct HubView: View {
                 page(.home) { HomePage() }
                 page(.artists) { ArtistsPage(jump: artistJump) }
                     .overlay(alignment: .trailing) { LetterIndex(letters: app.catalog.artistIndex.all.letters) { artistJump = $0 } }
-                page(.albums) { AlbumsAndTracks() }
+                page(.albums) { AlbumsPage() }
                 page(.playlists) { PlaylistsPage() }
             }
             .scrollTargetLayout()

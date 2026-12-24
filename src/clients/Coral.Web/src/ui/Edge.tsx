@@ -1,36 +1,30 @@
 import { useAtom, type PrimitiveAtom } from 'jotai'
-import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { contentMin, fit, keyStep, savedWidth, step, type Limits } from '../lib/barWidths'
 import { fitYearsAgain } from '../lib/fitYears'
 
-type Limits = { min: number; max: number; normal: number; /** The narrow form's width, for a panel that has one. */ snap?: number }
+type Drag = { x: number; from: number; to: number; room: number; frame: number }
 
-/** 76 is the sidebar's narrow form: icons with their names under them, as on tablets. */
-export const sideLimits: Limits = { min: 200, max: 420, normal: 240, snap: 76 }
-export const panelLimits: Limits = { min: 300, max: 560, normal: 360 }
-
-/** The nearest width that is allowed. Under halfway between the narrow form and the minimum, it is the narrow form. */
-function fit(width: number, { min, max, snap }: Limits) {
-  if (snap && width < (snap + min) / 2) return snap
-  return Math.round(Math.min(max, Math.max(min, width)))
+type Props = {
+  side: 'left' | 'right'
+  atom: PrimitiveAtom<number>
+  limits: Limits
+  label: string
 }
 
-function step(width: number, by: number, limits: Limits) {
-  if (width === limits.snap) return by > 0 ? limits.min : width
-  if (width === limits.min && by < 0 && limits.snap) return limits.snap
-  return fit(width + by, limits)
-}
+const resizing = (on: boolean) => document.body.classList.toggle('resizing', on)
 
 /**
- * A panel's edge that can be dragged. A double-click puts it back; the arrow keys move it by 16.
+ * A bar's edge that can be dragged. A double-click puts it back; the arrow keys move it.
  *
  * While it is dragged, the width goes straight to the page and not through React: a new render of the whole page for
  * each movement takes 100 ms with many covers. The atom, which is saved, gets the last one.
  */
-export function Edge({ side, atom, limits, label }: { side: 'left' | 'right'; atom: PrimitiveAtom<number>; limits: Limits; label: string }) {
+export function Edge({ side, atom, limits, label }: Props) {
   const [saved, setSaved] = useAtom(atom)
-  const width = fit(saved, limits)
+  const width = savedWidth(saved, limits)
   const edge = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ x: number; from: number; to: number; frame: number } | null>(null)
+  const drag = useRef<Drag | null>(null)
   const sign = side === 'left' ? 1 : -1
 
   const show = (to: number) => {
@@ -38,42 +32,80 @@ export function Edge({ side, atom, limits, label }: { side: 'left' | 'right'; at
     app?.style.setProperty(side === 'left' ? '--side-user' : '--np-user', `${to}px`)
     if (limits.snap) app?.toggleAttribute('data-rail', to === limits.snap)
   }
-  useLayoutEffect(() => show(width))
+  // A render during a drag (the next track starts) keeps the dragged width.
+  useLayoutEffect(() => show(drag.current?.to ?? width))
+  // Up next can close during a drag. The edge then goes without an end.
+  useEffect(() => () => {
+    if (drag.current) cancelAnimationFrame(drag.current.frame)
+    resizing(false)
+  }, [])
+
+  /** The width that shows, which is under the saved one where the window has no room, and the most it can take. */
+  const measure = () => {
+    const app = edge.current?.parentElement
+    const bar = app?.querySelector<HTMLElement>(side === 'right' ? '.np' : width === limits.snap ? '.rail' : '.sidebar')
+    const content = app?.querySelector<HTMLElement>('.content')
+    const shown = bar?.offsetWidth ?? width
+    return { shown, room: shown + (content?.offsetWidth ?? contentMin) - contentMin }
+  }
 
   const start = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button) return
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = { x: e.clientX, from: width, to: width, frame: 0 }
-    document.body.classList.add('resizing')
+    const { shown, room } = measure()
+    drag.current = { x: e.clientX, from: shown, to: width, room, frame: 0 }
+    resizing(true)
   }
+
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (!d) return
-    d.to = fit(d.from + sign * (e.clientX - d.x), limits)
-    d.frame ||= requestAnimationFrame(() => { d.frame = 0; show(d.to) })
+    const to = fit(d.from + sign * (e.clientX - d.x), limits, d.room)
+    // Not moved from what shows: a saved width the window has no room for stays.
+    d.to = to === d.from ? width : to
+    d.frame ||= requestAnimationFrame(() => {
+      d.frame = 0
+      show(d.to)
+    })
   }
+
   const end = () => {
     const d = drag.current
     if (!d) return
     cancelAnimationFrame(d.frame)
     drag.current = null
-    document.body.classList.remove('resizing')
+    resizing(false)
     show(d.to)
-    setSaved(d.to)
+    if (d.to !== width) setSaved(d.to)
     fitYearsAgain()
   }
+
   const key = (e: KeyboardEvent) => {
-    const by = e.key === 'ArrowRight' ? 16 * sign : e.key === 'ArrowLeft' ? -16 * sign : 0
-    if (!by) return
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
     e.preventDefault()
-    setSaved(step(width, by, limits))
+    const by = (e.key === 'ArrowRight' ? keyStep : -keyStep) * sign
+    const { shown, room } = measure()
+    const to = step(shown, by, limits, room)
+    if (to !== shown) setSaved(to)
   }
 
   return (
-    <div ref={edge} className={`edge ${side}`} role="separator" aria-orientation="vertical" aria-label={label} tabIndex={0}
-      aria-valuemin={limits.snap ?? limits.min} aria-valuemax={limits.max} aria-valuenow={width}
-      onPointerDown={start} onPointerMove={move} onLostPointerCapture={end}
-      onDoubleClick={() => setSaved(limits.normal)} onKeyDown={key} />
+    <div
+      ref={edge}
+      className={`edge ${side}`}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuemin={limits.snap ?? limits.min}
+      aria-valuemax={limits.max}
+      aria-valuenow={width}
+      tabIndex={0}
+      onPointerDown={start}
+      onPointerMove={move}
+      onLostPointerCapture={end}
+      onDoubleClick={() => setSaved(limits.normal)}
+      onKeyDown={key}
+    />
   )
 }

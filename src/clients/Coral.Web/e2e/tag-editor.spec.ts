@@ -18,6 +18,7 @@ function tagsOf(id: string, i: number) {
       { key: 'album', value: 'Low Tide', coralOnly: false, fileValue: null },
       { key: 'date', value: '2021-05-14', coralOnly: false, fileValue: null },
       { key: 'genre', value: 'Ambient', coralOnly: false, fileValue: null },
+      { key: 'label', value: 'Tide Records; Other Org', coralOnly: false, fileValue: null, count: 2 },
       { key: 'track', value: String(i + 1), coralOnly: false, fileValue: null },
     ],
     appData: [], hasCover: true, stamp: `100:${i}`,
@@ -121,6 +122,12 @@ test('the year shows and keeps the whole date', async ({ page }) => {
   await editor(page, all)
   await open(page)
   await expect(page.getByRole('textbox', { name: 'Year', exact: true })).toHaveValue('2021-05-14')
+})
+
+test('a field the files store twice says so', async ({ page }) => {
+  await editor(page, all)
+  await open(page)
+  await expect(page.getByText('Label · 2 values')).toBeVisible()
 })
 
 test('tag to filename shows and saves what the server will do', async ({ page }) => {

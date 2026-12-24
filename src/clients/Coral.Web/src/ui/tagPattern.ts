@@ -18,6 +18,8 @@ export type TagFile = {
   stamp?: string
   writable?: boolean
   appData?: { name: string; size: number }[]
+  /** Tags the file stores more than one value for (several fields, or two names): key → how many. */
+  counts?: Record<string, number>
 }
 
 /** One piece of a result: plain text, a value whose characters a name can't have were replaced, or an empty tag. */

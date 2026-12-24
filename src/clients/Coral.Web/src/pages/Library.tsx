@@ -26,7 +26,7 @@ import { HeroButtons } from '../ui/Hero'
 import * as I from '../ui/icons'
 import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
 import { Page } from '../ui/Shell'
-import { PickList } from '../lib/picking'
+import { clearPick, PickList } from '../lib/picking'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
 
@@ -329,6 +329,8 @@ export function Tracks() {
     return () => clearTimeout(t)
   }, [find])
   const by = serverSort[sort as keyof typeof serverSort] ?? 'Title'
+  // Another sort or Find puts other tracks at the picked rows
+  useEffect(() => clearPick(), [by, query])
   const pages = useInfiniteQuery({
     queryKey: [...keys.tracks, by, query],
     queryFn: ({ pageParam }) => get(api.GET('/api/tracks/page', { params: { query: { sort: by, find: query || undefined, offset: pageParam, limit: 200 } } })),

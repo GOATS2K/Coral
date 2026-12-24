@@ -218,4 +218,62 @@ public class TracksPageTests : IDisposable
         _store.Download(new DownloadItem(DownloadScope.Track, t.Id, t.Title, "Track", [], "original", null, [new DownloadEntry(t)], DateTimeOffset.Now));
         await Until(() => _store.Local(t.Id) is not null);
     }
+
+    // MARK: Picking rows not loaded yet (task 463)
+
+    [AvaloniaFact]
+    public async Task AShiftRangeOverRowsNotLoaded_CountsThem_AndTheirIdsComeFromTheServer()
+    {
+        var page = await Open();
+        _shell.CurrentPage = page;
+        _shell.IsAdmin = true;
+        var rows = page.Tracks;
+        Assert.Equal(Guid.Empty, rows[450].Track.Id);
+
+        Assert.True(_shell.PickClick(rows[0], rows, ShellViewModel.PickModifier));
+        // Ctrl/⌘ on a row not loaded takes nothing
+        Assert.True(_shell.PickClick(rows[700], rows, ShellViewModel.PickModifier));
+        Assert.False(rows[700].Picked);
+        Assert.True(_shell.PickClick(rows[450], rows, Avalonia.Input.KeyModifiers.Shift));
+
+        var menu = _shell.MenuFor(rows[0])!;
+        Assert.Equal("451 tracks", menu[0].Label);
+
+        var ids = await page.PickedTracks(Enumerable.Range(0, 451).ToList(), null);
+        Assert.Equal(Listed().Take(451).Select(t => t.Id), ids.Select(t => t.Id));
+        await _api.Received().TrackIds(TrackSort.Title, "", 200, 251, Arg.Any<CancellationToken>());
+
+        // For the queue, the first 500 as whole tracks
+        var queued = await page.PickedTracks(Enumerable.Range(0, 451).ToList(), ShellViewModel.MaxQueued);
+        Assert.Equal(Listed().Take(451).Select(t => t.Title), queued.Select(t => t.Title));
+    }
+
+    [AvaloniaFact]
+    public async Task APickedRowNotLoaded_StaysPickedWhenItsPageLoads()
+    {
+        var page = await Open();
+        _shell.CurrentPage = page;
+        var rows = page.Tracks;
+        _shell.PickClick(rows[0], rows, ShellViewModel.PickModifier);
+        _shell.PickClick(rows[250], rows, Avalonia.Input.KeyModifiers.Shift);
+
+        page.Shown(250);
+        await Until(() => rows[250].Track.Id != Guid.Empty);
+
+        Assert.True(rows[250].Picked);
+        Assert.Equal(251, _shell.PickedRows.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task AnotherSortOrFind_ClearsThePick()
+    {
+        var page = await Open();
+        _shell.CurrentPage = page;
+        var rows = page.Tracks;
+        _shell.PickClick(rows[0], rows, ShellViewModel.PickModifier);
+        _shell.PickClick(rows[3], rows, Avalonia.Input.KeyModifiers.Shift);
+
+        page.Find = "Tune 00";
+        await Until(() => _shell.PickedRows.Count == 0);
+    }
 }

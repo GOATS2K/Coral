@@ -178,6 +178,25 @@ export function playTracks(tracks: Track[], start = 0, context: PlaybackContext 
   void load(true)
 }
 
+/**
+ * The rest of a long list joins the queue that has started: before and after it, or among the tracks to come with
+ * shuffle on. The playing track goes on.
+ */
+export function fillAround(before: Track[], after: Track[]) {
+  const queue = store.get(queueAtom)
+  const index = store.get(indexAtom)
+  if (isRemote() || index < 0 || before.length + after.length === 0) return
+  const first = before.map((t) => item(t))
+  const last = after.map((t) => item(t))
+  if (store.get(shuffleAtom)) {
+    unshuffled = [...first.map((i) => i.key), ...(unshuffled ?? queue.map((i) => i.key)), ...last.map((i) => i.key)]
+    store.set(queueAtom, [...queue.slice(0, index + 1), ...shuffled([...queue.slice(index + 1), ...first, ...last])])
+    return
+  }
+  store.set(queueAtom, [...first, ...queue, ...last])
+  store.set(indexAtom, index + first.length)
+}
+
 /** More like this: plays now, never joins the queue. */
 export function playInterlude(track: Track) {
   if (isRemote()) return sendCommand({ kind: 'PlayInterlude', trackIds: [track.id] }, () => playInterlude(track))

@@ -60,9 +60,24 @@ public class InferenceDeviceTests
         Assert.Contains("cudnn64_9.dll is missing", choice.Log);
     }
 
+    [Fact]
+    public void Auto_WithCoreMlButNoMetalGpu_FallsBackWithTheReason()
+    {
+        var source = new FakeProviders("CoreMLExecutionProvider") { UnusableReason = OrtProviderSource.NoMetalGpu };
+
+        var choice = InferenceService.ChooseSessions(InferenceDevice.Auto, false, source,
+            _ => throw new InvalidOperationException("must not be checked"));
+
+        Assert.Equal(ExecutionProvider.Cpu, choice.Sessions.Provider);
+        Assert.Equal("Analysis runs on the CPU: no GPU could be used (CoreML: Metal finds no GPU on this Mac).", choice.Log);
+    }
+
     private sealed class FakeProviders(params string[] available) : IProviderSource
     {
         public bool Throws { get; init; }
+        public string? UnusableReason { get; init; }
+
+        public string? Unusable(ExecutionProvider provider) => UnusableReason;
 
         public IReadOnlyList<string> Available() => Throws ? throw new InvalidOperationException("broken") : available;
 

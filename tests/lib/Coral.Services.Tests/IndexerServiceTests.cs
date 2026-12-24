@@ -852,7 +852,8 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         new ScanChannel(),
         Substitute.For<ILogger<LibraryService>>(),
         Substitute.For<IEmbeddingService>(),
-        Substitute.For<IArtworkMappingHelper>(),
+        // The real one: an album's genres come from it
+        new AlbumMappingHelper(TestDatabase.Context),
         Substitute.For<IFavoritedMappingHelper>());
 
     /// <summary>A copy of the Discovery album, every track tagged with this artist and album artist.</summary>
@@ -1596,7 +1597,7 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         var listed = 0;
         Assert.ThrowsAny<OperationCanceledException>(() =>
         {
-            foreach (var _ in DirectoryScanner.ListFiles(new DirectoryInfo(testFolder), "*", stop.Token))
+            foreach (var _ in FolderFiles.All(testFolder, stop.Token))
                 if (++listed == 5) stop.Cancel();
         });
         Assert.Equal(5, listed);
@@ -1738,7 +1739,7 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         // A's page: the compilation under "Appears on", not among A's releases
         var libraryService = new LibraryService(TestDatabase.Context, Substitute.For<IScanChannel>(),
             Substitute.For<ILogger<LibraryService>>(), Substitute.For<IEmbeddingService>(),
-            Substitute.For<IArtworkMappingHelper>(), Substitute.For<IFavoritedMappingHelper>());
+            Substitute.For<IAlbumMappingHelper>(), Substitute.For<IFavoritedMappingHelper>());
         var artistA = await TestDatabase.Context.Artists.SingleAsync(x => x.Name == "A");
         var page = (await libraryService.GetArtist(artistA.Id))!;
         Assert.Empty(page.Releases);

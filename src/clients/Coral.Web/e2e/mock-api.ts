@@ -72,23 +72,39 @@ function shuffle(url: URL): S['SimpleTrackDto'][] {
   return list.slice(0, Number(url.searchParams.get('limit') ?? 500))
 }
 
-/** Search over the fake library: names that contain the query, the first match as the top result. */
-function search(query: string): S['SearchResultPaginatedCustomData'] {
-  const has = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase())
-  const artists = has(artist.name) ? [artist] : []
-  const foundAlbums = simple.filter((a) => has(a.name))
-  const foundTracks = tracks.filter((t) => has(t.title))
-  const topResult: S['SearchTopResult'] | undefined = artists.length ? { kind: 'Artist', artist }
+/** 450 tracks, albums and artists that only a search finds ("reef"): more than two pages of each. */
+export const reef = Array.from({ length: 450 }, (_, i) => {
+  const n = String(i + 1).padStart(3, '0')
+  const by: S['SimpleArtistDto'] = { id: `00000000-0000-4000-8000-0000000a1${n}`, name: `Reef Artist ${n}`, favorited: false }
+  const on: S['SimpleAlbumDto'] = { ...simple[i % 3], id: `00000000-0000-4000-8000-0000000a2${n}`, name: `Reef Album ${n}` }
+  return { artist: by, album: on, track: { ...tracks[0], id: `00000000-0000-4000-8000-0000000a3${n}`, title: `Reef Track ${n}` } satisfies S['TrackDto'] }
+})
+
+/**
+ * Search over the fake library: names that contain the query, the first match as the top result. Paged as the server
+ * does: a type gives that list alone, and All gives artists, albums and the top result only on its first page.
+ */
+function search(url: URL): S['SearchResultPaginatedCustomData'] {
+  const query = (url.searchParams.get('query') ?? '').trim().toLowerCase()
+  const type = url.searchParams.get('type') ?? 'All'
+  const offset = Number(url.searchParams.get('offset') ?? 0)
+  const limit = Number(url.searchParams.get('limit') ?? 100)
+  const has = (name: string) => name.toLowerCase().includes(query)
+  const artists = [artist, ...reef.map((r) => r.artist)].filter((a) => has(a.name))
+  const foundAlbums = [...simple, ...reef.map((r) => r.album)].filter((a) => has(a.name))
+  const foundTracks = [...tracks, ...reef.map((r) => r.track)].filter((t) => has(t.title))
+  const topResult: S['SearchTopResult'] | undefined = artists.length ? { kind: 'Artist', artist: artists[0] }
     : foundAlbums.length ? { kind: 'Album', album: foundAlbums[0] }
       : foundTracks.length ? { kind: 'Track', track: foundTracks[0] } : undefined
-  const count = artists.length + foundAlbums.length + foundTracks.length
-  return {
-    availableRecords: 0, totalRecords: count, resultCount: count,
-    data: {
-      topResult, artists, albums: foundAlbums, tracks: foundTracks,
-      totalArtists: artists.length, totalAlbums: foundAlbums.length, totalTracks: foundTracks.length,
-    },
+  const page = <T>(list: T[], of: string) => type === of || (type === 'All' && (of === 'Tracks' || !offset)) ? list.slice(offset, offset + limit) : []
+  const data: S['SearchResult'] = {
+    topResult: type === 'All' && !offset ? topResult : undefined,
+    artists: page(artists, 'Artists'), albums: page(foundAlbums, 'Albums'), tracks: page(foundTracks, 'Tracks'),
+    totalArtists: artists.length, totalAlbums: foundAlbums.length, totalTracks: foundTracks.length,
   }
+  const [total, count] = type === 'Artists' ? [artists.length, data.artists.length]
+    : type === 'Albums' ? [foundAlbums.length, data.albums.length] : [foundTracks.length, data.tracks.length]
+  return { availableRecords: Math.max(0, total - offset - count), totalRecords: total, resultCount: count, data }
 }
 const user: S['UserDto'] = { id: '00000000-0000-4000-8000-0000000000b1', username: 'tester', role: 'Admin', hasPassword: true }
 const status: S['AuthStatusResponse'] = { requiresSetup: false, isAuthenticated: true, localSignInAvailable: false, instanceId: 'e2e' }
@@ -158,7 +174,7 @@ function summary(p: S['PlaylistDto']): S['PlaylistSummaryDto'] {
 type Answer = { json: unknown } | { status: number }
 type Routes = [method: string, path: RegExp, answer: (m: RegExpMatchArray, body: unknown, url: URL) => Answer][]
 const routes: Routes = [
-  ['GET', /^\/api\/search$/, (_, __, url) => ({ json: search(url.searchParams.get('query') ?? '') })],
+  ['GET', /^\/api\/search$/, (_, __, url) => ({ json: search(url) })],
   ['GET', /^\/api\/tracks\/page$/, (_, __, url) => {
     const list = trackList(url.searchParams.get('find') ?? '')
     const offset = Number(url.searchParams.get('offset') ?? 0)
@@ -245,7 +261,7 @@ function userRoutes(server: MockServer): Routes {
       const id = `00000000-0000-4000-8000-${String(server.folders.length).padStart(12, '0')}`
       // As the server answers: a held scan (scanHeld), or one queued (pendingScan, phase Waiting)
       const folder: S['MusicFolderDto'] = {
-        id, path: (body as S['AddMusicFolderRequest']).path, trackCount: 0, lastScan: '0001-01-01T00:00:00',
+        id, path: (body as S['AddMusicFolderRequest']).path, trackCount: 0, lastScan: '0001-01-01T00:00:00', albumsWithoutName: 'FolderName',
         scanHeld: server.gpuOffer, pendingScan: server.gpuOffer ? null : scanOf(id, { phase: 'Waiting' }),
       }
       server.folders = [...server.folders, folder]

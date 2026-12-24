@@ -41,10 +41,14 @@ public class ScanReporter : IScanReporter
 
     private readonly TrackListCache? _trackList;
 
-    public ScanReporter(IHubContext<LibraryHub, ILibraryHubClient> hubContext, TrackListCache? trackList = null)
+    private readonly MergedNamesCache? _mergedNames;
+
+    public ScanReporter(IHubContext<LibraryHub, ILibraryHubClient> hubContext, TrackListCache? trackList = null,
+        MergedNamesCache? mergedNames = null)
     {
         _hubContext = hubContext;
         _trackList = trackList;
+        _mergedNames = mergedNames;
     }
 
     public void RegisterScan(Guid? requestId, int expectedTracks, MusicLibrary library)
@@ -68,12 +72,12 @@ public class ScanReporter : IScanReporter
     };
 
     /// <summary>
-    /// An index scan is queued: clients show "Waiting to scan" from now on. Scheduled and file watcher scans stay quiet
+    /// An index scan or a regroup is queued: clients show "Waiting to scan" from now on. Scheduled and file watcher scans stay quiet
     /// until their files are counted, as before.
     /// </summary>
     public async Task Queued(ScanJob job)
     {
-        if (job.Type != ScanType.Index || job.RequestId is not { } requestId) return;
+        if (job.Type == ScanType.Rename || job.RequestId is not { } requestId) return;
 
         var progress = NewProgress(requestId, job.Library) with
         {
@@ -154,6 +158,7 @@ public class ScanReporter : IScanReporter
         if (Update(requestId.Value, p => p with { IndexingDone = true }) is not { } progress) return;
         // The tracks are saved, and the apps load their lists again when they hear it.
         _trackList?.Clear();
+        _mergedNames?.Clear();
         // Tracks are still to be analysed: clients can show the saved ones now, not when the scan completes.
         if (progress.EmbeddingsCompleted < progress.EmbeddingsQueued) await EmitProgress(progress);
         await CompleteWhenDone(requestId.Value);
@@ -256,6 +261,7 @@ public class ScanReporter : IScanReporter
     {
         // The apps load the library again: the Tracks list must too.
         _trackList?.Clear();
+        _mergedNames?.Clear();
         await _hubContext.Clients.All.LibraryScanComplete(scanComplete);
     }
 

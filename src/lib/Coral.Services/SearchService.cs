@@ -24,6 +24,9 @@ namespace Coral.Services
     ///   then the albums of matching tracks, in the order of their best track.
     /// - Artists: direct name matches by bm25, then the artists of matching tracks, in the order of their best track.
     ///
+    /// Matches with the same bm25 keep one order (the search row, then a track's artists in their order), so each match
+    /// is on exactly one page.
+    ///
     /// Paging (offset/limit):
     /// - type All: tracks are paged; artists, albums and the top result come once, on offset 0
     ///   (the first `limit` of each). Later pages carry tracks only. AvailableRecords/TotalRecords count tracks.
@@ -42,12 +45,16 @@ namespace Coral.Services
 
         private readonly CoralDbContext _context;
         private readonly IFavoritedMappingHelper _favoritedMappingHelper;
+        private readonly IAlbumMappingHelper _albumMappingHelper;
         private static readonly Regex _keywordExtractionRegex = RegexPatterns.KeywordExtraction();
 
-        public SearchService(CoralDbContext context, IFavoritedMappingHelper favoritedMappingHelper)
+        /// <param name="albumMappingHelper">Fills the albums' label, catalogue number and genres; null: one of its own.</param>
+        public SearchService(CoralDbContext context, IFavoritedMappingHelper favoritedMappingHelper,
+            IAlbumMappingHelper? albumMappingHelper = null)
         {
             _context = context;
             _favoritedMappingHelper = favoritedMappingHelper;
+            _albumMappingHelper = albumMappingHelper ?? new AlbumMappingHelper(context);
         }
 
         private record RankedTrack
@@ -97,17 +104,18 @@ namespace Coral.Services
                 .SqlQueryRaw<RankedTrack>(
                     "SELECT t.Id AS Id, t.AlbumId AS AlbumId FROM TrackSearch "
                     + "JOIN Tracks t ON t.Id = TrackSearch.id "
-                    + "WHERE TrackSearch MATCH {0} ORDER BY bm25(TrackSearch)", ftsQuery)
+                    + "WHERE TrackSearch MATCH {0} ORDER BY bm25(TrackSearch), TrackSearch.rowid", ftsQuery)
                 .ToListAsync();
             var directAlbumIds = await RankedIds(
-                "SELECT id AS Value FROM AlbumSearch WHERE AlbumSearch MATCH {0} ORDER BY bm25(AlbumSearch)", ftsQuery);
+                "SELECT id AS Value FROM AlbumSearch WHERE AlbumSearch MATCH {0} ORDER BY bm25(AlbumSearch), rowid", ftsQuery);
             var directArtistIds = await RankedIds(
-                "SELECT id AS Value FROM ArtistSearch WHERE ArtistSearch MATCH {0} ORDER BY bm25(ArtistSearch)", ftsQuery);
+                "SELECT id AS Value FROM ArtistSearch WHERE ArtistSearch MATCH {0} ORDER BY bm25(ArtistSearch), rowid", ftsQuery);
             var trackArtistIds = await RankedIds(
                 "SELECT awr.ArtistId AS Value FROM TrackSearch "
                 + "JOIN ArtistWithRoleTrack x ON x.TracksId = TrackSearch.id "
                 + "JOIN ArtistsWithRoles awr ON awr.Id = x.ArtistsId "
-                + "WHERE TrackSearch MATCH {0} ORDER BY bm25(TrackSearch)", ftsQuery);
+                + "WHERE TrackSearch MATCH {0} "
+                + "ORDER BY bm25(TrackSearch), TrackSearch.rowid, x.AppearanceOrder, awr.Id", ftsQuery);
 
             rankedTracks = await ArtistMatchesFirst(rankedTracks.DistinctBy(t => t.Id).ToList(), directArtistIds);
             var trackIds = rankedTracks.Select(t => t.Id).ToList();
@@ -300,6 +308,7 @@ namespace Coral.Services
                     } : null
                 })
                 .ToListAsync();
+            await _albumMappingHelper.MapAlbums(albums);
             return albums.OrderBy(a => ids.IndexOf(a.Id)).ToList();
         }
 
@@ -368,6 +377,7 @@ namespace Coral.Services
                     }
                 })
                 .ToListAsync();
+            await _albumMappingHelper.MapAlbums(tracks.Select(t => t.Album));
             // the database returns them in its own order: put them back in bm25 order
             return tracks.OrderBy(t => ids.IndexOf(t.Id)).ToList();
         }

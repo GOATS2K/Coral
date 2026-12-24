@@ -93,13 +93,20 @@ extension XCUIElement {
     func disappears(within timeout: TimeInterval) -> Bool { waitUntil(timeout: timeout) { !exists } }
 
     /// Focuses the field, waits for the keyboard (keys typed before it's up are dropped: CI typed "e Album" for
-    /// "CI Fixture Album"), replaces the text and checks it took, retyping up to twice.
+    /// "CI Fixture Album"), replaces the text and waits until the field shows it, retyping up to twice. On a slow
+    /// simulator the text shows some time after typeText returns, so one read right away can miss it.
     func enter(_ text: String, in app: XCUIApplication) {
-        for _ in 0..<3 {
-            tap()
+        for attempt in 0..<3 {
+            if attempt == 0 {
+                tap()
+            } else {
+                // The field may have text now. A tap in the middle can put the caret inside it (a centred field), and delete
+                // only removes what is before the caret: CI got "UI test 3584635846" for "UI test 35846".
+                coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            }
             _ = app.keyboards.firstMatch.appears(within: 5)
             clearAndType(text)
-            if value as? String == text { return }
+            if waitUntil(timeout: 5, { value as? String == text }) { return }
         }
         XCTFail("the field reads \(value ?? "nothing") instead of \(text)")
     }

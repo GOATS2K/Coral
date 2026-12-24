@@ -193,10 +193,13 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Logout()
     {
         var deviceIdClaim = User.FindFirst(AuthConstants.ClaimTypes.DeviceId)?.Value;
-        if (Guid.TryParse(deviceIdClaim, out var deviceId))
-        {
-            await _authService.LogoutAsync(deviceId);
-        }
+        // As SessionAuthMiddleware reads it: jti in a JWT, Coral's own claim in the cookie
+        var tokenIdClaim = User.FindFirst(JwtRegisteredClaimNames.Jti)?.Value
+            ?? User.FindFirst(AuthConstants.ClaimTypes.TokenId)?.Value;
+        // The browser signed in again before this sign-out ran: its cookie is the new session's, so it stays.
+        if (Guid.TryParse(deviceIdClaim, out var deviceId) && Guid.TryParse(tokenIdClaim, out var tokenId)
+            && !await _authService.LogoutAsync(deviceId, tokenId))
+            return NoContent();
 
         // Sign out from cookie authentication
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);

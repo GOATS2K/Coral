@@ -1,7 +1,10 @@
 using System.Security.Cryptography;
 using Coral.Database.Models;
+using Coral.Services.DataMigrations;
 using Coral.Services.Indexer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Xunit;
 
@@ -230,6 +233,69 @@ public partial class IndexerServiceTests
 
         Assert.Equal("Tides", await AlbumNameOf(bonus));
         Assert.Equal(before, await StateOf(root));
+    }
+
+    /// <summary>These files as an older Coral stored them, then #475's data migration, as at the start of an upgrade.</summary>
+    private async Task UpgradeFromAnOlderCoral(string root)
+    {
+        await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath.StartsWith(root))
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.OwnAlbumTagged, (bool?)null));
+        TestDatabase.Context.ChangeTracker.Clear();
+        var provider = new ServiceCollection().AddSingleton(TestDatabase.Context).AddLogging().BuildServiceProvider();
+        await new ReadReleaseTags().Run(provider, CancellationToken.None);
+        TestDatabase.Context.ChangeTracker.Clear();
+    }
+
+    [Theory]
+    [InlineData("Tides", "Ana", false)]                // the folder is named as its album
+    [InlineData("Tides", "", false)]                   // and no album artist: the folder album has the same key
+    [InlineData("Ana - Tides (2020)", "Ana", false)]
+    [InlineData("Ana - Tides (2020)", "", false)]
+    [InlineData("Ana - Tides (2020)", "Ana", true)]    // with a picture, it would be an album of its own
+    public async Task AnAdoptedFile_StaysInTheRelease_AfterTheReleaseTagsMigration(string folderName, string albumArtist, bool picture)
+    {
+        var root = NewLibraryFolder();
+        var folder = Path.Combine(root, folderName);
+        for (var i = 0; i < 2; i++)
+            await Tag(CopyTestFile(folder, i, $"0{i + 1}.flac"), "Tides", "Ana", albumArtist, $"Tide {i}");
+        var bonus = await Loose(folder, "03 bonus.flac", "Ana", "Bonus", picture ? SolidPng(SkiaSharp.SKColors.Blue) : null);
+        var loose = await Loose(Path.Combine(root, "Downloads"), "1.flac", "Ana", "One");
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        await UpgradeFromAnOlderCoral(root);
+        Assert.False(await TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath == bonus).Select(t => t.OwnAlbumTagged).SingleAsync());
+        var before = await StateOf(root);
+        Assert.Equal("Tides", before.Single(t => t.Path == bonus).Album);
+
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+
+        Assert.Equal(UnknownName, await AlbumNameOf(loose));
+        Assert.Equal(before.Where(t => t.Path != loose), (await StateOf(root)).Where(t => t.Path != loose));
+
+        await Change(library, AlbumsWithoutName.FolderName);
+
+        Assert.Equal(before, await StateOf(root));
+    }
+
+    [Fact]
+    public async Task LooseFilesBesideATaggedAlbumNamedAsTheFolder_StillMove_AfterTheReleaseTagsMigration()
+    {
+        // More loose files than tagged ones: the folder is no release, and the loose ones share its album by name only
+        var root = NewLibraryFolder();
+        var folder = Path.Combine(root, "Tides");
+        var tagged = CopyTestFile(folder, 1, "1.flac");
+        await Tag(tagged, "Tides", "Cy", "", "Shore");
+        var loose = await Loose(folder, "2.flac", "Ana", "Two");
+        var loose2 = await Loose(folder, "3.flac", "Ana", "Three");
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        await UpgradeFromAnOlderCoral(root);
+
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+
+        Assert.Equal("Tides", await AlbumNameOf(tagged));
+        Assert.Equal(UnknownName, await AlbumNameOf(loose));
+        Assert.Equal(UnknownName, await AlbumNameOf(loose2));
     }
 
     /// <summary>Folders of every kind, and one tagged album. Returns the root.</summary>

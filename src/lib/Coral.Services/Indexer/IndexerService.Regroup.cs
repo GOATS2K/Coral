@@ -139,13 +139,19 @@ public partial class IndexerService
 
         var loose = tracks.Where(LooseFiles.IsLoose).ToList();
         _readTagged.UnionWith(tracks.Where(t => !LooseFiles.IsLoose(t)).Select(t => t.Path));
+        // Untagged files on a release of their folder: it adopted them, so they stay. Only on an album named as the
+        // folder can that also be the folder album, and there the rule for adopting decides.
+        var onRelease = await UntaggedOnARelease(loose);
+        var folderName = Path.GetFileName(Path.GetDirectoryName(files[0].Path));
+        loose.RemoveAll(t => onRelease.TryGetValue(t.Path, out var album) && album != folderName);
         if (loose.Count == 0)
             return new RegroupedFolder(events, left);
         var siblings = await StoredSiblings(loose);
 
         // Stored before OwnAlbumTagged was kept, a file may be one its folder's release adopted: it stays there. A file
         // known to be loose is never adopted here: albums that have a name don't change.
-        var known = files.Where(f => f.Tagged == false).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        var known = files.Where(f => f.Tagged == false && !onRelease.ContainsKey(f.Path))
+            .Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         var maybeAdopted = loose.Where(t => !known.Contains(t.Path)).ToList();
         AdoptUntaggedFiles(maybeAdopted, [.. siblings,
             .. loose.Where(t => known.Contains(t.Path)).Select(_ => new FolderSibling(null, null, null, null, null, null))]);
@@ -176,6 +182,39 @@ public partial class IndexerService
         foreach (var (album, albumTracks) in albums.Values)
             await PickArtwork(album, albumTracks, folderIsAlbum, CancellationToken.None);
         return new RegroupedFolder(events, left);
+    }
+
+    /// <summary>
+    /// The files stored as untagged whose album (name and group key) a tagged file of their folder has too: path → that
+    /// album's name. A scan stores a file its release adopts as tagged, but the data migration ReadReleaseTags stored
+    /// the ones an older Coral adopted as untagged.
+    /// </summary>
+    private async Task<Dictionary<string, string>> UntaggedOnARelease(List<ATL.Track> loose)
+    {
+        if (loose.Count == 0)
+            return [];
+        var directory = Path.GetDirectoryName(loose[0].Path)!;
+        var prefix = directory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var stored = (await _context.Tracks.AsNoTracking()
+                .Where(t => t.AudioFile.FilePath.StartsWith(prefix))
+                .Select(t => new
+                {
+                    t.AudioFile.FilePath, t.OwnAlbumTagged,
+                    Album = new
+                    {
+                        Name = t.OwnAlbumName ?? t.Album.Name,
+                        GroupKey = t.OwnAlbumName != null ? t.OwnGroupKey : t.Album.GroupKey,
+                    },
+                })
+                .ToListAsync())
+            .Where(t => Path.GetDirectoryName(t.FilePath) == directory)
+            .ToList();
+        var loosePaths = loose.Select(t => t.Path).ToHashSet(StringComparer.Ordinal);
+        var releases = stored.Where(t => t.OwnAlbumTagged != false && !loosePaths.Contains(t.FilePath))
+            .Select(t => t.Album).ToHashSet();
+        return stored.Where(t => t.OwnAlbumTagged == false && releases.Contains(t.Album))
+            .DistinctBy(t => t.FilePath, StringComparer.Ordinal)
+            .ToDictionary(t => t.FilePath, t => t.Album.Name, StringComparer.Ordinal);
     }
 
     /// <summary>The files' tags. One that can't be read keeps its album, and the others are grouped without it.</summary>

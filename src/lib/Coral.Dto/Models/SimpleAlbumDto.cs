@@ -14,5 +14,7 @@ namespace Coral.Dto.Models
         public ArtworkDto? Artworks { get; set; }
         public DateTime CreatedAt { get; set; }
         public bool Favorited { get; set; }
+        /// <summary>The album's tracks: a list can keep a release's height before its tracks load.</summary>
+        public int TrackCount { get; set; }
     }
 }

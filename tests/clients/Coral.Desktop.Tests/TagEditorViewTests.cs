@@ -47,6 +47,7 @@ public class TagEditorViewTests
             [
                 Tag("title", t.Title), Tag("artist", "Test Artist"), Tag("album", "Made Up Album"), Tag("album_artist", "Test Artist"),
                 Tag("date", "2021-05-14"), Tag("track", $"{n}"), Tag("genre", n == 3 ? "Ambient" : "Electronic"), Tag("mood", "calm"),
+                Tag("label", "Tide Records; Other Org") with { Count = 2 },
             ],
         };
     }
@@ -132,6 +133,8 @@ public class TagEditorViewTests
             Assert.Equal("Different values", Box(window, "Genre").Watermark);
             Assert.Equal("Data of another app, for example Serato", Box(window, "Serato Markers").Text);
             Assert.Equal("calm", Box(window, "MOOD").Text);
+            // A field the files store twice says so, as on the web
+            Assert.Contains("Label · 2 values", Texts(window));
             // The guest Coral reads from the second title, as a pill at its artist's end.
             await Pump(() => Texts(window).Contains("Guest Person"));
             Assert.Contains("Guest", Texts(window));

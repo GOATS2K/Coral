@@ -24,11 +24,17 @@ public enum TagSaveKind { Tags, Rename, Cover }
 public sealed record TagFile(Guid Id, string FileName, string Stamp, IReadOnlyDictionary<string, string> Tags, IReadOnlyList<string> AppData)
 {
     public string Value(string key) => Tags.GetValueOrDefault(key) ?? "";
+
+    /// <summary>How many values the file stores for a tag (several frames, or two names): their values are joined.</summary>
+    public IReadOnlyDictionary<string, int> Counts { get; init; } = new Dictionary<string, int>();
     public string Stem => Path.GetFileNameWithoutExtension(FileName);
 
     public static TagFile From(TrackTagsDto t) => new(t.TrackId, t.FileName, t.Stamp,
         t.Tags.Where(x => x.Value is not null).GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.Last().Value!),
-        t.AppData.Select(a => a.Name).ToList());
+        t.AppData.Select(a => a.Name).ToList())
+    {
+        Counts = t.Tags.Where(x => x.Count > 1).GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.Max(x => x.Count)),
+    };
 }
 
 /// <summary>A segment of a segmented control: the tabs, Save to, Case.</summary>
@@ -73,6 +79,10 @@ public sealed partial class TagField : ObservableObject, IGridCell
 
     public string Key { get; }
     public string Label { get; }
+
+    /// <summary>A field the files store several times: "Label · 2 values". Kept as stored unless edited.</summary>
+    public int Values { get; init; } = 1;
+    public string Heading => Values > 1 ? $"{Label} · {Values} values" : Label;
     public int Span { get; }
     public string? Was { get; }
     public Guid? FileId { get; }
@@ -393,7 +403,10 @@ public sealed partial class TagEditorDialog : ObservableObject
             var was = values.Count == 1 ? values[0] : null;
             var data = IsDataValue(was) || (was is null && Files.Any(f => IsDataValue(f.Value(key))));
             var known = Known.FirstOrDefault(k => k.Key == key);
-            return new TagField(key, TagName(key), known?.Span ?? OtherSpan, was, null, data, Changed);
+            return new TagField(key, TagName(key), known?.Span ?? OtherSpan, was, null, data, Changed)
+            {
+                Values = Files.Max(f => f.Counts.GetValueOrDefault(key, 1)),
+            };
         }
 
         var single = Single;
@@ -428,7 +441,7 @@ public sealed partial class TagEditorDialog : ObservableObject
             var longest = Files.Max(f => f.Value(key).Length);
             var field = Shared(key);
             // The room a value needs, by what the files hold, so a field does not jump while you type.
-            field = new TagField(key, field.Label, field.IsData || field.IsLong ? 0 : longest > 40 ? 3 : longest > 16 ? 2 : 1, field.Was, null, field.IsData, Changed);
+            field = new TagField(key, field.Label, field.IsData || field.IsLong ? 0 : longest > 40 ? 3 : longest > 16 ? 2 : 1, field.Was, null, field.IsData, Changed) { Values = field.Values };
             _others.Add(field);
             Others.Add(field);
         }

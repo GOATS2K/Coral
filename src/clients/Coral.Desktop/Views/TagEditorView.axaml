@@ -223,7 +223,7 @@
     <!-- A field: its name above it, small. The artist field has the guests and remixers at its end. -->
     <DataTemplate DataType="vm:TagField">
       <DockPanel Classes="field" Classes.data="{Binding IsData}">
-        <TextBlock Classes="teName" Classes.changed="{Binding Changed}" Text="{Binding Label}" />
+        <TextBlock Classes="teName" Classes.changed="{Binding Changed}" Text="{Binding Heading}" />
         <TextBox Classes="te" Classes.changed="{Binding Changed}" Classes.long="{Binding IsLong}" Classes.data="{Binding IsData}"
                  Text="{Binding Text}" Watermark="{Binding Watermark}" IsReadOnly="{Binding IsData}" AcceptsReturn="{Binding IsLong}"
                  ToolTip.Tip="{Binding DataTip}" AutomationProperties.Name="{Binding Label}">

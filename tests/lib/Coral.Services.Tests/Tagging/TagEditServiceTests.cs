@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using System.Collections.Immutable;
 using Coral.Database.Models;
 using Coral.Dto.Models;
@@ -25,6 +26,31 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     private readonly PlayingTracks _playing = new();
     private readonly TagSaveProgress _progress = new();
 
+    /// <summary>The one owner of the library's files in a test that has one, as the scan worker is in the server.</summary>
+    private Channel<Func<Task>>? _owner;
+
+    /// <summary>Runs work with the owner and waits for it.</summary>
+    private async Task Owned(Func<Task> work)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await _owner!.Writer.WriteAsync(async () =>
+        {
+            try
+            {
+                await work();
+                done.SetResult();
+            }
+            catch (Exception e)
+            {
+                done.SetException(e);
+            }
+        });
+        await done.Task;
+    }
+
+    /// <summary>Asks the owner for a scan, as a user or a file event would, and doesn't wait.</summary>
+    private void AskForScan() => _owner!.Writer.TryWrite(Scan);
+
     /// <summary>The user's save progress when the save asked for its scan: every file done.</summary>
     internal SaveProgressDto? ProgressAtRefresh { get; private set; }
     private readonly TagWriteQueue _queue = new();
@@ -35,6 +61,8 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     public void Dispose()
     {
         _stop.Cancel();
+        if (Directory.Exists(_root + "-away"))
+            Directory.Delete(_root + "-away", recursive: true);
         // On Windows a file a finished read left to the garbage collector (an image a scan decoded) is still open
         // for a moment: the folder goes once the finalizers have run
         for (var attempt = 0; Directory.Exists(_root); attempt++)
@@ -58,6 +86,15 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         public async Task Refresh(IReadOnlyCollection<Guid> trackIds, CancellationToken cancellationToken, bool wait = true)
         {
             tests.ProgressAtRefresh = tests._progress.Of(tests._user);
+            // With an owner (the scan worker in the server), the scan runs there: never beside the tag editor's work
+            if (tests._owner != null)
+                await tests.Owned(() => ScanFiles(trackIds, cancellationToken));
+            else
+                await ScanFiles(trackIds, cancellationToken);
+        }
+
+        private async Task ScanFiles(IReadOnlyCollection<Guid> trackIds, CancellationToken cancellationToken)
+        {
             var context = tests.TestDatabase.Context;
             var files = await context.Tracks.Where(t => trackIds.Contains(t.Id)).Select(t => t.AudioFileId).ToListAsync(cancellationToken);
             await context.AudioFiles.Where(f => files.Contains(f.Id))
@@ -854,16 +891,134 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         }
     }
 
+    /// <summary>
+    /// A scan asked for before, during and after a rename of 200 files, and during its Undo, 20 times: one owner runs
+    /// them in turn, so every id, play and playlist row stays, and every track's file is where the library says.
+    /// </summary>
+    [SkippableFact]
+    public async Task ScansAroundARenameOf200FilesAndItsUndo_KeepEveryTrack()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(async folder =>
+        {
+            var source = Directory.GetFiles(folder, "*.flac")[0];
+            var writer = new TagWriter(NullLogger<TagWriter>.Instance);
+            for (var i = 3; i <= 200; i++)
+            {
+                var copy = Path.Combine(folder, $"{i:D3} - Copy {i}.flac");
+                File.Copy(source, copy);
+                await writer.WriteAsync(copy, new TagChanges(new Dictionary<string, string?> { ["title"] = $"Copy {i}", ["track"] = $"{i}" }), null, CancellationToken.None);
+            }
+        });
+        var ids = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.LibraryId == _library.Id).Select(t => t.Id).ToListAsync();
+        Assert.Equal(200, ids.Count);
+        var playlist = new Playlist { Id = Guid.NewGuid(), Name = "Kept", Description = "", UserId = _user, Tracks = [] };
+        TestDatabase.Context.Playlists.Add(playlist);
+        for (var i = 0; i < ids.Count; i++)
+        {
+            TestDatabase.Context.PlaylistTracks.Add(new PlaylistTrack { Id = Guid.NewGuid(), PlaylistId = playlist.Id, TrackId = ids[i], Position = i });
+            TestDatabase.Context.TrackPlays.Add(new TrackPlay { Id = Guid.NewGuid(), UserId = _user, TrackId = ids[i], PlayedAt = DateTime.UtcNow });
+        }
+        await TestDatabase.Context.SaveChangesAsync();
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        _owner = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
+        Exception? failed = null;
+        var owner = Task.Run(async () =>
+        {
+            await foreach (var job in _owner.Reader.ReadAllAsync())
+            {
+                try
+                {
+                    await job();
+                }
+                catch (Exception e)
+                {
+                    // Kept to fail the test, and the owner goes on so nothing waits for ever
+                    failed ??= e;
+                }
+            }
+        });
+        _queue.Owner = work => _owner.Writer.WriteAsync(() => work(CancellationToken.None));
+        try
+        {
+            for (var round = 0; round < 20; round++)
+            {
+                var steps = new TagSteps(_undo, new OwnChanges(TimeProvider.System))
+                {
+                    // Scans asked for while it runs, at many of its steps
+                    At = (_, n) => { if (n % 97 == 0) AskForScan(); },
+                };
+                AskForScan();
+                if (round % 2 == 0)
+                    await Service(steps).Rename(_user, new RenameRequestDto(ids, "{albumartist} - {album} ({year})/{track} {title}"), CancellationToken.None);
+                else
+                    await Service(steps).Undo(_user, CancellationToken.None);
+                AskForScan();
+                await Owned(() => Task.CompletedTask);
+                Assert.Null(failed);
+
+                await Owned(async () =>
+                {
+                    TestDatabase.Context.ChangeTracker.Clear();
+                    var now = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).Where(t => ids.Contains(t.Id)).ToListAsync();
+                    Assert.Equal(200, now.Count);
+                    Assert.All(now, t => Assert.True(File.Exists(t.AudioFile.FilePath), $"Round {round}: {t.AudioFile.FilePath}"));
+                    Assert.Equal(200, await TestDatabase.Context.PlaylistTracks.CountAsync(p => p.PlaylistId == playlist.Id && ids.Contains(p.TrackId)));
+                    Assert.Equal(200, await TestDatabase.Context.TrackPlays.CountAsync(p => ids.Contains(p.TrackId)));
+                    Assert.Equal(200, await TestDatabase.Context.Tracks.CountAsync(t => t.AudioFile.LibraryId == _library.Id));
+                });
+            }
+        }
+        finally
+        {
+            _queue.Owner = null;
+            _owner.Writer.Complete();
+            await owner;
+            _owner = null;
+        }
+    }
+
+    /// <summary>
+    /// A record a power cut left as zeros: it is kept with what its folder keeps, the start leaves it, and saves and Undo
+    /// of that user say so. It never counts as empty.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARecordThatCantBeRead_IsKept_AndStopsSaves(bool zeros)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
+        var (service, ids) = await AlbumWithPlaylist();
+        await service.SaveCover(_user, ids, null, SaveTarget.Folder, CancellationToken.None);
+        var record = Path.Combine(_root, ".undo", $"{_user}.json");
+        var text = await File.ReadAllBytesAsync(record);
+        await File.WriteAllBytesAsync(record, zeros ? new byte[text.Length] : text[..(text.Length / 2)]);
+        var kept = Directory.EnumerateFiles(Path.Combine(_root, ".undo"), "*.jpg", SearchOption.AllDirectories).ToList();
+        Assert.NotEmpty(kept);
+
+        await Service().Recover(CancellationToken.None);
+        var save = await Assert.ThrowsAsync<TagEditException>(() =>
+            Service().Save(_user, [Change(ids[0], ("genre", "Dub"))], SaveTarget.Files, CancellationToken.None));
+        var undone = await Assert.ThrowsAsync<TagEditException>(() => Service().Undo(_user, CancellationToken.None));
+
+        Assert.Equal(TagEditService.DamagedReason, save.Message);
+        Assert.Equal(TagEditService.DamagedReason, undone.Message);
+        Assert.All(kept, f => Assert.True(File.Exists(f)));
+        Assert.True(File.Exists(record));
+    }
+
     // MARK: Every step stopped (the user's test after QA of 04299b3)
 
     /// <summary>A track's file: where the library says it is, and its bytes.</summary>
     private sealed record TrackFile(string Path, byte[] Bytes);
 
     /// <summary>The library as a user sees it: each track's file, every other file in the music folder, playlists and plays.</summary>
-    private sealed record LibraryState(Dictionary<Guid, TrackFile> Tracks, Dictionary<string, byte[]> Others, int PlaylistRows, int Plays)
+    private sealed record LibraryState(Dictionary<Guid, TrackFile> Tracks, Dictionary<string, byte[]> Others, int PlaylistRows, int Plays, string Covers)
     {
         public bool SameAs(LibraryState other) =>
-            Tracks.Count == other.Tracks.Count && PlaylistRows == other.PlaylistRows && Plays == other.Plays
+            Tracks.Count == other.Tracks.Count && PlaylistRows == other.PlaylistRows && Plays == other.Plays && Covers == other.Covers
             && Tracks.All(t => other.Tracks.TryGetValue(t.Key, out var o) && o.Path == t.Value.Path && o.Bytes.AsSpan().SequenceEqual(t.Value.Bytes))
             && Others.Count == other.Others.Count
             && Others.All(f => other.Others.TryGetValue(f.Key, out var o) && o.AsSpan().SequenceEqual(f.Value));
@@ -872,7 +1027,8 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
             string.Join(", ", Tracks.Values.Select(t => $"{Path.GetFileName(t.Path)}:{t.Bytes.Length}").Concat(Others.Select(f => $"{Path.GetFileName(f.Key)}:{f.Value.Length}")));
     }
 
-    private async Task<LibraryState> Capture()
+    /// <param name="covers">Also each album's cover in Coral (a scan picks the files' own again after other changes).</param>
+    private async Task<LibraryState> Capture(bool covers = false)
     {
         TestDatabase.Context.ChangeTracker.Clear();
         var tracks = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).Where(t => t.AudioFile.LibraryId == _library.Id).ToListAsync();
@@ -887,8 +1043,13 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
                 others[file] = await File.ReadAllBytesAsync(file);
         }
         var ids = files.Keys.ToList();
+        // Each album's cover in Coral: whether it is only in Coral, and its picture's files
+        var albums = tracks.Select(t => t.AlbumId).Distinct().ToList();
+        var coverRows = (await TestDatabase.Context.Artworks.AsNoTracking().Where(a => albums.Contains(a.AlbumId)).ToListAsync())
+            .Select(a => $"{a.AlbumId}:{a.CoralOnly}:{string.Join(",", a.Paths.Select(p => File.Exists(p.Path) ? new FileInfo(p.Path).Length : -1).Order())}")
+            .Order();
         return new LibraryState(files, others, await TestDatabase.Context.PlaylistTracks.CountAsync(p => ids.Contains(p.TrackId)),
-            await TestDatabase.Context.TrackPlays.CountAsync(p => ids.Contains(p.TrackId)));
+            await TestDatabase.Context.TrackPlays.CountAsync(p => ids.Contains(p.TrackId)), covers ? string.Join("|", coverRows) : "");
     }
 
     /// <summary>Runs an operation with a stop at step <paramref name="at"/>; false when it ran to its end first.</summary>
@@ -953,6 +1114,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     /// <summary>Every track and every other file is its old or its new version, byte for byte; ids, playlists, plays are there.</summary>
     private static void OldOrNew(LibraryState now, LibraryState before, LibraryState after, string at)
     {
+        Assert.True(now.Covers == before.Covers || now.Covers == after.Covers, $"{at}: covers {now.Covers}");
         Assert.Equal(before.PlaylistRows, now.PlaylistRows);
         Assert.Equal(before.Plays, now.Plays);
         Assert.Equal(before.Tracks.Keys.Order(), now.Tracks.Keys.Order());
@@ -974,14 +1136,14 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     /// Every step of an operation (or of its Undo) gets the fault, before and after it. After each: every file is the
     /// old or the new version, byte for byte; ids, playlists and plays are there; and Undo works.
     /// </summary>
-    private async Task EveryStep(Func<TagEditService, Task> save, bool stopTheUndo, Fault fault)
+    private async Task EveryStep(Func<TagEditService, Task> save, bool stopTheUndo, Fault fault, bool covers = false)
     {
-        var before = await Capture();
+        var before = await Capture(covers);
         await save(Service());
-        var after = await Capture();
+        var after = await Capture(covers);
         Assert.False(before.SameAs(after), "The operation changes nothing");
         await Service().Undo(_user, CancellationToken.None);
-        Assert.True(before.SameAs(await Capture()), $"Undo: {(await Capture()).Describe()}");
+        Assert.True(before.SameAs(await Capture(covers)), $"Undo: {(await Capture(covers)).Describe()}");
 
         var hits = 0;
         for (var at = 1; at < 5000; at++)
@@ -1040,20 +1202,20 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
                 case Fault.FolderAway when hit:
                     // While it is away a start leaves the operation unfinished, and no track loses its id
                     await Restart();
-                    var away = await Capture();
+                    var away = await Capture(covers);
                     Assert.Equal(before.Tracks.Keys.Order(), away.Tracks.Keys.Order());
                     Assert.Equal(before.PlaylistRows, away.PlaylistRows);
                     MusicBack();
                     await Restart();
                     break;
             }
-            OldOrNew(await Capture(), before, after, where);
+            OldOrNew(await Capture(covers), before, after, where);
             Assert.Empty(Directory.EnumerateFiles(_root, "*" + TagWriter.TempSuffix, new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }));
 
             // Undo works
-            if (!(await Capture()).SameAs(before))
+            if (!(await Capture(covers)).SameAs(before))
                 await Service().Undo(_user, CancellationToken.None);
-            Assert.True(before.SameAs(await Capture()), $"Undo after {where}: {(await Capture()).Describe()}");
+            Assert.True(before.SameAs(await Capture(covers)), $"Undo after {where}: {(await Capture(covers)).Describe()}");
             if (!hit)
                 break;
         }
@@ -1163,6 +1325,17 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         var (_, ids) = await AlbumWithPlaylist();
         var blue = await TagFixtures.Picture(_root, "blue");
         await EveryStep(s => s.SaveCover(_user, ids, blue, SaveTarget.Files, CancellationToken.None), stopTheUndo, fault);
+    }
+
+    [SkippableTheory]
+    [MemberData(nameof(Faults))]
+    public async Task EveryStep_CoralCover(bool stopTheUndo, Fault fault)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
+        var (_, ids) = await AlbumWithPlaylist();
+        var blue = await TagFixtures.Picture(_root, "blue", "64x64");
+        await EveryStep(s => s.SaveCover(_user, ids, blue, SaveTarget.Coral, CancellationToken.None), stopTheUndo, fault, covers: true);
     }
 
     [SkippableTheory]

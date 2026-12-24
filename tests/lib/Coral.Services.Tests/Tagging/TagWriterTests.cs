@@ -347,7 +347,8 @@ public class TagWriterTests : IDisposable
         var everyone = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null);
         rules.SetAccessRuleProtection(isProtected: true, preserveInheritance: true);
         rules.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(everyone,
-            System.Security.AccessControl.FileSystemRights.WriteExtendedAttributes, System.Security.AccessControl.AccessControlType.Deny));
+            // A right Coral never uses on a music file (denying a write right would refuse Coral's own write)
+            System.Security.AccessControl.FileSystemRights.ExecuteFile, System.Security.AccessControl.AccessControlType.Deny));
         new FileInfo(path).SetAccessControl(rules);
         var before = new FileInfo(path).GetAccessControl().GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Access);
 

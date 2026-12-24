@@ -332,6 +332,7 @@ public partial class TagEditService
         {
             results.AddRange(await UndoDatabase(operation, cancellationToken));
             operation.DatabaseUndone = true;
+            steps.Journal(userId, operation);
         }
         foreach (var folder in Enumerable.Reverse(operation.CreatedFolders))
             RemoveIfEmpty(folder, userId, operation);
@@ -428,7 +429,7 @@ public partial class TagEditService
             {
                 if (current != null)
                     context.TagOverrides.Remove(current);
-                await context.SaveChangesAsync(cancellationToken);
+                await steps.SaveDatabase(context, cancellationToken);
                 continue;
             }
             if (current == null)
@@ -439,7 +440,7 @@ public partial class TagEditService
             current.Value = row.Value;
             current.FileValue = row.FileValue;
             current.WritePending = row.WritePending;
-            await context.SaveChangesAsync(cancellationToken);
+            await steps.SaveDatabase(context, cancellationToken);
         }
         foreach (var id in operation.Overrides.Select(o => o.TrackId).Distinct().Where(id => operation.Steps.All(s => s.TrackId != id)))
             results.Add(new FileResultDto(id, "", FileOutcome.Saved, null, false));

@@ -295,7 +295,7 @@ public partial class TagEditService
                     CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
                 });
             }
-            await context.SaveChangesAsync(cancellationToken);
+            await steps.SaveDatabase(context, cancellationToken);
         }
     }
 

@@ -906,6 +906,14 @@ public sealed partial class SearchPageViewModel : PageViewModel
     public ObservableCollection<TrackRowViewModel> MatchRows { get; } = [];
     public ObservableCollection<CardGridRow> MatchCards { get; } = [];
     private SearchMatches? _matches;
+    /// <summary>The columns <see cref="MatchCards"/> is laid out in. The window can change while another page shows.</summary>
+    private int _columns = 1;
+
+    /// <summary>The page shows again: its cards are laid out for the width it has now.</summary>
+    public void ShownAgain()
+    {
+        if (_columns != Shell.CardColumns) ColumnsChanged();
+    }
 
     /// <summary>"8,910 tracks" under the pills; empty without a list.</summary>
     public string CountLine => All || _matches is not { Count: > 0 } m ? ""
@@ -930,7 +938,7 @@ public sealed partial class SearchPageViewModel : PageViewModel
     public void Shown(int row)
     {
         if (_matches is not { } m) return;
-        var n = m.Type == SearchType.Tracks ? 1 : Shell.CardColumns;
+        var n = m.Type == SearchType.Tracks ? 1 : _columns;
         for (var i = row * n; i < (row + 1) * n; i++)
             if (m.PageFor(i) is { } page) _ = LoadPage(m, page);
     }
@@ -958,7 +966,7 @@ public sealed partial class SearchPageViewModel : PageViewModel
     {
         if (_matches is not { } m) return;
         if (m.Type == SearchType.Tracks) MatchRows[i].Become(Row(m, i));
-        else MatchCards[i / Shell.CardColumns].Cards[i % Shell.CardColumns].Become(Card(m, i));
+        else MatchCards[i / _columns].Cards[i % _columns].Become(Card(m, i));
     }
 
     private TrackRowViewModel Row(SearchMatches m, int i) => m[i]?.Track is { } t
@@ -1001,9 +1009,10 @@ public sealed partial class SearchPageViewModel : PageViewModel
     private void ShowRows()
     {
         var m = _matches;
+        _columns = Shell.CardColumns;
         var rows = Enumerable.Range(0, m?.Count ?? 0);
         MatchRows.ShowInstead(m is { Type: SearchType.Tracks } ? rows.Select(i => Row(m, i)).ToList() : []);
-        MatchCards.ShowInstead(m is { Type: not SearchType.Tracks } ? Grid.Rows(rows.Select(i => Card(m, i)), Shell.CardColumns) : []);
+        MatchCards.ShowInstead(m is { Type: not SearchType.Tracks } ? Grid.Rows(rows.Select(i => Card(m, i)), _columns) : []);
         PlayerChanged();
         RowsReplaced?.Invoke();
     }
@@ -1082,7 +1091,12 @@ public sealed partial class SearchPageViewModel : PageViewModel
         Visibility();
         ToTop?.Invoke();
         // All's answer is kept while the text is the same.
-        if (value == SearchFilter.All && _overviewOf == Query.Trim()) ShowEmpty();
+        if (value == SearchFilter.All && _overviewOf == Query.Trim())
+        {
+            // The filter's first page can still be on its way: its rows have no place under All.
+            _cts?.Cancel();
+            ShowEmpty();
+        }
         else _ = Run(typing: false);
     }
     partial void OnTopChanged(SearchTopResult? value)

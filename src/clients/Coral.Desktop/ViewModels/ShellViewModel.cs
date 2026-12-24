@@ -545,7 +545,11 @@ public sealed partial class ShellViewModel : ObservableObject
             OnPropertyChanged(nameof(SearchText));
         }
         // Another Search page may have changed Recent searches since this one was built.
-        if (page is SearchPageViewModel search) search.RefreshRecent();
+        if (page is SearchPageViewModel search)
+        {
+            search.RefreshRecent();
+            search.ShownAgain();
+        }
         _ = page.EnsureLoaded();
     }
 

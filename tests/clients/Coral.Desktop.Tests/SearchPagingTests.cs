@@ -177,6 +177,51 @@ public class SearchPagingTests : IDisposable
         Assert.Equal(Guid.Empty, page.MatchRows[200].Track.Id);
     }
 
+    [AvaloniaTheory]
+    [InlineData(SearchFilter.Tracks, SearchType.Tracks)]
+    [InlineData(SearchFilter.Albums, SearchType.Albums)]
+    public async Task AFiltersLateAnswerNeverShowsUnderAll(SearchFilter filter, SearchType type)
+    {
+        var ui = await Shell();
+        var page = await Open(ui, SearchFilter.All);
+        var held = new TaskCompletionSource<SearchResult>();
+        _api.Search("reef", type, 200, Arg.Any<CancellationToken>()).Returns(held.Task);
+
+        page.SetFilterCommand.Execute(filter);
+        page.SetFilterCommand.Execute(SearchFilter.All);
+        held.SetResult(Answer("reef", type, 0, 200));
+        await ServerModeViewTests.Pump(() => page.MatchRows.Count + page.MatchCards.Count > 0, TimeSpan.FromMilliseconds(500));
+
+        Assert.Empty(page.MatchRows);
+        Assert.Empty(page.MatchCards);
+        Assert.True(page is { ShowTracks: true, ShowAlbums: true, ShowArtists: true });
+    }
+
+    [AvaloniaFact]
+    public async Task BackAtAnotherWidthLaysTheCardsOutAgain()
+    {
+        var ui = await Shell();
+        var page = await Open(ui, SearchFilter.Albums);
+        var wide = ui.Shell.CardColumns;
+        var held = new TaskCompletionSource<SearchResult>();
+        _api.SearchPage("reef", SearchType.Albums, 200, 200, Arg.Any<CancellationToken>()).Returns(held.Task);
+        page.Shown(200 / wide);
+
+        // The window gets narrower on another page, and a page of the list comes meanwhile.
+        ui.Shell.GoPlaylistsCommand.Execute(null);
+        ui.Shell.ContentWidth = 700;
+        var narrow = ui.Shell.CardColumns;
+        Assert.True(narrow < wide);
+        held.SetResult(Answer("reef", SearchType.Albums, 200, 200));
+        await Reached(() => page.MatchCards.SelectMany(r => r.Cards).ElementAt(399).Title == "Reef Album 399");
+
+        ui.Shell.GoBackCommand.Execute(null);
+        Assert.All(page.MatchCards.SkipLast(1), r => Assert.Equal(narrow, r.Cards.Count));
+        page.Shown(page.MatchCards.Count - 1);
+        await Reached(() => page.MatchCards[^1].Cards[^1].Title == "Reef Album 449");
+        Assert.Equal(_albums.Select(a => a.Name), page.MatchCards.SelectMany(r => r.Cards).Select(c => c.Title));
+    }
+
     [AvaloniaFact]
     public async Task ATrackPlaysTheMatchesFromThereWith100BeforeIt()
     {

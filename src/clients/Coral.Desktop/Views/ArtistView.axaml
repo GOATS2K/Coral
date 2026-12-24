@@ -138,9 +138,12 @@
           <TextBlock Text="{Binding Title}" FontSize="17" LineHeight="22" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </Button>
-      <Button AutomationProperties.Name="{Binding Title, StringFormat='Play {0}'}" ToolTip.Tip="Play" Classes="plain ib glass circle40"
+      <Button AutomationProperties.Name="{Binding PlayName}" ToolTip.Tip="{Binding PlayTip}" Classes="plain ib glass circle40"
               Command="{Binding PlayCommand}" VerticalAlignment="Center">
-        <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
+        <Panel>
+          <c:Icon Data="{x:Static t:Icons.Play}" Size="18" IsVisible="{Binding !ShowsPause}" />
+          <c:Icon Data="{x:Static t:Icons.Pause}" Size="18" IsVisible="{Binding ShowsPause}" />
+        </Panel>
       </Button>
     </StackPanel>
   </Border>

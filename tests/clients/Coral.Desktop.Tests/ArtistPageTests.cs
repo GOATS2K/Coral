@@ -6,6 +6,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using Coral.Desktop.Api;
+using Coral.Desktop.Playback;
 using Coral.Desktop.ViewModels;
 using Coral.Desktop.Views;
 using NSubstitute;
@@ -58,9 +59,9 @@ public class ArtistPageTests
         return api;
     }
 
-    private static async Task<(ViewShell Ui, ArtistPageViewModel Page)> Open()
+    private static async Task<(ViewShell Ui, ArtistPageViewModel Page)> Open(IAudioEngine? engine = null)
     {
-        var ui = await ViewShell.Create(Api(), name: "artist-page");
+        var ui = await ViewShell.Create(Api(), engine, name: "artist-page");
         ui.Shell.OpenArtist(Me.Id, Me.Name);
         var page = Assert.IsType<ArtistPageViewModel>(ui.Shell.CurrentPage);
         await ServerModeViewTests.Pump(() => page is { IsLoading: false } && Blocks(page).Any(), TimeSpan.FromSeconds(5));
@@ -294,5 +295,45 @@ public class ArtistPageTests
         Assert.False(again.ListView);
         again.ShowListCommand.Execute(null);
         Assert.False(ui.Shell.Prefs.ArtistGrid);
+    }
+
+    [AvaloniaFact]
+    public async Task AReleasesPlayPausesItWhileItPlays()
+    {
+        var engine = new FakeEngine();
+        var (ui, page) = await Open(engine);
+        var player = ui.Shell.Player;
+        var solo = Blocks(page).Single(b => b.Id == Solo.Id);
+        Assert.Equal("Play Earth Sounds", solo.PlayName);
+        Assert.False(solo.ShowsPause);
+
+        // A later track plays (a click on its row), so a restart would show. The engine says it loaded and plays.
+        solo.Rows[4].PlayCommand.Execute(null);
+        player.Handle(new EngineEvent.FileLoaded());
+        player.Handle(new EngineEvent.Idle(false));
+        Assert.True(solo.ShowsPause);
+        Assert.Equal("Pause Earth Sounds", solo.PlayName);
+        Assert.Equal("Pause", solo.PlayTip);
+        var playing = player.Current!.Track.Id;
+        Assert.Equal(solo.Rows[4].Track.Id, playing);
+
+        // Its Play again: it pauses where it is and doesn't start over.
+        engine.Calls.Clear();
+        await solo.PlayCommand.ExecuteAsync(null);
+        Assert.Equal(["pause"], engine.Calls);
+        player.Handle(new EngineEvent.Pause(true));
+        Assert.False(solo.ShowsPause);
+        Assert.Equal("Play Earth Sounds", solo.PlayName);
+        Assert.Equal(playing, player.Current!.Track.Id);
+        // The other releases say Play.
+        Assert.All(Blocks(page).Where(b => b != solo), b => Assert.False(b.ShowsPause));
+
+        // And again: it goes on from there.
+        engine.Calls.Clear();
+        await solo.PlayCommand.ExecuteAsync(null);
+        Assert.Equal(["play"], engine.Calls);
+        player.Handle(new EngineEvent.Pause(false));
+        Assert.True(solo.ShowsPause);
+        Assert.Equal(playing, player.Current!.Track.Id);
     }
 }

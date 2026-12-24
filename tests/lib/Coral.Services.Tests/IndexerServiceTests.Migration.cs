@@ -308,7 +308,7 @@ public partial class IndexerServiceTests
         await RunJoinSplitAlbums();
 
         var library = CreateLibraryService();
-        var favourites = new FavoritesService(TestDatabase.Context, Substitute.For<IArtworkMappingHelper>(), Substitute.For<IPlaylistService>());
+        var favourites = new FavoritesService(TestDatabase.Context, Substitute.For<IAlbumMappingHelper>(), Substitute.For<IPlaylistService>());
         TestDatabase.SignIn();
         foreach (var (piece, oldId) in pieces.Zip(oldIds))
         {

@@ -116,6 +116,35 @@ public class BuiltInServerTests(LibraryFixture fixture)
         Assert.Equal(await File.ReadAllBytesAsync((await coral.GetLocalFile(track))!), await response.Content.ReadAsByteArrayAsync());
     }
 
+    [Fact]
+    public async Task AlbumList_IsSentWithGzip_OnlyWhenAskedFor()
+    {
+        await using var coral = await LibraryFixture.Start();
+        using var api = LibraryFixture.Api(coral);
+        api.SignedInAs(await coral.SignInOwner(CoralApi.Desktop));
+
+        using var plain = await api.Http.GetAsync("api/albums/all");
+        plain.EnsureSuccessStatusCode();
+        Assert.Empty(plain.Content.Headers.ContentEncoding);
+        var json = await plain.Content.ReadAsStringAsync();
+        Assert.Contains("\"genres\"", json);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/albums/all");
+        request.Headers.AcceptEncoding.ParseAdd("gzip");
+        using var packed = await api.Http.SendAsync(request);
+        packed.EnsureSuccessStatusCode();
+        Assert.Equal(["gzip"], packed.Content.Headers.ContentEncoding);
+        await using var unpacked = new System.IO.Compression.GZipStream(await packed.Content.ReadAsStreamAsync(),
+            System.IO.Compression.CompressionMode.Decompress);
+        Assert.Equal(json, await new StreamReader(unpacked).ReadToEndAsync());
+
+        // Other answers stay plain
+        using var other = new HttpRequestMessage(HttpMethod.Get, "api/albums?limit=5");
+        other.Headers.AcceptEncoding.ParseAdd("gzip");
+        using var otherAnswer = await api.Http.SendAsync(other);
+        Assert.Empty(otherAnswer.Content.Headers.ContentEncoding);
+    }
+
     public static TheoryData<string> Transports => new() { "LongPolling", "ServerSentEvents", "WebSockets" };
 
     [Theory]

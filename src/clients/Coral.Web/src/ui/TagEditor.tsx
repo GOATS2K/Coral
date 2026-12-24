@@ -290,8 +290,12 @@ function localRenames(pattern: string, files: TagFile[]) {
   // Two files can't share a name in one folder, and a name can't be blank. Windows and macOS ignore case.
   const target = (x: (typeof results)[number]) => (x.blocked ? x.f.path : `${x.folder || folderOf(x.f.path)}/${x.name}`).replaceAll('\\', '/').toLowerCase()
   const blank = results.some((x) => !x.blocked && (!x.name.slice(0, x.name.lastIndexOf('.')).trim() || (!!x.folder && x.folder.split('/').includes(''))))
+  // Names Windows keeps for devices, with any extension (the server refuses them too)
+  const reserved = results.filter((x) => !x.blocked).flatMap((x) => [...(x.folder ? x.folder.split('/') : []), x.name.slice(0, x.name.lastIndexOf('.'))])
+    .map((part) => part.split('.')[0].trim()).find((part) => /^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])$/i.test(part))
   const error = files.map((f) => formatPattern(pattern, f).error).find(Boolean)
-    ?? (blank ? 'The template gives no file name.' : new Set(results.map(target)).size < results.length ? 'Some files would get the same name.' : undefined)
+    ?? (blank ? 'The template gives no file name.' : reserved ? `Windows cannot use ${reserved} as a name.`
+      : new Set(results.map(target)).size < results.length ? 'Some files would get the same name.' : undefined)
   return { results, error, count: error ? 0 : results.filter((x) => x.changes).length }
 }
 
@@ -328,6 +332,7 @@ function RenamePane({ files, pattern, setPattern, menu, setMenu, server }: {
           </ul>
           {moves > 0 && <p className="dlg-note">{files.length === 1 ? 'The file moves to this folder.' : 'The files move to this folder, with the cover image.'}</p>}
           {results.some((x) => x.changes) && <p className="dlg-note">Other apps, such as Rekordbox, lose renamed files.</p>}
+          {server?.cueFiles && results.some((x) => x.changes) && <p className="dlg-note">Coral does not change .cue files.</p>}
         </>
       )}
     </>

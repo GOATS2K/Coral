@@ -157,8 +157,20 @@ public partial class TagEditService(
             // Held by another program: it waits, and the others go on
             return ([], false, InUseReason);
         }
-        return (SafeAtlView(path), false, FormatReason);
+        return (SafeAtlView(path), false, TypeReason(path));
     }
+
+    /// <summary>"M4A files can only be saved in Coral.": the types a later task writes; others can't be written.</summary>
+    public static string TypeReason(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".m4a" or ".mp4" or ".aac" => OnlyInCoral("M4A"),
+            ".wav" => OnlyInCoral("WAV"),
+            ".aif" or ".aiff" => OnlyInCoral("AIFF"),
+            _ => FormatReason,
+        };
+
+    public static string OnlyInCoral(string type) => $"{type} files can only be saved in Coral.";
 
     private static Dictionary<string, string> SafeAtlView(string path)
     {

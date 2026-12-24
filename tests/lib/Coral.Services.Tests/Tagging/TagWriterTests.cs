@@ -232,6 +232,57 @@ public class TagWriterTests : IDisposable
     }
 
     [SkippableTheory]
+    [InlineData("flac")]
+    [InlineData("mp3-3")]
+    public async Task Write_RemovingABigCover_GivesTheSpaceBack(string format)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var path = await Make(format);
+        var big = await TagFixtures.NoisePicture(_directory);
+        Assert.True(big.Length > 2 * 1024 * 1024);
+        Assert.True((await Write(path, Changes(), new CoverChange(new NewPicture(big, "image/png", 1024, 1024)))).Ok);
+        var withCover = new FileInfo(path).Length;
+
+        Assert.True((await Write(path, Changes(), new CoverChange(null))).Ok);
+
+        Assert.True(new FileInfo(path).Length < withCover - big.Length + 64 * 1024, $"{new FileInfo(path).Length} of {withCover}");
+    }
+
+    [SkippableFact]
+    public async Task Write_KeepsThePermissions()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(OperatingSystem.IsWindows(), "Windows has no Unix file mode");
+        var path = await Make("flac");
+        var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
+        File.SetUnixFileMode(path, mode);
+
+        Assert.True((await Write(path, Changes(("title", "Sun Song")))).Ok);
+
+        Assert.Equal(mode, File.GetUnixFileMode(path));
+    }
+
+    /// <summary>Windows and macOS: the date the file was made stays; Windows: an alternate data stream stays.</summary>
+    [SkippableFact]
+    public async Task Write_KeepsTheCreationDateAndOtherStreams()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.IfNot(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS(), "Linux can't set the date a file was made");
+        var path = await Make("flac");
+        var made = new DateTime(2015, 3, 1, 12, 0, 0, DateTimeKind.Utc);
+        File.SetCreationTimeUtc(path, made);
+        if (OperatingSystem.IsWindows())
+            await File.WriteAllTextAsync(path + ":coral.test", "kept");
+
+        Assert.True((await Write(path, Changes(("title", "Sun Song")))).Ok);
+
+        Assert.Equal(made, File.GetCreationTimeUtc(path));
+        if (OperatingSystem.IsWindows())
+            Assert.Equal("kept", await File.ReadAllTextAsync(path + ":coral.test"));
+        Assert.Equal("Sun Song", TagWriter.Read(path)!["title"]);
+    }
+
+    [SkippableTheory]
     [MemberData(nameof(Formats))]
     public async Task Write_BadCopy_LeavesTheFileAsItWas(string format)
     {

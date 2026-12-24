@@ -639,6 +639,7 @@ public sealed partial class TagEditorDialog : ObservableObject
         if (p.Error is null && p.Files.Any(x => x.Moves))
             notes.Add(Files.Count == 1 ? "The file moves to this folder." : "The files move to this folder, with the cover image.");
         if (p.Error is null && p.Files.Any(x => x.Changes)) notes.Add("Other apps, such as Rekordbox, lose renamed files.");
+        if (p.Error is null && p.CueFiles && p.Files.Any(x => x.Changes)) notes.Add("Coral does not change .cue files.");
         RenameNotes = notes;
     }
 

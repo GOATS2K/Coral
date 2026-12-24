@@ -38,12 +38,22 @@ public partial class TagEditService
     }
 
     /// <summary>A picture made ready to save: JPEG or PNG as it is, anything else as a JPEG.</summary>
+    public const string TooLarge = "This picture is too large.";
+
+    /// <summary>50 megapixels: a bigger picture is refused before it is decoded (decoded, it would take 200 MB).</summary>
+    public const long MaxPixels = 50_000_000;
+
     private static NewPicture Prepare(byte[] data)
     {
         if (ArtworkImage.Unavailable != null)
             throw new InvalidOperationException(ArtworkImage.Unavailable);
         using var codec = SKCodec.Create(new MemoryStream(data));
-        if (codec == null || codec.Info.Width <= 0 || !ArtworkImage.DecodesCompletely(data))
+        if (codec == null || codec.Info.Width <= 0)
+            throw new ArgumentException(NotAPicture);
+        // The size is in the picture's head: a huge one is refused before it is decoded
+        if ((long)codec.Info.Width * codec.Info.Height > MaxPixels)
+            throw new ArgumentException(TooLarge);
+        if (!ArtworkImage.DecodesCompletely(data))
             throw new ArgumentException(NotAPicture);
         var (width, height) = (codec.Info.Width, codec.Info.Height);
         switch (codec.EncodedFormat)

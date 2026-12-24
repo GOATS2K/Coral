@@ -14,7 +14,9 @@ public partial class TagEditService
     {
         var tracks = await Load(request.TrackIds, cancellationToken);
         var plan = Plan(request.Template, tracks);
-        return new RenamePreviewDto(plan.Results.Select(Item).ToList(), plan.Error, plan.Count, CoverMoves(plan).Count > 0);
+        var cue = plan.Results.Where(r => r.Changes).Select(r => Path.GetDirectoryName(r.From)!).Distinct()
+            .Any(folder => Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.cue").Any());
+        return new RenamePreviewDto(plan.Results.Select(Item).ToList(), plan.Error, plan.Count, CoverMoves(plan).Count > 0, cue);
     }
 
     private static RenameItemDto Item(RenameResult r) =>

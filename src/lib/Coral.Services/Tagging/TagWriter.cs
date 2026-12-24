@@ -132,8 +132,12 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
             await File.WriteAllTextAsync(journal, JsonSerializer.Serialize(new JournalEntry(temp)), cancellationToken);
 
             FileTags original;
+            // Windows and macOS keep more than the bytes: alternate data streams, extended attributes. The system's
+            // own copy takes them along, and the new bytes then replace only the copy's data
+            if (KeepsStreams)
+                File.Copy(path, temp);
             await using (var source = OpenRead(path))
-            await using (var copy = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            await using (var copy = new FileStream(temp, KeepsStreams ? FileMode.Truncate : FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 original = format.Read(source);
                 if (PullPlugAt?.Invoke(TagWriteStep.Write) == true)
@@ -161,6 +165,7 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
                 return new TagWriteResult(TagWriteOutcome.ChangedSince);
             }
             KeepPermissions(path, temp);
+            KeepCreationTime(path, temp);
             File.Move(temp, path, overwrite: true);
             File.Delete(journal);
             return TagWriteResult.Written;
@@ -266,6 +271,16 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
 
     private static FileStream OpenRead(string path) =>
         new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan);
+
+    /// <summary>Whether the system keeps a file's other streams or attributes, which a plain new file would lose.</summary>
+    private static bool KeepsStreams => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
+    /// <summary>The file keeps the date it was made. Linux has no way to set it, so there it is the swap's.</summary>
+    private static void KeepCreationTime(string path, string temp)
+    {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+            File.SetCreationTimeUtc(temp, File.GetCreationTimeUtc(path));
+    }
 
     private static void KeepPermissions(string path, string temp)
     {

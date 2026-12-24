@@ -151,6 +151,9 @@ internal sealed class FlacFile : ITagFormat
         if (padding >= 0 && newSize != oldSize)
         {
             var length = blocks[padding].Body.Length - (newSize - oldSize);
+            // Space a removed big cover freed is given back when it is over 1 MB: the padding stays as it was
+            if (length > TagSpace.GiveBackOver && length > blocks[padding].Body.Length)
+                length = blocks[padding].Body.Length;
             if (length >= 0)
                 blocks[padding] = new Block(Padding, new byte[length]);
         }

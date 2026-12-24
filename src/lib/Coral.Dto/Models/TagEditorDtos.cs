@@ -67,7 +67,8 @@ public record RenameItemDto(Guid TrackId, string Now, string Name, string Folder
 
 /// <param name="Error">The line that refuses the whole rename, or null.</param>
 /// <param name="CoverMoves">The folder's cover image moves along (every audio file of the folder moves).</param>
-public record RenamePreviewDto(List<RenameItemDto> Files, string? Error, int Count, bool CoverMoves);
+/// <param name="CueFiles">A folder of a file that is renamed holds a .cue file: the rename doesn't change it.</param>
+public record RenamePreviewDto(List<RenameItemDto> Files, string? Error, int Count, bool CoverMoves, bool CueFiles);
 
 public record TextSwapDto(string Find, string Replace);
 

@@ -223,7 +223,9 @@ then stay, but a 2.2 file still becomes 2.4 and loses iTunNORM and iTunSMPB (gap
 frames are still cut and its comment doubled, and M4A's Serato atoms still move. So `Tagging/` has its own small writers that work on the file's
 own blocks and frames: a frame, block or comment line nobody changed is copied byte for byte, and only the changed
 ones are written new. ATL still reads every file for the scan, and the check below reads the copy with ATL too.
-M4A needs a writer of its own for atoms and their offsets: a later task.
+M4A needs a writer of its own for atoms and their offsets: a later task. Until then the reason for an M4A, WAV or AIFF file is "M4A files
+can only be saved in Coral." (WAV, AIFF), with "Save in Coral"; other types left out say "Coral cannot write this type
+of file."
 
 ## Safe writing (TagWriter)
 
@@ -242,7 +244,10 @@ Unchanged from the approved plan. For each file, alone, so one failure never sto
    is the audio check (an ffmpeg hash of both files was 55% of a save's time and is left out; the tests still use it
    to check the writers). Any difference: delete the copy, leave the original, report "The check failed. The
    file is not changed."
-5. **Swap**: check the original is still unchanged, copy its permissions, `File.Move(copy, original, overwrite: true)`.
+5. **Swap**: check the original is still unchanged, copy its permissions and the date it was made (Windows and
+   macOS; Linux can't set it), `File.Move(copy, original, overwrite: true)`. On Windows and macOS the copy starts as
+   the system's own copy of the file (alternate data streams, extended attributes), and the new bytes then replace
+   its data.
    Until this rename the original is never opened for writing.
 6. **Show it at once**: a `Files` job re-indexes the changed files (see "Library at once").
 
@@ -257,16 +262,22 @@ any other date is written into TYER as typed.
   trimmed, trailing dots dropped, under 255 bytes.
 - Never overwrite: the server refuses a blank name, two files with one name, and a name a file already in the folder
   has (ignoring case on Windows and macOS).
+- Names Windows keeps for devices (CON, PRN, AUX, NUL, COM1 to COM9, LPT1 to LPT9, with any extension) are refused
+  on every system: "Windows cannot use CON as a name."
 - The track keeps its id: the AudioFile path changes in the same step as the move, so plays, favourites, playlists and
   analysis stay. A folder Coral emptied is removed. The cover image moves when every audio file of the folder moves.
 - The file watcher ignores paths Coral itself just changed (`OwnChanges`, for 2 minutes). Found in the build: without
   it, the watcher replayed a rename late (after its undo), pointed the tracks at files that were gone, and the next
   scan deleted them.
 - **An album that moves takes its cover image along**; other files (cue, log, nfo) stay, and the old folder stays when
-  anything is left in it.
+  anything is left in it. When a folder of a renamed file holds a .cue file, the dialog says "Coral does not change .cue
+  files."
 
 ## Cover rules
 
+- A picture over 50 megapixels is refused from its head, before it is decoded: "This picture is too large."
+- Removing a big cover gives its space back when the room left would be over 1 MB (FLAC padding, the ID3 tag's room):
+  the padding stays as it was found.
 - **Built on #462 and #470**: "Files" writes the cover into every file of the album at once. When one file can't be
   written, the others are written only when the album can't split by it (every file has an album tag, so #462's
   loose-file rules don't apply); else nothing is written, and the not-saved dialog offers the whole cover as Only Coral. New pictures pass #470's `ArtworkImage` checks; the album's cover is
@@ -421,6 +432,7 @@ All new ("— →"), as the finished design code has them. No contractions, and 
 | Filename to tag | — → "Find", "Replace with", "Nothing", "Add another", "Remove", "Case", "As is", "Title Case", "Sentence case", "lower", "UPPER", "No match", "Template cannot be applied to 5 files, they do not match" |
 | Cover | — → "Replace", "Remove", "Add cover", "Drop it here", "Drop it to make it the cover", "The cover will be removed.", "Undo", "This file is not a picture." |
 | Not saved | — → "1 file not saved", "12 files saved.", "Save in Coral", reasons "This file is read-only.", "Coral cannot reach this file's drive.", "Coral cannot write this type of file.", "This file changed since you opened it.", "Another file has this name.", "The check failed. The file is not changed." |
+| E | — → "Windows cannot use CON as a name.", "This picture is too large.", "Coral does not change .cue files.", "M4A files can only be saved in Coral." (WAV, AIFF) |
 | Toasts | — → "Saved 13 files.", "Renamed 13 files.", "Saved the cover." with "Undo"; "This file changed since." |
 | Closing | — → "Discard your changes?", "Keep editing", "Discard" |
 | Saving | — → "Saving · 38 of 200", "Renaming · 3 of 13" |

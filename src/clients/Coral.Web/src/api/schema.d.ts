@@ -1832,6 +1832,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Up to limit tracks of one label, genre or year, or of the compilations, to play. In order: the releases newest or oldest first (albums without a year last), each in disc and track order. With shuffle: in random order, without tracks over 20 minutes and hidden tracks, unless that leaves none. A label or genre is found by the id of any of its spellings. A year after next year has no tracks. */
+        get: operations["GroupTracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks/{trackId}/recommendations": {
         parameters: {
             query?: never;
@@ -2006,8 +2023,12 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             favorited: boolean;
-            tracks: components["schemas"]["SimpleTrackDto"][];
+            label?: components["schemas"]["LabelDto"];
+            /** @description The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs. */
+            catalogNumber?: string | null;
+            /** @description The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs. */
             genres: components["schemas"]["GenreDto"][];
+            tracks: components["schemas"]["SimpleTrackDto"][];
         };
         AlbumRecommendationDto: {
             album: components["schemas"]["SimpleAlbumDto"];
@@ -2330,6 +2351,12 @@ export interface components {
         KeepApartResultDto: {
             /** Format: uuid */
             ruleId: string;
+        };
+        /** @description An album's label: spellings that differ only in case and signs are one. An album's label is null without one, and in the albums of the tracks of GET /api/tracks and of download jobs. */
+        LabelDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         LastFmConfigRequest: {
             apiKey: string;
@@ -2764,6 +2791,8 @@ export interface components {
             password: string;
             device: components["schemas"]["DeviceInfo"];
         };
+        /** @enum {string} */
+        ReleaseOrder: "Newest" | "Oldest";
         RenameDeviceRequest: {
             name?: string | null;
         };
@@ -2892,6 +2921,11 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             favorited: boolean;
+            label?: components["schemas"]["LabelDto"];
+            /** @description The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs. */
+            catalogNumber?: string | null;
+            /** @description The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs. */
+            genres: components["schemas"]["GenreDto"][];
         };
         SimpleAlbumDtoPaginatedQuery: {
             /** Format: int32 */
@@ -7240,6 +7274,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimpleTrackDto"][];
+                };
+            };
+        };
+    };
+    GroupTracks: {
+        parameters: {
+            query?: {
+                labelId?: string;
+                genreId?: string;
+                year?: number;
+                compilations?: boolean;
+                order?: components["schemas"]["ReleaseOrder"];
+                shuffle?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleTrackDto"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

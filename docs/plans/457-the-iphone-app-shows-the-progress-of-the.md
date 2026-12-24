@@ -112,7 +112,7 @@ albums on Home: the empty library and loading states are unchanged.
   to `POST /api/albums/{id}/analyse`, and wait until `secondsLeft` comes (about 2 minutes). The shared `coral` service
   runs main's server, never sends `secondsLeft`, and gets no more analysis runs from this task. In the Mac task's
   sandbox the server crashes (exit 139) when CoreML starts, so the scratch server runs with
-  `CORAL_Inference__Device=Cpu` there.
+  `CORAL_Inference__Device=Cpu` there. (Since #512 Coral uses the CPU there by itself: see that plan.)
 - **UI test** (`AnalysisNoticeUITests`) against the script's URL and token (`CORAL_TEST_SERVER`,
   `CORAL_TEST_DEBUG_TOKEN`): Home shows the card during the run, Hide closes it, a relaunch keeps it closed.
   Settings › Sound analysis shows "About … left" once the server sends it. The test starts the analysis with the

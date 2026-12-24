@@ -380,6 +380,39 @@ public partial class IndexerServiceTests
         Assert.Equal(before, await StateOf(root));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TwoFoldersOfOneAlbum_EachWithACover_ShowTheFirstFoldersInAnyListingOrder(bool lastFolderFirst)
+    {
+        // A file system lists folders in any order
+        var root = NewLibraryFolder();
+        var first = SolidPng(SkiaSharp.SKColors.Lime);
+        await Loose(Path.Combine(root, "A", "Singles"), "1.flac", "Ana", "One", first, albumArtist: "Ana");
+        var second = SolidPng(SkiaSharp.SKColors.Blue);
+        await Loose(Path.Combine(root, "B", "Singles"), "2.flac", "Ana", "Two", second, albumArtist: "Ana");
+        var library = LibraryAt(root);
+        library.Id = Guid.NewGuid();
+        TestDatabase.Context.MusicLibraries.Add(library);
+        await TestDatabase.Context.SaveChangesAsync();
+        var services = CreateServices();
+        var files = (await services.DirectoryScanner.ListFiles(library, false)).OrderBy(f => f.FullName, StringComparer.Ordinal);
+        var listed = lastFolderFirst ? files.Reverse() : files;
+
+        await foreach (var _ in services.IndexerService.IndexDirectoryGroups(
+                           DirectoryScanner.Group(listed).ToAsyncEnumerable(), library, CancellationToken.None)) { }
+        await services.IndexerService.FinalizeIndexing(library, CancellationToken.None);
+
+        var before = await StateOf(root);
+        Assert.Single(before.Select(t => t.AlbumId).Distinct());
+        var cover = (await CoverOf(before[0].Path)).GetPath(ArtworkSize.Original)!;
+        Assert.True(ArtworkImage.SamePicture(cover, first));
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+        Assert.Equal(2, (await StateOf(root)).Select(t => t.AlbumId).Distinct().Count());
+        await Change(library, AlbumsWithoutName.FolderName);
+        Assert.Equal(before, await StateOf(root));
+    }
+
     [Fact]
     public async Task AnAlbumAnOlderCoralStored_ItsOldIdFavouriteAndDateGoToTheAlbumItsTracksAreOn()
     {

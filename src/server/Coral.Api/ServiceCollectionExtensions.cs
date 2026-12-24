@@ -26,11 +26,13 @@ namespace Coral.Api
                 options.SizeLimit = 1000; // Maximum 1000 cached entries
             });
 
-            services.AddScoped<IArtworkMappingHelper, ArtworkMappingHelper>();
+            services.AddScoped<IAlbumMappingHelper, AlbumMappingHelper>();
             services.AddScoped<Coral.Database.ICurrentUser, HttpCurrentUser>();
             services.AddScoped<IFavoritedMappingHelper, FavoritedMappingHelper>();
             services.AddScoped<ILibraryService, LibraryService>();
             services.AddSingleton<TrackListCache>();
+            services.AddSingleton<MergedNamesCache>();
+            services.AddScoped<ITrackGroupService, TrackGroupService>();
             services.AddScoped<IIndexerService, IndexerService>();
             // A factory: the constructor's optional migration list is for tests, and DI would hand it an empty one
             services.AddSingleton<Coral.Services.DataMigrations.DataMigrationStatus>();

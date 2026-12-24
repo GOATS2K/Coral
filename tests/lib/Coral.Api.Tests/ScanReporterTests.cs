@@ -43,6 +43,8 @@ public class ScanReporterTests
             return Task.CompletedTask;
         }
 
+        public Task MixChanged(Guid trackId) => Task.CompletedTask;
+
         public Task LibraryScanFailed(ScanFailedDto scanFailed)
         {
             Interlocked.Increment(ref _failed);

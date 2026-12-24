@@ -4,6 +4,7 @@ using Coral.Database;
 using Coral.Inference;
 using Coral.Services;
 using Coral.Services.ChannelWrappers;
+using Coral.Services.Mixes;
 using Coral.TestProviders;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -33,6 +34,7 @@ public class FingerprintWorkerTests(DatabaseFixture fixture) : TransactionTestBa
             Substitute.For<IEmbeddingModelDownloader>(), TimeProvider.System, Substitute.For<IHostApplicationLifetime>(),
             Options.Create(new ServerConfiguration()));
         var worker = new FingerprintWorker(store, reader, analysis, services.GetRequiredService<IServiceScopeFactory>(),
+            new LibraryLearning(store, services.GetRequiredService<IServiceScopeFactory>()), new MixQueue(),
             TimeProvider.System, NullLogger<FingerprintWorker>.Instance);
         return new Setup(worker, store, reader);
     }

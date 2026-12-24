@@ -10,25 +10,30 @@ const artistApi = new RegExp(`^/api/artists/${artistId}$`)
 /** Opens a page in the app, as a link does: the cache stays (page.goto would load the app again). */
 const open = (page: Page, to: string) => page.evaluate(`history.pushState(null, '', '${to}'); dispatchEvent(new PopStateEvent('popstate'))`)
 
-test('the discography opened again shows at once, then refreshes in the background', async ({ page, server, errors }) => {
+/** The artist page's discography, then another page: the artist's answer is in the cache. */
+async function artistThenAway(page: Page) {
   await page.goto(`/artists/${artistId}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Tidal Lines' })).toBeVisible()
-  await page.getByRole('link', { name: 'See discography' }).click()
-  const cards = page.locator('.section.disco').getByRole('link', { name: albums[0].name })
-  await expect(cards).toBeVisible()
-  await page.goBack()
-  await expect(page.getByRole('heading', { level: 1, name: 'Tidal Lines' })).toBeVisible()
+  const cards = page.locator('.release-block').getByRole('heading', { name: albums[0].name })
+  await expect(cards).toBeAttached()
+  await open(page, '/albums')
+  await expect(page.getByRole('heading', { level: 1, name: 'Tidal Lines' })).toHaveCount(0)
+  return cards
+}
 
-  // Older than 30 s (marked stale here), and opened again with the answer held back: the cards show from the
+test('the discography opened again shows at once, then refreshes in the background', async ({ page, server, errors }) => {
+  const cards = await artistThenAway(page)
+
+  // Older than 30 s (marked stale here), and opened again with the answer held back: the releases show from the
   // cache while the page asks the server again in the background.
   await page.evaluate(`import('/src/api/queries.ts').then((m) => m.queryClient.invalidateQueries({ queryKey: ['library'], refetchType: 'none' }))`)
   const held = server.hold(artistApi)
-  await page.getByRole('link', { name: 'See discography' }).click()
-  await expect(cards).toBeVisible()
+  await open(page, `/artists/${artistId}`)
+  await expect(cards).toBeAttached()
   await expect.poll(() => held.requests()).toBe(1)
-  await expect(cards).toBeVisible()
+  await expect(cards).toBeAttached()
   held.release()
-  await expect(cards).toBeVisible()
+  await expect(cards).toBeAttached()
   expect(errors).toEqual([])
 })
 
@@ -89,21 +94,15 @@ test('a page that failed says Trying… while Try again runs', async ({ page, se
 })
 
 test('a cached page whose refresh fails keeps its content', async ({ page, server }) => {
-  await page.goto(`/artists/${artistId}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'Tidal Lines' })).toBeVisible()
-  await page.getByRole('link', { name: 'See discography' }).click()
-  const cards = page.locator('.section.disco').getByRole('link', { name: albums[0].name })
-  await expect(cards).toBeVisible()
-  await page.goBack()
-  await expect(page.getByRole('heading', { level: 1, name: 'Tidal Lines' })).toBeVisible()
+  const cards = await artistThenAway(page)
 
   // Marked stale, then opened again: its background refresh answers 500. The cards stay, with no message.
   await page.evaluate(`import('/src/api/queries.ts').then((m) => m.queryClient.invalidateQueries({ queryKey: ['library'], refetchType: 'none' }))`)
   server.fail(artistApi)
   const failed = page.waitForResponse((r) => artistApi.test(new URL(r.url()).pathname) && r.status() === 500)
-  await page.getByRole('link', { name: 'See discography' }).click()
+  await open(page, `/artists/${artistId}`)
   await failed
-  await expect(cards).toBeVisible()
+  await expect(cards).toBeAttached()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 

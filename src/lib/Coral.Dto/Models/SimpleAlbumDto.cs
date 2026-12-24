@@ -14,6 +14,10 @@ namespace Coral.Dto.Models
         public ArtworkDto? Artworks { get; set; }
         public DateTime CreatedAt { get; set; }
         public bool Favorited { get; set; }
+        /// <summary>The album's tracks: a list can keep a release's height before its tracks load.</summary>
+        public int TrackCount { get; set; }
+        /// <summary>The discs its tracks are on (no disc number counts as disc 1): a list can keep the disc headings' height too.</summary>
+        public int DiscCount { get; set; }
 
         // The API description says where they are empty: Swashbuckle writes [Description] into openapi.json
         private const string Empty = " in the albums of the tracks of GET /api/tracks and of download jobs.";

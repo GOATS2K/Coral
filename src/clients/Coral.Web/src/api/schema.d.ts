@@ -325,6 +325,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/artists/{artistId}/discography": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Discography"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Artwork": {
         parameters: {
             query?: never;
@@ -2023,12 +2039,25 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             favorited: boolean;
+            /** Format: int32 */
+            trackCount: number;
+            /** Format: int32 */
+            discCount: number;
             label?: components["schemas"]["LabelDto"];
             /** @description The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs. */
             catalogNumber?: string | null;
             /** @description The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs. */
             genres: components["schemas"]["GenreDto"][];
             tracks: components["schemas"]["SimpleTrackDto"][];
+        };
+        AlbumDtoPaginatedQuery: {
+            /** Format: int32 */
+            availableRecords: number;
+            /** Format: int32 */
+            totalRecords: number;
+            /** Format: int32 */
+            resultCount: number;
+            data: components["schemas"]["AlbumDto"][];
         };
         AlbumRecommendationDto: {
             album: components["schemas"]["SimpleAlbumDto"];
@@ -2921,6 +2950,10 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             favorited: boolean;
+            /** Format: int32 */
+            trackCount: number;
+            /** Format: int32 */
+            discCount: number;
             label?: components["schemas"]["LabelDto"];
             /** @description The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs. */
             catalogNumber?: string | null;
@@ -3729,6 +3762,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArtistDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    Discography: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                artistId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumDtoPaginatedQuery"];
                 };
             };
             /** @description Not Found */

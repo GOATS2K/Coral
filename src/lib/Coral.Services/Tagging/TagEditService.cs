@@ -277,9 +277,8 @@ public partial class TagEditService(
         var albums = await AlbumsOf(ids);
         try
         {
-            var result = saveTo == SaveTarget.Coral
-                ? await SaveInCoral(userId, wanted, cancellationToken)
-                : await queue.Run(ct => SaveInFiles(userId, wanted, ct));
+            var result = await queue.Run(ct => Guarded(userId,
+                () => saveTo == SaveTarget.Coral ? SaveInCoral(userId, wanted, ct) : SaveInFiles(userId, wanted, ct), ct));
             await refresh.Refresh(ids, CancellationToken.None);
             return result with { AlbumMoves = await AlbumMoves(albums) };
         }
@@ -373,17 +372,8 @@ public partial class TagEditService(
         foreach (var track in tracks)
         {
             _progress.Set(userId, SaveKind.Tags, results.Count, tracks.Count);
-            try
-            {
-                await SaveOneFile(userId, record, track, changes.First(c => c.TrackId == track.Track.Id), results, cancellationToken);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // One file that fails never fails the others
-                logger.LogWarning(e, "Coral could not save the tags of {Path}", track.Path);
-                results.Add(new FileResultDto(track.Track.Id, Path.GetFileName(track.Path), FileOutcome.NotSaved,
-                    e is UnauthorizedAccessException ? CannotReadReason : CheckReason, true));
-            }
+            // A step that fails reaches the guard, and the whole save goes back (a file Coral may not read says so alone)
+            await SaveOneFile(userId, record, track, changes.First(c => c.TrackId == track.Track.Id), results, cancellationToken);
         }
         _progress.Set(userId, SaveKind.Tags, results.Count, tracks.Count);
         steps.Journal(userId, record);
@@ -516,9 +506,14 @@ public partial class TagEditService(
     /// </summary>
     private async Task<TagWriteResult> RunWaiting(Guid trackId, Func<TagOperation, Task<(TagWriteResult Result, TagStep? Step)>> run)
     {
-        var operation = undo.Begin(Guid.Empty, "waiting");
-        var (result, step) = await run(operation);
-        Finish(Guid.Empty, operation);
+        // Coral's own operation goes on or back first, like a user's, and a failed step is recovered at once
+        var (result, step, operation) = await Guarded(Guid.Empty, async () =>
+        {
+            var waiting = undo.Begin(Guid.Empty, "waiting");
+            var (written, done) = await run(waiting);
+            Finish(Guid.Empty, waiting);
+            return (written, done, waiting);
+        }, CancellationToken.None);
         if (result.Ok && step is { State: TagStepState.Done })
         {
             var owner = undo.All().Where(r => r.UserId != Guid.Empty && !r.Record.IsUndo && r.Record.Waiting.Concat(r.Record.PendingRenames).Contains(trackId))

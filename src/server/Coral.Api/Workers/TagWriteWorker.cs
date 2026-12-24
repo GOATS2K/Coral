@@ -12,7 +12,6 @@ namespace Coral.Api.Workers;
 public class TagWriteWorker(
     TagWriteQueue queue,
     PlayingTracks playing,
-    DataMigrationStatus migrations,
     TagStartup startup,
     IServiceScopeFactory scopes,
     ILogger<TagWriteWorker> logger) : BackgroundService
@@ -21,22 +20,8 @@ public class TagWriteWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Every operation a power cut stopped goes on or goes back before anything else touches a file, and before any
-        // scan (they wait for startup)
-        try
-        {
-            await migrations.Completed.WaitAsync(stoppingToken);
-            await using var scope = scopes.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<TagEditService>().Recover(stoppingToken);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            logger.LogError(e, "Coral could not finish the tag editor's work from before the start");
-        }
-        finally
-        {
-            startup.Done();
-        }
+        // The scan worker finishes the operations a power cut stopped first; waiting writes come after
+        await startup.Ready.WaitAsync(stoppingToken);
 
         playing.Freed += OnFreed;
         var fallback = Fallback(stoppingToken);
@@ -80,7 +65,15 @@ public class TagWriteWorker(
         try
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
                 WriteWaiting(null);
+                // An operation left unfinished (a drive away) is tried again
+                queue.Post(async cancellationToken =>
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    await scope.ServiceProvider.GetRequiredService<TagEditService>().Recover(cancellationToken);
+                });
+            }
         }
         catch (OperationCanceledException)
         {

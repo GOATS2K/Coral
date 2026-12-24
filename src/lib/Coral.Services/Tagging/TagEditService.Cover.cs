@@ -86,12 +86,12 @@ public partial class TagEditService
         var prepared = picture == null ? null : Prepare(picture);
         try
         {
-            var result = await queue.Run(ct => saveTo switch
+            var result = await queue.Run(ct => Guarded(userId, () => saveTo switch
             {
                 SaveTarget.Folder => CoverInFolder(userId, trackIds, prepared, ct),
                 SaveTarget.Coral => CoverInCoral(userId, trackIds, prepared, ct),
                 _ => CoverInFiles(userId, trackIds, prepared, ct),
-            });
+            }, ct));
             await refresh.Refresh(trackIds.ToList(), CancellationToken.None);
             return result;
         }
@@ -187,7 +187,7 @@ public partial class TagEditService
             record.Steps.Add(away);
             steps.Journal(userId, record);
             if (await RunMove(userId, record, away, cancellationToken) is { Ok: false } failed)
-                return await CoverNotSaved(userId, record, trackIds, failed);
+                return await CoverNotSaved(userId, record, trackIds, failed, cancellationToken);
         }
         if (written != null)
         {
@@ -201,14 +201,14 @@ public partial class TagEditService
             }
             catch (UnauthorizedAccessException)
             {
-                return await CoverNotSaved(userId, record, trackIds, new TagWriteResult(TagWriteOutcome.NoAccess));
+                return await CoverNotSaved(userId, record, trackIds, new TagWriteResult(TagWriteOutcome.NoAccess), cancellationToken);
             }
             copy.Old = copy.New = FileProof.Of(copy.Path);
             steps.Journal(userId, record);
             if (await RunMove(userId, record, copy, cancellationToken) is { Ok: false } failed)
             {
                 steps.Delete(copy.Path);
-                return await CoverNotSaved(userId, record, trackIds, failed);
+                return await CoverNotSaved(userId, record, trackIds, failed, cancellationToken);
             }
         }
         await ClearCoralCover(trackIds, record, cancellationToken);
@@ -218,13 +218,19 @@ public partial class TagEditService
         return new TagsSaveResultDto(results, results.Count, true);
     }
 
-    /// <summary>A folder cover that couldn't be saved: every track says why, and what was moved away stays undoable.</summary>
-    private Task<TagsSaveResultDto> CoverNotSaved(Guid userId, TagOperation record, IReadOnlyList<Guid> trackIds, TagWriteResult failed)
+    /// <summary>
+    /// A folder cover that couldn't be saved goes back at once: the images it moved away come back, and every track
+    /// says why. Nothing stays in the store for an Undo nobody is offered.
+    /// </summary>
+    private async Task<TagsSaveResultDto> CoverNotSaved(Guid userId, TagOperation record, IReadOnlyList<Guid> trackIds, TagWriteResult failed,
+        CancellationToken cancellationToken)
     {
-        Finish(userId, record);
+        // The same recovery as for any operation: matched with the disk (a copy that never moved goes), then back
+        await RecoverOne(userId, record, cancellationToken);
+        if (undo.Read(userId) is { Finished: false })
+            throw new TagEditException(NotDoneReason);
         var reason = failed.Outcome == TagWriteOutcome.NameTaken ? SameNameReason : Reason(failed);
-        return Task.FromResult(new TagsSaveResultDto(trackIds.Select(id => new FileResultDto(id, "", FileOutcome.NotSaved, reason, true)).ToList(), 0,
-            record.Steps.Any(s => s.State == TagStepState.Done)));
+        return new TagsSaveResultDto(trackIds.Select(id => new FileResultDto(id, "", FileOutcome.NotSaved, reason, true)).ToList(), 0, false);
     }
 
     /// <summary>Only Coral: the album shows the picture, no file or folder gets it, and later scans keep it.</summary>
@@ -237,26 +243,31 @@ public partial class TagEditService
             var album = await context.Albums.Include(a => a.Artwork).FirstAsync(a => a.Id == albumId, cancellationToken);
             if (picture == null)
             {
-                // Remove: the Coral-only cover goes, and the next scan shows the files' own
+                // Remove: the Coral-only cover goes, and the next scan shows the files' own. Written down first
                 if (album.Artwork is { CoralOnly: true } artwork)
                 {
                     record.Artworks.Add(new UndoArtwork(albumId, Snapshot(artwork), null));
+                    steps.Journal(userId, record);
                     context.Artworks.Remove(artwork);
+                    await steps.SaveDatabase(context, cancellationToken);
                 }
                 continue;
             }
+            // The cover as it was, written down before the database changes; a cut-off one goes back at once or at start
             var old = album.Artwork == null ? null : Snapshot(album.Artwork);
+            record.Artworks.Add(new UndoArtwork(albumId, old, null));
+            steps.Journal(userId, record);
             var copy = Path.Combine(Configuration.ApplicationConfiguration.ExtractedArtwork, $"{Guid.NewGuid()}{(picture.Mime == "image/png" ? ".png" : ".jpg")}");
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-            await File.WriteAllBytesAsync(copy, picture.Data, cancellationToken);
+            steps.Create(copy, picture.Data);
             if (album.Artwork != null)
                 context.Artworks.Remove(album.Artwork);
-            await context.SaveChangesAsync(cancellationToken);
+            await steps.SaveDatabase(context, cancellationToken);
             await ArtworkFor(album, copy);
-            record.Artworks.Add(new UndoArtwork(albumId, old, album.Artwork?.Id));
+            await steps.SaveDatabase(context, cancellationToken);
+            record.Artworks[^1] = new UndoArtwork(albumId, old, album.Artwork?.Id);
+            steps.Journal(userId, record);
         }
-        steps.Journal(userId, record);
-        await context.SaveChangesAsync(cancellationToken);
         Finish(userId, record);
         var results = trackIds.Select(id => new FileResultDto(id, "", FileOutcome.Saved, null, false)).ToList();
         return new TagsSaveResultDto(results, results.Count, true);
@@ -273,8 +284,9 @@ public partial class TagEditService
         {
             // What the album shows now (the save's cover, or one a scan picked since) makes room for the old one
             var now = await context.Artworks.Where(a => a.AlbumId == change.AlbumId).ToListAsync(cancellationToken);
-            if (change.NewArtworkId != null || change.Old != null)
-                context.Artworks.RemoveRange(change.Old != null ? now : now.Where(a => a.Id == change.NewArtworkId));
+            // With no cover before, every cover the album has now came from the save (also one cut off before its id
+            // was written down)
+            context.Artworks.RemoveRange(change.Old != null || change.NewArtworkId == null ? now : now.Where(a => a.Id == change.NewArtworkId));
             if (change.Old is { } old)
             {
                 context.Artworks.Add(new Artwork

@@ -59,7 +59,12 @@ namespace Coral.Api
             // The tag editor (task 463): one queue for every change to music files
             services.AddSingleton<Coral.Services.Tagging.TagWriter>();
             services.AddSingleton<Coral.Services.Tagging.TagSteps>();
-            services.AddSingleton<Coral.Services.Tagging.TagWriteQueue>();
+            // Its work runs in the scan worker's queue: no scan or file event ever runs beside a rename or its Undo
+            services.AddSingleton(sp => new Coral.Services.Tagging.TagWriteQueue
+            {
+                Owner = work => sp.GetRequiredService<IScanChannel>().Queue(
+                    new ScanJob(new MusicLibrary { LibraryPath = "" }, ScanType.Tagging, Work: work)),
+            });
             services.AddSingleton<Coral.Services.Tagging.TagSaveProgress>();
             services.AddSingleton<Coral.Services.Tagging.OwnChanges>();
             services.AddSingleton<Coral.Services.Tagging.TagStartup>();

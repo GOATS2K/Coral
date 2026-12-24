@@ -84,6 +84,9 @@ public record TagOperation(string Kind, DateTime At, string Folder)
     public List<UndoArtwork> Artworks { get; init; } = [];
     public List<string> CreatedFolders { get; init; } = [];
 
+    /// <summary>Folders the operation emptied and removed: written down first, so a missing one isn't a drive away.</summary>
+    public List<string> RemovedFolders { get; init; } = [];
+
     /// <summary>Renames that wait for their file: undo drops them, so the file keeps its name.</summary>
     public List<Guid> PendingRenames { get; init; } = [];
 
@@ -110,6 +113,12 @@ public record TagOperation(string Kind, DateTime At, string Folder)
 /// tags and images. A new save replaces it. A save older than <see cref="KeepFor"/> goes, and when the store holds more
 /// than <see cref="MaxBytes"/> the oldest saves go first. Covers that wait for their file are kept apart, by id.
 /// </summary>
+/// <summary>The user's last operation isn't finished or taken back yet: nothing else starts on its files.</summary>
+public sealed class UnfinishedOperationException() : InvalidOperationException("The last change is not done yet.");
+
+/// <summary>A record that can't be read (a power cut, a full disk): it is kept and reported.</summary>
+public sealed class DamagedJournalException(string path) : IOException($"Coral cannot read {path}");
+
 public class TagUndoStore(string directory, string? pendingDirectory = null)
 {
     public static readonly TimeSpan KeepFor = TimeSpan.FromDays(7);
@@ -120,12 +129,23 @@ public class TagUndoStore(string directory, string? pendingDirectory = null)
     private string RecordOf(Guid userId) => Path.Combine(directory, $"{userId}.json");
     private string FoldersOf(Guid userId) => Path.Combine(directory, userId.ToString());
 
-    /// <summary>A new save: its own folder, and its record written at once (it replaces the last save's).</summary>
+    /// <summary>
+    /// A new save: its own folder, and its record written at once. It replaces the user's last save only when that one
+    /// is finished; a record that can't be read, or an operation that isn't finished, is never overwritten.
+    /// </summary>
+    /// <exception cref="UnfinishedOperationException">The user's last operation isn't finished or taken back.</exception>
+    /// <exception cref="DamagedJournalException">The user's record can't be read.</exception>
     public TagOperation Begin(Guid userId, string kind)
     {
+        var previous = Read(userId);
+        if (previous is { Finished: false })
+            throw new UnfinishedOperationException();
         var record = new TagOperation(kind, DateTime.UtcNow, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(FoldersOf(userId), record.Folder));
         Save(userId, record);
+        // Only now the finished save before it, and what its Undo kept, go
+        if (previous != null && Directory.Exists(Path.Combine(FoldersOf(userId), previous.Folder)))
+            Directory.Delete(Path.Combine(FoldersOf(userId), previous.Folder), recursive: true);
         return record;
     }
 
@@ -141,61 +161,94 @@ public class TagUndoStore(string directory, string? pendingDirectory = null)
         return Path.Combine(FoldersOf(userId), record.Folder, name);
     }
 
-    /// <summary>Writes the record, then removes the folders of the user's earlier saves.</summary>
+    /// <summary>
+    /// Writes the record: on the disk (flushed) before the step it describes, then in place of the old one in one
+    /// rename. A power cut leaves the old record or the new one, never half of one.
+    /// </summary>
     public void Save(Guid userId, TagOperation record)
     {
         Directory.CreateDirectory(directory);
         var temp = RecordOf(userId) + ".new";
-        File.WriteAllText(temp, JsonSerializer.Serialize(record));
-        File.Move(temp, RecordOf(userId), overwrite: true);
-        if (Directory.Exists(FoldersOf(userId)))
+        using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
         {
-            foreach (var folder in Directory.EnumerateDirectories(FoldersOf(userId)).Where(f => Path.GetFileName(f) != record.Folder))
-                Directory.Delete(folder, recursive: true);
+            JsonSerializer.Serialize(file, record);
+            file.Flush(flushToDisk: true);
         }
+        File.Move(temp, RecordOf(userId), overwrite: true);
     }
 
-    /// <summary>The save ran to its end: written down, so a start never touches its files.</summary>
-    public void Finish(Guid userId, TagOperation record)
-    {
-        record.Finished = true;
-        Save(userId, record);
-    }
-
-    public TagOperation? Last(Guid userId)
+    /// <summary>The user's record, or null when there is none.</summary>
+    /// <exception cref="DamagedJournalException">It can't be read: it is kept, and never counts as empty.</exception>
+    public TagOperation? Read(Guid userId)
     {
         var path = RecordOf(userId);
         if (!File.Exists(path))
             return null;
-        var record = JsonSerializer.Deserialize<TagOperation>(File.ReadAllText(path));
-        return record == null || DateTime.UtcNow - record.At > KeepFor ? null : record;
+        try
+        {
+            return JsonSerializer.Deserialize<TagOperation>(File.ReadAllText(path)) ?? throw new DamagedJournalException(path);
+        }
+        catch (JsonException)
+        {
+            throw new DamagedJournalException(path);
+        }
     }
 
-    /// <summary>Every user's last save, for the finishing at start.</summary>
+    /// <summary>The user's last save for Undo; null when there is none, or a finished one is older than a week.</summary>
+    public TagOperation? Last(Guid userId) =>
+        Read(userId) is { } record && !(record.Finished && DateTime.UtcNow - record.At > KeepFor) ? record : null;
+
+    /// <summary>Every readable record, for the recovery; a record that can't be read is in <see cref="Damaged"/>.</summary>
     public IEnumerable<(Guid UserId, TagOperation Record)> All()
     {
-        if (!Directory.Exists(directory))
-            yield break;
-        foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
+        foreach (var userId in Users())
         {
-            if (!Guid.TryParse(Path.GetFileNameWithoutExtension(file), out var userId))
-                continue;
-            TagOperation? record = null;
+            TagOperation? record;
             try
             {
-                record = JsonSerializer.Deserialize<TagOperation>(File.ReadAllText(file));
+                record = Read(userId);
             }
-            catch (JsonException)
+            catch (DamagedJournalException)
             {
-                // A damaged record: nothing to undo
+                continue;
             }
             if (record != null)
                 yield return (userId, record);
         }
     }
 
+    /// <summary>The users whose record can't be read: kept, reported, and their saves stop.</summary>
+    public IEnumerable<Guid> Damaged()
+    {
+        foreach (var userId in Users())
+        {
+            var damaged = false;
+            try
+            {
+                Read(userId);
+            }
+            catch (DamagedJournalException)
+            {
+                damaged = true;
+            }
+            if (damaged)
+                yield return userId;
+        }
+    }
+
+    /// <summary>Whether an operation isn't finished or taken back yet.</summary>
+    public bool HasUnfinished() => All().Any(r => !r.Record.Finished) || Damaged().Any();
+
+    private IEnumerable<Guid> Users() =>
+        Directory.Exists(directory)
+            ? Directory.EnumerateFiles(directory, "*.json").Select(f => Guid.TryParse(Path.GetFileNameWithoutExtension(f), out var id) ? id : (Guid?)null).OfType<Guid>().ToList()
+            : [];
+
+    /// <summary>The user's finished save goes with what its Undo kept. An unfinished or unreadable one never does.</summary>
     public void Clear(Guid userId)
     {
+        if (Read(userId) is { Finished: false })
+            return;
         if (File.Exists(RecordOf(userId)))
             File.Delete(RecordOf(userId));
         if (Directory.Exists(FoldersOf(userId)))
@@ -212,6 +265,8 @@ public class TagUndoStore(string directory, string? pendingDirectory = null)
         var total = saves.Sum(x => x.Bytes);
         foreach (var save in saves)
         {
+            if (!save.Record.Finished)
+                continue;
             if (DateTime.UtcNow - save.Record.At <= KeepFor && total <= MaxBytes)
                 break;
             Clear(save.UserId);

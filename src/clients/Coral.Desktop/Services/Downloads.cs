@@ -832,7 +832,9 @@ public sealed partial class DownloadStore : ObservableObject
             File.Move(part, dest, overwrite: true);
             Console.Error.WriteLine($"[Downloads] saved {Path.GetFileName(dest)}");
             // Removed, or the folder changed, as the last bytes came: no download has this file.
-            if (dest != FileOf(e) || !_items.Any(i => i.Entries.Any(x => x.Track.Id == e.Track.Id && x.Container == e.Container))) Delete(dest);
+            // (No container yet: the same download started again, and the server is planning it.)
+            if (dest != FileOf(e) || !_items.Any(i => i.Entries.Any(x => x.Track.Id == e.Track.Id && (x.Container is null || x.Container == e.Container))))
+                Delete(dest);
             else Saved(e.Track.Id, e.Container, FileLength(dest));
         }
         catch (OperationCanceledException)

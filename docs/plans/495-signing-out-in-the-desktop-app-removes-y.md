@@ -108,8 +108,7 @@ It uses `ConfirmDialog`, the dialog of "Remove all downloads?", with its red but
 | `src/clients/Coral.Desktop/Services/DownloadFiles.cs` | new: which path is Coral's, and deleting one file |
 | `src/clients/Coral.Desktop/ViewModels/ShellViewModel.cs` | the question, the order at Sign out, the owner at sign-in |
 | `src/clients/Coral.Desktop/ViewModels/Dialogs.cs` | the question (already here) |
-| `src/clients/Coral.Desktop/Views/SettingsView.axaml` | the button's command, if its name changes |
-| `docs/design/web/README.md` | the question, under Dialogs and Settings' Sign out |
+| `docs/design/web/README.md` | the question, under Downloads and the Card button |
 | `tests/clients/Coral.Desktop.Tests/SignOutDownloadsTests.cs` | new |
 
 No server change. Endpoints used: `DELETE /api/downloads/jobs/{id}`, `POST /api/Auth/logout`, `GET /api/Auth/me`. All

@@ -17,8 +17,8 @@ namespace Coral.Desktop.Tests;
 /// <summary>
 /// Renders the artist page on the kiruna coral server, as the web draws it, for the task's screenshots: Hybrid Minds
 /// (3 albums and a compilation), and the same artist with 300 releases (the library's albums again under new ids, see
-/// <see cref="ManyReleases"/>). The list, scrolled so the small bar shows, a row under the mouse, and the grid, dark and
-/// light, in a wide window and a tablet-sized one. Saves PNGs to
+/// <see cref="ManyReleases"/>). The list, scrolled so the small bar shows, a row under the mouse, the pill bar with a
+/// type picked there, and the grid, dark and light, in a wide window and a tablet-sized one. Saves PNGs to
 /// CORAL_VIEW_OUT; returns at once without the server. CORAL_VIEW_ARTIST names another artist.
 /// </summary>
 [Collection(nameof(Snapshots))]
@@ -69,6 +69,10 @@ public class ArtistDiscographyViewTests
                         await Save(window, dir, $"{size}-list-small-bar-{theme}.png");
                         Scroll(window, 6000);
                         await Save(window, dir, $"{size}-many-list-scrolled-{theme}.png");
+                        // The pill bar under the top bar: EPs picked there, the pills stay where they are.
+                        await Pick(window, "EPs");
+                        await Save(window, dir, $"{size}-many-pill-bar-eps-{theme}.png");
+                        await Pick(window, "All");
                         await Open(shell, artist, list: false);
                         Scroll(window, 380);
                         await Save(window, dir, $"{size}-many-grid-{theme}.png");
@@ -104,6 +108,14 @@ public class ArtistDiscographyViewTests
         var line = window.GetVisualDescendants().OfType<ReleaseTracksView>().First().FindControl<Border>("Line")!;
         var bottom = line.TranslatePoint(new Point(0, line.Bounds.Height), scroller)!.Value.Y + scroller.Offset.Y;
         scroller.Offset = new Vector(0, bottom - 40);
+    }
+
+    /// <summary>A pill in the pill bar under the top bar.</summary>
+    private static async Task Pick(Window window, string pill)
+    {
+        var bar = window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "PillBar");
+        bar.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == pill).Command!.Execute(null);
+        await Pump(() => false, TimeSpan.FromSeconds(2));
     }
 
     private static void Scroll(Window window, double y)

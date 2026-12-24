@@ -140,7 +140,7 @@ pills gone under the top bar. A picture of the desktop pill bar is added before 
 ## Keeping the place
 
 - **Sort, pills, See all, view switch:** while the bar is stuck (desktop: while the pill bar shows), the page scrolls
-  so the bar stays where it is, 1px past its place so it stays stuck, over the start of the new list. A list too short
+  so the bar stays where it is, over the start of the new list (web: 1px past its place, so it stays stuck). A list too short
   to scroll that far ends where it ends.
 - **Back from an album, forward again** (done): the same view (list or grid), the picked type, the sort and the
   scroll position.

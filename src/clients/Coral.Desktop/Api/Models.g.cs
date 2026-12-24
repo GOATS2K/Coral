@@ -973,6 +973,8 @@ public sealed record RenamePreviewDto
     public required int Count { get; init; }
     [JsonPropertyName("coverMoves")]
     public required bool CoverMoves { get; init; }
+    [JsonPropertyName("cueFiles")]
+    public required bool CueFiles { get; init; }
 }
 
 public sealed record RenameRequestDto

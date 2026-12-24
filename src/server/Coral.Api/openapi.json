@@ -8058,6 +8058,7 @@
         "required": [
           "count",
           "coverMoves",
+          "cueFiles",
           "files"
         ],
         "type": "object",
@@ -8077,6 +8078,9 @@
             "format": "int32"
           },
           "coverMoves": {
+            "type": "boolean"
+          },
+          "cueFiles": {
             "type": "boolean"
           }
         }

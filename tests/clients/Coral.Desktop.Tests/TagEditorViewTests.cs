@@ -275,7 +275,7 @@ public class TagEditorViewTests
             var named = template == "{title}";
             return new RenamePreviewDto
             {
-                Error = null, CoverMoves = false, Count = 2,
+                Error = null, CoverMoves = false, CueFiles = true, Count = 2,
                 Files = Tracks.Select((t, i) => new RenameItemDto
                 {
                     TrackId = t.Id, Now = Tags(i + 1).FileName, Name = i == 0 ? Tags(1).FileName : named ? $"{t.Title}.flac" : $"0{i + 1} - Test Artist - {t.Title}.flac",
@@ -300,6 +300,7 @@ public class TagEditorViewTests
             Assert.Contains("Same name", texts);
             Assert.Contains("Now 03 - Copper Field.flac", texts);
             Assert.Contains("Other apps, such as Rekordbox, lose renamed files.", texts);
+            Assert.Contains("Coral does not change .cue files.", texts);
             // Renames go into the files: no Save to.
             Assert.DoesNotContain("Save to", texts);
             Assert.Equal("Rename 2 files", Confirm(window).Content);

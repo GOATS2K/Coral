@@ -417,6 +417,10 @@ internal sealed class Mp3File : ITagFormat
         // The new tag fills the old one's room when it fits, so the audio keeps its place
         var size = frames.Sum(f => f.Length);
         var room = size <= tag.AreaSize ? tag.AreaSize : size + 1024;
+        // Space a removed big cover freed is given back when it is over 1 MB: the padding stays as it was
+        var oldPadding = Math.Max(0, tag.AreaSize - tag.Frames.Sum(f => f.Raw.Length));
+        if (room - size > TagSpace.GiveBackOver && room - size > oldPadding)
+            room = size + oldPadding;
         if (room > 0x0FFFFFFF)
             throw new InvalidDataException("The ID3 tag would be larger than 256 MB.");
         var header = new byte[10];

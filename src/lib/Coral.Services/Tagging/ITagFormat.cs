@@ -46,6 +46,13 @@ internal static class TagFormats
     public static bool Writes(string path) => For(path) != null;
 }
 
+/// <summary>How much room a tag may keep empty after a save.</summary>
+internal static class TagSpace
+{
+    /// <summary>Space a save freed (a removed big cover) is given back when it is over 1 MB.</summary>
+    public const int GiveBackOver = 1024 * 1024;
+}
+
 internal static class StreamCompare
 {
     public static string Digest(Stream stream, long start, long end)

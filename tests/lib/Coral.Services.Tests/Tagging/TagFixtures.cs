@@ -14,10 +14,20 @@ internal static class TagFixtures
     public const string SeratoValue = "YXBwbGljYXRpb24vb2N0ZXQtc3RyZWFtAABTZXJhdG8gTWFya2VyczIAAQFBUUZEVDB4UFVn";
 
     /// <summary>A small PNG of one colour, as a cover.</summary>
-    public static async Task<byte[]> Picture(string directory, string colour)
+    public static async Task<byte[]> Picture(string directory, string colour, string size = "8x8")
     {
         var path = Path.Combine(directory, $"{colour}-{Guid.NewGuid():N}.png");
-        await Ffmpeg(["-f", "lavfi", "-i", $"color={colour}:s=8x8", "-frames:v", "1", path]);
+        await Ffmpeg(["-f", "lavfi", "-i", $"color={colour}:s={size}", "-frames:v", "1", path]);
+        var bytes = await File.ReadAllBytesAsync(path);
+        File.Delete(path);
+        return bytes;
+    }
+
+    /// <summary>A picture of noise, so it doesn't compress: about 3 MB at 1024x1024.</summary>
+    public static async Task<byte[]> NoisePicture(string directory)
+    {
+        var path = Path.Combine(directory, $"noise-{Guid.NewGuid():N}.png");
+        await Ffmpeg(["-f", "lavfi", "-i", "nullsrc=s=1024x1024,geq=random(1)*255:random(2)*255:random(3)*255", "-frames:v", "1", path]);
         var bytes = await File.ReadAllBytesAsync(path);
         File.Delete(path);
         return bytes;

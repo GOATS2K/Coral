@@ -32,6 +32,9 @@ public static class RenamePlanner
     public const string NoName = "The template gives no file name.";
     public const string SameName = "Some files would get the same name.";
 
+    /// <summary>"Windows cannot use CON as a name." Refused on every system: a music folder can be shared with Windows.</summary>
+    public static string ReservedName(string name) => $"Windows cannot use {name} as a name.";
+
     /// <summary>Windows and macOS ignore case in names; Linux doesn't.</summary>
     public static StringComparer PathComparer { get; } =
         OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
@@ -62,6 +65,8 @@ public static class RenamePlanner
             var blocked = result.Empty.Count > 0;
             if (!blocked && (stem.Length == 0 || folderParts.Any(p => p.Length == 0)))
                 blank = true;
+            if (!blocked && folderParts.Append(stem).FirstOrDefault(IsReserved) is { } reserved)
+                error ??= ReservedName(reserved.Split('.')[0].Trim());
 
             var name = Fit(stem, extension);
             var currentFolder = Path.GetDirectoryName(file.Path)!;
@@ -104,6 +109,14 @@ public static class RenamePlanner
     /// </summary>
     private static string Clean(string part) =>
         System.Text.RegularExpressions.Regex.Replace(part, @"[\\:*?""<>|]", "-").Trim().TrimEnd('.', ' ');
+
+    /// <summary>
+    /// A name Windows keeps for devices (CON, PRN, AUX, NUL, COM1 to COM9, LPT1 to LPT9), in any case and with any
+    /// extension: "nul.flac" is the device too.
+    /// </summary>
+    public static bool IsReserved(string part) =>
+        System.Text.RegularExpressions.Regex.IsMatch(part.Split('.')[0].Trim(), @"^(CON|PRN|AUX|NUL|COM[0-9\u00b9\u00b2\u00b3]|LPT[0-9\u00b9\u00b2\u00b3])$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>The name, cut so that it and its extension fit in 255 bytes.</summary>
     private static string Fit(string stem, string extension)

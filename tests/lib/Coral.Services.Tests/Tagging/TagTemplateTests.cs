@@ -82,6 +82,29 @@ public class RenamePlannerTests : IDisposable
             ["title"] = title, ["track"] = track, ["artist"] = "Moon Band", ["album_artist"] = "Moon Band", ["album"] = "Orbits", ["date"] = "2021-05-14",
         });
 
+    [Theory]
+    [InlineData("{title}", "con", "con")]
+    [InlineData("{title}", "NUL ", "NUL")]
+    [InlineData("{title}/x", "com1", "com1")]
+    [InlineData("{title}", "Lpt9.live", "Lpt9")]
+    public void Plan_AWindowsDeviceName_IsRefused(string template, string title, string named)
+    {
+        var plan = RenamePlanner.Plan(template, [Source("a.flac", title)]);
+
+        Assert.Equal(RenamePlanner.ReservedName(named), plan.Error);
+        Assert.Equal(0, plan.Count);
+    }
+
+    [Theory]
+    [InlineData("Console")]
+    [InlineData("Con - Song")]
+    [InlineData("COM10")]
+    [InlineData("Auxiliary")]
+    public void Plan_ANameThatOnlyStartsLikeADevice_IsFine(string title)
+    {
+        Assert.Null(RenamePlanner.Plan("{title}", [Source("a.flac", title)]).Error);
+    }
+
     [Fact]
     public void Plan_WithoutSlash_KeepsTheFolder()
     {

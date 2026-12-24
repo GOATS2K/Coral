@@ -26,7 +26,7 @@ function tagsOf(id: string, i: number) {
 }
 
 /** The editor's routes; `save` answers PATCH /api/tracks/tags and records its bodies. */
-async function editor(page: Page, save: (body: { tracks: { trackId: string; tags: Record<string, string | null> }[]; saveTo: string }) => unknown | Promise<unknown>,
+async function editor(page: Page, save: (body: { tracks: { trackId: string; tags: Record<string, string | null> }[]; saveTo: string }) => unknown,
   progress?: () => unknown) {
   const saved: { tracks: { trackId: string; tags: Record<string, string | null> }[]; saveTo: string }[] = []
   let undone = 0
@@ -45,7 +45,7 @@ async function editor(page: Page, save: (body: { tracks: { trackId: string; tags
       const clash = template === '{album}'
       return json(route, {
         files: trackIds.map((id, i) => ({ trackId: id, now: `0${i + 1} - Low Tide ${i + 1}.flac`, name: `Server ${i + 1}.flac`, folder: '', blocked: false, needs: [], moves: false, changes: true })),
-        error: clash ? 'Some files would get the same name.' : null, count: clash ? 0 : trackIds.length, coverMoves: false,
+        error: clash ? 'Some files would get the same name.' : template === 'nul' ? 'Windows cannot use nul as a name.' : null, count: clash || template === 'nul' ? 0 : trackIds.length, coverMoves: false, cueFiles: true,
       })
     }
     if (path === '/api/tracks/tags/from-names/preview') {
@@ -138,6 +138,11 @@ test('tag to filename shows and saves what the server will do', async ({ page })
   await page.getByRole('button', { name: 'Tag to filename' }).click()
   await expect(page.getByText('Server 1.flac')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Rename 3 files' })).toBeEnabled()
+  await expect(page.getByText('Coral does not change .cue files.')).toBeVisible()
+
+  // A name Windows keeps for a device is refused at once
+  await page.getByRole('textbox', { name: 'Template' }).fill('nul')
+  await expect(page.getByText('Windows cannot use nul as a name.')).toBeVisible()
 
   // A name a file in the folder already has: only the server knows, and Rename stays off
   await page.getByRole('textbox', { name: 'Template' }).fill('{album}')

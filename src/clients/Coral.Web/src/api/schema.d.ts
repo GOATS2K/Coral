@@ -2740,6 +2740,7 @@ export interface components {
             /** Format: int32 */
             count: number;
             coverMoves: boolean;
+            cueFiles: boolean;
         };
         RenameRequestDto: {
             trackIds: string[];

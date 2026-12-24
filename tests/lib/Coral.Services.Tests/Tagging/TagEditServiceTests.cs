@@ -273,6 +273,10 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
 
         var preview = await service.PreviewRename(new RenameRequestDto(ids, "{albumartist} - {album} ({year})/{track} {title}"), CancellationToken.None);
         Assert.Null(preview.Error);
+        Assert.False(preview.CueFiles);
+        // A .cue file in the folder: the preview says the rename leaves it as it is, and it stays
+        await File.WriteAllTextAsync(Path.Combine(folder, "album.cue"), "made up");
+        Assert.True((await service.PreviewRename(new RenameRequestDto(ids, "{albumartist} - {album} ({year})/{track} {title}"), CancellationToken.None)).CueFiles);
         await service.Rename(_user, new RenameRequestDto(ids, "{albumartist} - {album} ({year})/{track} {title}"), CancellationToken.None);
 
         var moved = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).Where(t => ids.Contains(t.Id)).ToListAsync();
@@ -281,8 +285,9 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         var newFolder = Path.GetDirectoryName(moved[0].AudioFile.FilePath)!;
         Assert.Equal("Neptune - Discovery (2022)", Path.GetFileName(newFolder));
         Assert.Equal(hadCover, AlbumArtworkSource.FolderImage(newFolder) != null);
-        // The other file stays, and so does its folder
+        // The other files stay, and so does their folder
         Assert.True(File.Exists(Path.Combine(folder, "notes.nfo")));
+        Assert.Equal("made up", await File.ReadAllTextAsync(Path.Combine(folder, "album.cue")));
 
         await service.Undo(_user, CancellationToken.None);
         var back = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).Where(t => ids.Contains(t.Id)).ToListAsync();
@@ -305,6 +310,23 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         Assert.Equal(RenamePlanner.SameName, preview.Error);
         await Assert.ThrowsAsync<ArgumentException>(() => service.Rename(_user, new RenameRequestDto([track.Id], "taken"), CancellationToken.None));
         Assert.Equal("another file", await File.ReadAllTextAsync(Path.Combine(folder, "taken.flac")));
+    }
+
+    [SkippableFact]
+    public async Task AWavFile_SaysItCanOnlyBeSavedInCoral()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(async album => File.Move(await TagFixtures.Wav(album), Path.Combine(album, "Tone.wav")));
+        var wav = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).FirstAsync(t => t.AudioFile.FilePath.EndsWith("Tone.wav"));
+
+        var tags = (await service.GetTags(wav.Id, CancellationToken.None))!;
+        Assert.False(tags.Writable);
+        Assert.Equal("WAV files can only be saved in Coral.", tags.NotWritable);
+
+        var result = await service.Save(_user, [Change(wav.Id, ("genre", "Dub"))], SaveTarget.Files, CancellationToken.None);
+        var file = Assert.Single(result.Results);
+        Assert.Equal("WAV files can only be saved in Coral.", file.Reason);
+        Assert.True(file.CanSaveInCoral);
     }
 
     [SkippableFact]
@@ -374,6 +396,20 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     {
         var read = TagWriter.Read(path)!;
         return read.Pictures.FirstOrDefault(p => p.Type == 3)?.Data;
+    }
+
+    [SkippableFact]
+    public async Task APictureOver50Megapixels_IsRefused()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
+        var service = await Start();
+        var track = await Track("Gallileo");
+        var huge = await TagFixtures.Picture(_root, "blue", "8000x6400");
+
+        var e = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.SaveCover(_user, [track.Id], huge, Dto.Models.SaveTarget.Coral, CancellationToken.None));
+        Assert.Equal(TagEditService.TooLarge, e.Message);
     }
 
     [SkippableFact]

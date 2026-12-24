@@ -56,7 +56,8 @@ takes over 0.5 s.
 - The count line (`.count`) under the pills, from the type's total.
 - "See all" on Tracks, Albums and Artists under All, shown when the section's total is larger than what it shows. For
   a row of cards that is measured from the row's and a card's width.
-- **Place:** Search remembers its scroll position per history entry and sets it again on Back or Forward. The loaded
+- **Place:** Search remembers its scroll position per history entry and sets it again on Back or Forward, also when
+  Search opened from Search (the player's title, Quick search): each visit gets its own page. The loaded
   pages are still in the query cache (30 min). New text or another filter goes to the top. On phones and tablets the
   page's search field takes focus with `preventScroll`.
 - **Smooth scrolling:** with all 8,910 rows in the page a frame took 100 ms, also with `content-visibility: auto`. So

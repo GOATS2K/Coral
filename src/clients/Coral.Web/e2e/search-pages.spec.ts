@@ -124,6 +124,44 @@ test('Back shows the same place at once, and loads only the old pages on screen'
   expect(errors).toEqual([])
 })
 
+// Both open Search from Search, so the page changes with no other page between.
+for (const way of ['the player’s title', 'Quick search'] as const) {
+  test(`Back from ${way} to another filter shows the same place`, async ({ page, isMobile, errors }) => {
+    test.skip(isMobile, 'the phone has neither')
+    await page.goto('/search?q=reef&type=Tracks')
+    await expect(page.locator('.tracks .tr').first()).toBeVisible()
+    await content(page).evaluate((el) => { el.scrollTop = 150 * 52 })
+    await page.getByRole('button', { name: 'Play Reef Track 151' }).click()
+    await expect.poll(async () => (await queue(page)).ids.length).toBe(400)
+    await expect.poll(() => scrollTop(page)).toBe(150 * 52)
+
+    if (way === 'Quick search') {
+      await page.keyboard.press('Control+k')
+      const panel = page.getByRole('dialog', { name: 'Quick search' })
+      await panel.getByRole('combobox').fill('reef')
+      await panel.getByText('Show all results').click()
+    } else {
+      await page.getByRole('region', { name: 'Player' }).filter({ visible: true }).getByRole('link', { name: 'Reef Track 151' }).click()
+    }
+    await expect(page).toHaveURL(/\/search\?q=reef$/)
+    await expect(page.getByRole('heading', { name: 'Top result' })).toBeVisible()
+    await expect.poll(() => scrollTop(page)).toBe(0)
+    await content(page).evaluate((el) => { el.scrollTop = 200 })
+    await expect.poll(() => scrollTop(page)).toBe(200)
+
+    await page.goBack()
+    await expect(page.getByRole('button', { name: 'Play Reef Track 151' })).toBeInViewport()
+    await expect.poll(() => scrollTop(page)).toBe(150 * 52)
+    await page.goForward()
+    await expect(page.getByRole('heading', { name: 'Top result' })).toBeVisible()
+    await expect.poll(() => scrollTop(page)).toBe(200)
+    // And again: the first Back didn't write over the place.
+    await page.goBack()
+    await expect.poll(() => scrollTop(page)).toBe(150 * 52)
+    expect(errors).toEqual([])
+  })
+}
+
 test('a track plays the matches from there, past the loaded ones, with 100 before it', async ({ page, errors }) => {
   await page.goto('/search?q=reef&type=Tracks')
   const rows = page.locator('.tracks .tr')

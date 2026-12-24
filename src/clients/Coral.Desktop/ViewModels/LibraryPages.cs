@@ -7,12 +7,6 @@ using Coral.Desktop.Playback;
 
 namespace Coral.Desktop.ViewModels;
 
-/// <summary>One row of a card grid; grids are built from rows so long libraries can be virtualised.</summary>
-public sealed record CardGridRow(IReadOnlyList<CardViewModel> Cards) : IInPlace<CardGridRow>
-{
-    public bool Become(CardGridRow next) => InPlace.Become(Cards, next.Cards);
-}
-
 /// <summary>A 64px list row with 48px art (as on iOS): title and "Artist · 2021".</summary>
 public sealed partial class ListRowViewModel(string title, string subtitle, Uri? cover, Action open) : ObservableObject, IInPlace<ListRowViewModel>
 {
@@ -76,9 +70,6 @@ public sealed record ArtistCellRow(IReadOnlyList<ArtistCellViewModel> Cells) : I
 
 internal static class Grid
 {
-    public static List<CardGridRow> Rows(IEnumerable<CardViewModel> cards, int columns) =>
-        cards.Chunk(Math.Max(1, columns)).Select(c => new CardGridRow(c)).ToList();
-
     public static readonly StringComparer Text = StringComparer.Create(CultureInfo.CurrentCulture, ignoreCase: true);
 }
 
@@ -411,7 +402,7 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
 
     [ObservableProperty] private FavouritesTab _tab = FavouritesTab.Tracks;
     public ObservableCollection<TrackRowViewModel> Tracks { get; } = [];
-    public ObservableCollection<CardGridRow> AlbumRows { get; } = [];
+    public ObservableCollection<CardViewModel> AlbumCards { get; } = [];
     public ObservableCollection<ArtistCellRow> ArtistRows { get; } = [];
     private List<SimpleTrackDto> _tracks = [];
     private List<CardViewModel> _albums = [];
@@ -473,7 +464,7 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
 
     public override void Resort()
     {
-        AlbumRows.ShowInstead(Grid.Rows(_albums, Shell.CardColumns));
+        AlbumCards.ShowInstead(_albums);
         ArtistRows.ShowInstead(_artists.Chunk(4).Select(r => new ArtistCellRow(r)).ToList());
     }
 
@@ -598,9 +589,6 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     }
 
     public override void Resort() => _ = Requery();
-
-    /// <summary>The rows don't depend on the window's width.</summary>
-    public override void ColumnsChanged() { }
 
     private async Task Requery()
     {
@@ -881,7 +869,7 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
     public override IReadOnlyList<string> SortOrders => ["Recently added", "Title", "Artist", "Year"];
     public override string? FilterKey => "Albums";
     public override bool HasViewSwitch => true;
-    public ObservableCollection<CardGridRow> GridRows { get; } = [];
+    public ObservableCollection<CardViewModel> Cards { get; } = [];
     public ObservableCollection<ListRowViewModel> ListRows { get; } = [];
     private IReadOnlyList<SimpleAlbumDto> _albums = [];
 
@@ -905,7 +893,7 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
     public override void Resort()
     {
         var sorted = Sorted(_albums, CurrentSort).Where(a => Shows(new AlbumTarget(a.Id, a.Name, a.Artists, null))).ToList();
-        GridRows.ShowInstead(ListView ? [] : Grid.Rows(sorted.Select(a => Shell.AlbumCard(a)), Shell.CardColumns));
+        Cards.ShowInstead(ListView ? [] : sorted.Select(a => Shell.AlbumCard(a)).ToList());
         ListRows.ShowInstead(ListView ? sorted.Select(Row).ToList() : []);
         FilterResult(sorted.Count, _albums.Count, "albums");
     }
@@ -922,15 +910,15 @@ public sealed partial class AlbumsPageViewModel(ShellViewModel shell) : PageView
 /// <summary>An artist's releases of one kind ("EPs", "Featured in"...).</summary>
 public sealed record ReleaseGroup(string Title, IReadOnlyList<SimpleAlbumDto> Albums);
 
-/// <summary>A Discography section ("Albums", "EPs"...): its cards as grid rows, or its list rows; no heading when filtered.</summary>
-public sealed record DiscographySection(string Title, bool ShowTitle, IReadOnlyList<CardGridRow> GridRows, IReadOnlyList<ListRowViewModel> ListRows)
+/// <summary>A Discography section ("Albums", "EPs"...): its cards, or its list rows; no heading when filtered.</summary>
+public sealed record DiscographySection(string Title, bool ShowTitle, IReadOnlyList<CardViewModel> Cards, IReadOnlyList<ListRowViewModel> ListRows)
     : IInPlace<DiscographySection>
 {
     // Grid view has no list rows; the list (and its 24 below) hides so sections stay 32 apart.
     public bool HasList => ListRows.Count > 0;
 
     public bool Become(DiscographySection next) =>
-        Title == next.Title && ShowTitle == next.ShowTitle && InPlace.Become(GridRows, next.GridRows) && InPlace.Become(ListRows, next.ListRows);
+        Title == next.Title && ShowTitle == next.ShowTitle && InPlace.Become(Cards, next.Cards) && InPlace.Become(ListRows, next.ListRows);
 }
 
 /// <summary>A discography filter pill: All, or one type of release.</summary>
@@ -1050,11 +1038,11 @@ public sealed partial class DiscographyPageViewModel(ShellViewModel shell, Guid 
         foreach (var group in Groups(_artist).Where(g => Filter is null || g.Title == Filter))
         {
             var sorted = Ordered(group.Albums).ToList();
-            IReadOnlyList<CardGridRow> grid = ListView ? [] : Grid.Rows(sorted.Select(a => Card(group.Title, a)), Shell.CardColumns);
+            IReadOnlyList<CardViewModel> cards = ListView ? [] : sorted.Select(a => Card(group.Title, a)).ToList();
             IReadOnlyList<ListRowViewModel> list = ListView
                 ? sorted.Select(a => new ListRowViewModel(a.Name, Subtitle(group.Title, a), Shell.Art(a.Artworks), () => Shell.OpenAlbum(a.Id)) { Target = ShellViewModel.AlbumTarget(a) }).ToList()
                 : [];
-            sections.Add(new DiscographySection(group.Title, Filter is null, grid, list));
+            sections.Add(new DiscographySection(group.Title, Filter is null, cards, list));
         }
         Sections.ShowInstead(sections);
     }

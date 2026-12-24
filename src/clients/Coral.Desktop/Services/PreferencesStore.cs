@@ -49,7 +49,10 @@ public sealed record Preferences(string? Server = null, Appearance Appearance = 
     // Home's card for the first sound analysis, per server (ShellViewModel.Hash of the server address).
     IReadOnlyDictionary<string, AnalysisNoticeState>? AnalysisNotices = null,
     // The zoom the user chose with Ctrl + and Ctrl − (null: 100 %); a smaller screen may show less.
-    double? Zoom = null);
+    double? Zoom = null,
+    // The sidebar's width (76: the narrow one) and Up next's, as the user dragged them (null: the normal width).
+    [property: JsonConverter(typeof(WidthConverter))] double? SidebarWidth = null,
+    [property: JsonConverter(typeof(WidthConverter))] double? UpNextWidth = null);
 
 /// <summary>prefs.json next to session.json; unlike the session it survives Sign out.</summary>
 public sealed class PreferencesStore(string? directory = null)

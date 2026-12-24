@@ -35,24 +35,43 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 | Region | Spec |
 |---|---|
-| Sidebar | 240px. Logo (34px) + "Coral" 22/700. Search field 36px, r8. Nav rows Home / Artists / Albums / Tracks / Playlists: 40px, r8, 22px icon + 15/600 label. The active row has a pill background and coral text. Below a hairline: Favourites, Recently played, then playlists with 32px 2×2 mosaics, rows 44px. Bottom: account initial circle, username, Settings gear. |
+| Sidebar | 240px, and 200 to 420 or the 76px rail when its edge is dragged (see Bar widths). Logo (34px) + "Coral" 22/700. Search field 36px, r8. Nav rows Home / Artists / Albums / Tracks / Playlists: 40px, r8, 22px icon + 15/600 label. The active row has a pill background and coral text. Below a hairline: Favourites, Recently played, then playlists with 32px 2×2 mosaics, rows 44px. Bottom: account initial circle, username, Settings gear. |
 | Top bar | 64px over the content: back/forward circles 36px, and page actions (sort, New playlist) on the right. Transparent at rest. Frosted with a hairline once content scrolls under it. |
 | Player bar | 88px, full window width, frosted glass with a top hairline. Left (300px): art, title, artist, ···. Centre (520px): controls and the seek bar. Right (300px): Play on, Up next, volume, expand. |
-| Up next panel | 360px on the right, opened by the Up next toggle. Content reflows to 4 cards per row. |
+| Up next panel | 360px on the right, and 300 to 560 when its edge is dragged. Opened by the Up next toggle. Content reflows to 4 cards per row at 360. |
 | Page header | Album, playlist, artist and Queue: the cover wash behind the top of the page, with the blurred upside-down cover as an overlay. |
 | Track rows | 52px rows. |
 | Card rows | 6 columns at desktop width. |
 
 ### Breakpoints
 
-- **Desktop (≥1024):** the layout above.
+- **Desktop (≥1024):** the layout above. The sidebar has an edge to drag, and from 1100 Up next has one too.
 - **Tablet (768–1023):** A 76px icon rail replaces the sidebar, and on web the player bar drops volume. The Search page shows its own search field.
 - **Narrow (<768):** the iOS layout: a floating glass tab bar plus a search circle, and a 56px mini player pill with a 2px progress line.
 
 ### Page frame
 
-- The sidebar is 240 wide and runs from the top to the player bar. The content column fills the rest (1200 at 1440 wide). The player bar spans the full width under both.
+- The sidebar is 240 wide until it is dragged, and runs from the top to the player bar. The content column fills the rest (1200 at 1440 wide). The player bar spans the full width under both.
 - Before the first play there is no player bar, and the sidebar runs the full window height.
+
+### Bar widths (web and desktop, 1024 and wider)
+
+| | Least | Most | Normal | Pulled in further |
+|---|---|---|---|---|
+| Sidebar | 200 | 420 | 240 | under 138 it snaps to the 76px rail |
+| Up next | 300 | 560 | 360 | stays at 300 |
+
+- **Edges:** the sidebar's right edge and Up next's left edge can be dragged. The area is 9px wide with the column-resize cursor. A 2px line in the accent text colour shows at half opacity after 150 ms of hover, and in full while dragged or with keyboard focus. It fades over 120 ms. The same in both apps.
+- A double-click puts the normal width back. Left and Right move a focused edge by 16. From 200 the next step in is the rail.
+- The names for screen readers are "Width of the sidebar" and "Width of Up next".
+- The web keeps the widths per browser, the desktop in its preferences. A broken value gives the normal width, and one outside the limits the nearest allowed.
+- **The content keeps at least 420.** When both bars don't fit, Up next gives way first, down to 300, then the sidebar. In a window of 1100 with both at their widest: sidebar 380, content 420, Up next 300. The chosen widths stay saved and come back when there is room. A drag stops at the room there is and saves only the bar that is dragged. While the sidebar is dragged, Up next holds the width it shows, and takes its chosen width again when the mouse is let go. Only a sidebar pulled out of the rail can make it give way.
+- From 1024 to 1099 Up next is 360 with no edge. Under 1024 there are no edges, and the tablet and narrow layouts are as described below.
+- **With the rail in a wide window:** the Search page shows its own field and Playlists shows its Tracks tile, as at tablet width. The player bar and the page headers keep their wide form.
+- **While dragging** only the widths change, once per frame. The web leaves out blur, hover buttons and cards outside the window. The desktop has tiles only for the cards near the window.
+
+### Content
+
 - Content padding is 0 32 (the gutter). The top bar inside it has padding 0 32 0 24 and gap 8.
 - The page starts at y 64, under the top bar. Headers sit 8 below the top bar.
 - Sections are 48 apart, on every page.
@@ -100,7 +119,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 ### Tablet (834 wide)
 
 - The rail is 76 wide: padding 16 8, gap 4, the Sidebar fill and hairline. Logo 36px with 4 above and 16 below.
-- Rail items: 60×56, r12, the icon over a 10/600 label, gap 2. Home, Artists, Albums, Playlists, Search. The active item uses the active nav colours. The initial circle (28px) sits at the bottom.
+- Rail items: 60×56, r12, the icon over a 10/600 label, gap 2. Home, Artists, Albums, Playlists, Search. The active item uses the active nav colours. The initial circle (28px) sits at the bottom, in the colours of the sidebar's. On the web it is a link to Settings; the desktop's opens a menu (see "Tablet window").
 - Content: padding 0 32, as on desktop. The top bar has padding 0 32 0 24.
 - Album header: 180px cover, gap 24, title 34/41, buttons level with the cover's bottom edge, 32 below the header.
 - Player bar: left group 240, centre 360, right group 240 with Up next and expand only, so Play stays in the window's centre.
@@ -354,7 +373,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 
 ### Up next panel
 
-A 360px right column on mouse layouts, opened by the player bar's toggle. The player bar's toggle, ×, and Esc open and close it. At tablet width it overlays the content.
+A right column on mouse layouts, 360px until its edge is dragged (see Bar widths), opened by the player bar's toggle. The player bar's toggle, ×, and Esc open and close it. At tablet width it overlays the content.
 - **Surface:** the ground with a full-height wash (dark stops at 0, 45%, 70%, 100%; light `hsl(h 32% 84%)` to `hsl(h 22% 88%)` at 55%, then the ground). A 1px hairline on its left edge. Padding 16 12 24 (desktop: 12 on top, so the header lines up with the back/forward row; see "Desktop"). It has no cover and no title, artist or heart block, since the player bar shows them.
 - **Header row** (40px, top padding 16): "Up next" (22/28, 700), then a **See all** link (15/600, text colour) to the Queue page, then the round × button ("Close Up next"). The panel has no ··· button.
   - The header has padding 0 4 0 12, gap 8, 4 below. See all has 4 on its right. The × is a 36px circle in the Pill fill with the glyph in the text colour.
@@ -953,7 +972,7 @@ The Mac's own menu bar, with every menu also while the window is closed. Only ma
 
 ### Tablet window
 
-From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it looks as above. The limit is in the app's own units, so it is the same at any display scaling. The layout switches while the window is resized or snapped, both ways. The page, its scroll position, the search text and an open Up next panel stay. A focused search field hands focus and the caret to the other field.
+From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it looks as above, with the rail also when the sidebar is pulled in. The limit is in the app's own units, so it is the same at any display scaling. The layout switches while the window is resized or snapped, both ways. The page, its scroll position, the search text and an open Up next panel stay. A focused search field hands focus and the caret to the other field.
 - **Rail top:** the rail keeps the sidebar's top inset: 52 on macOS (the traffic lights end at x 72, inside the 76 rail), 44 on Windows, 24 on Linux. Then the 36px logo, 4 above and 16 below. The logo is a drag area. Windows' caption buttons stay at the top right, over the content.
 - **Initial circle:** a button with the tooltip "More". It opens the app menu above it, left edges aligned, 8 clear. The menu has the username as a header, then Favourites, Recently played, Downloads (only with a server on another machine), a separator and Settings. Its 60×56 item takes the active look while one of those pages is open.
 - **Playlists:** the rail's Playlists page lists them all. A playlist page lights Playlists in the rail.

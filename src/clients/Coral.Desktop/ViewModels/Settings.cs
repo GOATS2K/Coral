@@ -13,15 +13,52 @@ namespace Coral.Desktop.ViewModels;
 /// Settings: a 640px column of cards. Account (76px row, "host · role") and Sessions; Server (admins only): Music
 /// folders and Sound analysis; App: Appearance (Match system / Light / Dark) and Streaming quality; Sign out.
 /// </summary>
-public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+/// <remarks>
+/// The page never waits for the server: it shows at once, and what belongs to this app works without one. The rows
+/// that need the server load behind it (<see cref="PageViewModel.Extras"/>). While the server can't be reached they
+/// stay in place, disabled at .4, and they load again when it answers.
+/// </remarks>
+public sealed partial class SettingsPageViewModel : PageViewModel
 {
+    public SettingsPageViewModel(ShellViewModel shell) : base(shell)
+    {
+        Username = shell.Username;
+        IsAdmin = shell.IsAdmin;
+        HasArtistNames = shell.IsAdmin;
+        AccountLine = Host;
+        _openedOn = shell.Api;
+        shell.PropertyChanged += (_, e) =>
+        {
+            // A page of a library that was closed (switched or signed out) loads nothing more.
+            if (e.PropertyName != nameof(ShellViewModel.Offline) || Shell.Api != _openedOn) return;
+            OnPropertyChanged(nameof(ServerRowsEnabled));
+            // The server answers again: the rows that need it load again and light up.
+            if (!Shell.Offline && ServerRows != ServerRowsState.Loaded && Shell.Api is not null) Extras = LoadFromServer();
+        };
+    }
+
+    /// <summary>The library this page was opened on.</summary>
+    private readonly ICoralApi? _openedOn;
+
     public override string Heading => "Settings";
     public override NavSection Section => NavSection.Settings;
     public override bool HasWash => false;
 
-    [ObservableProperty] private string _username = shell.Username;
+    /// <summary>Opened from the "Can’t reach …" card: the Library row gets the keyboard focus.</summary>
+    public bool FocusLibrary { get; init; }
+
+    [ObservableProperty] private string _username = "";
     [ObservableProperty] private string _accountLine = "";
     [ObservableProperty] private bool _isAdmin;
+
+    /// <summary>The rows that need the server: loading, loaded, or the server didn't give them.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ServerRowsEnabled))] private ServerRowsState _serverRows;
+
+    /// <summary>Account, Sessions and the Server card: disabled (.4) while the server can't give them.</summary>
+    public bool ServerRowsEnabled => ServerRows != ServerRowsState.Unavailable && !Shell.Offline;
+
+    /// <summary>The account line's host: "This computer", or the server's host and port.</summary>
+    private string Host => Shell.UsesThisComputer ? "This computer" : Shell.Api?.Base.Authority ?? "";
     [ObservableProperty] private string _sessions = "";
     [ObservableProperty] private string _folders = "";
     [ObservableProperty] private string _analysis = "";
@@ -76,12 +113,33 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
 
     [RelayCommand] private void SetAppearance(Appearance a) => Appearance = a;
 
-    protected override async Task Load()
+    protected override Task Load()
     {
+        Extras = LoadFromServer();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The last start of <see cref="LoadFromServer"/>: an older one that ends later changes nothing.</summary>
+    private int _serverLoad;
+
+    /// <summary>The rows that need the server, and the About group's Server row. Never throws.</summary>
+    private async Task LoadFromServer()
+    {
+        var load = ++_serverLoad;
+        ServerRows = ServerRowsState.Loading;
         var version = LoadServerVersion();
         try
         {
             await LoadAccount();
+            if (load == _serverLoad) ServerRows = ServerRowsState.Loaded;
+        }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] settings: {e.Message}");
+            if (load != _serverLoad) return;
+            ServerRows = ServerRowsState.Unavailable;
+            // Only the library in use goes offline: a closed one failing late says nothing about the new one.
+            if (e.Unreachable && Shell.Api == _openedOn) Shell.GoOffline();
         }
         finally
         {
@@ -124,7 +182,7 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
     {
         var me = await Api.Me();
         Username = me.Username;
-        AccountLine = $"{(Shell.UsesThisComputer ? "This computer" : Api.Base.Authority)} · {ShellViewModel.RoleName(me.Role)}";
+        AccountLine = $"{Host} · {ShellViewModel.RoleName(me.Role)}";
         IsAdmin = me.Role == UserRole.Admin;
         var devices = Api.Devices();
         if (IsAdmin)
@@ -187,6 +245,9 @@ public sealed partial class SettingsPageViewModel(ShellViewModel shell) : PageVi
 
     partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(Initial));
 }
+
+/// <summary>Settings' rows that need the server: still loading, loaded, or the server didn't give them.</summary>
+public enum ServerRowsState { Loading, Loaded, Unavailable }
 
 /// <summary>Account: 88px initial, name 22/700 and role; a Username / Role card; Change password.</summary>
 public sealed partial class AccountPageViewModel(ShellViewModel shell) : PageViewModel(shell)
@@ -548,6 +609,8 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
     public bool Analysing => Status is { Analysing: true, TotalTracks: > 0 };
     public string Progress => Status is { } s ? $"{s.AnalysedTracks:N0} of {s.TotalTracks:N0}" : "";
     public double Fraction => Status is { TotalTracks: > 0 } s ? (double)s.AnalysedTracks / s.TotalTracks : 0;
+    /// <summary>"About 2 h 45 min left" under the bar, once the server knows the speed.</summary>
+    public string? TimeLeft => Status is { } s ? AnalysisNotice.TimeLeft(s) : null;
     public string Footer => Status is { } s
         ? $"More is faster. It uses more of the server’s processor. The server has {ModelExtensions.Count(s.CpuCores, "core")}."
         : "";
@@ -566,6 +629,7 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
         OnPropertyChanged(nameof(Analysing));
         OnPropertyChanged(nameof(Progress));
         OnPropertyChanged(nameof(Fraction));
+        OnPropertyChanged(nameof(TimeLeft));
         OnPropertyChanged(nameof(Footer));
     }
 
@@ -608,6 +672,9 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
 public sealed partial class ShellViewModel
 {
     [RelayCommand] private void GoSettings() => Navigate(new SettingsPageViewModel(this));
+
+    /// <summary>The "Can’t reach …" card and the Offline popover: Settings, with the focus on Library to switch.</summary>
+    [RelayCommand] private void GoLibrarySettings() => Navigate(new SettingsPageViewModel(this) { FocusLibrary = true });
 
     public static string RoleName(UserRole role) => role == UserRole.Admin ? "Admin" : "User";
 

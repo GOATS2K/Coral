@@ -16,6 +16,9 @@ const nav = [
   { to: '/playlists', label: 'Playlists', Icon: I.Playlists },
 ]
 
+/** The sidebar also has Tracks, between Albums and Playlists. The rail and the tab bar are full: Playlists keeps its Tracks card there. */
+const sideNav = [...nav.slice(0, 3), { to: '/tracks', label: 'Tracks', Icon: I.Tracks }, ...nav.slice(3)]
+
 export function Sidebar() {
   const user = useAtomValue(userAtom)
   const playlists = usePlaylists()
@@ -29,7 +32,7 @@ export function Sidebar() {
       <Link to="/" className="brand" style={{ textDecoration: 'none' }}><img src="/logo.png" alt="" />Coral</Link>
       <SearchField hint />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {nav.map(({ to, label, Icon, end }) => (
+        {sideNav.map(({ to, label, Icon, end }) => (
           <NavLink key={to} to={to} end={end || (to === '/playlists' && pinned)} className="nav">
             {({ isActive }) => <><Icon size={22} active={isActive} />{label}</>}
           </NavLink>
@@ -62,7 +65,7 @@ export function Rail() {
           {({ isActive }) => <><Icon size={22} active={isActive} /><span>{label}</span></>}
         </NavLink>
       ))}
-      <span className="avatar" aria-hidden="true">{user?.username[0]?.toUpperCase()}</span>
+      <Link to="/settings" className="avatar" aria-label="Settings" title="Settings">{user?.username[0]?.toUpperCase()}</Link>
     </nav>
   )
 }

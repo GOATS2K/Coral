@@ -58,6 +58,10 @@ export const playerErrorAtom = atom<string | null>(null)
 /** The playing track can't be played: its artist line says so, and the player skips it after 2 seconds. */
 export const cantPlayAtom = atom(false)
 
+/** Home's card for the first sound analysis appeared during this run (kept until no track waits). */
+export const analysisNoticeShownAtom = atomWithStorage('coral.analysisNoticeShown', false)
+/** Home's card for the first sound analysis was closed: it never shows again on this browser. */
+export const analysisNoticeClosedAtom = atomWithStorage('coral.analysisNoticeClosed', false)
 export const shuffleAtom = atomWithStorage('coral.shuffle', false)
 export const repeatAtom = atomWithStorage<'off' | 'all' | 'one'>('coral.repeat', 'off')
 /** This browser's own volume, kept for the next visit. */
@@ -75,6 +79,9 @@ export const volumeAtom = atom(
 export const autoplayAtom = atomWithStorage('coral.autoplay', true)
 
 export const nowPlayingOpenAtom = atomWithStorage('coral.nowPlayingOpen', false)
+/** The sidebar's width (76: the narrow one) and Up next's, as the user dragged them. Kept per browser. */
+export const sideWidthAtom = atomWithStorage('coral.sideWidth', 240, undefined, { getOnInit: true })
+export const panelWidthAtom = atomWithStorage('coral.panelWidth', 360, undefined, { getOnInit: true })
 
 /** More like this for the playing track. */
 export const moreLikeThisAtom = atom<Track[]>([])

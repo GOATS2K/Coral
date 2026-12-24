@@ -97,6 +97,38 @@ public class TabletLayoutTests
         }
     }
 
+    /// <summary>Task 466: the sidebar has a Tracks row, so Playlists shows the Tracks card only in the tablet window.</summary>
+    [AvaloniaFact]
+    public async Task PlaylistsShowsTheTracksCardOnlyWithoutTheSidebar()
+    {
+        var api = Api();
+        api.FavoritesSummary(Arg.Any<CancellationToken>()).Returns(new FavoritesSummaryDto { Tracks = 0, Albums = 0, Artists = 0 });
+        api.Search(Arg.Any<string>(), Arg.Any<SearchType>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new SearchResult
+        {
+            Artists = [], Albums = [], Tracks = [], TotalArtists = 0, TotalAlbums = 0, TotalTracks = 40,
+        });
+        var ui = await Open(1440, api: api);
+        try
+        {
+            var page = new PlaylistsPageViewModel(ui.Shell);
+            ui.Shell.Navigate(page);
+            await Pump(() => !page.IsLoading && ui.Window.GetVisualDescendants().OfType<PlaylistsView>().Any());
+            await Pump(() => false, 200);
+            Button Card(string name) => ui.Window.GetVisualDescendants().OfType<PlaylistsView>().Single()
+                .GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            Assert.True(Card("Favourites").IsEffectivelyVisible);
+            Assert.False(Card("Tracks").IsEffectivelyVisible);
+
+            await Resize(ui, 1023);
+            AssertTablet(ui, true);
+            Assert.True(Card("Tracks").IsEffectivelyVisible);
+        }
+        finally
+        {
+            ui.Window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public async Task At1023TheTabletLayoutShows()
     {

@@ -35,7 +35,7 @@ export function Playlists() {
       <div className="lib-tiles">
         <Tile to="/favourites" icon={<span className="pl-icon fav" style={{ color: '#fff' }}><I.Heart filled size={22} /></span>} title="Favourites" detail={favDetail} />
         <Tile to="/recent" icon={<span className="pl-icon"><I.Clock size={22} /></span>} title="Recently played" />
-        <Tile to="/tracks" icon={<span className="pl-icon"><I.Note size={22} /></span>} title="Tracks" />
+        <Tile to="/tracks" className="tracks-tile" icon={<span className="pl-icon"><I.Note size={22} /></span>} title="Tracks" />
       </div>
       <Section title="Your playlists">
         {playlists.length ? (
@@ -51,9 +51,9 @@ export function Playlists() {
   )
 }
 
-function Tile({ to, icon, title, detail }: { to: string; icon: React.ReactNode; title: string; detail?: string }) {
+function Tile({ to, icon, title, detail, className }: { to: string; icon: React.ReactNode; title: string; detail?: string; className?: string }) {
   return (
-    <Link to={to} className="lib-tile">
+    <Link to={to} className={`lib-tile${className ? ` ${className}` : ''}`}>
       {icon}
       <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <b className="ell">{title}</b>

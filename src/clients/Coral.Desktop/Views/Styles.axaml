@@ -6,6 +6,10 @@
 
   <!-- No tooltip ever takes a click: overlay popups put a bottom-row tooltip over the cursor, and the press
        went to the tooltip, not the Play on or Up next button under it. -->
+  <!-- Zoom: menus, flyouts and tooltips take the scale of what they open from (Zoom.cs). -->
+  <Style Selector="Popup">
+    <Setter Property="InheritsTransform" Value="True" />
+  </Style>
   <Style Selector="ToolTip">
     <Setter Property="IsHitTestVisible" Value="False" />
     <!-- Every tooltip has the title tooltip's look: the menu surface and edge, r8, padding 8 12, 13/18 in the text colour. -->
@@ -148,6 +152,30 @@
   <Style Selector="Button.nav.active">
     <Setter Property="Background" Value="{DynamicResource Tile}" />
     <Setter Property="Foreground" Value="{DynamicResource BrandNav}" />
+  </Style>
+  <!-- An edge that can be dragged, as on the web: a 2px line, half on after 150 ms of hover, full while dragged or with
+       keyboard focus. Every change fades over 120 ms. -->
+  <Style Selector="c|BarEdge">
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+  </Style>
+  <Style Selector="c|BarEdge > Border">
+    <Setter Property="Background" Value="{DynamicResource Now.AccentText}" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions">
+      <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" /></Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="c|BarEdge:pointerover > Border">
+    <Setter Property="Transitions">
+      <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" Delay="0:0:0.15" /></Transitions>
+    </Setter>
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+  <Style Selector="c|BarEdge:focus-visible > Border, c|BarEdge:dragging > Border">
+    <Setter Property="Transitions">
+      <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" /></Transitions>
+    </Setter>
+    <Setter Property="Opacity" Value="1" />
   </Style>
   <!-- Tablet rail items: 60×56, r12, the 22px icon over a 10/600 label, gap 2; active as the nav rows. -->
   <Style Selector="Button.rail">
@@ -480,7 +508,9 @@
               </ContentPresenter>
             </DockPanel>
           </Border>
-          <Popup Name="PART_Popup" Placement="RightEdgeAlignedTop" HorizontalOffset="-18" VerticalOffset="-14" WindowManagerAddShadowHint="False"
+          <Popup Name="PART_Popup" Placement="RightEdgeAlignedTop"
+                 HorizontalOffset="{Binding Value, Source={x:Static v:Zoom.Shared}, Converter={x:Static c:Converters.Times}, ConverterParameter=-18}"
+                 VerticalOffset="{Binding Value, Source={x:Static v:Zoom.Shared}, Converter={x:Static c:Converters.Times}, ConverterParameter=-14}" WindowManagerAddShadowHint="False"
                  IsLightDismissEnabled="False" IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}">
             <Border Classes="menuPanel" Margin="24,8,24,40" Width="232" Padding="8" Background="{DynamicResource MenuBg}">
               <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
@@ -785,7 +815,7 @@
     <Setter Property="Padding" Value="16,0" />
     <Setter Property="TextElement.FontSize" Value="15" />
   </Style>
-  <!-- Sign in and Sign out share one button: a full-width 52px card, r12, in the settings-group fill
+  <!-- Sign out in Settings, and setup's buttons: a full-width 52px card, r12, in the settings-group fill
        and edge; the label 15/600 in Coral's text colour, centred. Hover: the row hover overlay. Disabled: the label at
        .4. Keyboard focus: a 2px ring, 2px out (radius 14 inside). -->
   <Style Selector="Button.authButton">
@@ -833,6 +863,41 @@
     <Setter Property="Opacity" Value="0.4" />
   </Style>
   <Style Selector="Button.authButton:focus-visible /template/ Border#PART_Ring">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+
+  <!-- Sign in: the coral pill of the web's sign-in page. Disabled: .4; busy keeps its colour. -->
+  <Style Selector="Button.accentButton">
+    <Setter Property="Height" Value="50" />
+    <Setter Property="CornerRadius" Value="25" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    <Setter Property="Background" Value="{DynamicResource SignIn.Accent}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="ClipToBounds" Value="False" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel>
+          <Border Name="PART_Ring" Margin="-4" CornerRadius="29" BorderThickness="2" BorderBrush="{DynamicResource Text}" IsVisible="False" />
+          <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" BoxShadow="{DynamicResource SignIn.AccentShadow}">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                              Foreground="{TemplateBinding Foreground}" />
+          </Border>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.accentButton:disabled:not(.busy)">
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
+  <Style Selector="Button.accentButton:focus-visible /template/ Border#PART_Ring">
     <Setter Property="IsVisible" Value="True" />
   </Style>
 

@@ -29,6 +29,7 @@ namespace Coral.Api
             services.AddScoped<Coral.Database.ICurrentUser, HttpCurrentUser>();
             services.AddScoped<IFavoritedMappingHelper, FavoritedMappingHelper>();
             services.AddScoped<ILibraryService, LibraryService>();
+            services.AddSingleton<TrackListCache>();
             services.AddScoped<IIndexerService, IndexerService>();
             // A factory: the constructor's optional migration list is for tests, and DI would hand it an empty one
             services.AddSingleton<Coral.Services.DataMigrations.DataMigrationStatus>();
@@ -67,6 +68,8 @@ namespace Coral.Api
                 sp.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping));
             services.AddSingleton<IEmbeddingModelDownloader>(sp => sp.GetRequiredService<InferenceService>());
             services.AddSingleton<ITrackAnalyser>(sp => sp.GetRequiredService<InferenceService>());
+            services.AddSingleton<IChromaReader>(sp => sp.GetRequiredService<InferenceService>());
+            services.AddSingleton<Coral.Services.Mixes.IMixIdentifier, Coral.Services.Mixes.MixIdentifier>();
 
             // Phase 1: New refactored services
             services.AddSingleton<IScanChannel, ScanChannel>();

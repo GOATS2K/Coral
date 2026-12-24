@@ -85,7 +85,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.DataTemplates>
                   <!-- A card row. -->
-                  <DataTemplate DataType="vm:CardGridRow">
+                  <DataTemplate DataType="vm:ArtistCardRow">
                     <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,24" ClipToBounds="False">
                       <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>

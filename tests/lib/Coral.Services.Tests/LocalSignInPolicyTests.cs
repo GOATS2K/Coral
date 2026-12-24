@@ -9,10 +9,11 @@ public class LocalSignInPolicyTests
 {
     private static readonly IPAddress Lan = IPAddress.Parse("192.168.1.20");
 
-    private static LocalSignInDecision Decide(string authority, string? origin, IPAddress? from = null, AuthSettings? settings = null)
+    private static LocalSignInDecision Decide(string authority, string? origin, IPAddress? from = null, AuthSettings? settings = null,
+        params string[] forwardedFor)
     {
         var host = authority.StartsWith('[') ? authority[..(authority.IndexOf(']') + 1)] : authority.Split(':')[0];
-        return LocalSignInPolicy.Decide(new LocalSignInRequest(from ?? Lan, host, authority, origin), settings ?? new AuthSettings());
+        return LocalSignInPolicy.Decide(new LocalSignInRequest(from ?? Lan, forwardedFor, host, authority, origin), settings ?? new AuthSettings());
     }
 
     [Theory]
@@ -34,6 +35,7 @@ public class LocalSignInPolicyTests
     [InlineData("192.168.1.5:5031", "http://192.168.1.99:5031")]          // another machine on the network
     [InlineData("evil.example:5031", "http://evil.example:5031")]         // DNS rebinding: same origin, foreign name
     [InlineData("evil.example:5031", null)]
+    [InlineData("8.8.4.4:5031", null)]                                     // the router's public address
     public void Refused(string authority, string? origin)
     {
         Assert.False(Decide(authority, origin).Allowed);
@@ -43,6 +45,18 @@ public class LocalSignInPolicyTests
     public void NotLocal_IsRefused_EvenWithoutAnOrigin()
     {
         Assert.False(Decide("192.168.1.5:5031", null, IPAddress.Parse("8.8.8.8")).Allowed);
+    }
+
+    [Theory]
+    [InlineData("8.8.8.8", false)]
+    [InlineData("192.168.1.20", true)]
+    [InlineData("192.168.1.20:51000", true)]
+    [InlineData("192.168.1.20, 8.8.8.8", false)]                           // the client forged the first one
+    [InlineData("unknown", false)]
+    public void BehindAProxyOnThisMachine_TheForwardedClientDecides(string forwardedFor, bool allowed)
+    {
+        // nginx sends its own upstream as the Host unless told otherwise
+        Assert.Equal(allowed, Decide("127.0.0.1:5031", null, IPAddress.Loopback, forwardedFor: forwardedFor).Allowed);
     }
 
     [Fact]

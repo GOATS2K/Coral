@@ -66,12 +66,15 @@ export function AlbumRow({ album, subtitle = 'artist' }: { album: SimpleAlbum; s
 }
 
 /** Play and Shuffle pills for a list of tracks. */
-export function PlayShuffle({ tracks, context }: { tracks: Track[]; context: PlaybackContext }) {
+/** `onPlay` and `onShuffle` replace putting `tracks` in the queue (the Tracks page asks the server). */
+export function PlayShuffle({ tracks, context, onPlay, onShuffle }: {
+  tracks: Track[]; context: PlaybackContext; onPlay?: () => void; onShuffle?: () => void
+}) {
   if (!tracks.length) return null
   return (
     <div className="play-shuffle">
-      <button className="pill accent" onClick={() => engine.playTracks(tracks, 0, context, false)}><I.Play />Play</button>
-      <button className="pill" onClick={() => engine.playTracks(tracks, 0, context, true)}><I.Shuffle />Shuffle</button>
+      <button className="pill accent" onClick={onPlay ?? (() => engine.playTracks(tracks, 0, context, false))}><I.Play />Play</button>
+      <button className="pill" onClick={onShuffle ?? (() => engine.playTracks(tracks, 0, context, true))}><I.Shuffle />Shuffle</button>
     </div>
   )
 }

@@ -32,6 +32,8 @@ public sealed record AlbumDto
     public AlbumType? Type { get; init; }
     [JsonPropertyName("releaseYear")]
     public required int ReleaseYear { get; init; }
+    [JsonPropertyName("releaseDate")]
+    public string? ReleaseDate { get; init; }
     [JsonPropertyName("artworks")]
     public ArtworkDto? Artworks { get; init; }
     [JsonPropertyName("createdAt")]
@@ -543,6 +545,14 @@ public sealed record LeaveRequestDto
     public required string ConnectionId { get; init; }
 }
 
+public sealed record ListenSettings
+{
+    [JsonPropertyName("address")]
+    public required string Address { get; init; }
+    [JsonPropertyName("port")]
+    public required int Port { get; init; }
+}
+
 public sealed record LocalLoginRequest
 {
     [JsonPropertyName("device")]
@@ -978,6 +988,8 @@ public sealed record ServerConfiguration
     public required AuthSettings Auth { get; init; }
     [JsonPropertyName("updateCheck")]
     public required UpdateCheckSettings UpdateCheck { get; init; }
+    [JsonPropertyName("listen")]
+    public required ListenSettings Listen { get; init; }
 }
 
 public sealed record ServerVersionDto
@@ -1022,6 +1034,8 @@ public sealed record SimpleAlbumDto
     public AlbumType? Type { get; init; }
     [JsonPropertyName("releaseYear")]
     public required int ReleaseYear { get; init; }
+    [JsonPropertyName("releaseDate")]
+    public string? ReleaseDate { get; init; }
     [JsonPropertyName("artworks")]
     public ArtworkDto? Artworks { get; init; }
     [JsonPropertyName("createdAt")]
@@ -1112,6 +1126,8 @@ public sealed record SoundAnalysisStatusDto
     public required int RemainingTracks { get; init; }
     [JsonPropertyName("analysing")]
     public required bool Analysing { get; init; }
+    [JsonPropertyName("secondsLeft")]
+    public int? SecondsLeft { get; init; }
     [JsonPropertyName("maxConcurrentInstances")]
     public required int MaxConcurrentInstances { get; init; }
     [JsonPropertyName("cpuCores")]
@@ -1261,6 +1277,22 @@ public sealed record TrackMoodDto
     public required double Relaxed { get; init; }
     [JsonPropertyName("happy")]
     public required double Happy { get; init; }
+}
+
+public sealed record TrackPageDto
+{
+    [JsonPropertyName("total")]
+    public required int Total { get; init; }
+    [JsonPropertyName("tracks")]
+    public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<TrackSort>))]
+public enum TrackSort
+{
+    Title,
+    Artist,
+    Album,
 }
 
 public sealed record TranscodeJobDto

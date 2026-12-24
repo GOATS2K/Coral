@@ -10,8 +10,12 @@ let frame = 0
 let ctx: CanvasRenderingContext2D | null = null
 
 const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => {
+  // A panel is being dragged: measuring all texts for each movement is slow. fitYearsAgain() follows at its end.
+  if (document.body.classList.contains('resizing')) return
   for (const e of entries) schedule(e.target)
 })
+
+export const fitYearsAgain = () => grids.forEach(schedule)
 
 function schedule(grid: Element) {
   pending.add(grid)

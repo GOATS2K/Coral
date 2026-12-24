@@ -5,6 +5,9 @@ using Coral.Desktop.Playback;
 
 namespace Coral.Desktop.ViewModels;
 
+/// <summary>One row of covers in the artist page's grid (covers 180 wide at least, as on the web).</summary>
+public sealed record ArtistCardRow(IReadOnlyList<CardViewModel> Cards);
+
 /// <summary>
 /// One type of release on the artist page ("Albums", "EPs"…): its heading (none when a type is picked), See all when
 /// the grid shows only its first two rows, then its rows: release blocks (list) or card rows (grid).

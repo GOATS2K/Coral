@@ -34,6 +34,7 @@ public sealed class ConfigMigrationTests : IDisposable
             "Auth.LocalNetworkSignIn", "Auth.TrustedHostNames", "Auth.TrustedOrigins", "Auth.AllowHttpCookies",
             "UpdateCheck.Enabled",
         ]),
+        [6] = new(Added: ["Listen.Address", "Listen.Port"]),
     };
 
     private sealed record VersionSettings(string[]? Added = null, string[]? Removed = null);
@@ -104,7 +105,7 @@ public sealed class ConfigMigrationTests : IDisposable
 
         var before = JsonNode.Parse(V4File)!.AsObject();
         var after = ReadConfig();
-        Assert.Equal(5, (int)after["ConfigVersion"]!);
+        Assert.Equal(ServerConfiguration.CurrentVersion, (int)after["ConfigVersion"]!);
 
         // Every value of the old file is the same, except the version.
         foreach (var (path, value) in Leaves(before).Where(l => l.Path != "ConfigVersion"))
@@ -116,7 +117,7 @@ public sealed class ConfigMigrationTests : IDisposable
         // The new settings are there with the model's defaults, and nothing else is added.
         var defaults = JsonSerializer.SerializeToNode(new ServerConfiguration())!.AsObject();
         var addedPaths = Leaves(after).Select(l => l.Path).Except(Leaves(before).Select(l => l.Path)).Order().ToList();
-        Assert.Equal(SettingsPerVersion[5].Added!.Order(), addedPaths);
+        Assert.Equal(SettingsPerVersion[5].Added!.Concat(SettingsPerVersion[6].Added!).Order(), addedPaths);
         foreach (var path in addedPaths)
             Assert.True(JsonNode.DeepEquals(Find(defaults, path), Find(after, path)), $"{path} isn't the default");
         Assert.True((bool)after["Auth"]!["LocalNetworkSignIn"]!);
@@ -125,11 +126,14 @@ public sealed class ConfigMigrationTests : IDisposable
         Assert.Equal(60, (int)after["Transcoding"]!["AbandonedStreamSeconds"]!);
         Assert.Equal(Environment.ProcessorCount, (int)after["Transcoding"]!["MaxConcurrentJobs"]!);
         Assert.True((bool)after["UpdateCheck"]!["Enabled"]!);
+        Assert.Equal("Network", (string)after["Listen"]!["Address"]!);
+        Assert.Equal(5000, (int)after["Listen"]!["Port"]!);
 
         // The backup is the old file, owner-only like config.json, and no temp files are left.
         var backup = Path.Combine(_folder, "config.v4.json.bak");
         Assert.Equal(V4File, File.ReadAllText(backup));
-        Assert.Equal(new[] { backup, ConfigFile }.Order(), Directory.GetFiles(_folder).Order());
+        Assert.Equal(new[] { backup, Path.Combine(_folder, "config.v5.json.bak"), ConfigFile }.Order(),
+            Directory.GetFiles(_folder).Order());
         if (!OperatingSystem.IsWindows())
         {
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(ConfigFile));
@@ -216,12 +220,41 @@ public sealed class ConfigMigrationTests : IDisposable
     }
 
     [Fact]
-    public void Migrate_V5File_IsNotWrittenAgain()
+    public void Migrate_V5File_AddsListenOnTheNetwork()
     {
+        // An install from before v6 answers on the network after the update, as a new one does.
         File.WriteAllText(ConfigFile, """{ "ConfigVersion": 5, "Paths": { "Data": "/data" } }""");
-        var written = File.GetLastWriteTimeUtc(ConfigFile);
 
         new ConfigMigration(5, ConfigFile).Migrate();
+
+        var after = ReadConfig();
+        Assert.Equal(6, (int)after["ConfigVersion"]!);
+        Assert.Equal("Network", (string)after["Listen"]!["Address"]!);
+        Assert.Equal(5000, (int)after["Listen"]!["Port"]!);
+        Assert.Equal("/data", (string)after["Paths"]!["Data"]!);
+    }
+
+    [Fact]
+    public void Migrate_V5FileWithListen_KeepsItsValues()
+    {
+        File.WriteAllText(ConfigFile,
+            """{ "ConfigVersion": 5, "Paths": { "Data": "/data" }, "listen": { "Address": "ThisComputer" } }""");
+
+        new ConfigMigration(5, ConfigFile).Migrate();
+
+        var listen = ReadConfig()["listen"]!.AsObject();
+        Assert.Equal("ThisComputer", (string)listen["Address"]!);
+        Assert.Equal(5000, (int)listen["Port"]!);
+        Assert.Equal(2, listen.Count);
+    }
+
+    [Fact]
+    public void Migrate_V6File_IsNotWrittenAgain()
+    {
+        File.WriteAllText(ConfigFile, """{ "ConfigVersion": 6, "Paths": { "Data": "/data" } }""");
+        var written = File.GetLastWriteTimeUtc(ConfigFile);
+
+        new ConfigMigration(6, ConfigFile).Migrate();
 
         Assert.Equal(written, File.GetLastWriteTimeUtc(ConfigFile));
         Assert.Equal([ConfigFile], Directory.GetFiles(_folder));

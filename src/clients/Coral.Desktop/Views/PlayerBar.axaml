@@ -11,7 +11,8 @@
     <!-- At the window's bottom edge: tooltips open above the buttons, clear of the cursor. -->
     <Style Selector="Button">
       <Setter Property="ToolTip.Placement" Value="Top" />
-      <Setter Property="ToolTip.VerticalOffset" Value="-8" />
+      <Setter Property="ToolTip.VerticalOffset"
+              Value="{Binding Value, Source={x:Static v:Zoom.Shared}, Converter={x:Static c:Converters.Times}, ConverterParameter=-8}" />
     </Style>
   </UserControl.Styles>
   <!-- 88px, glass with a top hairline. Left 300 / centre 520 / right 300; below 1184 wide the centre gives way (at 1024
@@ -137,7 +138,7 @@
                 IsVisible="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).PlayOn.ShowsVolume}">
           <c:Icon Data="{x:Static t:Icons.Volume}" Size="20" />
         </Button>
-        <c:Bar Name="VolumeSlider" Width="96" Height="12" Margin="0,0,8,0" Value="{Binding Volume, Converter={x:Static c:Converters.Percent}}"
+        <c:Bar Name="VolumeSlider" FollowsDrag="True" Width="96" Height="12" Margin="0,0,8,0" Value="{Binding Volume, Converter={x:Static c:Converters.Percent}}"
                IsVisible="{Binding #MuteButton.IsVisible}"
                Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Text}" VerticalAlignment="Center" />
         <Button AutomationProperties.Name="Open mini player" Name="MiniButton" Classes="plain ib dim" ToolTip.Tip="Open mini player" IsEnabled="{Binding HasTrack}">

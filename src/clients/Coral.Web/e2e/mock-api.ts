@@ -41,6 +41,37 @@ const simple = albums.map((a): S['SimpleAlbumDto'] => ({
 }))
 const tracks = albums.flatMap((a) => (a.tracks ?? []).map((t): S['TrackDto'] => ({ ...t, album: simple.find((x) => x.id === a.id)! })))
 
+/**
+ * The Tracks page's library: the albums' tracks and 1,200 more, with a 1-hour mix on Salt Marsh. Sorted and found
+ * as the server does (/api/tracks/page), and shuffled (/api/tracks/shuffle).
+ */
+export const libraryTracks: S['SimpleTrackDto'][] = [
+  ...albums.flatMap((a) => a.tracks ?? []),
+  ...Array.from({ length: 1200 }, (_, i): S['SimpleTrackDto'] => ({
+    ...albums[i % 3].tracks[0], id: `00000000-0000-4000-8000-0007${String(i + 1).padStart(8, '0')}`, title: `Tune ${i + 1}`,
+  })),
+  { ...albums[1].tracks[0], id: '00000000-0000-4000-8000-0000000f1a11', title: 'Long mix', durationInSeconds: 3600 },
+]
+const byTitle = (a: S['SimpleTrackDto'], b: S['SimpleTrackDto']) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true })
+/** The list the Tracks page shows for a Find text, in title order. */
+export function trackList(find = '') {
+  const q = find.trim().toLowerCase()
+  return libraryTracks.filter((t) => !q || t.title.toLowerCase().includes(q) || t.album.name.toLowerCase().includes(q)).sort(byTitle)
+}
+/** The server's rule: with no Find text, no tracks over 20 minutes. */
+export function shuffleList(find = '') {
+  return trackList(find).filter((t) => find.trim() || t.durationInSeconds <= 1200)
+}
+/** Random tracks, as the server answers: up to `limit`, each once. */
+function shuffle(url: URL): S['SimpleTrackDto'][] {
+  const list = shuffleList(url.searchParams.get('find') ?? '')
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]]
+  }
+  return list.slice(0, Number(url.searchParams.get('limit') ?? 500))
+}
+
 /** Search over the fake library: names that contain the query, the first match as the top result. */
 function search(query: string): S['SearchResultPaginatedCustomData'] {
   const has = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase())
@@ -128,16 +159,19 @@ type Answer = { json: unknown } | { status: number }
 type Routes = [method: string, path: RegExp, answer: (m: RegExpMatchArray, body: unknown, url: URL) => Answer][]
 const routes: Routes = [
   ['GET', /^\/api\/search$/, (_, __, url) => ({ json: search(url.searchParams.get('query') ?? '') })],
+  ['GET', /^\/api\/tracks\/page$/, (_, __, url) => {
+    const list = trackList(url.searchParams.get('find') ?? '')
+    const offset = Number(url.searchParams.get('offset') ?? 0)
+    return { json: { total: list.length, tracks: list.slice(offset, offset + Number(url.searchParams.get('limit') ?? 200)) } satisfies S['TrackPageDto'] }
+  }],
+  ['GET', /^\/api\/tracks\/shuffle$/, (_, __, url) => ({ json: shuffle(url) })],
   ['GET', /^\/api\/albums\/all$/, () => ({ json: simple })],
   ['GET', /^\/api\/albums\/recently-added$/, () => ({ json: simple })],
   ['GET', /^\/api\/albums\/([^/]+)\/recommendations$/, () => ({ json: [] })],
   ['GET', /^\/api\/artists\/([^/]+)$/, () => ({ json: { ...artist, releases: simple, featuredIn: [], remixerIn: [], inCompilation: [] } satisfies S['ArtistDto'] })],
   ['GET', /^\/api\/history\/albums\/most-played$/, () => ({ json: [] })],
   ['GET', /^\/api\/history\/artists\/([^/]+)\/tracks$/, () => ({ json: { data: [], totalCount: 0, availableRecords: 0 } })],
-  // Settings (admin) and Sound analysis. /api/music-folders is in userRoutes: [] unless a test sets server.folders.
-  ['GET', /^\/api\/sound-analysis$/, () => ({
-    json: { totalTracks: 9, analysedTracks: 9, failedTracks: 0, remainingTracks: 0, analysing: false, maxConcurrentInstances: 2, cpuCores: 4 } satisfies S['SoundAnalysisStatusDto'],
-  })],
+  // Settings (admin). /api/sound-analysis and /api/music-folders are in userRoutes, from the MockServer.
   ['GET', /^\/api\/history\/recommendations\/albums$/, () => ({ json: [] })],
   ['GET', /^\/api\/recommendations\/excluded-tracks$/, () => ({ json: [] })],
   ['GET', /^\/api\/tracks\/([^/]+)\/recommendations$/, () => ({ json: [] })],
@@ -192,6 +226,9 @@ function userRoutes(server: MockServer): Routes {
   const favourite = (a: S['AlbumDto']) => ({ ...a, favorited: favourites.has(a.id) })
   return [
     ['GET', /^\/api\/Auth\/me$/, () => ({ json: { ...user, role: server.role } })],
+    ['GET', /^\/api\/sound-analysis$/, () => ({ json: server.analysis })],
+    // A new user's empty library: no albums until a test fills it.
+    ['GET', /^\/api\/albums\/(all|recently-added)$/, () => ({ json: server.empty ? [] : simple })],
     // Analyse again: the album's tracks from 1 to 15 minutes (Low Tide 2 only).
     ['POST', /^\/api\/tracks\/([^/]+)\/analyse$/, (m) => { server.analysed.push(m[1]); return { json: { tracks: 1 } satisfies S['AnalysisQueuedDto'] } }],
     ['POST', /^\/api\/albums\/([^/]+)\/analyse$/, (m) => {
@@ -199,7 +236,7 @@ function userRoutes(server: MockServer): Routes {
       const count = albums.find((a) => a.id === m[1])?.tracks?.filter((t) => t.durationInSeconds >= 60).length ?? 0
       return { json: { tracks: count } satisfies S['AnalysisQueuedDto'] }
     }],
-    ['GET', /^\/api\/Auth\/status$/, () => ({ json: { ...status, isAuthenticated: signedIn && !server.setup, requiresSetup: server.setup } })],
+    ['GET', /^\/api\/Auth\/status$/, () => ({ json: { ...status, isAuthenticated: signedIn && !server.setup, requiresSetup: server.setup, localSignInAvailable: server.local } })],
     ['POST', /^\/api\/Auth\/register$/, () => ({ json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] })],
     ['GET', /^\/api\/Onboarding\/system-info$/, () => ({ json: {} })],
     ['GET', /^\/api\/music-folders$/, () => ({ json: server.folders })],
@@ -228,6 +265,12 @@ function userRoutes(server: MockServer): Routes {
     ['DELETE', /^\/api\/gpu$/, () => { server.gpuCalls.push('remove'); server.gpu = { ...server.gpu, state: 'Available', heldScans: 0 }; return { status: 204 } }],
     ['POST', /^\/api\/Auth\/logout$/, () => { signedIn = false; return { status: 204 } }],
     ['POST', /^\/api\/Auth\/login$/, () => { signedIn = true; return { json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] } }],
+    ['POST', /^\/api\/Auth\/local$/, () => {
+      server.localCalls++
+      if (server.localRefusal) return { status: server.localRefusal }
+      signedIn = true
+      return { json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] }
+    }],
     ['GET', /^\/api\/albums\/([0-9a-f-]{36})$/, (m) => {
       const a = albums.find((x) => x.id === m[1])
       return a ? { json: favourite(a) } : { status: 404 }
@@ -239,6 +282,14 @@ function userRoutes(server: MockServer): Routes {
     ['GET', /^\/api\/favorites\/artists$/, () => ({ json: [] })],
     ['GET', /^\/api\/favorites\/summary$/, () => ({ json: { tracks: 0, albums: favourites.size, artists: 0 } satisfies S['FavoritesSummaryDto'] })],
   ]
+}
+
+/** A sound analysis status: `analysed` of the tracks done, `remaining` waiting (analysing while any wait). */
+export function analysisStatus(analysed: number, remaining: number, more: Partial<S['SoundAnalysisStatusDto']> = {}): S['SoundAnalysisStatusDto'] {
+  return {
+    totalTracks: analysed + remaining, analysedTracks: analysed, failedTracks: 0, remainingTracks: remaining,
+    analysing: remaining > 0, secondsLeft: null, maxConcurrentInstances: 2, cpuCores: 4, ...more,
+  }
 }
 
 /** The GPU files' status in a state, with the pinned Linux files. */
@@ -263,15 +314,24 @@ type Hold = { re: RegExp; query?: string; count: number; release: () => void; he
 /**
  * The test's handle on the mocked server: `hold(path)` keeps the next answers for a path back until released and
  * counts the requests; `fail(path, status, times)` answers the next ones with an error. `setup` makes the server
- * ask for first-run setup; `folders` are its music folders. `role` is the signed-in user's; `analysed` lists the
+ * ask for first-run setup; `folders` are its music folders; `empty` gives no albums. `role` is the signed-in user's; `analysed` lists the
  * tracks and albums asked to be analysed again.
  */
 export class MockServer {
   holds: Hold[] = []
   setup = false
+  /** The server lets this device in without a password. */
+  local = false
+  /** How POST /api/Auth/local fails (403: refused), or 0. localCalls counts them all. */
+  localRefusal = 0
+  localCalls = 0
   folders: S['MusicFolderDto'][] = []
   role: S['UserRole'] = 'Admin'
   analysed: string[] = []
+  /** No albums yet (a new user's Coral), until a test sets it back. */
+  empty = false
+  /** Sound analysis: up to date unless a test sets another status (analysisStatus). */
+  analysis: S['SoundAnalysisStatusDto'] = analysisStatus(9, 0)
   /** The GPU files' status: no NVIDIA GPU unless a test sets one (gpuStatus). */
   gpu: S['GpuStatusDto'] = gpuStatus('None')
   /** Adding a music folder answers gpuOffer. */

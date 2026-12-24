@@ -1,17 +1,16 @@
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api, APIError, get, type Schemas } from '../api/client'
 import { keepApart as keepApartRule, splitAgain, suggestAgain, unmerge } from '../lib/artistNames'
-import { signedOutKey } from '../lib/device'
+import { signOut } from '../lib/signOut'
 import { trackArtists } from '../lib/albums'
 import { recommendAgain } from '../lib/recommendations'
-import { clearUserData, devicesChanged, foldersChanged, keys, loadExcluded, queryClient } from '../api/queries'
-import { plural } from '../lib/format'
+import { devicesChanged, foldersChanged, keys, loadExcluded, queryClient } from '../api/queries'
+import { plural, totalLength } from '../lib/format'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
 import { useServer } from '../lib/hooks'
 import { serverAbout, versionError, versionText, type BuildInfo, type ServerAbout } from '../lib/version'
-import * as engine from '../player/engine'
 import { openMerge, type ArtistListItem } from '../state/artistNames'
 import { keyNotationAtom, showBpmAtom, showKeyAtom, seekBarTimeAtom, streamQualityAtom, systemDarkAtom, themeAtom, userAtom, type KeyNotation, type SeekBarTime, type StreamQuality } from '../state/atoms'
 import { openMenuAt } from '../state/menu'
@@ -119,24 +118,8 @@ function AboutGroup({ app, server, update }: { app: string; server: string; upda
 
 const activeSessions = (devices: Device[]) => devices.filter((d) => d.hasActiveSession || d.isCurrent)
 
-/** Clears the session and stays on the sign-in screen: no automatic local-network sign-in until the user signs in. */
-async function signOut(setUser: (u: null) => void) {
-  localStorage.setItem(signedOutKey, '1')
-  // The play reports while the session is still valid.
-  await engine.finishPlay()
-  try {
-    await api.POST('/api/Auth/logout')
-  } catch (e) {
-    console.warn('[settings] sign out', e)
-  }
-  engine.reset()
-  clearUserData()
-  setUser(null)
-}
-
 export function Settings() {
   const user = useAtomValue(userAtom)
-  const setUser = useSetAtom(userAtom)
   const [theme, setTheme] = useAtom(themeAtom)
   const [quality, setQuality] = useAtom(streamQualityAtom)
   const [notation, setNotation] = useAtom(keyNotationAtom)
@@ -238,7 +221,7 @@ export function Settings() {
           </Card>
         </Group>
         <AboutGroup app={app.data ?? ''} server={server.data?.text ?? ''} update={server.data?.update} />
-        <button className="card-button" onClick={() => void signOut(setUser)}><span className="label">Sign out</span></button>
+        <button className="card-button" onClick={() => void signOut()}><span className="label">Sign out</span></button>
       </div>
     </Page>
   )
@@ -596,6 +579,7 @@ export function SoundAnalysis() {
                   <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={s.totalTracks} aria-valuenow={s.analysedTracks}>
                     <span style={{ width: `${(100 * s.analysedTracks) / s.totalTracks}%` }} />
                   </div>
+                  {s.secondsLeft != null && <span className="sub num">About {totalLength(s.secondsLeft)} left</span>}
                 </>
               ) : (
                 <>

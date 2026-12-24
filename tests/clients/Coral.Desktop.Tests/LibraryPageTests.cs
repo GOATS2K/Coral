@@ -61,6 +61,26 @@ public class LibraryPageTests
     }
 
     [Fact]
+    public void ReleasesByYear_TheFullDateDecidesWithinAYear()
+    {
+        SimpleAlbumDto Dated(string name, int year, string? date) => Album(name, year) with { ReleaseDate = date };
+        var albums = new[]
+        {
+            Dated("Year only", 2021, "2021"), Dated("Older", 2019, "2019-03-02"), Dated("May", 2021, "2021-05"),
+            Dated("Late", 2021, "2021-11-30"), Dated("Early", 2021, "2021-01-15"), Dated("Also year only", 2021, "2021"),
+            // A date that can't exist: no ReleaseYear, the year in ReleaseDate
+            Dated("Impossible", 0, "2020"),
+        };
+
+        Assert.Equal(["Late", "Early", "May", "Also year only", "Year only", "Impossible", "Older"],
+            AlbumsPageViewModel.Sorted(albums, "Year").Select(x => x.Name));
+        Assert.Equal(["Late", "Early", "May", "Also year only", "Year only", "Impossible", "Older"],
+            DiscographyPageViewModel.Newest(albums).Select(x => x.Name));
+        Assert.Equal(["Older", "Impossible", "Early", "Late", "May", "Also year only", "Year only"],
+            albums.OldestFirst().ThenBy(a => a.Name).Select(x => x.Name));
+    }
+
+    [Fact]
     public void DiscographySplitsKindsAndDropsDuplicatesAndEmptySections()
     {
         var lp = Album("LP", 2018);

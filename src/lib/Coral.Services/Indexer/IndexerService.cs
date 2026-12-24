@@ -104,6 +104,11 @@ public class IndexerService : IIndexerService
 
     private readonly Dictionary<Guid, string> _albumsForArtworkProcessing = new();
 
+    // Albums of loose files that show no picture: an earlier scan's picture goes (ProcessPendingArtworksAsync)
+    private readonly HashSet<Guid> _albumsWithoutArtwork = new();
+    // Of those, the albums whose cover is the picture of a file that left for an album of its own
+    private readonly HashSet<Guid> _albumsWithAPictureThatLeft = new();
+
     // Albums given artwork during this scan: each is picked once, so an album spread over folders (CD1, CD2) or
     // batches doesn't flip between pictures
     private readonly HashSet<Guid> _albumsPickedThisScan = new();
@@ -148,7 +153,12 @@ public class IndexerService : IIndexerService
     // Albums whose date moved back since the dates were last written (WriteAlbumDates)
     private readonly HashSet<Guid> _albumDatesToWrite = new();
 
-    private async Task<List<IndexEvent>> IndexDirectory(List<FileInfo> tracksInDirectory, MusicLibrary library, CancellationToken cancellationToken)
+    /// <param name="onlyLoose">
+    /// Read again for the loose files' rule (stored files that may be loose): only the files that are loose when read
+    /// are indexed. A tagged one is left as it is.
+    /// </param>
+    private async Task<List<IndexEvent>> IndexDirectory(List<FileInfo> tracksInDirectory, MusicLibrary library,
+        CancellationToken cancellationToken, bool onlyLoose = false)
     {
         if (_firstScan)
         {
@@ -160,17 +170,58 @@ public class IndexerService : IIndexerService
         var (analyzedTracks, skipped) = await SlowDisk.Read(() => ReadTracksInDirectory(tracksInDirectory, cancellationToken), cancellationToken);
         var skipEvents = skipped.Select(path => new IndexEvent(IndexerOperation.Skip, path, null)).ToList();
         await RememberSkipped(library, skipped);
+        if (onlyLoose)
+        {
+            _readTagged.UnionWith(analyzedTracks.Where(t => !LooseFiles.IsLoose(t)).Select(t => t.Path));
+            analyzedTracks.RemoveAll(t => !LooseFiles.IsLoose(t));
+            _readAgain.UnionWith(analyzedTracks.Select(t => t.Path));
+            _looseFilesReadAgain += analyzedTracks.Count;
+        }
         if (analyzedTracks.Count == 0)
         {
             return skipEvents;
         }
-        var storedSiblings = await StoredSiblings(analyzedTracks);
-        var otherDiscs = await SlowDisk.Read(() => OtherDiscFolders(analyzedTracks), cancellationToken);
-        FillMissingReleaseFields(analyzedTracks, [.. storedSiblings, .. otherDiscs]);
-        DiscNumberFromFolder(analyzedTracks);
-        AdoptUntaggedFiles(analyzedTracks, storedSiblings);
-        // One album name and one album artist (or, untagged, one artist): see AlbumIdentity
-        bool folderIsAlbum = analyzedTracks
+        var storedSiblings = await Prepare(analyzedTracks, cancellationToken);
+
+        // Loose files: which of them is an album of its own depends on all of them, so the folder's other loose files
+        // are read too (a rescan reads only the changed ones). Also when a file read now was loose and isn't any more
+        // (it got an album tag): the others may now all have the same picture.
+        _ownAlbumFiles = new HashSet<string>(StringComparer.Ordinal);
+        _ownAlbumTracks = [];
+        _loosePlan = null;
+        var storedLoose = await StoredLooseFiles(Path.GetDirectoryName(analyzedTracks[0].Path)!);
+        if (analyzedTracks.Any(LooseFiles.IsLoose) || analyzedTracks.Any(t => storedLoose.Contains(t.Path)))
+        {
+            var readNow = analyzedTracks.Select(t => t.Path).Concat(skipped).ToHashSet(StringComparer.Ordinal);
+            var others = storedLoose
+                .Where(path => !readNow.Contains(path) && File.Exists(path))
+                .Select(path => new FileInfo(path))
+                .ToList();
+            if (others.Count > 0)
+            {
+                var (more, moreSkipped) = await SlowDisk.Read(() => ReadTracksInDirectory(others, cancellationToken), cancellationToken);
+                skipEvents.AddRange(moreSkipped.Select(path => new IndexEvent(IndexerOperation.Skip, path, null)));
+                await RememberSkipped(library, moreSkipped);
+                // Stored before OwnAlbumTagged was kept, a file may turn out tagged: it is left as it is
+                _readTagged.UnionWith(more.Where(t => !LooseFiles.IsLoose(t)).Select(t => t.Path));
+                more.RemoveAll(t => !LooseFiles.IsLoose(t));
+                _readAgain.UnionWith(more.Select(t => t.Path));
+                analyzedTracks.AddRange(more);
+                storedSiblings = await Prepare(analyzedTracks, cancellationToken);
+            }
+            var loose = analyzedTracks.Where(LooseFiles.IsLoose).ToList();
+            if (loose.Count > 0)
+            {
+                _loosePlan = LooseFiles.Plan(loose, ArtworkImage.DecodesCompletely);
+                _ownAlbumFiles = _loosePlan.OwnAlbum;
+                _ownAlbumTracks = loose.Where(t => _loosePlan.OwnAlbum.Contains(t.Path)).ToList();
+                _folderOnlyLoose = loose.Count == analyzedTracks.Count && storedSiblings.All(s => string.IsNullOrWhiteSpace(s.Album));
+            }
+        }
+
+        // One album name and one album artist (or, untagged, one artist): see AlbumIdentity. A loose file with an
+        // album of its own makes the folder one of single files.
+        bool folderIsAlbum = _ownAlbumFiles.Count == 0 && analyzedTracks
             .Select(x => new { x.Album, GroupKey = AlbumIdentity.GroupKey(x) })
             .Distinct().Count() == 1;
 
@@ -184,6 +235,78 @@ public class IndexerService : IIndexerService
 
         _logger.LogDebug("Indexing {Path} as single files", parent);
         return [.. await IndexSingleFilesBulk(analyzedTracks, library, cancellationToken), .. skipEvents];
+    }
+
+    /// <summary>
+    /// Fills in what the files read now lack from their folder's other files (stored, and other disc folders), and lets
+    /// a release adopt its untagged files. Returns the stored siblings.
+    /// </summary>
+    private async Task<List<FolderSibling>> Prepare(List<ATL.Track> tracks, CancellationToken cancellationToken)
+    {
+        var storedSiblings = await StoredSiblings(tracks);
+        var otherDiscs = await SlowDisk.Read(() => OtherDiscFolders(tracks), cancellationToken);
+        FillMissingReleaseFields(tracks, [.. storedSiblings, .. otherDiscs]);
+        DiscNumberFromFolder(tracks);
+        AdoptUntaggedFiles(tracks, storedSiblings);
+        return storedSiblings;
+    }
+
+    // The folder being indexed: its loose files with an album of their own, and the plan for its loose files
+    private IReadOnlySet<string> _ownAlbumFiles = new HashSet<string>();
+    private List<ATL.Track> _ownAlbumTracks = [];
+    private LoosePlan? _loosePlan;
+    // Every file of the folder being indexed, stored or read now, is loose
+    private bool _folderOnlyLoose;
+
+    /// <summary>The stored files of this folder (not its subfolders) that were loose when they were read.</summary>
+    private async Task<List<string>> StoredLooseFiles(string directory)
+    {
+        var prefix = directory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return (await _context.Tracks.AsNoTracking()
+                .Where(t => t.AudioFile.FilePath.StartsWith(prefix))
+                .Select(t => new { t.AudioFile.FilePath, t.OwnAlbumTagged, t.OwnAlbumName, t.Album.Name })
+                .ToListAsync())
+            .Where(t => Path.GetDirectoryName(t.FilePath) == directory && !_readTagged.Contains(t.FilePath)
+                        && MaybeLoose(t.OwnAlbumTagged, t.FilePath, t.OwnAlbumName ?? t.Name))
+            .Select(t => t.FilePath)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Whether a stored file may be loose. Stored before OwnAlbumTagged was kept, it may when its album is named after
+    /// its folder, as an untagged file's is: reading it again tells.
+    /// </summary>
+    private static bool MaybeLoose(bool? ownAlbumTagged, string path, string albumName) =>
+        ownAlbumTagged == null ? albumName == Path.GetFileName(Path.GetDirectoryName(path)) : !ownAlbumTagged.Value;
+
+    // Files read again for the loose files' rule, not because they changed (see InheritDate)
+    private readonly HashSet<string> _readAgain = new(StringComparer.Ordinal);
+    private int _looseFilesReadAgain;
+    // Files read again for that rule that turned out tagged: they stay as stored, and count as tagged siblings
+    private readonly HashSet<string> _readTagged = new(StringComparer.Ordinal);
+
+    // This scan made the one-time correction of loose files (MusicLibrary.LooseFilesPending)
+    private bool _looseFilesCorrected;
+
+    // Folders whose loose files are read again before the scan's own folders (see IndexDirectoryGroups)
+    private readonly HashSet<string> _looseFoldersToRead = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// For the one-time correction: the folders of the library where loose files share an album that has a cover.
+    /// Only there could the cover be another file's picture.
+    /// </summary>
+    private async Task<List<string>> FoldersWithLooseCovers(MusicLibrary library)
+    {
+        var rows = await _context.Tracks.AsNoTracking()
+            .Where(t => t.AudioFile.LibraryId == library.Id && t.Album.Artwork != null && t.OwnAlbumTagged != true
+                        && t.Album.Tracks.Count() > 1)
+            .Select(t => new { t.AudioFile.FilePath, t.OwnAlbumTagged, t.OwnAlbumName, t.Album.Name })
+            .ToListAsync();
+        return rows
+            .Where(t => MaybeLoose(t.OwnAlbumTagged, t.FilePath, t.OwnAlbumName ?? t.Name))
+            .Select(t => Path.GetDirectoryName(t.FilePath)!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
     }
 
     private async Task<List<IndexEvent>> IndexAlbumBulk(List<ATL.Track> tracks, MusicLibrary library, CancellationToken cancellationToken)
@@ -277,9 +400,23 @@ public class IndexerService : IIndexerService
     /// the first of these tracks with embedded art that reads completely, never the folder's image. On a rescan a
     /// track's own art replaces what the album had, and an album that gained tracks from another (regrouped, tags
     /// fixed) is picked again.
+    /// Loose files (see LooseFiles): one with an album of its own takes its own picture. The album of the others takes
+    /// no track's picture unless they all have the same one: it shows the folder's image when the folder holds only
+    /// loose files, else none, and loses the picture an earlier scan gave it.
     /// </summary>
     private async Task PickArtwork(Album album, List<ATL.Track> tracksInAlbumOrder, bool folderIsAlbum, CancellationToken cancellationToken)
     {
+        var embedded = true;
+        if (_ownAlbumFiles.Contains(tracksInAlbumOrder[0].Path))
+        {
+            folderIsAlbum = false;
+        }
+        else if (_loosePlan is { FolderAlbumKeepsPicture: false } && tracksInAlbumOrder.All(LooseFiles.IsLoose))
+        {
+            folderIsAlbum = _folderOnlyLoose;
+            embedded = false;
+        }
+
         // Without the image library nothing is copied or extracted, so no copy is left without artwork
         if (_albumsPickedThisScan.Contains(album.Id) || !_artworkService.CanReadImages())
             return;
@@ -295,6 +432,14 @@ public class IndexerService : IIndexerService
                 _albumsPickedThisScan.Add(album.Id);
                 return;
             }
+        }
+        if (folderImage == null && !embedded)
+        {
+            _albumsPickedThisScan.Add(album.Id);
+            _albumsWithoutArtwork.Add(album.Id);
+            if (await SlowDisk.Read(() => CoverIsAPictureThatLeft(album.Id), cancellationToken))
+                _albumsWithAPictureThatLeft.Add(album.Id);
+            return;
         }
         // No artwork failure may stop the scan: the album is indexed without art
         try
@@ -514,12 +659,15 @@ public class IndexerService : IIndexerService
                 .Select(t => new
                 {
                     t.AudioFile.FilePath, t.Album.Name, t.Album.AlbumArtistTag, t.ArtistTag,
-                    t.Album.ReleaseYear, t.Album.DiscTotal, t.Album.TrackTotal,
+                    t.Album.ReleaseYear, t.Album.DiscTotal, t.Album.TrackTotal, t.OwnAlbumTagged,
                 })
                 .ToListAsync())
             .Where(t => Path.GetDirectoryName(t.FilePath) == directory && !readNow.Contains(t.FilePath))
             .Select(t => new FolderSibling(
-                t.Name == folderName && t.AlbumArtistTag == null ? null : t.Name, t.AlbumArtistTag, t.ArtistTag,
+                // A loose file's own album is named by its title (LooseFiles): it is untagged all the same
+                t.OwnAlbumTagged == false
+                || (t.Name == folderName && t.AlbumArtistTag == null && !_readTagged.Contains(t.FilePath)) ? null : t.Name,
+                t.AlbumArtistTag, t.ArtistTag,
                 t.ReleaseYear, t.DiscTotal, t.TrackTotal))
             .ToList();
     }
@@ -797,6 +945,7 @@ public class IndexerService : IIndexerService
         if (moved)
         {
             var oldAlbumId = existingTrack.AlbumId;
+            await InheritDate(oldAlbumId, newAlbum.Id, atlTrack);
             if (!_albumMoves.TryGetValue(oldAlbumId, out var targets))
                 _albumMoves[oldAlbumId] = targets = new();
             targets[newAlbum.Id] = targets.GetValueOrDefault(newAlbum.Id) + 1;
@@ -1002,8 +1151,10 @@ public class IndexerService : IIndexerService
 
     private async Task<Album> GetAlbumBulk(List<ArtistWithRole> artists, ATL.Track atlTrack)
     {
-        var albumName = !string.IsNullOrEmpty(atlTrack.Album)
-            ? atlTrack.Album
+        // A loose file with an album of its own (LooseFiles) is named by its title
+        var ownAlbum = _ownAlbumFiles.Contains(atlTrack.Path);
+        var albumName = ownAlbum ? LooseFiles.AlbumName(atlTrack)
+            : !string.IsNullOrEmpty(atlTrack.Album) ? atlTrack.Album
             : Directory.GetParent(atlTrack.Path)?.Name;
 
         var label = await GetRecordLabelBulk(atlTrack);
@@ -1020,7 +1171,7 @@ public class IndexerService : IIndexerService
             sanitizedCatalogNumber);
 
         // The same album: name, year and totals as tagged, plus its album artist or folder (AlbumIdentity)
-        var groupKey = AlbumIdentity.GroupKey(atlTrack);
+        var groupKey = ownAlbum ? LooseFiles.GroupKey(atlTrack.Path) : AlbumIdentity.GroupKey(atlTrack);
         // An album of this key that a join or regroup emptied before gets its old id back: apps keep album ids
         _oldAlbumIds ??= await AlbumRedirects.OldIds(_context);
         var key = new AlbumRedirects.Key(sanitizedAlbumName, atlTrack.Year, atlTrack.DiscTotal, atlTrack.TrackTotal, groupKey);
@@ -1071,7 +1222,29 @@ public class IndexerService : IIndexerService
     private Album NewAlbum(Album album)
     {
         if (_firstScan) _albumDates[album.Id] = null;
+        _albumsMadeThisScan.Add(album.Id);
         return album;
+    }
+
+    // Albums made in this scan (see InheritDate)
+    private readonly HashSet<Guid> _albumsMadeThisScan = new();
+
+    /// <summary>
+    /// A loose file, or one read again for the loose files' rule, moved to an album made in this scan (its own album,
+    /// or the folder album again): the album takes the added date of the album the file was on when that is older, so
+    /// it keeps its place in Recently added.
+    /// Written with the first-scan dates (WriteAlbumDates).
+    /// </summary>
+    private async Task InheritDate(Guid fromAlbumId, Guid toAlbumId, ATL.Track atlTrack)
+    {
+        if (!(LooseFiles.IsLoose(atlTrack) || _readAgain.Contains(atlTrack.Path)) || !_albumsMadeThisScan.Contains(toAlbumId))
+            return;
+        var from = await _context.Albums.AsNoTracking().Where(a => a.Id == fromAlbumId)
+            .Select(a => (DateTime?)a.CreatedAt).FirstOrDefaultAsync();
+        if (from is not { } date || (_albumDates.TryGetValue(toAlbumId, out var known) && known <= date))
+            return;
+        _albumDates[toAlbumId] = date;
+        _albumDatesToWrite.Add(toAlbumId);
     }
 
     private static Dictionary<string, object> AppearanceOrder(int order) =>
@@ -1227,6 +1400,23 @@ public class IndexerService : IIndexerService
         var missingFileIds =  missingFiles.Select(f => f.Id).ToList();
 
         if (!missingFiles.Any()) return [];
+
+        // A loose file gone: the other loose files of its folder may now all have the same picture. They are read again
+        // in this scan (IndexDirectoryGroups), and marked as not read in the database first, so a scan stopped before
+        // that reads them on the next one.
+        var looseFolders = (await _context.Tracks.AsNoTracking()
+                .Where(t => missingFileIds.Contains(t.AudioFile.Id) && t.OwnAlbumTagged == false)
+                .Select(t => t.AudioFile.FilePath)
+                .ToListAsync())
+            .Select(path => Path.GetDirectoryName(path)!)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var folder in looseFolders)
+        {
+            var others = await StoredLooseFiles(folder);
+            await _context.AudioFiles.Where(f => others.Contains(f.FilePath) && !missingFileIds.Contains(f.Id))
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, DateTime.MinValue));
+        }
+        _looseFoldersToRead.UnionWith(looseFolders);
 
         // Get track IDs before deleting them (for embedding cleanup)
         var trackIds = await _context.Tracks
@@ -1437,6 +1627,10 @@ public class IndexerService : IIndexerService
         _fileDates.Clear();
         _albumDates.Clear();
         _albumDatesToWrite.Clear();
+        _albumsMadeThisScan.Clear();
+        _readAgain.Clear();
+        _readTagged.Clear();
+        _looseFoldersToRead.Clear();
 
         var events = await DeleteMissingTracks(library, cancellationToken);
         if (events.Count > 0)
@@ -1447,6 +1641,30 @@ public class IndexerService : IIndexerService
         }
 
         await using var cutShort = new CutShort(this, cancellationToken);
+
+        // Loose files whose albums may change: once after the update that made LooseFiles (the library's loose files
+        // in albums with a cover), and in folders where a loose file was deleted
+        _looseFilesCorrected = false;
+        var correcting = library.LooseFilesPending;
+        if (correcting)
+            _looseFoldersToRead.UnionWith(await FoldersWithLooseCovers(library));
+        if (_looseFoldersToRead.Count > 0)
+        {
+            var folders = _looseFoldersToRead.Order(StringComparer.Ordinal).ToList();
+            _looseFoldersToRead.Clear();
+            _looseFilesReadAgain = 0;
+            foreach (var folder in folders)
+            {
+                var loose = (await StoredLooseFiles(folder)).Where(File.Exists).Select(path => new FileInfo(path)).ToList();
+                if (loose.Count == 0)
+                    continue;
+                foreach (var indexEvent in await IndexDirectory(loose, library, cancellationToken, onlyLoose: true))
+                    yield return indexEvent;
+            }
+            if (_looseFilesReadAgain > 0)
+                _logger.LogInformation("Read {Count} loose files again", _looseFilesReadAgain);
+        }
+        _looseFilesCorrected = correcting;
         var directoryCount = 0;
         await foreach (var directoryGroup in directoryGroups.WithCancellation(cancellationToken))
         {
@@ -1541,6 +1759,7 @@ public class IndexerService : IIndexerService
     /// </summary>
     private async Task ProcessPendingArtworksAsync(CancellationToken cancellationToken)
     {
+        await RemoveLooseArtwork();
         if (_albumsForArtworkProcessing.Count == 0)
             return;
 
@@ -1580,6 +1799,47 @@ public class IndexerService : IIndexerService
         await _context.MusicLibraries.Where(l => l.Id == library.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumJoinsPending, false), CancellationToken.None);
         return joins;
+    }
+
+    /// <summary>
+    /// Whether the album's cover is the picture of a loose file of this folder that has an album of its own now.
+    /// </summary>
+    private async Task<bool> CoverIsAPictureThatLeft(Guid albumId)
+    {
+        if (_ownAlbumTracks.Count == 0)
+            return false;
+        var paths = await _context.Artworks.AsNoTracking().Where(a => a.AlbumId == albumId).Select(a => a.Paths).FirstOrDefaultAsync();
+        var cover = paths?.FirstOrDefault(p => p.Size == ArtworkSize.Original)?.Path;
+        if (cover == null || !File.Exists(cover))
+            return false;
+        return _ownAlbumTracks.Any(t => AlbumArtworkSource.Picture(t)?.PictureData is { } picture
+                                        && ArtworkImage.SamePicture(cover, picture));
+    }
+
+    /// <summary>
+    /// Removes the picture of the albums of loose files that show none. It goes when it is the picture of a file that
+    /// left for an album of its own (CoverIsAPictureThatLeft), or when every track of the album is stored as loose.
+    /// Never from a joined album: that is a real album.
+    /// </summary>
+    private async Task RemoveLooseArtwork()
+    {
+        if (_albumsWithoutArtwork.Count == 0)
+            return;
+        var ids = _albumsWithoutArtwork.ToList();
+        var left = _albumsWithAPictureThatLeft.ToList();
+        _albumsWithoutArtwork.Clear();
+        _albumsWithAPictureThatLeft.Clear();
+        var artworks = await _context.Artworks
+            .Where(a => ids.Contains(a.AlbumId)
+                        && !(a.Album.GroupKey != null && a.Album.GroupKey.StartsWith(AlbumIdentity.JoinPrefix))
+                        && (left.Contains(a.AlbumId) || a.Album.Tracks.All(t => t.OwnAlbumTagged == false)))
+            .ToListAsync();
+        foreach (var artwork in artworks)
+        {
+            await _artworkService.DeleteArtwork(artwork);
+        }
+        if (artworks.Count > 0)
+            _logger.LogInformation("Removed the cover of {Count} albums of loose files", artworks.Count);
     }
 
     /// <summary>
@@ -1639,6 +1899,12 @@ public class IndexerService : IIndexerService
 
         await AlbumRedirects.DeleteGivenBack(_context);
         _oldAlbumIds = null;
+        if (_looseFilesCorrected)
+        {
+            _looseFilesCorrected = false;
+            await _context.MusicLibraries.Where(l => l.Id == library.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(l => l.LooseFilesPending, false), CancellationToken.None);
+        }
 
         // Covers the update couldn't check while their files were missing (see CoverRepair)
         await new CoverRepair(_context, _artworkService, _logger).CheckPending(cancellationToken);

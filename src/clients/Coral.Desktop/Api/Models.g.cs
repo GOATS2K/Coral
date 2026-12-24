@@ -40,10 +40,24 @@ public sealed record AlbumDto
     public required DateTimeOffset CreatedAt { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
+    [JsonPropertyName("trackCount")]
+    public int? TrackCount { get; init; }
     [JsonPropertyName("tracks")]
     public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
     [JsonPropertyName("genres")]
     public required IReadOnlyList<GenreDto> Genres { get; init; }
+}
+
+public sealed record AlbumDtoPaginatedQuery
+{
+    [JsonPropertyName("availableRecords")]
+    public required int AvailableRecords { get; init; }
+    [JsonPropertyName("totalRecords")]
+    public required int TotalRecords { get; init; }
+    [JsonPropertyName("resultCount")]
+    public required int ResultCount { get; init; }
+    [JsonPropertyName("data")]
+    public required IReadOnlyList<AlbumDto> Data { get; init; }
 }
 
 public sealed record AlbumRecommendationDto
@@ -1042,6 +1056,8 @@ public sealed record SimpleAlbumDto
     public required DateTimeOffset CreatedAt { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
+    [JsonPropertyName("trackCount")]
+    public int? TrackCount { get; init; }
 }
 
 public sealed record SimpleAlbumDtoPaginatedQuery

@@ -30,8 +30,12 @@ public static partial class DtoMapper
     // Artworks are mapped after the query (JSON column); main artists in credit order
     [MapPropertyFromSource(nameof(SimpleAlbumDto.Artists), Use = nameof(MainArtists))]
     [MapPropertyFromSource(nameof(SimpleAlbumDto.Favorited), Use = nameof(IsFavorite))]
+    [MapPropertyFromSource(nameof(SimpleAlbumDto.TrackCount), Use = nameof(AlbumTrackCount))]
     [MapperIgnoreTarget(nameof(SimpleAlbumDto.Artworks))]
     public static partial SimpleAlbumDto ToSimpleAlbumDto(Album album);
+
+    // Albums mapped outside a query may come without their tracks
+    private static int AlbumTrackCount(Album album) => album.Tracks == null ? 0 : album.Tracks.Count;
 
     // Genres are collected from the tracks after the query
     [IncludeMappingConfiguration(nameof(ToSimpleAlbumDto))]

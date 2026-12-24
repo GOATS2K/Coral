@@ -748,6 +748,65 @@
         }
       }
     },
+    "/api/artists/{artistId}/discography": {
+      "get": {
+        "tags": [
+          "Artists"
+        ],
+        "operationId": "Discography",
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumDtoPaginatedQuery"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/Artwork": {
       "get": {
         "tags": [
@@ -4892,6 +4951,7 @@
           "id",
           "name",
           "releaseYear",
+          "trackCount",
           "tracks"
         ],
         "type": "object",
@@ -4930,6 +4990,10 @@
           "favorited": {
             "type": "boolean"
           },
+          "trackCount": {
+            "type": "integer",
+            "format": "int32"
+          },
           "tracks": {
             "type": "array",
             "items": {
@@ -4940,6 +5004,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GenreDto"
+            }
+          }
+        }
+      },
+      "AlbumDtoPaginatedQuery": {
+        "required": [
+          "availableRecords",
+          "data",
+          "resultCount",
+          "totalRecords"
+        ],
+        "type": "object",
+        "properties": {
+          "availableRecords": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalRecords": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resultCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumDto"
             }
           }
         }
@@ -7564,7 +7657,8 @@
           "favorited",
           "id",
           "name",
-          "releaseYear"
+          "releaseYear",
+          "trackCount"
         ],
         "type": "object",
         "properties": {
@@ -7601,6 +7695,10 @@
           },
           "favorited": {
             "type": "boolean"
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

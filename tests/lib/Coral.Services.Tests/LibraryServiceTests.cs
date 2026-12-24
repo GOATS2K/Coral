@@ -366,6 +366,72 @@ namespace Coral.Services.Tests
         }
 
         [Fact]
+        public async Task GetDiscography_ListsTypesInPageOrder_NewestFirst_AndPages()
+        {
+            // arrange: own albums, EPs and singles of several years, then a feature and a remix
+            var artist = new Coral.Database.Models.Artist { Name = "Halogenix", CreatedAt = DateTime.UtcNow };
+            var main = new Coral.Database.Models.ArtistWithRole { Artist = artist, Role = Coral.Database.Models.ArtistRole.Main };
+            var guest = new Coral.Database.Models.ArtistWithRole { Artist = artist, Role = Coral.Database.Models.ArtistRole.Guest };
+            var remixer = new Coral.Database.Models.ArtistWithRole { Artist = artist, Role = Coral.Database.Models.ArtistRole.Remixer };
+            var other = TestDatabase.LenzmanAsMain;
+            async Task Add(string name, Coral.Database.Models.AlbumType? type, int year, string? date, params Coral.Database.Models.ArtistWithRole[] credits)
+            {
+                var album = await AddAlbum(name, type, false, credits);
+                album.ReleaseYear = year;
+                album.ReleaseDate = date;
+                await TestDatabase.Context.SaveChangesAsync();
+            }
+            await Add("Single 2019", Coral.Database.Models.AlbumType.Single, 2019, null, main);
+            await Add("Remix", Coral.Database.Models.AlbumType.Single, 2023, null, other, remixer);
+            await Add("LP 2015", Coral.Database.Models.AlbumType.Album, 2015, null, main);
+            await Add("EP 2021", Coral.Database.Models.AlbumType.EP, 2021, null, main);
+            await Add("LP 2020", null, 2020, "2020", main);
+            await Add("LP 2020 May", Coral.Database.Models.AlbumType.Album, 2020, "2020-05-14", main);
+            await Add("Feature", Coral.Database.Models.AlbumType.Single, 2024, null, other, guest);
+            await Add("Mini 2017", Coral.Database.Models.AlbumType.MiniAlbum, 2017, null, main);
+
+            // act
+            var all = (await LibraryService.GetDiscography(artist.Id, 0, 20))!;
+            var second = (await LibraryService.GetDiscography(artist.Id, 3, 3))!;
+
+            // assert
+            string[] order = ["LP 2020 May", "LP 2020", "LP 2015", "EP 2021", "Mini 2017", "Single 2019", "Feature", "Remix"];
+            Assert.Equal(order, all.Data.Select(a => a.Name));
+            Assert.Equal(8, all.TotalRecords);
+            Assert.Equal(0, all.AvailableRecords);
+            Assert.Equal(order[3..6], second.Data.Select(a => a.Name));
+            Assert.Equal(8, second.TotalRecords);
+            Assert.Equal(2, second.AvailableRecords);
+            Assert.All(all.Data, a => Assert.NotNull(a.Tracks));
+        }
+
+        [Fact]
+        public async Task GetDiscography_GivesTracksInOrder_AndTrackCount()
+        {
+            // any main artist of an album with two tracks or more
+            var link = TestDatabase.Context.Set<Coral.Database.Models.AlbumArtist>()
+                .Where(l => l.ArtistWithRole.Role == Coral.Database.Models.ArtistRole.Main && l.Album.Tracks.Count >= 2)
+                .Select(l => new { l.AlbumsId, l.ArtistWithRole.ArtistId, Count = l.Album.Tracks.Count })
+                .First();
+            var artistId = link.ArtistId;
+
+            var page = (await LibraryService.GetDiscography(artistId, 0, 20))!;
+            var artist = (await LibraryService.GetArtist(artistId))!;
+
+            var release = page.Data.Single(a => a.Id == link.AlbumsId);
+            Assert.Equal(link.Count, release.Tracks.Count);
+            Assert.Equal(release.Tracks.OrderBy(t => t.SortIndex).Select(t => t.Id), release.Tracks.Select(t => t.Id));
+            Assert.Equal(link.Count, release.TrackCount);
+            Assert.Equal(link.Count, artist.Releases.Single(a => a.Id == link.AlbumsId).TrackCount);
+        }
+
+        [Fact]
+        public async Task GetDiscography_UnknownId_ReturnsNull()
+        {
+            Assert.Null(await LibraryService.GetDiscography(Guid.NewGuid(), 0, 20));
+        }
+
+        [Fact]
         public async Task GetArtist_UnknownId_ReturnsNull()
         {
             Assert.Null(await LibraryService.GetArtist(Guid.NewGuid()));

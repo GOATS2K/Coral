@@ -31,7 +31,7 @@ export default defineConfig({
     // Firefox is there (bunx playwright install firefox).
     ...(ci || existsSync(firefox.executablePath()) ? [{
       name: 'firefox', testMatch: 'search-keys.spec.ts',
-      use: { browserName: 'firefox' as const, viewport: { width: 1280, height: 800 }, launchOptions: { args: [], firefoxUserPrefs: { 'media.autoplay.default': 0 } } },
+      use: { browserName: 'firefox' as const, viewport: { width: 1280, height: 800 }, launchOptions: { args: [], firefoxUserPrefs: { 'media.autoplay.default': 0, 'general.smoothScroll': false } } },
     }] : []),
   ],
   webServer: {

@@ -639,7 +639,8 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - **See all** on Tracks, Albums and Artists opens that filter. It shows when there are more matches than the section shows at this width.
 - **Tracks, Albums, Artists:** every match. The count line 13px ("8,910 tracks", 24 below), then the rows with art or the card grid. 200 matches load at a time as the list scrolls. Only the rows near the screen are drawn, so it stays smooth with thousands. Desktop has a row for every match from the start, so its scroll bar is the whole list's.
   - New text or another filter starts at the top. Back and forward return to the same place.
-  - A track plays on through the matches: up to 100 before it for Previous and 500 from it on.
+  - A track starts at once and plays on through the matches: up to 100 before it for Previous and 500 from it on.
+  - The scroll keys go on working from the row with the focus, wherever the list scrolls. Tab from a row out of view goes to the first row in view (web).
   - Web, a page that fails: the page error with Try again under the rows.
 - **No results:** centred, 120px down: "No results for “term”" 22/700 and "Check the spelling, or try an artist, album or track name." The column is 440 wide. The title has 8 below. The body is 15/22 secondary.
 - A merged-away spelling stays searchable: "Dj Marky" finds DJ Marky.

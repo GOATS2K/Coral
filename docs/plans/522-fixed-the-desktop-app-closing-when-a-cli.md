@@ -35,7 +35,7 @@ The trial did not cover the dialogs, nor four commands that need typed text firs
 A new small class, `Services/Guard.cs`, holds the only general catch:
 
 - `Guard.Run(call, what, tell)`: runs it, logs `[Coral] <what>: <the whole exception>`, then calls `tell` when there is
-  someone to tell. A cancelled call ends quietly.
+  someone to tell. A cancelled call runs its rollback and shows nothing.
 - `task.Forget(what)`: the same for work nobody waits for. It replaces `_ = Something()`.
 - `Guard.Text(e)`: the words for an error, in one place (see "Words").
 
@@ -171,11 +171,17 @@ I read their code for this plan and will run what I can before the PR. I don't c
   order. The same id twice ends the app. And `PlayTracks` looks the start track up by id, so the first copy of a repeated
   track plays. Both need a task of their own.
 
-## Open questions
+## Decided at approval
 
-1. **"Something went wrong."** is new in the desktop app. I use the web app's words. Is that right?
-2. **The toast when the server is gone** shows next to the Offline pill or card, on every click that fails. (On Tracks it
-   is that page's own line.) I read "an
-   expected failure (no server) shows its message" that way. The other choice is the pill or card alone, as now.
-
-I go on with both as written unless you say otherwise.
+1. **"Something went wrong."** is right, in one constant. #523 shows a toast with these words. What the user approves there
+   wins.
+2. **The toast also shows when the server is gone.** One toast for one click, never two for the same failure. While the
+   server restarts on purpose there is no toast.
+3. An action with its own failure line keeps it for every kind of error: Start radio, moving in a playlist, the merge
+   dialog, the tracklist and the Tracks page.
+4. A cancelled call still runs its rollback. A `tell` or a rollback that throws is logged and goes no further.
+5. A second entry with the same item id gets a made-up id that stays the same when the same queue comes again. An action
+   on it while another device plays does nothing there but a log line.
+6. Dialogs keep the longer line for an unreachable server.
+7. The two empty catches on Playlists get a log line, and the source test finds those too.
+8. This goes in before #524, so `Downloads.cs` changes as little as possible.

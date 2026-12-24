@@ -124,6 +124,11 @@ public partial class MainWindow : Window
         PropertyChanged += (_, e) =>
         {
             if (e.Property == ClientSizeProperty) UpdateLayoutMode();
+            if (e.Property == ClientSizeProperty && _growTo is { } to && ClientSize.Width >= to.Width && ClientSize.Height >= to.Height)
+            {
+                _growTo = null;
+                if (WindowState == WindowState.Normal) KeepOnScreen(FrameSize ?? ClientSize);
+            }
             if (e.Property == ClientSizeProperty || e.Property == WindowStateProperty) PlaceChanged();
             if (e.Property == WindowStateProperty || e.Property == ClientSizeProperty && WindowState != WindowState.Normal) UpdateMaxZoom();
             if (e.Property == WindowStateProperty && _closeAfterFullScreen && WindowState != WindowState.FullScreen)
@@ -640,13 +645,28 @@ public partial class MainWindow : Window
         var width = Math.Max(ClientSize.Width, MinWidth);
         var height = Math.Max(ClientSize.Height, MinHeight);
         if (width == ClientSize.Width && height == ClientSize.Height) return;
+        // The native window takes the new size later, during layout: the new frame is the new size plus the old margins.
+        var margins = FrameSize is { } old ? old - ClientSize : default;
+        _growTo = new Size(width, height);
         Width = width;
         Height = height;
+        KeepOnScreen(new Size(width + margins.Width, height + margins.Height));
+    }
+
+    /// <summary>
+    /// The size a zoom is growing the window to: once the native window has it, its real frame is checked again
+    /// (ApplyZoom). Cleared then, or when the place settles.
+    /// </summary>
+    private Size? _growTo;
+
+    /// <summary>Moves the window so a frame of <paramref name="frame"/> (the app's units) is inside its screen's work area.</summary>
+    private void KeepOnScreen(Size frame)
+    {
         if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen) return;
         var area = screen.WorkingArea;
-        var frame = PixelSize.FromSize(FrameSize ?? new Size(width, height), screen.Scaling);
-        Position = new PixelPoint(Math.Max(area.X, Math.Min(Position.X, area.Right - frame.Width)),
-            Math.Max(area.Y, Math.Min(Position.Y, area.Bottom - frame.Height)));
+        var pixels = PixelSize.FromSize(frame, screen.Scaling);
+        Position = new PixelPoint(Math.Max(area.X, Math.Min(Position.X, area.Right - pixels.Width)),
+            Math.Max(area.Y, Math.Min(Position.Y, area.Bottom - pixels.Height)));
     }
 
     /// <summary>
@@ -684,6 +704,7 @@ public partial class MainWindow : Window
     private void NotePlace()
     {
         _placeSettled.Stop();
+        _growTo = null;
         if (!IsVisible || ClientSize.Width <= 0) return;
         switch (WindowState)
         {

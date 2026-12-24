@@ -33,6 +33,8 @@ grows with the zoom, and Zoom In stops at the largest step the screen holds.
 
 The app's layout never goes below its 768×640 minimum:
 - The window's minimum size is 768×640 times the zoom. Zoom In makes a smaller window larger, and keeps it on its screen.
+  The new frame is the new size plus the old frame's margins; once the native window has its new size, Coral checks
+  its real frame against the work area again.
 - The space used is the screen's work area, without the taskbar, Dock or menu bar. Zoom In stops at the largest step
   whose 768×640 × zoom fits there, less the window's own frame. Example: a 1366×768 laptop with a 40 px taskbar holds
   110 % (100 % with a 38 px title bar), a 1920×1080 screen holds 150 %, a 2560×1440 screen holds 200 % (at 100 %

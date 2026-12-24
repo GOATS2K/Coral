@@ -66,7 +66,10 @@ function moveBetweenRows(e: KeyboardEvent<HTMLElement>) {
   const next = rows[rows.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)]
   if (!next) return
   e.preventDefault()
-  next.focus()
+  // Scrolled by hand with the rows' scroll margin: Firefox leaves it out when the focus scrolls, and the row goes
+  // behind the bars.
+  next.focus({ preventScroll: true })
+  next.scrollIntoView({ block: 'nearest' })
 }
 
 /** Each history entry gets its own page, with the place it had. */

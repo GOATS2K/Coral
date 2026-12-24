@@ -2780,6 +2780,419 @@
         }
       }
     },
+    "/api/mixes": {
+      "get": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "The mixes that have a tracklist, and the long tracks that look like a mix.",
+        "operationId": "Mixes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MixListDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "Makes tracklists for long tracks: Coral looks for the library's tunes in them, in the background.",
+        "operationId": "MakeTracklists",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mixes/{trackId}": {
+      "get": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "A mix with its tracklist.",
+        "operationId": "Mix",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MixDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "Removes a tracklist, or hides the offer to make one. The lines stay stored: making it again brings them back.",
+        "operationId": "RemoveTracklist",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mixes/{trackId}/find": {
+      "post": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "Looks for the tunes again. In a tracklist a user edited, only \"ID - ID\" lines get a name.",
+        "operationId": "FindTracksAgain",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mixes/{trackId}/tunes": {
+      "put": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "Saves the whole tracklist: every edit, an import, and Undo. 409 when it changed since the revision sent.",
+        "operationId": "SaveTunes",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MixTunesUpdateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MixDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mixes/{trackId}/import": {
+      "post": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "Reads a pasted tracklist and finds its tunes in the library. Saves nothing.",
+        "operationId": "ReadTracklist",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MixTextDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MixImportDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mixes/{trackId}/text": {
+      "get": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "The tracklist as text, one tune a line.",
+        "operationId": "TracklistText",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MixTextDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mixes/{trackId}/offer": {
+      "post": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "Undo for a hidden offer: the track is offered again.",
+        "operationId": "OfferAgain",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/tracks/{trackId}/mixes": {
+      "get": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "The mixes a track plays in, and when.",
+        "operationId": "MixesWithTrack",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MixAppearanceDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/music-folders": {
       "get": {
         "tags": [
@@ -4454,6 +4867,15 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
             }
           }
         ],
@@ -6943,6 +7365,297 @@
           }
         }
       },
+      "MixAppearanceDto": {
+        "required": [
+          "end",
+          "mix",
+          "start"
+        ],
+        "type": "object",
+        "properties": {
+          "mix": {
+            "$ref": "#/components/schemas/TrackDto"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "end": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MixDto": {
+        "required": [
+          "edited",
+          "revision",
+          "state",
+          "track",
+          "tunes"
+        ],
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          },
+          "state": {
+            "$ref": "#/components/schemas/MixState"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "edited": {
+            "type": "boolean"
+          },
+          "tunes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MixTuneDto"
+            }
+          },
+          "learning": {
+            "$ref": "#/components/schemas/MixLearningDto"
+          },
+          "problem": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "MixImportDto": {
+        "required": [
+          "tunes",
+          "withoutTime"
+        ],
+        "type": "object",
+        "properties": {
+          "tunes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MixTuneDto"
+            }
+          },
+          "withoutTime": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MixLearningDto": {
+        "required": [
+          "done",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "secondsLeft": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        }
+      },
+      "MixListDto": {
+        "required": [
+          "mixes",
+          "suggested"
+        ],
+        "type": "object",
+        "properties": {
+          "mixes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MixSummaryDto"
+            }
+          },
+          "suggested": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "MixState": {
+        "enum": [
+          "NotAMix",
+          "Learning",
+          "Waiting",
+          "Searching",
+          "Ready",
+          "Failed",
+          "SearchFailed",
+          "Removed"
+        ],
+        "type": "string"
+      },
+      "MixSummaryDto": {
+        "required": [
+          "state",
+          "trackId"
+        ],
+        "type": "object",
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "$ref": "#/components/schemas/MixState"
+          }
+        }
+      },
+      "MixTextDto": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "MixTuneDto": {
+        "required": [
+          "byUser",
+          "end",
+          "id",
+          "matches",
+          "maybe",
+          "over",
+          "start"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "end": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          },
+          "artist": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "maybe": {
+            "type": "boolean"
+          },
+          "over": {
+            "type": "boolean"
+          },
+          "byUser": {
+            "type": "boolean"
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackDto"
+            }
+          }
+        }
+      },
+      "MixTuneUpdateDto": {
+        "required": [
+          "byUser",
+          "matches",
+          "maybe",
+          "over",
+          "start"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "artist": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "maybe": {
+            "type": "boolean"
+          },
+          "over": {
+            "type": "boolean"
+          },
+          "byUser": {
+            "type": "boolean"
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "MixTunesUpdateDto": {
+        "required": [
+          "edited",
+          "revision",
+          "tunes",
+          "undo"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "undo": {
+            "type": "boolean"
+          },
+          "edited": {
+            "type": "boolean"
+          },
+          "tunes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MixTuneUpdateDto"
+            }
+          }
+        }
+      },
       "MusicFolderDto": {
         "required": [
           "albumsWithoutName",
@@ -8556,6 +9269,7 @@
           "delivery",
           "link",
           "sourceCodec",
+          "start",
           "transcoded"
         ],
         "type": "object",
@@ -8582,6 +9296,10 @@
           },
           "transcoded": {
             "type": "boolean"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32"
           },
           "transcodeId": {
             "type": "string",

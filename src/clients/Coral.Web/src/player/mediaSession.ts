@@ -128,7 +128,8 @@ export function sync() {
 function handle(action: MediaSessionAction, local: MediaSessionActionHandler) {
   try {
     navigator.mediaSession.setActionHandler(action, (d) => {
-      if (mode() !== 'remote') return local(d)
+      // Next and Previous know a mix's tunes, so they go through the engine, which sends them on to a remote
+      if (mode() !== 'remote' || action === 'nexttrack' || action === 'previoustrack') return local(d)
       const clock = store.get(remoteClockAtom)
       const duration = store.get(durationAtom)
       const c = remoteCommand(action, d, clock ? remotePosition(clock, duration, Date.now()) : 0, duration)

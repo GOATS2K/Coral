@@ -7,6 +7,8 @@ public interface ILibraryHubClient
     Task LibraryScanProgress(ScanProgressDto progress);
     Task LibraryScanComplete(ScanCompleteDto scanComplete);
     Task LibraryScanFailed(ScanFailedDto scanFailed);
+    /// <summary>A mix's tracklist or state changed.</summary>
+    Task MixChanged(Guid trackId);
 }
 
 public class LibraryHub : Hub<ILibraryHubClient>

@@ -71,6 +71,19 @@ public interface ICoralApi
     Task<IReadOnlyList<ExcludedTrackDto>> ExcludedTracks(CancellationToken ct = default);
     /// <summary>"Don’t recommend this track".</summary>
     Task ExcludeTrack(Guid trackId, CancellationToken ct = default);
+    Task<MixListDto> Mixes(CancellationToken ct = default);
+    Task<MixDto> Mix(Guid trackId, CancellationToken ct = default);
+    Task MakeTracklists(IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
+    Task FindTracksAgain(Guid trackId, CancellationToken ct = default);
+    /// <summary>Saves the whole tracklist. 409 when it changed since the revision sent.</summary>
+    Task<MixDto> SaveTunes(Guid trackId, MixTunesUpdateDto update, CancellationToken ct = default);
+    /// <summary>Reads pasted text and finds its tunes in the library. Saves nothing.</summary>
+    Task<MixImportDto> ReadTracklist(Guid trackId, string text, CancellationToken ct = default);
+    Task<string> TracklistText(Guid trackId, CancellationToken ct = default);
+    /// <summary>Removes a tracklist (the server keeps its lines), or hides the offer.</summary>
+    Task RemoveTracklist(Guid trackId, CancellationToken ct = default);
+    /// <summary>Undo for a hidden offer.</summary>
+    Task OfferTracklist(Guid trackId, CancellationToken ct = default);
     /// <summary>"Recommend this track again" / "Recommend again".</summary>
     Task IncludeTrack(Guid trackId, CancellationToken ct = default);
     Task<StreamDto> Stream(Guid trackId, string delivery, string quality, CancellationToken ct = default);
@@ -433,6 +446,35 @@ public sealed class CoralApi : ICoralApi
 
     public Task ExcludeTrack(Guid trackId, CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Put, $"api/recommendations/excluded-tracks/{trackId}"), ct);
+
+    public Task<MixListDto> Mixes(CancellationToken ct = default) => Get<MixListDto>("api/mixes", ct);
+
+    public Task<MixDto> Mix(Guid trackId, CancellationToken ct = default) => Get<MixDto>($"api/mixes/{trackId}", ct);
+
+    public Task MakeTracklists(IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, "api/mixes") { Content = JsonContent.Create(trackIds, options: Json) }, ct);
+
+    public Task FindTracksAgain(Guid trackId, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, $"api/mixes/{trackId}/find"), ct);
+
+    public Task<MixDto> SaveTunes(Guid trackId, MixTunesUpdateDto update, CancellationToken ct = default) =>
+        Authorized(() => new HttpRequestMessage(HttpMethod.Put, $"api/mixes/{trackId}/tunes") { Content = JsonContent.Create(update, options: Json) },
+            r => Read<MixDto>(r, ct), ct);
+
+    public Task<MixImportDto> ReadTracklist(Guid trackId, string text, CancellationToken ct = default) =>
+        Authorized(() => new HttpRequestMessage(HttpMethod.Post, $"api/mixes/{trackId}/import")
+        {
+            Content = JsonContent.Create(new MixTextDto { Text = text }, options: Json),
+        }, r => Read<MixImportDto>(r, ct), ct);
+
+    public async Task<string> TracklistText(Guid trackId, CancellationToken ct = default) =>
+        (await Get<MixTextDto>($"api/mixes/{trackId}/text", ct)).Text ?? "";
+
+    public Task RemoveTracklist(Guid trackId, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/mixes/{trackId}"), ct);
+
+    public Task OfferTracklist(Guid trackId, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Post, $"api/mixes/{trackId}/offer"), ct);
 
     public Task IncludeTrack(Guid trackId, CancellationToken ct = default) =>
         Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/recommendations/excluded-tracks/{trackId}"), ct);

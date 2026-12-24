@@ -54,9 +54,8 @@ jobs:
           exit 1
         }
     - name: Check the API change against VERSION
-      # docs/versioning.md: compares openapi.json with the one at the newest v* tag, betas included, using oasdiff
-      # (github.com/oasdiff/oasdiff). A breaking change needs a higher major, any other API change a higher minor,
-      # once per release.
+      # docs/versioning.md: compares openapi.json with the one at the newest v* release tag (no -suffix) using oasdiff
+      # (github.com/oasdiff/oasdiff). A breaking change needs a higher major, any other API change a higher minor.
       env:
         OASDIFF_VERSION: 1.46.0
         OASDIFF_SHA256: f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9

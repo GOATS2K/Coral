@@ -8,9 +8,6 @@ Coral's version tells an app what it can expect from a server.
   Coral.Desktop (Directory.Build.props, vite.config.ts, create-release.yml).
 - **Major** goes up on a breaking API change: an endpoint or field is removed or renamed, or its meaning changes.
 - **Minor** goes up when the API gains something and nothing breaks.
-- **Major and minor go up at most once per release**, betas included. A pull request that adds to the API raises the
-  minor only when `VERSION` still has the major.minor of the newest `v*` tag. When it is already higher, leave it as it
-  is. The same goes for the major and a breaking change. `VERSION` never goes down.
 - **Patch** is for server fixes.
 - Web and Desktop always have the server's exact version.
 
@@ -18,12 +15,12 @@ Coral's version tells an app what it can expect from a server.
 
 - The version is major.minor.app-change, plus a build number in the platform's own build field.
 - major.minor is the server version the app needs. Only the server raises them. An app never does on its own.
-  Between releases it doesn't tell which additions of the coming version a build needs: use the newest server with it.
 - app-change goes up for app-only features and fixes: 1.3.0, 1.3.1, 1.3.2.
 - Apps show the build number after the version: "1.4.2 (37)".
 - iOS works both out from git when it builds (`src/clients/Coral.iOS/scripts/version.sh`), so no pull request
-  bumps them. app-change counts the first-parent commits since `VERSION` last changed that touch
-  what is built into the app (`src/clients/Coral.iOS/scripts/app-paths.txt`), so not its tests, scripts or docs. The build number is the first-parent commit count. A shallow clone (CI) shows `VERSION`
+  bumps them. app-change counts the first-parent commits since `VERSION` first had this major.minor
+  that touch what is built into the app (`src/clients/Coral.iOS/scripts/app-paths.txt`), so not its tests, scripts or
+  docs. The build number is the first-parent commit count. A shallow clone (CI) shows `VERSION`
   as it is, with no build number.
 - A feature that needs new API ships on the server first. The app then moves to that major.minor.
 
@@ -38,15 +35,13 @@ An app on X.Y works with a server on X.Z when Z >= Y. The server's patch and the
 ## The CI check
 
 The `build` job in `.github/workflows/dotnet.yml` runs `.github/scripts/check-api-version.sh`. It compares
-`src/server/Coral.Api/openapi.json` with the file at the newest release tag, betas included (`v1.2.3-beta.1`, then
-`v1.2.3`), using
+`src/server/Coral.Api/openapi.json` with the file at the newest release tag (`v1.2.3`), using
 [oasdiff](https://github.com/oasdiff/oasdiff):
 - A breaking change (oasdiff ERR or WARN) needs a higher major in `VERSION`.
 - Any other API change (oasdiff INFO) needs a higher major or minor.
 - Edits to summaries and descriptions are no API change.
 - `.github/oasdiff-levels.txt` counts a removed optional response field as breaking.
-- A beta counts because Desktop users get betas, and Desktop compares its major.minor with a standalone server: what a
-  version meant in a beta can't change later. So an API addition after `v2.5.0-beta.1` needs 2.6.0.
+- Pre-release tags (`v2.0.0-beta.1`) are skipped.
 - With no release tag, or a tag without openapi.json, the check passes.
 
 To run it locally: install oasdiff, then `.github/scripts/check-api-version.sh` (or `OASDIFF=<path>`). Its test:

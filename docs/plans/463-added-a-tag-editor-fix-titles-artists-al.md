@@ -298,6 +298,8 @@ file; the check is that the copy's region is exactly the kept one. Repeated fiel
 doesn't know come back without special cases. A kept region that is missing means the file stays as it is ("This file
 changed since."), never "remove the cover".
 
+- **A write that waits has its Undo too**: the save notes the file, and just before the waiting write runs, the
+  file's old tag and audio digest go into that save's folder. Undo then puts back the exact old bytes.
 - **Only the last save per user**; a new save replaces it. Saves older than **7 days** go, and when `tag-undo/` holds
   more than **2 GB** the oldest go first (at each start).
 - **Written down before it starts**: the save's record is written before the first change, then after each file, so

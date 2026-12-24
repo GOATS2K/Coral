@@ -346,6 +346,8 @@ public partial class TagEditService(
         row.Value = value;
         // A second save while a write waits keeps the file's value of the first: it tells what another app changed
         row.WritePending = pending;
+        if (pending && !record.Waiting.Contains(track.Track.Id))
+            record.Waiting.Add(track.Track.Id);
         row.UpdatedAt = DateTime.UtcNow;
     }
 
@@ -518,8 +520,42 @@ public partial class TagEditService(
         await refresh.Refresh(written, cancellationToken, wait: false);
     }
 
+    /// <summary>
+    /// Before a waiting write: the file's old tag and audio digest go into each save that waits for it, so its Undo
+    /// puts back the exact old bytes. Null when one can't be kept: the write then waits too.
+    /// </summary>
+    private List<(Guid UserId, UndoRecord Record, UndoFile File)>? KeepWaitingForUndo(EditedTrack track)
+    {
+        var kept = new List<(Guid, UndoRecord, UndoFile)>();
+        foreach (var (userId, record) in undo.All().Where(r => r.Record.Waiting.Contains(track.Track.Id)).ToList())
+        {
+            // A try that didn't write leaves its kept tag; the file may have changed since, so it is kept again
+            record.Files.RemoveAll(f => f.TrackId == track.Track.Id && !f.Done);
+            if (KeepForUndo(userId, record, track) is not { } file)
+                return null;
+            kept.Add((userId, record, file));
+        }
+        return kept;
+    }
+
+    private void WrittenForUndo(List<(Guid UserId, UndoRecord Record, UndoFile File)> kept)
+    {
+        foreach (var (userId, record, file) in kept)
+        {
+            file.Done = true;
+            undo.Save(userId, record);
+        }
+    }
+
     private async Task<bool> WriteOneWaiting(EditedTrack track, CancellationToken cancellationToken)
     {
+        var anything = track.Overrides.Values.Any(o => o.WritePending);
+        var kept = anything ? KeepWaitingForUndo(track) : [];
+        if (kept == null)
+        {
+            logger.LogWarning("Coral could not keep the tag of {Path} for Undo; its waiting write tries again later", track.Path);
+            return false;
+        }
         var rows = track.Overrides.Values.Where(o => o.WritePending && o.Key != CoverKey).ToList();
         var changes = new Dictionary<string, string?>();
         var fileWon = new List<string>();
@@ -539,7 +575,11 @@ public partial class TagEditService(
         if (result.Outcome is TagWriteOutcome.InUse or TagWriteOutcome.ChangedSince)
             return false;
         if (result.Ok)
+        {
             context.TagOverrides.RemoveRange(rows);
+            if (changes.Count > 0)
+                WrittenForUndo(kept);
+        }
         else
         {
             // It can't be written any more (read-only now, a drive gone): the change stays in Coral
@@ -555,6 +595,8 @@ public partial class TagEditService(
                 return true;
             if (written is { Ok: false })
                 logger.LogWarning("Coral could not write the waiting cover of {Path} ({Outcome})", track.Path, written.Outcome);
+            if (written is { Ok: true })
+                WrittenForUndo(kept);
             context.TagOverrides.Remove(cover);
             DropPendingPicture(cover);
         }

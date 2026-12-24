@@ -224,6 +224,51 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     }
 
     [SkippableFact]
+    public async Task UndoAfterAWaitingWrite_GivesBackTheOldBytes()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var track = await Track("Gallileo");
+        var before = await File.ReadAllBytesAsync(track.AudioFile.FilePath);
+        _playing.Update([track.Id]);
+        await service.Save(_user, [Change(track.Id, ("title", "Later"))], SaveTarget.Files, CancellationToken.None);
+        _playing.Update([]);
+        await service.WriteWaiting(null, CancellationToken.None);
+        Assert.Equal("Later", TagWriter.Read(track.AudioFile.FilePath)!["title"]);
+
+        var undone = (await service.Undo(_user, CancellationToken.None))!;
+
+        Assert.All(undone.Results, r => Assert.Equal(FileOutcome.Saved, r.Outcome));
+        Assert.Equal(before, await File.ReadAllBytesAsync(track.AudioFile.FilePath));
+        Assert.StartsWith("Gallileo", (await TrackById(track.Id)).Title);
+    }
+
+    /// <summary>A cover for a file another program holds open: no "not saved", it waits and is written when free.</summary>
+    [SkippableFact]
+    public async Task ACoverForAFileInUse_Waits_AndIsWrittenWhenFree()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
+        var service = await Start();
+        var ids = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.LibraryId == _library.Id).Select(t => t.Id).ToListAsync();
+        var held = await TrackById(ids[0]);
+        var blue = await TagFixtures.Picture(_root, "blue");
+
+        TagsSaveResultDto result;
+        // .NET holds FileShare.None with a lock other .NET opens honour, on every system
+        await using (new FileStream(held.AudioFile.FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            result = await service.SaveCover(_user, ids, blue, SaveTarget.Files, CancellationToken.None);
+
+        Assert.DoesNotContain(result.Results, r => r.Outcome == FileOutcome.NotSaved);
+        Assert.Equal(FileOutcome.Waiting, result.Results.Single(r => r.TrackId == held.Id).Outcome);
+        Assert.Equal(ids.Count, result.Saved);
+
+        await service.WriteWaiting(null, CancellationToken.None);
+        var pictures = TagWriter.Read(held.AudioFile.FilePath)!.Pictures;
+        Assert.Contains(pictures, p => p.Data.AsSpan().SequenceEqual(blue));
+    }
+
+    [SkippableFact]
     public async Task WaitingFile_ChangedByAnotherApp_KeepsItsChanges_AndItsValueOfTheSameTag()
     {
         Ffmpeg.SkipUnlessInstalled();

@@ -289,6 +289,48 @@ any other date is written into TYER as typed.
   later splits or joins, it follows the album that keeps most of its tracks. Remove drops the flag.
 - Remove with "Folder" moves the image to the undo store, never deletes it outright.
 
+## One journal for every change (after QA of 04299b3)
+
+The user's rule after three rounds of kills: **write down first, then do.** Every hole had one cause: some steps were
+done first and written down after, and Undo was not a save of its own.
+
+**How it works today.** A save writes an undo record (`TagUndoStore`) of loose lists: kept tags (`UndoFile`), moves
+(`UndoMove`), folder images (`UndoImage`), each written down at its own moment, some before and some after the step.
+`TagWriter` keeps a second journal of its own for its copy. Undo is three other code paths (`RestoreFile`,
+`UndoMoves`, `UndoCover`) that change files without a journal and save the new paths at the end. `Recover` at start
+knows only renames. A kill in an Undo, between moving an image and writing it down, or between a swap and its proof,
+loses ids, an image or the file's Undo.
+
+**What changes.**
+1. **One operation record per save, Undo and Remove** (`TagOperation`, in `tag-undo/`, one per user). It holds an
+   ordered list of steps of two kinds only:
+   - **Swap**: a file gets new bytes. Its copy's name, the file's old size and time, the kept old tag and the audio's
+     digest are written down before the copy is made; the copy's size, time and tag hash before the swap.
+   - **Move**: a file goes to another name (a rename, an old cover into the store, a new cover from its copy into
+     place). Written down before the move, with the file's size and time. A track's path in the database changes in
+     the same step, right after its file, before the next file.
+2. **One small interface does all disk and journal work** (`TagSteps`): write the journal, make a copy, swap, move,
+   delete a copy, save the database. Nothing in the tag editor touches a file any other way.
+3. **Undo is an operation like any other**: the done steps of the last save, reversed (a swap back to the kept tag, a
+   move back), in the same folder, run by the same code. A step whose file is no longer what the save wrote is not
+   run ("This file changed since."); it stays, so Undo can be tried again. When every step is back, the store folder
+   goes. Remove (cover) is a save with Move steps.
+4. **One recovery at start** for every unfinished operation, also an Undo: a swap whose file has the copy's proof is
+   done, else its copy is deleted (it is Coral's own, named in the journal before it was made); a move points the track
+   at the end that holds the moved file (size and time), and with no proof, or both ends taken, leaves the track and
+   both files. A copy of a new cover that never moved is deleted. Recovery itself only goes through the same steps, so
+   a kill during it is recovered the next time.
+5. **Nothing old is deleted** while the operation or its Undo may need it: old covers wait in the store folder until
+   Undo is done, or the save is pruned (7 days, 2 GB).
+
+**Smaller code.** The three Undo paths, `Recover`'s special cases, `TagWriter`'s own journal and the four record types
+go. One runner and one recovery take their place. The tag editor's file code should end up smaller.
+
+**The test that ends this.** `TagSteps` counts the steps of an operation. A test stops it before and after every
+single step, then starts again: tag save, file cover, folder cover (Save and Remove), rename, and the Undo of each, and
+once more during the recovery. After each: every file is the old or the new version, byte for byte; ids, playlists and
+plays are there; Undo works.
+
 ## Undo
 
 **Undo puts back the exact old bytes, never values** (the user's decision after QA of cd2b87d). Before a file is

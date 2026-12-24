@@ -40,11 +40,14 @@ public sealed partial class ShellViewModel
     [ObservableProperty] private bool _retrying;
     private int _offlineWatch;
 
-    /// <summary>A server call failed: unreachable shows the card; anything else is logged.</summary>
-    public void Failed(CoralApiException e)
+    /// <summary>
+    /// Work in the background failed: unreachable shows the card, anything else is logged. What the user asked for
+    /// goes through <see cref="Guarded"/>, which also says why.
+    /// </summary>
+    public void Failed(Exception e)
     {
-        if (e.Unreachable) GoOffline();
-        else Console.Error.WriteLine($"[Coral] {e.Message}");
+        if (e is CoralApiException { Unreachable: true }) GoOffline();
+        else Guard.Log("in the background", e);
     }
 
     public void GoOffline()
@@ -52,7 +55,7 @@ public sealed partial class ShellViewModel
         if (Offline || ServerRestarting) return;
         OnPropertyChanged(nameof(OfflineTitle));
         Offline = true;
-        _ = WatchOffline(++_offlineWatch);
+        WatchOffline(++_offlineWatch).Forget();
     }
 
     private async Task WatchOffline(int watch)
@@ -81,10 +84,10 @@ public sealed partial class ShellViewModel
     private async Task<bool> Reachable()
     {
         if (Api is not { } api) return false;
-        // The library on this computer: connect to a Coral server that has its data folder, or start the built-in one.
-        if (UsesThisComputer && !await ReconnectThisComputer()) return false;
         try
         {
+            // The library on this computer: connect to a Coral server that has its data folder, or start the built-in one.
+            if (UsesThisComputer && !await ReconnectThisComputer()) return false;
             await api.Me();
             return true;
         }
@@ -92,12 +95,18 @@ public sealed partial class ShellViewModel
         {
             return !e.Unreachable;
         }
+        catch (Exception e)
+        {
+            // The watch goes on and asks again.
+            Guard.Log("reach the server", e);
+            return false;
+        }
     }
 
     private void Online()
     {
         Offline = false;
         _offlineWatch++;
-        if (CurrentPage is { Error: not null } page) _ = page.Reload();
+        if (CurrentPage is { Error: not null } page) page.Reload().Forget();
     }
 }

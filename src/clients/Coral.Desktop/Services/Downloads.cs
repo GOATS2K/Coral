@@ -135,7 +135,7 @@ public sealed partial class DownloadStore : ObservableObject
         _index = Path.Combine(directory ?? AppData.Root, "downloads.json");
         _http = new HttpClient(handler ?? new SocketsHttpHandler(), disposeHandler: handler is null) { Timeout = Timeout.InfiniteTimeSpan };
         Load();
-        _ = Work();
+        Work().Forget();
         if (_deleteDue) Wake();
     }
 
@@ -417,7 +417,7 @@ public sealed partial class DownloadStore : ObservableObject
         _items.Insert(0, item);
         _failed.Remove(item.Key);
         Changed();
-        _ = Asking(Plan(item.Key));
+        Asking(Plan(item.Key)).Forget();
     }
 
     /// <summary>
@@ -599,8 +599,8 @@ public sealed partial class DownloadStore : ObservableObject
     {
         _failed.Clear();
         foreach (var item in _items.Where(i => i.JobId is null || !Progress(i).Complete).ToList())
-            if (item.JobId is null) _ = Asking(Plan(item.Key));
-        _ = Asking(FillSearchTexts());
+            if (item.JobId is null) Asking(Plan(item.Key)).Forget();
+        Asking(FillSearchTexts()).Forget();
         Wake();
     }
 
@@ -622,7 +622,7 @@ public sealed partial class DownloadStore : ObservableObject
 
     private void Cancel(Guid? job)
     {
-        if (job is { } id && _api() is { } api) _ = Cancel(api, id);
+        if (job is { } id && _api() is { } api) Cancel(api, id).Forget();
     }
 
     private static Task Cancel(ICoralApi api, Guid job) => Quiet(() => api.CancelSync(job));
@@ -699,7 +699,7 @@ public sealed partial class DownloadStore : ObservableObject
                 // An unplugged drive or a folder Coral can't write: wait (nothing is marked failed), look again soon.
                 if (!CheckLocation())
                 {
-                    _ = Task.Delay(LocationRetry).ContinueWith(_ => Wake(), TaskScheduler.Default);
+                    Task.Delay(LocationRetry).ContinueWith(_ => Wake(), TaskScheduler.Default).Forget();
                     break;
                 }
                 // Nothing one download throws stops the rest: log it, and look again soon (a permission
@@ -711,7 +711,7 @@ public sealed partial class DownloadStore : ObservableObject
                 catch (Exception e)
                 {
                     Console.Error.WriteLine($"[Downloads] {next.Entry.Track.Title}: {e}");
-                    _ = Task.Delay(LocationRetry).ContinueWith(_ => Wake(), TaskScheduler.Default);
+                    Task.Delay(LocationRetry).ContinueWith(_ => Wake(), TaskScheduler.Default).Forget();
                     break;
                 }
             }
@@ -744,7 +744,7 @@ public sealed partial class DownloadStore : ObservableObject
         if (_deleting.Count == 0 || _deleteWaits) return;
         var wait = _deleteFailedBefore ? LocationRetry : DeleteRetry;
         _deleteFailedBefore = true;
-        _ = DeleteAgain(wait);
+        DeleteAgain(wait).Forget();
     }
 
     private async Task DeleteAgain(TimeSpan wait)

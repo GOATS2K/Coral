@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -120,22 +121,7 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task TryAgain() => Loaded();
-
-    /// <summary>The tracks, loaded now if they aren't there (Play, Shuffle, Try again). False when they didn't load:
-    /// the release says so.</summary>
-    private async Task<bool> Loaded()
-    {
-        try
-        {
-            await Load();
-            return true;
-        }
-        catch (CoralApiException)
-        {
-            return false;
-        }
-    }
+    private Task TryAgain() => Guard.Run(Load, $"release {Title}");
 
     private async Task LoadNow()
     {
@@ -145,9 +131,9 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
             Failed = null;
             album = await _album(_release.Id);
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Failed = e.Message;
+            Failed = Guard.DialogText(e);
             throw;
         }
         _tracks = album.Tracks.AlbumOrder().ToList();
@@ -166,7 +152,7 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
             var main = track.Artists.Where(a => a.Role == ArtistRole.Main).ToList();
             var same = main.Count == implied.Count && main.All(a => implied.Contains(a.Id));
             var named = compilation || !same ? (main.Count > 0 ? main : track.Artists.ToList()) : [];
-            rows.Add(new TrackRowViewModel(track, i, null, null, () => _ = _shell.PlayFromServer(Tracks, index, Ctx, shuffleOff: false))
+            rows.Add(new TrackRowViewModel(track, i, null, null, () => _shell.PlayFromServer(Tracks, index, Ctx, shuffleOff: false).Forget())
             {
                 Number = track.TrackNumber > 0 ? track.TrackNumber.ToString() : "",
                 DiscHeader = newDisc ? $"Disc {Disc(track)}" : null,
@@ -205,8 +191,8 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
         var want = !Favorited;
         Favorited = want;
         _shell.NoteFavourite(_release.Id, want);
-        try { await _shell.Api!.SetFavoriteAlbum(_release.Id, want); }
-        catch (CoralApiException e) { Favorited = !want; _shell.NoteFavourite(_release.Id, !want); _shell.Failed(e); }
+        await _shell.Guarded(() => _shell.Api!.SetFavoriteAlbum(_release.Id, want),
+            () => { Favorited = !want; _shell.NoteFavourite(_release.Id, !want); });
     }
 
     [RelayCommand]

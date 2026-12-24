@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.Playback;
 
@@ -173,7 +174,7 @@ public sealed partial class Player : ObservableObject
         if (_volumeSendWaiting) return;
         var wait = _volumeSentAt is { } at ? VolumeSendGap - _time.GetElapsedTime(at) : TimeSpan.Zero;
         if (wait <= TimeSpan.Zero) SendVolumeNow();
-        else _ = SendVolumeAfter(wait);
+        else SendVolumeAfter(wait).Forget();
     }
 
     private async Task SendVolumeAfter(TimeSpan wait)
@@ -707,7 +708,7 @@ public sealed partial class Player : ObservableObject
         if (Remote is not null)
         {
             SendVolume();
-            _ = HoldVolume();
+            HoldVolume().Forget();
             return;
         }
         ApplyVolume(value);
@@ -774,7 +775,7 @@ public sealed partial class Player : ObservableObject
         _loaded = [];
         var item = _queue[i];
         Changed();
-        _ = Start();
+        Start().Forget();
         _played.Add(item.Track.Id);
         LineUpAuto();
         if (startAt <= 0) _plays.Start(item);
@@ -801,7 +802,7 @@ public sealed partial class Player : ObservableObject
     {
         if (Index is not { } i || NextIndex(i) is not { } n) return;
         var track = _queue[n].Track;
-        _ = Append();
+        Append().Forget();
         return;
 
         async Task Append()
@@ -1004,7 +1005,7 @@ public sealed partial class Player : ObservableObject
                 _engine.SetPause(true);
                 Paused = true;
                 Position = 0;
-                _ = SkipLater();
+                SkipLater().Forget();
                 async Task SkipLater()
                 {
                     await Task.Delay(TimeSpan.FromSeconds(2));
@@ -1240,7 +1241,7 @@ public sealed partial class Player : ObservableObject
         _seeding?.Cancel();
         var cts = _seeding = new CancellationTokenSource();
         var queued = _queue.Where(q => !q.Auto).Select(q => q.Track.Id).ToHashSet();
-        _ = Fetch();
+        Fetch().Forget();
         return;
 
         async Task Fetch()
@@ -1290,7 +1291,7 @@ public sealed partial class Player : ObservableObject
         // Ran out: more like what's playing now.
         var now = _queue[i].Track;
         _seed = now.Id.ToString();
-        _ = More();
+        More().Forget();
         return;
 
         async Task More()

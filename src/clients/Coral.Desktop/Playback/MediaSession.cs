@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.Playback;
 
@@ -147,7 +148,7 @@ public sealed class MediaSessionBridge : IDisposable
         _session.SetTrack(info, null);
         PushState(force: true);
         // No system controls to show them in (Linux today): don't fetch the cover and album artist.
-        if (_session is not NoMediaSession) _ = LoadExtras(current, info);
+        if (_session is not NoMediaSession) LoadExtras(current, info).Forget();
     }
 
     /// <summary>The cover and the album artist, which need a request each; shown together once both are in.</summary>

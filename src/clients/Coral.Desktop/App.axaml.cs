@@ -115,14 +115,14 @@ public partial class App : Application
                 SaveChecked = at => Dispatcher.UIThread.Post(() => shell.SavePrefs(shell.Prefs with { UpdateChecked = at })),
                 ServerVersion = shell.UpdateServerVersion,
                 Expected = resume?.Expected,
-                OpenRelease = url => Dispatcher.UIThread.Post(() => _ = main.Launcher.LaunchUriAsync(new Uri(url))),
+                OpenRelease = url => Dispatcher.UIThread.Post(() => main.Launcher.LaunchUriAsync(new Uri(url)).Forget()),
                 // Only from the Restart button.
                 Restart = release => Dispatcher.UIThread.Post(() => CloseToRestart(release.Version)),
             });
-            desktop.ShutdownRequested += (_, _) => _ = _updates.DisposeAsync().AsTask();
+            desktop.ShutdownRequested += (_, _) => _updates.DisposeAsync().AsTask().Forget();
             if (!OperatingSystem.IsWindows()) desktop.Exit += (_, e) => EndHere(e.ApplicationExitCode);
-            _ = player.Run();
-            _ = shell.Start();
+            player.Run().Forget();
+            shell.Start().Forget();
         }
         base.OnFrameworkInitializationCompleted();
     }

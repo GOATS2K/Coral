@@ -167,6 +167,8 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
 
     private string? _shape;
 
+    private bool _driveFailed;
+
     private void Rebuild()
     {
         var downloading = Store.Downloading;
@@ -193,8 +195,11 @@ public sealed partial class DownloadsPageViewModel : PageViewModel
                 free = drive.AvailableFreeSpace;
             }
         }
-        catch (IOException)
+        catch (IOException e)
         {
+            // Once: the page rebuilds with every bit of progress.
+            if (!_driveFailed) Guard.Log("size of the downloads' drive", e);
+            _driveFailed = true;
         }
         var other = Math.Max(0, total - free - coral);
         CoralSize = DownloadFormat.Size(coral);

@@ -223,7 +223,7 @@ public sealed class VelopackUpdater : IUpdater
         }
         finally
         {
-            try { temp.Delete(true); } catch (IOException) { }
+            try { temp.Delete(true); } catch (IOException e) { Guard.Log("delete the update's temporary files", e); }
         }
     }
 

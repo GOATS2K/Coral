@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.Playback;
 
@@ -278,7 +279,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         }
     }
 
-    public void Reconnected() => _ = Register();
+    public void Reconnected() => Register().Forget();
 
     public void Disconnected(Exception? error) => OnUi(() =>
     {
@@ -327,7 +328,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         if (_afterTransfer is { } after && state.ActiveDeviceId == after.Device)
         {
             _afterTransfer = null;
-            _ = SendAll(after.Commands);
+            SendAll(after.Commands).Forget();
         }
         _anchor = state.PositionMs / 1000.0 + (state.IsPlaying ? Math.Max(0, (state.ServerTime - state.UpdatedAt).TotalSeconds) : 0);
         _anchorAt = Stopwatch.GetTimestamp();
@@ -362,7 +363,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     private void EnterRemote()
     {
         if (_player.Remote is not null) return;
-        _player.Remote = c => _ = Send(() => _hub.Command(c));
+        _player.Remote = c => Send(() => _hub.Command(c)).Forget();
         _player.Halt();
         Tick();
     }
@@ -438,7 +439,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         PlayingOn = null;
         DismissBanner?.Invoke();
         _queueDirty = true;
-        _ = Report();
+        Report().Forget();
     });
 
     private void MirrorNowInto(out PlayerState state)
@@ -519,10 +520,10 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         var found = (c.Tracks ?? []).DistinctBy(t => t.Id).ToDictionary(t => t.Id);
         var tracks = ids.Where(found.ContainsKey).Select(id => found[id]).ToList();
         if (ids.Count > 0 && tracks.Count == 0)
-            _ = Send(() => _hub.ReportProblem(new PlaybackProblemDto(ThisDevice, null, PlaybackProblemReason.NotFound, null)));
+            Send(() => _hub.ReportProblem(new PlaybackProblemDto(ThisDevice, null, PlaybackProblemReason.NotFound, null))).Forget();
         else
             foreach (var missing in ids.Where(id => !found.ContainsKey(id)))
-                _ = Send(() => _hub.ReportProblem(new PlaybackProblemDto(ThisDevice, missing, PlaybackProblemReason.NotFound, null)));
+                Send(() => _hub.ReportProblem(new PlaybackProblemDto(ThisDevice, missing, PlaybackProblemReason.NotFound, null))).Forget();
         return tracks;
     }
 
@@ -532,7 +533,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         if (_player.Remote is not null || _player.Mirroring || !Connected || _reportPending) return;
         if (!_player.Paused) DismissBanner?.Invoke();
         _reportPending = true;
-        _ = Later();
+        Later().Forget();
         return;
 
         async Task Later()
@@ -541,7 +542,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             OnUi(() =>
             {
                 _reportPending = false;
-                _ = Report();
+                Report().Forget();
             });
         }
     }
@@ -564,7 +565,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         var report = new PlaybackStateReportDto(p.Current?.Id, null, playing, (int)(p.Position * 1000), p.Shuffle,
             p.UnshuffledOrder, Player.Hub(p.Repeat), p.Autoplay, p.Volume / 100, Player.Hub(p.Context), _transferId);
         await Send(() => _hub.ReportState(report));
-        if (playing && !_heartbeat) _ = Beat();
+        if (playing && !_heartbeat) Beat().Forget();
     }
 
     /// <summary>Every ~10 s while playing here, so remotes' seek bars stay in step.</summary>
@@ -606,7 +607,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     {
         Connecting = deviceId;
         var version = ++_connectingVersion;
-        _ = Expire();
+        Expire().Forget();
         try
         {
             Console.Error.WriteLine($"[PlayOn] transfer to {deviceId.ToString()[..8]} play={playing}");
@@ -690,7 +691,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         var title = TrackTitle(problem.TrackId.Value);
         Notify?.Invoke(new Banner(glyph,
             title is null ? $"A track couldn’t play on {name}" : $"“{title}” couldn’t play on {name}", "Skipped to the next track."));
-        _ = Expire();
+        Expire().Forget();
         return;
 
         async Task Expire()

@@ -37,13 +37,12 @@ The endpoints are in main and answer on the test server. Nothing is missing.
   exactly the matches, up to 500, long and hidden ones included. The queue plays the server's order from its first
   track. The shuffle button in Now playing stays off, as in #466.
 - **Play and a row:** with the server's list on screen, one `GET /api/tracks/page` request, with up to 100 rows
-  before the row and 500 from it. The queue starts at that row. With the shuffle button on, that row plays first and
-  the rest follow in random order.
+  before the row and 500 from it. The queue starts at that row. A row keeps the shuffle button: with it on, the row
+  plays first and the rest follow in random order. Play turns it off and plays in order, as on web (#466) and today.
 - **Late answers:** an answer is dropped when the user started something else after the tap.
 - **Same session:** each request notes the session before it waits and checks it after. After Sign out, also when
   someone signed in again since, the answer starts no music and a failure shows no notice. This is #488's rule for every
-  request that starts music. When #488 is merged first, this uses its check. Else it compares
-  `Catalog.libraryGeneration`, which Sign out already raises.
+  request that starts music, and its check (`app.api === api`).
 - **Failure:** the glass notice says "Can’t shuffle. Try again." or "Can’t play. Try again." The queue stays.
 - **The downloaded list on screen** (offline, while the server's first answer loads, or after it failed): Play, a row
   and Shuffle play from that list, with no request. Its rows have other places than the server's, so its places are
@@ -90,12 +89,14 @@ The two error lines are #466's. The last line is the user's.
 
 - `Coral/UI/Playlists/PlaylistsPage.swift`: the Tracks row's count from the page's total.
 - `Coral/UI/Collections/TracksView.swift`: reads pages; "No tracks" on an empty library (on this branch).
+- New `Coral/App/TrackList.swift`: the rows and letter groups.
 - `Coral/App/LibraryTracks.swift`: pages, total, Find and sort through the server; the local list for offline.
 - New `Coral/App/TrackShuffle.swift`: the Shuffle, Play and row requests, late answers and the offline rules.
 - `Coral/App/Recommendations.swift`, `App/LibraryStore.swift` (and its owner's tables), `App/AppModel.swift` (restore
   and Sign out): the saved hidden ids.
 - `Coral/App/Playlists.swift`, `UI/OfflineViews.swift`: a notice with no cover (on this branch).
-- `openapi/openapi-generator-config.yaml`: `TrackPage` and `Shuffle` in, `Tracks` out. Then `scripts/generate-client.sh`.
+- `openapi/openapi-generator-config.yaml`: `TrackPage` and `Shuffle` in, `Tracks` out. Then `scripts/generate-client.sh`,
+  where `albumsWithoutName` (#489, new in the spec) is optional, so Music folders still reads an older server.
 - `docs/design/ios/README.md`: Shuffle's rules, the "#" order, "No tracks", the notice
   with no cover.
 

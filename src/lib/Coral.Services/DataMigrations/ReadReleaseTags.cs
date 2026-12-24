@@ -13,11 +13,14 @@ namespace Coral.Services.DataMigrations;
 /// (<see cref="ReleaseTags"/>), and drops track numbers above 9999. A scan skips files that haven't changed, so it
 /// never reads them again. Reads tags only, no audio, and writes no file. No track changes album: the year albums
 /// are grouped by stays. A file that is missing keeps its album's values (the schema migration copied them).
-/// Stopped half way, it runs again from the start: each batch is saved whole, and reading a file twice gives the same.
+/// Stopped half way, it runs again from the start: each batch is saved whole, the search text is written in one
+/// transaction, and reading a file twice gives the same.
 /// </summary>
 public class ReadReleaseTags : IDataMigration
 {
     private const int BatchSize = 500;
+
+    private static readonly TimeSpan ProgressEvery = TimeSpan.FromSeconds(30);
 
     public string Id => "2026_12_24_01_ReadReleaseTags";
 
@@ -38,9 +41,17 @@ public class ReadReleaseTags : IDataMigration
         var read = new List<Guid>();
         int withLabel = 0, withCatalog = 0, withUpc = 0, withDate = 0, skipped = 0;
         var numbersDropped = false;
+        var done = 0;
+        var lastProgress = started.Elapsed;
         foreach (var batch in ids.Chunk(BatchSize))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (started.Elapsed - lastProgress >= ProgressEvery)
+            {
+                logger.LogInformation("Read the tags of {Done} of {Count} tracks", done, ids.Count);
+                lastProgress = started.Elapsed;
+            }
+            done += batch.Length;
             var tracks = await context.Tracks
                 .Include(t => t.AudioFile)
                 .Where(t => batch.Contains(t.Id))
@@ -105,8 +116,7 @@ public class ReadReleaseTags : IDataMigration
         if (changed.Count > 0)
             logger.LogInformation("Updated the label, catalogue number, UPC or date of {Count} albums", changed.Count);
         await AlbumSearchText.Refresh(context, null, cancellationToken);
-        foreach (var batch in read.Chunk(BatchSize))
-            await TrackSearchText.Refresh(context, batch, cancellationToken);
+        await TrackSearchText.RefreshMany(context, read, BatchSize, cancellationToken);
         await UnusedLabels.Delete(context, cancellationToken);
 
         logger.LogInformation(

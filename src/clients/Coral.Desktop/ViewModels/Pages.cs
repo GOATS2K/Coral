@@ -502,7 +502,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         try
         {
             var a = await Api.Artist(artist.Id);
-            var others = a.Releases.Where(r => r.Id != album.Id).OrderByDescending(r => r.ReleaseYear).Take(4)
+            var others = a.Releases.Where(r => r.Id != album.Id).NewestFirst().ThenBy(r => r.Name, Grid.Text).Take(4)
                 .Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
             _moreBy = others.Count > 0
                 ? new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenDiscography(artist.Id, artist.Name))
@@ -623,7 +623,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         _artist = artist;
         Name = artist.Name;
         Favorited = Shell.IsFavourite(Id, artist.Favorited);
-        var releases = artist.Releases.OrderByDescending(r => r.ReleaseYear).Take(6).Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
+        var releases = artist.Releases.NewestFirst().ThenBy(r => r.Name, Grid.Text).Take(6).Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
         Releases.ShowInstead(releases.Count > 0 ? [new CardSection("Releases", releases, "See discography", () => Shell.OpenDiscography(Id, Name))] : []);
         var appears = artist.FeaturedIn.Concat(artist.RemixerIn).Concat(artist.InCompilation)
             .DistinctBy(a => a.Id).Take(6).Select(a => Shell.AlbumCard(a)).ToList();
@@ -649,7 +649,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     private async Task<List<SimpleTrackDto>> AllTracks()
     {
         if (_artist is null) return [];
-        var albums = await Task.WhenAll(_artist.Releases.OrderByDescending(r => r.ReleaseYear).Select(r => Api.Album(r.Id)));
+        var albums = await Task.WhenAll(_artist.Releases.NewestFirst().ThenBy(r => r.Name, Grid.Text).Select(r => Api.Album(r.Id)));
         return albums.SelectMany(a => a.Tracks.AlbumOrder()).ToList();
     }
 

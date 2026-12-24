@@ -1436,9 +1436,10 @@ public sealed partial class SearchPageViewModel : PageViewModel
             }
             ShowEmpty();
         }
-        catch (Exception) when (cts.IsCancellationRequested)
+        catch (Exception e) when (cts.IsCancellationRequested)
         {
             // Newer text took over: this answer, or its failure, no longer matters.
+            if (e is not OperationCanceledException) Guard.Log("an older search", e);
         }
     }
 

@@ -238,7 +238,7 @@ public sealed partial class Player : ObservableObject
 
     private static Coral.Desktop.Api.PlaybackCommandDto PlayTracks(IReadOnlyList<QueueItem> items, int start, PlaybackContext? context) =>
         new(Coral.Desktop.Api.PlaybackCommandKind.PlayTracks, TrackIds: items.Select(i => i.Track.Id).ToList(),
-            StartIndex: Math.Clamp(start, 0, items.Count - 1), Context: Hub(context));
+            StartIndex: Math.Clamp(start, 0, Math.Max(0, items.Count - 1)), Context: Hub(context));
 
     private bool Send(Coral.Desktop.Api.PlaybackCommandDto command)
     {
@@ -451,6 +451,8 @@ public sealed partial class Player : ObservableObject
     /// <summary>Add to queue: after everything queued. Nothing playing yet starts the first one. Returns the entries' ids (for Undo).</summary>
     public IReadOnlyList<Guid> Enqueue(IReadOnlyList<QueueItem> items)
     {
+        // Another device can ask for a track the server no longer has.
+        if (items.Count == 0) return [];
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.AddToQueue, TrackIds: items.Select(i => i.Track.Id).ToList()))) return [];
         if (Blocked(PlayTracks(items, 0, null))) return [];
         items = Playable(items);
@@ -508,6 +510,7 @@ public sealed partial class Player : ObservableObject
     /// <summary>Play next: right after the playing track, in order. Nothing playing yet starts the first one.</summary>
     public IReadOnlyList<Guid> PlayNext(IReadOnlyList<QueueItem> items)
     {
+        if (items.Count == 0) return [];
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.PlayNext, TrackIds: items.Select(i => i.Track.Id).ToList()))) return [];
         if (Blocked(PlayTracks(items, 0, null))) return [];
         items = Playable(items);
@@ -857,7 +860,9 @@ public sealed partial class Player : ObservableObject
             RefreshNext();
             return;
         }
-        var rank = _unshuffled.Select((id, n) => new IdRank(id, n)).ToDictionary(r => r.Id, r => r.Rank);
+        // From another device the same id can be there twice: its first place counts.
+        var rank = new Dictionary<Guid, int>();
+        foreach (var id in _unshuffled) rank.TryAdd(id, rank.Count);
         DropPendingAuto();
         EditQueue(q =>
         {
@@ -871,7 +876,6 @@ public sealed partial class Player : ObservableObject
         Reseed();
     }
 
-    private sealed record IdRank(Guid Id, int Rank);
     private sealed record ItemRank(QueueItem Item, int Rank, int Offset);
 
     private async Task<Uri?> StreamUrl(SimpleTrackDto track)
@@ -1016,6 +1020,7 @@ public sealed partial class Player : ObservableObject
                 // The engine moved on to the entry we appended: the next track started on its own.
                 if (pos.Index <= 0 || pos.Index >= _loaded.Count) return;
                 var n = _loaded[pos.Index];
+                if (n >= _queue.Count) return;
                 for (var k = 0; k < pos.Index; k++) _engine.RemoveEntry(0);
                 _loaded = _loaded.Skip(pos.Index).ToList();
                 Index = n;
@@ -1250,7 +1255,12 @@ public sealed partial class Player : ObservableObject
             var lists = await Task.WhenAll(seeds.Select(async s =>
             {
                 try { return Recommend.MoreLikeThis(await api.RecommendationsForTrack(s.Id, cts.Token), s); }
-                catch (Exception e) when (e is CoralApiException or OperationCanceledException) { return []; }
+                catch (OperationCanceledException) { return []; }
+                catch (Exception e)
+                {
+                    Console.Error.WriteLine($"[Coral] more like this: {(e is CoralApiException ? e.Message : e)}");
+                    return [];
+                }
             }));
             if (cts.IsCancellationRequested || _seed != key) return;
             var seedOf = new Dictionary<Guid, Guid>();
@@ -1309,8 +1319,9 @@ public sealed partial class Player : ObservableObject
                 Recommendations = Recommendations.Concat(fresh).ToList();
                 LineUpAuto();
             }
-            catch (CoralApiException)
+            catch (CoralApiException e)
             {
+                Console.Error.WriteLine($"[Coral] more like this: {e.Message}");
             }
         }
     }

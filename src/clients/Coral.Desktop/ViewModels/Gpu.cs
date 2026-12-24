@@ -95,6 +95,7 @@ public sealed partial class GpuFilesDialog(IReadOnlyList<GpuFileDto> files, Func
     [RelayCommand(CanExecute = nameof(CanDownload))]
     private async Task Download()
     {
+        // Can't fail: Act shows its own failure.
         Busy = true;
         try
         {

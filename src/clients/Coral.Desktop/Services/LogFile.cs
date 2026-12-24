@@ -89,7 +89,7 @@ public sealed class LogFile : IDisposable
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                     {
-                        // Nowhere to write it: stderr still has it.
+                        // Can't log: nowhere to write it. stderr still has it.
                     }
                 }
                 writer?.Flush();
@@ -118,7 +118,7 @@ public sealed class LogFile : IDisposable
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // Nowhere to write it.
+            // Can't log: nowhere to write it.
         }
     }
 

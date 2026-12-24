@@ -422,7 +422,7 @@ public sealed partial class ShellViewModel : ObservableObject
         // The play heard here is reported, and the download jobs end, while the session still works.
         await Task.WhenAny(Task.WhenAll(Player.EndPlay(), jobsCancelled), Task.Delay(SignOutWait / 2, Player.Time));
         try { await api.Logout(); }
-        catch (CoralApiException e) { Console.Error.WriteLine($"[Coral] logout: {e.Message}"); }
+        catch (Exception e) { Guard.Log("logout", e); }
     }
 
     /// <summary>The session is over: the sign-in page. The downloads stay, for the same account's next sign-in.</summary>

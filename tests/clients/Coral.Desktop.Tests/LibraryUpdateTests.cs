@@ -112,7 +112,7 @@ public class LibraryUpdateTests
             await page.EnsureLoaded();
             await page.Extras;
         }
-        object[] before = [.. album.Tracks, .. album.Sections, .. home.Sections, .. home.Sections.SelectMany(s => s.Cards), .. all.GridRows, .. artist.Releases];
+        object[] before = [.. album.Tracks, .. album.Sections, .. home.Sections, .. home.Sections.SelectMany(s => s.Cards), .. all.Cards, .. artist.Releases];
         Assert.True(before.Length > 20);
         ui.Shell.LibraryChanged();
 
@@ -122,7 +122,7 @@ public class LibraryUpdateTests
             await page.Extras;
         }
 
-        object[] after = [.. album.Tracks, .. album.Sections, .. home.Sections, .. home.Sections.SelectMany(s => s.Cards), .. all.GridRows, .. artist.Releases];
+        object[] after = [.. album.Tracks, .. album.Sections, .. home.Sections, .. home.Sections.SelectMany(s => s.Cards), .. all.Cards, .. artist.Releases];
         Assert.Equal(before.Length, after.Length);
         Assert.All(before.Zip(after), p => Assert.Same(p.First, p.Second));
     }

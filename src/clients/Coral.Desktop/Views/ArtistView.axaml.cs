@@ -62,8 +62,9 @@ public partial class ArtistView : UserControl
     /// <summary>Where a control's top is in the scroller's window (0: the window's top edge).</summary>
     private double? TopInWindow(Control c) => _scroller is null ? null : c.TranslatePoint(default, _scroller)?.Y;
 
-    /// <summary>Whether the pills have scrolled up under the top bar, so the pill bar shows.</summary>
-    private bool PillsUnder() => _page is { HasFilters: true } && TopInWindow(_pills) is { } y && y < TopBarHeight;
+    /// <summary>Whether the pills have scrolled up to the top bar's edge or under it, so the pill bar shows (in their place
+    /// at the edge).</summary>
+    private bool PillsUnder() => _page is { HasFilters: true } && TopInWindow(_pills) is { } y && y < TopBarHeight + 0.5;
 
     private void OnScrolled(object? sender, EventArgs e)
     {
@@ -97,7 +98,7 @@ public partial class ArtistView : UserControl
 
     /// <summary>
     /// A pill, the sort or the view made the sections again. With the pill bar showing, the page scrolls so the pills
-    /// stay where they are on screen (1px past their place, so the pill bar stays): the new list starts under it.
+    /// stay where they are on screen: the new list starts under the pill bar.
     /// </summary>
     private void KeepPills()
     {
@@ -105,7 +106,7 @@ public partial class ArtistView : UserControl
         Dispatcher.UIThread.Post(() =>
         {
             if (_scroller is null || TopInWindow(_pills) is not { } y) return;
-            _scroller.Offset = new Vector(_scroller.Offset.X, Math.Max(0, _scroller.Offset.Y + y - TopBarHeight + 1));
+            _scroller.Offset = new Vector(_scroller.Offset.X, Math.Max(0, _scroller.Offset.Y + y - TopBarHeight));
         }, DispatcherPriority.Loaded);
     }
 

@@ -7,6 +7,7 @@ const rs = '\x1e'
 /**
  * A fake /hubs/library. While `down`, negotiate answers 503. `send` pushes a message with its arguments; `drop` closes
  * the socket. `running` is what GetProgress answers.
+ * `connections` counts once that answer is sent, so it can't clear a scan a test sends after.
  */
 export async function fakeLibraryHub(page: Page) {
   const hub = { down: false, failed: 0, connections: 0, socket: null as WebSocketRoute | null, running: [] as unknown[] }
@@ -20,11 +21,13 @@ export async function fakeLibraryHub(page: Page) {
     ws.onMessage((data) => {
       for (const part of String(data).split(rs).filter(Boolean)) {
         const m = JSON.parse(part) as { protocol?: string; target?: string; invocationId?: string }
-        if (m.target === 'GetProgress') ws.send(JSON.stringify({ type: 3, invocationId: m.invocationId, result: hub.running }) + rs)
+        if (m.target === 'GetProgress') {
+          ws.send(JSON.stringify({ type: 3, invocationId: m.invocationId, result: hub.running }) + rs)
+          hub.connections++
+        }
         if (!m.protocol) continue
         ws.send(`{}${rs}`)
         hub.socket = ws
-        hub.connections++
       }
     })
   })

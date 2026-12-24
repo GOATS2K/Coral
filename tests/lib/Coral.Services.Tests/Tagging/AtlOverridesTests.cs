@@ -43,4 +43,19 @@ public class AtlOverridesTests
         Assert.Equal("TIDE001", release.CatalogNumber);
         Assert.Equal("5054289467998", release.Upc);
     }
+
+    [Theory]
+    [InlineData("CATALOGNUMBER")]
+    [InlineData("CATALOG")]
+    [InlineData("LABELNO")]
+    [InlineData("catalognumber")]
+    public void Apply_ACatalogueNumberRemovedInCoral_LeavesNoOtherNameOfIt(string name)
+    {
+        var track = AtlFile.Read(AnyFlac());
+        track.AdditionalFields[name] = "FILE001";
+
+        AtlOverrides.Apply(track, new Dictionary<string, string?> { ["catalognumber"] = null });
+
+        Assert.Null(ReleaseTags.Read(track).CatalogNumber);
+    }
 }

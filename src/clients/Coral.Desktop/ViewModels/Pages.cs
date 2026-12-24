@@ -1049,8 +1049,9 @@ public sealed partial class SearchPageViewModel : PageViewModel
     private void PlayFromOverview(string query, int index)
     {
         var local = DownloadedOnly || Shell.Offline || _totals.Tracks <= _tracks.Count;
-        if (local) Play(query, _tracks, 0, _tracks.Count, index);
-        else Play(query, null, Math.Max(0, index - ShellViewModel.QueueBefore), Math.Min(_totals.Tracks, index + ShellViewModel.QueueMax), index);
+        var from = Math.Max(0, index - ShellViewModel.QueueBefore);
+        var to = Math.Min(local ? _tracks.Count : _totals.Tracks, index + ShellViewModel.QueueMax);
+        Play(query, local ? _tracks[from..to] : null, from, to, index);
     }
 
     /// <summary>The server went away: the list keeps the rows that have loaded. It is back: the whole list again.</summary>

@@ -144,8 +144,14 @@ Two SQLite tables and one migration:
 The end of a tune is the next start. The API gives both. An index on `MixTune.TrackId` answers in which mixes a tune plays.
 
 **The tracklist stays with the file.** Today a moved file becomes a new track and the old one is deleted. So a tracklist is
-never deleted with its track. After each scan, one without a track looks for a track with the same file size and length that
-has no tracklist. With several, the one with the same file name wins; with none or still several, it waits for a later scan.
+never deleted with its track. At the end of each scan, in this order:
+
+1. A tracklist that has its track copies the file's size, length and name again. A tag or cover edit keeps the track but
+   changes the size, so the copy must follow it.
+2. A tracklist without a track looks for a track that has no tracklist: first by the same size and length, then by the same
+   file name and length (tags edited and file moved between two scans). In each step a match counts only when it is the one
+   match. Of several with the same size and length, the one with the same file name is taken. Else it waits for a later scan.
+
 Coral shows it only when it has a track. × on the offer is kept the same way. When a tune's file moved, its line finds the
 track again by the same artist and exact title, also after a scan.
 
@@ -188,16 +194,20 @@ half the cores, at the below-normal priority the search already has.
 **Learning:** without all fingerprints the search waits.
 
 - All means every track from 1 to 15 minutes, the ones sound analysis takes. A track is done when it has a fingerprint of the
-  current version, or when Coral gave up on it (its analysis failed, or its file can't be read). So a broken or missing file
-  never holds the search.
-- `EmbeddingWorker` and `FingerprintWorker` make them, as today. `FingerprintWorker` tells which tracks it gave up on, and starts
-  its pass at once when a mix waits, where it now looks once an hour.
+  current version, or when `FingerprintWorker` tried and gave up (the file is missing or can't be read). So a broken file never
+  holds the search.
+- `EmbeddingWorker` makes them during sound analysis, as today. While a mix is Learning, `FingerprintWorker` starts at once and
+  takes **every** track of that length without one. Today it takes only tracks with an embedding, once an hour. It still
+  waits while sound analysis works.
+- **Computers without sound analysis** (`SoundAnalysisSupport.Unavailable`, for example an Intel Mac): there `EmbeddingWorker`
+  drops every track and records nothing. A fingerprint needs only ffmpeg and no ONNX Runtime, so `FingerprintWorker` makes
+  them all and the search works there too. The same goes for tracks whose analysis failed.
 - When the last one is done, the waiting mixes are queued by themselves. `MixWorker` checks after each finished track, at most
   every 5 s, and at the start.
 - "Find tracks again" on an edited list waits too, and then runs: the user asked for it after the edit. A later edit ends the
   wait.
-- When the fingerprint store can't open (`EmbeddingService.Unavailable`), "Make a tracklist" answers with that reason. It
-  doesn't wait.
+- When the fingerprint store can't open (`EmbeddingService.Unavailable`), no search can run. "Make a tracklist" answers with
+  that existing text and doesn't wait. A mix that was Learning before shows that text on its page, as any server message.
 
 **Which tracks:** "Make a tracklist" is in the menu of tracks over 15 minutes, the limit of sound analysis. The offer shows
 from 30 minutes, and not for the genres Audiobook, Speech, Spoken Word or Comedy. Coral starts nothing by itself, so an
@@ -272,9 +282,11 @@ Built in this order, each its own commits: server, web, desktop.
   beside the original each stay their own tune; "(Mixed)" gives way to the original, and stays when only a remix or another
   artist's track is there; two parts whose position moves on are one line, and a tune that starts again is two.
 - **Learning** (Coral.Api.Tests): the search waits and gives both numbers; it starts by itself at the last fingerprint; a track
-  that can't be read doesn't hold it; a list edited while it waits is not searched; after a restart it still waits.
+  that can't be read doesn't hold it; a list edited while it waits is not searched; after a restart it still waits. With sound analysis
+  unavailable and no embeddings, every track gets a fingerprint and the search starts. With the store closed, the reason shows.
 - **A moved mix:** move the file, scan: the tracklist and the user's edits are there. The same with a rename, with the drive away
-  for one scan, and with two files of the same size.
+  for one scan, and with two files of the same size. Edit the tags in place, scan, then move and scan: it is
+  still there. The same with the edit and the move before one scan.
 - **What the user set:** find again on an edited list changes only free "ID - ID" lines; removed lines stay away; a removed
   tracklist comes back whole; an old revision gets 409; a deleted track leaves its name.
 - **A save during a search:** import while Searching, then the result comes: every imported name and time is still there and

@@ -11,7 +11,7 @@ import { andList } from '../lib/format'
 import { useCoverStyle } from '../lib/hooks'
 import { albumsAtom, currentAtom, nowPlayingOpenAtom, pausedAtom, positionAtom } from '../state/atoms'
 import { showToast } from '../state/toast'
-import { mixAtom, mixStateAtom, suggestedMixesAtom, tuneNowAtom, tunesAtom, tuneStarts, tuneText, type Tune } from '../state/tracklist'
+import { learnedAtom, mixAtom, mixStateAtom, suggestedMixesAtom, tuneNowAtom, tunesAtom, tuneStarts, tuneText, type Tune } from '../state/tracklist'
 import { trackMenu } from '../lib/menus'
 import { go } from '../lib/nav'
 import { openMenuAt, type MenuSpec } from '../state/menu'
@@ -170,6 +170,7 @@ function Mix({ mix }: { mix: Track }) {
   const cover = trackArtwork(mix, useAtomValue(albumsAtom))
   const facts = useFacts(mix)
   const state = useAtomValue(mixStateAtom)
+  const learned = useAtomValue(learnedAtom)
   const tunes = useAtomValue(tunesAtom)
   const found = tunes.some((t) => t.track || t.name)
   const here = useAtomValue(currentAtom)?.track.id === mix.id
@@ -191,6 +192,7 @@ function Mix({ mix }: { mix: Track }) {
           </div>
         </div>
       </div>
+      {state === 'learning' && <div className="state-loading" role="status"><Spinner /><span className="num">Coral is still learning your library: {learned.done.toLocaleString('en')} of {learned.total.toLocaleString('en')} tracks.</span></div>}
       {state === 'searching' && <div className="state-loading" role="status"><Spinner />Finding the tracks in this mix. This can take a few minutes.</div>}
       {state === 'waiting' && <div className="state-loading" role="status"><Spinner />Waiting for another mix to finish.</div>}
       {state === 'failed' && <div className="state-error" role="alert"><p>Coral can’t read this file.</p><button type="button" className="pill text">Try again</button></div>}

@@ -7,9 +7,11 @@ export interface Tune { key: number; at: number; track?: Track; name?: { artist:
 
 export const mixAtom = atom<Track | null>(null)
 export const tunesAtom = atom<Tune[]>([])
-/** What Coral does with the mix: it waits for another mix, looks for the tunes, has finished, or can't read the file. */
-export type MixState = 'waiting' | 'searching' | 'ready' | 'failed'
+/** What Coral does with the mix: it waits until it knows the whole library (learning), waits for another mix, looks for the tunes, has finished, or can't read the file. */
+export type MixState = 'learning' | 'waiting' | 'searching' | 'ready' | 'failed'
 export const mixStateAtom = atom<MixState>('ready')
+/** While learning: how many of the library's tracks Coral can find in a mix so far. */
+export const learnedAtom = atom({ done: 0, total: 0 })
 /** Long tracks Coral takes for a mix, until the user decides. */
 export const suggestedMixesAtom = atom<ReadonlySet<string>>(new Set<string>())
 

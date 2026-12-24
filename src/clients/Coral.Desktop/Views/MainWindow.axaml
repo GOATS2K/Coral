@@ -26,7 +26,6 @@
     <DataTemplate DataType="vm:TracksPageViewModel"><v:TracksView /></DataTemplate>
     <DataTemplate DataType="vm:ArtistsPageViewModel"><v:ArtistsView /></DataTemplate>
     <DataTemplate DataType="vm:AlbumsPageViewModel"><v:AlbumsView /></DataTemplate>
-    <DataTemplate DataType="vm:DiscographyPageViewModel"><v:DiscographyView /></DataTemplate>
     <DataTemplate DataType="vm:SettingsPageViewModel"><v:SettingsView /></DataTemplate>
     <DataTemplate DataType="vm:AccountPageViewModel"><v:AccountView /></DataTemplate>
     <DataTemplate DataType="vm:SessionsPageViewModel"><v:SessionsView /></DataTemplate>

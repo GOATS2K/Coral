@@ -43,7 +43,6 @@ public class AlbumDisplayTests
         var album = Album(2013) with { Artists = [] };
         Assert.Equal("2013", _shell.AlbumCard(album).Year);
         Assert.Equal("2013", album.ArtistAndYear());
-        Assert.Equal("2013", DiscographyPageViewModel.Subtitle("Appears on", album));
         Assert.Equal("Satl · 2013", Album(2013).ArtistAndYear());
         Assert.Equal("Satl", Album(0).ArtistAndYear());
         Assert.Equal("Album", RecentSearches.Album(album).Subtitle);

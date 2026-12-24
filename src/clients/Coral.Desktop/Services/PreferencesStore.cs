@@ -52,7 +52,9 @@ public sealed record Preferences(string? Server = null, Appearance Appearance = 
     double? Zoom = null,
     // The sidebar's width (76: the narrow one) and Up next's, as the user dragged them (null: the normal width).
     [property: JsonConverter(typeof(WidthConverter))] double? SidebarWidth = null,
-    [property: JsonConverter(typeof(WidthConverter))] double? UpNextWidth = null);
+    [property: JsonConverter(typeof(WidthConverter))] double? UpNextWidth = null,
+    // The artist page's view: the grid of covers (false: the list, every release with its tracks).
+    bool ArtistGrid = false);
 
 /// <summary>prefs.json next to session.json; unlike the session it survives Sign out.</summary>
 public sealed class PreferencesStore(string? directory = null)

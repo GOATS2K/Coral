@@ -119,8 +119,6 @@ public class PlatformDesignViewTests
                     shell.OpenArtist(artist.Id, artist.Name);
                     await Settle(shell);
                     await Crop(window, $"{t}-artist.png", new Rect(240, 0, 1200, 812));
-                    await Open(shell, new DiscographyPageViewModel(shell, artist.Id, artist.Name));
-                    await Crop(window, $"{t}-discography.png", new Rect(240, 0, 1200, 700));
                 }
                 await Open(shell, new QueuePageViewModel(shell));
                 await Crop(window, $"{t}-queue.png", new Rect(240, 0, 1200, 560));

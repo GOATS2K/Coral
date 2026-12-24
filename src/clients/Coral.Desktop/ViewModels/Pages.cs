@@ -505,7 +505,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
             var others = a.Releases.Where(r => r.Id != album.Id).NewestFirst().ThenBy(r => r.Name, Grid.Text).Take(4)
                 .Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
             _moreBy = others.Count > 0
-                ? new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenDiscography(artist.Id, artist.Name))
+                ? new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenArtist(artist.Id, artist.Name, atDiscography: true))
                 : null;
             ShowSections();
         }
@@ -609,6 +609,8 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     public override bool HasSkeleton => true;
     public override NavSection Section => NavSection.Artists;
     public Guid Id { get; } = id;
+    /// <summary>Opened at the Discography heading (the album page's See discography), once its releases show.</summary>
+    public bool AtDiscography { get; set; }
     [ObservableProperty] private string _name = name;
     [ObservableProperty] private bool _favorited;
     /// <summary>"2 albums · 26 EPs · 27 singles": the artist's own releases.</summary>
@@ -620,10 +622,10 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     public ObservableCollection<DiscographyFilter> Filters { get; } = [];
     public bool HasFilters => Filters.Count > 0;
     public bool HasReleases => Releases.Count > 0;
-    /// <summary>Types 72 apart in the list; 48 in the grid, where the last card row brings 24.</summary>
-    public Avalonia.Thickness TypeGap => new(0, 0, 0, ListView ? 72 : 24);
-    /// <summary>Releases 72 apart in the list.</summary>
-    public double ReleaseGap => ListView ? 72 : 0;
+    /// <summary>Types 72 apart in the list, where the last release brings them; 48 in the grid, where the last card row brings 24.</summary>
+    public Avalonia.Thickness TypeGap => new(0, 0, 0, ListView ? 0 : 24);
+    /// <summary>The sections were made again (a pill, the sort or the view): the page keeps the pills where they are.</summary>
+    public event Action? Regrouped;
     /// <summary>Card columns: covers 180 wide at least.</summary>
     [ObservableProperty] private int _gridColumns = 6;
     public ObservableCollection<TrackRowViewModel> MostPlayedLeft { get; } = [];
@@ -633,6 +635,12 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     private ArtistDto? _artist;
     private string? _filter;
     private string? _shown;
+    /// <summary>Releases per request of the discography.</summary>
+    internal const int DiscographyPageSize = 20;
+    /// <summary>The request page each release is on: the server lists them by type, each type newest first.</summary>
+    private Dictionary<Guid, int> _pageOf = [];
+    /// <summary>The pages asked for, by number. Only the UI thread reads and writes it.</summary>
+    private readonly Dictionary<int, Task<IReadOnlyList<AlbumDto>>> _pages = [];
 
     public override bool ShowsLibrary => true;
     public override IReadOnlyList<string> SortOrders => ["Newest", "Oldest", "Title"];
@@ -642,18 +650,21 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
 
     protected override async Task Load()
     {
-        // The list (every release with its tracks) is the default; the grid is the compact view.
-        if (!_viewSet) { _viewSet = true; ListView = true; }
+        // The list (every release with its tracks) is the default; the grid is the compact view. The choice is remembered.
+        if (!_viewSet) { ListView = !Shell.Prefs.ArtistGrid; _viewSet = true; }
         var artist = await Api.Artist(Id);
         _artist = artist;
         Name = artist.Name;
         Favorited = Shell.IsFavourite(Id, artist.Favorited);
-        var groups = DiscographyPageViewModel.Groups(artist);
+        var groups = Discography.Groups(artist);
         var types = groups.Select(g => g.Title).ToList();
+        _pageOf = [];
+        foreach (var release in groups.SelectMany(g => Discography.Newest(g.Albums))) _pageOf.TryAdd(release.Id, _pageOf.Count / DiscographyPageSize);
+        _pages.Clear();
         int Count(string title) => groups.FirstOrDefault(g => g.Title == title)?.Albums.Count ?? 0;
         Counts = string.Join(" · ", new[] { ModelExtensions.Count(Count("Albums"), "album"), ModelExtensions.Count(Count("EPs"), "EP"),
             ModelExtensions.Count(Count("Singles"), "single") }.Where(x => !x.StartsWith("0 ")));
-        _newest = DiscographyPageViewModel.Newest(artist.Releases).FirstOrDefault();
+        _newest = Discography.Newest(artist.Releases).FirstOrDefault();
         Relight();
         Filters.Clear();
         if (types.Count >= 2)
@@ -686,7 +697,33 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         Resort();
     }
 
-    private async Task LoadBlock(ReleaseTracksViewModel block)
+    /// <summary>
+    /// A release with its tracks, for its block in the list: it asks for the whole page of 20 releases it is on, so the
+    /// blocks after it come with the same request. A server without the discography request, or a release that is on
+    /// no page (the library changed), loads the album on its own.
+    /// </summary>
+    internal async Task<AlbumDto> Release(Guid id)
+    {
+        if (_pageOf.TryGetValue(id, out var number))
+        {
+            if (!_pages.TryGetValue(number, out var page)) _pages[number] = page = LoadPage(number);
+            if ((await page).FirstOrDefault(a => a.Id == id) is { } found) return found;
+        }
+        return await Api.Album(id);
+    }
+
+    private async Task<IReadOnlyList<AlbumDto>> LoadPage(int number)
+    {
+        try { return (await Api.Discography(Id, number * DiscographyPageSize, DiscographyPageSize))?.Data ?? []; }
+        catch (CoralApiException e)
+        {
+            Console.Error.WriteLine($"[Coral] discography page {number}: {e.Message}");
+            return [];
+        }
+    }
+
+    /// <summary>A block came near the window: its tracks load once.</summary>
+    internal async Task LoadBlock(ReleaseTracksViewModel block)
     {
         try { await block.Load(); PlayerChanged(); }
         catch (CoralApiException e) { Shell.Failed(e); }
@@ -694,8 +731,9 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
 
     public override void Resort()
     {
+        if (_viewSet && Shell.Prefs.ArtistGrid == ListView) Shell.SavePrefs(Shell.Prefs with { ArtistGrid = !ListView });
         if (_artist is null) return;
-        var groups = DiscographyPageViewModel.Groups(_artist);
+        var groups = Discography.Groups(_artist);
         // Covers 180 wide at least, 24 apart, as on the web.
         var columns = Math.Max(2, (int)((Shell.ContentWidth - 2 * 32 + 24) / (180 + 24)));
         // A refresh with nothing new keeps every section, block and card, so nothing on screen moves or loads again.
@@ -705,7 +743,6 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         if (key == _shown && Releases.Count > 0) return;
         _shown = key;
         List<ArtistReleaseSection> sections = [];
-        List<ReleaseTracksViewModel> blocks = [];
         foreach (var group in groups.Where(g => _filter is null || g.Title == _filter))
         {
             var sorted = Ordered(group.Albums).ToList();
@@ -719,8 +756,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
             {
                 foreach (var a in sorted)
                 {
-                    var block = new ReleaseTracksViewModel(Shell, a, Id, By(a));
-                    blocks.Add(block);
+                    var block = new ReleaseTracksViewModel(Shell, a, Id, By(a), Release);
                     rows.Add(block);
                 }
             }
@@ -735,21 +771,14 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
             sections.Add(new ArtistReleaseSection(title, _filter is null, cut, rows, () => Pick(Filters.First(f => f.Title == title))));
         }
         OnPropertyChanged(nameof(TypeGap));
-        OnPropertyChanged(nameof(ReleaseGap));
         Releases.Clear();
         foreach (var s in sections) Releases.Add(s);
         OnPropertyChanged(nameof(HasReleases));
         GridColumns = columns;
-        // Design: the first blocks load now. The build loads a block when it comes near the window.
-        foreach (var b in blocks.Take(12)) _ = LoadBlock(b);
+        Regrouped?.Invoke();
     }
 
-    private IEnumerable<SimpleAlbumDto> Ordered(IEnumerable<SimpleAlbumDto> r) => CurrentSort switch
-    {
-        "Oldest" => r.OrderBy(a => a.ReleaseYear).ThenBy(a => a.Name, Grid.Text),
-        "Title" => r.OrderBy(a => a.Name, Grid.Text),
-        _ => DiscographyPageViewModel.Newest(r),
-    };
+    private IEnumerable<SimpleAlbumDto> Ordered(IEnumerable<SimpleAlbumDto> r) => Discography.Ordered(r, CurrentSort);
 
     /// <summary>Every track of the artist's releases, newest release first.</summary>
     private async Task<List<SimpleTrackDto>> AllTracks()

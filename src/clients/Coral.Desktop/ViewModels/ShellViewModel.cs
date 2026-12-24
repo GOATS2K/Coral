@@ -241,6 +241,8 @@ public sealed partial class ShellViewModel : ObservableObject
         _sessions.Save(session);
         SavePrefs(Prefs with { Server = typedServer, Library = LibraryChoice.Server });
         _ = Local?.Stop();
+        // Before the session opens: another account's downloads are gone from the list.
+        Downloads.SignedIn(login.User.Id, login.User.Username);
         Open(server, session);
     }
 
@@ -266,6 +268,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private void Open(Uri server, StoredSession session)
     {
         Username = session.Username;
+        Downloads.Restored(session.Username);
         UsesThisComputer = false;
         OnThisComputer = false;
         Player.ThisComputer = null;
@@ -278,7 +281,7 @@ public sealed partial class ShellViewModel : ObservableObject
         api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
             onTokens: t => IfOpen(() =>
             {
-                if (!_signingOut) _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh });
+                if (!SigningOut) _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh });
             }),
             onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(() => IfOpen(SignOut)), handler: ApiHandler,
             // Per server and user: what one user's library, favourites and history looked like is never shown to another.
@@ -356,40 +359,61 @@ public sealed partial class ShellViewModel : ObservableObject
     private bool _warnedNoAudio;
 
     /// <summary>
-    /// Sign out: ends this device's session on the server, then shows the sign-in screen and stays there. It waits for
-    /// the server at most <see cref="SignOutWait"/>; the request goes on after that. Offline it sends nothing and waits
-    /// for nothing: the server's session ends when its token runs out. A second click while it waits does nothing (the
-    /// command runs once at a time).
+    /// Settings' Sign out: it deletes the downloads, so it asks first when there are any on this computer. Off while it
+    /// waits for the server.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanSignOut))]
     private async Task SignOutHere()
     {
+        if (Downloads.BytesOnDisk is not (> 0 and var bytes))
+        {
+            await SignOutNow();
+            return;
+        }
+        Modal = SignOutQuestion(bytes, () =>
+        {
+            Modal = null;
+            return SignOutNow();
+        });
+    }
+
+    private bool CanSignOut => !SigningOut;
+
+    /// <summary>
+    /// Deletes the downloads, ends this device's session on the server, then shows the sign-in screen and stays there. It
+    /// waits for the server at most <see cref="SignOutWait"/>; the request goes on after that. Offline it sends nothing and
+    /// waits for nothing: the server's session ends when its token runs out.
+    /// </summary>
+    private async Task SignOutNow()
+    {
         var api = Api;
+        // Both at once, so a start after closing Coral while it waits shows the sign-in page and has no downloads.
+        _sessions.Save(null);
+        var jobsCancelled = Downloads.Clear();
         if (api is not null && !Offline)
         {
-            // Gone at once, so a start after closing Coral while it waits shows the sign-in page.
-            _signingOut = true;
-            _sessions.Save(null);
-            try { await Task.WhenAny(EndSession(api), Task.Delay(SignOutWait, Player.Time)); }
-            finally { _signingOut = false; }
+            SigningOut = true;
+            try { await Task.WhenAny(EndSession(api, jobsCancelled), Task.Delay(SignOutWait, Player.Time)); }
+            finally { SigningOut = false; }
         }
         // Another library may be open by now (Use this computer, or the session ended and the user signed in again).
         if (Api == api) SignOut();
     }
 
-    /// <summary>The longest Sign out waits for the server; the last play's report gets the first half.</summary>
+    /// <summary>The longest Sign out waits for the server; the last play's report and the download jobs get the first half.</summary>
     internal static readonly TimeSpan SignOutWait = TimeSpan.FromSeconds(2);
     /// <summary>Sign out is waiting for the server: a refreshed token isn't saved any more.</summary>
-    private bool _signingOut;
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SignOutHereCommand))] private bool _signingOut;
 
-    private async Task EndSession(ICoralApi api)
+    private async Task EndSession(ICoralApi api, Task jobsCancelled)
     {
-        // The play heard here is reported while the session still works.
-        await Task.WhenAny(Player.EndPlay(), Task.Delay(SignOutWait / 2, Player.Time));
+        // The play heard here is reported, and the download jobs end, while the session still works.
+        await Task.WhenAny(Task.WhenAll(Player.EndPlay(), jobsCancelled), Task.Delay(SignOutWait / 2, Player.Time));
         try { await api.Logout(); }
         catch (CoralApiException e) { Console.Error.WriteLine($"[Coral] logout: {e.Message}"); }
     }
 
+    /// <summary>The session is over: the sign-in page. The downloads stay, for the same account's next sign-in.</summary>
     public void SignOut()
     {
         _sessions.Save(null);
@@ -448,7 +472,10 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         try
         {
-            IsAdmin = (await api.Me()).Role == UserRole.Admin;
+            var me = await api.Me();
+            // The session can have ended meanwhile. The owner of the library on this computer has no downloads.
+            if (Api == api && !UsesThisComputer) Downloads.Identified(me.Id);
+            IsAdmin = me.Role == UserRole.Admin;
         }
         catch (CoralApiException e)
         {

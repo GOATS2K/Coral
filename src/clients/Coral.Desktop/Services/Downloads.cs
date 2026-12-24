@@ -40,14 +40,23 @@ public sealed record DownloadProgress(int Done, int Total, long BytesDone, long 
     public double Fraction => BytesTotal > 0 ? Math.Min(1, (double)BytesDone / BytesTotal) : Total > 0 ? (double)Done / Total : 0;
 }
 
-/// <summary>The index saved next to the session: the downloads, newest first.</summary>
-internal sealed record DownloadIndex(IReadOnlyList<DownloadItem> Items);
+/// <summary>Whose downloads they are.</summary>
+/// <param name="Id">The server's id of the user, the same at every address of the server. Null until the server says it
+/// (a session from before owners were saved).</param>
+public sealed record DownloadOwner(Guid? Id, string Name);
+
+/// <summary>The index saved next to the session.</summary>
+/// <param name="Items">The downloads, newest first.</param>
+/// <param name="Deleting">Files that still have to be deleted (full paths). A start goes on with them.</param>
+/// <param name="Owner">Null: nobody signed in since they were deleted, or a version before owners were saved.</param>
+internal sealed record DownloadIndex(IReadOnlyList<DownloadItem> Items, IReadOnlyList<string>? Deleting = null, DownloadOwner? Owner = null);
 
 /// <summary>
 /// Downloads (as iOS Downloads.swift): albums, playlists, artists and tracks kept on this computer to play
 /// when the server can't be reached. Downloading creates a sync job on the server (POST /api/downloads/{scope}/{id}),
 /// which plans each track at one quality and gives it a signed link. One worker fetches the missing files, one at a
-/// time, oldest download first; a <see cref="Channel{T}"/> wakes it when there's new work. Files are
+/// time, oldest download first; a <see cref="Channel{T}"/> wakes it when there's new work. The same worker deletes the
+/// files that have to go, so a delete never meets a download. Files are
 /// &lt;Location&gt;/&lt;trackId&gt;.&lt;container&gt;; the list is downloads.json in the app-data folder.
 /// Everything runs on the thread that created the store (the UI thread in the app).
 /// </summary>
@@ -69,6 +78,19 @@ public sealed partial class DownloadStore : ObservableObject
     private CancellationTokenSource? _current;
     private string? _currentKey;
     private long _lastNotify;
+    /// <summary>
+    /// Files that have to go (full paths), saved with the list. Until one is gone it doesn't count as downloaded, and
+    /// nothing is written to its path.
+    /// </summary>
+    private readonly HashSet<string> _deleting = [];
+    /// <summary>The worker looks at <see cref="_deleting"/> before its next download.</summary>
+    private bool _deleteDue;
+    private bool _deleteWaits;
+    private bool _deleteFailedBefore;
+    /// <summary>Goes up when the list is cleared: an answer the server gives after that is about a list that is gone.</summary>
+    private int _cleared;
+    /// <summary>Requests that make a job on the server. Sign out waits for them, to cancel the job.</summary>
+    private readonly HashSet<Task> _asking = [];
 
     /// <summary>Bumped on every change (and a few times a second while a file downloads); views re-read on it.</summary>
     [ObservableProperty] private int _version;
@@ -86,6 +108,14 @@ public sealed partial class DownloadStore : ObservableObject
 
     public IReadOnlyList<DownloadItem> Items => _items;
 
+    /// <summary>Whose downloads these are; null when nobody is known to own them.</summary>
+    public DownloadOwner? Owner { get; private set; }
+
+    /// <summary>For tests: how one file is deleted (<see cref="DownloadFiles.Delete"/>).</summary>
+    internal Func<string, string?> DeleteFile { get; set; } = DownloadFiles.Delete;
+    /// <summary>The first wait before a file that couldn't be deleted is tried again; then <see cref="LocationRetry"/>.</summary>
+    internal TimeSpan DeleteRetry { get; set; } = TimeSpan.FromSeconds(2);
+
     /// <summary>~/Music/Coral, or "Music" in the CORAL_DESKTOP_DATA folder when that's set.</summary>
     public static string DefaultLocation => AppData.Override is { } d ? Path.Combine(d, "Music") :
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic) is { Length: > 0 } music
@@ -99,6 +129,7 @@ public sealed partial class DownloadStore : ObservableObject
         _http = new HttpClient(handler ?? new SocketsHttpHandler(), disposeHandler: handler is null) { Timeout = Timeout.InfiniteTimeSpan };
         Load();
         _ = Work();
+        if (_deleteDue) Wake();
     }
 
     // MARK: Index
@@ -107,8 +138,11 @@ public sealed partial class DownloadStore : ObservableObject
     {
         try
         {
-            if (File.Exists(_index))
-                _items = JsonSerializer.Deserialize<DownloadIndex>(File.ReadAllText(_index), CoralApi.Json)?.Items.ToList() ?? [];
+            if (!File.Exists(_index) || JsonSerializer.Deserialize<DownloadIndex>(File.ReadAllText(_index), CoralApi.Json) is not { } index) return;
+            _items = index.Items.Select(i => i with { Entries = i.Entries.Select(Checked).ToList() }).ToList();
+            _deleting.UnionWith(index.Deleting ?? []);
+            _deleteDue = _deleting.Count > 0;
+            Owner = index.Owner;
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -121,7 +155,10 @@ public sealed partial class DownloadStore : ObservableObject
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_index)!);
-            File.WriteAllText(_index, JsonSerializer.Serialize(new DownloadIndex(_items), CoralApi.Json));
+            // Written beside it, then moved into place: closing Coral during the write leaves the old list, never half a one.
+            var next = _index + ".tmp";
+            File.WriteAllText(next, JsonSerializer.Serialize(new DownloadIndex(_items, _deleting.ToList(), Owner), CoralApi.Json));
+            File.Move(next, _index, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -140,6 +177,28 @@ public sealed partial class DownloadStore : ObservableObject
 
     private string FileOf(DownloadEntry e) => Path.Combine(Location, $"{e.Track.Id}.{e.Container ?? "audio"}");
 
+    private static string PartOf(string file) => file + ".part";
+
+    /// <summary>An entry whose container could lead out of the folder never downloads, and names no file.</summary>
+    private static DownloadEntry Checked(DownloadEntry e) => DownloadFiles.IsContainer(e.Container)
+        ? e : e with { Container = null, Status = "Failed", Error = "The server sent a bad file type." };
+
+    /// <summary>The names in the folder; null when it can't be read (an unplugged drive, no permission).</summary>
+    private HashSet<string>? Listing()
+    {
+        try
+        {
+            if (Directory.Exists(Location)) return Directory.EnumerateFiles(Location).ToHashSet();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"[Downloads] can't read {Location}: {e.Message}");
+        }
+        return null;
+    }
+
+    private bool IsGoing(string file) => _deleting.Count > 0 && _deleting.Contains(Path.GetFullPath(file));
+
     /// <summary>The downloaded file of a track, from any download that has it.</summary>
     public string? Local(Guid trackId)
     {
@@ -147,20 +206,11 @@ public sealed partial class DownloadStore : ObservableObject
         {
             // One listing of the folder. When it can't be read (an unplugged drive, no permission), what was on disk
             // stays on disk: finished downloads don't turn back into downloads.
-            HashSet<string>? files = null;
-            try
-            {
-                if (Directory.Exists(Location)) files = Directory.EnumerateFiles(Location).ToHashSet();
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                Console.Error.WriteLine($"[Downloads] can't read {Location}: {e.Message}");
-            }
-            if (files is null)
+            if (Listing() is not { } files)
             {
                 // The folder is away: what downloads.json records as saved, and what was last seen there.
-                var index = new Dictionary<Guid, string>(_known ?? []);
-                foreach (var e in _items.SelectMany(i => i.Entries).Where(e => e.Status == Downloaded))
+                var index = new Dictionary<Guid, string>((_known ?? []).Where(k => !IsGoing(k.Value)));
+                foreach (var e in _items.SelectMany(i => i.Entries).Where(e => e.Status == Downloaded && !IsGoing(FileOf(e))))
                     index.TryAdd(e.Track.Id, FileOf(e));
                 _local = index;
             }
@@ -168,9 +218,9 @@ public sealed partial class DownloadStore : ObservableObject
             {
                 var index = new Dictionary<Guid, string>();
                 foreach (var e in _items.SelectMany(i => i.Entries))
-                    if (!index.ContainsKey(e.Track.Id) && FileOf(e) is var f && files?.Contains(f) == true) index[e.Track.Id] = f;
+                    if (!index.ContainsKey(e.Track.Id) && FileOf(e) is var f && files.Contains(f) && !IsGoing(f)) index[e.Track.Id] = f;
                 _local = index;
-                if (files is not null) _known = index;
+                _known = index;
             }
         }
         return _local.GetValueOrDefault(trackId);
@@ -228,18 +278,20 @@ public sealed partial class DownloadStore : ObservableObject
     {
         if (_filling) return;
         _filling = true;
+        var cleared = _cleared;
         try
         {
             // An item with no job is planned now (Resume), which brings the texts.
             foreach (var item in _items.Where(i => i.JobId is not null && i.Entries.Any(e => e.SearchText is null)).ToList())
             {
-                if (Offline || _api() is not { } api) return;
+                if (Offline || cleared != _cleared || _api() is not { } api) return;
                 Dictionary<Guid, string> texts = [];
                 try
                 {
                     var job = await api.Sync(item.Scope, item.ScopeId, "original");
                     foreach (var t in job.Tracks) texts[t.Track.Id] = t.SearchText;
-                    Cancel(job.Id);
+                    await Cancel(api, job.Id);
+                    if (cleared != _cleared) return;
                 }
                 catch (CoralApiException e)
                 {
@@ -355,7 +407,7 @@ public sealed partial class DownloadStore : ObservableObject
         _items.Insert(0, item);
         _failed.Remove(item.Key);
         Changed();
-        _ = Plan(item.Key);
+        _ = Asking(Plan(item.Key));
     }
 
     /// <summary>
@@ -409,6 +461,60 @@ public sealed partial class DownloadStore : ObservableObject
         foreach (var key in _items.Select(i => i.Key).ToList()) Remove(key);
     }
 
+    /// <summary>
+    /// Sign out, and another account that signs in: every download goes, the finished and the running ones, and their
+    /// list. The list is empty at once; the worker deletes the files. A start after Coral closed goes on with them.
+    /// </summary>
+    /// <returns>Ends when the server's jobs are cancelled, also one that is still being made.</returns>
+    public Task Clear()
+    {
+        _cleared++;
+        var here = Listing();
+        foreach (var e in _items.SelectMany(i => i.Entries))
+        {
+            var file = FileOf(e);
+            // The running download can still land. With the folder away, the files recorded as saved are in it.
+            if (e.Status == Downloaded || Fetching == e.Track.Id || here?.Contains(file) == true) DeleteLater(file);
+            if (Fetching == e.Track.Id || here?.Contains(PartOf(file)) == true) DeleteLater(PartOf(file));
+        }
+        var api = Offline ? null : _api();
+        var ended = api is null ? [] : _items.Select(i => i.JobId).OfType<Guid>().Select(job => Cancel(api, job)).Concat(_asking).ToArray();
+        _items = [];
+        _current?.Cancel();
+        _failed.Clear();
+        _known = null;
+        Owner = null;
+        Changed();
+        Wake();
+        return Task.WhenAll(ended);
+    }
+
+    /// <summary>
+    /// An account signed in: another one than the last never sees the last one's downloads. By the server's user id, or
+    /// by name while no id was saved. With no owner saved nobody can tell whose they are, and they stay.
+    /// </summary>
+    public void SignedIn(Guid id, string name)
+    {
+        if (Owner is { } last && (last.Id is { } lastId ? lastId != id : last.Name != name)) _ = Clear();
+        Own(new DownloadOwner(id, name));
+    }
+
+    /// <summary>A saved session opened: its downloads get their owner when an earlier version saved none.</summary>
+    public void Restored(string name) => Own(Owner ?? new DownloadOwner(null, name));
+
+    /// <summary>The server said who is signed in: the id, when only the name was known.</summary>
+    public void Identified(Guid id)
+    {
+        if (Owner is { Id: null } known) Own(known with { Id = id });
+    }
+
+    private void Own(DownloadOwner owner)
+    {
+        if (Owner == owner) return;
+        Owner = owner;
+        Save();
+    }
+
     /// <summary>Location → Change…: moves the files already downloaded into the new folder.</summary>
     /// <returns>Why the folder can't be used (nothing changes then), or null once moved.</returns>
     public string? MoveTo(string folder)
@@ -431,16 +537,24 @@ public sealed partial class DownloadStore : ObservableObject
         foreach (var e in _items.SelectMany(i => i.Entries).Where(IsOnDisk).DistinctBy(e => e.Track.Id).ToList())
         {
             var from = FileOf(e);
-            try { File.Move(from, Path.Combine(folder, Path.GetFileName(from)), overwrite: true); }
+            var to = Path.Combine(folder, Path.GetFileName(from));
+            // An older file there still has to go, and the worker may be deleting it now.
+            if (IsGoing(to))
+            {
+                DeleteLater(from);
+                continue;
+            }
+            try { File.Move(from, to, overwrite: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // Left where it was: that track downloads again into the new folder.
+                // That track downloads again into the new folder, and the old file goes when it can.
                 Console.Error.WriteLine($"[Downloads] couldn't move {from}: {ex.Message}");
+                DeleteLater(from);
             }
         }
         Location = folder;
         LocationProblem = null;
-        Changed(save: false);
+        Changed();
         Wake();
         return null;
     }
@@ -450,24 +564,39 @@ public sealed partial class DownloadStore : ObservableObject
     {
         _failed.Clear();
         foreach (var item in _items.Where(i => i.JobId is null || !Progress(i).Complete).ToList())
-            if (item.JobId is null) _ = Plan(item.Key);
-        _ = FillSearchTexts();
+            if (item.JobId is null) _ = Asking(Plan(item.Key));
+        _ = Asking(FillSearchTexts());
         Wake();
     }
 
-    private static void Delete(string path)
+    /// <summary>Deletes a file now; one that can't be deleted yet goes later. The caller saves (<see cref="Changed"/>).</summary>
+    private void Delete(string path)
     {
-        try { File.Delete(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine($"[Downloads] couldn't delete {path}: {e.Message}");
-        }
+        if (DeleteFile(path) is not { } problem) return;
+        Console.Error.WriteLine($"[Downloads] couldn't delete {path}: {problem}");
+        DeleteLater(path);
+    }
+
+    private void DeleteLater(string path)
+    {
+        _deleting.Add(Path.GetFullPath(path));
+        _deleteDue = true;
+        _deleteFailedBefore = false;
+        Wake();
     }
 
     private void Cancel(Guid? job)
     {
-        if (job is not { } id || _api() is not { } api) return;
-        _ = Quiet(() => api.CancelSync(id));
+        if (job is { } id && _api() is { } api) _ = Cancel(api, id);
+    }
+
+    private static Task Cancel(ICoralApi api, Guid job) => Quiet(() => api.CancelSync(job));
+
+    private async Task Asking(Task request)
+    {
+        _asking.Add(request);
+        try { await request; }
+        finally { _asking.Remove(request); }
     }
 
     private static async Task Quiet(Func<Task> call)
@@ -482,18 +611,21 @@ public sealed partial class DownloadStore : ObservableObject
     private async Task Plan(string key)
     {
         if (_api() is not { } api || _items.FirstOrDefault(i => i.Key == key) is not { } item) return;
+        var cleared = _cleared;
         try
         {
             var job = await api.Sync(item.Scope, item.ScopeId, item.Quality);
-            var k = _items.FindIndex(i => i.Key == key);
-            if (k >= 0)
+            var k = cleared == _cleared ? _items.FindIndex(i => i.Key == key) : -1;
+            // Removed or signed out while the server made the job: nobody downloads it.
+            if (k < 0) await Cancel(api, job.Id);
+            else
             {
                 _items[k] = _items[k] with
                 {
                     JobId = job.Id,
                     Entries = job.Tracks.Select(t =>
                     {
-                        var e = new DownloadEntry(t.Track.Simple(), t.Container, t.FileSizeInBytes, t.Status.ToString(), t.Link, t.Error, t.SearchText);
+                        var e = Checked(new DownloadEntry(t.Track.Simple(), t.Container, t.FileSizeInBytes, t.Status.ToString(), t.Link, t.Error, t.SearchText));
                         // What's on this computer stays recorded as such (its size and status), with the fresh link.
                         return _items[k].Entries.FirstOrDefault(o => o.Track.Id == e.Track.Id && o.Status == Downloaded && o.Container == e.Container) is { } kept
                             ? e with { Size = kept.Size, Status = Downloaded, Error = null }
@@ -507,6 +639,7 @@ public sealed partial class DownloadStore : ObservableObject
         catch (CoralApiException e)
         {
             Console.Error.WriteLine($"[Downloads] planning {item.Title} failed: {e.Message}");
+            if (cleared != _cleared) return;
             _failed.Add(key);
             Changed(save: false);
         }
@@ -520,8 +653,14 @@ public sealed partial class DownloadStore : ObservableObject
     private async Task Work()
     {
         await foreach (var __ in _wake.Reader.ReadAllAsync())
-            while (Next() is { } next)
+            while (true)
             {
+                if (_deleteDue)
+                {
+                    await DeleteFiles();
+                    continue;
+                }
+                if (Next() is not { } next) break;
                 // An unplugged drive or a folder Coral can't write: wait (nothing is marked failed), look again soon.
                 if (!CheckLocation())
                 {
@@ -541,6 +680,39 @@ public sealed partial class DownloadStore : ObservableObject
                     break;
                 }
             }
+    }
+
+    /// <summary>
+    /// Deletes what has to go, off the window's thread. A file that can't be deleted (in use, no permission, a drive that
+    /// is away) keeps its place in the list and is tried again later; the others don't wait for it.
+    /// </summary>
+    private async Task DeleteFiles()
+    {
+        _deleteDue = false;
+        var files = _deleting.ToList();
+        var delete = DeleteFile;
+        var results = await Task.Run(() => files.Select(f => new DeleteResult(f, delete(f))).ToList());
+        _deleting.ExceptWith(results.Where(r => r.Problem is null).Select(r => r.File));
+        // Once: a drive can be away for days, and this runs every 30 s.
+        if (!_deleteFailedBefore && results.FirstOrDefault(r => r.Problem is not null) is { } first)
+            Console.Error.WriteLine($"[Downloads] {_deleting.Count} files to delete later, {first.File}: {first.Problem}");
+        // Downloads that waited for these files can start.
+        Changed();
+        if (_deleting.Count == 0 || _deleteWaits) return;
+        var wait = _deleteFailedBefore ? LocationRetry : DeleteRetry;
+        _deleteFailedBefore = true;
+        _ = DeleteAgain(wait);
+    }
+
+    private sealed record DeleteResult(string File, string? Problem);
+
+    private async Task DeleteAgain(TimeSpan wait)
+    {
+        _deleteWaits = true;
+        await Task.Delay(wait);
+        _deleteWaits = false;
+        _deleteDue = true;
+        Wake();
     }
 
     internal static TimeSpan LocationRetry = TimeSpan.FromSeconds(30);
@@ -595,12 +767,14 @@ public sealed partial class DownloadStore : ObservableObject
 
     private Job? Next()
     {
-        if (Offline) return null;
+        // Signed out (the server ended the session): the rest waits for the next sign-in.
+        if (Offline || _api() is null) return null;
         for (var k = _items.Count - 1; k >= 0; k--)
         {
             var item = _items[k];
             if (item.JobId is null || _failed.Contains(item.Key)) continue;
-            if (item.Entries.FirstOrDefault(e => !IsOnDisk(e) && e.Link is not null && e.Status is not ("Failed" or "Unavailable") && e.Error is null) is { } entry)
+            if (item.Entries.FirstOrDefault(e => !IsOnDisk(e) && e.Link is not null && e.Status is not ("Failed" or "Unavailable") && e.Error is null
+                    && !IsGoing(FileOf(e)) && !IsGoing(PartOf(FileOf(e)))) is { } entry)
                 return new Job(item.Key, entry);
         }
         return null;
@@ -608,9 +782,15 @@ public sealed partial class DownloadStore : ObservableObject
 
     private async Task Fetch(string key, DownloadEntry e)
     {
-        if (_api() is not { } api || Playback.Player.Rebase(api.Base, e.Link!) is not { } url) return;
+        if (_api() is not { } api) return;
+        if (Playback.Player.Rebase(api.Base, e.Link!) is not { } url)
+        {
+            Mark(key, e.Track.Id, "The server sent a bad link.");
+            Changed();
+            return;
+        }
         var dest = FileOf(e);
-        var part = dest + ".part";
+        var part = PartOf(dest);
         using var cts = new CancellationTokenSource();
         _current = cts;
         _currentKey = key;
@@ -628,7 +808,7 @@ public sealed partial class DownloadStore : ObservableObject
                 var code = (int)response.StatusCode;
                 Console.Error.WriteLine($"[Downloads] {e.Track.Title}: HTTP {code}");
                 // An expired link, or a job the server forgot: plan again.
-                if (code is 403 or 404 or 410) await Plan(key);
+                if (code is 403 or 404 or 410) await Asking(Plan(key)).WaitAsync(cts.Token);
                 else Mark(key, e.Track.Id, $"HTTP {code}");
                 return;
             }
@@ -651,7 +831,9 @@ public sealed partial class DownloadStore : ObservableObject
             }
             File.Move(part, dest, overwrite: true);
             Console.Error.WriteLine($"[Downloads] saved {Path.GetFileName(dest)}");
-            Saved(e.Track.Id, e.Container, FileLength(dest));
+            // Removed, or the folder changed, as the last bytes came: no download has this file.
+            if (dest != FileOf(e) || !_items.Any(i => i.Entries.Any(x => x.Track.Id == e.Track.Id && x.Container == e.Container))) Delete(dest);
+            else Saved(e.Track.Id, e.Container, FileLength(dest));
         }
         catch (OperationCanceledException)
         {

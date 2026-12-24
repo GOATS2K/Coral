@@ -225,9 +225,8 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
         if (spelled == null)
             return;
 
-        var library = await Libraries().AddMusicLibrary(spelled);
+        var library = Assert.Single((await Libraries().AddMusicFolders([new NewMusicFolder(spelled)])).Libraries);
 
-        Assert.NotNull(library);
         var stored = await TestDatabase.Context.MusicLibraries.AsNoTracking().SingleAsync(l => l.LibraryPath != "");
         Assert.Equal(LibraryPaths.Normalize(folder), stored.LibraryPath, LibraryPaths.Comparer);
         Assert.False(stored.LibraryPath.EndsWith(Path.DirectorySeparatorChar));
@@ -240,19 +239,18 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
 
     [Theory]
     [MemberData(nameof(Spellings))]
-    public async Task TheSameFolderAddedInTwoSpellings_IsOneLibrary(string spelling)
+    public async Task TheSameFolderInTwoSpellings_IsAddedOnce(string spelling)
     {
         var folder = MusicFolder(LongFolderName);
         var spelled = Spell(folder, spelling);
         if (spelled == null)
             return;
 
-        var first = await Libraries().AddMusicLibrary(folder);
+        Assert.Empty((await Libraries().AddMusicFolders([new NewMusicFolder(folder)])).Problems);
         TestDatabase.Context.ChangeTracker.Clear();
-        var second = await Libraries().AddMusicLibrary(spelled);
+        var second = await Libraries().AddMusicFolders([new NewMusicFolder(spelled)]);
 
-        Assert.NotNull(second);
-        Assert.Equal(first!.Id, second.Id);
+        Assert.Equal(FolderProblemReason.AlreadyAdded, Assert.Single(second.Problems).Reason);
         Assert.Single(await TestDatabase.Context.MusicLibraries.AsNoTracking().Where(l => l.LibraryPath != "").ToListAsync());
     }
 
@@ -470,17 +468,17 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
 
         // As ScanWorker runs it: the count first, then the scan. Each fails with one warning that names the folder.
         var scanner = new DirectoryScanner(TestDatabase.Context, _indexerLog);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => scanner.CountFiles(library));
+        await Assert.ThrowsAsync<FolderClosedException>(() => scanner.CountFiles(library));
         Assert.Single(_indexerLog.Warnings, w => w.Contains(folder) && w.Contains("Can't read"));
         _indexerLog.Warnings.Clear();
         // The one listing ScanWorker counts and scans from
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => scanner.ListFiles(library, false, new ListingCount()));
+        await Assert.ThrowsAsync<FolderClosedException>(() => scanner.ListFiles(library, false, new ListingCount()));
         Assert.Single(_indexerLog.Warnings, w => w.Contains(folder) && w.Contains("Can't read"));
         _indexerLog.Warnings.Clear();
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Scan(library));
+        await Assert.ThrowsAsync<FolderClosedException>(() => Scan(library));
         Assert.Single(_indexerLog.Warnings, w => w.Contains(folder) && w.Contains("Can't read"));
         _indexerLog.Warnings.Clear();
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Scan(library, incremental: true));
+        await Assert.ThrowsAsync<FolderClosedException>(() => Scan(library, incremental: true));
         Assert.Single(_indexerLog.Warnings, w => w.Contains(folder) && w.Contains("Can't read"));
 
         await AssertKeptThenBack(library, before, folder, () =>

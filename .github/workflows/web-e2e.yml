@@ -1,6 +1,6 @@
 name: web-e2e
 
-# Coral.Web's browser tests (src/clients/Coral.Web/e2e, Playwright) on a phone and a desktop size, with the API mocked:
+# Coral.Web's browser tests (src/clients/Coral.Web/e2e, Playwright) on a phone and a desktop size (and search-keys.spec.ts in Firefox), with the API mocked:
 # CI has no Coral server and no music. Playwright's version comes from Coral.Web's package.json, the same one the agent
 # image uses (bun .kiruna/check-playwright.ts).
 on:
@@ -36,10 +36,10 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
-      # The browser comes from the cache when the version is the same; its system libraries always come from apt.
-      - name: Install the headless shell
-        run: bunx playwright install --with-deps --only-shell chromium
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}-firefox
+      # The browsers come from the cache when the version is the same; their system libraries always come from apt.
+      - name: Install the headless shell and Firefox
+        run: bunx playwright install --with-deps --only-shell chromium firefox
       - name: Test
         run: bunx playwright test
       - uses: actions/upload-artifact@v4

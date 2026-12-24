@@ -38,7 +38,7 @@ export function SearchField({ className, focusIfVisible, hint }: { className?: s
 
   // The page's field shows only where the sidebar's does not (index.css), so CSS decides which one gets the focus.
   useEffect(() => {
-    if (focusIfVisible && input.current?.checkVisibility()) input.current.focus()
+    if (focusIfVisible && input.current?.checkVisibility()) input.current.focus({ preventScroll: true })
   }, [focusIfVisible])
 
   const search = (q: string) => {

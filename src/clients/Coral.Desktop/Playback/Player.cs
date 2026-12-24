@@ -354,7 +354,8 @@ public sealed partial class Player : ObservableObject
             if (at > 0) Send(new(Coral.Desktop.Api.PlaybackCommandKind.Seek, PositionMs: (int)(at * 1000)));
             return;
         }
-        if (Blocked(new(Coral.Desktop.Api.PlaybackCommandKind.SetShuffle, On: Shuffle), PlayTracks(items, start, context))) return;
+        Coral.Desktop.Api.PlaybackCommandDto[] request = [new(Coral.Desktop.Api.PlaybackCommandKind.SetShuffle, On: Shuffle), PlayTracks(items, start, context)];
+        if (Blocked(at > 0 ? [..request, new(Coral.Desktop.Api.PlaybackCommandKind.Seek, PositionMs: (int)(at * 1000))] : request)) return;
         if (Playable(items) is var playable && playable.Count < items.Count)
         {
             // The chosen track may be missing: start at the next one that can play.

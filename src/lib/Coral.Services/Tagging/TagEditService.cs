@@ -40,7 +40,7 @@ public partial class TagEditService(
     TagWriter writer,
     TagWriteQueue queue,
     PlayingTracks playing,
-    LibraryRefresh refresh,
+    ILibraryRefresh refresh,
     TagUndoStore undo,
     OwnChanges own,
     ILogger<TagEditService> logger)

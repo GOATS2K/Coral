@@ -24,6 +24,23 @@ public static class AtlFile
     /// <summary>The file read as <c>new ATL.Track(path)</c> would read it, with whole reads; no file stays open.</summary>
     public static Track Read(string path) => Read(path, new WholeReadFile(path));
 
+    /// <summary>
+    /// Reads the file and uses the track, then closes the file again: a property ATL reads late (pictures, some fields)
+    /// opens it again, and on Windows a file left open can't be moved or deleted.
+    /// </summary>
+    public static T Read<T>(string path, Func<Track, T> use)
+    {
+        var file = new WholeReadFile(path);
+        try
+        {
+            return use(Read(path, file));
+        }
+        finally
+        {
+            file.Release();
+        }
+    }
+
     /// <summary>The same, over another stream (tests give one that returns portions).</summary>
     internal static Track Read(string path, WholeReadFile file)
     {

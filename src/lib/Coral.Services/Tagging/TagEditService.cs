@@ -194,9 +194,10 @@ public partial class TagEditService(
     }
 
     /// <summary>A file of a type Coral doesn't write, as ATL reads it, keyed as the editor names tags.</summary>
-    private static Dictionary<string, string> AtlView(string path)
+    private static Dictionary<string, string> AtlView(string path) => AtlFile.Read(path, AtlView);
+
+    private static Dictionary<string, string> AtlView(ATL.Track t)
     {
-        var t = AtlFile.Read(path);
         var tags = new Dictionary<string, string>();
         void Add(string key, string? value)
         {

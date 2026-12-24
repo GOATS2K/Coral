@@ -192,7 +192,10 @@ i.split .yr { flex: none; white-space: pre; }
 .tracks .disc ~ .disc { margin-top: 24px; }
 .tr { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 12px; border-radius: 8px; cursor: default; user-select: none; }
 .tr:hover, .tr.focus { background: var(--row-hover); }
-.tr .n { width: 40px; display: flex; justify-content: center; flex: none; color: var(--secondary); }
+.tr .n { width: 24px; display: flex; flex-direction: row-reverse; flex: none; color: var(--secondary); }
+/* Centred in the 24 px column. A four-digit number is a little smaller, keeps its right edge and grows into the space on its left. */
+.tr .n > * { flex: none; margin: 0 auto; }
+.tr .n .idx.wide { font-size: 13px; }
 .tr .n .play { display: none; color: var(--text); }
 .tr:hover .n .idx { display: none; }
 .tr:hover .n .play { display: flex; }

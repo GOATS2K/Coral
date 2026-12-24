@@ -28,9 +28,9 @@ design. The build keeps its look and behaviour and replaces only what is fake:
   built: the cover comes from the system file picker (dropping or pasting a picture onto the dialog is web only for
   now), and an error of a save shows inside the dialog, as Desktop's other dialogs do.
 
-Two answers from the coordinating agent (not from the user) while bringing the plan in line:
-- **Undo lives in the save toast only.** The finished design has no undo control in the editor, and none is added.
-- **Values that are only in Coral get no mark** in the editor, as in the finished design.
+Two answers the coordinating agent gave first, now settled by the user (the pull request says so):
+- **Undo is in the notice after a save**, for the last save, kept for 7 days or 2 GB. The editor has no undo control.
+- **Values kept only in Coral have no mark yet.** The user wants one later (a task of its own).
 
 ### The dialog
 
@@ -174,7 +174,7 @@ artist that is someone's favourite is never removed**, also when no credit is le
   server, so Web and Desktop share it. Tag to filename always changes files.
 - **Only in Coral** survives every rescan, also when the file's other tags change later. Coral keeps the file's own
   value next to it (TagOverride.FileValue), so it can be taken back or written later. The editor shows no mark on it
-  (the coordinating agent's answer).
+  yet; the user wants one later.
 - **Albums are grouped by the values Coral shows**: the indexer applies Coral-only values before it groups. Built on
   #455: Coral-only album, album artist and year go into the track's `Own…` fields, so the join step and any split-back
   group by what Coral shows. A Coral-only year keeps the whole text the user typed in TagOverride; the album groups by
@@ -316,7 +316,7 @@ changed since."), never "remove the cover".
   the save's folder first; Undo deletes only the image the save wrote, checked by its SHA-256, and moves them back.
 - Values only in Coral (rows, Coral-only covers) are undone in the database as before.
 - Undo lives in the save toast ("Saved 13 files." / "Renamed 13 files." / "Saved the cover."). There is no undo control
-  in the editor (the coordinating agent's answer).
+  in the editor (the user's decision).
 
 ## Library at once
 
@@ -475,6 +475,12 @@ All new ("— →"), as the finished design code has them. No contractions, and 
 - **Web e2e** (mocked API, made-up data): open from the album menu, change a tag, Save on only when something
   changes, tag to filename preview, filename to tag, the cover by a click on the album page, the not-saved dialog, the
   Undo toast, picking rows. **Desktop view tests** for the dialog's tabs.
+
+## For the pull request
+
+The pull request says, in these words or close to them:
+- Undo is in the notice after a save, for the last save, for 7 days or 2 GB.
+- Values kept only in Coral have no mark yet (the user wants one later).
 
 ## Open questions
 

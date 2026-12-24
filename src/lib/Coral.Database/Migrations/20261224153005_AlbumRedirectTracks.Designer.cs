@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Coral.Database.Migrations;
 
 [DbContext(typeof(CoralDbContext))]
-[Migration("20261224132417_TagEditor")]
-partial class _20261224132417_TagEditor
+[Migration("20261224153005_AlbumRedirectTracks")]
+partial class _20261224153005_AlbumRedirectTracks
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -82,6 +82,8 @@ partial class _20261224132417_TagEditor
 
                 b.HasKey("Id");
 
+                b.HasIndex("GroupKey");
+
                 b.HasIndex("LabelId");
 
                 b.ToTable("Albums");
@@ -105,10 +107,33 @@ partial class _20261224132417_TagEditor
                 b.ToTable("AlbumArtistWithRole");
             });
 
+        modelBuilder.Entity("Coral.Database.Models.AlbumMove", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("FromAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("ToAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("TrackId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("AlbumMoves");
+            });
+
         modelBuilder.Entity("Coral.Database.Models.AlbumRedirect", b =>
             {
                 b.Property<Guid>("FromAlbumId")
                     .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("AlbumAddedAt")
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAt")
@@ -116,6 +141,9 @@ partial class _20261224132417_TagEditor
 
                 b.Property<int?>("DiscTotal")
                     .HasColumnType("INTEGER");
+
+                b.PrimitiveCollection<string>("FavoritedBy")
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("GroupKey")
                     .HasColumnType("TEXT");
@@ -128,6 +156,9 @@ partial class _20261224132417_TagEditor
                     .HasColumnType("INTEGER");
 
                 b.Property<Guid>("ToAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.PrimitiveCollection<string>("TrackIds")
                     .HasColumnType("TEXT");
 
                 b.Property<int?>("TrackTotal")
@@ -310,9 +341,6 @@ partial class _20261224132417_TagEditor
                 b.Property<string>("Colors")
                     .IsRequired()
                     .HasColumnType("TEXT");
-
-                b.Property<bool>("CoralOnly")
-                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
@@ -611,6 +639,12 @@ partial class _20261224132417_TagEditor
                 b.Property<bool>("AlbumJoinsPending")
                     .HasColumnType("INTEGER");
 
+                b.Property<bool>("AlbumNamesPending")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("AlbumsWithoutName")
+                    .HasColumnType("INTEGER");
+
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT")
@@ -640,37 +674,6 @@ partial class _20261224132417_TagEditor
                 b.HasKey("Id");
 
                 b.ToTable("MusicLibraries");
-            });
-
-        modelBuilder.Entity("Coral.Database.Models.PendingRename", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("CreatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT")
-                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                b.Property<string>("TargetPath")
-                    .IsRequired()
-                    .HasColumnType("TEXT");
-
-                b.Property<Guid>("TrackId")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("UpdatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT")
-                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                b.HasKey("Id");
-
-                b.HasIndex("TrackId")
-                    .IsUnique();
-
-                b.ToTable("PendingRenames");
             });
 
         modelBuilder.Entity("Coral.Database.Models.Playlist", b =>
@@ -793,85 +796,6 @@ partial class _20261224132417_TagEditor
                 b.ToTable("SkippedFiles");
             });
 
-        modelBuilder.Entity("Coral.Database.Models.TagEditorSetting", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("CreatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT")
-                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                b.Property<string>("RecentNameTemplates")
-                    .IsRequired()
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("RecentRenameTemplates")
-                    .IsRequired()
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("SaveTo")
-                    .IsRequired()
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("UpdatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT")
-                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                b.Property<Guid>("UserId")
-                    .HasColumnType("TEXT");
-
-                b.HasKey("Id");
-
-                b.HasIndex("UserId")
-                    .IsUnique();
-
-                b.ToTable("TagEditorSettings");
-            });
-
-        modelBuilder.Entity("Coral.Database.Models.TagOverride", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("CreatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT")
-                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                b.Property<string>("FileValue")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("Key")
-                    .IsRequired()
-                    .HasColumnType("TEXT");
-
-                b.Property<Guid>("TrackId")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("UpdatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT")
-                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                b.Property<string>("Value")
-                    .HasColumnType("TEXT");
-
-                b.Property<bool>("WritePending")
-                    .HasColumnType("INTEGER");
-
-                b.HasKey("Id");
-
-                b.HasIndex("TrackId", "Key")
-                    .IsUnique();
-
-                b.ToTable("TagOverrides");
-            });
-
         modelBuilder.Entity("Coral.Database.Models.Track", b =>
             {
                 b.Property<Guid>("Id")
@@ -912,6 +836,9 @@ partial class _20261224132417_TagEditor
 
                 b.Property<Guid?>("GenreId")
                     .HasColumnType("TEXT");
+
+                b.Property<int?>("GroupedBy")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Isrc")
                     .HasColumnType("TEXT");
@@ -1345,17 +1272,6 @@ partial class _20261224132417_TagEditor
                 b.Navigation("User");
             });
 
-        modelBuilder.Entity("Coral.Database.Models.PendingRename", b =>
-            {
-                b.HasOne("Coral.Database.Models.Track", "Track")
-                    .WithMany()
-                    .HasForeignKey("TrackId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Track");
-            });
-
         modelBuilder.Entity("Coral.Database.Models.Playlist", b =>
             {
                 b.HasOne("Coral.Database.Models.User", "User")
@@ -1381,28 +1297,6 @@ partial class _20261224132417_TagEditor
                     .IsRequired();
 
                 b.Navigation("Playlist");
-
-                b.Navigation("Track");
-            });
-
-        modelBuilder.Entity("Coral.Database.Models.TagEditorSetting", b =>
-            {
-                b.HasOne("Coral.Database.Models.User", "User")
-                    .WithMany()
-                    .HasForeignKey("UserId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("User");
-            });
-
-        modelBuilder.Entity("Coral.Database.Models.TagOverride", b =>
-            {
-                b.HasOne("Coral.Database.Models.Track", "Track")
-                    .WithMany()
-                    .HasForeignKey("TrackId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
 
                 b.Navigation("Track");
             });

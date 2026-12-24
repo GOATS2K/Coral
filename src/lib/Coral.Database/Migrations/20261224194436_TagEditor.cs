@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Coral.Database.Migrations;
 
 /// <inheritdoc />
-public partial class _20261224132417_TagEditor : Migration
+public partial class _20261224194436_TagEditor : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

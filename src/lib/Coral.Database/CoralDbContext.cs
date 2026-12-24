@@ -44,6 +44,7 @@ public class CoralDbContext : DbContext
 
     // Albums a join or split left empty: their ids open the album their tracks went to (AlbumJoins)
     public DbSet<AlbumRedirect> AlbumRedirects { get; set; } = null!;
+    public DbSet<AlbumMove> AlbumMoves { get; set; } = null!;
 
     // The tag editor (task 463)
     public DbSet<TagOverride> TagOverrides { get; set; } = null!;
@@ -103,6 +104,8 @@ public class CoralDbContext : DbContext
             .HasOne(r => r.Track).WithMany().HasForeignKey(r => r.TrackId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<TagEditorSetting>()
             .HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+        // A scan and a regroup look for the album of a key once per new album
+        modelBuilder.Entity<Album>().HasIndex(a => a.GroupKey);
 
         // Configure CURRENT_TIMESTAMP defaults for all BaseTable entities
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())

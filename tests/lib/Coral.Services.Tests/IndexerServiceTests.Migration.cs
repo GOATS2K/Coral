@@ -146,10 +146,11 @@ public partial class IndexerServiceTests
     {
         // A real embeddings database: the migration and the scans after it keep the track's embedding
         var embeddingsFile = Path.Combine(Path.GetTempPath(), $"coral-embeddings-{Guid.NewGuid():N}.db");
-        using var embeddings = new EmbeddingService(NullLogger<EmbeddingService>.Instance, embeddingsFile);
-        await embeddings.InitializeAsync();
         try
         {
+            // Closed before the delete below: Windows can't delete an open file
+            using var embeddings = new EmbeddingService(NullLogger<EmbeddingService>.Instance, embeddingsFile);
+            await embeddings.InitializeAsync();
             await OldLibraryKeepsEverything(embeddings);
         }
         finally

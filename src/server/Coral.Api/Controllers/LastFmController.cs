@@ -121,7 +121,8 @@ public class LastFmController : ControllerBase
         // Validate callback token and get userId
         var userId = _lastFmService.ValidateCallbackToken(callbackToken);
         if (userId == null)
-            return BuildCallbackRedirect(returnUrl, success: false, error: "invalid_token");
+            // Anyone can open this address with any returnUrl: without our token it leads back to Coral, never elsewhere
+            return BuildCallbackRedirect(null, success: false, error: "invalid_token");
 
         // Get user's config
         var config = await _lastFmService.GetConfigAsync(userId.Value);

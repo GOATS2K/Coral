@@ -15,7 +15,7 @@ namespace Coral.Services.Tests
             new ScanChannel(),
             Substitute.For<ILogger<LibraryService>>(),
             Substitute.For<IEmbeddingService>(),
-            Substitute.For<IArtworkMappingHelper>(),
+            Substitute.For<IAlbumMappingHelper>(),
             Substitute.For<IFavoritedMappingHelper>());
 
         [Fact]
@@ -122,7 +122,7 @@ namespace Coral.Services.Tests
                 new ScanChannel(),
                 Substitute.For<ILogger<LibraryService>>(),
                 embeddings,
-                Substitute.For<IArtworkMappingHelper>(),
+                Substitute.For<IAlbumMappingHelper>(),
                 Substitute.For<IFavoritedMappingHelper>());
 
             // act
@@ -139,7 +139,7 @@ namespace Coral.Services.Tests
             new ScanChannel(),
             Substitute.For<ILogger<LibraryService>>(),
             embeddings,
-            Substitute.For<IArtworkMappingHelper>(),
+            Substitute.For<IAlbumMappingHelper>(),
             Substitute.For<IFavoritedMappingHelper>());
 
         private static IEmbeddingService Neighbours(Guid seedId, IEnumerable<Guid> ids)

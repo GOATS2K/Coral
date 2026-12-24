@@ -96,6 +96,7 @@ public class AccessTests
     [InlineData("POST", "api/music-folders/batch")]
     [InlineData("PATCH", "api/music-folders/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11")]
     [InlineData("GET", "api/music-folders/count?path=/nowhere-at-all")]
+    [InlineData("GET", "api/music-folders/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11/album-counts")]
     public async Task TheServersFolders_NeedAnAdmin(string method, string path)
     {
         await using var coral = await LibraryFixture.Start();
@@ -110,6 +111,27 @@ public class AccessTests
         // An admin gets in: the answer is the action's own
         using (var asAdmin = await Send(http, new HttpMethod(method), path, admin))
             Assert.NotEqual(HttpStatusCode.Forbidden, asAdmin.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("POST", "api/music-folders", """{ "path": "/", "albumsWithoutName": 7 }""")]
+    [InlineData("POST", "api/music-folders/batch", """{ "folders": [{ "path": "/", "albumsWithoutName": 7 }] }""")]
+    [InlineData("PATCH", "api/music-folders/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11", """{ "albumsWithoutName": 7 }""")]
+    [InlineData("PATCH", "api/music-folders/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11", """{ "albumsWithoutName": "Other" }""")]
+    public async Task AnUnknownChoice_Answers400(string method, string path, string body)
+    {
+        await using var coral = await LibraryFixture.Start();
+        using var http = new HttpClient(coral.Handler, disposeHandler: false) { BaseAddress = coral.BaseAddress };
+        var admin = await coral.SignInOwner(CoralApi.Desktop);
+        using var request = new HttpRequestMessage(new HttpMethod(method), path)
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin.AccessToken);
+
+        using var response = await http.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     private static async Task<LoginResponse> AddUser(HttpClient http, LoginResponse admin)

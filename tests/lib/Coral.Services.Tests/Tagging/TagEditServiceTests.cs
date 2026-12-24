@@ -495,6 +495,37 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         Assert.True(File.Exists(track.AudioFile.FilePath));
     }
 
+    /// <summary>A rename that waited (Windows, a playing file) and ran later is in its save's Undo: it moves back.</summary>
+    [SkippableFact]
+    public async Task Undo_OfARenameThatWaitedAndRan_MovesItBack()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var track = await Track("Gallileo");
+        var from = track.AudioFile.FilePath;
+        var folder = Path.Combine(_root, "Moved Later");
+        var to = Path.Combine(folder, "01 Gallileo.flac");
+        // As the rename leaves it when the file is playing: the move planned, not done, and a waiting row
+        TestDatabase.Context.PendingRenames.Add(new PendingRename { TrackId = track.Id, TargetPath = to });
+        await TestDatabase.Context.SaveChangesAsync();
+        var record = _undo.Begin(_user, "rename");
+        record.Moves.Add(new UndoMove(track.Id, from, to));
+        record.PendingRenames.Add(track.Id);
+        _undo.Save(_user, record);
+
+        await service.WriteWaiting(null, CancellationToken.None);
+        Assert.True(File.Exists(to));
+        Assert.Equal(to, (await TrackById(track.Id)).AudioFile.FilePath);
+
+        var undone = (await service.Undo(_user, CancellationToken.None))!;
+
+        Assert.All(undone.Results, r => Assert.Equal(FileOutcome.Saved, r.Outcome));
+        Assert.True(File.Exists(from));
+        Assert.False(File.Exists(to));
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal(from, (await TrackById(track.Id)).AudioFile.FilePath);
+    }
+
     // MARK: Nothing is ever lost (QA of cd2b87d)
 
     [SkippableFact]

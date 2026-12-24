@@ -217,9 +217,18 @@ public partial class TagEditService
                 context.PendingRenames.Remove(row);
                 continue;
             }
-            var moved = Move(file.FilePath, row.TargetPath, Scratch("rename"));
+            // The save that planned this move gets it as done, with the folders it made, so its Undo moves it back
+            var owner = undo.All().FirstOrDefault(r => r.Record.Moves.Any(m => m.TrackId == row.TrackId && !m.Done
+                && m.From == file.FilePath && m.To == row.TargetPath));
+            var moved = Move(file.FilePath, row.TargetPath, owner.Record ?? Scratch("rename"));
             if (moved == TagWriteOutcome.InUse)
                 continue;
+            if (owner.Record is { } record)
+            {
+                if (moved == TagWriteOutcome.Written)
+                    record.PendingRenames.Remove(row.TrackId);
+                undo.Save(owner.UserId, record);
+            }
             if (moved == TagWriteOutcome.Written)
             {
                 RemoveIfEmpty(Path.GetDirectoryName(file.FilePath)!);

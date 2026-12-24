@@ -1,4 +1,5 @@
 using CliWrap;
+using Coral.Configuration;
 using Coral.Database.Models;
 using Coral.Dto.EncodingModels;
 using Coral.Encoders.EncodingModels;
@@ -100,7 +101,7 @@ public class Qaac : IEncoder
     private static Command DecodedByFfmpeg(TranscodingJobRequest request) => Cli.Wrap("ffmpeg").WithArguments(
     [
         "-hide_banner", "-loglevel", "error",
-        .. CommonEncoderMethods.LocalFilesOnly,
+        .. FfmpegInput.AudioFilesOnly,
         "-i", request.SourceTrack.AudioFile.FilePath,
         "-map", "0:a:0", // audio only: drop embedded artwork
         "-f", "wav", "-c:a", "pcm_f32le", "-",

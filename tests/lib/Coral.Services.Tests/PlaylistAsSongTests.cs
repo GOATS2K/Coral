@@ -24,7 +24,7 @@ public class PlaylistAsSongTests
             """);
         try
         {
-            // Without the whitelist ffprobe connects and waits for an answer: cancelled, so the test ends
+            // Without the list of formats ffprobe connects and waits for an answer: cancelled, so the test ends
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             try { await Ffprobe.GetAudioMetadata(song, cancellationToken: timeout.Token); }
             catch (OperationCanceledException) { }

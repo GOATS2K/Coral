@@ -87,6 +87,23 @@ public class ReleaseTagsTests : IDisposable
         })).Label);
     }
 
+    [SkippableFact]
+    public async Task Label_TwoLabels_TheFirst()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+
+        // "One;Two" in one LABEL field, as ffmpeg writes it
+        var path = Path.Combine(_folder, $"{Guid.NewGuid():N}.flac");
+        await CliWrap.Cli.Wrap("ffmpeg")
+            .WithArguments(["-hide_banner", "-loglevel", "error", "-i", Source, "-map", "0:a:0", "-map_metadata", "-1",
+                "-t", "1", "-c:a", "flac", "-metadata", "LABEL=One;Two", "-y", path])
+            .ExecuteAsync();
+        Assert.Equal("One", ReleaseTags.Read(AtlFile.Read(path)).Label);
+        // Two LABEL fields
+        Assert.Equal("One", (await Tagged("flac", t => t.AdditionalFields["LABEL"] = "One\u02F5Two")).Label);
+        Assert.Equal("One", (await Tagged("flac", t => t.Publisher = "One; Two")).Label);
+    }
+
     [SkippableTheory]
     [MemberData(nameof(Formats))]
     public async Task CatalogNumber_AndUpc_ByEveryName(string format)

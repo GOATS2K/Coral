@@ -143,13 +143,10 @@ public partial class IndexerServiceTests
         Assert.Equal("2021-05-14", AlbumReleaseInfo.Date(["2021-05-14", "2021", null], null));
         Assert.Null(AlbumReleaseInfo.Date(["2021-05-14", null], null));
         Assert.Null(AlbumReleaseInfo.Date(["2021-05-14", "2019", null], null));
-        // A folder album: the date most tracks have, else its year
-        Assert.Equal("2021", AlbumReleaseInfo.Date(["2021-05-14", "2021", "2021"], 2021, folderAlbum: true));
-        Assert.Equal("2021-05-14", AlbumReleaseInfo.Date(["2021-05-14", "2021-05-14", "2021"], 2021, folderAlbum: true));
     }
 
     [SkippableFact]
-    public async Task ScanLibrary_AFolderAlbum_TakesNoValueFromOneFile()
+    public async Task ScanLibrary_AFolderAlbum_HasNoLabelCatalogNumberUpcOrDate_EvenWhenMostFilesHaveThem()
     {
         Ffmpeg.SkipUnlessInstalled();
         var services = CreateServices();
@@ -160,9 +157,9 @@ public partial class IndexerServiceTests
         for (var i = 0; i < 4; i++)
         {
             var path = Path.Combine(folder, $"{i + 1:D2}.flac");
-            // No album tag. The first file has a label, a catalogue number, a UPC and a date ATL reads no year of,
-            // as of an ID3v2.3 TYER with a whole date in it
-            string[] tags = i == 0
+            // No album tag. Three of the four files have a label, a catalogue number, a UPC and a date ATL reads no
+            // year of, as of an ID3v2.3 TYER with a whole date in it
+            string[] tags = i < 3
                 ? ["-metadata", "date=2021-02-30", "-metadata", "LABEL=Alpha Records", "-metadata", "CATALOGNUMBER=ALPHA-1",
                     "-metadata", "UPC=11111111"]
                 : [];
@@ -295,7 +292,9 @@ public partial class IndexerServiceTests
             .SetProperty(t => t.OwnLabelId, (Guid?)null).SetProperty(t => t.OwnUpc, (string?)null)
             .SetProperty(t => t.OwnCatalogNumber, "MOON-001").SetProperty(t => t.OwnReleaseDate, "2021")
             .SetProperty(t => t.TrackNumber, t => t.Title == "Moon 2" ? 6357024 : t.TrackNumber)
-            .SetProperty(t => t.SearchText, t => t.Title));
+            .SetProperty(t => t.SearchText, t => t.Title)
+            // Stored before Coral kept it. The album is named after its folder, as a folder album is
+            .SetProperty(t => t.OwnAlbumTagged, (bool?)null));
         await context.Albums.Where(a => a.Id == albumId).ExecuteUpdateAsync(set => set
             .SetProperty(a => a.LabelId, (Guid?)null).SetProperty(a => a.Upc, (string?)null)
             .SetProperty(a => a.ReleaseDate, "2021"));
@@ -324,6 +323,8 @@ public partial class IndexerServiceTests
         Assert.Equal("2021", missing.OwnReleaseDate);
         Assert.Equal(6357024, missing.TrackNumber);
         Assert.Equal(hashes, files.Take(2).Select(f => new { Hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f))), Written = File.GetLastWriteTimeUtc(f) }).ToList());
+        Assert.All(await context.Tracks.Where(t => t.AlbumId == albumId && t.Title != "Moon 2").Select(t => t.OwnAlbumTagged).ToListAsync(),
+            tagged => Assert.True(tagged));
         // TrackSearch was filled once, and its update trigger is back
         Assert.Equal(await context.Tracks.CountAsync(),
             await context.Database.SqlQueryRaw<int>("SELECT count(*) AS Value FROM TrackSearch").SingleAsync());

@@ -1148,8 +1148,10 @@ public class IndexerService : IIndexerService
             : Directory.GetParent(atlTrack.Path)?.Name;
 
         // A new album starts with its first track's values. They come from all its tracks after the batch
-        // (AlbumReleaseInfo), so the file a scan reads first doesn't decide.
-        var tags = ReleaseTags.Read(atlTrack);
+        // (AlbumReleaseInfo), so the file a scan reads first doesn't decide. An album without an album tag has none.
+        var tags = !ownAlbum && !string.IsNullOrEmpty(atlTrack.Album)
+            ? ReleaseTags.Read(atlTrack)
+            : new ReleaseTags(null, null, null, atlTrack.Year is > 0 ? atlTrack.Year.Value.ToString("D4") : null);
         var label = await GetRecordLabelBulk(tags.Label);
         var sanitizedAlbumName = TextSanitizer.SanitizeForUtf8(albumName)!;
 

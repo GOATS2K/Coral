@@ -47,10 +47,13 @@ public record ReleaseTags(string? Label, string? CatalogNumber, string? Upc, str
         return null;
     }
 
-    /// <summary>The first value, trimmed; null when empty. ATL joins the values of a tag written twice with U+02F5.</summary>
+    /// <summary>
+    /// The first value, trimmed; null when empty. ATL joins the values of a tag written twice with U+02F5, and taggers
+    /// write two values in one tag as "One;Two".
+    /// </summary>
     private static string? Clean(string? value)
     {
-        var first = value?.Split('˵')[0].Trim();
+        var first = value?.Split(['˵', ';'])[0].Trim();
         return string.IsNullOrEmpty(first) ? null : TextSanitizer.SanitizeForUtf8(first);
     }
 

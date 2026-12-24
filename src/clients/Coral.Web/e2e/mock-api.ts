@@ -93,7 +93,7 @@ function search(query: string): S['SearchResultPaginatedCustomData'] {
 const user: S['UserDto'] = { id: '00000000-0000-4000-8000-0000000000b1', username: 'tester', role: 'Admin', hasPassword: true }
 const status: S['AuthStatusResponse'] = { requiresSetup: false, isAuthenticated: true, localSignInAvailable: false, instanceId: 'e2e' }
 const stream: S['StreamDto'] = {
-  link: '/e2e-stream/playlist.m3u8', delivery: 'hls:fmp4', container: 'fmp4', codec: 'aac', sourceCodec: 'aac', transcoded: false,
+  link: '/e2e-stream/playlist.m3u8', delivery: 'hls:fmp4', container: 'fmp4', codec: 'aac', sourceCodec: 'aac', transcoded: false, start: 0,
 }
 /** The server's build (Settings › About). */
 export const serverVersion: S['ServerVersionDto'] = { version: '0.2.0', commit: '39acfc7d2b1e4f0a9c8b7a6d5e4f3a2b1c0d9e8f', date: '2026-12-15T12:00:00Z', latest: null }
@@ -118,7 +118,7 @@ export const mp3Track: S['SimpleTrackDto'] = {
 function streamFor(trackId: string): S['StreamDto'] {
   const name = gaplessById.get(trackId)
   return name
-    ? { link: `/e2e-gapless/${name}/playlist.m3u8`, delivery: 'hls:fmp4', container: 'fmp4', codec: 'flac', sourceCodec: 'flac', transcoded: false }
+    ? { link: `/e2e-gapless/${name}/playlist.m3u8`, delivery: 'hls:fmp4', container: 'fmp4', codec: 'flac', sourceCodec: 'flac', transcoded: false, start: 0 }
     : stream
 }
 
@@ -231,7 +231,7 @@ const routes: Routes = [
   ['GET', /^\/api\/history\/recommendations\/albums$/, () => ({ json: [] })],
   ['GET', /^\/api\/recommendations\/excluded-tracks$/, () => ({ json: [] })],
   ['GET', /^\/api\/tracks\/([^/]+)\/recommendations$/, () => ({ json: [] })],
-  ['GET', /^\/api\/stream\/tracks\/([^/]+)$/, (m) => ({ json: streamFor(m[1]) })],
+  ['GET', /^\/api\/stream\/tracks\/([^/]+)$/, (m, _, url) => ({ json: { ...streamFor(m[1]), start: Number(url.searchParams.get('start') ?? 0) } })],
   ['GET', /^\/api\/Devices$/, () => ({ json: [] })],
   ['GET', /^\/api\/Version$/, () => ({ json: serverVersion })],
   ['POST', /^\/api\/history\/plays$/, () => ({ status: 204 })],
@@ -397,6 +397,8 @@ export class MockServer {
    * Delete the entry to show all of it, ended.
    */
   growing = new Map<GaplessName, number>()
+  /** The same for the stream every other track plays: 2 s a segment. 0: all of it is there. */
+  streamGrows = 0
   gpuCalls: string[] = []
   /** The mix's tracklist (mixOf). Null: a long track the album offers to make one for. */
   mix: S['MixDto'] | null = null
@@ -457,6 +459,20 @@ async function answer(route: Route, unmocked: string[], own: Routes, server: Moc
   return route.fulfill({ status: 404, json: { error: 'Not mocked' } })
 }
 
+/** A playlist that still grows: its first `shown` segments, and no end tag. */
+function growingPlaylist(text: string, shown: number) {
+  const lines = text.split('\n').filter((l) => l !== '#EXT-X-ENDLIST').map((l) => l.replace('PLAYLIST-TYPE:VOD', 'PLAYLIST-TYPE:EVENT'))
+  const out: string[] = []
+  let segments = 0
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('#EXTINF')) {
+      if (segments++ >= shown) break
+      out.push(lines[i], lines[++i])
+    } else out.push(lines[i])
+  }
+  return out.join('\n') + '\n'
+}
+
 /** Routes /api to the fake library and serves the HLS fixture. */
 async function mock(page: Page, unmocked: string[], server: MockServer) {
   // URL tests on the path: a glob like **/api/** would also catch Vite's /src/api/ modules.
@@ -468,7 +484,8 @@ async function mock(page: Page, unmocked: string[], server: MockServer) {
     if (failed) return r.fulfill({ status: failed })
     const name = path.split('/').pop() ?? ''
     const type = name.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp4'
-    await r.fulfill({ body: await readFile(join(streamDir, name)), contentType: type })
+    const body = await readFile(join(streamDir, name))
+    await r.fulfill({ body: name.endsWith('.m3u8') && server.streamGrows ? growingPlaylist(body.toString(), server.streamGrows) : body, contentType: type })
   })
   // The gapless fixtures: /e2e-gapless/<track>/<file>, and /e2e-gapless/<track>.flac (the reference).
   await page.route((u) => u.pathname.startsWith('/e2e-gapless/'), async (r) => {
@@ -480,19 +497,7 @@ async function mock(page: Page, unmocked: string[], server: MockServer) {
     const track = rel.split('/')[0] as GaplessName
     let body: Buffer | string = await readFile(join(gaplessDir, rel))
     const shown = server.growing.get(track)
-    if (rel.endsWith('.m3u8') && shown !== undefined) {
-      // Still growing: the first `shown` segments, no end tag.
-      const lines = body.toString().split('\n').filter((l) => l !== '#EXT-X-ENDLIST')
-      const out: string[] = []
-      let segments = 0
-      for (let i = 0; i < lines.length; i++) {
-        if (lines[i].startsWith('#EXTINF')) {
-          if (segments++ >= shown) break
-          out.push(lines[i], lines[++i])
-        } else out.push(lines[i])
-      }
-      body = out.join('\n') + '\n'
-    }
+    if (rel.endsWith('.m3u8') && shown !== undefined) body = growingPlaylist(body.toString(), shown)
     const type = rel.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : rel.endsWith('.flac') ? 'audio/flac' : 'audio/mp4'
     await r.fulfill({ body, contentType: type, headers: { 'Cache-Control': 'no-cache, no-store' } })
   })

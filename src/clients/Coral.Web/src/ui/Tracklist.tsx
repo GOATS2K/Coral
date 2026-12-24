@@ -319,9 +319,9 @@ function Import({ mix, done }: { mix: Mix; done: () => void }) {
   return (
     <Dialog title="Import a tracklist" className="tracklist" onCancel={done} confirm="Import" confirmDisabled={!list?.tunes.length} busy={busy} onConfirm={() => void save()}
       aside={problem ? <span className="cant-play" role="alert">{problem}</span>
-        : list && [list.tunes.length && `${tracks(list.tunes.length)}, ${list.tunes.filter((t) => t.track).length} in your library`, list.withoutTime && `Without a time: ${list.withoutTime}`].filter(Boolean).join('. ')}>
+        : !list ? text.trim() && 'Reading…' : [list.tunes.length && `${tracks(list.tunes.length)}, ${list.tunes.filter((t) => t.track).length} in your library`, list.withoutTime && `Without a time: ${list.withoutTime}`].filter(Boolean).join('. ')}>
       <p className="tl-sum">Paste it here, for example from a YouTube comment. It replaces this tracklist.</p>
-      <textarea className="field tl-text num" autoFocus aria-label="Tracklist" placeholder={'00:00 Artist - Title\n01:28 ID - ID\n04:15 Artist - Title'} value={text} onChange={(e) => setText(e.target.value)} />
+      <textarea className="field tl-text num" autoFocus aria-label="Tracklist" placeholder={'00:00 Artist - Title\n01:28 ID - ID\n04:15 Artist - Title'} value={text} onChange={(e) => { setText(e.target.value); setProblem(null) }} />
     </Dialog>
   )
 }

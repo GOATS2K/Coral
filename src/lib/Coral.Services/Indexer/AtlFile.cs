@@ -46,6 +46,14 @@ public static class AtlFile
         return track;
     }
 
+    /// <summary>A track of this path without any tags: the file isn't opened. For tags that come from the database.</summary>
+    public static Track Unread(string path)
+    {
+        var track = new Track { AdditionalFields = new Dictionary<string, string>() };
+        SetPath(track, path);
+        return track;
+    }
+
     /// <summary>
     /// Whether no reader for the extension read the file. ATL's path constructor then reads the content to find the
     /// format; with a stream it doesn't. When every reader fails, a stream-read track ends on ATL's dummy reader

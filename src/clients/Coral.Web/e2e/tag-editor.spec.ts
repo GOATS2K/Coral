@@ -36,6 +36,19 @@ async function editor(page: Page, save: (body: { tracks: { trackId: string; tags
     if (path === '/api/tracks/tags/settings') return json(route, { saveTo: 'Files', recentRenameTemplates: [], recentNameTemplates: [] })
     if (path === '/api/tracks/cover/targets') return json(route, { folderOffered: true })
     if (path === '/api/tracks/tags/credits/preview') return json(route, [])
+    if (path === '/api/tracks/rename/preview') {
+      const { trackIds, template } = req.postDataJSON() as { trackIds: string[]; template: string }
+      // The server sees a file already in the folder: this template clashes with it
+      const clash = template === '{album}'
+      return json(route, {
+        files: trackIds.map((id, i) => ({ trackId: id, now: `0${i + 1} - Low Tide ${i + 1}.flac`, name: `Server ${i + 1}.flac`, folder: '', blocked: false, needs: [], moves: false, changes: true })),
+        error: clash ? 'Some files would get the same name.' : null, count: clash ? 0 : trackIds.length, coverMoves: false,
+      })
+    }
+    if (path === '/api/tracks/tags/from-names/preview') {
+      const { trackIds } = req.postDataJSON() as { trackIds: string[] }
+      return json(route, { names: ['TITLE'], misses: 0, files: trackIds.map((id, i) => ({ trackId: id, fileName: 'x.flac', values: [`Read ${i + 1}`], changes: { title: `Read ${i + 1}` } })) })
+    }
     if (path === '/api/tracks/tags/undo') { undone++; return json(route, { results: [], saved: 0, canUndo: false }) }
     if (path === '/api/tracks/tags' && req.method() === 'PATCH') {
       const body = req.postDataJSON() as (typeof saved)[number]
@@ -106,4 +119,29 @@ test('the year shows and keeps the whole date', async ({ page }) => {
   await editor(page, all)
   await open(page)
   await expect(page.getByRole('textbox', { name: 'Year', exact: true })).toHaveValue('2021-05-14')
+})
+
+test('tag to filename shows and saves what the server will do', async ({ page }) => {
+  await editor(page, all)
+  await open(page)
+  await page.getByRole('button', { name: 'Tag to filename' }).click()
+  await expect(page.getByText('Server 1.flac')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Rename 3 files' })).toBeEnabled()
+
+  // A name a file in the folder already has: only the server knows, and Rename stays off
+  await page.getByRole('textbox', { name: 'Template' }).fill('{album}')
+  await expect(page.getByText('Some files would get the same name.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Rename/ })).toBeDisabled()
+})
+
+test('filename to tag saves the values the server read', async ({ page }) => {
+  const server = await editor(page, all)
+  await open(page)
+  await page.getByRole('button', { name: 'Filename to tag' }).click()
+  await page.getByRole('textbox', { name: 'Template' }).fill('{title}')
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  await expect(save).toBeEnabled()
+  await save.click()
+  await expect.poll(() => server.saved.length).toBe(1)
+  expect(server.saved[0].tracks.map((t) => t.tags)).toEqual([{ title: 'Read 1' }, { title: 'Read 2' }, { title: 'Read 3' }])
 })

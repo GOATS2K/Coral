@@ -1,12 +1,12 @@
 import { useAtom } from 'jotai'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { andList, plural } from '../lib/format'
 import { Cover } from './Cover'
 import { CoverDialog, CoverPicker, useCoverDrop, type CoverChange } from './CoverEditor'
 import { Dialog } from './Dialog'
 import * as I from './icons'
 import { notSavedAtom, showNotSaved, tagEditorAtom, type TagEditorRequest, type TagTab } from '../state/tagEditor'
-import { notSaved, readCredits, rememberNameTemplate, renameFiles, saveCover, savedToast, saveTags, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
+import { notSaved, previewNames, previewRename, readCredits, rememberNameTemplate, renameFiles, saveCover, savedToast, saveTags, type NamesPreview, type RenamePreview, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
 import { showToast } from '../state/toast'
 import { noCleanup, type Case, type Cleanup, type Swap } from './tagCleanup'
 import { artistCredits, baseName, bestPattern, bestRename, keyOf, type Piece, folderOf, formatPattern, patterns, readPattern, titleCredits, type Credit, type TagFile } from './tagPattern'
@@ -243,7 +243,34 @@ function splitPath(pieces: Piece[]) {
 
 /** File names from tags: every new name, and its folder, before anything changes. */
 /** What a template makes of each file. blocked: a tag it needs is empty, so the file keeps its name. */
-function renames(pattern: string, files: TagFile[]) {
+/**
+ * The server's answer for what the user typed now, a moment after they stop typing; null until it comes. The panes
+ * draw from the same rules at once, then from this: the server also sees the files already in each folder.
+ */
+function usePreview<T>(on: boolean, key: string, load: () => Promise<T>) {
+  const [answer, setAnswer] = useState<{ key: string; data: T } | null>(null)
+  const latest = useRef(load)
+  useEffect(() => { latest.current = load })
+  useEffect(() => {
+    if (!on) return
+    let live = true
+    const wait = setTimeout(() => void latest.current().then((data) => { if (live) setAnswer({ key, data }) }).catch(() => undefined), 250)
+    return () => { live = false; clearTimeout(wait) }
+  }, [on, key])
+  return answer?.key === key ? answer.data : null
+}
+
+function renames(pattern: string, files: TagFile[], server?: RenamePreview | null) {
+  const local = localRenames(pattern, files)
+  if (!server) return local
+  const results = local.results.map((x) => {
+    const s = server.files.find((r) => r.trackId === x.f.id)
+    return s ? { ...x, now: s.now, name: s.name, folder: s.folder, blocked: s.blocked, needs: s.needs, moves: s.moves, changes: s.changes } : x
+  })
+  return { results, error: server.error ?? undefined, count: server.count }
+}
+
+function localRenames(pattern: string, files: TagFile[]) {
   const results = files.map((f) => {
     const out = formatPattern(pattern, f)
     const now = baseName(f.path)
@@ -270,8 +297,8 @@ function needsLine(names: string[]) {
   return `${text[0].toUpperCase()}${text.slice(1)} ${names.length === 1 ? 'is' : 'are'} empty`
 }
 
-function RenamePane({ files, pattern, setPattern, open }: { files: TagFile[]; pattern: string; setPattern: (p: string) => void; open?: boolean }) {
-  const { results, error } = renames(pattern, files)
+function RenamePane({ files, pattern, setPattern, open, server }: { files: TagFile[]; pattern: string; setPattern: (p: string) => void; open?: boolean; server: RenamePreview | null }) {
+  const { results, error } = renames(pattern, files, server)
   const moves = results.filter((x) => x.moves).length
   // No file has what the template needs: one error under the template. Only some: a note on their rows.
   const stuck = !error && results.every((x) => x.blocked)
@@ -332,12 +359,17 @@ function CleanupRow({ value, onChange }: { value: Cleanup; onChange: (c: Cleanup
   )
 }
 
-function NamesPane({ files, pattern, setPattern, open, cleanup, setCleanup }: {
+function NamesPane({ files, pattern, setPattern, open, cleanup, setCleanup, server }: {
   files: TagFile[]; pattern: string; setPattern: (p: string) => void; open?: boolean; cleanup: Cleanup; setCleanup: (c: Cleanup) => void
+  server: NamesPreview | null
 }) {
-  const read = files.map((f) => ({ f, ...readPattern(pattern, f, cleanup) }))
+  const read = files.map((f) => {
+    const local = readPattern(pattern, f, cleanup)
+    const s = server?.files.find((x) => x.trackId === f.id)
+    return { f, names: server?.names ?? local.names, values: s ? s.values ?? null : local.values }
+  })
   const names = read[0]?.names ?? []
-  const misses = read.filter((x) => !x.values).length
+  const misses = server?.misses ?? read.filter((x) => !x.values).length
   return (
     <>
       <PatternField kind="names" value={pattern} onChange={setPattern} open={open}
@@ -361,8 +393,6 @@ function NamesPane({ files, pattern, setPattern, open, cleanup, setCleanup }: {
   )
 }
 
-/** 01 and 1 are the same number. */
-const sameValue = (a: string, b: string) => a === b || (/^\d+$/.test(a) && /^\d+$/.test(b) && Number(a) === Number(b))
 
 /** Tags that hold a number or a key: their column is narrow, the names get the room. */
 const shortTags = new Set(['track', 'tracktotal', 'disc', 'disctotal', 'date', 'bpm', 'initialkey'])
@@ -393,16 +423,6 @@ function tagChanges(files: TagFile[], edits: Edits, added: NewTag[]): TrackChang
   }).filter((c) => Object.keys(c.tags).length > 0)
 }
 
-/** What Filename to tag changes in each file. */
-function nameChanges(files: TagFile[], pattern: string, cleanup: Cleanup): TrackChanges[] {
-  return files.map((f) => {
-    const x = readPattern(pattern, f, cleanup)
-    const tags: Record<string, string | null> = {}
-    x.values?.forEach((v, i) => { const key = keyOf(x.names[i]); if (!sameValue(v, f.tags[key] ?? '')) tags[key] = v })
-    return { trackId: f.id!, tags, stamp: f.stamp }
-  }).filter((c) => Object.keys(c.tags).length > 0)
-}
-
 /** The editor: one dialog, the four jobs as tabs. */
 function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   const [tab, setTab] = useState<TagTab>(r.tab ?? 'tags')
@@ -414,12 +434,17 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   const over = useCoverDrop((c) => { setCover(c); setTab('cover') })
   const files = r.files
   const [pattern, setPattern] = useState(() => r.pattern ?? bestRename(r.files))
-  const count = renames(pattern, files).count
   const [namesPattern, setNamesPattern] = useState(() => r.pattern ?? bestPattern(r.files))
   const [cleanup, setCleanup] = useState(noCleanup)
   const ids = files.map((f) => f.id!).filter(Boolean)
+  // Rename and Filename to tag go by the server's previews: Save waits for the one of what is typed now
+  const renamePreview = usePreview(tab === 'rename', `${ids.join()}|${pattern}`, () => previewRename(ids, pattern))
+  const namesPreview = usePreview(tab === 'names', `${ids.join()}|${namesPattern}|${JSON.stringify(cleanup)}`,
+    () => previewNames(ids, namesPattern, cleanup.swaps, cleanup.case))
+  const count = renamePreview ? renames(pattern, files, renamePreview).count : 0
   const tagSave = tagChanges(files, edits, added)
-  const namesSave = nameChanges(files, namesPattern, cleanup)
+  const namesSave: TrackChanges[] = (namesPreview?.files ?? []).filter((x) => Object.keys(x.changes).length > 0)
+    .map((x) => ({ trackId: x.trackId, tags: x.changes, stamp: files.find((f) => f.id === x.trackId)?.stamp }))
   const artist = new Set(files.map((f) => f.tags.album_artist || f.tags.artist || ''))
   // Folder is offered for a cover only, when the folder holds this one album
   const to = saveTo === 'folder' && (tab !== 'cover' || !r.folderCover) ? 'files' : saveTo
@@ -477,8 +502,8 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
         </div>
         {tab !== 'tags' && (
           <div className="te-pane">
-            {tab === 'rename' && <RenamePane files={files} pattern={pattern} setPattern={setPattern} open={r.patternsOpen} />}
-            {tab === 'names' && <NamesPane files={files} pattern={namesPattern} setPattern={setNamesPattern} open={r.patternsOpen} cleanup={cleanup} setCleanup={setCleanup} />}
+            {tab === 'rename' && <RenamePane files={files} pattern={pattern} setPattern={setPattern} open={r.patternsOpen} server={renamePreview} />}
+            {tab === 'names' && <NamesPane files={files} pattern={namesPattern} setPattern={setNamesPattern} open={r.patternsOpen} cleanup={cleanup} setCleanup={setCleanup} server={namesPreview} />}
             {tab === 'cover' && <CoverPicker artwork={r.artwork} change={cover} set={setCover} over={over} />}
           </div>
         )}

@@ -696,6 +696,7 @@
        Padding 8 16 8 8, or 8 4 8 8 with Undo (the button's own 12 puts its text 16 from the edge).
        A banner (two lines and a glyph): 12 16, or 12 12 12 16 with a button. -->
   <Style Selector="Border.toast">
+    <Setter Property="Margin" Value="0,0,0,20" />
     <Setter Property="MinHeight" Value="48" />
     <Setter Property="MaxWidth" Value="520" />
     <Setter Property="CornerRadius" Value="12" />
@@ -704,6 +705,13 @@
     <Setter Property="BorderBrush" Value="{DynamicResource MenuEdge}" />
     <Setter Property="BorderThickness" Value="0.5" />
     <Setter Property="BoxShadow" Value="{DynamicResource ToastShadow}" />
+  </Style>
+  <Style Selector="Border.toast.overBar">
+    <Setter Property="Margin" Value="0,0,0,108" />
+  </Style>
+  <!-- One line with a glyph and a pill ("Something went wrong", Show log): the banner's sides in a 48px toast. -->
+  <Style Selector="Border.toast.withPill">
+    <Setter Property="Padding" Value="16,8,8,8" />
   </Style>
   <Style Selector="Border.toast.withUndo">
     <Setter Property="Padding" Value="8,8,4,8" />

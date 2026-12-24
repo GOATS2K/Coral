@@ -1,3 +1,4 @@
+import { AddFolder, designFoldersAtom, designStatus, FolderOptions } from '../ui/AddFolder'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -8,7 +9,7 @@ import { trackArtists } from '../lib/albums'
 import { recommendAgain } from '../lib/recommendations'
 import { clearUserData, devicesChanged, foldersChanged, keys, loadExcluded, queryClient } from '../api/queries'
 import { plural, totalLength } from '../lib/format'
-import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
+import { folderStatus, useMusicFolders } from '../lib/folders'
 import { useServer } from '../lib/hooks'
 import { serverAbout, versionError, versionText, type BuildInfo, type ServerAbout } from '../lib/version'
 import * as engine from '../player/engine'
@@ -379,8 +380,11 @@ export function Sessions() {
 }
 
 export function MusicFolders() {
+  const [adding, setAdding] = useState(location.hash === '#add')
+  const added = useAtomValue(designFoldersAtom)
+  const [options, setOptions] = useState<string>()
+  const opened = added.find((f) => f.path === options)
   const { folders, scanning, reload } = useMusicFolders()
-  const placeholder = useFolderPlaceholder()
   const [path, setPath] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -420,17 +424,23 @@ export function MusicFolders() {
                 <span className="value small num">{folderStatus(f)}</span>
               </div>
             ))}
-            <label className="set-row with-icon add">
-              <span className="ico"><I.Plus size={22} /></span>
-              <input placeholder={placeholder} aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} />
-              <button className="pill text small" disabled={!path.trim()}>Add</button>
-            </label>
+            {added.map((f) => (
+              <button key={f.path} type="button" className="set-row with-icon" onClick={() => setOptions(f.path)}>
+                <span className="ico"><I.Folder size={22} /></span><span className="title ell">{f.path}</span>
+                <span className="value small num">{designStatus(f)}</span><span className="chev"><I.Chevron size={16} /></span>
+              </button>
+            ))}
+            <button type="button" className="set-row with-icon add" onClick={() => setAdding(true)}>
+              <span className="ico"><I.Plus size={22} /></span><span className="title">Add a music folder</span>
+            </button>
           </form>
         </Card>
         {error && <p className="set-footer" role="alert">{error}</p>}
         <Card>
           <button className="set-row centred brand" disabled={scanning} onClick={() => void scan()}>{scanning ? 'Scanning…' : 'Scan all folders now'}</button>
         </Card>
+        {adding && <AddFolder onClose={() => setAdding(false)} />}
+        {opened && <FolderOptions folder={opened} onClose={() => setOptions(undefined)} />}
       </div>
     </Page>
   )

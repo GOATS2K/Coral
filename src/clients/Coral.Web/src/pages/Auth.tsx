@@ -10,7 +10,7 @@ import { proxyLine } from '../ui/States'
 import { GpuOffer } from '../ui/GpuOffer'
 
 /** Sign in: a centred column on the coral Wash with one glass field group and a 50px button. */
-function Column({ wide, children }: { wide?: boolean; children: ReactNode }) {
+export function Column({ wide, children }: { wide?: boolean; children: ReactNode }) {
   // A cover-tinted surface in Coral's own hue: placeholders and icons use its hue-tinted secondary.
   const light = useAtomValue(isLightAtom)
   const style = { '--wash-secondary': coverVars(coral, light)['--wash-secondary'] } as CSSProperties
@@ -148,7 +148,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   )
 }
 
-function Steps({ step }: { step: 1 | 2 }) {
+export function Steps({ step }: { step: 1 | 2 }) {
   return (
     <div className="auth-steps" aria-label={`Step ${step} of 2`}>
       <span className={step === 1 ? 'on' : ''} /><span className={step === 2 ? 'on' : ''} />

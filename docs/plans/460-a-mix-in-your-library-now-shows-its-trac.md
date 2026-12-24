@@ -245,6 +245,7 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 | `POST /api/mixes/{trackId}/import` | reads pasted text and matches it with the library; saves nothing |
 | `GET /api/mixes/{trackId}/text` | the text for Export |
 | `DELETE /api/mixes/{trackId}` | hides the tracklist or the offer |
+| `POST /api/mixes/{trackId}/offer` | Undo for a hidden offer |
 | `GET /api/tracks/{trackId}/mixes` | in which mixes this tune plays, and when |
 
 - Undo sends the lines as they were, with their `ByUser` and the list's `Edited`, and the server takes both from it. For any other
@@ -266,7 +267,7 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 - Next and Previous step through tunes in `engine.ts`. With Play on, the controlling app seeks, so it works with every
   player. A web or desktop player that gets Next from an iPhone steps too. The media keys in remote mode go through the
   engine as well (`mediaSession.ts` sends the command directly today).
-- "Play the mix from here" starts the mix at that time. Today's design code starts it at 0 and then jumps.
+- "Play the mix from here" starts the mix at that time, and counts as a play of the mix. Today's design code starts it at 0 and then jumps.
 - The cover and the name in the player bar show the tune. The cover opens the tune's album, the title the mix's page.
 - An import that meets a 409 keeps its text: the dialog stays open with the pasted text and says "The tracklist changed. Try
   again." The app loads the new revision, so Import works again. The same on Desktop.
@@ -280,7 +281,8 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 The same in Avalonia: `MixView`, `MixPanel` in the place of Up next, the tune in `PlayerBar` and the mini player, gaps and the
 hover label in `Controls/Bar.cs`, and stepping in `Player.Next` and `Player.Previous`. The keys, media session, taskbar
 buttons and Play on already call those two. `LibraryHub` gets `MixChanged`. It gets the same list of matches. It follows the web design with the desktop's own
-menus and dialogs. Desktop screenshots come with the build.
+menus and dialogs. Desktop screenshots come with the build. Its rows have no ···, as every
+row on the desktop: right-click opens the menu.
 
 ### 7. Docs
 
@@ -289,11 +291,12 @@ The mix page, the panel, the player and the offer go into `docs/design/web/READM
 ## Files
 
 New: `Coral.Database.Models/MixTracklist.cs`, `MixTune.cs`, `MixTuneMatch.cs`, a migration; `Coral.Services/Mixes/TracklistBuilder.cs`,
-`TracklistText.cs`, `MixService.cs`, `MixFiles.cs`, `LibraryLearning.cs`; `Coral.Dto/Models/MixDtos.cs`;
-`Coral.Api/Controllers/MixesController.cs`, `Workers/MixWorker.cs`; Desktop `Views/MixView.axaml`, `MixPanel.axaml`,
+`TracklistText.cs`, `MixService.cs`, `MixSearches.cs`, `MixFiles.cs`, `MixTracks.cs`,
+`MixQueue.cs`, `LibraryLearning.cs`; `Coral.Dto/Models/MixDtos.cs`;
+`Coral.Api/Controllers/MixesController.cs`, `Workers/MixWorker.cs`, `MixEvents.cs`; web `lib/mixes.ts`; Desktop `Views/TuneRows.axaml`, `TracklistDialogs.axaml`, `Views/MixView.axaml`, `MixPanel.axaml`,
 `ViewModels/Mixes.cs`; `e2e/mixes.spec.ts`.
 
-Changed: `CoralDbContext.cs`, `IndexerService.cs`, `ScanWorker.cs`, `FingerprintWorker.cs`, `TracksController.cs`, `LibraryHub.cs`, `CoralServer.cs`, `ServiceCollectionExtensions.cs`,
+Changed: `CoralDbContext.cs`, `EmbeddingService.cs`, `MixNamer.cs`, `ScanWorker.cs`, `FingerprintWorker.cs`, `LibraryHub.cs`, `CoralServer.cs`, `ServiceCollectionExtensions.cs`,
 `openapi.json`, `schema.d.ts`, `Models.g.cs`; web `App.tsx`, `engine.ts`, `mediaSession.ts`, `libraryHub.ts`, `queries.ts`,
 `menus.tsx`, `tracklist.ts`, `Tracklist.tsx`, `mock-api.ts`; Desktop `Player.cs`, `Bar.cs`, `PlayerBar.axaml`,
 `MainWindow.axaml`, `Menus.cs`, `CoralApi.cs`, `LibraryHub.cs`.
@@ -327,9 +330,10 @@ Built in this order, each its own commits: server, web, desktop.
 - **Web e2e**, phone and desktop: the Learning line and its numbers, an import that meets a 409 keeps its text and then works, the list of matches from the pill (pick, Undo, replace a pick), the rows stay while Coral looks again and when that fails, offer to finished page, edit and Undo, "This is right", import, the tune changes while
   playing and after a jump, Next and Previous at the edges, the last tune moves the queue on.
 - **Desktop:** `Player` stepping, view tests, and the API client against the built-in server.
-- **Real mixes:** both mixes above through the whole app. Expected: 34 tunes and one "ID - ID" of 40 s, and 19 tunes and one
-  "Maybe". This is worked out from the best 3 scores of each step, so the build checks it with all of them.
-  All six for time and memory. Their real names stay out of the repo and the pull request.
+- **Real mixes:** the six of the test library through the whole server, 45 to 50 s each with half of 8 cores. They give 21, 20,
+  34, 23, 34 and 39 lines: one "ID - ID" and 11 "Maybe" in all. The first estimate for the 1 h mix had one "ID - ID" of 40 s;
+  with every score that part goes to its neighbours. Matches: 1 for most lines, 2 to 10 for 17 of them. Their real names stay
+  out of the repo and the pull request.
 
 ## Assumptions and open questions
 

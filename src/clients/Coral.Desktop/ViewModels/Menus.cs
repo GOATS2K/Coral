@@ -72,6 +72,9 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     public bool Sticky { get; init; }
     /// <summary>The can't-play banner: the pill opens the Play on menu (a quiet pill), and the banner stays while it's open.</summary>
     public bool OpensMenu { get; init; }
+    /// <summary>A bar under the text, from 0 to 1 (a save that runs), or null.</summary>
+    public double? Progress { get; init; }
+    public bool HasProgress => Progress is not null;
 }
 
 /// <summary>A name in the album artist chooser (60px row: person tile, name 17, chevron).</summary>
@@ -666,8 +669,9 @@ public sealed partial class ShellViewModel
     private void CloseModal()
     {
         if (Modal is GpuOfferDialog) return;
-        // The tag editor with typed values asks first; the question's Keep editing goes back to it as it was
-        if (Modal is TagEditorDialog { HasChanges: true } editor)
+        // The tag editor with typed values asks first; the question's Keep editing goes back to it as it was. A save
+        // that runs goes on, and its progress moves to a toast
+        if (Modal is TagEditorDialog { Busy: false, HasChanges: true } editor)
         {
             Modal = new ConfirmDialog("Discard your changes?", "", "Discard", () => { Modal = null; return Task.CompletedTask; }, "Keep editing", editor);
             return;

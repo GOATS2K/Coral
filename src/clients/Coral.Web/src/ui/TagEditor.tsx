@@ -1,4 +1,4 @@
-import { useAtom } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { andList, plural } from '../lib/format'
 import { Cover } from './Cover'
@@ -6,8 +6,9 @@ import { CoverDialog, CoverPicker, useCoverDrop, type CoverChange } from './Cove
 import { Dialog } from './Dialog'
 import * as I from './icons'
 import { notSavedAtom, showNotSaved, tagEditorAtom, type TagEditorRequest, type TagTab } from '../state/tagEditor'
-import { notSaved, previewNames, previewRename, readCredits, rememberNameTemplate, renameFiles, saveCover, savedToast, saveTags, type NamesPreview, type RenamePreview, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
-import { showToast } from '../state/toast'
+import { useDelayed } from '../lib/hooks'
+import { notSaved, previewNames, savingAtom, savingText, withProgress, type Saving, previewRename, readCredits, rememberNameTemplate, renameFiles, saveCover, savedToast, saveTags, type NamesPreview, type RenamePreview, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
+import { dismissToast, showToast } from '../state/toast'
 import { noCleanup, type Case, type Cleanup, type Swap } from './tagCleanup'
 import { artistCredits, baseName, bestPattern, bestRename, keyOf, type Piece, folderOf, formatPattern, patterns, readPattern, titleCredits, type Credit, type TagFile } from './tagPattern'
 
@@ -428,6 +429,19 @@ function tagChanges(files: TagFile[], edits: Edits, added: NewTag[]): TrackChang
   }).filter((c) => Object.keys(c.tags).length > 0)
 }
 
+/** "Saving · 38 of 200" with its bar. */
+function SavingLine({ s }: { s: Saving }) {
+  const text = savingText(s)
+  return (
+    <span className="te-progress" role="status">
+      {text}
+      <span className="bar" role="progressbar" aria-label={text} aria-valuenow={Math.round((s.done / Math.max(1, s.total)) * 100)}>
+        <span style={{ width: `${(s.done / Math.max(1, s.total)) * 100}%` }} />
+      </span>
+    </span>
+  )
+}
+
 /** The editor: one dialog, the four jobs as tabs. */
 function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   const [tab, setTab] = useState<TagTab>(r.tab ?? 'tags')
@@ -436,6 +450,9 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   const [cover, setCover] = useState<CoverChange>()
   const [saveTo, setSaveTo] = useState<Target>(r.saveTo ?? 'files')
   const [busy, setBusy] = useState(false)
+  // Shown only for a save that takes a moment
+  const saving = useAtomValue(savingAtom)
+  const slow = useDelayed(busy && !!saving)
   const over = useCoverDrop((c) => { setCover(c); setTab('cover') })
   const files = r.files
   const [pattern, setPattern] = useState(() => r.pattern ?? bestRename(r.files))
@@ -476,6 +493,8 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
     || pattern !== first.pattern || namesPattern !== first.namesPattern || JSON.stringify(cleanup) !== JSON.stringify(noCleanup)
   const dismiss = () => {
     if (menu) setMenu(false)
+    // A save that runs goes on, and its progress moves to a notice
+    else if (busy) close()
     else if (changed) setAsking(document.activeElement ?? document.body)
     else close()
   }
@@ -485,14 +504,14 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
     try {
       if (tab === 'tags' || tab === 'names') {
         const changes = tab === 'tags' ? tagSave : namesSave
-        const result = await saveTags(changes, to === 'coral' ? 'coral' : 'files')
+        const result = await withProgress('Tags', changes.length, () => saveTags(changes, to === 'coral' ? 'coral' : 'files'))
         if (tab === 'names') void rememberNameTemplate(namesPattern)
         after(result, 'tags', (only) => saveTags(changes.filter((c) => only.includes(c.trackId)), 'coral', false))
       } else if (tab === 'rename') {
-        after(await renameFiles(ids, pattern), 'rename')
+        after(await withProgress('Rename', count, () => renameFiles(ids, pattern)), 'rename')
       } else if (cover !== undefined) {
         const picture = cover ? await (await fetch(cover.url)).blob() : null
-        after(await saveCover(ids, picture, to), 'cover', () => saveCover(ids, picture, 'coral'))
+        after(await withProgress('Cover', ids.length, () => saveCover(ids, picture, to)), 'cover', () => saveCover(ids, picture, 'coral'))
       }
       close()
     } catch (e) {
@@ -506,7 +525,7 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
     <>
       <Dialog step="Edit tags" title={r.title} onCancel={dismiss} onConfirm={() => void confirm()} confirm={confirmLabel(tab, count)} className={`tag-editor${files.length > 1 ? ' many' : ''}`}
         confirmDisabled={busy || (tab === 'tags' && !tagSave.length) || (tab === 'cover' && cover === undefined) || (tab === 'rename' && !count) || (tab === 'names' && !namesSave.length)}
-        aside={tab !== 'rename' && <SaveTo value={to} onChange={setSaveTo} folder={tab === 'cover' && r.folderCover} />}>
+        aside={saving && slow ? <SavingLine s={saving} /> : tab !== 'rename' && <SaveTo value={to} onChange={setSaveTo} folder={tab === 'cover' && r.folderCover} />}>
         <p className="te-sub ell">{[artist.size === 1 ? [...artist][0] : null, plural(files.length, 'file')].filter(Boolean).join(' · ')}</p>
         <button type="button" className="te-cover" aria-label="Cover" onClick={() => setTab('cover')}>
           {cover ? <img src={cover.url} alt="" className="te-cover-art" /> : <Cover artwork={cover === null ? null : r.artwork} alt="" size="small" className="te-cover-art" />}
@@ -568,9 +587,16 @@ function Failed() {
 export function TagEditor() {
   const [r, setR] = useAtom(tagEditorAtom)
   const [coverTo, setCoverTo] = useState<Target>('files')
+  // A save that runs with the editor closed: its progress in a notice, until the saved notice takes its place
+  const saving = useAtomValue(savingAtom)
+  useEffect(() => {
+    if (saving && !r) showToast({ text: savingText(saving), sticky: true, tag: 'tag-saving', progress: saving.done / Math.max(1, saving.total) })
+    else if (!saving) dismissToast('tag-saving')
+  }, [saving, r])
   return (
     <>
-      {r ? <TagDialog key={r.files.map((f) => f.id).join()} r={r} close={() => setR(null)} />
+      {/* A save that ends after the editor closed must not close another one opened meanwhile */}
+      {r ? <TagDialog key={r.files.map((f) => f.id).join()} r={r} close={() => setR((cur) => (cur === r ? null : cur))} />
         : <CoverDialog saveTo={(folder) => <SaveTo value={coverTo} onChange={setCoverTo} folder={folder} />} saveToValue={coverTo} />}
       <Failed />
     </>

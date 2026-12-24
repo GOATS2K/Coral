@@ -54,12 +54,11 @@ namespace Coral.Api
             services.AddScoped<IHistoryService, HistoryService>();
 
             // The tag editor (task 463): one queue for every change to music files
-            services.AddSingleton<Coral.Services.Tagging.IAudioHash>(new Coral.Services.Tagging.FfmpegAudioHash());
             services.AddSingleton(sp => new Coral.Services.Tagging.TagWriter(
                 Path.Combine(Coral.Configuration.ApplicationConfiguration.AppData, "tag-journal"),
-                sp.GetRequiredService<Coral.Services.Tagging.IAudioHash>(),
                 sp.GetRequiredService<ILogger<Coral.Services.Tagging.TagWriter>>()));
             services.AddSingleton<Coral.Services.Tagging.TagWriteQueue>();
+            services.AddSingleton<Coral.Services.Tagging.TagSaveProgress>();
             services.AddSingleton<Coral.Services.Tagging.OwnChanges>();
             services.AddSingleton<Coral.Services.Tagging.TagStartup>();
             services.AddSingleton(new Coral.Services.Tagging.TagUndoStore(

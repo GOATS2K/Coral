@@ -44,6 +44,13 @@ Two answers from the coordinating agent (not from the user) while bringing the p
 - Buttons: "Save to" (Files · Only Coral; on Cover also Folder) at the left, then Cancel and the tab's button: "Save",
   "Rename 13 files" ("Rename" when nothing would change) or "Save cover". **The button is on only when something would
   change.**
+- **Typed values are never lost without a question.** They stay when the tab changes. Esc closes an open menu (the
+  templates) first. Esc, Cancel or a click outside with changes asks "Discard your changes?" with "Keep editing" and
+  "Discard", in the app's own question dialog; Keep editing goes back to the editor as it was.
+- **A save that takes a moment says how far it is**: "Saving · 38 of 200" (renames: "Renaming · 3 of 13") with a bar,
+  in place of Save to. Closing the editor doesn't stop it: the progress moves to a notice, until the saved notice.
+- **After a changed album, artist or year the app goes to the new album**: the save answers with the albums it
+  emptied and where their tracks went (`albumMoves`); an old album id leads there (AlbumRedirects).
 
 ### Tags
 
@@ -231,8 +238,9 @@ Unchanged from the approved plan. For each file, alone, so one failure never sto
    tag, picture and other apps' data stays as read; the audio is copied byte for byte.
 4. **Verify**: the format's reader reads the copy again; the changed tags have their new values; every other tag,
    picture and app-data value is byte for byte as before; the audio bytes are equal; `AtlFile.Read` reads the copy as
-   the same audio with the same duration and the new title; ffmpeg's hash of the audio packets (`-map 0:a -c copy -f
-   md5`) equals the original's. Any difference: delete the copy, leave the original, report "The check failed. The
+   the same audio with the same duration and the new title. Nothing is decoded: the byte compare of the audio region
+   is the audio check (an ffmpeg hash of both files was 55% of a save's time and is left out; the tests still use it
+   to check the writers). Any difference: delete the copy, leave the original, report "The check failed. The
    file is not changed."
 5. **Swap**: check the original is still unchanged, copy its permissions, `File.Move(copy, original, overwrite: true)`.
    Until this rename the original is never opened for writing.
@@ -336,6 +344,7 @@ All admins only (`[AdminOnly]`), except `GET /api/tracks/ids`. Errors as APIErro
 - `POST /api/tracks/tags/read` `{ "trackIds" }`: the tags of several tracks, for the editor of an album or a pick.
 - `POST /api/tracks/cover/targets` `{ "trackIds" }`: whether Folder can be offered.
 - `POST /api/tracks/tags/undo`: undoes the user's last save.
+- `GET /api/tracks/tags/progress`: how far the user's save or rename is (`{ kind, done, total }`), 204 when none runs.
 - `GET` and `PUT /api/tracks/tags/settings`: Save to and the recent templates.
 - `GET /api/tracks/ids`: see "Picking rows". **Every signed-in user**, like `/api/tracks/page`: everyone can pick
   rows, and the pick's Play next, Add to queue and Add to playlist need the ids of a Shift range on a paged list. It
@@ -413,6 +422,8 @@ All new ("— →"), as the finished design code has them. No contractions, and 
 | Cover | — → "Replace", "Remove", "Add cover", "Drop it here", "Drop it to make it the cover", "The cover will be removed.", "Undo", "This file is not a picture." |
 | Not saved | — → "1 file not saved", "12 files saved.", "Save in Coral", reasons "This file is read-only.", "Coral cannot reach this file's drive.", "Coral cannot write this type of file.", "This file changed since you opened it.", "Another file has this name.", "The check failed. The file is not changed." |
 | Toasts | — → "Saved 13 files.", "Renamed 13 files.", "Saved the cover." with "Undo"; "This file changed since." |
+| Closing | — → "Discard your changes?", "Keep editing", "Discard" |
+| Saving | — → "Saving · 38 of 200", "Renaming · 3 of 13" |
 
 ## How it will be tested
 

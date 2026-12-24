@@ -43,8 +43,14 @@ public partial class TagEditService(
     ILibraryRefresh refresh,
     TagUndoStore undo,
     OwnChanges own,
-    ILogger<TagEditService> logger)
+    ILogger<TagEditService> logger,
+    TagSaveProgress? progress = null)
 {
+    private readonly TagSaveProgress _progress = progress ?? new TagSaveProgress();
+
+    /// <summary>How far the user's save or rename is, or null when none runs.</summary>
+    public SaveProgressDto? Progress(Guid userId) => _progress.Of(userId);
+
     public const string ReadOnlyReason = "This file is read-only.";
     public const string DriveGoneReason = "Coral cannot reach this file's drive.";
     public const string FormatReason = "Coral cannot write this type of file.";
@@ -245,11 +251,18 @@ public partial class TagEditService(
 
         var ids = wanted.Select(w => w.TrackId).ToList();
         var albums = await AlbumsOf(ids);
-        var result = saveTo == SaveTarget.Coral
-            ? await SaveInCoral(userId, wanted, cancellationToken)
-            : await queue.Run(ct => SaveInFiles(userId, wanted, ct));
-        await refresh.Refresh(ids, CancellationToken.None);
-        return result with { AlbumMoves = await AlbumMoves(albums) };
+        try
+        {
+            var result = saveTo == SaveTarget.Coral
+                ? await SaveInCoral(userId, wanted, cancellationToken)
+                : await queue.Run(ct => SaveInFiles(userId, wanted, ct));
+            await refresh.Refresh(ids, CancellationToken.None);
+            return result with { AlbumMoves = await AlbumMoves(albums) };
+        }
+        finally
+        {
+            _progress.Done(userId);
+        }
     }
 
     /// <summary>The album of each track, before a save.</summary>
@@ -331,6 +344,7 @@ public partial class TagEditService(
         var results = new List<FileResultDto>();
         foreach (var track in tracks)
         {
+            _progress.Set(userId, SaveKind.Tags, results.Count, tracks.Count);
             var change = changes.First(c => c.TrackId == track.Track.Id);
             var tags = Normalize(change.Tags);
             var name = Path.GetFileName(track.Path);
@@ -391,6 +405,7 @@ public partial class TagEditService(
                     break;
             }
         }
+        _progress.Set(userId, SaveKind.Tags, results.Count, tracks.Count);
         await context.SaveChangesAsync(cancellationToken);
         undo.Save(userId, record);
         var saved = results.Count(r => r.Outcome != FileOutcome.NotSaved);

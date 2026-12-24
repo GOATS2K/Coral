@@ -160,6 +160,12 @@ public class TrackTagsController(TagEditService tags) : ControllerBase
         return result == null ? NotFound(new ApiError("There is nothing to undo.")) : Ok(result);
     }
 
+    [HttpGet("tags/progress")]
+    [EndpointSummary("How far the user's save or rename is: \"38 of 200\". 204 when none runs.")]
+    [ProducesResponseType<SaveProgressDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public ActionResult<SaveProgressDto> SaveProgress() => tags.Progress(UserId) is { } progress ? Ok(progress) : NoContent();
+
     [HttpGet("tags/settings")]
     [EndpointSummary("The user's tag editor settings: where changes go, and their recent templates.")]
     [ProducesResponseType<TagEditorSettingsDto>(StatusCodes.Status200OK)]

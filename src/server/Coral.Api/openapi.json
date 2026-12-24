@@ -5112,6 +5112,30 @@
         }
       }
     },
+    "/api/tracks/tags/progress": {
+      "get": {
+        "tags": [
+          "TrackTags"
+        ],
+        "summary": "How far the user's save or rename is: \"38 of 200\". 204 when none runs.",
+        "operationId": "SaveProgress",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveProgressDto"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/tracks/tags/settings": {
       "get": {
         "tags": [
@@ -8083,6 +8107,35 @@
           "One"
         ],
         "type": "string"
+      },
+      "SaveKind": {
+        "enum": [
+          "Tags",
+          "Rename",
+          "Cover"
+        ],
+        "type": "string"
+      },
+      "SaveProgressDto": {
+        "required": [
+          "done",
+          "kind",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SaveKind"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "SaveTarget": {
         "enum": [

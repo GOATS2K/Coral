@@ -322,6 +322,8 @@
                            FontSize="15" FontWeight="SemiBold" />
             <TextBlock Text="{Binding Toast.Detail, FallbackValue=''}" FontSize="13" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap"
                        IsVisible="{Binding Toast.HasDetail, FallbackValue=False}" />
+            <ProgressBar Classes="analysis" Minimum="0" Maximum="1" Value="{Binding Toast.Progress, FallbackValue=0}" Height="4" CornerRadius="2" Width="200" Margin="0,6,0,0"
+                         Background="{DynamicResource SliderTrack}" Foreground="{DynamicResource BrandNav}" IsVisible="{Binding Toast.HasProgress, FallbackValue=False}" />
           </StackPanel>
         </DockPanel>
       </Border>

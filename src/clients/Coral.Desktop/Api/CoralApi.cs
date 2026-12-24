@@ -161,6 +161,8 @@ public interface ICoralApi
     Task<TagsSaveResultDto> RemoveCover(IReadOnlyList<Guid> trackIds, SaveTarget saveTo, CancellationToken ct = default);
     /// <summary>Takes back the user's last save of tags, names or cover.</summary>
     Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default);
+    /// <summary>How far the user's save or rename is ("38 of 200"), or null when none runs.</summary>
+    Task<SaveProgressDto?> SaveProgress(CancellationToken ct = default);
     /// <summary>Where changes go and the recent templates; never cached.</summary>
     Task<TagEditorSettingsDto> TagEditorSettings(CancellationToken ct = default);
     Task SaveTagEditorSettings(TagEditorSettingsDto settings, CancellationToken ct = default);
@@ -674,6 +676,10 @@ public sealed class CoralApi : ICoralApi
 
     public Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default) =>
         Call<TagsSaveResultDto>(HttpMethod.Post, "api/tracks/tags/undo", null, ct);
+
+    public Task<SaveProgressDto?> SaveProgress(CancellationToken ct = default) =>
+        Authorized(() => new HttpRequestMessage(HttpMethod.Get, "api/tracks/tags/progress"),
+            async r => r.StatusCode == System.Net.HttpStatusCode.NoContent ? null : await Read<SaveProgressDto?>(r, ct), ct);
 
     public Task<TagEditorSettingsDto> TagEditorSettings(CancellationToken ct = default) =>
         Call<TagEditorSettingsDto>(HttpMethod.Get, "api/tracks/tags/settings", null, ct);

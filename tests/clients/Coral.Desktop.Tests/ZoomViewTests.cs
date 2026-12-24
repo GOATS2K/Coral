@@ -218,4 +218,104 @@ public class ZoomViewTests
             window.Close();
         }
     }
+
+    [AvaloniaFact]
+    public async Task AMaximisedWindowKeepsItsSizeAndZoomStopsAtWhatFits()
+    {
+        var (ui, window) = await Open(1440, 900);
+        try
+        {
+            window.WindowState = WindowState.Maximized;
+            Pump();
+            var size = window.ClientSize;
+            var fits = ShellViewModel.LargestZoom(size);
+            Assert.True(fits < 2, $"{size}");
+            for (var i = 0; i < 8; i++) ui.Shell.ZoomIn();
+            Pump();
+            Assert.Equal(fits, ui.Shell.ShownZoom);
+            Assert.Equal(size, window.ClientSize);
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+            Assert.EndsWith("That is the most this screen can hold.", ui.Shell.Toast!.Text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task AWindowSavedAtAHundredOpensAtTwoHundredOnItsScreen()
+    {
+        // The headless screen is 1920×1280 at (0, 0). Saved at 100 %: 1000×700 near the bottom right.
+        var prefs = new PreferencesStore(Path.Combine(TestTemp.Root, "coral-zoom-view", Guid.NewGuid().ToString("N")));
+        prefs.Save(new Preferences(Zoom: 2, Window: new WindowPlace(800, 500, 1000, 700)));
+        var ui = await ViewShell.Create(name: "zoom-view", preferences: prefs);
+        var window = new MainWindow { DataContext = ui.Shell };
+        window.Show();
+        Pump();
+        try
+        {
+            Assert.Equal(2, ui.Shell.ShownZoom);
+            Assert.Equal(new Size(1536, 1280), window.ClientSize);
+            Assert.InRange(window.Position.X, 0, 1920 - 1536);
+            Assert.Equal(0, window.Position.Y);
+            var frame = window.GetVisualDescendants().OfType<Avalonia.Controls.Grid>().First(g => g.Name == "Frame");
+            Assert.Equal(new Size(768, 640), frame.Bounds.Size);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TheMiniPlayerIsItsSizeTimesTheZoom()
+    {
+        var (ui, window) = await Open(1440, 900, zoom: 1.5);
+        var mini = new MiniPlayerWindow(window) { DataContext = ui.Shell.NowPlaying };
+        try
+        {
+            mini.Show();
+            Pump();
+            Assert.Equal(1.5, mini.ShownZoom);
+            Assert.Equal(new Size(480, 684), mini.ClientSize);
+            ui.Shell.ResetZoom();
+            Pump();
+            Assert.Equal(new Size(320, 456), mini.ClientSize);
+        }
+        finally
+        {
+            mini.Close();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task WindowsTakesTheMaximiseButtonForItsSnapLayouts()
+    {
+        Chrome.ForceWindows = true;
+        try
+        {
+            var (_, window) = await Open(1440, 900, zoom: 2);
+            try
+            {
+                var maximize = window.FindControl<Button>("MaximizeButton")!;
+                var icon = maximize.GetVisualDescendants().OfType<Coral.Desktop.Views.Controls.Icon>().Single();
+                Assert.Equal(Win32Properties.Win32HitTestValue.MaxButton, Win32Properties.GetNonClientHitTestResult(icon));
+                Assert.Equal(Win32Properties.Win32HitTestValue.Client, Win32Properties.GetNonClientHitTestResult(window.FindControl<Button>("CloseButton")!));
+                // Zoomed, the system finds it where it is drawn.
+                var centre = maximize.TranslatePoint(new Point(maximize.Bounds.Width / 2, maximize.Bounds.Height / 2), window)!.Value;
+                Assert.Same(maximize, window.GetVisualAt(centre)?.FindAncestorOfType<Button>(includeSelf: true));
+                Assert.Equal(46 * 2, maximize.Bounds.Width * 2, 1);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+        finally
+        {
+            Chrome.ForceWindows = false;
+        }
+    }
 }

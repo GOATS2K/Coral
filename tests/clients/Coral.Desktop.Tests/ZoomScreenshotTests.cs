@@ -76,6 +76,31 @@ public class ZoomScreenshotTests
         }
     }
 
+    /// <summary>Windows' caption buttons (Coral's own) at 200 %: zoom-200-windows-home.png.</summary>
+    [AvaloniaFact]
+    public async Task WindowsCaptionButtonsZoom()
+    {
+        if (RealServer.Url is null) return;
+        Motion.Override = true;
+        Chrome.ForceWindows = true;
+        var prefs = new PreferencesStore(Path.Combine(TestTemp.Root, "coral-zoom-shots", Guid.NewGuid().ToString("N")));
+        prefs.Save(new Preferences(Zoom: 2));
+        var ui = await ViewShell.Create(await RealServer.SignIn(), name: "zoom-shots", preferences: prefs);
+        var window = ui.Window();
+        try
+        {
+            ui.Shell.GoHomeCommand.Execute(null);
+            await Settle(ui.Shell);
+            await Save(window, Environment.GetEnvironmentVariable("CORAL_VIEW_OUT"), "zoom-200-windows-home.png");
+        }
+        finally
+        {
+            window.Close();
+            Chrome.ForceWindows = false;
+            Motion.Override = null;
+        }
+    }
+
     private static async Task Settle(ShellViewModel shell)
     {
         await Pump(() => shell.CurrentPage is { IsLoading: false, Extras.IsCompleted: true }, TimeSpan.FromSeconds(20));

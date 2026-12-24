@@ -125,6 +125,7 @@ public partial class MainWindow : Window
         {
             if (e.Property == ClientSizeProperty) UpdateLayoutMode();
             if (e.Property == ClientSizeProperty || e.Property == WindowStateProperty) PlaceChanged();
+            if (e.Property == WindowStateProperty || e.Property == ClientSizeProperty && WindowState != WindowState.Normal) UpdateMaxZoom();
             if (e.Property == WindowStateProperty && _closeAfterFullScreen && WindowState != WindowState.FullScreen)
             {
                 _closeAfterFullScreen = false;
@@ -418,6 +419,8 @@ public partial class MainWindow : Window
             SidebarPanel.Margin = new Thickness(12, 44, 12, 16);
             RailPanel.Margin = new Thickness(8, 44, 8, 16);
             CaptionButtons.IsVisible = true;
+            // Windows 11 opens its snap layouts over the button the system takes for the maximise button.
+            Win32Properties.SetNonClientHitTestResult(MaximizeButton, Win32Properties.Win32HitTestValue.MaxButton);
             // Styles.axaml keeps the scroll bars out of the resize border and the taller top bar.
             Classes.Add("win");
             // The top bar moves below the 32px caption strip, its back/forward row centred at y=60
@@ -648,11 +651,18 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// The largest zoom whose 768×640 layout fits the work area (without the taskbar, Dock or menu bar) of the screen
-    /// the window is on, less the window's own frame.
+    /// the window is on, less the window's own frame. A maximised or full screen window keeps its size: the zoom has to
+    /// fit in it.
     /// </summary>
     private void UpdateMaxZoom()
     {
-        if (Shell is not { } shell || (Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen) return;
+        if (Shell is not { } shell) return;
+        if (IsVisible && WindowState is WindowState.Maximized or WindowState.FullScreen && ClientSize.Width > 0)
+        {
+            shell.MaxZoom = ShellViewModel.LargestZoom(ClientSize);
+            return;
+        }
+        if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen) return;
         var area = screen.WorkingArea.ToRect(screen.Scaling).Size;
         var frame = FrameSize is { } f && IsVisible ? f - ClientSize : default;
         shell.MaxZoom = ShellViewModel.LargestZoom(new Size(Math.Max(0, area.Width - frame.Width), Math.Max(0, area.Height - frame.Height)));

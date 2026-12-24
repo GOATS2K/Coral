@@ -41,8 +41,11 @@ The app's layout never goes below its 768×640 minimum:
 - On start (and when the window moves to another screen) Coral uses the saved zoom, or the largest step that fits when
   it is smaller. The saved choice stays as it was, so the larger screen gets it back.
 - Zoom Out and Ctrl 0 always work. 80 % and 90 % fit wherever 100 % does.
-- Maximized and full screen windows keep their size; only the step check above applies.
-- The mini player (320×456, fixed) becomes 320×456 × zoom, with the same limit.
+- A maximised or full screen window is never resized. Zoom In stops at the largest step whose 768×640 × zoom fits in
+  the window as it is.
+- The mini player (320×456, fixed) becomes 320×456 × zoom. It checks its own screen with its own size and shows the
+  largest step that fits there, at most the app's.
+- A window saved at 100 % and opened at 200 % grows to the zoomed minimum and stays on its screen (`WindowPlace.Fit`).
 
 ## Copy
 
@@ -81,8 +84,11 @@ The toast is the app's own `ToastViewModel` with no cover and no undo. The menu 
   bar's `above`) by the zoom. The submenu offsets in `Styles.axaml` (−18, −14) and the player bar's tooltip offset
   (−8) get the same, by a binding to the zoom. Flyouts have no offsets.
 - macOS: the room for the traffic lights stays 52 real pixels (`SidebarPanel`/`RailPanel` top margin is 52 ÷ zoom).
-  Windows caption buttons are Coral's own drawing and zoom with the rest. Linux's title bar is the desktop's and keeps
-  its size.
+  Windows caption buttons are Coral's own drawing and zoom with the rest (approved). Linux's title bar is drawn by the
+  desktop, so Coral can't zoom it; it keeps the system's size.
+- Windows snap layouts: Coral's maximise button had no system role, so Windows 11 never opened its snap layouts on it
+  (also on main). It now has `Win32Properties.NonClientHitTestResult = MaxButton`, Avalonia's way to give a drawn
+  button that role. Avalonia finds it by hit testing the window, so it follows the zoom. To try on Windows.
 
 ### Layout
 
@@ -100,7 +106,8 @@ The toast is the app's own `ToastViewModel` with no cover and no undo. The menu 
 - When that width is more than the picture's size, `Cover` asks for the next size: `size=Small` (100 px) → `Medium`
   (300) → `Original`. Both URL forms the app uses carry `size=` (`/api/artwork/{id}?size=…` and
   `api/Artwork?albumId=…&size=…`). `ImageStore` keeps caching per URL and width.
-- `Decorations` and `Wash` draw their own bitmaps at `RenderScaling`; they use `RenderScaling × zoom`.
+- `Decorations` and `Wash` draw their own bitmaps at `RenderScaling`; they use `RenderScaling × zoom` (one line each).
+  They draw again when their size changes, which a zoom of the main window causes. No more code for them.
 - Text and vector icons are drawn by Skia at the final scale, so they stay sharp (seen in the spike).
 
 ### Keys
@@ -113,6 +120,11 @@ The toast is the app's own `ToastViewModel` with no cover and no undo. The menu 
 - `MainWindow`'s tunnel key handler and the mini player's call it. These keys have no meaning in a text field on
   Windows, Linux or macOS, nor in Avalonia's `TextBox`, so they work while typing, as in a browser. A control that
   handles the key first keeps it.
+- Input methods (checked in Avalonia's source): on Windows a key the IME takes arrives as `Key.ImeProcessed`, which
+  `ZoomKey` ignores. On Linux (IBus, Fcitx) Avalonia gives each key to the input method first and passes on only the
+  keys it doesn't take (`X11Window.Ime.cs`). macOS: ⌘ keys go to the menu first, as in every Mac app; not tried.
+- Accessibility shortcuts stay with the system: only Ctrl (⌘) with or without Shift zooms, so Windows Magnifier
+  (Win +, Win −, Ctrl Alt …), macOS Zoom (⌥⌘ =, ⌥⌘ −) and GNOME's magnifier (Super Alt =) are left alone.
 - Mac: the View menu items (after Up Next, before Enter Full Screen, as in Safari) with ⌘0, ⌘+ and ⌘−, through
   `MacMenu.Add`. Avalonia gives `Key.OemPlus` the `=` key as its key equivalent (`KeyTransform.mm`), so the menu
   shows ⌘= and takes ⌘=. ⌘+ (Shift =) reaches the window, whose handler zooms in too.
@@ -145,14 +157,19 @@ The toast is the app's own `ToastViewModel` with no cover and no undo. The menu 
   - A click on a zoomed card's ··· and a drag on the volume bar hit the right control and value.
   - A card's cover asks for `Original` at 200 % and `Medium` at 100 %.
   - The window grows to the zoomed minimum; the largest step from a given work area.
+  - A maximised window keeps its size and Zoom In stops at what fits it.
+  - A window saved at 100 % (1000×700 near the bottom right) opens at 200 % as 1536×1280, inside the screen.
+  - The mini player is 320×456 × zoom; the largest step for its size on a given screen.
+  - On Windows the maximise button (and its icon) has the MaxButton role, and hit testing finds it at 200 %.
+  - Magnifier keys and `Key.ImeProcessed` are left alone.
 - Screenshots for the pull request (`CORAL_VIEW_OUT`, real music from `RealServer.SignIn()`): Home, an album, Settings
   and an open menu at 80, 150 and 200 %, in the smallest window (768×640 × zoom) and a normal one (1440×900, which
-  grows to 1536×1280 at 200 %).
+  grows to 1536×1280 at 200 %). Windows' caption buttons at 200 % (`Chrome.ForceWindows`). Linux's title bar is the
+  system's and can't be drawn headless.
 - The whole `Coral.Desktop.Tests` suite, and a look at `PlayerBarLayoutTests` with zoom.
 
 ## Open questions
 
 - The Mac menu can't be tried in this box. From Avalonia's source the Zoom In item shows ⌘= (Apple's apps show ⌘+);
   both keys zoom in.
-- Windows caption buttons zoom with the app. Browsers keep their own frame at 100 %. I chose the simpler way; say if
-  they should stay at their real size.
+- Snap layouts on the maximise button and the Mac menu need a real Windows and Mac to try.

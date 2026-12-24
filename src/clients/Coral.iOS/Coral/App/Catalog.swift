@@ -178,12 +178,11 @@ struct LibraryLists: Sendable {
                 groups[ar.id, default: (ar.name, [])].1.append(a)
             }
         }
-        let byYear = { (v: [Album]) in v.sorted { $0.releaseYear > $1.releaseYear } }
         let built: [LibraryArtist] = if let artistList {
-            artistList.map { LibraryArtist(id: $0.id, name: $0.name, albums: byYear(groups[$0.id]?.1 ?? []),
+            artistList.map { LibraryArtist(id: $0.id, name: $0.name, albums: ReleaseOrder.sort(groups[$0.id]?.1 ?? []),
                                            releaseCount: Int($0.releaseCount), artwork: $0.artwork) }
         } else {
-            groups.map { id, v in LibraryArtist(id: id, name: v.0, albums: byYear(v.1)) }
+            groups.map { id, v in LibraryArtist(id: id, name: v.0, albums: ReleaseOrder.sort(v.1)) }
         }
         return LibraryLists(albums: all.sorted { $0.createdAt > $1.createdAt }, albumsById: albumsById,
                             artists: built.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })

@@ -266,6 +266,19 @@ final class AlbumFallbackTests: XCTestCase {
         XCTAssertEqual(d?.tracks.map(\.id), ["t1"])
     }
 
+    /// Details saved before the app read release dates, with the library refreshed since.
+    func testDetailsSavedWithoutADateGetTheLibrarys() throws {
+        let saved = try XCTUnwrap(OfflineLibrary.detail(saved: nil, album: album, local: [LocalFallbackTests.track(1)]))
+        XCTAssertNil(saved.releaseDate)
+        var dated = album
+        dated.releaseDate = "2021-05-14"
+        XCTAssertEqual(OfflineLibrary.detail(saved: saved, album: dated, local: [])?.releaseDate, "2021-05-14")
+        XCTAssertEqual(OfflineLibrary.detail(saved: nil, album: dated, local: [LocalFallbackTests.track(1)])?.album.releaseDate, "2021-05-14")
+        var own = saved
+        own.releaseDate = "2021-05"
+        XCTAssertEqual(OfflineLibrary.detail(saved: own, album: dated, local: [])?.releaseDate, "2021-05", "its own date stays")
+    }
+
     func testBuiltFromTheAlbumAndItsDownloadedTracks() throws {
         let d = try XCTUnwrap(OfflineLibrary.detail(saved: nil, album: album, local: [1, 2].map { LocalFallbackTests.track($0) }))
         XCTAssertEqual(d.id, "a1")

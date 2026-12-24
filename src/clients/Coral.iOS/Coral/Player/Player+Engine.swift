@@ -38,6 +38,8 @@ extension Player {
             // ends first.
             silence.set(false)
             await silence.settled()
+            // Another load or a sign-out came first: leave the session alone.
+            guard gen == generation else { return }
             await Task.detached { try? AVAudioSession.sharedInstance().setActive(true) }.value
             guard let url = await streamURL(item.track), gen == generation else { return }
             playing = url

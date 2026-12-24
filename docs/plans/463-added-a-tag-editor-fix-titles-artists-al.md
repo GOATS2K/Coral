@@ -395,7 +395,7 @@ All admins only (`[AdminOnly]`), except `GET /api/tracks/ids`. Errors as APIErro
   clears the pick.
 - #455 (Own… fields), #462 (one album per picture), #466 (Tracks page, `/api/tracks/page`), #470 (`AtlFile.Read`,
   `PickArtwork`, `ArtworkImage`): this task builds on each, as above.
-- VERSION: one minor above main's at merge time, checked again after every merge of main (main is at 2.4.0, so this is 2.5.0).
+- VERSION: one minor above main's at merge time, checked again after every merge of main (main is at 2.5.0, so this is 2.6.0).
 
 ## What changes (files)
 

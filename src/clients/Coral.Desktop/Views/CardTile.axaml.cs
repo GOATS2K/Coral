@@ -44,6 +44,9 @@ public partial class CardTile : UserControl
         };
     }
 
+    /// <summary>Its ··· or right-click menu is open.</summary>
+    public bool HasOpenMenu => _card.Classes.Contains("menuOpen");
+
     private ShellViewModel? Shell => TopLevel.GetTopLevel(this)?.DataContext as ShellViewModel;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

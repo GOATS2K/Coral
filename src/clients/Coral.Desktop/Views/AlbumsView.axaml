@@ -9,12 +9,7 @@
   <!-- Albums: h1, then the 6-column card grid (gap 24) or the 64px row list. -->
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Albums" Margin="0,0,0,24" />
-    <ItemsControl ItemsSource="{Binding GridRows}" IsVisible="{Binding !ListView}">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate DataType="vm:CardGridRow"><v:CardGridRowView /></DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <v:CardGrid Cards="{Binding Cards}" IsVisible="{Binding !ListView}" />
     <ItemsControl ItemsSource="{Binding ListRows}" IsVisible="{Binding ListView}" Margin="-12,0">
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>

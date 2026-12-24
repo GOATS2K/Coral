@@ -89,8 +89,7 @@ public sealed partial class ShellViewModel
             if (Api is not null) Close();
             Welcome = null;
             SignIn.Server = running.Address.Authority;
-            SignIn.Message = "Enter your username and password";
-            SignIn.PasswordProblem = true;
+            SignIn.RefusedLocal();
             return null;
         }
         catch (Exception e) when (e is CoralApiException or InvalidOperationException or HttpRequestException)

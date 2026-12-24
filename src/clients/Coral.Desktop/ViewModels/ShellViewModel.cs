@@ -602,8 +602,24 @@ public sealed partial class ShellViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] private bool _tablet;
 
+    /// <summary>The icon rail shows: the tablet layout, or the sidebar pulled in. Set by the main window.</summary>
+    [ObservableProperty] private bool _railShown;
+
     /// <summary>Under this width the window uses the tablet layout.</summary>
     public const double TabletBelow = 1024;
+
+    /// <summary>The widths the user chose for the sidebar and Up next, saved with the other preferences.</summary>
+    public double SidebarWidth
+    {
+        get => BarWidths.Sidebar.Saved(Prefs.SidebarWidth);
+        set => SavePrefs(Prefs with { SidebarWidth = value });
+    }
+
+    public double UpNextWidth
+    {
+        get => BarWidths.UpNext.Saved(Prefs.UpNextWidth);
+        set => SavePrefs(Prefs with { UpNextWidth = value });
+    }
 
     [RelayCommand] private void GoSearch() => OpenSearch();
 
@@ -646,7 +662,10 @@ public sealed partial class ShellViewModel : ObservableObject
     /// </summary>
     public int CardColumns => Columns(ContentWidth);
 
-    public static int Columns(double contentWidth) => Math.Max(1, (int)((contentWidth - 2 * 32 + 24) / (150 + 24)));
+    public static int Columns(double contentWidth) => Math.Max(1, (int)((contentWidth - PageMargins + 24) / (150 + 24)));
+
+    /// <summary>The 32 gutters at both sides of a page.</summary>
+    public const double PageMargins = 2 * 32;
 
     [RelayCommand]
     private void ToggleNowPlaying() => NowPlayingOpen = !NowPlayingOpen && Player.Current is not null;

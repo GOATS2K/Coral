@@ -43,7 +43,8 @@
                     ToolTip.Tip="{Binding PlayingFromTip}" ToolTip.ShowDelay="500" AutomationProperties.HelpText="{Binding PlayingFromTip}">
               <TextBlock Classes="t15 b" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
             </Button>
-            <Panel IsVisible="{Binding !HasError}">
+            <DockPanel IsVisible="{Binding !HasError}">
+              <Border DockPanel.Dock="Left" Classes="maybe" IsVisible="{Binding Maybe}"><TextBlock Text="Maybe" /></Border>
               <ItemsControl Name="ArtistLinks" ItemsSource="{Binding ArtistLinks}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate><c:TrimRow /></ItemsPanelTemplate>
@@ -59,7 +60,7 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-            </Panel>
+            </DockPanel>
             <TextBlock Classes="t13" Text="{Binding Error}" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </DockPanel>

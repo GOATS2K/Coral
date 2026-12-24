@@ -85,6 +85,9 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     public string Title => Tune?.Name() ?? Track?.Title ?? "";
     public string Artist => Tune is { } tune ? string.Join(" · ", new[] { tune.By(), Track!.Title }.Where(s => s.Length > 0)) : Track?.ArtistLine() ?? "";
 
+    /// <summary>Coral isn't sure of the tune of the moment.</summary>
+    public bool Maybe => Tune is { Maybe: true };
+
     // MARK: The tune of the moment
 
     private MixTuneDto? _tune;
@@ -99,8 +102,12 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     public IReadOnlyList<double>? Marks { get; private set; }
 
     /// <summary>What the seek bar shows under the mouse: "36:37  Quiet Engine".</summary>
-    public string? TuneAt(double fraction) => Player.ShownMix is { } mix
-        ? $"{ModelExtensions.Clock(fraction * Player.Duration)}  {mix.TuneAt(fraction * Player.Duration)?.Name() ?? "ID - ID"}" : null;
+    public string? TuneAt(double fraction)
+    {
+        if (Player.ShownMix is not { } mix) return null;
+        var tune = mix.TuneAt(fraction * Player.Duration);
+        return $"{ModelExtensions.Clock(fraction * Player.Duration)}  {tune?.Name() ?? "ID - ID"}{(tune is { Maybe: true } ? " · Maybe" : "")}";
+    }
 
     private MixDto? _shown;
 
@@ -126,6 +133,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Artist));
+        OnPropertyChanged(nameof(Maybe));
         ArtistLinks = Links();
         OnPropertyChanged(nameof(ArtistLinks));
         OnPropertyChanged(nameof(PlayingFromTip));

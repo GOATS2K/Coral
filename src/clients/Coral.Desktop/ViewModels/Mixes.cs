@@ -14,6 +14,7 @@ public enum SaveResult { Saved, Changed, Failed }
 public sealed partial class ShellViewModel
 {
     public const string TracklistChanged = "The tracklist changed. Try again.";
+    public const string CantUndo = "Couldn’t undo. The tracklist changed.";
     public const string TracklistNotSaved = "Couldn’t save the tracklist. Try again.";
 
     /// <summary>Longer tracks can get a tracklist: the server takes the others for tunes.</summary>
@@ -169,11 +170,12 @@ public sealed partial class ShellViewModel
             if (Known(mixId) is not { } before) return SaveResult.Failed;
             var result = await Save(before, new MixTunesUpdateDto { Revision = before.Revision, Undo = false, Edited = true, Tunes = Sent(edit(before.Tunes)) },
                 before with { Tunes = Sorted(edit(before.Tunes)) }, quiet);
-            if (result == SaveResult.Saved)
+            // Undo puts back only the list this edit left: a change made since, here or on another device, stays
+            if (result == SaveResult.Saved && Known(mixId)?.Revision is { } saved)
                 ShowToast(new ToastViewModel(AlbumArt(before.Track.Album.Id), text, async () =>
                 {
                     if (Known(mixId) is { } now)
-                        await Save(now, new MixTunesUpdateDto { Revision = now.Revision, Undo = true, Edited = before.Edited, Tunes = Sent(before.Tunes) },
+                        await Save(now, new MixTunesUpdateDto { Revision = saved, Undo = true, Edited = before.Edited, Tunes = Sent(before.Tunes) },
                             now with { Tunes = before.Tunes }, quiet: false);
                 }));
             return result;
@@ -203,7 +205,7 @@ public sealed partial class ShellViewModel
             var changed = e.Status == HttpStatusCode.Conflict;
             Console.Error.WriteLine($"[Coral] save the tracklist: {e.Message}");
             if (changed) await MixChanged(before.Track.Id);
-            if (!quiet) ShowToast(new ToastViewModel(null, changed ? TracklistChanged : TracklistNotSaved, null) { Icon = Icons.Waveform });
+            if (!quiet) ShowToast(new ToastViewModel(null, !changed ? TracklistNotSaved : update.Undo ? CantUndo : TracklistChanged, null) { Icon = Icons.Waveform });
             return changed ? SaveResult.Changed : SaveResult.Failed;
         }
     }
@@ -249,9 +251,12 @@ public sealed partial class MixPageViewModel : PageViewModel
     public Uri? Cover => Mix is { } m ? Shell.AlbumArt(m.Track.Album.Id, "Original") : null;
     public string Title => Mix?.Track.Title ?? "";
     public string ArtistLine => Mix?.Track.ArtistLine() ?? "";
-    private int Known => Mix?.Tunes.Count(t => t.HasName()) ?? 0;
+    /// <summary>A "Maybe" is never counted as known.</summary>
+    private int Known => Mix?.Tunes.Count(t => t.HasName() && !t.Maybe) ?? 0;
+    private int Maybe => Mix?.Tunes.Count(t => t.HasName() && t.Maybe) ?? 0;
     public string Details => Mix is { } m
-        ? string.Join(" · ", new[] { "Mix", ModelExtensions.Clock(m.Track.DurationInSeconds), Known > 0 ? $"{Known} of {m.Tunes.Count} tracks known" : "" }.Where(s => s.Length > 0))
+        ? string.Join(" · ", new[] { "Mix", ModelExtensions.Clock(m.Track.DurationInSeconds), 
+            Known + Maybe > 0 ? $"{Known} of {ModelExtensions.Count(m.Tunes.Count, "track")} known" : "", Maybe > 0 ? $"{Maybe} maybe" : "" }.Where(s => s.Length > 0))
         : "";
     public bool HasLines => Mix is { Tunes.Count: > 0 };
 
@@ -260,13 +265,14 @@ public sealed partial class MixPageViewModel : PageViewModel
     {
         MixState.Searching => "Finding the tracks in this mix. This can take a few minutes.",
         MixState.Waiting => "Waiting for another mix to finish.",
-        MixState.Learning => string.Create(CultureInfo.InvariantCulture, $"Coral is still learning your library: {m.Learning?.Done ?? 0:N0} of {m.Learning?.Total ?? 0:N0} tracks."),
+        MixState.Learning => string.Create(CultureInfo.InvariantCulture, $"Coral is still learning your library: {m.Learning?.Done ?? 0:N0} of {m.Learning?.Total ?? 0:N0} tracks.")
+            + (m.Learning?.SecondsLeft is { } left ? $" About {ModelExtensions.Length(left)} left." : ""),
         _ => null,
     };
 
-    public bool Failed => Mix is { State: MixState.Failed, Problem: null };
-    public string? Problem => Failed ? "Coral can’t read this file." : Mix?.Problem;
-    public bool FoundNothing => Mix is { State: MixState.Ready } && Known == 0;
+    public bool Failed => Mix is { State: MixState.Failed or MixState.SearchFailed, Problem: null };
+    public string? Problem => !Failed ? Mix?.Problem : Mix!.State == MixState.Failed ? "Coral can’t read this file." : "Couldn’t look for the tracks. Try again.";
+    public bool FoundNothing => Mix is { State: MixState.Ready } && Known + Maybe == 0;
 
     private bool Playing => Shell.Player.Current?.Track.Id == Id;
     public bool ShowsPause => Playing && !Shell.Player.Paused;
@@ -634,8 +640,11 @@ public sealed partial class TracklistTextDialog : ObservableObject
             if (reading != _reading) return;
             _read = read;
             Problem = null;
-            var left = read.WithoutTime > 0 ? $". Without a time: {read.WithoutTime}" : "";
-            Status = read.Tunes.Count > 0 ? $"{read.Tunes.Count} tracks, {read.Tunes.Count(t => t.Track is not null)} in your library{left}" : null;
+            Status = string.Join(". ", new[]
+            {
+                read.Tunes.Count > 0 ? $"{ModelExtensions.Count(read.Tunes.Count, "track")}, {read.Tunes.Count(t => t.Track is not null)} in your library" : "",
+                read.WithoutTime > 0 ? $"Without a time: {read.WithoutTime}" : "",
+            }.Where(s => s.Length > 0));
         }
         catch (CoralApiException e)
         {

@@ -110,7 +110,10 @@ public class MixTests
         ui.Player.Position = 700;
         Assert.Equal(("ID - ID", "Night Ferry Mix"), (now.Title, now.Artist));
         Assert.Null(now.Cover);
-        Assert.Equal("17:56  Second Tide", now.TuneAt(1076.1 / 3587));
+        Assert.Equal("17:56  Second Tide · Maybe", now.TuneAt(1076.1 / 3587));
+        Assert.False(now.Maybe);
+        ui.Player.Position = 1080;
+        Assert.True(now.Maybe);
 
         now.OpenPlayingFromCommand.Execute(null);
         Assert.IsType<MixPageViewModel>(ui.Shell.CurrentPage);
@@ -227,13 +230,47 @@ public class MixTests
         Assert.Equal("Tin Roof Rain; Untitled Dub", Lines(_mix));
     }
 
+    [AvaloniaFact]
+    public async Task Undo_ChangesNothing_WhenTheListChangedSince()
+    {
+        var ui = await Playing(0);
+        var page = await Page(ui);
+        page.Tracklist.Rows[0].Menu().Single(m => m.Label == "Remove").Pick!();
+        await Until(() => ui.Shell.Toast is { Text: "Removed" });
+        // Another window removes a line too, and this one hears of it
+        _mix = _mix with { Revision = _mix.Revision + 1, Tunes = _mix.Tunes.Skip(1).ToList() };
+        await ui.Shell.MixChanged(_mix.Track.Id);
+        var now = Lines(_mix);
+        await ui.Shell.Toast!.UndoAction!();
+        Assert.Equal("Couldn’t undo. The tracklist changed.", ui.Shell.Toast!.Text);
+        Assert.Equal((now, now), (Lines(_mix), Lines(page.Mix!)));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1, 0, "1 track, 1 in your library")]
+    [InlineData(0, 3, "Without a time: 3")]
+    public async Task AnImport_SaysWhatItRead(int tunes, int withoutTime, string status)
+    {
+        var ui = await Playing(0);
+        _api.ReadTracklist(_mix.Track.Id, Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new MixImportDto { Tunes = Enumerable.Repeat(Tune(0, _rain), tunes).ToList(), WithoutTime = withoutTime });
+        var dialog = new TracklistTextDialog(ui.Shell, _mix.Track.Id) { Text = "Vesper Loop - Tin Roof Rain" };
+        await Until(() => dialog.Status is { Length: > 0 });
+        Assert.Equal((status, tunes > 0), (dialog.Status, dialog.ImportCommand.CanExecute(null)));
+    }
+
+    [AvaloniaFact]
+    public async Task AMaybe_IsCountedOnItsOwn() =>
+        Assert.Equal("Mix · 59:47 · 3 of 6 tracks known · 2 maybe", (await Page(await Playing(0))).Details);
+
     [AvaloniaTheory]
     [InlineData(MixState.Searching, "Finding the tracks in this mix. This can take a few minutes.", null)]
-    [InlineData(MixState.Learning, "Coral is still learning your library: 12,400 of 28,000 tracks.", null)]
+    [InlineData(MixState.Learning, "Coral is still learning your library: 12,400 of 28,000 tracks. About 2 h 45 min left.", null)]
     [InlineData(MixState.Failed, null, "Coral can’t read this file.")]
+    [InlineData(MixState.SearchFailed, null, "Couldn’t look for the tracks. Try again.")]
     public async Task TheLinesStay_InEveryState(MixState state, string? work, string? problem)
     {
-        _mix = _mix with { State = state, Learning = new MixLearningDto { Done = 12_400, Total = 28_000 } };
+        _mix = _mix with { State = state, Learning = new MixLearningDto { Done = 12_400, Total = 28_000, SecondsLeft = 9900 } };
         var page = await Page(await Playing(0));
         Assert.Equal((work, problem, 6), (page.Work, page.Problem, page.Tracklist.Rows.Count));
     }

@@ -55,7 +55,8 @@ enum FolderScanState: Equatable, Sendable {
         case .idle: return nil
         case .waiting: return "Waiting to scan"
         case .listing(let found): return found > 0 ? "Scanning · \(n(found)) files found" : "Scanning"
-        case .reading(let done, let total): return "Scanning · \(n(done)) of \(n(total))"
+        // No total yet (a rescan that finds nothing new): "Scanning", as on Coral.Web.
+        case .reading(let done, let total): return total > 0 ? "Scanning · \(n(done)) of \(n(total))" : "Scanning"
         }
     }
 }

@@ -32,13 +32,13 @@ function album(n: number, name: string): S['AlbumDto'] {
     format: { codec: 'aac', sampleRate: 44100, bitrate: 48000, channels: 1 },
     ...(n === 1 ? musical[t] : {}),
   }))
-  return { id, name, artists: [artist], type: 'Album', releaseYear: 2020 + n, createdAt: `2026-12-0${n}T12:00:00Z`, favorited: false, trackCount: tracks.length, tracks, genres: [genre] }
+  return { id, name, artists: [artist], type: 'Album', releaseYear: 2020 + n, createdAt: `2026-12-0${n}T12:00:00Z`, favorited: false, trackCount: tracks.length, discCount: 1, tracks, genres: [genre] }
 }
 
 export const albums = [album(1, 'Low Tide'), album(2, 'Salt Marsh'), album(3, 'Harbour Lights')]
 const simple = albums.map((a): S['SimpleAlbumDto'] => ({
   id: a.id, name: a.name, artists: a.artists, type: a.type, releaseYear: a.releaseYear, createdAt: a.createdAt, favorited: a.favorited,
-  trackCount: a.trackCount,
+  trackCount: a.trackCount, discCount: a.discCount,
 }))
 const tracks = albums.flatMap((a) => (a.tracks ?? []).map((t): S['TrackDto'] => ({ ...t, album: simple.find((x) => x.id === a.id)! })))
 

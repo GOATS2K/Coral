@@ -422,6 +422,7 @@ namespace Coral.Services.Tests
             Assert.Equal(link.Count, release.Tracks.Count);
             Assert.Equal(release.Tracks.OrderBy(t => t.SortIndex).Select(t => t.Id), release.Tracks.Select(t => t.Id));
             Assert.Equal(link.Count, release.TrackCount);
+            Assert.Equal(release.Tracks.Select(t => Math.Max(t.DiscNumber, 1)).Distinct().Count(), release.DiscCount);
             Assert.Equal(link.Count, artist.Releases.Single(a => a.Id == link.AlbumsId).TrackCount);
         }
 
@@ -433,14 +434,13 @@ namespace Coral.Services.Tests
             var album = Coral.Dto.Mapping.DtoMapper.ProjectToAlbumDto(TestDatabase.Context.Albums);
             var tracks = Coral.Dto.Mapping.DtoMapper.ProjectToTrackDto(TestDatabase.Context.Tracks);
             foreach (var sql in new[] { Sql(albums), Sql(album), Sql(tracks) }) Console.WriteLine(sql + "\n----");
-            // Reads of the Tracks table that aren't the album's track count.
-            static int Reads(string sql) =>
-                System.Text.RegularExpressions.Regex.Matches(sql, "FROM \"Tracks\"").Count
-                - System.Text.RegularExpressions.Regex.Matches(sql, "SELECT COUNT\\(\\*\\)\\s+FROM \"Tracks\"").Count;
-            // An album list reads no track: the count is a COUNT(*), with no track column.
+            // Loads of tracks: a track column read from the Tracks table itself ("t", "t0"…), as a list of tracks has.
+            static int Reads(string sql) => System.Text.RegularExpressions.Regex.Matches(sql, "\"t\\d*\"\\.\"DurationInSeconds\"").Count;
+            // An album list reads no track: COUNT(*) for the tracks and a count of the distinct disc numbers.
             Assert.Contains("SELECT COUNT(*)", Sql(albums));
             Assert.Equal(0, Reads(Sql(albums)));
-            Assert.DoesNotContain("\"DurationInSeconds\"", Sql(albums));
+            foreach (var column in new[] { "Title", "DurationInSeconds", "SortIndex", "TrackNumber", "Comment" })
+                Assert.DoesNotContain($"\"{column}\"", Sql(albums));
             // An album with its tracks reads them once, a track list its own tracks once.
             Assert.Equal(1, Reads(Sql(album)));
             Assert.Equal(1, Reads(Sql(tracks)));

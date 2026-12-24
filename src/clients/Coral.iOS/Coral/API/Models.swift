@@ -83,7 +83,8 @@ extension Album {
 
 extension AlbumDetail {
     var album: Album {
-        Album(id: id, name: name, artists: artists, _type: _type, releaseYear: releaseYear, artworks: artworks, createdAt: createdAt, favorited: favorited)
+        Album(id: id, name: name, artists: artists, _type: _type, releaseYear: releaseYear, releaseDate: releaseDate,
+              artworks: artworks, createdAt: createdAt, favorited: favorited)
     }
 }
 

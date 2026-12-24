@@ -1,0 +1,105 @@
+# 501. Downloads that stop when Coral leaves the screen, and two tests that fail on main
+
+## In the app now
+
+Checked on the simulator against the coral service (main 39ae584d).
+
+| | Autoplay | Download with Coral closed |
+|---|---|---|
+| The app | Works | **Broken** when no music has played since Coral opened |
+| The test | **Broken**: it uses an Autoplay switch that other tests turned off | **Broken** too: it misses the card on the Lock Screen |
+| The test service | Fine | Makes it worse: a fast or repeated download ends before the screen locks |
+
+**Autoplay.** I played the last track of All Eyez On Me and pressed Next. Similar music went on ("You're Nobody" by The
+Notorious B.I.G.) and its row was highlighted. Kodak Dreams did the same.
+
+**Download.** I opened Coral, started Safa Radio (13 tracks, AAC 320), went Home, and had the system close Coral about
+4 s after the start. File downloads were slowed to 4 MB/s, so the whole album takes about 16 s. Each run started fresh.
+
+| | Files handed to iOS | 40 s after Coral closed |
+|---|---|---|
+| The app now, no music played | 0 | 2 of 13 tracks. The Island stays at 17%. The rest starts only when Coral opens |
+| The same, with a trial fix | 13 | All 13 on the phone, the Island is gone, the album shows as downloaded |
+
+## Why
+
+### The download (the app)
+
+- mpv reports `pause = false` when it starts. `Player.handle(.pause)` copies it, so `player.paused` is false with no
+  track. A probe unit test shows it: a new `Player` with `current == nil` has `paused == false`.
+- `DownloadsAwake.keptRunning` reads that as "music plays and keeps Coral running". So it does not ask iOS for a
+  continued processing task, and does not call `DownloadLink.handOver()` when Coral leaves the screen.
+- The files stay in Coral's own session, which stops when iOS suspends or closes Coral.
+- `keptRunning` came with de9c807c (2026-12-21).
+- From the code, an iPhone does the same. I could not check that: the simulator has no continued processing tasks, and
+  it keeps Coral running long after Home, so closing Coral stands in for the suspension.
+
+### `testAutoplay` (the test)
+
+- "Next didn't move on from the last track". More like this had loaded 90 tracks in the run that passed and in the run
+  that failed, on the same album.
+- The unit tests run inside the app. Some set `player.autoplay = false` (`PlayerNowPlayingTests`, `PlayReportTests`,
+  `PositionThrottleTests`), and `Player` saves it in the app's `UserDefaults`. `-uitest-reset` does not clear it.
+- The scheme runs the UI tests first, so the next run on that simulator fails. Reproduced: pass, then
+  `PlayerNowPlayingTests`, then fail.
+
+### `testAlbumFinishesAfterCoralIsClosed` (the test, on top of the app bug)
+
+It fails with "no download card on the Lock Screen", before it closes Coral:
+- iOS asks "Allow Live Activities from Coral?" on the card. The test looks for Allow for 2 s, but the card comes later.
+  Until then the card stays at 0 / 14.
+- It looks for the bar's colour. At 0 / 14 the bar is empty.
+- With a fast album, or one the server has already converted, the download ends before the lock.
+
+## What changes
+
+1. **The app**, `Coral/Player/Player+Engine.swift`: `.pause` from mpv is ignored while there is no track
+   (`current == nil`). `load` already sets `paused` itself, so playing is unchanged. This also makes `paused` right for
+   its other readers (`RemoteControl`).
+2. **`testAutoplay`**: `-uitest-reset` also clears the saved Autoplay switch, before `Player` reads it
+   (`CoralApp.init`, inside `#if DEBUG`). Every UI test then starts with Autoplay on, as a new install does.
+3. **The two background download tests** (`testAlbumFinishesAfterCoralIsClosed`, `testAlbumFinishesInTheBackground`):
+   - A small slow server in the UI test runner (`SlowDownloads`, Network.framework). It passes everything on to the
+     test server and limits file downloads (`/api/stream/tracks/{id}/file`) to a set speed. Coral signs in through it.
+     So the time no longer depends on the album, its quality or the server's saved conversions.
+   - The test waits for Allow or the coloured bar, whichever comes first, and taps Allow when it is there.
+   - The speed goes up once the card has shown and Coral is closed, so the test stays short.
+   - All of today's checks stay: the card shows, it goes without Coral, the album is listed as downloaded. One is new:
+     the album shows Downloaded on the first look after the next launch, so files fetched after opening don't count.
+
+No copy and no design change.
+
+## Files
+
+- `src/clients/Coral.iOS/Coral/Player/Player+Engine.swift`
+- `src/clients/Coral.iOS/Coral/App/CoralApp.swift`
+- `src/clients/Coral.iOS/CoralTests/PlayerQueueTests.swift` (new test)
+- `src/clients/Coral.iOS/CoralUITests/DownloadsUITests.swift`
+- `src/clients/Coral.iOS/CoralUITests/SlowDownloads.swift` (new)
+- `docs/ios-ui-tests.md`: a line about `SlowDownloads`
+
+## Tests
+
+- New unit test: a player with no track stays paused after mpv's first events. It fails on main.
+- `testAlbumFinishesAfterCoralIsClosed` with the new test code: run without the app fix (must fail at the card that
+  never goes) and with it (must pass). Three passes in a row, one on an album the server has already converted.
+- `testAlbumFinishesInTheBackground`: three passes.
+- `testAutoplay`: three passes, each after `PlayerNowPlayingTests` has turned the switch off.
+- `PlayerNowPlayingTests`, `PlayReportTests`, `PlaySeedTests`, `DownloadLinkTests`, `DownloadSessionTests`, and the
+  remote control tests, since they read `paused`.
+- `testPreviousFromAutoplayGoesToQueue`, `testShuffleThenAutoplay`, `testDownloadAlbum`, and what
+  `scripts/ci-smoke-tests.sh` picks.
+- By hand: download with music playing, then with music paused, and leave Coral.
+
+## The pull request
+
+Not internal: people notice the download bug. Suggested title: "Fixed downloads that stopped when you left the iPhone
+app". The description says that Autoplay worked and only its test was wrong.
+
+## Open questions
+
+- None that stop the work.
+- A check on a real iPhone would confirm the fix: open Coral, play nothing, download a large album, lock the phone.
+- Seen on the way, not in this task: when iOS starts Coral for finished files, Coral asks again for the ones whose
+  events have not arrived yet, then cancels them (5 of 13 in the run above). The album is right, but some data may be
+  fetched twice.

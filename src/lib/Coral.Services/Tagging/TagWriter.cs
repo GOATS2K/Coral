@@ -266,6 +266,13 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
         return null;
     }
 
+    /// <summary>
+    /// A file another program holds: ERROR_SHARING_VIOLATION (32) or ERROR_LOCK_VIOLATION (33) on Windows; elsewhere the
+    /// lock .NET takes for FileShare.None, which fails with EWOULDBLOCK (11 on Linux, 35 on macOS).
+    /// </summary>
+    public static bool IsInUse(IOException e) =>
+        OperatingSystem.IsWindows() ? (e.HResult & 0xFFFF) is 32 or 33 : e.HResult is 11 or 35;
+
     // ERROR_SHARING_VIOLATION (32) and ERROR_LOCK_VIOLATION (33), as HRESULTs: only Windows locks a file in use
     private static bool IsSharingViolation(Exception e) => OperatingSystem.IsWindows() && (e.HResult & 0xFFFF) is 32 or 33;
 

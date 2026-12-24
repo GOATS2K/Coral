@@ -606,14 +606,13 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         Assert.Equal(jpg, await File.ReadAllBytesAsync(Path.Combine(folder, "cover.jpg")));
     }
 
-    /// <summary>
-    /// A move between drives copies, then deletes: cut off, both ends are there. The end the library has stays; an
-    /// equal copy goes, and a part copy is set aside under a hidden name the scan skips. No hash is needed.
-    /// </summary>
+    // MARK: Coral deletes, hides or replaces a file only when it can prove it is its own write in a save that isn't finished
+
+    /// <summary>A rename cut off with a file at both ends: Coral can't prove which is its own, so both stay.</summary>
     [SkippableTheory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task AMoveBetweenDrivesCutOff_KeepsTheLibrarysEnd(bool wholeCopy)
+    public async Task ARenameCutOff_WithAFileAtBothEnds_KeepsBoth(bool sameContent)
     {
         Ffmpeg.SkipUnlessInstalled();
         var service = await Start();
@@ -622,22 +621,143 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         var to = Path.Combine(_root, "Elsewhere", "01 Gallileo.flac");
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         var bytes = await File.ReadAllBytesAsync(from);
-        await File.WriteAllBytesAsync(to, wholeCopy ? bytes : bytes[..(bytes.Length / 2)]);
+        var other = sameContent ? bytes : bytes[..(bytes.Length / 2)];
+        await File.WriteAllBytesAsync(to, other);
         var record = _undo.Begin(_user, "rename");
-        record.Moves.Add(new UndoMove(track.Id, from, to));
+        record.Moves.Add(new UndoMove(track.Id, from, to) { Moved = FileProof.Of(from) });
         _undo.Save(_user, record);
 
         await service.Recover(CancellationToken.None);
-        await Scan();
 
         Assert.Equal(bytes, await File.ReadAllBytesAsync(from));
-        Assert.False(File.Exists(to));
-        var setAside = Directory.EnumerateFiles(Path.GetDirectoryName(to)!, "*", new EnumerationOptions { AttributesToSkip = 0 }).ToList();
-        Assert.Equal(wholeCopy ? 0 : 1, setAside.Count);
-        Assert.All(setAside, f => Assert.True(TagWriter.IsTempFile(f)));
-        var after = await TrackById(track.Id);
-        Assert.Equal(from, after.AudioFile.FilePath);
-        Assert.Equal(1, await TestDatabase.Context.Tracks.CountAsync(t => t.AudioFile.LibraryId == _library.Id && t.Title.StartsWith("Gallileo")));
+        Assert.Equal(other, await File.ReadAllBytesAsync(to));
+        Assert.Equal(from, (await TrackById(track.Id)).AudioFile.FilePath);
+        Assert.True(_undo.Last(_user)!.Finished);
+    }
+
+    /// <summary>
+    /// After a finished rename, the old names are taken again (the same content, other content, a new cover.jpg), then
+    /// a restart: every file is still there, with its bytes.
+    /// </summary>
+    [SkippableFact]
+    public async Task AfterAFinishedRename_FilesAtTheOldNames_SurviveARestart()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var folder = Path.Combine(_root, "Neptune - Discovery");
+        var ids = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.LibraryId == _library.Id).Select(t => t.Id).ToListAsync();
+        var before = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).Where(t => ids.Contains(t.Id)).ToListAsync();
+        await service.Rename(_user, new RenameRequestDto(ids, "{albumartist} - {album} ({year})/{track} {title}"), CancellationToken.None);
+        var moved = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).Where(t => ids.Contains(t.Id)).ToListAsync();
+        var newFolder = Path.GetDirectoryName(moved[0].AudioFile.FilePath)!;
+        Assert.True(_undo.Last(_user)!.Finished);
+
+        // The old names again: the first with the same bytes (a backup), the others with other bytes, and a new cover
+        Directory.CreateDirectory(folder);
+        var expected = new Dictionary<string, byte[]>();
+        for (var i = 0; i < before.Count; i++)
+        {
+            var now = moved.Single(t => t.Id == before[i].Id).AudioFile.FilePath;
+            var bytes = await File.ReadAllBytesAsync(now);
+            expected[now] = bytes;
+            expected[before[i].AudioFile.FilePath] = i == 0 ? bytes : [.. bytes.Take(bytes.Length / 2)];
+        }
+        foreach (var (path, bytes) in expected.Where(e => e.Key.StartsWith(folder + Path.DirectorySeparatorChar)))
+            await File.WriteAllBytesAsync(path, bytes);
+        expected[Path.Combine(folder, "cover.jpg")] = await TagFixtures.Picture(_root, "red");
+        await File.WriteAllBytesAsync(Path.Combine(folder, "cover.jpg"), expected[Path.Combine(folder, "cover.jpg")]);
+        foreach (var image in Directory.EnumerateFiles(newFolder).Where(f => !DirectoryScanner.IsAudioPath(f)))
+            expected[image] = await File.ReadAllBytesAsync(image);
+
+        // A restart
+        await Service().Recover(CancellationToken.None);
+
+        foreach (var (path, bytes) in expected)
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+        Assert.Empty(Directory.EnumerateFiles(_root, "*" + TagWriter.TempSuffix, new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }));
+        var after = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).Where(t => ids.Contains(t.Id)).ToListAsync();
+        Assert.All(after, t => Assert.Equal(moved.Single(m => m.Id == t.Id).AudioFile.FilePath, t.AudioFile.FilePath));
+    }
+
+    /// <summary>Another program writes to a file after the save, then Undo: its bytes stay, and the file says so.</summary>
+    [SkippableFact]
+    public async Task Undo_AfterAnotherProgramWroteTheFile_LeavesItsBytes()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var track = await Track("Gallileo");
+        await service.Save(_user, [Change(track.Id, ("title", "Mine"))], SaveTarget.Files, CancellationToken.None);
+        // Another program: a rating and DJ markers
+        var other = new TagWriter(Path.Combine(_root, ".other"), NullLogger<TagWriter>.Instance);
+        Assert.True((await other.WriteAsync(track.AudioFile.FilePath,
+            new TagChanges(new Dictionary<string, string?> { ["rating"] = "5", ["serato_markers"] = "made up" }), null, CancellationToken.None)).Ok);
+        var theirs = await File.ReadAllBytesAsync(track.AudioFile.FilePath);
+
+        var undone = (await service.Undo(_user, CancellationToken.None))!;
+
+        Assert.Equal(theirs, await File.ReadAllBytesAsync(track.AudioFile.FilePath));
+        var file = Assert.Single(undone.Results, r => r.TrackId == track.Id);
+        Assert.Equal(FileOutcome.NotSaved, file.Outcome);
+        Assert.Equal(TagEditService.ChangedSinceSave, file.Reason);
+    }
+
+    /// <summary>An Undo that can't put a file back keeps what it needs: a second Undo puts it back.</summary>
+    [SkippableFact]
+    public async Task AFailedUndo_CanBeTriedAgain()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var track = await Track("Gallileo");
+        var before = await File.ReadAllBytesAsync(track.AudioFile.FilePath);
+        await service.Save(_user, [Change(track.Id, ("title", "Mine"))], SaveTarget.Files, CancellationToken.None);
+
+        TagsSaveResultDto first;
+        // .NET holds FileShare.None with a lock other .NET opens honour, on every system
+        await using (new FileStream(track.AudioFile.FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+            first = (await service.Undo(_user, CancellationToken.None))!;
+        var held = Assert.Single(first.Results, r => r.TrackId == track.Id);
+        Assert.Equal(FileOutcome.NotSaved, held.Outcome);
+        Assert.Equal(TagEditService.InUseReason, held.Reason);
+
+        var second = (await service.Undo(_user, CancellationToken.None))!;
+
+        Assert.Equal(FileOutcome.Saved, Assert.Single(second.Results, r => r.TrackId == track.Id).Outcome);
+        Assert.Equal(before, await File.ReadAllBytesAsync(track.AudioFile.FilePath));
+    }
+
+    /// <summary>
+    /// Undo of a rename while another file has taken an old name: that file stays, the move is kept, and once the name
+    /// is free a second Undo moves the file back. A file another program wrote at the new name is never moved.
+    /// </summary>
+    [SkippableFact]
+    public async Task UndoOfARename_LeavesOtherFiles_AndCanBeTriedAgain()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var ids = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.LibraryId == _library.Id).Select(t => t.Id).OrderBy(i => i).ToListAsync();
+        var before = (await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).Where(t => ids.Contains(t.Id)).ToListAsync())
+            .OrderBy(t => t.Id).ToList();
+        await service.Rename(_user, new RenameRequestDto(ids, "{track} {title} (renamed)"), CancellationToken.None);
+        var moved = (await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).Where(t => ids.Contains(t.Id)).ToListAsync())
+            .OrderBy(t => t.Id).ToList();
+        // The first old name is taken; the second file is changed by another program
+        await File.WriteAllTextAsync(before[0].AudioFile.FilePath, "somebody's");
+        await File.AppendAllTextAsync(moved[1].AudioFile.FilePath, "x");
+        var changed = await File.ReadAllBytesAsync(moved[1].AudioFile.FilePath);
+
+        var first = (await service.Undo(_user, CancellationToken.None))!;
+
+        Assert.All(first.Results, r => Assert.Equal(FileOutcome.NotSaved, r.Outcome));
+        Assert.Equal("somebody's", await File.ReadAllTextAsync(before[0].AudioFile.FilePath));
+        Assert.Equal(changed, await File.ReadAllBytesAsync(moved[1].AudioFile.FilePath));
+        Assert.True(File.Exists(moved[0].AudioFile.FilePath));
+
+        File.Delete(before[0].AudioFile.FilePath);
+        var second = (await service.Undo(_user, CancellationToken.None))!;
+
+        Assert.Equal(FileOutcome.Saved, Assert.Single(second.Results, r => r.TrackId == ids[0]).Outcome);
+        Assert.True(File.Exists(before[0].AudioFile.FilePath));
+        Assert.Equal(changed, await File.ReadAllBytesAsync(moved[1].AudioFile.FilePath));
     }
 
     [SkippableFact]

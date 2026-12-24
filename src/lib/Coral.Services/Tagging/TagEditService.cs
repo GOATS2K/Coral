@@ -317,7 +317,7 @@ public partial class TagEditService(
             results.Add(new FileResultDto(track.Track.Id, Path.GetFileName(track.Path), FileOutcome.Saved, null, false));
         }
         await context.SaveChangesAsync(cancellationToken);
-        undo.Save(userId, record);
+        undo.Finish(userId, record);
         return new TagsSaveResultDto(results, results.Count, true);
     }
 
@@ -398,7 +398,7 @@ public partial class TagEditService(
             switch (written.Outcome)
             {
                 case TagWriteOutcome.Written:
-                    kept.Done = true;
+                    MarkWritten(kept);
                     // The file holds the value now: a Coral-only value of the same tag goes
                     foreach (var key in tags.Keys)
                     {
@@ -421,7 +421,7 @@ public partial class TagEditService(
         }
         _progress.Set(userId, SaveKind.Tags, results.Count, tracks.Count);
         await context.SaveChangesAsync(cancellationToken);
-        undo.Save(userId, record);
+        undo.Finish(userId, record);
         var saved = results.Count(r => r.Outcome != FileOutcome.NotSaved);
         return new TagsSaveResultDto(results, saved, saved > 0);
     }
@@ -451,6 +451,25 @@ public partial class TagEditService(
             return null;
         }
     }
+
+    /// <summary>The file is written: what it is now goes into its Undo, so Undo can prove it is still that.</summary>
+    private void MarkWritten(UndoFile file)
+    {
+        file.Done = true;
+        try
+        {
+            file.Written = FileProof.Of(file.Path, TagHash(file.Path));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UnsupportedTagFormatException or InvalidDataException)
+        {
+            // Without it, Undo can't prove the file is Coral's write and leaves it as it is
+            logger.LogWarning(e, "Coral could not read back {Path} for Undo", file.Path);
+        }
+    }
+
+    /// <summary>The SHA-256 of a file's whole tag as stored, or null for a type Coral doesn't write.</summary>
+    private static string? TagHash(string path) =>
+        TagWriter.Snapshot(path) is { } tag ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(tag)) : null;
 
     private void Wait(EditedTrack track, Dictionary<string, string?> tags, UndoRecord record)
     {
@@ -542,7 +561,7 @@ public partial class TagEditService(
     {
         foreach (var (userId, record, file) in kept)
         {
-            file.Done = true;
+            MarkWritten(file);
             undo.Save(userId, record);
         }
     }
@@ -705,6 +724,10 @@ public partial class TagEditService(
 
     // MARK: Undo
 
+    /// <summary>
+    /// Puts back a file's old tag, only while the file is exactly what the save wrote: its size and time, its tag's
+    /// hash and its audio's digest. Anything else belongs to somebody else: it stays, with "This file changed since.".
+    /// </summary>
     private async Task<FileResultDto> RestoreFile(Guid userId, UndoRecord record, UndoFile file, CancellationToken cancellationToken)
     {
         var name = Path.GetFileName(file.Path);
@@ -718,15 +741,25 @@ public partial class TagEditService(
         try
         {
             var snapshot = await File.ReadAllBytesAsync(kept, cancellationToken);
-            // Cut off before its write: the file still has its old tag
+            // Never written (cut off before its swap): the file still has its old tag
             if (TagWriter.Snapshot(file.Path) is { } now && now.AsSpan().SequenceEqual(snapshot))
                 return new FileResultDto(file.TrackId, name, FileOutcome.Saved, null, false);
-            if (TagWriter.AudioDigest(file.Path) != file.AudioDigest)
+            if (file.Written is not { } written || !written.SameAs(file.Path) || TagHash(file.Path) != written.TagHash
+                || TagWriter.AudioDigest(file.Path) != file.AudioDigest)
                 return Changed();
             own.Add(file.Path);
-            var result = await writer.RestoreAsync(file.Path, snapshot, null, cancellationToken);
+            var result = await writer.RestoreAsync(file.Path, snapshot, new FileStamp(written.Length, written.LastWriteUtc), cancellationToken);
             return result.Ok ? new FileResultDto(file.TrackId, name, FileOutcome.Saved, null, false)
-                : new FileResultDto(file.TrackId, name, FileOutcome.NotSaved, Reason(result), false);
+                : new FileResultDto(file.TrackId, name, FileOutcome.NotSaved, result.Outcome switch
+                {
+                    TagWriteOutcome.InUse => InUseReason,
+                    TagWriteOutcome.ChangedSince => ChangedSinceSave,
+                    _ => Reason(result),
+                }, false);
+        }
+        catch (IOException e) when (TagWriter.IsInUse(e))
+        {
+            return new FileResultDto(file.TrackId, name, FileOutcome.NotSaved, InUseReason, false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or UnsupportedTagFormatException or InvalidDataException)
         {
@@ -743,21 +776,31 @@ public partial class TagEditService(
             return null;
         var ids = record.TrackIds();
         var albums = await AlbumsOf(ids);
-        var result = await queue.Run(ct => UndoRecord(userId, record, ct));
-        undo.Clear(userId);
+        var left = new UndoRecord(record.Kind, record.At, record.Folder) { Finished = true };
+        var result = await queue.Run(ct => UndoRecord(userId, record, left, ct));
+        // What wasn't put back stays, with what it needs, so Undo can be tried again
+        if (left.Files.Count + left.Moves.Count + left.Images.Count > 0)
+            undo.Save(userId, left);
+        else
+            undo.Clear(userId);
         await refresh.Refresh(result.Results.Select(r => r.TrackId).Distinct().ToList(), CancellationToken.None);
         return result with { AlbumMoves = await AlbumMoves(albums) };
     }
 
     public const string ChangedSinceSave = "This file changed since.";
 
-    private async Task<TagsSaveResultDto> UndoRecord(Guid userId, UndoRecord record, CancellationToken cancellationToken)
+    private async Task<TagsSaveResultDto> UndoRecord(Guid userId, UndoRecord record, UndoRecord left, CancellationToken cancellationToken)
     {
         var results = new List<FileResultDto>();
-        // Each file gets its old tag back, byte for byte, while its audio is the one the save wrote and it is still
-        // the track's file. Anything missing (the kept tag, the file) leaves the file as it is: never a guess.
+        // Each file gets its old tag back, byte for byte, while it is exactly what the save wrote and still the track's
+        // file. Anything else (another program wrote to it, the kept tag is gone) leaves the file as it is: never a guess.
         foreach (var file in Enumerable.Reverse(record.Files))
-            results.Add(await RestoreFile(userId, record, file, cancellationToken));
+        {
+            var restored = await RestoreFile(userId, record, file, cancellationToken);
+            results.Add(restored);
+            if (restored.Outcome != FileOutcome.Saved)
+                left.Files.Insert(0, file);
+        }
 
         // Coral-only rows back as they were, in reverse order (a save can touch one row twice)
         foreach (var row in Enumerable.Reverse(record.Overrides))
@@ -782,8 +825,8 @@ public partial class TagEditService(
         foreach (var id in record.Overrides.Select(o => o.TrackId).Distinct().Where(id => results.All(r => r.TrackId != id)))
             results.Add(new FileResultDto(id, "", FileOutcome.Saved, null, false));
 
-        results.AddRange(await UndoMoves(record, cancellationToken));
-        results.AddRange(await UndoCover(userId, record, cancellationToken));
+        results.AddRange(await UndoMoves(record, left, cancellationToken));
+        results.AddRange(await UndoCover(userId, record, left, cancellationToken));
         await context.SaveChangesAsync(cancellationToken);
         return new TagsSaveResultDto(results, results.Count(r => r.Outcome == FileOutcome.Saved), false);
     }

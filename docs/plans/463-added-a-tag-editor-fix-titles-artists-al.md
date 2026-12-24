@@ -293,8 +293,9 @@ any other date is written into TYER as typed.
 written, Coral keeps its whole old tag region, as stored, in the save's own folder in the data folder (`tag-undo/`),
 with a SHA-256 of its audio: FLAC: every metadata block; MP3: the ID3v2 tag in front and the ID3v1 tag at the end
 (Coral never changes what lies between, such as Lyrics3 or APE); Ogg/Opus: the comment header. Undo puts that region
-back through the same safe write, and only while the audio's digest still matches and the file is still the track's
-file; the check is that the copy's region is exactly the kept one. Repeated fields, a second picture and frames Coral
+back through the same safe write, and only while the file is still exactly what the save wrote (size, time, tag hash
+and audio digest, see the rule below) and still the track's file; the check is that the copy's region is exactly the
+kept one. Repeated fields, a second picture and frames Coral
 doesn't know come back without special cases. A kept region that is missing means the file stays as it is ("This file
 changed since."), never "remove the cover".
 
@@ -307,13 +308,19 @@ changed since."), never "remove the cover".
   the first one; at the next start, before any scan, each is finished or taken back by where the file is
   (`TagEditService.Recover`, `TagStartup`), so a killed rename keeps ids, plays and playlists. Tested with 100 kills
   (after a move, and after its path is saved).
-- **The journal holds no hashes** (the user asked whether the start needs them): the place is enough. A move never
-  overwrites, and a move in one drive is one rename, so the file is at one end. A name that only changes its case is
-  told by the name on disk. A move between drives (a folder on another mount) copies, then deletes, so both ends can
-  be there: the end the library has is whole, because its path is saved only after the move. An equal copy at the
-  other end is removed; one that differs was cut off and is set aside under a hidden `.coral-tmp` name, never deleted.
-  A tag save needs none either: its swap is one rename in the same folder, and its Undo has the kept tag and the
-  audio's digest.
+- **The rule (the user's, after QA of 2560b85): Coral deletes, hides or replaces a file only when it can prove that
+  this file is what Coral itself wrote in a save that isn't finished.** This takes back an earlier "no hashes in the
+  journal".
+  - A save is marked finished at its end. `Recover` works only on a save that isn't finished, and marks it finished
+    when it is done. A finished save leaves nothing for a start to do; only Undo uses it.
+  - Each written file records its size, time of last write and the SHA-256 of its tag, next to its audio's digest.
+    Each move records the file's size and time, which a move keeps.
+  - `Recover` never moves, deletes or hides a file. It points a track at the end that holds its own moved file. A file
+    at both ends, or one that isn't the moved file, stays as it is, and so does the track.
+  - Undo changes a file only while it is exactly what the save wrote or moved. Anything else belongs to somebody else:
+    it stays, and that file says "This file changed since." (or "This file is in use."). "Saved" never shows for it.
+  - A failed Undo keeps what it did not put back (the kept tags, the moves, a kept folder image), so it can be tried
+    again.
 - **Folder images are never overwritten**: the folder's cover, and whatever has the new image's name, are moved into
   the save's folder first; Undo deletes only the image the save wrote, checked by its SHA-256, and moves them back.
 - Values only in Coral (rows, Coral-only covers) are undone in the database as before.

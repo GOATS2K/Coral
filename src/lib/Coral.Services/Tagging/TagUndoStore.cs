@@ -9,15 +9,42 @@ namespace Coral.Services.Tagging;
 public record UndoFile(Guid TrackId, string Path, string Snapshot, string AudioDigest)
 {
     public bool Done { get; set; }
+
+    /// <summary>The file as the save left it. Undo changes it only while it is still exactly that.</summary>
+    public FileProof? Written { get; set; }
+}
+
+/// <summary>
+/// What Coral wrote or moved, to prove later that a file is still that and nobody else's: its size and time of last
+/// write, and for a written file the SHA-256 of its tag (its audio has its own digest).
+/// </summary>
+public record FileProof(long Length, DateTime LastWriteUtc, string? TagHash = null)
+{
+    public static FileProof Of(string path, string? tagHash = null)
+    {
+        var info = new FileInfo(path);
+        return new FileProof(info.Length, info.LastWriteTimeUtc, tagHash);
+    }
+
+    /// <summary>Whether the file at the path is still the one proven (the tag hash, when there is one, by the caller).</summary>
+    public bool SameAs(string path)
+    {
+        var info = new FileInfo(path);
+        return info.Exists && info.Length == Length && info.LastWriteTimeUtc == LastWriteUtc;
+    }
 }
 
 /// <summary>A Coral-only row before a save: whether it was there, and its values.</summary>
 public record UndoOverride(Guid TrackId, string Key, bool Existed, string? Value, string? FileValue, bool WritePending);
 
-/// <summary>A file moved by a rename (TrackId) or a cover image moved along. Done: it is at To.</summary>
+/// <summary>
+/// A file moved by a rename (TrackId) or a cover image moved along. Done: it is at To. Moved: its size and time before
+/// the move, which a move keeps: a file at either end that isn't that is somebody else's.
+/// </summary>
 public record UndoMove(Guid? TrackId, string From, string To)
 {
     public bool Done { get; set; }
+    public FileProof? Moved { get; set; }
 }
 
 /// <summary>
@@ -40,6 +67,9 @@ public record ArtworkSnapshot(List<Database.Models.ArtworkPath> Paths, string[] 
 /// <param name="Folder">The save's own folder in the undo store (a name, never a path).</param>
 public record UndoRecord(string Kind, DateTime At, string Folder)
 {
+    /// <summary>The save ran to its end (or a start finished it): a start leaves it alone, only Undo uses it.</summary>
+    public bool Finished { get; set; }
+
     public List<UndoFile> Files { get; init; } = [];
     public List<UndoOverride> Overrides { get; init; } = [];
     public List<UndoMove> Moves { get; init; } = [];
@@ -106,6 +136,13 @@ public class TagUndoStore(string directory, string? pendingDirectory = null)
             foreach (var folder in Directory.EnumerateDirectories(FoldersOf(userId)).Where(f => Path.GetFileName(f) != record.Folder))
                 Directory.Delete(folder, recursive: true);
         }
+    }
+
+    /// <summary>The save ran to its end: written down, so a start never touches its files.</summary>
+    public void Finish(Guid userId, UndoRecord record)
+    {
+        record.Finished = true;
+        Save(userId, record);
     }
 
     public UndoRecord? Last(Guid userId)

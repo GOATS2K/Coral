@@ -158,7 +158,12 @@ public class DirectoryScanner : IDirectoryScanner
         }
     }
 
-    /// <summary>Files from <see cref="ListFiles"/> by folder, as the indexer reads them.</summary>
-    public static IEnumerable<DirectoryGroup> Group(IEnumerable<FileInfo> files) =>
-        files.GroupBy(f => f.Directory?.FullName ?? "").Select(g => new DirectoryGroup(g.Key, g.ToList()));
+    /// <summary>
+    /// Files from <see cref="ListFiles"/> by folder, as the indexer reads them. By path, as RegroupLooseFiles goes, and
+    /// not as the disk lists them: the first folder with a picture gives an album of several folders its cover.
+    /// </summary>
+    public static IEnumerable<DirectoryGroup> Group(IEnumerable<FileInfo> files) => files
+        .GroupBy(f => f.Directory?.FullName ?? "")
+        .OrderBy(g => g.Key, StringComparer.Ordinal)
+        .Select(g => new DirectoryGroup(g.Key, g.ToList()));
 }

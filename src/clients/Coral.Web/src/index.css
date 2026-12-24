@@ -1014,3 +1014,10 @@ dialog.qs::backdrop { background: var(--scrim); }
 /* The sidebar field's hint: "Ctrl K" (⌘K on macOS), gone while the field has focus or text. */
 .search-field .kbd { font: inherit; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; }
 .search-field:focus-within .kbd { display: none; }
+
+/* MARK: Signing in without a password */
+.auth-free { display: flex; gap: 16px; padding: 14px 16px; font-size: 15px; line-height: 20px; color: var(--wash-secondary); }
+.auth-free .ico { flex: none; display: flex; margin-top: 1px; color: var(--text); }
+.auth-free b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; color: var(--text); }
+.auth-other { display: block; margin: 16px auto 0; padding: 4px 8px; font-size: 15px; line-height: 20px; color: var(--wash-secondary); }
+.auth-other:hover { color: var(--text); }

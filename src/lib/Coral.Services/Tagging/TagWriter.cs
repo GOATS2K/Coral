@@ -175,6 +175,9 @@ public class TagWriter(string journalDirectory, IAudioHash audioHash, ILogger<Ta
             Tags = changes.Tags.ToDictionary(c => TagKeys.Normalize(c.Key), c => string.IsNullOrWhiteSpace(c.Value) ? null : c.Value),
         };
 
+    /// <summary>Why Coral can't write the file now, or null when it can (read-only, a format left out, a drive gone).</summary>
+    public static TagWriteOutcome? CannotWrite(string path) => Check(path, null)?.Outcome is { } outcome and not TagWriteOutcome.InUse ? outcome : null;
+
     private static TagWriteResult? Check(string path, FileStamp? expected)
     {
         var folder = Path.GetDirectoryName(path);
@@ -200,6 +203,11 @@ public class TagWriter(string journalDirectory, IAudioHash audioHash, ILogger<Ta
         catch (IOException e) when (IsSharingViolation(e))
         {
             return new TagWriteResult(TagWriteOutcome.InUse);
+        }
+        catch (IOException)
+        {
+            // A read-only drive or share (EROFS) can't be opened for writing either
+            return new TagWriteResult(TagWriteOutcome.ReadOnly);
         }
         return null;
     }

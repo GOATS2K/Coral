@@ -177,8 +177,15 @@ message**: the toast reads "Saved 13 files." The change shows in Coral at once. 
 file is free**: PlaybackSessions raises an event when a device's track stops or changes, and that event puts a job on
 TagWriteWorker's channel at once for the waiting files of the track that was playing (the write still checks that no
 other device plays it). A timed check every 5 minutes, and one at startup, are only a fallback, for a file another
-app holds open on Windows, which Coral can't be told about. Waiting writes are kept in
-`tag-pending/` in the data folder, so they survive a restart.
+app holds open on Windows, which Coral can't be told about. **Waiting writes are kept in the database** as Coral-only
+rows marked "write pending" (`TagOverride.WritePending`, with the file's value when the user saved), and waiting
+renames in `PendingRenames`: they survive a restart, and the scan shows them at once as it shows any Coral-only value.
+"Playing" is the current track (or interlude) of any device in a Play on session, playing or paused: PlaybackCoordinator,
+the one owner of those sessions, swaps in the set of open tracks after each change (`PlayingTracks`) and raises
+`Freed` for the ones that left it. **Two saves for one file while its write waits** merge per tag, the last value
+wins, and each save keeps its own undo step. A cover for a file that waits goes into the undo folder and is written
+the same way. **A rename of a file that is playing** waits on Windows and counts as renamed; on Linux and macOS it
+is renamed at once, as playback goes on there (the stream reads the track by id, so from the new path).
 
 **A file that changed while its write waits is still written, never skipped.** A waiting write keeps only the tags the
 user changed, each with the value the file had when the user saved (its old value) and the new value. When the write
@@ -199,7 +206,10 @@ more than one stream.
 **Why Coral writes these itself and not with ATL** (found in the build): a title-only save through ATL 7.22 turned
 an ID3v2.2 or 2.3 tag into 2.4, dropped Serato's GEOB frames from a 2.2 file, cut binary PRIV frames at their first
 zero byte, split the composer, doubled the comment, turned RVAD into RVA2, wrote "2021-05" back as "2021-05-01",
-and moved M4A's Serato atoms to another name space. So `Tagging/` has its own small writers that work on the file's
+and moved M4A's Serato atoms to another name space. Tried again with the user's settings (`DefaultTagsWhenNoMetadata =
+[RECOMMENDED]`, `FileBufferSize = 8192`) and `ID3v2_tagSubVersion` set to the file's version: Serato's GEOB frames
+then stay, but a 2.2 file still becomes 2.4 and loses iTunNORM and iTunSMPB (gapless playback), a 2.3 file's PRIV
+frames are still cut and its comment doubled, and M4A's Serato atoms still move. So `Tagging/` has its own small writers that work on the file's
 own blocks and frames: a frame, block or comment line nobody changed is copied byte for byte, and only the changed
 ones are written new. ATL still reads every file for the scan, and the check below reads the copy with ATL too.
 M4A needs a writer of its own for atoms and their offsets: a later task.
@@ -237,12 +247,17 @@ any other date is written into TYER as typed.
   has (ignoring case on Windows and macOS).
 - The track keeps its id: the AudioFile path changes in the same step as the move, so plays, favourites, playlists and
   analysis stay. A folder Coral emptied is removed. The cover image moves when every audio file of the folder moves.
-- The file watcher ignores paths Coral itself just changed (`OwnChanges`).
+- The file watcher ignores paths Coral itself just changed (`OwnChanges`, for 2 minutes). Found in the build: without
+  it, the watcher replayed a rename late (after its undo), pointed the tracks at files that were gone, and the next
+  scan deleted them.
+- **An album that moves takes its cover image along**; other files (cue, log, nfo) stay, and the old folder stays when
+  anything is left in it.
 
 ## Cover rules
 
-- **Built on #462 and #470**: "Files" writes the cover into every file of the album at once, never into some of them
-  (with #462 a part-written album could split). New pictures pass #470's `ArtworkImage` checks; the album's cover is
+- **Built on #462 and #470**: "Files" writes the cover into every file of the album at once. When one file can't be
+  written, the others are written only when the album can't split by it (every file has an album tag, so #462's
+  loose-file rules don't apply); else nothing is written, and the not-saved dialog offers the whole cover as Only Coral. New pictures pass #470's `ArtworkImage` checks; the album's cover is
   then picked again by #470's `PickArtwork`.
 - "Folder" writes `cover.jpg` (or replaces the folder's image) only when the folder holds one album.
 - A cover saved **Only in Coral** carries a flag on its Artwork row; later scans' `PickArtwork` keeps it. If the album
@@ -251,7 +266,7 @@ any other date is written into TYER as typed.
 
 ## Undo
 
-The last save per user (tags, renames, cover) is undone from the save toast's Undo ("Saved 13 files." / "Renamed 13
+**Only the last save per user** (tags, renames, cover) is kept, and a new save replaces it. It is undone from the save toast's Undo ("Saved 13 files." / "Renamed 13
 files." / "Saved the cover."). There is no undo control in the editor (the coordinating agent's answer). Coral stores the old
 values, Coral-only rows, paths and the old cover under the data folder and undoes through the same safe write and
 rename steps. A file changed since is skipped ("This file changed since."). Undo of a rename brings the old names and
@@ -259,9 +274,11 @@ folders back.
 
 ## Library at once
 
-`ScanJob` gets a `Files` type: a list of paths and a completion the API awaits. ScanWorker stays the one owner of
-indexing; it reads `Files` jobs from their own channel between a long scan's folders, so a save never waits for a full
-scan. UpdateTrackBulk keeps track ids. Analysis isn't queued again for tag changes.
+A save clears the stored write time of the changed files and queues a scan with a completion (`ScanJob.Done`); the
+scan reads only files whose write time differs, so it reads just those, and keeps their track ids. The save waits for
+it up to 20 seconds; when a long scan is running, the change shows when that is done. ScanWorker stays the one owner of
+indexing. Analysis isn't queued again for tag changes. (In the build this replaced a separate `Files` job type: the
+scan already reads only changed files, and its listing of the library takes seconds.)
 
 ## State and owners (no locks)
 
@@ -286,6 +303,8 @@ All admins only (`[AdminOnly]`), except `GET /api/tracks/ids`. Errors as APIErro
 - `POST /api/tracks/tags/credits/preview`: `{ "artist", "title" }` gives the guests and remixers.
 - `PUT /api/tracks/cover` (the picture and `{ "trackIds", "saveTo": "files" | "folder" | "coral" }`) and
   `DELETE /api/tracks/cover`.
+- `POST /api/tracks/tags/read` `{ "trackIds" }`: the tags of several tracks, for the editor of an album or a pick.
+- `POST /api/tracks/cover/targets` `{ "trackIds" }`: whether Folder can be offered.
 - `POST /api/tracks/tags/undo`: undoes the user's last save.
 - `GET` and `PUT /api/tracks/tags/settings`: Save to and the recent templates.
 - `GET /api/tracks/ids`: see "Picking rows". **Every signed-in user**, like `/api/tracks/page`: everyone can pick

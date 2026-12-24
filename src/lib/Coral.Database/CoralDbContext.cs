@@ -45,6 +45,11 @@ public class CoralDbContext : DbContext
     // Albums a join or split left empty: their ids open the album their tracks went to (AlbumJoins)
     public DbSet<AlbumRedirect> AlbumRedirects { get; set; } = null!;
 
+    // The tag editor (task 463)
+    public DbSet<TagOverride> TagOverrides { get; set; } = null!;
+    public DbSet<TagEditorSetting> TagEditorSettings { get; set; } = null!;
+    public DbSet<PendingRename> PendingRenames { get; set; } = null!;
+
     private readonly ICurrentUser? _currentUser;
     private Guid? _userId;
 
@@ -89,6 +94,15 @@ public class CoralDbContext : DbContext
         modelBuilder.Entity<DataMigration>().HasKey(m => m.Id);
         modelBuilder.Entity<AlbumRedirect>().HasKey(r => r.FromAlbumId);
         modelBuilder.Entity<AlbumRedirect>().HasIndex(r => r.ToAlbumId);
+        modelBuilder.Entity<TagOverride>().HasIndex(o => new { o.TrackId, o.Key }).IsUnique();
+        modelBuilder.Entity<TagOverride>()
+            .HasOne(o => o.Track).WithMany().HasForeignKey(o => o.TrackId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<TagEditorSetting>().HasIndex(s => s.UserId).IsUnique();
+        modelBuilder.Entity<PendingRename>().HasIndex(r => r.TrackId).IsUnique();
+        modelBuilder.Entity<PendingRename>()
+            .HasOne(r => r.Track).WithMany().HasForeignKey(r => r.TrackId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<TagEditorSetting>()
+            .HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
 
         // Configure CURRENT_TIMESTAMP defaults for all BaseTable entities
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())

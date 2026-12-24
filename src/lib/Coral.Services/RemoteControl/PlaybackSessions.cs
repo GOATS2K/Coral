@@ -331,6 +331,22 @@ public class PlaybackSessions
         return messages;
     }
 
+    /// <summary>The track every session has open now (playing or paused), and any interlude.</summary>
+    public System.Collections.Immutable.ImmutableHashSet<Guid> OpenTrackIds()
+    {
+        var ids = System.Collections.Immutable.ImmutableHashSet.CreateBuilder<Guid>();
+        foreach (var session in _users.Values)
+        {
+            if (session.ActiveId == null)
+                continue;
+            if (session.State.Interlude is { } interlude)
+                ids.Add(interlude.TrackId);
+            if (session.State.CurrentItemId is { } item && session.Queue.FirstOrDefault(q => q.ItemId == item) is { } current)
+                ids.Add(current.TrackId);
+        }
+        return ids.ToImmutable();
+    }
+
     public PlaybackSnapshotDto? Snapshot(Guid userId, DateTimeOffset now) =>
         _users.TryGetValue(userId, out var session)
             ? new PlaybackSnapshotDto(Devices(session), Stamp(session.State, now), QueueOf(session))

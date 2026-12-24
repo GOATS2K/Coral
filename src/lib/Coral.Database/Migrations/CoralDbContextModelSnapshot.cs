@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223211018_LooseFilesPending";
+    public override string LastMigrationId => "20261224105500_TagEditor";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -309,6 +309,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Colors")
                     .IsRequired()
                     .HasColumnType("TEXT");
+
+                b.Property<bool>("CoralOnly")
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
@@ -638,6 +641,37 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("MusicLibraries");
             });
 
+        modelBuilder.Entity("Coral.Database.Models.PendingRename", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<string>("TargetPath")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("TrackId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TrackId")
+                    .IsUnique();
+
+                b.ToTable("PendingRenames");
+            });
+
         modelBuilder.Entity("Coral.Database.Models.Playlist", b =>
             {
                 b.Property<Guid>("Id")
@@ -756,6 +790,85 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("SkippedFiles");
+            });
+
+        modelBuilder.Entity("Coral.Database.Models.TagEditorSetting", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<string>("RecentNameTemplates")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("RecentRenameTemplates")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("SaveTo")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId")
+                    .IsUnique();
+
+                b.ToTable("TagEditorSettings");
+            });
+
+        modelBuilder.Entity("Coral.Database.Models.TagOverride", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<string>("FileValue")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("TrackId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<string>("Value")
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("WritePending")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TrackId", "Key")
+                    .IsUnique();
+
+                b.ToTable("TagOverrides");
             });
 
         modelBuilder.Entity("Coral.Database.Models.Track", b =>
@@ -1219,6 +1332,17 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("User");
             });
 
+        modelBuilder.Entity("Coral.Database.Models.PendingRename", b =>
+            {
+                b.HasOne("Coral.Database.Models.Track", "Track")
+                    .WithMany()
+                    .HasForeignKey("TrackId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Track");
+            });
+
         modelBuilder.Entity("Coral.Database.Models.Playlist", b =>
             {
                 b.HasOne("Coral.Database.Models.User", "User")
@@ -1244,6 +1368,28 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Playlist");
+
+                b.Navigation("Track");
+            });
+
+        modelBuilder.Entity("Coral.Database.Models.TagEditorSetting", b =>
+            {
+                b.HasOne("Coral.Database.Models.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("User");
+            });
+
+        modelBuilder.Entity("Coral.Database.Models.TagOverride", b =>
+            {
+                b.HasOne("Coral.Database.Models.Track", "Track")
+                    .WithMany()
+                    .HasForeignKey("TrackId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
                 b.Navigation("Track");
             });

@@ -1,3 +1,4 @@
+using Coral.Services.Tagging;
 using System.Text;
 using System.Text.RegularExpressions;
 using Coral.BulkExtensions;
@@ -115,6 +116,18 @@ public class IndexerService : IIndexerService
 
     /// <summary>The admin's artist-name rules (W19), loaded once per scan.</summary>
     private ArtistNameRules? _nameRules;
+
+    /// <summary>Tags changed only in Coral, by file path, loaded once per scan (task 463).</summary>
+    private Dictionary<string, Dictionary<string, string?>> _overrides = new();
+
+    /// <summary>The file as ATL reads it, with the tags changed only in Coral in place of the file's own.</summary>
+    private ATL.Track ReadFile(string path)
+    {
+        var track = AtlFile.Read(path);
+        if (_overrides.TryGetValue(path, out var overrides))
+            AtlOverrides.Apply(track, overrides);
+        return track;
+    }
 
     // Albums with tracks indexed since the last batch was saved: they get their credits, order and type with it
     private readonly HashSet<Guid> _albumsInBatch = new();
@@ -420,6 +433,13 @@ public class IndexerService : IIndexerService
         // Without the image library nothing is copied or extracted, so no copy is left without artwork
         if (_albumsPickedThisScan.Contains(album.Id) || !_artworkService.CanReadImages())
             return;
+
+        // A cover chosen in Coral only (the tag editor's "Only Coral") stays until the user changes it
+        if (await _context.Artworks.AnyAsync(a => a.AlbumId == album.Id && a.CoralOnly, cancellationToken))
+        {
+            _albumsPickedThisScan.Add(album.Id);
+            return;
+        }
 
         string? artworkPath = null;
         var folderImage = folderIsAlbum
@@ -1580,7 +1600,7 @@ public class IndexerService : IIndexerService
             {
                 try
                 {
-                    var track = AtlFile.Read(file.FullName);
+                    var track = ReadFile(file.FullName);
                     if (await HasAudio(track, cancellationToken))
                     {
                         analyzedTracks.Add(track);
@@ -1622,6 +1642,7 @@ public class IndexerService : IIndexerService
     {
         library = await GetLibrary(library);
         _nameRules = await ArtistNameRules.Load(_context, cancellationToken);
+        _overrides = await TagOverrideStore.ByPath(_context, library.Id, cancellationToken);
         // LastScan is set only when a scan finishes, so a first scan stopped and run again is still a first scan
         _firstScan = library.LastScan == default;
         _fileDates.Clear();

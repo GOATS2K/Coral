@@ -1658,6 +1658,196 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/{trackId}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A track's tags as the editor shows them: the file's, with the values only in Coral marked. */
+        get: operations["TrackTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Changes a track's tags. A tag that isn't sent stays; null removes it. */
+        patch: operations["SaveTrackTags"];
+        trace?: never;
+    };
+    "/api/tracks/tags/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The tags of several tracks, in the order asked for. */
+        post: operations["ReadTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Changes the tags of several tracks, each with its own changes: one save, one undo, a result per file. */
+        patch: operations["SaveTags"];
+        trace?: never;
+    };
+    "/api/tracks/rename/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Every file's new name and folder from a template, before anything changes. */
+        post: operations["PreviewRename"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Renames (and moves) files after a template. Never over another file, never out of the music folder. */
+        post: operations["Rename"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/tags/from-names/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The tags a template reads out of each file name, after find and replace and casing. */
+        post: operations["PreviewFromNames"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/tags/credits/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The main artists, guests and remixers Coral reads from an artist and a title, as the scan will. */
+        post: operations["PreviewCredits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/cover/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Where a cover for these tracks can go: Folder only when they are one album alone in its folder. */
+        post: operations["CoverTargets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves a new cover for the tracks: into the files, the album's folder, or only into Coral. */
+        put: operations["SaveCover"];
+        post?: never;
+        /** Removes the tracks' cover: from the files, the album's folder, or the one only in Coral. */
+        delete: operations["RemoveCover"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/tags/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes back the user's last save of tags, names or cover. A file changed since is left as it is. */
+        post: operations["UndoTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/tags/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's tag editor settings: where changes go, and their recent templates. */
+        get: operations["TagSettings"];
+        /** Saves the user's tag editor settings. */
+        put: operations["SaveTagSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transcodes/{transcodeId}": {
         parameters: {
             query?: never;
@@ -1770,6 +1960,11 @@ export interface components {
         };
         ApiError: {
             error: string;
+        };
+        AppDataDto: {
+            name: string;
+            /** Format: int32 */
+            size: number;
         };
         ArtistCoCreditDto: {
             id: string;
@@ -1921,6 +2116,13 @@ export interface components {
             currentPassword?: string | null;
             newPassword: string;
         };
+        CoverRemoveDto: {
+            trackIds: string[];
+            saveTo: components["schemas"]["SaveTarget"];
+        };
+        CoverTargetsDto: {
+            folderOffered: boolean;
+        };
         CreatePlaylistRequest: {
             name: string;
             description?: string | null;
@@ -1930,6 +2132,14 @@ export interface components {
             username: string;
             password: string;
             role: components["schemas"]["UserRole"];
+        };
+        CreditDto: {
+            name: string;
+            role: string;
+        };
+        CreditsRequestDto: {
+            artist?: string | null;
+            title?: string | null;
         };
         DeviceDto: {
             /** Format: uuid */
@@ -1981,9 +2191,40 @@ export interface components {
             /** Format: int32 */
             artists: number;
         };
+        /** @enum {string} */
+        FileOutcome: "Saved" | "Waiting" | "NotSaved";
+        FileResultDto: {
+            /** Format: uuid */
+            trackId: string;
+            fileName: string;
+            outcome: components["schemas"]["FileOutcome"];
+            reason?: string | null;
+            canSaveInCoral: boolean;
+        };
         FileWatcherSettings: {
             /** Format: int32 */
             debounceSeconds: number;
+        };
+        FromNamesItemDto: {
+            /** Format: uuid */
+            trackId: string;
+            fileName: string;
+            values?: string[] | null;
+            changes: {
+                [key: string]: string | null;
+            };
+        };
+        FromNamesPreviewDto: {
+            names: string[];
+            files: components["schemas"]["FromNamesItemDto"][];
+            /** Format: int32 */
+            misses: number;
+        };
+        FromNamesRequestDto: {
+            trackIds: string[];
+            template: string;
+            replace?: components["schemas"]["TextSwapDto"][] | null;
+            case: components["schemas"]["NameCase"];
         };
         GenreDto: {
             /** Format: uuid */
@@ -2171,6 +2412,8 @@ export interface components {
         };
         /** @enum {string} */
         MusicalKeySource: "Tag" | "Estimated";
+        /** @enum {string} */
+        NameCase: "Keep" | "Title" | "Sentence" | "Lower" | "Upper";
         NeverSplitRequest: {
             name: string;
             mergeIds?: string[] | null;
@@ -2405,8 +2648,32 @@ export interface components {
         RenameDeviceRequest: {
             name?: string | null;
         };
+        RenameItemDto: {
+            /** Format: uuid */
+            trackId: string;
+            now: string;
+            name: string;
+            folder: string;
+            blocked: boolean;
+            needs: string[];
+            moves: boolean;
+            changes: boolean;
+        };
+        RenamePreviewDto: {
+            files: components["schemas"]["RenameItemDto"][];
+            error?: string | null;
+            /** Format: int32 */
+            count: number;
+            coverMoves: boolean;
+        };
+        RenameRequestDto: {
+            trackIds: string[];
+            template: string;
+        };
         /** @enum {string} */
         RepeatMode: "Off" | "All" | "One";
+        /** @enum {string} */
+        SaveTarget: "Files" | "Folder" | "Coral";
         ScanInitiatedDto: {
             scans: components["schemas"]["ScanRequestInfo"][];
         };
@@ -2636,12 +2903,44 @@ export interface components {
             maxConcurrentInstances: number;
             os: components["schemas"]["OperatingSystem"];
         };
+        TagEditorSettingsDto: {
+            saveTo: components["schemas"]["SaveTarget"];
+            recentRenameTemplates: string[];
+            recentNameTemplates: string[];
+        };
+        TagValueDto: {
+            key: string;
+            value?: string | null;
+            coralOnly: boolean;
+            fileValue?: string | null;
+        };
+        TagsBatchSaveDto: {
+            tracks: components["schemas"]["TrackTagsChangeDto"][];
+            saveTo: components["schemas"]["SaveTarget"];
+        };
+        TagsSaveDto: {
+            tags: {
+                [key: string]: string | null;
+            };
+            saveTo: components["schemas"]["SaveTarget"];
+            stamp?: string | null;
+        };
+        TagsSaveResultDto: {
+            results: components["schemas"]["FileResultDto"][];
+            /** Format: int32 */
+            saved: number;
+            canUndo: boolean;
+        };
         TakeOverDto: {
             state: components["schemas"]["PlaybackStateDto"];
             queue: components["schemas"]["PlaybackQueueDto"];
             play: boolean;
             /** Format: uuid */
             transferId: string;
+        };
+        TextSwapDto: {
+            find: string;
+            replace: string;
         };
         TrackDto: {
             /** Format: uuid */
@@ -2675,6 +2974,9 @@ export interface components {
         TrackFileDto: {
             path: string;
         };
+        TrackIdsRequestDto: {
+            trackIds: string[];
+        };
         TrackKeyDto: {
             camelot: string;
             name: string;
@@ -2687,6 +2989,27 @@ export interface components {
             relaxed: number;
             /** Format: float */
             happy: number;
+        };
+        TrackTagsChangeDto: {
+            /** Format: uuid */
+            trackId: string;
+            tags: {
+                [key: string]: string | null;
+            };
+            stamp?: string | null;
+        };
+        TrackTagsDto: {
+            /** Format: uuid */
+            trackId: string;
+            fileName: string;
+            folder: string;
+            format: string;
+            writable: boolean;
+            notWritable?: string | null;
+            tags: components["schemas"]["TagValueDto"][];
+            appData: components["schemas"]["AppDataDto"][];
+            hasCover: boolean;
+            stamp: string;
         };
         TranscodeJobDto: {
             /** Format: uuid */
@@ -6377,6 +6700,402 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TrackTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackTagsDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SaveTrackTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagsSaveDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ReadTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackIdsRequestDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackTagsDto"][];
+                };
+            };
+        };
+    };
+    SaveTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagsBatchSaveDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PreviewRename: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameRequestDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenamePreviewDto"];
+                };
+            };
+        };
+    };
+    Rename: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameRequestDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PreviewFromNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FromNamesRequestDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FromNamesPreviewDto"];
+                };
+            };
+        };
+    };
+    PreviewCredits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditsRequestDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditDto"][];
+                };
+            };
+        };
+    };
+    CoverTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackIdsRequestDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverTargetsDto"];
+                };
+            };
+        };
+    };
+    SaveCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    picture?: string;
+                    trackIds?: string[];
+                    saveTo?: components["schemas"]["SaveTarget"];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RemoveCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoverRemoveDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    UndoTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TagSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagEditorSettingsDto"];
+                };
+            };
+        };
+    };
+    SaveTagSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagEditorSettingsDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagEditorSettingsDto"];
                 };
             };
         };

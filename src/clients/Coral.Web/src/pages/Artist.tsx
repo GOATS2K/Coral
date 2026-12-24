@@ -32,14 +32,14 @@ function useNarrow() {
   }, () => window.matchMedia(narrowQuery).matches)
 }
 
-/** The number of columns of a card grid (auto-fill, 150px minimum, gap 24). */
+/** The number of columns of the artist grid (auto-fill, 180px minimum, gap 24: `.disco-all.grid .cards.wrap`). */
 function useColumns() {
   const ref = useRef<HTMLDivElement>(null)
   const [cols, setCols] = useState(6)
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const ro = new ResizeObserver(() => setCols(Math.max(1, Math.floor((el.clientWidth + 24) / 174))))
+    const ro = new ResizeObserver(() => setCols(Math.max(1, Math.floor((el.clientWidth + 24) / (180 + 24)))))
     ro.observe(el)
     return () => ro.disconnect()
   }, [])

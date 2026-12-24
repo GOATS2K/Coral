@@ -110,6 +110,8 @@ test('Back shows the same place at once, and loads only the old pages on screen'
   const before = await scrollTop(page)
   await cards.last().click()
   await expect(page).toHaveURL(/\/artists\//)
+  // Search has closed, so the change below loads nothing of it.
+  await expect(page.locator('.count')).toHaveCount(0)
   // The library changes meanwhile: every page is old.
   await page.evaluate(async () => (await import('/src/api/queries.ts') as unknown as { libraryChanged: () => Promise<void> }).libraryChanged())
   const asked = offsets(page, 'Artists')

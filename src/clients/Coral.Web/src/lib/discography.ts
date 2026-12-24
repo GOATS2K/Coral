@@ -43,3 +43,17 @@ export function discographyPages(groups: ReleaseGroup[]) {
   groups.flatMap((g) => orderReleases(g.list, 'newest')).forEach((r, i) => pages.set(r.id, Math.floor(i / discographyPageSize)))
   return pages
 }
+
+/**
+ * A release's height before it is drawn: its line (and the space under it), then its tracks and disc headings. Phones:
+ * the 88 cover's line. Matches index.css (.rb-line, .release-block .rt-list, .tr, .rt-list .disc).
+ */
+export function releaseHeight(r: Pick<SimpleAlbum, 'trackCount' | 'discCount'>, narrow: boolean) {
+  return (narrow ? 112 : 160) + tracksHeight(r)
+}
+
+/** The height of a release's track rows and disc headings (32 each, 8 above the first and 24 above the next). */
+export function tracksHeight(r: Pick<SimpleAlbum, 'trackCount' | 'discCount'>) {
+  const discs = r.discCount ?? 1
+  return 52 * (r.trackCount || 0) + (discs > 1 ? 32 * discs + 8 + 24 * (discs - 1) : 0)
+}

@@ -175,6 +175,48 @@ test('a track plays the matches from there, past the loaded ones, with 100 befor
   expect(errors).toEqual([])
 })
 
+test('a double-click plays at once, and the rest joins the queue with no restart', async ({ page, server, errors }) => {
+  await page.goto('/search?q=reef&type=Tracks')
+  await expect(page.locator('.tracks .tr').first()).toBeVisible()
+  await content(page).evaluate((el) => { el.scrollTop = 150 * 52 })
+  const later = server.hold(searchPath)
+  let streams = 0
+  page.on('request', (r) => { if (r.url().includes(`/tracks/${reef[150].track.id}/`) || r.url().includes(`stream/${reef[150].track.id}`)) streams++ })
+  await page.getByRole('listitem', { name: 'Reef Track 151' }).dblclick()
+  // The server hasn't answered: the loaded matches play.
+  await expect.poll(async () => (await queue(page)).ids.length).toBe(150)
+  const player = page.getByRole('region', { name: 'Player' }).filter({ visible: true })
+  await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible()
+  const playing = () => page.evaluate(async () => {
+    const atoms = await import('/src/state/atoms.ts') as unknown as Record<string, unknown>
+    const { store } = (window as unknown as { __coral: { store: { get: (a: unknown) => unknown } } }).__coral
+    return (store.get(atoms.queueAtom) as { key: string }[])[store.get(atoms.indexAtom) as number].key
+  })
+  const [key, before] = [await playing(), streams]
+  later.release()
+  await expect.poll(async () => (await queue(page)).ids.length).toBe(400)
+  expect(await queue(page)).toEqual({ ids: reef.slice(50).map((r) => r.track.id), index: 100 })
+  expect(await playing()).toBe(key)
+  expect(streams).toBe(before)
+  expect(errors).toEqual([])
+})
+
+test('with shuffle on, the rest joins the tracks to come', async ({ page, server }) => {
+  await page.goto('/search?q=reef&type=Tracks')
+  await expect(page.locator('.tracks .tr').first()).toBeVisible()
+  await page.evaluate(async () => (await import('/src/player/engine.ts') as unknown as { setShuffle: (on: boolean) => void }).setShuffle(true))
+  const later = server.hold(searchPath)
+  await page.getByRole('button', { name: 'Play Reef Track 003' }).click()
+  await expect.poll(async () => (await queue(page)).ids.length).toBe(200)
+  later.release()
+  await expect.poll(async () => (await queue(page)).ids.length).toBe(450)
+  const { ids, index } = await queue(page)
+  expect(index).toBe(0)
+  expect(ids[0]).toBe(reef[2].track.id)
+  expect(new Set(ids).size).toBe(450)
+  expect(ids.slice(200)).not.toEqual(reef.slice(200).map((r) => r.track.id))
+})
+
 test('a track under All plays on past the overview', async ({ page }) => {
   await page.goto('/search?q=reef')
   await page.getByRole('button', { name: 'Play Reef Track 002' }).click()
@@ -187,7 +229,7 @@ test('an album started while a match’s tracks load keeps its own queue', async
   await expect(page.locator('.tracks .tr').first()).toBeVisible()
   const next = server.hold(searchPath)
   await page.getByRole('button', { name: 'Play Reef Track 001' }).click()
-  await expect.poll(() => next.requests()).toBe(3)
+  await expect.poll(() => next.requests()).toBe(2)
   const album = albums[1].tracks ?? []
   await page.evaluate(async (t) => {
     (await import('/src/player/engine.ts') as unknown as { playTracks: (t: unknown[], i: number, c: unknown) => void }).playTracks(t, 0, { kind: 'album', id: 'album' })

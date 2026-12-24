@@ -1,5 +1,5 @@
 import { useAtomValue } from 'jotai'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, NavigationType, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { api, get, type Schemas, type SimpleAlbum, type Track } from '../api/client'
 import { rememberAlbums } from '../lib/albums'
@@ -8,6 +8,7 @@ import { keys } from '../api/queries'
 import { useServer } from '../lib/hooks'
 import { contentScroller, placeOf, useKeepPlace } from '../lib/keepPlace'
 import { trackMenu } from '../lib/menus'
+import type { Run } from '../lib/playFromServer'
 import { useRowWindow, type RowMetrics } from '../lib/rowWindow'
 import { playMatches, useMatches, type MatchFilter } from '../lib/searchMatches'
 import * as engine from '../player/engine'
@@ -108,7 +109,7 @@ function SearchVisit() {
                   <div role="list" style={{ margin: '0 -12px' }}>
                     {tracks.slice(0, 4).map((t, i) => (
                       <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} menu={() => trackMenu(t)}
-                        onPlay={() => playMatches(q, i, tracks, r.totalTracks)} />
+                        onPlay={() => playMatches(q, i, { first: 0, tracks }, r.totalTracks)} />
                     ))}
                   </div>
                 </section>
@@ -178,7 +179,29 @@ function Matches({ list, q, type, back, onVisit }: { list: string; q: string; ty
   const { rows, total, pages, sentinel, last } = useMatches<MatchItem>(q, type, view, back?.pages ?? 1)
   const near = useRowWindow(box, rows.length, back?.rows)
   if (near.view !== view) setView(near.view)
+  // The row with the focus stays in the page wherever the list scrolls, at its own place: the keys scroll from it.
+  const [focused, setFocused] = useState<string | null>(null)
+  const kept = useMemo(() => focused === null ? -1 : rows.findIndex((r) => r.item.id === focused), [rows, focused])
   const drawn = rows.slice(near.from, near.to)
+  if (kept >= 0 && kept < near.from) drawn.unshift(rows[kept])
+  else if (kept >= near.to) drawn.push(rows[kept])
+  const away = kept >= 0 && (kept < near.from || kept >= near.to) ? near.place(kept) : undefined
+  const styleOf = (id: string) => id === focused ? away : undefined
+  const children = () => Array.from(box.current?.children ?? [])
+  const childOf = (el: Element) => children().findIndex((c) => c.contains(el))
+  const onFocus = (e: FocusEvent) => setFocused(drawn[childOf(e.target)]?.item.id ?? null)
+  // The window losing the focus blurs too, but its element stays the active one.
+  const onBlur = () => { if (!box.current?.contains(document.activeElement)) setFocused(null) }
+  // Tab from a row that has scrolled away goes on where the list is, so it never jumps back.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || kept < 0 || !near.view || (kept >= near.view.first && kept <= near.view.last)) return
+    const top = contentScroller()?.getBoundingClientRect().top ?? 0
+    const next = children().find((c) => !c.contains(document.activeElement) && c.getBoundingClientRect().top >= top + topBar)
+    const target = next?.matches(focusable) ? next : next?.querySelector(focusable)
+    if (!(target instanceof HTMLElement)) return
+    e.preventDefault()
+    target.focus({ preventScroll: true })
+  }
   const current = useAtomValue(currentAtom)
   const { metrics } = near
   useEffect(() => onVisit({ list, pages, rows: metrics }), [list, pages, metrics, onVisit])
@@ -187,17 +210,17 @@ function Matches({ list, q, type, back, onVisit }: { list: string; q: string; ty
   // One function for every row, so a new page or a scroll draws none of the old rows again.
   const now = useRef({ rows, total })
   useEffect(() => { now.current = { rows, total } }, [rows, total])
-  const play = useCallback((index: number) => playMatches(q, index, inOrder(now.current.rows as Row<Track>[]), now.current.total ?? 0), [q])
+  const play = useCallback((index: number) => playMatches(q, index, around(now.current.rows as Row<Track>[], index), now.current.total ?? 0), [q])
   if (total === 0) return <NoResults q={q} />
   return (
     <>
       {total !== undefined && <p className="count num">{plural(total, noun[type])}</p>}
-      <div ref={box} style={near.style} {...(type === 'Tracks' ? { role: 'list', className: 'tracks' } : { className: 'cards wrap' })}>
+      <div ref={box} style={near.style} onFocus={onFocus} onBlur={onBlur} onKeyDown={onKeyDown} {...(type === 'Tracks' ? { role: 'list', className: 'tracks' } : { className: 'cards wrap' })}>
         {type === 'Tracks' && (drawn as Row<Schemas['TrackDto']>[]).map(({ item: t, index }) => (
-          <TrackMatch key={t.id} track={t} index={index} of={total ?? 0} playing={current?.track.id === t.id} onPlay={play} />
+          <TrackMatch key={t.id} track={t} index={index} of={total ?? 0} playing={current?.track.id === t.id} onPlay={play} style={styleOf(t.id)} />
         ))}
-        {type === 'Albums' && (drawn as Row<SimpleAlbum>[]).map(({ item }) => <AlbumMatch key={item.id} album={item} />)}
-        {type === 'Artists' && (drawn as Row<Schemas['SimpleArtistDto']>[]).map(({ item }) => <ArtistMatch key={item.id} artist={item} />)}
+        {type === 'Albums' && (drawn as Row<SimpleAlbum>[]).map(({ item }) => <AlbumMatch key={item.id} album={item} style={styleOf(item.id)} />)}
+        {type === 'Artists' && (drawn as Row<Schemas['SimpleArtistDto']>[]).map(({ item }) => <ArtistMatch key={item.id} artist={item} style={styleOf(item.id)} />)}
       </div>
       {error && <LoadError message={error} retrying={last.isFetching} onRetry={retry} />}
       {sentinel}
@@ -206,10 +229,10 @@ function Matches({ list, q, type, back, onVisit }: { list: string; q: string; ty
 }
 
 // A list can have thousands of rows: each draws once, and again only when it changes.
-const TrackMatch = memo(function TrackMatch({ track, index, of, playing, onPlay }: { track: Track; index: number; of: number; playing: boolean; onPlay: (index: number) => void }) {
+const TrackMatch = memo(function TrackMatch({ track, index, of, playing, onPlay, style }: { style?: CSSProperties; track: Track; index: number; of: number; playing: boolean; onPlay: (index: number) => void }) {
   return (
     <TrackRow track={track} playing={playing} subtitle={<TrackSubtitle track={track} album />} menu={() => trackMenu(track)} onPlay={() => onPlay(index)}
-      rowProps={{ 'aria-setsize': of, 'aria-posinset': index + 1 }} />
+      rowProps={{ 'aria-setsize': of, 'aria-posinset': index + 1, style }} />
   )
 })
 const AlbumMatch = memo(AlbumCard)
@@ -218,10 +241,16 @@ const ArtistMatch = memo(ArtistCard)
 type MatchItem = Schemas['TrackDto'] | SimpleAlbum | Schemas['SimpleArtistDto']
 type Row<T> = { item: T; index: number }
 
-/** The loaded tracks up to the first gap (a match that showed twice), so each one's place is the server's. */
-function inOrder(rows: Row<Track>[]) {
-  const gap = rows.findIndex((r, i) => r.index !== i)
-  return (gap < 0 ? rows : rows.slice(0, gap)).map((r) => r.item)
+/** What Tab stops at in a row or card, and the height of the top bar that lies over the list. */
+const focusable = 'a[href], button, [tabindex="0"]', topBar = 64
+
+/** The loaded tracks around a place, up to a gap (a match that showed twice), so each one's place is the server's. */
+function around(rows: Row<Track>[], index: number): Run {
+  const at = rows.findIndex((r) => r.index === index)
+  let first = at, end = at + 1
+  while (first > 0 && rows[first - 1].index === rows[first].index - 1) first--
+  while (end < rows.length && rows[end].index === rows[end - 1].index + 1) end++
+  return { first: rows[first].index, tracks: rows.slice(first, end).map((r) => r.item) }
 }
 
 /** Top result has no Play button (iOS rule). A track plays alone, as on iOS. An artist or album opens its page. */
@@ -255,9 +284,9 @@ function TopResult({ top, q }: { top: Schemas['SearchTopResult'], q: string }) {
   return null
 }
 
-function ArtistCard({ artist }: { artist: Schemas['SimpleArtistDto'] }) {
+function ArtistCard({ artist, style }: { artist: Schemas['SimpleArtistDto']; style?: CSSProperties }) {
   return (
-    <Link to={`/artists/${artist.id}`} className="card">
+    <Link to={`/artists/${artist.id}`} className="card" style={style}>
       <div className="person"><I.Person size={56} /></div>
       <b className="ell">{artist.name}</b>
       <i>Artist</i>

@@ -24,7 +24,8 @@ export function useRowWindow(list: RefObject<HTMLElement | null>, count: number,
     const el = list.current
     if (!el || !has) return
     const measure = () => {
-      const rows = el.children
+      // The row kept for its focus is out of the flow (`place`).
+      const rows = Array.from(el.children).filter((r) => (r as HTMLElement).style.position !== 'absolute')
       if (rows.length < 2) return
       const top = (i: number) => rows[i].getBoundingClientRect().top
       let n = 1
@@ -65,6 +66,12 @@ export function useRowWindow(list: RefObject<HTMLElement | null>, count: number,
   const bottom = Math.floor((view?.last ?? 0) / columns)
   const start = Math.max(0, Math.floor(top / step) * step - spare)
   const end = Math.min(lines, Math.ceil((bottom + 1) / step) * step + spare)
-  const style: CSSProperties = height ? { paddingTop: start * height, paddingBottom: (lines - end) * height } : {}
-  return { from: start * columns, to: end * columns, style, view, metrics }
+  // `relative`: what a row kept outside the drawn part is placed in.
+  const style: CSSProperties = height ? { position: 'relative', paddingTop: start * height, paddingBottom: (lines - end) * height } : {}
+  /** Where an item outside the drawn part goes, out of the flow: its own line, and in a grid its own column. */
+  const place = (at: number): CSSProperties => ({
+    position: 'absolute', top: Math.floor(at / columns) * height, left: 0, right: 0,
+    ...(columns > 1 ? { gridColumn: at % columns + 1 } : {}),
+  })
+  return { from: start * columns, to: end * columns, style, view, metrics, place }
 }

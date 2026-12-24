@@ -207,6 +207,46 @@ public class MixTests
         Assert.Equal("Tin Roof Rain; Paper Engine (Acapella); ID - ID; Second Tide?; Under the Pier?", Lines(_mix));
     }
 
+    [AvaloniaTheory]
+    [InlineData("Choose track", true)]
+    [InlineData("Choose track", false)]
+    [InlineData("This is right", true)]
+    [InlineData("This is right", false)]
+    [InlineData("Remove", true)]
+    [InlineData("Remove", false)]
+    public async Task AnEdit_IsForTheLineItWasOpenedOn_WhenTheListChangesMeanwhile(string item, bool gone)
+    {
+        var ui = await Playing(0);
+        var page = await Page(ui);
+        var line = _mix.Tunes[4];
+        var pick = page.Tracklist.Rows[4].Menu().Single(m => m.Label == item).Pick!;
+        if (item == "Choose track")
+        {
+            pick();
+            pick = () => ((PickTuneDialog)ui.Shell.Modal!).Rows[2].PickCommand.Execute(null);
+        }
+
+        // Another device removes a line, or a search replaces them all: another line has the row now
+        _mix = _mix with { Revision = _mix.Revision + 1, Tunes = _mix.Tunes.Skip(1).Select(t => gone ? t with { Id = Guid.NewGuid() } : t).ToList() };
+        await ui.Shell.MixChanged(_mix.Track.Id);
+        Assert.Equal("Under the Pier", page.Tracklist.Rows[4].Title);
+        var before = Lines(_mix);
+        pick();
+        await Until(() => ui.Shell.Toast is not null);
+
+        Assert.Null(ui.Shell.Modal);
+        if (gone)
+        {
+            Assert.Equal("The tracklist changed. Try again.", ui.Shell.Toast!.Text);
+            Assert.Null(_saved);
+            Assert.Equal((before, before), (Lines(_mix), Lines(page.Mix!)));
+            return;
+        }
+        Assert.Equal("Under the Pier?", Lines(_mix).Split("; ")[^1]);
+        Assert.Equal(item switch { "Choose track" => "Slack Water", "This is right" => "Second Tide", _ => null }, _mix.Tunes.SingleOrDefault(t => t.Id == line.Id)?.Name());
+        Assert.DoesNotContain(_mix.Tunes, t => t.Id == line.Id && t.Maybe);
+    }
+
     [AvaloniaFact]
     public async Task AnImportThatMeetsAChange_KeepsItsText_AndThenWorks()
     {

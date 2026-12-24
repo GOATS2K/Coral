@@ -60,6 +60,9 @@ enum ShotCases {
         Case("home-favourites") { LibraryListsDesign.Board(c: .homeFavourites) },
         Case("playlist-page") { LibraryListsDesign.Board(c: .playlist) },
         Case("music-folders-scan") { MusicFoldersDesign.Board() },
+        Case("analysis-home") { AnalysisNoticeDesign.Board(c: .homeTime) },
+        Case("analysis-home-count") { AnalysisNoticeDesign.Board(c: .homeCount) },
+        Case("analysis-settings") { AnalysisNoticeDesign.Board(c: .settings) },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

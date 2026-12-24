@@ -265,7 +265,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Download quality**: the album's name, "8 tracks · 38.6 GB free", Original quality with its format line
   ("FLAC • 24-bit / 44.1kHz", "AAC • 44.1kHz", "FLAC • Mixed") and size, then AAC bitrates. Lossy files show only
   Original quality with their bitrate.
-- **Action sheet** (Sign out all other sessions, Remove all downloads, Delete playlist): the page dims (#040609 at .55
+- **Action sheet** (Sign out with downloads, Sign out all other sessions, Remove all downloads, Delete playlist): the page dims (#040609 at .55
   on dark, ink at .25 on light). One card with the message and the destructive action, then a separate Cancel card,
   8pt from the screen edges. Light cards are #FAFBFC at .92 and .95, text #4F5A67, the action #7C403C.
 - **Add folder** (admin): Cancel, Add folder, Add; the path field. A refused path shows the error colour edge.
@@ -364,12 +364,13 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - The panel slides up over the art as you scroll. On dark the art darkens as it is covered (brightness .15); on light
   it fades into the ground (.25).
 - Title (title, bold) with a ♡ on the right, the album artist (a link in the accent, plain text on a compilation),
-  then the details line: majority genre first (it truncates first), year, track count, length.
+  then the details line: majority genre first (it truncates first), release date, track count, length. The date has the
+  parts Coral knows, in the phone's language: "14 May 2021", "May 2021" or "2021". The line wraps when it doesn't fit.
 - Play / Shuffle and a 44pt download circle on the right. The circle shows progress while it downloads and a check
-  when done.
+  when done. With large text the three stack when one row has no room.
 - Tracks, with disc headers only when the album has more than one disc. An untagged disc (0) counts as disc 1.
 - More like this: similar albums as a rail. Empty: the line above.
-- Offline: "2021 · 3 of 8 tracks downloaded", downloaded rows carry ↓, the rest are greyed and a tap shows the banner.
+- Offline: "14 May 2021 · 3 of 8 tracks downloaded", downloaded rows carry ↓, the rest are greyed and a tap shows the banner.
   The download circle is dimmed. Not downloaded at all: "This album isn't downloaded. It opens when Coral can reach
   saturn again." with Downloads and Try again pills.
 

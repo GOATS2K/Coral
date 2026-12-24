@@ -86,12 +86,12 @@ final class AlbumOrder {
         case .added: return all
         case .title: return all.sorted(by: byName)
         case .artist:
-            let lines = all.map(\.artistLine)
+            let lines = all.map(\.artistLine), release = ReleaseOrder(all)
             return all.indices.sorted { a, b in
                 let c = lines[a].localizedCaseInsensitiveCompare(lines[b])
-                return c == .orderedSame ? all[a].releaseYear > all[b].releaseYear : c == .orderedAscending
+                return c == .orderedSame ? release.before(a, b) ?? false : c == .orderedAscending
             }.map { all[$0] }
-        case .year: return all.sorted { $0.releaseYear == $1.releaseYear ? byName($0, $1) : $0.releaseYear > $1.releaseYear }
+        case .year: return ReleaseOrder.sort(all, then: byName)
         case .played:
             return all.enumerated().sorted { a, b in
                 let x = played[a.element.id] ?? 0, y = played[b.element.id] ?? 0

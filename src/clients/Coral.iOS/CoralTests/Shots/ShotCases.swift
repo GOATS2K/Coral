@@ -40,6 +40,7 @@ enum ShotCases {
         Case("download-progress-queue") { DownloadProgressDesign.QueueBoard() },
         Case("lighting-hidden-tab") { LightingDesign.Board() },
         Case("downloads-page") { DownloadProgressDesign.PageBoard() },
+        Case("sign-out-asks") { AboutPreview(server: "0.2.0 · 4e4eeea · 16 Dec 2026", asking: 158_000_000) },
         Case("live-card") { DownloadCardDesign.Card() },
         Case("live-card-stale") { DownloadCardDesign.Card(stale: true) },
         Case("live-island-row") { DownloadCardDesign.IslandRow() },
@@ -67,6 +68,12 @@ enum ShotCases {
         Case("analysis-home") { AnalysisNoticeDesign.Board(c: .homeTime) },
         Case("analysis-home-count") { AnalysisNoticeDesign.Board(c: .homeCount) },
         Case("analysis-settings") { AnalysisNoticeDesign.Board(c: .settings) },
+        Case("album-day") { AlbumPageDesign.Board(c: .day) },
+        Case("album-month") { AlbumPageDesign.Board(c: .month) },
+        Case("album-year") { AlbumPageDesign.Board(c: .year) },
+        Case("album-long-genre") { AlbumPageDesign.Board(c: .longGenre) },
+        Case("album-large") { AlbumPageDesign.Board(c: .large) },
+        Case("album-largest") { AlbumPageDesign.Board(c: .largest) },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

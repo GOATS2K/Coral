@@ -187,6 +187,9 @@ final class Player {
     /// The play heard on this iPhone: logged with its own id, and its listened seconds reported (PlayReport). Nil
     /// while another device plays, and for a track picked up part-way from another device (that device logged it).
     @ObservationIgnored var play: PlayReport?
+    /// Ends when every report of the plays that ended has been answered. Sign-out waits for it before the server's
+    /// session ends.
+    @ObservationIgnored private(set) var reports: Task<Void, Never>?
     /// Where plays go. Nil (no server): nothing is logged. Tests set a fake.
     @ObservationIgnored var playSink: () -> PlaySink? = { nil }
     /// The play being reported, for tests.
@@ -201,8 +204,11 @@ final class Player {
 
     /// The play ends (another track, the end of the queue, another device took over): reports it and forgets it.
     func endPlay() {
-        play?.report()
-        play = nil
+        guard let play else { return }
+        play.report()
+        self.play = nil
+        let (before, last) = (reports, play.last)
+        reports = Task { await before?.value; await last.value }
     }
 
     // MARK: Public controls
@@ -258,6 +264,8 @@ final class Player {
     func startRadio(_ track: Track) async throws {
         guard let api = app?.api else { throw APIError.unreachable }
         let tracks = try await api.run { try await $0.radioForTrack(path: .init(trackId: track.id)).ok.body.json }
+        // Signed out while it loaded: nothing plays.
+        guard app?.api === api else { throw CancellationError() }
         Log.player.info("Radio from \(track.title, privacy: .public): \(tracks.count, privacy: .public) tracks")
         try playRadio(tracks, for: track)
     }

@@ -36,6 +36,20 @@ has no album. Only Desktop has the scan card. The task says Done opens Home, "wh
 
 No server change: #489 has all the endpoints. `openapi.json`, `schema.d.ts`, `Models.g.cs` and `VERSION` stay as they are.
 
+## First: three pictures to approve
+
+The design has no picture of these. They come before anything else is built, in code with the real styles and fake data,
+as design screenshots on the task:
+
+1. **The error row at a folder:** a list of three folders, one with a short line, one with a long line that wraps, one
+   with no error.
+2. **Desktop's box with "Use this computer":** "Choose folders" before picking, and with several picked folders.
+3. **The scan card on the web's Home:** with an empty library, and above the rows when the first albums are in. It is
+   Desktop's card as it is today, with nothing added.
+
+The web pictures are at 1280×800 and 390×844. One in dark and one in light is enough. Only the code these pictures need
+is written. The fake data does not stay. Then I update this plan and stop. The rest waits for the user's yes.
+
 ## How it behaves (both apps)
 
 **The list of the server's folders.** `root-directories` for the empty field, else `list-directories?path=`. While the
@@ -49,11 +63,16 @@ that line at the folder.
 **Done.** One `POST music-folders/batch`. The button is busy until the answer, so a double click sends one call.
 - 201: the wizard closes. The page gets the new folders from the answer, so their rows show the scan at once.
 - 400 with problems: each message goes to its folder, matched by `path` (sent back as we spelled it). Adding or removing
-  a folder clears these messages, since many are about two folders. The next Done checks again.
+  a folder clears only the messages about two folders (`InsideMusicFolder`, `ContainsMusicFolder`, `Repeated`), since
+  they may no longer be true. "Doesn't exist", "can't open" and "already been added" stay at their folder. The next Done
+  checks again.
+- No answer: Coral may have added the folders all the same. The app reads the music folders again. If all the folders on
+  the list are in Coral, the wizard closes as after a 201. If not, or if this read fails too, the message shows and the
+  list stays. In the first setup this read runs when the server is back.
 - Any other failure: the message goes above the buttons. The list stays.
 - A path in the field that was not added is not sent. The design shows this: Add is coral and Done steps back.
 
-**Errors at a folder** (the design has no picture of this). The row grows: the path, and under it the message, 13/18 in
+**Errors at a folder** (picture 1). The row grows: the path, and under it the message, 13/18 in
 the error colour, wrapped. It takes the count's place. The ✕ stays. The colour is the one "Can’t find this folder" has in
 Desktop's rows today.
 
@@ -84,12 +103,14 @@ the form's place as today, and the picked folders are there when it is back.
   then, and does not wait for the sound analysis.
   - Everyone sees it. The scans come from `/hubs/library`, as on Desktop: `GetProgress` on connect and after a
     reconnect, then the progress, complete and failed events. `src/lib/libraryHub.ts` passes these on.
-  - While the library is empty, an admin's Home also reads the folders. That shows a scan held for the GPU answer, which
-    no hub event tells of. The hub's news wins.
+  - An admin's Home also reads the folders, with an empty library and with albums in it. That shows "Waiting to scan" for
+    a folder held for the GPU answer, also a second large one. No hub event tells of it. It uses `useMusicFolders`, which
+    asks every 2 seconds only while a folder scans or waits. The hub's news wins.
   - Several folders are added up, and a folder that is done stays in the numbers until the last one is.
   - A rescan shows once it has found files to read. The file watcher's few files show no card.
   - The card and "Add your music" never show together.
   - The rows fill while the scan runs. The app already loads the library again after each saved batch (`scanMoved`).
+- The analysis card on Home waits until the scan card is gone, as on Desktop.
 - `src/api/client.ts`: `APIError` carries the answer's `data` (the batch's problems).
 - `src/ui/Dialog.tsx`: the design's `data-no-focus`, so "Music folder" does not put the focus on a radio button. A
   busy wizard can't be closed with Esc or a click outside.
@@ -103,18 +124,22 @@ the form's place as today, and the picked folders are there when it is back.
 - `Views/AddMusicView.axaml` (new): the wizard's content with native controls. `ModalLayer` shows it as a 540 wide dialog
   with the platform's button order. `SetupView` shows it on the page, in a 480 wide column.
 - `Api/CoralApi.cs`: `RootDirectories`, `ListDirectories`, `CountMusic`, `AddMusicFolders`, `ChangeMusicFolder`.
-  `CoralApiException` carries the batch's problems. `AddMusicFolder` goes when nothing calls it.
+  `CoralApiException` carries the batch's problems. `AddMusicFolder` goes: `PackageCheck.cs`, its last
+  caller, adds its folder with the batch call.
 - `ViewModels/Settings.cs`, `SetupViewModel.cs`, `MusicFoldersView`, `SetupView`: the old add row, its placeholder and
   the picker that adds at once go. Rows open the choice.
 - `Views/FolderPicker.cs`: picks several folders where the system can.
 - Enter adds while the field holds a new folder, else it presses Done. Esc and a click outside close the dialog.
 
-**When the server is this computer** (the rule setup has today: `LocalServer.IsLocalAsync`), the box of the folder list
-holds a button "Choose folders", which opens the system's picker.
+**With "Use this computer"** (`Shell.UsesThisComputer`, in Settings and in setup), the box of the folder list holds a
+button "Choose folders" (picture 2), which opens the system's picker.
 - One picked folder goes in the field, as a click in the list does.
 - Several are listed in the box. The choice for albums without a name is for all of them, and Add puts them all on the
   list.
 - `~` in a typed path stays the user's home folder.
+
+Every other server gets the server's folder list, also one on the same computer, such as Docker: the list always gives
+paths the server has. Setup's own rule for the picker (`LocalServer.IsLocalAsync`) goes. Downloads still use that check.
 
 **This computer's other ways to add music**, Home's "Add a music folder", the Mac menu's "Add Music Folder…" and the first
 start with an empty library, open the wizard. Today they open the picker and add at once, which would be a second way to
@@ -140,7 +165,7 @@ From the design, new in both apps:
 - — → "Add a music folder" (the row in Music folders. Home has it today)
 - "C:\Music", "/Users/you/Music", "/srv/music", "~/Music", "/path/to/music" → "Choose a folder, or type its path"
 
-Desktop, when the server is this computer:
+Desktop, with "Use this computer":
 
 - "Choose folder" → "Choose folders" (the button and the picker's title)
 
@@ -157,7 +182,11 @@ For screen readers: "Folder path" → "Folder", — → "Folders", — → "Remo
 "Couldn’t reach the server." is the web's own line from today.
 
 `docs/design/web/README.md`: the wizard (sizes, states, small windows, errors), setup step 2, the Music folders page, the
-"Music folder" dialog, the scan card on the web, and "This computer". The rule for the path placeholder goes.
+"Music folder" dialog and "This computer". The rule for the path placeholder goes. Three lines change:
+- The scan card is for the web too.
+- The analysis card never shows with the scan card, on the web as on Desktop.
+- "Couldn’t reach the server." may show in the wizard's dialog and in "Music folder", above the buttons. It still never
+  shows as a form error on the sign-in and setup pages, where "Can’t reach Coral" takes the form's place.
 
 ## Tests
 
@@ -166,15 +195,21 @@ For screen readers: "Folder path" → "Folder", — → "Folders", — → "Remo
   "Added" and "In Coral", the choice reaches the batch, counting to the end, ✕, Done off with an empty list.
 - Cancel, Esc and "Add music later" send no batch. A double click on Done sends one.
 - Done while a folder still counts. The rows show the scan with no reload.
-- Two problems show at their two folders, and the list stays. The server gone, then back.
+- Two problems show at their two folders, and the list stays. Removing a folder clears a message about two folders and
+  keeps "doesn't exist" and "can't open".
+- Done gets no answer: with the folders in Coral the wizard closes, without them the message shows and the list stays.
+  In setup, the server gone and then back, both ways.
 - "Music folder": Save sends the PATCH. Its error stays in the dialog.
 - 1280×560: the whole dialog is in the window, and the folder list has shrunk.
 - Home: the scan card with an empty library, then still above the rows when the first albums are in and tracks are left,
   then gone when all tracks are in. Two folders added up. A user who is not an admin sees it. A rescan with nothing new
   and the file watcher show no card.
+- Home with albums and a second folder held for the GPU answer: "Waiting to scan" for an admin.
+- Home while tracks are scanned and analysed: only the scan card. Then the analysis card.
 - `folder-scan`, `gpu` and `setup` specs use the wizard.
 
-**Desktop**: view model tests for the same cases, plus one and several picked folders and the picker's Cancel. View
+**Desktop**: view model tests for the same cases, plus one and several picked folders, the picker's Cancel, and
+the folder list for a server on `localhost`. View
 renders in both places. `SetupLiveTests` and `Coral.Desktop.EmbeddedTests` add a folder through the wizard on a real server.
 
 **By hand**, on `.kiruna/scratch-api.sh` and an empty server: two real folders in one go, a folder inside another, a closed
@@ -187,28 +222,27 @@ with the real test library.
 
 ## Order
 
-1. Web: the state, the wizard, Settings and setup, with tests.
-2. Web: the scan on Home.
-3. Desktop: the API calls and view models, then the views, then this computer's ways in.
-4. The design rules, then the pictures.
+1. The three pictures. Update this plan, then stop until the user approves them.
+2. Web: the state, the wizard, Settings and setup, with tests.
+3. Web: the scan on Home.
+4. Desktop: the API calls and view models, then the views, then this computer's ways in.
+5. The design rules, then the pictures for the pull request.
 
-## Open questions
+The diff stays small: one wizard, no second way for anything. What it replaces is deleted in the same step.
 
-I go on with the first answer unless you say otherwise.
+## Decided by the user
 
-1. **Web Home during the first scan.** Use Desktop's scan card, until all tracks are in. The other way: leave Home as it
-   is, and then the scan does not show there.
-2. **Several folders from the system's picker.** One choice for all of them, then Add. It can be changed later for each
-   folder. The other way: one folder at a time.
-3. **Home's button, the Mac menu and the first start on this computer** open the wizard. The other way: they keep the
-   picker that adds at once.
-4. **A Docker server on this computer** also counts as this computer, as in setup today. The picker then gives a path the
-   server may not have. The folder shows "That folder doesn't exist on the server.", and the user can type the path. The
-   other way: the picker only with "Use this computer", and the server's list for the rest.
+1. The scan card comes to the web's Home, if the user approves picture 3.
+2. One choice for all folders picked together, then Add.
+3. Home's button, the Mac menu and the first start open the wizard: one way to add music.
+4. The system's picker only with "Use this computer", in both places. Every other server gets its own folder list.
+
+No open questions.
 
 Assumptions:
 
 - The first setup's page scrolls when the window is low, as in the design. "The folder list gives way first" is for the
   dialog.
 - #489 also has `album-counts` (how many albums each choice gives). The design does not show it, so it is not used.
+- "Waiting to scan" for a second held folder is about the new card on the web. Desktop's card stays as it is.
 - The iPhone app keeps its own way to add a folder.

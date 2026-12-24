@@ -265,6 +265,47 @@ public class TagWriterTests : IDisposable
         Assert.True(new FileInfo(path).Length < withCover - big.Length + 64 * 1024, $"{new FileInfo(path).Length} of {withCover}");
     }
 
+    /// <summary>A folder where Coral may not make files: an error at once, never "in use" and a wait.</summary>
+    [SkippableFact]
+    public async Task Write_InAFolderCoralMayNotWriteIn_SaysSo()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(OperatingSystem.IsWindows(), "The test locks the folder with a Unix file mode");
+        var folder = Path.Combine(_directory, "locked");
+        Directory.CreateDirectory(folder);
+        var path = await TagFixtures.Flac(folder);
+        var before = await File.ReadAllBytesAsync(path);
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            Skip.If(CanWriteIn(folder), "Runs as a user who may write anywhere");
+            var result = await Write(path, Changes(("title", "Sun Song")));
+
+            Assert.Equal(TagWriteOutcome.NoAccess, result.Outcome);
+            Assert.Equal(TagEditService.NoAccessReason, TagEditService.Reason(result));
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        Assert.Equal(before, await File.ReadAllBytesAsync(path));
+        NoCopiesLeft();
+    }
+
+    private static bool CanWriteIn(string folder)
+    {
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "probe"), "");
+            File.Delete(Path.Combine(folder, "probe"));
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     [SkippableFact]
     public async Task Write_KeepsThePermissions()
     {

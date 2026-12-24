@@ -244,8 +244,8 @@ Unchanged from the approved plan. For each file, alone, so one failure never sto
    is the audio check (an ffmpeg hash of both files was 55% of a save's time and is left out; the tests still use it
    to check the writers). Any difference: delete the copy, leave the original, report "The check failed. The
    file is not changed."
-5. **Swap**: check the original is still unchanged, copy its permissions and the date it was made (Windows and
-   macOS; Linux can't set it), `File.Move(copy, original, overwrite: true)`. On Windows and macOS the copy starts as
+5. **Swap**: check the original is still unchanged, copy its permissions (the Unix mode; on Windows its attributes and
+   access rules) and the date it was made (Windows and macOS; Linux can't set it), `File.Move(copy, original, overwrite: true)`. On Windows and macOS the copy starts as
    the system's own copy of the file (alternate data streams, extended attributes), and the new bytes then replace
    its data.
    Until this rename the original is never opened for writing.
@@ -448,6 +448,7 @@ All new ("— →"), as the finished design code has them. No contractions, and 
 | Filename to tag | — → "Find", "Replace with", "Nothing", "Add another", "Remove", "Case", "As is", "Title Case", "Sentence case", "lower", "UPPER", "No match", "Template cannot be applied to 5 files, they do not match" |
 | Cover | — → "Replace", "Remove", "Add cover", "Drop it here", "Drop it to make it the cover", "The cover will be removed.", "Undo", "This file is not a picture." |
 | Not saved | — → "1 file not saved", "12 files saved.", "Save in Coral", reasons "This file is read-only.", "Coral cannot reach this file's drive.", "Coral cannot write this type of file.", "This file changed since you opened it.", "Another file has this name.", "The check failed. The file is not changed." |
+| Not saved | — → "Coral may not change files in this folder." (a folder where Coral may not make files: an error at once, never a wait) |
 | E | — → "Windows cannot use CON as a name.", "This picture is too large.", "Coral does not change .cue files.", "M4A files can only be saved in Coral." (WAV, AIFF) |
 | Toasts | — → "Saved 13 files.", "Renamed 13 files.", "Saved the cover." with "Undo"; "This file changed since." |
 | Closing | — → "Discard your changes?", "Keep editing", "Discard" |

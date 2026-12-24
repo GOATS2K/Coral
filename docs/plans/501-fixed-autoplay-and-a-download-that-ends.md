@@ -54,11 +54,21 @@ It fails with "no download card on the Lock Screen", before it closes Coral:
 ## What changes
 
 1. **The app**, `Coral/Player/Player+Engine.swift`: `.pause` from mpv is ignored while there is no track
-   (`current == nil`). `load` already sets `paused` itself, so playing is unchanged. This also makes `paused` right for
-   its other readers (`RemoteControl`).
-2. **`testAutoplay`**: `-uitest-reset` also clears the saved Autoplay switch, before `Player` reads it
+   (`current == nil`).
+   That alone would break the first play after opening Coral. Today `paused` is already false then, only because of the
+   wrong event. `load` sets `paused` late: after the audio session is active and the stream link has come. Until then
+   people would see Play with no loading ring, VoiceOver would not say "Loading", and `RemoteControl.stateChanged`
+   would not see that this iPhone started playing, so another device's older state could cancel the play.
+   So `load` also sets `paused = !play` **at its start**, with the index, position and buffering, while
+   `holdNowPlaying` is on (still one lock screen write). The later line stays: an mpv event can come in between.
+   A take-over that starts paused (`play: false`) stays paused. A play after the end of the queue also shows the
+   loading ring at once now.
+2. **The app**, `Coral/Player/DownloadsAwake.swift`: `keptRunning` is also false while the player shows an error. When
+   the link can't be loaded, `paused` stays false with no sound, and nothing keeps Coral running. The downloads are
+   then handed to iOS too. A track that only loads still counts as playing, so a track change never moves them.
+3. **`testAutoplay`**: `-uitest-reset` also clears the saved Autoplay switch, before `Player` reads it
    (`CoralApp.init`, inside `#if DEBUG`). Every UI test then starts with Autoplay on, as a new install does.
-3. **The two background download tests** (`testAlbumFinishesAfterCoralIsClosed`, `testAlbumFinishesInTheBackground`):
+4. **The two background download tests** (`testAlbumFinishesAfterCoralIsClosed`, `testAlbumFinishesInTheBackground`):
    - A small slow server in the UI test runner (`SlowDownloads`, Network.framework). It passes everything on to the
      test server and limits file downloads (`/api/stream/tracks/{id}/file`) to a set speed. Coral signs in through it.
      So the time no longer depends on the album, its quality or the server's saved conversions.
@@ -69,11 +79,21 @@ It fails with "no download card on the Lock Screen", before it closes Coral:
 
 No copy and no design change.
 
+## With #488 (PR #364)
+
+This task does not wait for it. The work starts from main, and main is merged in here when #364 lands. It changes
+`Downloads`, `DownloadLink`, `Player.signedOut` and `CoralApp`, so the changes here stay small: a line or
+two each in `Player+Engine.swift`, `DownloadsAwake.swift` and `CoralApp.swift`, and nothing in `Downloads.swift`,
+`DownloadLink.swift` or `Player.swift`. After the merge I run its `SignOutTests` and `SignOutUITests` with the tests
+below, and check that a signed-out player (no track) stays paused.
+
 ## Files
 
 - `src/clients/Coral.iOS/Coral/Player/Player+Engine.swift`
+- `src/clients/Coral.iOS/Coral/Player/DownloadsAwake.swift`
 - `src/clients/Coral.iOS/Coral/App/CoralApp.swift`
-- `src/clients/Coral.iOS/CoralTests/PlayerQueueTests.swift` (new test)
+- `src/clients/Coral.iOS/CoralTests/PlayerNowPlayingTests.swift`, `LockScreenCommandTests.swift`,
+  `DownloadLinkTests.swift` (new tests)
 - `src/clients/Coral.iOS/CoralUITests/DownloadsUITests.swift`
 - `src/clients/Coral.iOS/CoralUITests/SlowDownloads.swift` (new)
 - `docs/ios-ui-tests.md`: a line about `SlowDownloads`
@@ -81,6 +101,13 @@ No copy and no design change.
 ## Tests
 
 - New unit test: a player with no track stays paused after mpv's first events. It fails on main.
+- New unit test: the first play of a new player, after mpv's first events and with its link still loading, has
+  `paused == false` and `buffering == true`, and the lock screen info says playing. It fails with only the first half
+  of change 1.
+- New unit test: during that wait, an older state from another device (`RemoteControl.stateChanged`) does not stop the
+  play or put this iPhone in remote mode.
+- New unit tests: a load with `play: false` stays paused, and the rule for `keptRunning` (playing, loading, paused, no
+  track, an error, Play on's silence).
 - `testAlbumFinishesAfterCoralIsClosed` with the new test code: run without the app fix (must fail at the card that
   never goes) and with it (must pass). Three passes in a row, one on an album the server has already converted.
 - `testAlbumFinishesInTheBackground`: three passes.
@@ -89,6 +116,8 @@ No copy and no design change.
   remote control tests, since they read `paused`.
 - `testPreviousFromAutoplayGoesToQueue`, `testShuffleThenAutoplay`, `testDownloadAlbum`, and what
   `scripts/ci-smoke-tests.sh` picks.
+- By hand: open Coral and play an album with the server slowed (`work/slow_proxy.py`, holding the link): Pause and the
+  loading ring show at once, on the mini player and Now playing. Then the same with the server stopped.
 - By hand: download with music playing, then with music paused, and leave Coral.
 
 ## The pull request

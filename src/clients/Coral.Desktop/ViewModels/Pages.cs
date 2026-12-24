@@ -1338,7 +1338,9 @@ public sealed partial class SearchPageViewModel : PageViewModel
     {
         IReadOnlyList<SearchMatch> Of(SearchType type) =>
             DownloadedOnly ? Downloaded(q, type, SearchMatch.From(r, type)).ToList() : SearchMatch.From(r, type);
-        var (tracks, albums, artists) = (Of(SearchType.Tracks), Of(SearchType.Albums), Of(SearchType.Artists));
+        var tracks = Of(SearchType.Tracks);
+        var albums = Of(SearchType.Albums);
+        var artists = Of(SearchType.Artists);
         _totals = DownloadedOnly
             ? new(tracks.Count, albums.Count, artists.Count)
             : new(SearchMatch.Total(r, SearchType.Tracks), SearchMatch.Total(r, SearchType.Albums), SearchMatch.Total(r, SearchType.Artists));

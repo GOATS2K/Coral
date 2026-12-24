@@ -50,7 +50,9 @@ public class SearchPagingTests : IDisposable
     private SearchResult Answer(string q, SearchType type, int offset, int limit)
     {
         bool Has(string name) => name.Contains(q, StringComparison.OrdinalIgnoreCase);
-        var (tracks, albums, artists) = (_tracks.Where(t => Has(t.Title)).ToList(), _albums.Where(a => Has(a.Name)).ToList(), _artists.Where(a => Has(a.Name)).ToList());
+        var tracks = _tracks.Where(t => Has(t.Title)).ToList();
+        var albums = _albums.Where(a => Has(a.Name)).ToList();
+        var artists = _artists.Where(a => Has(a.Name)).ToList();
         List<T> Page<T>(List<T> list, SearchType of) => type == of || type == SearchType.All ? list.Skip(offset).Take(limit).ToList() : [];
         return new SearchResult
         {
@@ -408,14 +410,17 @@ public class SearchPagingTests : IDisposable
         Assert.Contains("2016 ambient", File.ReadAllText(index));
     }
 
+    /// <param name="Index">Its downloads.json.</param>
+    private sealed record SavedStore(DownloadStore Store, string Index);
+
     /// <summary>The downloads as an app from before search texts saved them, opened again.</summary>
-    private (DownloadStore Store, string Index) OlderStore()
+    private SavedStore OlderStore()
     {
         var index = Path.Combine(_root, "index", "downloads.json");
         var old = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(index), ",\\s*\"searchText\":\\s*\"[^\"]*\"", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         Assert.DoesNotContain("searchText", old, StringComparison.OrdinalIgnoreCase);
         File.WriteAllText(index, old);
-        return (new DownloadStore(() => _api, Path.Combine(_root, "music"), Path.Combine(_root, "index"), _files), index);
+        return new SavedStore(new DownloadStore(() => _api, Path.Combine(_root, "music"), Path.Combine(_root, "index"), _files), index);
     }
 
     /// <summary>The app has one list of downloads for every library, so another library's server can be asked first.</summary>

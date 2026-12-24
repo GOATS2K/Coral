@@ -122,6 +122,7 @@ public sealed partial class ShellViewModel : ObservableObject
         NowPlaying = new NowPlayingViewModel(this);
         SignIn = new SignInViewModel(this);
         Player.QueueChanged += (_, _) => OnPlayerChanged();
+        MixesChanged += () => _ = LoadPlayingMix();
     }
 
     public Player Player { get; }
@@ -291,6 +292,7 @@ public sealed partial class ShellViewModel : ObservableObject
         ResumeAfterUpdate();
         _ = LoadSidebarThenHeldScans();
         _ = LoadExcludedTracks();
+        _ = LoadMixes();
         WarnIfNoAudio();
     }
 
@@ -396,6 +398,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Playlists.Clear();
         IsAdmin = false;
         ClearExcluded();
+        ClearMixes();
         Username = "";
         _history.Clear();
         _at = -1;
@@ -635,6 +638,7 @@ public sealed partial class ShellViewModel : ObservableObject
             Lighting?.SetNow(album is { } id ? AlbumArt(id, "Medium") : null);
         }
         if (Player.Current is null) NowPlayingOpen = false;
+        _ = LoadPlayingMix();
         CurrentPage?.PlayerChanged();
         NowPlaying.Refresh();
     }

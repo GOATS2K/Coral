@@ -97,6 +97,8 @@ public sealed partial class ShellViewModel
     public IReadOnlyList<MenuEntry>? MenuFor(object? source) => source switch
     {
         TrackRowViewModel r => TrackMenu(r.Target),
+        TuneRowViewModel r => r.Menu(),
+        MixPageViewModel { Mix: { } m } => MixMenu(m),
         CardViewModel { Target: { } t } => MenuFor(t),
         ListRowViewModel { Target: { } t } => MenuFor(t),
         ArtistCellViewModel { Id: { } id } c => ArtistMenu(new ArtistTarget(id, c.Name)),
@@ -144,6 +146,7 @@ public sealed partial class ShellViewModel
         var artists = t.Artists.Where(a => !a.IsVariousArtists()).ToList();
         var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
         if (artists.Count > 0) menu.Add(GoToArtist((main.Count > 0 ? main : artists.Take(1)).Select(a => new ArtistTarget(a.Id, a.Name)).ToList()));
+        if (TracklistEntry(t) is { } tracklist) menu.Add(tracklist);
         if (menu[^1] == MenuEntry.Separator) menu.RemoveAt(menu.Count - 1); // neither Go to entry: no stray rule
         // A last group, before Remove from queue / Remove from playlist.
         menu.Add(MenuEntry.Separator);

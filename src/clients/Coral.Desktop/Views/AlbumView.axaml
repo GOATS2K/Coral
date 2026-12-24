@@ -62,6 +62,21 @@
         </Grid>
       </DockPanel>
 
+      <!-- Long tracks that look like a mix: the offline card's look, as Home's cards. -->
+      <Border Classes="offline" Height="NaN" MinHeight="56" Padding="16,8,8,8" Margin="0,0,0,32" IsVisible="{Binding Offer, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <DockPanel DataContext="{Binding Offer}" x:DataType="vm:MixOfferViewModel">
+          <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Waveform}" Size="22" Margin="0,0,16,0" VerticalAlignment="Center" />
+          <Button DockPanel.Dock="Right" Classes="plain" Width="36" Height="36" CornerRadius="18" AutomationProperties.Name="Hide this" ToolTip.Tip="Hide this" VerticalAlignment="Center" Command="{Binding HideCommand}">
+            <c:Icon Data="{x:Static t:Icons.Close}" Size="18" Foreground="{DynamicResource Secondary}" />
+          </Button>
+          <Button DockPanel.Dock="Right" Classes="plain pill text" Margin="12,0,8,0" VerticalAlignment="Center" Content="{Binding Button}" Command="{Binding MakeCommand}" />
+          <WrapPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Margin="0,0,4,0" />
+            <TextBlock Text="{Binding Detail}" FontSize="15" Foreground="{DynamicResource Secondary}" />
+          </WrapPanel>
+        </DockPanel>
+      </Border>
+
       <!-- Tracks: 52px rows, number column 24; hover shows ▶; the playing row has an accent title and bars. -->
       <ItemsControl ItemsSource="{Binding Tracks}" Margin="-12,0,-12,48">
         <ItemsControl.ItemTemplate>

@@ -34,8 +34,11 @@ desktop (`design/sign-in-available`, `SignInDesign.tsx`), with the same words an
    from before. With the fields showing, Sign in needs both. `AppModel.signIn` stays as it is.
 2. **A new address.** A change in the server field sets `local` and `withPassword` back to false at once, so the fields
    are there until the new server has answered. Today `local` is reset at the start of `.task(id: server)`.
-3. **Typing already.** When the answer comes while the user is in Username or Password, or has typed a password, the
-   fields stay (`withPassword` is true) and "Sign in without a password" shows under Sign in.
+3. **Typed already.** The card also comes when the cursor is in an empty Username or Password: the return key in Server
+   moves it to Username before the server has answered, so this is the common way. The keyboard then closes. The fields
+   stay only when the user has typed in them on this visit: Password has text, or Username has text that differs from
+   the saved one filled in at the start. Then `withPassword` is true and "Sign in without a password" shows under
+   Sign in.
 4. **Focus and the keyboard.** "Use a username and password" puts the cursor in Username. "Sign in without a password"
    closes the keyboard and clears an error on those fields. The return key in Server closes the keyboard while the
    card shows; it does not sign in.
@@ -77,8 +80,11 @@ No server or API change.
   card back, and a changed address brings the fields back at once.
 - New `testSignOutStaysSignedOut`: sign in without a password, sign out, wait for the card, and check that the sign-in
   screen is still there and Home is not.
-- Typing before the answer (item 3) and the refused sign-in cannot be timed against the real server. The refused state
-  has its `#Preview`. The rule for item 3 goes in a small plain function with a unit test.
+- New `testReturnKeyStillShowsTheCard`: type the address, press return, wait for the card, and check that the keyboard
+  is closed.
+- The rule for item 3 goes in a small plain function with a unit test: both empty, a saved username, a changed
+  username, a typed password. Typing before the answer cannot be timed against the real server.
+- A refused sign-in cannot be made on the real server. It has its `#Preview`.
 - `signIn()` is a shared helper, so the full iOS UI suite runs once before the pull request.
 - By hand on the simulator: the largest text size with the keyboard up, and a server that does not offer it.
 
@@ -87,5 +93,5 @@ it and needs the change above.
 
 ## Open questions
 
-None that stop the work. I assumed item 3: the fields stay when the user is already typing in them. The web design
+None that stop the work. I assumed item 3: the fields stay when the user has already typed in them. The web design
 swaps them for the card.

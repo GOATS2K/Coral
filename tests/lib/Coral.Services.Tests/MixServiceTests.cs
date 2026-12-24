@@ -103,7 +103,8 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
         Assert.Empty(hidden.Mixes);
         Assert.Null(await Mixes().Get(Mix));
 
-        await Db.MixTracklists.ExecuteDeleteAsync();
+        await Mixes().OfferAgain(Mix);
+        Assert.Equal([Mix], (await Mixes().List()).Suggested);
         Db.Tracks.Include(t => t.Genres).First(t => t.Id == Mix).Genres.Add(new Genre { Name = "Audiobook" });
         await Db.SaveChangesAsync();
         Assert.Empty((await Mixes().List()).Suggested);

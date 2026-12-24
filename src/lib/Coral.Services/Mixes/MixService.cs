@@ -37,6 +37,8 @@ public interface IMixService
     Task<string?> Text(Guid trackId);
     /// <summary>Removes the tracklist, or hides the offer. The lines stay stored.</summary>
     Task<MixOutcome> Hide(Guid trackId);
+    /// <summary>Undo for a hidden offer. A tracklist that was removed keeps its lines and stays hidden.</summary>
+    Task OfferAgain(Guid trackId);
     /// <summary>The mixes a track plays in, and when.</summary>
     Task<List<MixAppearanceDto>> MixesWith(Guid trackId);
 }
@@ -256,6 +258,12 @@ public partial class MixService(
         : null;
 
     public Task<MixOutcome> Hide(Guid trackId) => Set([trackId], _ => MixState.Hidden);
+
+    public async Task OfferAgain(Guid trackId)
+    {
+        await context.MixTracklists.Where(m => m.TrackId == trackId && m.State == MixState.Hidden && m.Tunes.Count == 0).ExecuteDeleteAsync();
+        await events.Changed(trackId);
+    }
 
     public async Task<List<MixAppearanceDto>> MixesWith(Guid trackId)
     {

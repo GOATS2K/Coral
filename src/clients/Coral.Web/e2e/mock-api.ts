@@ -122,6 +122,61 @@ function summary(p: S['PlaylistDto']): S['PlaylistSummaryDto'] {
   return { id, name, description, trackCount, durationInSeconds, artworks, createdAt, updatedAt }
 }
 
+/**
+ * "Night Ferry Mix": 31 minutes for the library, on the 4 s stream. A test sets server.mix to give it a tracklist;
+ * without one the album offers to make it.
+ */
+export const mixTrack: S['TrackDto'] = {
+  ...tracks[0], id: '00000000-0000-4000-8000-00000000ab01', title: 'Night Ferry Mix', durationInSeconds: 1860,
+  album: { ...simple[0], id: '00000000-0000-4000-8000-00000000ab00', name: 'Night Ferry' },
+}
+const mixAlbum: S['AlbumDto'] = { ...albums[0], id: mixTrack.album.id, name: 'Night Ferry', tracks: [{ ...mixTrack, album: { id: mixTrack.album.id, name: 'Night Ferry' } }] }
+let tuneN = 0
+export const tune = (start: number, to: Partial<S['MixTuneDto']> = {}): S['MixTuneDto'] => ({
+  id: `00000000-0000-4000-8000-0000000d${String(++tuneN).padStart(4, '0')}`, start, end: 0, maybe: false, over: false, byUser: false, matches: [],
+  ...to, title: to.title ?? to.track?.title ?? null, artist: to.artist ?? null,
+})
+export const mixOf = (tunes: S['MixTuneDto'][], to: Partial<S['MixDto']> = {}): S['MixDto'] => ({ track: mixTrack, state: 'Ready', revision: 1, edited: false, tunes, ...to })
+/** The library's tracks, as a tune or its matches. */
+export const libraryTracks = tracks
+
+/** The mix's routes. A save works as on the server: an old revision gets 409. */
+function mixRoutes(server: MockServer): Routes {
+  const line = (sent: S['MixTuneUpdateDto']): S['MixTuneDto'] => {
+    const track = tracks.find((t) => t.id === sent.trackId)
+    return tune(sent.start, { ...(sent.id ? { id: sent.id } : {}), track, title: track?.title ?? sent.title, artist: sent.artist, maybe: sent.maybe, over: sent.over,
+      matches: (sent.matches ?? []).map((id) => tracks.find((t) => t.id === id)!) })
+  }
+  const changed = { status: 409 }
+  return [
+    ['GET', new RegExp(`^/api/albums/${mixAlbum.id}$`), () => ({ json: mixAlbum })],
+    ['GET', /^\/api\/mixes$/, () => ({ json: { mixes: server.mix ? [{ trackId: mixTrack.id, state: server.mix.state }] : [], suggested: server.mix || server.offerHidden ? [] : [mixTrack.id] } satisfies S['MixListDto'] })],
+    ['GET', /^\/api\/mixes\/([^/]+)$/, () => server.mix ? { json: server.mix } : { status: 404 }],
+    ['POST', /^\/api\/mixes$/, () => { server.mix = server.removedMix ?? mixOf([], { state: 'Searching' }); return { status: 202 } }],
+    ['POST', /^\/api\/mixes\/([^/]+)\/find$/, () => { server.mix = { ...server.mix!, state: 'Searching' }; return { status: 202 } }],
+    ['POST', /^\/api\/mixes\/([^/]+)\/offer$/, () => { server.offerHidden = false; return { status: 204 } }],
+    ['DELETE', /^\/api\/mixes\/([^/]+)$/, () => {
+      if (server.mix) server.removedMix = server.mix
+      else server.offerHidden = true
+      server.mix = null
+      return { status: 204 }
+    }],
+    ['PUT', /^\/api\/mixes\/([^/]+)\/tunes$/, (_, body) => {
+      const update = body as S['MixTunesUpdateDto']
+      server.saves.push(update)
+      if (!server.mix || update.revision !== server.mix.revision) return changed
+      server.mix = { ...server.mix, state: 'Ready', revision: server.mix.revision + 1, edited: true, tunes: (update.tunes ?? []).map(line) }
+      return { json: server.mix }
+    }],
+    // One line for each line of the text: the minute and the name.
+    ['POST', /^\/api\/mixes\/([^/]+)\/import$/, (_, body) => {
+      const read = ((body as S['MixTextDto']).text ?? '').split('\n').map((l) => l.match(/^(\d+):(\d+) (.*)$/)).filter((m) => m !== null)
+      return { json: { tunes: read.map((m) => tune(Number(m[1]) * 60 + Number(m[2]), { title: m[3], track: tracks.find((t) => t.title === m[3]) })), withoutTime: 0 } satisfies S['MixImportDto'] }
+    }],
+    ['GET', /^\/api\/mixes\/([^/]+)\/text$/, () => ({ json: { text: '00:00 Tidal Lines - Low Tide 1\n05:00 ID - ID' } satisfies S['MixTextDto'] })],
+  ]
+}
+
 // MARK: routes
 
 type Answer = { json: unknown } | { status: number }
@@ -294,6 +349,12 @@ export class MockServer {
    */
   growing = new Map<GaplessName, number>()
   gpuCalls: string[] = []
+  /** The mix's tracklist (mixOf). Null: a long track the album offers to make one for. */
+  mix: S['MixDto'] | null = null
+  removedMix: S['MixDto'] | null = null
+  offerHidden = false
+  /** The saves of tracklists, in order. */
+  saves: S['MixTunesUpdateDto'][] = []
   private add(re: RegExp) {
     const h: Hold = { re, count: 0, release: () => {}, held: null, fail: 0, times: 0 }
     this.holds.push(h)
@@ -350,7 +411,7 @@ async function answer(route: Route, unmocked: string[], own: Routes, server: Moc
 /** Routes /api to the fake library and serves the HLS fixture. */
 async function mock(page: Page, unmocked: string[], server: MockServer) {
   // URL tests on the path: a glob like **/api/** would also catch Vite's /src/api/ modules.
-  const own = [...userRoutes(server), ...playlistRoutes()]
+  const own = [...mixRoutes(server), ...userRoutes(server), ...playlistRoutes()]
   await page.route((u) => u.pathname.startsWith('/api/'), (r) => answer(r, unmocked, own, server))
   await page.route((u) => u.pathname.startsWith('/e2e-stream/'), async (r) => {
     const path = new URL(r.request().url()).pathname

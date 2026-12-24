@@ -28,7 +28,11 @@ public interface IAuthService
     /// </summary>
     Task<AuthResult> OwnerLoginAsync(LocalLoginRequest request, string ownerName);
     Task<SessionValidationResult> ValidateAndExtendSessionAsync(Guid deviceId, Guid tokenId);
-    Task LogoutAsync(Guid deviceId);
+    /// <summary>
+    /// Ends the device's session that <paramref name="tokenId"/> belongs to. False when the device has no such session:
+    /// a sign-in that came after a slow sign-out keeps its session.
+    /// </summary>
+    Task<bool> LogoutAsync(Guid deviceId, Guid tokenId);
     string GenerateToken(User user, Device device);
 
     /// <summary>
@@ -227,18 +231,17 @@ public class AuthService : IAuthService
         return new SessionValidationResult(true, extended);
     }
 
-    public async Task LogoutAsync(Guid deviceId)
+    public async Task<bool> LogoutAsync(Guid deviceId, Guid tokenId)
     {
+        // One statement, so a sign-in at the same moment is either before it or after it
+        var ended = await _context.Devices
+            .Where(d => d.Id == deviceId && d.TokenId == tokenId)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(d => d.TokenId, (Guid?)null)
+                .SetProperty(d => d.SessionExpiresAt, (DateTime?)null)
+                .SetProperty(d => d.RefreshTokenHash, (string?)null));
         _sessionCache.InvalidateSession(deviceId);
-
-        var device = await _context.Devices.FindAsync(deviceId);
-        if (device == null)
-            return;
-
-        device.TokenId = null;
-        device.SessionExpiresAt = null;
-        device.RefreshTokenHash = null;
-        await _context.SaveChangesAsync();
+        return ended > 0;
     }
 
     public string GenerateToken(User user, Device device)

@@ -4,7 +4,7 @@ namespace Coral.Services.Mixes;
 public sealed record TuneInfo(Guid Id, string Artist, string Title);
 
 /// <summary>A line of the tracklist as Coral found it. No <paramref name="Track"/>: "ID - ID".</summary>
-/// <param name="Matches">The tracks it can be, the shown one first.</param>
+/// <param name="Matches">The tracks it can be, best first. An "ID - ID" line can have some too.</param>
 public sealed record FoundTune(int Start, int End, TuneInfo? Track, bool Maybe, IReadOnlyList<Guid> Matches);
 
 /// <summary>
@@ -14,7 +14,8 @@ public sealed record FoundTune(int Start, int End, TuneInfo? Track, bool Maybe, 
 /// <see cref="MixNamer.GroupWidth"/> of the first.</item>
 /// <item>A "(Mixed)" track gives way to the original when both are the same recording.</item>
 /// <item>Two parts in a row are one line when they are the same recording and its position moved on with the mix.</item>
-/// <item>In an unknown part, a title that is close to the first in <see cref="MaybeSteps"/> steps is a "Maybe".</item>
+/// <item>In an unknown part, a title that is close to the first in <see cref="MaybeSteps"/> steps is a "Maybe". When it
+/// can be more than <see cref="MaxMaybeMatches"/> tracks, it is an "ID - ID" line that keeps those matches.</item>
 /// <item>The rest is "ID - ID" from <see cref="MinUnknownSeconds"/>. After a shorter gap the tune before runs on.</item>
 /// </list>
 /// Same recording: the same artist and <see cref="RecordingKey"/>, and a close score or the same position moving on. A
@@ -28,6 +29,12 @@ public static class TracklistBuilder
     /// </summary>
     public const int MaybeSteps = 3;
     public const float MaybeScore = 0.96f;
+
+    /// <summary>
+    /// Measured on six mixes with a known tracklist, with many tunes the library doesn't have: all 11 right ones had 1 or 2
+    /// matches, 25 of the 28 wrong ones 6 to 10.
+    /// </summary>
+    public const int MaxMaybeMatches = 3;
 
     public const int MinUnknownSeconds = 30;
     public const int MaxMatches = 10;
@@ -69,7 +76,9 @@ public static class TracklistBuilder
                 lines.Add(new FoundTune(cursor, start, null, false, []));
             if (part == null) break;
             // The first tune starts the list; later a short gap belongs to the tune before.
-            lines.Add(new FoundTune(lines.Count == 0 ? 0 : start, 0, part.Track, part.Maybe, Matches(mix, parts, i)));
+            var matches = Matches(mix, parts, i);
+            var maybe = part.Maybe && matches.Count <= MaxMaybeMatches;
+            lines.Add(new FoundTune(lines.Count == 0 ? 0 : start, 0, part.Maybe && !maybe ? null : part.Track, maybe, matches));
             cursor = (int)result.Steps[part.Last].End;
         }
         return lines.Select((l, i) => l with { End = i + 1 < lines.Count ? lines[i + 1].Start : duration }).ToList();
@@ -204,7 +213,7 @@ public static class TracklistBuilder
 
     /// <summary>
     /// The tracks a line can be: close to the first in at least one of its steps, with a best score of
-    /// <see cref="MaybeScore"/>, and no neighbour's title. A recording counts once. The shown one is first, then the ones
+    /// <see cref="MaybeScore"/>, and no neighbour's title. A recording counts once. The best one is first, then the ones
     /// with the most steps.
     /// </summary>
     private static List<Guid> Matches(Search mix, List<Part> parts, int index)

@@ -35,6 +35,8 @@ public record MixLearningDto
 {
     public int Done { get; init; }
     public int Total { get; init; }
+    /// <summary>About this many seconds left. Null until the speed is known.</summary>
+    public int? SecondsLeft { get; init; }
 }
 
 /// <summary>One line of a tracklist. No title: "ID - ID".</summary>

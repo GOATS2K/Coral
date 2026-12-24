@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Coral.Api.Workers;
 using Coral.Configuration.Models;
 using Coral.Database.Models;
@@ -24,10 +25,11 @@ public class MixWorkerTests(DatabaseFixture fixture) : TransactionTestBase(fixtu
     private readonly IMixIdentifier _identifier = Substitute.For<IMixIdentifier>();
     private readonly IChromaReader _reader = Substitute.For<IChromaReader>();
     private readonly MixQueue _queue = new();
-    private readonly HashSet<Guid> _fingerprints = [];
+    private readonly ConcurrentDictionary<Guid, bool> _fingerprints = [];
     private readonly string _file = Path.GetTempFileName();
     private ServiceProvider _services = null!;
     private LibraryLearning _learning = null!;
+    private bool _playing;
 
     private static readonly MixResult Nothing = new(3600, [], [], [], new MixTimes(default, default, default, default));
 
@@ -36,11 +38,11 @@ public class MixWorkerTests(DatabaseFixture fixture) : TransactionTestBase(fixtu
     {
         var db = TestDatabase.Context;
         _services = new ServiceCollection().AddSingleton(db).AddScoped<MixSearches>()
-            .AddSingleton(sp => new LibraryLearning(_store, sp.GetRequiredService<IServiceScopeFactory>()) { StoreClosed = () => false })
+            .AddSingleton(sp => new LibraryLearning(_store, sp.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System) { StoreClosed = () => false })
             .AddSingleton<ILogger<MixSearches>>(NullLogger<MixSearches>.Instance).BuildServiceProvider();
         _learning = _services.GetRequiredService<LibraryLearning>();
-        _store.GetFingerprintedTrackIdsAsync(Chroma.Version).Returns(_ => _fingerprints.ToHashSet());
-        _store.InsertFingerprintAsync(Arg.Any<Guid>(), Arg.Any<ChromaFingerprint>()).Returns(call => { _fingerprints.Add(call.Arg<Guid>()); return Task.CompletedTask; });
+        _store.GetFingerprintedTrackIdsAsync(Chroma.Version).Returns(_ => _fingerprints.Keys.ToHashSet());
+        _store.InsertFingerprintAsync(Arg.Any<Guid>(), Arg.Any<ChromaFingerprint>()).Returns(call => { _fingerprints[call.Arg<Guid>()] = true; return Task.CompletedTask; });
         _reader.FingerprintAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new ChromaFingerprint(new byte[120], Chroma.Version));
         _identifier.IdentifyAsync(default!, default!).ReturnsForAnyArgs(Nothing);
         _identifier.LoadIndexAsync().ReturnsForAnyArgs(FingerprintIndex.Build([]));
@@ -58,8 +60,14 @@ public class MixWorkerTests(DatabaseFixture fixture) : TransactionTestBase(fixtu
 
     private FingerprintWorker Fingerprints() => new(_store, _reader, new EmbeddingWorker(Substitute.For<IEmbeddingChannel>(),
             NullLogger<EmbeddingWorker>.Instance, _services.GetRequiredService<IServiceScopeFactory>(), Substitute.For<ITrackAnalyser>(), _store,
-            Substitute.For<IEmbeddingModelDownloader>(), TimeProvider.System, Substitute.For<IHostApplicationLifetime>(), Options.Create(new ServerConfiguration())),
-        _services.GetRequiredService<IServiceScopeFactory>(), _learning, _queue, TimeProvider.System, NullLogger<FingerprintWorker>.Instance);
+            Substitute.For<IEmbeddingModelDownloader>(), TimeProvider.System, Substitute.For<IHostApplicationLifetime>(), _learning,
+            Options.Create(new ServerConfiguration { Inference = new InferenceSettings { MaxConcurrentInstances = 3 } })),
+        _services.GetRequiredService<IServiceScopeFactory>(), _learning, _queue, null!, TimeProvider.System, NullLogger<FingerprintWorker>.Instance) { Playing = () => _playing };
+
+    private async Task KnowEveryTrack()
+    {
+        foreach (var id in await TestDatabase.Context.Tracks.Select(t => t.Id).ToListAsync()) _fingerprints[id] = true;
+    }
 
     private Task<List<MixState>> States() => TestDatabase.Context.MixTracklists.AsNoTracking().Select(m => m.State).ToListAsync();
 
@@ -90,11 +98,42 @@ public class MixWorkerTests(DatabaseFixture fixture) : TransactionTestBase(fixtu
         Assert.All(await States(), s => Assert.Equal(MixState.Ready, s));
     }
 
+    [Theory]
+    [InlineData(false, 3)]
+    [InlineData(true, 1)] // playback comes first
+    public async Task Fingerprints_AreMadeAFewAtOnce_AndOneAtATimeWhileSomebodyPlays(bool playing, int atOnce)
+    {
+        await Start();
+        _playing = playing;
+        var (running, most) = (0, 0);
+        _reader.FingerprintAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            var now = Interlocked.Increment(ref running);
+            most = Math.Max(most, now);
+            await Task.Delay(50);
+            Interlocked.Decrement(ref running);
+            return new ChromaFingerprint(new byte[120], Chroma.Version);
+        });
+        await Fingerprints().LearnAllAsync(default);
+        Assert.Equal(atOnce, most);
+        Assert.True((await _learning.ReadAsync()).Complete);
+    }
+
+    [Fact]
+    public async Task AFaultOfCoralsOwn_NeverBlamesTheFile()
+    {
+        var worker = await Start(MixState.Waiting);
+        await KnowEveryTrack();
+        _identifier.LoadIndexAsync().ReturnsForAnyArgs<FingerprintIndex>(_ => throw new InvalidOperationException("Out of Memory Error"));
+        await worker.SearchWaitingAsync(default);
+        Assert.All(await States(), s => Assert.Equal(MixState.SearchFailed, s));
+    }
+
     [Fact]
     public async Task OneMixAtATime_AndAFileThatCantBeReadFailsAlone()
     {
         var worker = await Start(MixState.Waiting);
-        _fingerprints.UnionWith(await TestDatabase.Context.Tracks.Select(t => t.Id).ToListAsync());
+        await KnowEveryTrack();
         var (running, most, calls) = (0, 0, 0);
         _identifier.IdentifyAsync(default!, default!).ReturnsForAnyArgs(async _ =>
         {
@@ -112,7 +151,7 @@ public class MixWorkerTests(DatabaseFixture fixture) : TransactionTestBase(fixtu
     public async Task AfterARestart_AStoppedSearchRunsAgain()
     {
         var worker = await Start(MixState.Searching);
-        _fingerprints.UnionWith(await TestDatabase.Context.Tracks.Select(t => t.Id).ToListAsync());
+        await KnowEveryTrack();
         await worker.StartAsync(default);
         for (var i = 0; i < 200 && _identifier.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IMixIdentifier.IdentifyAsync)) < 2; i++)
             await Task.Delay(25);

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Coral.Database.Models;
+using Coral.Services;
 using Coral.Services.Mixes;
 
 namespace Coral.Api.Workers;
@@ -77,28 +79,30 @@ public class MixWorker(
         await events.Changed(mix.TrackId);
         logger.LogInformation("Finding the tracks in {Title}", mix.Title);
         var clock = Stopwatch.StartNew();
-        MixResult result;
         try
         {
             _index ??= await identifier.LoadIndexAsync();
-            result = await identifier.IdentifyAsync(mix.Path, new MixSearchOptions(Threads: Math.Max(1, Environment.ProcessorCount / 2)),
+            var result = await identifier.IdentifyAsync(mix.Path, new MixSearchOptions(Threads: Math.Max(1, Environment.ProcessorCount / 2)),
                 index: _index, cancellationToken: stoppingToken);
+            var found = await With(async s =>
+            {
+                var tunes = await s.BuildAsync(result);
+                await s.SaveAsync(mix, tunes);
+                return tunes;
+            });
+            logger.LogInformation("Found {Known} of {Total} tracks in {Title} in {Seconds} s. {Maybe} are a maybe.",
+                found.Count(t => t is { Track: not null, Maybe: false }), found.Count, mix.Title, (int)clock.Elapsed.TotalSeconds, found.Count(t => t.Maybe));
+        }
+        catch (InferenceException ex)
+        {
+            logger.LogWarning("Couldn't find the tracks in {Path}: {Error}", mix.Path, ex.Message);
+            await With(s => s.FailAsync(mix, MixState.Failed));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning("Couldn't find the tracks in {Path}: {Error}", mix.Path, ex.Message);
-            await With(s => s.FailAsync(mix));
-            await events.Changed(mix.TrackId);
-            return;
+            logger.LogError(ex, "Couldn't look for the tracks in {Title}", mix.Title);
+            await With(s => s.FailAsync(mix, MixState.SearchFailed));
         }
-        var found = await With(async s =>
-        {
-            var tunes = await s.BuildAsync(result);
-            await s.SaveAsync(mix, tunes);
-            return tunes;
-        });
-        logger.LogInformation("Found {Known} of {Total} tracks in {Title} in {Seconds} s", found.Count(t => t.Track != null), found.Count,
-            mix.Title, (int)clock.Elapsed.TotalSeconds);
         await events.Changed(mix.TrackId);
     }
 

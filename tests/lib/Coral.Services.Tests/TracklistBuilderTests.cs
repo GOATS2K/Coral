@@ -177,6 +177,17 @@ public class TracklistBuilderTests
     }
 
     [Theory]
+    [InlineData(3, "0-75 ID; 75-140 Dub 7?; 140-215 ID")]
+    [InlineData(4, "0-75 ID; 75-140 ID; 140-215 ID")]
+    public void Maybe_HasThreeMatchesAtMost_WithMoreItIsIdId_AndKeepsThem(int matches, string text)
+    {
+        var close = Enumerable.Range(7, matches).Select(i => new Hit(i, 0.970f - i * 0.0001f)).ToArray();
+        var lines = Build(Result([], [.. Repeat(5, Nothing), .. Repeat(4, close), .. Repeat(5, Nothing)]));
+        Assert.Equal(text, Text(lines));
+        Assert.Equal(Enumerable.Range(7, matches).Select(Id), lines[1].Matches);
+    }
+
+    [Theory]
     [InlineData("Tin Roof Rain (Mixed)", "tin roof rain")]
     [InlineData("Tin Roof Rain [Mixed]", "tin roof rain")]
     [InlineData("Tin Roof Rain (VIP)", "tin roof rain (vip)")]

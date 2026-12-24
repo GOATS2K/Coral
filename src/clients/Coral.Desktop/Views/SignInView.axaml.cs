@@ -38,7 +38,7 @@ public partial class SignInView : UserControl
     {
         if (!IsEffectivelyVisible || _server.IsFocused) return;
         if (toSignIn) this.FindControl<Button>("SubmitButton")!.Focus();
-        else this.FindControl<TextBox>("UsernameBox")!.Focus();
+        else this.FindControl<TextBox>("SignInUsernameBox")!.Focus();
     }
 
     /// <summary>

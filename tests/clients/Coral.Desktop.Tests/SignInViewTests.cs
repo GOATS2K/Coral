@@ -100,7 +100,7 @@ public class SignInViewTests
         try
         {
             var view = window.GetVisualDescendants().OfType<SignInView>().Single();
-            var username = view.FindControl<TextBox>("UsernameBox")!;
+            var username = view.FindControl<TextBox>("SignInUsernameBox")!;
             var submit = view.FindControl<Button>("SubmitButton")!;
             var status = ControlAutomationPeer.CreatePeerForElement(view.FindControl<TextBlock>("LocalStatus")!);
             var heard = new List<string?>();

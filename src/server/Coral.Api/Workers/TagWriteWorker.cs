@@ -11,7 +11,6 @@ namespace Coral.Api.Workers;
 /// </summary>
 public class TagWriteWorker(
     TagWriteQueue queue,
-    TagWriter writer,
     PlayingTracks playing,
     DataMigrationStatus migrations,
     TagStartup startup,
@@ -22,11 +21,10 @@ public class TagWriteWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Copies a power cut left behind go before anything else touches a file; a rename cut off is finished before
-        // any scan (they wait for startup)
+        // Every operation a power cut stopped goes on or goes back before anything else touches a file, and before any
+        // scan (they wait for startup)
         try
         {
-            writer.CleanUpLeftovers();
             await migrations.Completed.WaitAsync(stoppingToken);
             await using var scope = scopes.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<TagEditService>().Recover(stoppingToken);

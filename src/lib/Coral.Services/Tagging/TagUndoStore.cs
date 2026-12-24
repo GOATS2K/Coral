@@ -2,16 +2,43 @@ using System.Text.Json;
 
 namespace Coral.Services.Tagging;
 
-/// <summary>
-/// A file before a save: its whole tag as it was (a <see cref="TagWriter.Snapshot"/>, kept in the save's folder) and the
-/// digest of its audio. Undo puts the tag back, byte for byte, while the audio still matches. Done: the file was written.
-/// </summary>
-public record UndoFile(Guid TrackId, string Path, string Snapshot, string AudioDigest)
+/// <summary>What a step of an operation is.</summary>
+public enum TagStepKind
 {
-    public bool Done { get; set; }
+    /// <summary>The file at Path gets the bytes of its copy at Target, in one rename.</summary>
+    Swap,
+    /// <summary>The file at Path goes to Target (a rename, a cover into the store, a new cover from its copy into place).</summary>
+    Move,
+}
 
-    /// <summary>The file as the save left it. Undo changes it only while it is still exactly that.</summary>
-    public FileProof? Written { get; set; }
+public enum TagStepState
+{
+    /// <summary>Written down, not done: the file is as it was.</summary>
+    Planned,
+    /// <summary>A swap's copy is made and checked, and its proof written down.</summary>
+    Ready,
+    Done,
+}
+
+/// <summary>
+/// One change to one file, written down before it is made (<see cref="TagSteps"/>). Old: the file at Path before the
+/// step. New: the file the step leaves (a swap's copy, with its tag hash; a moved file, whose size and time a move keeps).
+/// </summary>
+public record TagStep
+{
+    public required TagStepKind Kind { get; init; }
+    public required string Path { get; init; }
+    public required string Target { get; set; }
+    public Guid? TrackId { get; init; }
+    public TagStepState State { get; set; }
+    public FileProof? Old { get; set; }
+    public FileProof? New { get; set; }
+
+    /// <summary>A swap: the file's old tag, in the operation's folder (a name, never a path), for Undo.</summary>
+    public string? KeptTag { get; init; }
+
+    /// <summary>A swap: the digest of the file's audio, which the swap keeps.</summary>
+    public string? AudioDigest { get; init; }
 }
 
 /// <summary>
@@ -37,22 +64,6 @@ public record FileProof(long Length, DateTime LastWriteUtc, string? TagHash = nu
 /// <summary>A Coral-only row before a save: whether it was there, and its values.</summary>
 public record UndoOverride(Guid TrackId, string Key, bool Existed, string? Value, string? FileValue, bool WritePending);
 
-/// <summary>
-/// A file moved by a rename (TrackId) or a cover image moved along. Done: it is at To. Moved: its size and time before
-/// the move, which a move keeps: a file at either end that isn't that is somebody else's.
-/// </summary>
-public record UndoMove(Guid? TrackId, string From, string To)
-{
-    public bool Done { get; set; }
-    public FileProof? Moved { get; set; }
-}
-
-/// <summary>
-/// A folder image a cover save changed: the image that was there, moved into the save's folder (Kept), and the image
-/// the save wrote with its digest. Undo removes only that image, and only while its digest matches.
-/// </summary>
-public record UndoImage(string Path, string? Kept, string? Written, string? WrittenDigest);
-
 /// <summary>An album's cover in Coral as it was (null: none), and the one the save made (null: none).</summary>
 public record UndoArtwork(Guid AlbumId, ArtworkSnapshot? Old, Guid? NewArtworkId);
 
@@ -60,36 +71,38 @@ public record UndoArtwork(Guid AlbumId, ArtworkSnapshot? Old, Guid? NewArtworkId
 public record ArtworkSnapshot(List<Database.Models.ArtworkPath> Paths, string[] Colors, bool CoralOnly);
 
 /// <summary>
-/// One save of a user, written down before its first change and again after each file, so a save or rename cut off by
-/// a crash has its Undo too, and a rename is finished or taken back at the next start (TagEditService.Recover).
+/// One save, Undo or Remove of a user: its steps, written down before each is made, and what it changed in the
+/// database. A start finishes or takes back every operation that isn't finished (TagEditService.Recover), by what
+/// is on the disk. An Undo is an operation of its own: the done steps of the save, reversed, in the save's folder.
 /// </summary>
 /// <param name="Kind">"tags", "rename" or "cover": what the toast said.</param>
-/// <param name="Folder">The save's own folder in the undo store (a name, never a path).</param>
-public record UndoRecord(string Kind, DateTime At, string Folder)
+/// <param name="Folder">The operation's own folder in the undo store (a name, never a path).</param>
+public record TagOperation(string Kind, DateTime At, string Folder)
 {
-    /// <summary>The save ran to its end (or a start finished it): a start leaves it alone, only Undo uses it.</summary>
-    public bool Finished { get; set; }
-
-    public List<UndoFile> Files { get; init; } = [];
+    public List<TagStep> Steps { get; init; } = [];
     public List<UndoOverride> Overrides { get; init; } = [];
-    public List<UndoMove> Moves { get; init; } = [];
-    public List<UndoImage> Images { get; init; } = [];
-    public List<string> CreatedFolders { get; init; } = [];
     public List<UndoArtwork> Artworks { get; init; } = [];
+    public List<string> CreatedFolders { get; init; } = [];
 
     /// <summary>Renames that wait for their file: undo drops them, so the file keeps its name.</summary>
     public List<Guid> PendingRenames { get; init; } = [];
 
-    /// <summary>
-    /// Files whose write waits (playing, or held by another app). Their old tag is kept into <see cref="Files"/> when the
-    /// waiting write runs, so Undo puts back the exact old bytes then too.
-    /// </summary>
+    /// <summary>Files whose write waits (playing, or held by another app): their swap joins this operation later.</summary>
     public List<Guid> Waiting { get; init; } = [];
 
-    /// <summary>Every track the save touched.</summary>
+    /// <summary>Its last step is done or taken back: a start leaves it alone.</summary>
+    public bool Finished { get; set; }
+
+    /// <summary>The Undo of a save: pressed again, it tries its steps that aren't done.</summary>
+    public bool IsUndo { get; init; }
+
+    /// <summary>An Undo whose database part (Coral-only rows, covers in Coral, waiting renames) is back.</summary>
+    public bool DatabaseUndone { get; set; }
+
+    /// <summary>Every track the operation touched.</summary>
     public List<Guid> TrackIds() =>
-        Files.Select(f => f.TrackId).Concat(Overrides.Select(o => o.TrackId)).Concat(Moves.Select(m => m.TrackId).OfType<Guid>())
-            .Concat(PendingRenames).Concat(Waiting).Distinct().ToList();
+        Steps.Select(s => s.TrackId).OfType<Guid>().Concat(Overrides.Select(o => o.TrackId)).Concat(PendingRenames).Concat(Waiting)
+            .Distinct().ToList();
 }
 
 /// <summary>
@@ -108,16 +121,20 @@ public class TagUndoStore(string directory, string? pendingDirectory = null)
     private string FoldersOf(Guid userId) => Path.Combine(directory, userId.ToString());
 
     /// <summary>A new save: its own folder, and its record written at once (it replaces the last save's).</summary>
-    public UndoRecord Begin(Guid userId, string kind)
+    public TagOperation Begin(Guid userId, string kind)
     {
-        var record = new UndoRecord(kind, DateTime.UtcNow, Guid.NewGuid().ToString("N"));
+        var record = new TagOperation(kind, DateTime.UtcNow, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(FoldersOf(userId), record.Folder));
         Save(userId, record);
         return record;
     }
 
+    /// <summary>Whether a path is in the store (an operation's folder), where Undo may move files from and to.</summary>
+    public bool Contains(string path) =>
+        Path.GetFullPath(path).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+
     /// <summary>A file in the save's folder; the name is Coral's own (an id), never from a request.</summary>
-    public string FileIn(Guid userId, UndoRecord record, string name)
+    public string FileIn(Guid userId, TagOperation record, string name)
     {
         if (name.IndexOfAny(['/', '\\']) >= 0 || name.Contains("..") || record.Folder.IndexOfAny(['/', '\\', '.']) >= 0)
             throw new ArgumentException("Not a name in the undo store.");
@@ -125,7 +142,7 @@ public class TagUndoStore(string directory, string? pendingDirectory = null)
     }
 
     /// <summary>Writes the record, then removes the folders of the user's earlier saves.</summary>
-    public void Save(Guid userId, UndoRecord record)
+    public void Save(Guid userId, TagOperation record)
     {
         Directory.CreateDirectory(directory);
         var temp = RecordOf(userId) + ".new";
@@ -139,23 +156,23 @@ public class TagUndoStore(string directory, string? pendingDirectory = null)
     }
 
     /// <summary>The save ran to its end: written down, so a start never touches its files.</summary>
-    public void Finish(Guid userId, UndoRecord record)
+    public void Finish(Guid userId, TagOperation record)
     {
         record.Finished = true;
         Save(userId, record);
     }
 
-    public UndoRecord? Last(Guid userId)
+    public TagOperation? Last(Guid userId)
     {
         var path = RecordOf(userId);
         if (!File.Exists(path))
             return null;
-        var record = JsonSerializer.Deserialize<UndoRecord>(File.ReadAllText(path));
+        var record = JsonSerializer.Deserialize<TagOperation>(File.ReadAllText(path));
         return record == null || DateTime.UtcNow - record.At > KeepFor ? null : record;
     }
 
     /// <summary>Every user's last save, for the finishing at start.</summary>
-    public IEnumerable<(Guid UserId, UndoRecord Record)> All()
+    public IEnumerable<(Guid UserId, TagOperation Record)> All()
     {
         if (!Directory.Exists(directory))
             yield break;
@@ -163,10 +180,10 @@ public class TagUndoStore(string directory, string? pendingDirectory = null)
         {
             if (!Guid.TryParse(Path.GetFileNameWithoutExtension(file), out var userId))
                 continue;
-            UndoRecord? record = null;
+            TagOperation? record = null;
             try
             {
-                record = JsonSerializer.Deserialize<UndoRecord>(File.ReadAllText(file));
+                record = JsonSerializer.Deserialize<TagOperation>(File.ReadAllText(file));
             }
             catch (JsonException)
             {

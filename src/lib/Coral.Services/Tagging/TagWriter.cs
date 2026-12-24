@@ -17,6 +17,10 @@ public enum TagWriteOutcome
     CheckFailed,
     /// <summary>Coral may not make files in the file's folder (permissions): its copy can't be made.</summary>
     NoAccess,
+    /// <summary>Coral may not read the file (permissions).</summary>
+    CannotRead,
+    /// <summary>Another file has the name a move goes to.</summary>
+    NameTaken,
 }
 
 public record TagWriteResult(TagWriteOutcome Outcome, string? Detail = null)
@@ -35,22 +39,16 @@ public record FileStamp(long Length, DateTime LastWriteUtc)
     }
 }
 
-/// <summary>The steps of a write, for tests that stop it as a power cut would.</summary>
-internal enum TagWriteStep { Copy, Write, Verify, Swap }
-
 /// <summary>
 /// Writes tags to one file without ever damaging it. The changes go into a copy in the same folder; the copy is read
 /// again and checked (the changed tags have their new values, every other tag, picture and other app's data is byte
 /// for byte as before, the audio is the same bytes, and ATL reads the same audio); only then does the copy take the
-/// file's place, in one rename. Until that rename the file is never opened for writing. A copy left by a power cut
-/// is named in the journal and removed at the next start (<see cref="CleanUpLeftovers"/>).
+/// file's place, in one rename. Until that rename the file is never opened for writing. The tag editor writes each of
+/// these steps down first (<see cref="TagSteps"/>), so a copy a power cut left is removed at the next start.
 /// </summary>
-public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
+public class TagWriter(ILogger<TagWriter> logger)
 {
     public const string TempSuffix = ".coral-tmp";
-
-    /// <summary>Tests: returns true to stop at a step as a power cut would, leaving everything as it is.</summary>
-    internal Func<TagWriteStep, bool>? PullPlugAt { get; set; }
 
     /// <summary>Tests: changes the copy after it is written, as a bad write would.</summary>
     internal Action<string>? DamageCopy { get; set; }
@@ -69,18 +67,49 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
     /// <summary>Whether a temporary copy of a write (the scanner and the watcher skip these).</summary>
     public static bool IsTempFile(string path) => path.EndsWith(TempSuffix, StringComparison.OrdinalIgnoreCase);
 
-    public Task<TagWriteResult> WriteAsync(string path, TagChanges changes, FileStamp? expected, CancellationToken cancellationToken)
+    /// <summary>
+    /// Writes the changes to the file in one go: its copy, then the swap. For tests and other programs' writes in tests;
+    /// the tag editor makes the copy and swaps through <see cref="TagSteps"/>, which writes each step down first.
+    /// </summary>
+    public async Task<TagWriteResult> WriteAsync(string path, TagChanges changes, FileStamp? expected, CancellationToken cancellationToken)
+    {
+        var copy = CopyNameFor(path);
+        var result = await WriteCopyAsync(path, copy, changes, expected, cancellationToken);
+        if (!result.Ok)
+            return result;
+        try
+        {
+            Swap(copy, path);
+            return result;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            DeleteCopy(copy);
+            return SwapFailed(e, path);
+        }
+    }
+
+    /// <summary>
+    /// Makes the file's copy with the changes, and checks it (see the class). The copy stays for the swap; a copy that
+    /// fails its check, or a write that fails, leaves no copy.
+    /// </summary>
+    public Task<TagWriteResult> WriteCopyAsync(string path, string copy, TagChanges changes, FileStamp? expected, CancellationToken cancellationToken)
     {
         changes = Normalize(changes);
-        return WriteCoreAsync(path, expected, (format, source, copy) => format.Write(source, copy, changes),
-            (format, original, temp) => VerifyAsync(path, temp, format, original, changes, cancellationToken), cancellationToken);
+        return WriteCopyCoreAsync(path, copy, expected, (format, source, target) => format.Write(source, target, changes),
+            (format, original, temp) => VerifyAsync(path, temp, format, original, changes, cancellationToken));
     }
+
+    /// <summary>A name for a file's copy in its own folder: short, so a file with the longest name still gets one.</summary>
+    public static string CopyNameFor(string path) =>
+        Path.Combine(Path.GetDirectoryName(path)!, $".coral-{Guid.NewGuid().ToString("N")[..12]}{TempSuffix}");
 
     /// <summary>The file's whole tag as stored, for Undo; null for a type Coral doesn't write.</summary>
     /// <exception cref="UnsupportedTagFormatException">A form of the type Coral doesn't write.</exception>
-    public static byte[]? Snapshot(string path)
+    /// <param name="typeOf">The file whose type it is (a copy's name has none of its own).</param>
+    public static byte[]? Snapshot(string path, string? typeOf = null)
     {
-        var format = TagFormats.For(path);
+        var format = TagFormats.For(typeOf ?? path);
         if (format == null)
             return null;
         using var stream = OpenRead(path);
@@ -96,45 +125,34 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
     }
 
     /// <summary>
-    /// Undo: puts back the tag a <see cref="Snapshot"/> kept, byte for byte, through the same safe write. The check:
-    /// the copy's tag is exactly the snapshot, and its audio is the file's.
+    /// Undo: a copy of the file with the tag a <see cref="Snapshot"/> kept, byte for byte. The check: the copy's tag is
+    /// exactly the snapshot, and its audio is the file's.
     /// </summary>
-    public Task<TagWriteResult> RestoreAsync(string path, byte[] snapshot, FileStamp? expected, CancellationToken cancellationToken) =>
-        WriteCoreAsync(path, expected, (format, source, copy) => format.Restore(source, copy, snapshot),
+    public Task<TagWriteResult> RestoreCopyAsync(string path, string copy, byte[] snapshot, FileStamp? expected, CancellationToken cancellationToken) =>
+        WriteCopyCoreAsync(path, copy, expected, (format, source, target) => format.Restore(source, target, snapshot),
             async (format, _, temp) =>
             {
-                await using (var copy = OpenRead(temp))
+                await using (var written = OpenRead(temp))
                 await using (var source = OpenRead(path))
                 {
-                    if (!format.SameAudio(source, copy))
+                    if (!format.SameAudio(source, written))
                         return "the audio bytes differ";
-                    if (!format.Snapshot(copy).AsSpan().SequenceEqual(snapshot))
+                    if (!format.Snapshot(written).AsSpan().SequenceEqual(snapshot))
                         return "the tag is not the one kept";
                 }
                 return await OtherReaders(path, temp, null, cancellationToken);
-            }, cancellationToken);
+            });
 
-    private async Task<TagWriteResult> WriteCoreAsync(string path, FileStamp? expected, Action<ITagFormat, Stream, Stream> write,
-        Func<ITagFormat, FileTags, string, Task<string?>> verify, CancellationToken cancellationToken)
+    private async Task<TagWriteResult> WriteCopyCoreAsync(string path, string temp, FileStamp? expected, Action<ITagFormat, Stream, Stream> write,
+        Func<ITagFormat, FileTags, string, Task<string?>> verify)
     {
         var check = Check(path, expected);
         if (check != null)
             return check;
         var format = TagFormats.For(path)!;
-
         var folder = Path.GetDirectoryName(path)!;
-        // A short name of its own: a file whose name has the most a name may have still gets its copy
-        var temp = Path.Combine(folder, $".coral-{Guid.NewGuid().ToString("N")[..12]}{TempSuffix}");
-        var journal = Path.Combine(journalDirectory, $"{Guid.NewGuid():N}.json");
-        var before = FileStamp.Of(path);
-        var swapping = false;
         try
         {
-            if (PullPlugAt?.Invoke(TagWriteStep.Copy) == true)
-                return new TagWriteResult(TagWriteOutcome.CheckFailed, "stopped");
-            Directory.CreateDirectory(journalDirectory);
-            await File.WriteAllTextAsync(journal, JsonSerializer.Serialize(new JournalEntry(temp)), cancellationToken);
-
             FileTags original;
             // Windows and macOS keep more than the bytes: alternate data streams, extended attributes. The system's
             // own copy takes them along, and the new bytes then replace only the copy's data
@@ -144,93 +162,80 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
             await using (var copy = new FileStream(temp, KeepsStreams ? FileMode.Truncate : FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 original = format.Read(source);
-                if (PullPlugAt?.Invoke(TagWriteStep.Write) == true)
-                    return new TagWriteResult(TagWriteOutcome.CheckFailed, "stopped");
                 write(format, source, copy);
                 copy.Flush(flushToDisk: true);
             }
             DamageCopy?.Invoke(temp);
 
-            if (PullPlugAt?.Invoke(TagWriteStep.Verify) == true)
-                return new TagWriteResult(TagWriteOutcome.CheckFailed, "stopped");
             var problem = await verify(format, original, temp);
             if (problem != null)
             {
                 logger.LogWarning("The check of a new copy of {Path} failed, the file is not changed: {Problem}", path, problem);
-                Delete(temp, journal);
+                DeleteCopy(temp);
                 return new TagWriteResult(TagWriteOutcome.CheckFailed, problem);
             }
-
-            if (PullPlugAt?.Invoke(TagWriteStep.Swap) == true)
-                return new TagWriteResult(TagWriteOutcome.CheckFailed, "stopped");
-            if (FileStamp.Of(path) != before)
-            {
-                Delete(temp, journal);
-                return new TagWriteResult(TagWriteOutcome.ChangedSince);
-            }
-            swapping = true;
             KeepPermissions(path, temp);
             KeepCreationTime(path, temp);
-            File.Move(temp, path, overwrite: true);
-            File.Delete(journal);
             return TagWriteResult.Written;
         }
         catch (UnsupportedTagFormatException e)
         {
-            Delete(temp, journal);
+            DeleteCopy(temp);
             return new TagWriteResult(TagWriteOutcome.FormatLeftOut, e.Message);
         }
         catch (UnauthorizedAccessException e)
         {
-            Delete(temp, journal);
-            // Before the swap, the copy couldn't be made: Coral may not make files in the folder, an error at once.
-            // At the swap, Windows refuses to replace a file another program has open with ordinary sharing (ffmpeg,
-            // a player): it waits. Read-only is only what the file says it is
-            if (!swapping)
-                return new TagWriteResult(TagWriteOutcome.NoAccess, e.Message);
-            if (OperatingSystem.IsWindows() && File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) == 0)
-                return new TagWriteResult(TagWriteOutcome.InUse, e.Message);
-            return new TagWriteResult(TagWriteOutcome.ReadOnly, e.Message);
+            // The copy couldn't be made: Coral may not make files in the folder, an error at once
+            DeleteCopy(temp);
+            return new TagWriteResult(TagWriteOutcome.NoAccess, e.Message);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException)
         {
-            Delete(temp, journal);
+            DeleteCopy(temp);
             if (!Directory.Exists(folder))
                 return new TagWriteResult(TagWriteOutcome.DriveGone);
-            if (e is IOException && IsSharingViolation(e))
+            if (e is IOException io && IsInUse(io))
                 return new TagWriteResult(TagWriteOutcome.InUse);
             logger.LogWarning(e, "Coral could not write the tags of {Path}", path);
             return new TagWriteResult(TagWriteOutcome.CheckFailed, e.Message);
         }
     }
 
-    private record JournalEntry(string Temp);
+    /// <summary>The copy takes the file's place, in one rename.</summary>
+    public static void Swap(string copy, string path) => File.Move(copy, path, overwrite: true);
 
-    private sealed record AtlSeen(int Format, double DurationMs, string Title);
-
-    /// <summary>Removes the copies of writes a power cut or crash stopped. At startup, before any write.</summary>
-    public void CleanUpLeftovers()
+    /// <summary>
+    /// Why a swap failed. Windows refuses to replace a file another program has open with ordinary sharing (ffmpeg, a
+    /// player): that waits. Read-only is only what the file says it is.
+    /// </summary>
+    public static TagWriteResult SwapFailed(Exception e, string path)
     {
-        if (!Directory.Exists(journalDirectory))
-            return;
-        foreach (var journal in Directory.EnumerateFiles(journalDirectory, "*.json"))
+        if (!Directory.Exists(Path.GetDirectoryName(path)))
+            return new TagWriteResult(TagWriteOutcome.DriveGone);
+        if (e is IOException io && IsInUse(io))
+            return new TagWriteResult(TagWriteOutcome.InUse, e.Message);
+        if (e is UnauthorizedAccessException)
+            return OperatingSystem.IsWindows() && File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) == 0
+                ? new TagWriteResult(TagWriteOutcome.InUse, e.Message)
+                : new TagWriteResult(TagWriteOutcome.ReadOnly, e.Message);
+        return new TagWriteResult(TagWriteOutcome.CheckFailed, e.Message);
+    }
+
+    /// <summary>Removes a copy Coral made; one that is gone already is fine.</summary>
+    public void DeleteCopy(string copy)
+    {
+        try
         {
-            try
-            {
-                var entry = JsonSerializer.Deserialize<JournalEntry>(File.ReadAllText(journal));
-                if (entry != null && IsTempFile(entry.Temp) && File.Exists(entry.Temp))
-                {
-                    File.Delete(entry.Temp);
-                    logger.LogInformation("Removed the copy of a write that did not finish: {Path}", entry.Temp);
-                }
-                File.Delete(journal);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
-            {
-                logger.LogWarning(e, "Coral could not remove the copy named in {Journal}", journal);
-            }
+            if (IsTempFile(copy) && File.Exists(copy))
+                File.Delete(copy);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(e, "Coral could not remove its copy {Path}", copy);
         }
     }
+
+    private sealed record AtlSeen(int Format, double DurationMs, string Title);
 
     /// <summary>Empty values remove the tag, as null does; names are Coral's keys.</summary>
     private static TagChanges Normalize(TagChanges changes) =>
@@ -310,27 +315,19 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
         File.SetAttributes(temp, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
         try
         {
-            // A new file takes its folder's rules; the file's own ones (also ones it doesn't inherit) go along
-            new FileInfo(temp).SetAccessControl(new FileInfo(path).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access));
+            // The file's own rules, also a DENY rule and switched-off inheritance: a new security object filled from
+            // the file's descriptor, so Windows writes all of it (one read from the file counts as unchanged and
+            // writes nothing). The copy is never open to more people than the file was
+            var own = new FileInfo(path).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access);
+            var rules = new System.Security.AccessControl.FileSecurity();
+            rules.SetSecurityDescriptorBinaryForm(own.GetSecurityDescriptorBinaryForm(), System.Security.AccessControl.AccessControlSections.Access);
+            new FileInfo(temp).SetAccessControl(rules);
         }
         catch (Exception e) when (e is UnauthorizedAccessException or InvalidOperationException or System.Security.Principal.IdentityNotMappedException)
         {
+            // Without them the copy could be open to more people: the save stops, the file is not changed
             logger.LogWarning(e, "Coral could not give the new copy of {Path} its access rules", path);
-        }
-    }
-
-    private void Delete(string temp, string journal)
-    {
-        try
-        {
-            if (File.Exists(temp))
-                File.Delete(temp);
-            if (File.Exists(journal))
-                File.Delete(journal);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            logger.LogWarning(e, "Coral could not remove its copy {Path}", temp);
+            throw new InvalidDataException("the copy can't get the file's access rules", e);
         }
     }
 

@@ -102,6 +102,12 @@ The user's own Sign out:
   launch that finds the mark finishes the delete before it loads the list or picks up iOS's running transfers. After a
   new sign-in, new downloads start when the delete is finished.
 
+A server job that is still being made: when its answer comes and its download is gone, the job is cancelled with the
+session that asked for it. `logout` waits for these requests too.
+
+The user id, its check and the mark are a small type of their own, `DownloadsAccount`, that `Downloads` holds. `AppModel`
+only says who signs in.
+
 A 401 of the current session:
 - The files stay and running downloads go on. The same account finds them as they were, on any address of the server.
 - When an account with another user id signs in, everything is deleted before that account's session starts, in the same
@@ -118,13 +124,13 @@ A 401 of the current session:
   - No username saved either: there was no earlier account to compare with. The files stay.
 
 What is deleted: only Coral's own download files, with names of the form `<track id>.<container>`, in Coral's Downloads
-folder. "Remove all downloads" empties the whole folder today; it gets the same rule. Other files in the folder no longer count in the downloads' size, so they can't make Sign out ask.
+folder. An old `index.json` (the list of older versions) goes too, so no later launch brings its downloads back. "Remove all downloads" empties the whole folder today; it gets the same rule. Other files in the folder no longer count in the downloads' size, so they can't make Sign out ask.
 
 ### 5. Sign out asks first
 
-- With downloads on the phone, Sign out asks, with their size. It uses the app's action sheet from the design rules
-  (`bottomActionSheet`), as "Remove all downloads" does, with a title line. (An earlier version of this plan called that
-  sheet iOS's own dialog; it is Coral's.)
+- With downloads on the phone, Sign out asks, with their size. It is Coral's own `bottomActionSheet`, as for "Remove all
+  downloads". It has no title.
+- Right after launch it first waits for the saved list, so the size is known when it decides whether to ask.
 - With nothing on the phone it signs out without asking, also when a first download has only started.
 - The dialog is built first, with a `#Preview` and a shot case. Its picture goes to the user with `add_screenshot`, light
   and dark, before QA. The rest is built meanwhile. If the user changes the dialog, it is changed before QA.
@@ -135,10 +141,9 @@ Listening history and saved covers stay on the phone at Sign out. That is today'
 
 | Where | Before | After |
 | --- | --- | --- |
-| Sign out dialog, title | — | Sign out? |
-| Sign out dialog, text | — | This also removes 158 MB of downloads from this iPhone. (the real size) |
-| Sign out dialog, button | — | Sign out |
-| Sign out dialog, button | — | Cancel |
+| Sign out's sheet, text | — | Signing out also removes 158 MB of downloads from this iPhone. (the real size) |
+| Sign out's sheet, button | — | Sign out |
+| Sign out's sheet, button | — | Cancel |
 
 ## Files (`src/clients/Coral.iOS`)
 
@@ -153,7 +158,10 @@ Listening history and saved covers stay on the phone at Sign out. That is today'
 | `Coral/Player/Player.swift`, `Player+PlayOn.swift` | `signedOut()`, the task for all reports, Start radio's check |
 | `Coral/Player/Downloads.swift`, `DownloadStore.swift` | delete all, the mark, finishing it at launch, only Coral's files |
 | `Coral/Player/DownloadSession.swift`, `DownloadLink.swift` | `ended()`: waits until the cancelled transfers have ended |
-| `Coral/UI/Settings/AccountPage.swift`, `AboutPreview.swift`, `Coral/UI/NavBar.swift` | the question before Sign out, its preview, the sheet's title line |
+| `Coral/UI/Settings/AccountPage.swift`, `AboutPreview.swift` | the question before Sign out, its preview |
+| `Coral/Player/DownloadsAccount.swift` | new: the user id, its check, the delete mark |
+| `Coral/Player/Downloads+Jobs.swift` | new: the server's jobs, moved out of `Downloads.swift`, and cancelling one still being made |
+| `docs/design/ios/README.md` | Sign out in the list of the action sheet's uses |
 | `Coral/App/UITestProbe.swift`, `StartRadio.swift` | the DEBUG value for silence; no notice after a sign-out |
 | `Coral/UI/Library/ArtistView.swift`, `Coral/UI/SearchView.swift` | the check after the wait |
 | `CoralTests/Shots/ShotCases.swift` | the dialog's shot case |
@@ -180,6 +188,9 @@ Unit tests (`SignOutTests`, no server: a fake transport, a fake `PlaySink`, a fa
 - A 401, then another user: everything is gone before the new session starts.
 - A 401 with no saved user id: the same username keeps the files, also at another address, and the new id is saved.
   Another username: everything is gone before the new session starts.
+- A job still being made at Sign out is cancelled before `logout`.
+- The size is known once the saved list is loaded.
+- An `index.json` that can't be read is deleted too.
 - Another file in the Downloads folder stays, for Sign out and for Remove all.
 
 UI test (`SignOutUITests/testSignOutStopsTheMusic`): play, sign out, sign in, no mini player, play another album, the
@@ -190,6 +201,9 @@ It fails on main today at "still signed in".
 UI test (`SignOutUITests/testSignOutAsksWithDownloads`): with a download on the phone, Sign out asks. Cancel stays signed in
 and keeps it. Sign out shows the sign-in page, and after signing in again Downloads is empty. The first test covers Sign out
 with no downloads, which doesn't ask.
+
+Both UI tests sign in with the server field and the Sign in button only, so they work with today's fields and with
+#487's card ("Sign in available"). Checked by running them with #487's `SignInView` as well.
 
 By hand on the simulator: the lock screen after Sign out, and the Play on watcher from this plan's first run.
 Then the UI classes `SignInUITests`, `SessionUITests`, `PlaybackUITests` and `DownloadsUITests`, and all unit tests. The

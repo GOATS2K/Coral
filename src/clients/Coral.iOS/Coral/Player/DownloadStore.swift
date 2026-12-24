@@ -30,7 +30,7 @@ final class DownloadStore: Sendable {
         case landed(File)
         /// Files taken off the phone: deleted from the folder, with their rows.
         case deleted([File])
-        /// Remove all and Sign out: every row, and every file of Coral's in the folder.
+        /// Remove all and Sign out: every row, every file of Coral's in the folder, and an index.json still there.
         case clear
         /// The second look after `clear`, once the cancelled transfers have ended: files that still landed. The
         /// downloads listed since stay.
@@ -322,6 +322,8 @@ private final class Owner {
             for f in Self.coralFiles(folder, listed: listed) {
                 try? fm.removeItem(at: folder.appending(path: "\(f.track).\(f.container)"))
             }
+            // An old list the import couldn't read or delete: a later launch would bring its downloads back.
+            if case .clear = c { try? fm.removeItem(at: index) }
         default: break
         }
     }

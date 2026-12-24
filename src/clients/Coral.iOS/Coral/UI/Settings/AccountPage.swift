@@ -57,15 +57,19 @@ struct SignOutCard: View {
         SettingsCard {
             // Sign out deletes the downloads, so it asks first when there are any on the phone.
             Button {
-                bytes = app.downloads.bytesOnDisk
-                if bytes > 0 { asks = true } else { app.signOut() }
+                Task {
+                    // Right after launch the saved list may still load.
+                    await app.downloads.listed()
+                    bytes = app.downloads.bytesOnDisk
+                    if bytes > 0 { asks = true } else { app.signOut() }
+                }
             } label: {
                 Text("Sign out").font(.body).foregroundStyle(accent.coral)
                     .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
             }
             .buttonStyle(RowStyle())
         }
-        .bottomActionSheet(isPresented: $asks, title: "Sign out?", message: "This also removes \(byteSize(bytes)) of downloads from this iPhone.",
+        .bottomActionSheet(isPresented: $asks, message: "Signing out also removes \(byteSize(bytes)) of downloads from this iPhone.",
                            action: "Sign out") { app.signOut() }
     }
 }

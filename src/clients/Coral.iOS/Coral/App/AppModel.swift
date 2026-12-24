@@ -136,7 +136,7 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: "server")
             UserDefaults.standard.removeObject(forKey: "username")
             UserDefaults.standard.removeObject(forKey: "localSignIn")
-            UserDefaults.standard.removeObject(forKey: "userId")
+            self.downloads.account.forget()
             // Every test starts with Downloaded only off online, and on offline.
             for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
                 UserDefaults.standard.removeObject(forKey: k)
@@ -237,19 +237,14 @@ final class AppModel {
     func start(_ res: LoginResponse, at url: URL, local: Bool) throws {
         let defaults = UserDefaults.standard
         guard let token = res.accessToken else { throw APIError.server("Couldn’t sign in. Try again.") }
-        // Downloads a 401 left here belong to the last account: another one never sees them.
-        if DownloadsOwner.isOther(savedId: defaults.string(forKey: "userId"), savedName: defaults.string(forKey: "username"),
-                                  id: res.user.id, name: res.user.username) {
-            Log.downloads.notice("another account signed in: deleting the earlier account's downloads")
-            downloads.removeAll()
-        }
+        // Before anything of the new session: downloads a 401 left here can belong to another account.
+        downloads.signedIn(id: res.user.id, name: res.user.username, lastName: defaults.string(forKey: "username"))
         Keychain.set(token, for: "token")
         Keychain.set(res.refreshToken, for: "refreshToken")
         defaults.set(url.absoluteString, forKey: "server")
         defaults.set(res.user.username, forKey: "username")
         // After a local sign-in the sign-in screen leaves the username empty, so local sign-in works again.
         defaults.set(local, forKey: "localSignIn")
-        defaults.set(res.user.id, forKey: "userId")
         defaults.set(res.deviceId, forKey: "deviceId")
         self.server = url.absoluteString
         self.username = res.user.username
@@ -273,15 +268,16 @@ final class AppModel {
         // Play on first: its last report has the queue and the position.
         remote?.leave()
         let reports = player?.signedOut()
-        let jobs = deletingDownloads ? downloads.deleteAll() : []
+        let jobs = deletingDownloads ? downloads.deleteAll() : nil
         favourites.reset()
         recommendations.reset()
         library.reset()
         Task {
             await BackgroundWork.run("sign out") {
                 await reports?.value
+                for job in jobs?.making ?? [] { await job.value }
                 await withTaskGroup(of: Void.self) { group in
-                    for job in jobs {
+                    for job in jobs?.ids ?? [] {
                         group.addTask { _ = try? await api.run { try await $0.cancelSyncJob(path: .init(syncJobId: job)) } }
                     }
                 }
@@ -321,7 +317,7 @@ final class AppModel {
             guard self.api === api else { return }
             role = user?.role
             // An app updated from a version that didn't save it.
-            if let user, UserDefaults.standard.string(forKey: "userId") == nil { UserDefaults.standard.set(user.id, forKey: "userId") }
+            if let user, downloads.account.userId == nil { downloads.account.save(user.id) }
         }
         let loaded = await catalog.loadLibrary {
             let all = try await api.run { try await $0.allAlbums().ok.body.json }

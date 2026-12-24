@@ -32,11 +32,9 @@ public sealed class MergedNames
     /// <summary>Every label id that was read, also of the labels left out.</summary>
     private readonly HashSet<Guid> _labelIds;
 
-    /// <summary>The genre or label was read: an id it doesn't know came later, so the names are out of date.</summary>
+    /// <summary>True when every id was read. An id they don't know came later: then the names are out of date.</summary>
     public bool Knows(IEnumerable<Guid> genreIds, IEnumerable<Guid> labelIds) =>
         genreIds.All(Genres.ContainsKey) && labelIds.All(_labelIds.Contains);
-
-    public static readonly MergedNames None = new([], []);
 
     public MergedNames(IEnumerable<NameSpelling> genres, IEnumerable<NameSpelling> labels)
     {

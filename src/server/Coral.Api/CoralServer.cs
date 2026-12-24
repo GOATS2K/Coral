@@ -99,7 +99,7 @@ public static class CoralServer
         builder.Services.AddSingleton(new ServerInstance(folderLock.InstanceId));
         builder.Services.AddDbContext<CoralDbContext>();
         builder.Services.AddServices();
-        // gzip for the album list only (AlbumListPath): 4.4 MB of JSON on a large library, about 1.1 MB packed. Also
+        // gzip for the album list only (AlbumListPath): 4.2 MB of JSON for 5,052 albums, 1.25 MB packed. Also
         // over https: the answer has no secret in it that a guessed request could find out.
         builder.Services.AddResponseCompression(compression =>
         {

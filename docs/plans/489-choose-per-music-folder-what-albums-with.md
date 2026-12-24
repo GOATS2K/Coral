@@ -116,6 +116,10 @@ the moves it finds there. So the emptied albums get their redirects and favourit
 moves. The end of a job is one transaction. A normal scan had the same gap (a file whose tags changed, then a kill). It uses
 the same code, so it is fixed too.
 
+**The moves out of an album that still has tracks** stay in `AlbumMoves` while any music folder's choice is pending. When
+the last file is grouped or deleted, by a job or at the start of a scan, the old id and the favourites follow most of
+the album's tracks. This happens before the empty album is deleted.
+
 **A folder deleted while a scan or a count lists** is skipped, as before this change. Only a folder that is there and can't
 be opened stops the scan.
 

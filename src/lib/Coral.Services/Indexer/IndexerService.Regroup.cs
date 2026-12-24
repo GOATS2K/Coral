@@ -61,7 +61,7 @@ public partial class IndexerService
             _logger.LogInformation("Grouping the tracks without an album name in {Folder}: {Choice}", library.LibraryPath,
                 choice == AlbumsWithoutName.UnknownAlbum ? UnknownAlbum.Name : "the folder's name");
             var started = System.Diagnostics.Stopwatch.StartNew();
-            await using (var regrouping = new Regrouping(this, choice, rules))
+            await using (var regrouping = new Regrouping(this, library.Id, choice, rules))
             {
                 foreach (var folder in folders)
                 {
@@ -114,15 +114,17 @@ public partial class IndexerService
     {
         private readonly IndexerService _indexer;
         private readonly bool _firstScan;
+        private readonly Guid _libraryId;
         private readonly AlbumsWithoutName _choice;
         private readonly ArtistNameRules _rules;
 
         /// <summary>Every folder is done. Else the next run needs the moves and redirects of the albums still in use.</summary>
         public bool Ended { get; set; }
 
-        public Regrouping(IndexerService indexer, AlbumsWithoutName choice, ArtistNameRules rules)
+        public Regrouping(IndexerService indexer, Guid libraryId, AlbumsWithoutName choice, ArtistNameRules rules)
         {
             _indexer = indexer;
+            _libraryId = libraryId;
             _choice = choice;
             _rules = rules;
             _firstScan = indexer._firstScan;
@@ -135,7 +137,7 @@ public partial class IndexerService
 
         public async ValueTask DisposeAsync()
         {
-            await _indexer.FinishRegroup(Ended, _choice, _rules);
+            await _indexer.FinishRegroup(Ended, _libraryId, _choice, _rules);
             _indexer._regrouping = false;
             _indexer._firstScan = _firstScan;
         }
@@ -355,7 +357,7 @@ public partial class IndexerService
     /// After the moves: covers, dates, favourites, redirects, then the changed albums get their order, credits, type and
     /// search text, and the emptied ones go. No other album is touched. Never cancelled.
     /// </summary>
-    private async Task FinishRegroup(bool ended, AlbumsWithoutName choice, ArtistNameRules rules)
+    private async Task FinishRegroup(bool ended, Guid libraryId, AlbumsWithoutName choice, ArtistNameRules rules)
     {
         await ProcessPendingArtworksAsync(CancellationToken.None);
         await _context.SaveBulkChangesAsync(retainCache: false, ct: CancellationToken.None);
@@ -365,6 +367,8 @@ public partial class IndexerService
         await using var transaction = _context.Database.CurrentTransaction == null
             ? await _context.Database.BeginTransactionAsync()
             : null;
+        // The moves of another folder that still waits for a file stay too
+        ended = ended && !await _context.MusicLibraries.AnyAsync(l => l.AlbumNamesPending && l.Id != libraryId);
         var changed = MovedAlbums();
         if (changed.Count > 0)
         {

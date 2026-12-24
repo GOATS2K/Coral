@@ -23,7 +23,7 @@ RENAME = {"OperatingSystem": "DeviceOs"}
 # scan's phase, filesFound, trigger and the folder's scanHeld before #446): generated nullable so those still decode.
 OPTIONAL = {("TrackDto", "sortIndex"), ("SimpleTrackDto", "sortIndex"), ("ArtistListItemDto", "releaseCount"),
             ("ScanJobProgress", "phase"), ("ScanJobProgress", "filesFound"), ("ScanJobProgress", "trigger"),
-            ("MusicFolderDto", "scanHeld")}
+            ("MusicFolderDto", "scanHeld"), ("MusicFolderDto", "albumsWithoutName")}
 
 
 # Schemas the app defines by hand, with its own behaviour (positional records, defaults for older servers, tolerant

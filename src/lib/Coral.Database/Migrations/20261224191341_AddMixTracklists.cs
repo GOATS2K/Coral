@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Coral.Database.Migrations;
 
 /// <inheritdoc />
-public partial class _20261224104429_AddMixTracklists : Migration
+public partial class _20261224191341_AddMixTracklists : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

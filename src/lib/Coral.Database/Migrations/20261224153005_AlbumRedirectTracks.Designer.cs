@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Coral.Database.Migrations;
 
 [DbContext(typeof(CoralDbContext))]
-[Migration("20261224104429_AddMixTracklists")]
-partial class _20261224104429_AddMixTracklists
+[Migration("20261224153005_AlbumRedirectTracks")]
+partial class _20261224153005_AlbumRedirectTracks
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -82,6 +82,8 @@ partial class _20261224104429_AddMixTracklists
 
                 b.HasKey("Id");
 
+                b.HasIndex("GroupKey");
+
                 b.HasIndex("LabelId");
 
                 b.ToTable("Albums");
@@ -105,10 +107,33 @@ partial class _20261224104429_AddMixTracklists
                 b.ToTable("AlbumArtistWithRole");
             });
 
+        modelBuilder.Entity("Coral.Database.Models.AlbumMove", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("FromAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("ToAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("TrackId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("AlbumMoves");
+            });
+
         modelBuilder.Entity("Coral.Database.Models.AlbumRedirect", b =>
             {
                 b.Property<Guid>("FromAlbumId")
                     .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("AlbumAddedAt")
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAt")
@@ -116,6 +141,9 @@ partial class _20261224104429_AddMixTracklists
 
                 b.Property<int?>("DiscTotal")
                     .HasColumnType("INTEGER");
+
+                b.PrimitiveCollection<string>("FavoritedBy")
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("GroupKey")
                     .HasColumnType("TEXT");
@@ -128,6 +156,9 @@ partial class _20261224104429_AddMixTracklists
                     .HasColumnType("INTEGER");
 
                 b.Property<Guid>("ToAlbumId")
+                    .HasColumnType("TEXT");
+
+                b.PrimitiveCollection<string>("TrackIds")
                     .HasColumnType("TEXT");
 
                 b.Property<int?>("TrackTotal")
@@ -599,123 +630,6 @@ partial class _20261224104429_AddMixTracklists
                 b.ToTable("Genres");
             });
 
-        modelBuilder.Entity("Coral.Database.Models.MixTracklist", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("CreatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT")
-                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                b.Property<int>("DurationInSeconds")
-                    .HasColumnType("INTEGER");
-
-                b.Property<bool>("Edited")
-                    .HasColumnType("INTEGER");
-
-                b.Property<string>("FileName")
-                    .IsRequired()
-                    .HasColumnType("TEXT");
-
-                b.Property<decimal>("FileSizeInBytes")
-                    .HasColumnType("TEXT");
-
-                b.Property<int>("Revision")
-                    .IsConcurrencyToken()
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("State")
-                    .HasColumnType("INTEGER");
-
-                b.Property<Guid?>("TrackId")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("UpdatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT")
-                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                b.HasKey("Id");
-
-                b.HasIndex("TrackId")
-                    .IsUnique();
-
-                b.ToTable("MixTracklists");
-            });
-
-        modelBuilder.Entity("Coral.Database.Models.MixTune", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("Artist")
-                    .HasColumnType("TEXT");
-
-                b.Property<bool>("ByUser")
-                    .HasColumnType("INTEGER");
-
-                b.Property<DateTime>("CreatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT")
-                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                b.Property<bool>("Maybe")
-                    .HasColumnType("INTEGER");
-
-                b.Property<Guid>("MixTracklistId")
-                    .HasColumnType("TEXT");
-
-                b.Property<int>("Order")
-                    .HasColumnType("INTEGER");
-
-                b.Property<bool>("Over")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("StartSeconds")
-                    .HasColumnType("INTEGER");
-
-                b.Property<string>("Title")
-                    .HasColumnType("TEXT");
-
-                b.Property<Guid?>("TrackId")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("UpdatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT")
-                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                b.HasKey("Id");
-
-                b.HasIndex("MixTracklistId");
-
-                b.HasIndex("TrackId");
-
-                b.ToTable("MixTunes");
-            });
-
-        modelBuilder.Entity("Coral.Database.Models.MixTuneMatch", b =>
-            {
-                b.Property<Guid>("MixTuneId")
-                    .HasColumnType("TEXT");
-
-                b.Property<int>("Position")
-                    .HasColumnType("INTEGER");
-
-                b.Property<Guid>("TrackId")
-                    .HasColumnType("TEXT");
-
-                b.HasKey("MixTuneId", "Position");
-
-                b.HasIndex("TrackId");
-
-                b.ToTable("MixTuneMatches");
-            });
-
         modelBuilder.Entity("Coral.Database.Models.MusicLibrary", b =>
             {
                 b.Property<Guid>("Id")
@@ -723,6 +637,12 @@ partial class _20261224104429_AddMixTracklists
                     .HasColumnType("TEXT");
 
                 b.Property<bool>("AlbumJoinsPending")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("AlbumNamesPending")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("AlbumsWithoutName")
                     .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")
@@ -916,6 +836,9 @@ partial class _20261224104429_AddMixTracklists
 
                 b.Property<Guid?>("GenreId")
                     .HasColumnType("TEXT");
+
+                b.Property<int?>("GroupedBy")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Isrc")
                     .HasColumnType("TEXT");
@@ -1349,51 +1272,6 @@ partial class _20261224104429_AddMixTracklists
                 b.Navigation("User");
             });
 
-        modelBuilder.Entity("Coral.Database.Models.MixTracklist", b =>
-            {
-                b.HasOne("Coral.Database.Models.Track", "Track")
-                    .WithMany()
-                    .HasForeignKey("TrackId")
-                    .OnDelete(DeleteBehavior.SetNull);
-
-                b.Navigation("Track");
-            });
-
-        modelBuilder.Entity("Coral.Database.Models.MixTune", b =>
-            {
-                b.HasOne("Coral.Database.Models.MixTracklist", "MixTracklist")
-                    .WithMany("Tunes")
-                    .HasForeignKey("MixTracklistId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.HasOne("Coral.Database.Models.Track", "Track")
-                    .WithMany()
-                    .HasForeignKey("TrackId")
-                    .OnDelete(DeleteBehavior.SetNull);
-
-                b.Navigation("MixTracklist");
-
-                b.Navigation("Track");
-            });
-
-        modelBuilder.Entity("Coral.Database.Models.MixTuneMatch", b =>
-            {
-                b.HasOne("Coral.Database.Models.MixTune", null)
-                    .WithMany("Matches")
-                    .HasForeignKey("MixTuneId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.HasOne("Coral.Database.Models.Track", "Track")
-                    .WithMany()
-                    .HasForeignKey("TrackId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Track");
-            });
-
         modelBuilder.Entity("Coral.Database.Models.Playlist", b =>
             {
                 b.HasOne("Coral.Database.Models.User", "User")
@@ -1570,16 +1448,6 @@ partial class _20261224104429_AddMixTracklists
         modelBuilder.Entity("Coral.Database.Models.Genre", b =>
             {
                 b.Navigation("Tracks");
-            });
-
-        modelBuilder.Entity("Coral.Database.Models.MixTracklist", b =>
-            {
-                b.Navigation("Tunes");
-            });
-
-        modelBuilder.Entity("Coral.Database.Models.MixTune", b =>
-            {
-                b.Navigation("Matches");
             });
 
         modelBuilder.Entity("Coral.Database.Models.MusicLibrary", b =>

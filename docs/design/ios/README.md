@@ -265,7 +265,7 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - **Download quality**: the album's name, "8 tracks · 38.6 GB free", Original quality with its format line
   ("FLAC • 24-bit / 44.1kHz", "AAC • 44.1kHz", "FLAC • Mixed") and size, then AAC bitrates. Lossy files show only
   Original quality with their bitrate.
-- **Action sheet** (Sign out all other sessions, Remove all downloads, Delete playlist): the page dims (#040609 at .55
+- **Action sheet** (Sign out with downloads, Sign out all other sessions, Remove all downloads, Delete playlist): the page dims (#040609 at .55
   on dark, ink at .25 on light). One card with the message and the destructive action, then a separate Cancel card,
   8pt from the screen edges. Light cards are #FAFBFC at .92 and .95, text #4F5A67, the action #7C403C.
 - **Add folder** (admin): Cancel, Add folder, Add; the path field. A refused path shows the error colour edge.
@@ -329,6 +329,15 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Pull to search: pulling down grows a glass circle with "Pull to search". Past the threshold it turns into the
   accent circle with "Release to search". Releasing opens Search.
 - Offline: each section shows only downloaded items and empty sections drop out. No Downloaded only toggle.
+- **Analysis card** (admins): while the first sound analysis runs, a glass card (radius 16, at least 64pt) under the
+  large title, 28pt above Recently added. A 22pt ring (analysed of all tracks, the text colour over the track token),
+  "Your music is ready to play." (subheadline semibold), then "Coral is finding music that sounds alike · About 2 h 45
+  min left" (subheadline, dim, monospaced digits; the time never breaks across lines). Until the server knows the time,
+  the count shows ("· 6,200 of 27,000"). A 44pt ✕, VoiceOver "Hide".
+  - It appears when analysis runs, at least 100 tracks wait, and fewer tracks are analysed than wait. A few new tracks,
+    or a new folder on a big library, don't bring it up.
+  - Once it appeared it stays until no track waits, also after a relaunch. It goes after a minute without analysis,
+    and comes back when analysis does. ✕ closes it for good on this phone, per server. Not offline.
 
 ### Artists, Albums, Playlists tabs
 - Same header as Home. Trailing controls: Artists has sort; Albums has sort and the grid/list switch (a neutral glass
@@ -355,12 +364,13 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - The panel slides up over the art as you scroll. On dark the art darkens as it is covered (brightness .15); on light
   it fades into the ground (.25).
 - Title (title, bold) with a ♡ on the right, the album artist (a link in the accent, plain text on a compilation),
-  then the details line: majority genre first (it truncates first), year, track count, length.
+  then the details line: majority genre first (it truncates first), release date, track count, length. The date has the
+  parts Coral knows, in the phone's language: "14 May 2021", "May 2021" or "2021". The line wraps when it doesn't fit.
 - Play / Shuffle and a 44pt download circle on the right. The circle shows progress while it downloads and a check
-  when done.
+  when done. With large text the three stack when one row has no room.
 - Tracks, with disc headers only when the album has more than one disc. An untagged disc (0) counts as disc 1.
 - More like this: similar albums as a rail. Empty: the line above.
-- Offline: "2021 · 3 of 8 tracks downloaded", downloaded rows carry ↓, the rest are greyed and a tap shows the banner.
+- Offline: "14 May 2021 · 3 of 8 tracks downloaded", downloaded rows carry ↓, the rest are greyed and a tap shows the banner.
   The download circle is dimmed. Not downloaded at all: "This album isn't downloaded. It opens when Coral can reach
   saturn again." with Downloads and Try again pills.
 
@@ -480,9 +490,11 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   Empty: "To hide a track, open its menu and choose “Don’t recommend this track”." Failed: "Couldn’t load your hidden
   tracks." and Try again.
 - **Music folders**: each folder with "Checked 2 h ago" or its scan and a bar: "Waiting to scan" (queued or held for
-  the GPU), "Scanning" then "Scanning · 12,400 files found" (listing), and "Scanning · 840 of 1,350" (reading). The bar
-  is empty until there is a total. Add folder in the accent.
-- **Sound analysis**: progress or "Up to date", then "Tracks at once" with a stepper.
+  the GPU), "Scanning" then "Scanning · 12,400 files found" (listing), and "Scanning · 840 of 1,350" (reading). A scan
+  with no total yet reads "Scanning". The bar is empty until there is a total. Add folder in the accent.
+- **Sound analysis**: progress or "Up to date", then "Tracks at once" with a stepper. While tracks are analysed, a
+  footnote under the bar: "About 2 h 45 min left" (the length format: "About 39 min left", "About 2 h left"). The
+  server sends it from the speed of the last 10 minutes. No line until it knows.
 - **Appearance**: Light and Dark as two previews, and Match iPhone. Then Now playing: Scroll (the default) and Two lines
   as two previews like the theme ones (a small Now playing in the theme in use, the long title scrolling or on two
   lines), "For track titles too long for one line."
@@ -527,7 +539,14 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   button. Copy in 15/20.
 - With the keyboard up the mark shrinks into a header. Signing in: an 18pt ring inside the button.
 - The disabled Sign in text is at 58% opacity.
-- When the server allows local sign-in, Sign in works with only the server address.
+- When the server lets the phone in without a password, a second glass group takes the place of username and password,
+  12pt under the server: `lock.open`, "Sign in available" (headline) and "No password needed on this network."
+  (subheadline). Sign in is ready.
+  - Under Sign in, a text button (subheadline, accent text, 44pt target) reads "Use a username and password". With the
+    fields showing it reads "Sign in without a password".
+  - A new address brings the fields back until that server has answered. Fields the user has typed in stay.
+  - The app never signs in by itself.
+- At the accessibility text sizes the mark is always the small header, and the screen scrolls when it has to.
 - An error outlines its field and shows one line under the group:
   - "Username or password is incorrect"
   - "Enter your username and password"

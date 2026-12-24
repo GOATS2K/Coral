@@ -54,6 +54,8 @@ extension Components {
             internal var _type: Components.Schemas.AlbumType?
             /// - Remark: Generated from `#/components/schemas/AlbumDto/releaseYear`.
             internal var releaseYear: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/AlbumDto/releaseDate`.
+            internal var releaseDate: Swift.String?
             /// - Remark: Generated from `#/components/schemas/AlbumDto/artworks`.
             internal var artworks: Components.Schemas.ArtworkDto?
             /// - Remark: Generated from `#/components/schemas/AlbumDto/createdAt`.
@@ -72,6 +74,7 @@ extension Components {
             ///   - artists:
             ///   - _type:
             ///   - releaseYear:
+            ///   - releaseDate:
             ///   - artworks:
             ///   - createdAt:
             ///   - favorited:
@@ -83,6 +86,7 @@ extension Components {
                 artists: [Components.Schemas.SimpleArtistDto],
                 _type: Components.Schemas.AlbumType? = nil,
                 releaseYear: Swift.Int32,
+                releaseDate: Swift.String? = nil,
                 artworks: Components.Schemas.ArtworkDto? = nil,
                 createdAt: Foundation.Date,
                 favorited: Swift.Bool,
@@ -94,6 +98,7 @@ extension Components {
                 self.artists = artists
                 self._type = _type
                 self.releaseYear = releaseYear
+                self.releaseDate = releaseDate
                 self.artworks = artworks
                 self.createdAt = createdAt
                 self.favorited = favorited
@@ -106,6 +111,7 @@ extension Components {
                 case artists
                 case _type = "type"
                 case releaseYear
+                case releaseDate
                 case artworks
                 case createdAt
                 case favorited
@@ -1682,6 +1688,8 @@ extension Components {
             internal var _type: Components.Schemas.AlbumType?
             /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/releaseYear`.
             internal var releaseYear: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/releaseDate`.
+            internal var releaseDate: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/artworks`.
             internal var artworks: Components.Schemas.ArtworkDto?
             /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/createdAt`.
@@ -1696,6 +1704,7 @@ extension Components {
             ///   - artists:
             ///   - _type:
             ///   - releaseYear:
+            ///   - releaseDate:
             ///   - artworks:
             ///   - createdAt:
             ///   - favorited:
@@ -1705,6 +1714,7 @@ extension Components {
                 artists: [Components.Schemas.SimpleArtistDto],
                 _type: Components.Schemas.AlbumType? = nil,
                 releaseYear: Swift.Int32,
+                releaseDate: Swift.String? = nil,
                 artworks: Components.Schemas.ArtworkDto? = nil,
                 createdAt: Foundation.Date,
                 favorited: Swift.Bool
@@ -1714,6 +1724,7 @@ extension Components {
                 self.artists = artists
                 self._type = _type
                 self.releaseYear = releaseYear
+                self.releaseDate = releaseDate
                 self.artworks = artworks
                 self.createdAt = createdAt
                 self.favorited = favorited
@@ -1724,6 +1735,7 @@ extension Components {
                 case artists
                 case _type = "type"
                 case releaseYear
+                case releaseDate
                 case artworks
                 case createdAt
                 case favorited
@@ -1912,6 +1924,8 @@ extension Components {
             internal var remainingTracks: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/SoundAnalysisStatusDto/analysing`.
             internal var analysing: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/SoundAnalysisStatusDto/secondsLeft`.
+            internal var secondsLeft: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/SoundAnalysisStatusDto/maxConcurrentInstances`.
             internal var maxConcurrentInstances: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/SoundAnalysisStatusDto/cpuCores`.
@@ -1924,6 +1938,7 @@ extension Components {
             ///   - failedTracks:
             ///   - remainingTracks:
             ///   - analysing:
+            ///   - secondsLeft:
             ///   - maxConcurrentInstances:
             ///   - cpuCores:
             internal init(
@@ -1932,6 +1947,7 @@ extension Components {
                 failedTracks: Swift.Int32,
                 remainingTracks: Swift.Int32,
                 analysing: Swift.Bool,
+                secondsLeft: Swift.Int32? = nil,
                 maxConcurrentInstances: Swift.Int32,
                 cpuCores: Swift.Int32
             ) {
@@ -1940,6 +1956,7 @@ extension Components {
                 self.failedTracks = failedTracks
                 self.remainingTracks = remainingTracks
                 self.analysing = analysing
+                self.secondsLeft = secondsLeft
                 self.maxConcurrentInstances = maxConcurrentInstances
                 self.cpuCores = cpuCores
             }
@@ -1949,6 +1966,7 @@ extension Components {
                 case failedTracks
                 case remainingTracks
                 case analysing
+                case secondsLeft
                 case maxConcurrentInstances
                 case cpuCores
             }

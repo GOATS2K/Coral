@@ -1,6 +1,6 @@
 name: web-e2e
 
-# Coral.Web's browser tests (src/clients/Coral.Web/e2e, Playwright) on a phone and a desktop size (and search-keys.spec.ts in Firefox), with the API mocked:
+# Coral.Web's browser tests (src/clients/Coral.Web/e2e, Playwright) on a phone and a desktop size, and the ones tagged @firefox in Firefox, with the API mocked:
 # CI has no Coral server and no music. Playwright's version comes from Coral.Web's package.json, the same one the agent
 # image uses (bun .kiruna/check-playwright.ts).
 on:
@@ -40,6 +40,9 @@ jobs:
       # The browsers come from the cache when the version is the same; their system libraries always come from apt.
       - name: Install the headless shell and Firefox
         run: bunx playwright install --with-deps --only-shell chromium firefox
+      # Firefox needs a sound device to play audio. e2e/silent-sound.ts starts a silent one.
+      - name: Install PulseAudio
+        run: sudo apt-get install -y --no-install-recommends pulseaudio
       - name: Test
         run: bunx playwright test
       - uses: actions/upload-artifact@v4

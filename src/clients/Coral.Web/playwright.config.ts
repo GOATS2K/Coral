@@ -14,6 +14,7 @@ const kiruna = !!process.env.KIRUNA
 
 export default defineConfig({
   testDir: 'e2e',
+  globalSetup: './e2e/silent-sound.ts',
   fullyParallel: true,
   workers: kiruna ? 2 : undefined,
   forbidOnly: ci,
@@ -27,10 +28,10 @@ export default defineConfig({
   projects: [
     { name: 'phone', use: { browserName: 'chromium', viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } },
     { name: 'desktop', use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } } },
-    // What Chromium hides: Firefox scrolls with the keys only from the focus. CI always runs it. Elsewhere it runs when
-    // Firefox is there (bunx playwright install firefox).
+    // The tests with the tag @firefox: scrolling, keyboard and focus, dragging, audio and sign-in, where browsers differ.
+    // CI always runs them. Elsewhere they run when Firefox is there (bunx playwright install firefox).
     ...(ci || existsSync(firefox.executablePath()) ? [{
-      name: 'firefox', testMatch: /(search|artist)-keys\.spec\.ts/,
+      name: 'firefox', grep: /@firefox/,
       use: { browserName: 'firefox' as const, viewport: { width: 1280, height: 800 }, launchOptions: { args: [], firefoxUserPrefs: { 'media.autoplay.default': 0, 'general.smoothScroll': false } } },
     }] : []),
   ],

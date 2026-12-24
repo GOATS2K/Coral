@@ -344,6 +344,34 @@ public class RecentSearchesTests
         Assert.Equal(["Kept", "Someone"], Titles(await Shell(Make.Api())));
     }
 
+    /// <summary>
+    /// A prefs.json from before albums had genres (task 510): it still loads, with all the settings. A required genres
+    /// field made the whole file fail to read, so the next save would have lost them.
+    /// </summary>
+    [Fact]
+    public void APrefsFileFromBeforeGenres_StillLoads()
+    {
+        var album = Album("Saved");
+        Prefs().Save(new Preferences(Server: "http://192.0.2.4:5031/", DownloadLocation: "/music/coral", Library: LibraryChoice.Server,
+            RecentSearches: new Dictionary<string, IReadOnlyList<RecentSearch>> { ["ana"] = [RecentSearches.Album(album)] }));
+        // As the app before the update wrote it: an album without genres, label or catalogue number
+        var path = Path.Combine(_root, "prefs", "prefs.json");
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        var saved = json["recentSearches"]!["ana"]![0]!["album"]!.AsObject();
+        foreach (var name in new[] { "genres", "label", "catalogNumber" }) saved.Remove(name);
+        File.WriteAllText(path, json.ToJsonString());
+        Assert.DoesNotContain("genres", File.ReadAllText(path));
+
+        var loaded = Prefs().Load();
+
+        Assert.Equal("http://192.0.2.4:5031/", loaded.Server);
+        Assert.Equal("/music/coral", loaded.DownloadLocation);
+        Assert.Equal(LibraryChoice.Server, loaded.Library);
+        var recent = Assert.Single(loaded.RecentSearches!["ana"]);
+        Assert.Equal(album.Id, recent.Album?.Id);
+        Assert.Null(recent.Album?.Genres);
+    }
+
     [AvaloniaFact]
     public async Task ARecentArtistOrAlbumOpensAndATrackPlays()
     {

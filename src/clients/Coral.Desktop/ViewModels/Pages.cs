@@ -367,7 +367,11 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     public bool ArtistLinks => Album is { } a && !a.IsCompilation() && a.Artists.Any(x => !x.IsVariousArtists());
     /// <summary>Offline: "14 May 2021 · N of M tracks downloaded".</summary>
     public string Details => DetailsText(fullMonth: false);
-    /// <summary>The same with the month's full name, for screen readers.</summary>
+    /// <summary>The start of <see cref="Details"/>, which gets shorter when the line doesn't fit; empty offline.</summary>
+    public string DetailsGenre => Album is { } a && Download is not { Offline: true } ? MainGenre(a) ?? "" : "";
+    /// <summary>The rest of <see cref="Details"/>, which stays whole: " · 14 May 2021 · 8 tracks · 39 min".</summary>
+    public string DetailsAfterGenre => Details[DetailsGenre.Length..];
+    /// <summary><see cref="Details"/> with the month's full name, for screen readers.</summary>
     public string SpokenDetails => DetailsText(fullMonth: true);
 
     private string DetailsText(bool fullMonth) => Album is not { } a ? ""
@@ -381,6 +385,8 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     private void DetailsChanged()
     {
         OnPropertyChanged(nameof(Details));
+        OnPropertyChanged(nameof(DetailsGenre));
+        OnPropertyChanged(nameof(DetailsAfterGenre));
         OnPropertyChanged(nameof(SpokenDetails));
     }
 
@@ -543,12 +549,18 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
     internal static string DetailsLine(AlbumDto album, bool fullMonth = false)
     {
         var parts = new List<string>();
-        var genre = album.Tracks.Select(t => FirstGenre(t.Genre?.Name)).OfType<string>().GroupBy(g => g).MaxBy(g => g.Count());
-        if (genre is not null && genre.Count() * 2 > album.Tracks.Count) parts.Add(genre.Key);
+        if (MainGenre(album) is { } genre) parts.Add(genre);
         if (ReleaseDateText(album, fullMonth) is { Length: > 0 } date) parts.Add(date);
         parts.Add(ModelExtensions.Count(album.Tracks.Count, "track"));
         parts.Add(ModelExtensions.Length(album.Tracks.Sum(t => t.DurationInSeconds)));
         return string.Join(" · ", parts);
+    }
+
+    /// <summary>The genre more than half the tracks share, or null.</summary>
+    private static string? MainGenre(AlbumDto album)
+    {
+        var genre = album.Tracks.Select(t => FirstGenre(t.Genre?.Name)).OfType<string>().GroupBy(g => g).MaxBy(g => g.Count());
+        return genre is not null && genre.Count() * 2 > album.Tracks.Count ? genre.Key : null;
     }
 
     /// <summary>

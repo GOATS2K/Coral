@@ -21,9 +21,6 @@
 	<string>@VERSION@</string>
 	<key>CFBundleVersion</key>
 	<string>@VERSION@</string>
-	<!-- Dates are in the Mac's language. Without this macOS gives the app English, its only text. -->
-	<key>CFBundleAllowMixedLocalizations</key>
-	<true/>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>LSApplicationCategoryType</key>

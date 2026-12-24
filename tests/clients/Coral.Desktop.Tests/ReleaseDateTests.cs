@@ -20,10 +20,10 @@ public class ReleaseDateTests
     private static string? Text(string date, string culture, bool fullMonth = false) =>
         ReleaseDate.Parse(date)?.Text(CultureInfo.GetCultureInfo(culture), fullMonth);
 
-    private static AlbumDto Album(string? date, int year, Guid id = default) => new()
+    private static AlbumDto Album(string? date, int year, Guid id = default, string? genre = null) => new()
     {
         Id = id, Name = "Album", Artists = [], ReleaseYear = year, ReleaseDate = date, CreatedAt = DateTimeOffset.Now, Favorited = false,
-        Tracks = [Make.Track("A", id), Make.Track("B", id)], Genres = [],
+        Tracks = [Make.Track("A", id, genre: genre), Make.Track("B", id, genre: genre)], Genres = [],
     };
 
     [Theory]
@@ -115,5 +115,37 @@ public class ReleaseDateTests
         {
             CultureInfo.CurrentCulture = before;
         }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Ambient", false)]
+    [InlineData("Contemporary Electronic Music and Experimental Soundscapes from the North", true)]
+    public async Task ALongGenreGetsShorterAndTheRestStaysWhole(string genre, bool shortened)
+    {
+        var api = Make.Api();
+        var shell = (await ViewShell.Create(api, name: "release-date-genre")).Shell;
+        var id = Guid.NewGuid();
+        api.Album(id, Arg.Any<CancellationToken>()).Returns(Task.FromResult(Album("2021-05-14", 2021, id, genre)));
+        var page = new AlbumPageViewModel(shell, id);
+        // The room the page has in the smallest window
+        var window = new Window { Width = 692, Height = 640, Content = new AlbumView { DataContext = page } };
+        window.Show();
+        await page.EnsureLoaded();
+        Dispatcher.UIThread.RunJobs();
+
+        var rest = window.GetVisualDescendants().OfType<SpokenText>().Single();
+        var line = (DockPanel)rest.Parent!;
+        var first = line.Children.OfType<TextBlock>().Single(t => t is not SpokenText);
+        Assert.Equal(genre, first.Text);
+        Assert.Equal(page.Details, first.Text + rest.Text);
+        Assert.StartsWith($"{genre} · ", ControlAutomationPeer.CreatePeerForElement(rest).GetName());
+        Assert.Equal(shortened, first.TextLayout.TextLines[0].HasCollapsed);
+        Assert.False(rest.TextLayout.TextLines[0].HasCollapsed);
+        Assert.True(rest.Bounds.Width >= rest.TextLayout.WidthIncludingTrailingWhitespace - 1);
+        Assert.Equal(first.Bounds.Right, rest.Bounds.Left, 1.0);
+        Assert.True(line.Bounds.Right <= ((Control)line.Parent!).Bounds.Width + 0.5);
+        if (Environment.GetEnvironmentVariable("CORAL_VIEW_OUT") is { Length: > 0 } dir)
+            Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window)?.Save(Path.Combine(dir, $"genre-{(shortened ? "long" : "short")}.png"));
+        window.Close();
     }
 }

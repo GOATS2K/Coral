@@ -55,8 +55,9 @@ public partial class TagEditService(
     // MARK: Reading
 
     /// <summary>The tracks with their files' tags and their Coral-only values; missing ids are left out.</summary>
-    public async Task<List<EditedTrack>> Load(IReadOnlyCollection<Guid> trackIds, CancellationToken cancellationToken)
+    public async Task<List<EditedTrack>> Load(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
+        var trackIds = ids.Distinct().ToList();
         var tracks = await context.Tracks
             .Include(t => t.AudioFile).ThenInclude(f => f.Library)
             .Where(t => trackIds.Contains(t.Id))

@@ -98,8 +98,12 @@ public static class RenamePlanner
         return Path.Combine([root, .. levels.Take(keep), .. parts]);
     }
 
-    /// <summary>A name part without spaces at its ends or dots at its end (Windows drops those).</summary>
-    private static string Clean(string part) => part.Trim().TrimEnd('.', ' ');
+    /// <summary>
+    /// A name part as a file system takes it: characters a name can't have become "-" (also in the template's own
+    /// text, so "C:" can't name a drive), no spaces at its ends, no dots at its end (Windows drops those).
+    /// </summary>
+    private static string Clean(string part) =>
+        System.Text.RegularExpressions.Regex.Replace(part, @"[\\:*?""<>|]", "-").Trim().TrimEnd('.', ' ');
 
     /// <summary>The name, cut so that it and its extension fit in 255 bytes.</summary>
     private static string Fit(string stem, string extension)

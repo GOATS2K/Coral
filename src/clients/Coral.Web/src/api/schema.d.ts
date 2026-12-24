@@ -2335,13 +2335,15 @@ export interface components {
             done: number;
             /** Format: int32 */
             total: number;
+            /** Format: int32 */
+            secondsLeft?: number | null;
         };
         MixListDto: {
             mixes: components["schemas"]["MixSummaryDto"][];
             suggested: string[];
         };
         /** @enum {string} */
-        MixState: "Hidden" | "Learning" | "Waiting" | "Searching" | "Ready" | "Failed";
+        MixState: "Hidden" | "Learning" | "Waiting" | "Searching" | "Ready" | "Failed" | "SearchFailed";
         MixSummaryDto: {
             /** Format: uuid */
             trackId: string;

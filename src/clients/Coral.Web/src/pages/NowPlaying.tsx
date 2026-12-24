@@ -105,7 +105,7 @@ export function NowPlayingPage() {
           <TrackSwap id={tune ? `${track.id}-${tune.id}` : track.id} style={{ flex: 1, minWidth: 0 }}>
             <h1>{tune ? tuneTitle(tune) : track.title}</h1>
             {cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
-              : tune ? <Link to={`/mixes/${track.id}`}>{[tuneArtist(tune), track.title].filter(Boolean).join(' · ')}</Link> : <Link to={`/artists/${track.artists.find((a) => a.role === 'Main')?.id ?? track.artists[0]?.id}`}>{trackArtists(track)}</Link>}
+              : tune ? <Link to={`/mixes/${track.id}`}>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), track.title].filter(Boolean).join(' · ')}</Link> : <Link to={`/artists/${track.artists.find((a) => a.role === 'Main')?.id ?? track.artists[0]?.id}`}>{trackArtists(track)}</Link>}
           </TrackSwap>
           <button className="ib lg" aria-label={fav ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav}
             style={fav ? { color: 'var(--accent-text)' } : undefined} onClick={() => void toggleFav()}><I.Heart filled={fav} size={22} /></button>

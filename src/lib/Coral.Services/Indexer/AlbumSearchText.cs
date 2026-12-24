@@ -55,13 +55,13 @@ public static class AlbumSearchText
                     .Select(t => t.Genre != null ? t.Genre.Name : null).FirstOrDefault(),
             })
             .ToListAsync(cancellationToken);
+        var changes = new List<SearchTextChange>();
         foreach (var album in albums)
         {
             var text = Build(album.Name, album.Artists.Distinct(), album.ReleaseYear, album.Genre, album.Label, album.CatalogNumber, album.Upc);
-            if (text == album.SearchText)
-                continue;
-            await context.Albums.Where(a => a.Id == album.Id)
-                .ExecuteUpdateAsync(set => set.SetProperty(a => a.SearchText, text), cancellationToken);
+            if (text != album.SearchText)
+                changes.Add(new SearchTextChange(album.Id, text));
         }
+        await SearchIndex.UpdateAlbums(context, changes, cancellationToken);
     }
 }

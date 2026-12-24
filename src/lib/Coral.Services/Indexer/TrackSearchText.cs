@@ -71,8 +71,33 @@ public static class TrackSearchText
         return changed;
     }
 
+    /// <summary>
+    /// Writes these tracks' search text again, and only their rows of TrackSearch (<see cref="SearchIndex"/>). For a
+    /// regroup, which moves some thousand tracks of a library of any size.
+    /// </summary>
+    public static async Task RefreshRows(CoralDbContext context, IReadOnlyCollection<Guid> trackIds, CancellationToken cancellationToken)
+    {
+        var changes = new List<SearchTextChange>();
+        foreach (var batch in trackIds.Chunk(500))
+            changes.AddRange(await Changes(context, batch, cancellationToken));
+        await SearchIndex.UpdateTracks(context, changes, cancellationToken);
+    }
+
     /// <summary>Writes these tracks' search text again from what the database holds. Returns how many changed.</summary>
     public static async Task<int> Refresh(CoralDbContext context, IReadOnlyCollection<Guid> trackIds, CancellationToken cancellationToken)
+    {
+        var changes = await Changes(context, trackIds, cancellationToken);
+        foreach (var change in changes)
+        {
+            await context.Tracks.Where(t => t.Id == change.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(t => t.SearchText, change.Text), cancellationToken);
+        }
+        return changes.Count;
+    }
+
+    /// <summary>The tracks whose search text is out of date, from what the database holds.</summary>
+    private static async Task<List<SearchTextChange>> Changes(CoralDbContext context, IReadOnlyCollection<Guid> trackIds,
+        CancellationToken cancellationToken)
     {
         var tracks = await context.Tracks.AsNoTracking()
             .Where(t => trackIds.Contains(t.Id))
@@ -85,18 +110,15 @@ public static class TrackSearchText
                 Genres = t.GenreLinks.OrderBy(l => l.AppearanceOrder).Select(l => l.Genre.Name).ToList(),
             })
             .ToListAsync(cancellationToken);
-        var changed = 0;
+        var changes = new List<SearchTextChange>();
         foreach (var track in tracks)
         {
             var text = Build(track.Title, track.Artists, track.Album, track.ReleaseYear,
                 track.Genres.Count > 0 ? string.Join(' ', track.Genres) : null,
                 track.Label, track.OwnCatalogNumber, track.OwnUpc, track.Isrc);
-            if (text == track.SearchText)
-                continue;
-            await context.Tracks.Where(t => t.Id == track.Id)
-                .ExecuteUpdateAsync(set => set.SetProperty(t => t.SearchText, text), cancellationToken);
-            changed++;
+            if (text != track.SearchText)
+                changes.Add(new SearchTextChange(track.Id, text));
         }
-        return changed;
+        return changes;
     }
 }

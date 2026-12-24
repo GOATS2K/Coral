@@ -138,7 +138,7 @@ test('grid: Tab reaches a cover, and Enter opens the album', async ({ page, isMo
   await expect(page).toHaveURL(new RegExp(`/albums/${harbour.id}$`))
 })
 
-test('grid: a long type shows two rows and See all, which picks its pill', async ({ page }) => {
+test('grid: a long type shows two rows and See all, which picks its pill', async ({ page, isMobile }) => {
   const singles = Array.from({ length: 24 }, (_, i) => ({
     id: `00000000-0000-4000-8000-0000005${String(i).padStart(7, '0')}`, name: `Single ${i + 1}`, artists: low.artists, type: 'Single',
     releaseYear: 2000 + i, createdAt: low.createdAt, favorited: false, trackCount: 1,
@@ -149,6 +149,13 @@ test('grid: a long type shows two rows and See all, which picks its pill', async
   const type = page.locator('.disco-type', { has: page.getByRole('heading', { name: 'Singles' }) })
   const shown = await type.locator('.card').count()
   expect(shown).toBeLessThan(24)
+  // Big screens: exactly two full rows of covers above See all.
+  if (!isMobile) {
+    const tops = await type.locator('.card').evaluateAll((cards) => cards.map((c) => Math.round(c.getBoundingClientRect().top)))
+    const rows = [...new Set(tops)]
+    expect(rows).toHaveLength(2)
+    expect(tops.filter((t) => t === rows[1])).toHaveLength(tops.filter((t) => t === rows[0]).length)
+  }
   await type.getByRole('button', { name: 'See all' }).click()
   await expect(page.getByRole('button', { name: 'Singles', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.disco-type .card')).toHaveCount(24)

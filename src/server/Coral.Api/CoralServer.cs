@@ -38,6 +38,9 @@ public record CoralServerOptions
 /// </summary>
 public static class CoralServer
 {
+    /// <summary>The one answer sent with gzip when an app asks for it.</summary>
+    public const string AlbumListPath = "/api/albums/all";
+
     /// <exception cref="DataFolderInUseException">
     /// Another Coral process has the data folder open. Nothing in it was written.
     /// </exception>
@@ -96,6 +99,17 @@ public static class CoralServer
         builder.Services.AddSingleton(new ServerInstance(folderLock.InstanceId));
         builder.Services.AddDbContext<CoralDbContext>();
         builder.Services.AddServices();
+        // gzip for the album list only (AlbumListPath): 4.2 MB of JSON for 5,052 albums, 1.25 MB packed. Also
+        // over https: the answer has no secret in it that a guessed request could find out.
+        builder.Services.AddResponseCompression(compression =>
+        {
+            compression.EnableForHttps = true;
+            compression.Providers.Clear();
+            compression.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+            compression.MimeTypes = ["application/json"];
+        });
+        builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(gzip =>
+            gzip.Level = System.IO.Compression.CompressionLevel.Fastest);
         builder.Services.AddHttpClient();
         builder.Services.AddHostedService<PluginInitializer>();
         builder.Services.AddSingleton<EmbeddingWorker>();
@@ -246,6 +260,7 @@ public static class CoralServer
             });
             conf.SupportNonNullableReferenceTypes();
             conf.SchemaFilter<RequiredNotNullableSchemaFilter>();
+            conf.SchemaFilter<DescriptionSchemaFilter>();
             conf.OperationFilter<JsonOnlyOperationFilter>();
             // Use method name as operationId
             conf.CustomOperationIds(apiDesc => apiDesc.TryGetMethodInfo(out MethodInfo methodInfo) ? methodInfo.Name : null);
@@ -345,6 +360,10 @@ public static class CoralServer
 
         // serve SPA route
         app.UseStaticFiles();
+
+        // Only when the app asks for it (Accept-Encoding). Apps that don't ask get plain JSON, as before.
+        app.UseWhen(http => http.Request.Path.Equals(AlbumListPath, StringComparison.OrdinalIgnoreCase),
+            branch => branch.UseResponseCompression());
 
         app.UseAuthentication();
         app.UseSessionValidation();

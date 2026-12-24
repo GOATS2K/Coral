@@ -8,12 +8,6 @@ namespace Coral.Encoders;
 public static class CommonEncoderMethods
 {
     /// <summary>
-    /// For ffmpeg and ffprobe, before the input: they open files only. A "song" that is really a playlist can name
-    /// web addresses, and ffmpeg would open them from the server.
-    /// </summary>
-    public static readonly string[] LocalFilesOnly = ["-protocol_whitelist", "file"];
-
-    /// <summary>
     /// Whether the program is next to the app or on PATH (or at the given path), found without starting it. Starting
     /// it threw a Win32Exception for a missing qaac on Windows, a 500 for every AAC stream there.
     /// </summary>

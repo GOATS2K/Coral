@@ -1,4 +1,5 @@
 using CliWrap;
+using Coral.Configuration;
 using Coral.Dto.EncodingModels;
 using Coral.Encoders.EncodingModels;
 
@@ -25,7 +26,7 @@ public abstract class FfmpegEncoder : IEncoder
         [
             "-hide_banner",
             "-loglevel", "error",
-            .. CommonEncoderMethods.LocalFilesOnly,
+            .. FfmpegInput.AudioFilesOnly,
             "-i", request.SourceTrack.AudioFile.FilePath,
             "-map", "0:a:0", // audio only: drop embedded artwork
         ];

@@ -18,4 +18,13 @@ public class AlbumRedirect
     public string? GroupKey { get; set; }
 
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>The old album's added date, for when it gets its id back. Null in redirects made before this was kept.</summary>
+    public DateTime? AlbumAddedAt { get; set; }
+
+    /// <summary>
+    /// The users whose favourite the old album was, for when it gets its id back. Null in redirects made before this
+    /// was kept.
+    /// </summary>
+    public List<Guid>? FavoritedBy { get; set; }
 }

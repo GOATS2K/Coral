@@ -167,7 +167,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
     {
         using var scope = _services.CreateScope();
         var controller = new MusicFoldersController(scope.ServiceProvider.GetRequiredService<CoralDbContext>(),
-            Substitute.For<ILibraryService>(), Reporter, null!);
+            Substitute.For<ILibraryService>(), Reporter, null!, new FolderCounter());
         var result = (OkObjectResult)(await controller.GetMusicFolders()).Result!;
         return ((List<MusicFolderDto>)result.Value!).Single(f => f.Id == library.Id);
     }

@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223211018_LooseFilesPending";
+    public override string LastMigrationId => "20261224122722_20261224120000_AlbumsWithoutName";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -110,11 +110,17 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT");
 
+                b.Property<DateTime?>("AlbumAddedAt")
+                    .HasColumnType("TEXT");
+
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("TEXT");
 
                 b.Property<int?>("DiscTotal")
                     .HasColumnType("INTEGER");
+
+                b.PrimitiveCollection<string>("FavoritedBy")
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("GroupKey")
                     .HasColumnType("TEXT");
@@ -605,6 +611,12 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.Property<bool>("AlbumJoinsPending")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("AlbumNamesPending")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("AlbumsWithoutName")
                     .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")

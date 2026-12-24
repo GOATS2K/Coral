@@ -373,7 +373,7 @@ i.split .yr { flex: none; white-space: pre; }
 .cards.tall { row-gap: 32px; }
 .hero > .art.mosaic-art { overflow: hidden; }
 .mosaic-art .mosaic { width: 100%; height: 100%; border-radius: 0; outline: none; }
-.disco { scroll-margin-top: 72px; }
+.disco-all { scroll-margin-top: 72px; }
 .narrow-actions { display: none; }
 
 /* MARK: Narrow Now playing */
@@ -548,7 +548,7 @@ dialog.chooser::backdrop { background: var(--scrim); }
   .artist-grid { grid-template-columns: minmax(0, 1fr); margin: 0 -12px; }
   .tab-row { flex-wrap: wrap; }
   .search-field.find { width: 100%; }
-  .disco { scroll-margin-top: 16px; }
+  .disco-all { scroll-margin-top: 16px; }
 }
 
 /* Artist: Your most played, two columns of up to five */

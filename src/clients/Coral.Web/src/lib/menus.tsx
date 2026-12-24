@@ -258,7 +258,6 @@ export function artistMenu(a: { id: string; name: string; favorited: boolean }):
         favouriteItem('artist', a.id, a.favorited),
       ],
       compact([
-        { label: 'Discography', icon: <I.Grid />, onSelect: () => go(`/artists/${a.id}/discography`) },
         // Admins only, last.
         store.get(userAtom)?.role === 'Admin' && { label: 'Merge with…', icon: <I.Merge />, onSelect: () => openMerge({ kind: 'pick', artist: { id: a.id, name: a.name } }) },
       ]),

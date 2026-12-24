@@ -102,3 +102,89 @@ test('the chosen view is remembered', async ({ page }) => {
   await expect(cover(page, low)).toBeVisible()
   await expect(page.locator('.release-block')).toHaveCount(0)
 })
+
+test('the releases load with one request, and the old Discography address opens the artist page', async ({ page }) => {
+  const asked: string[] = []
+  page.on('request', (r) => { const path = new URL(r.url()).pathname; if (path.startsWith('/api/a')) asked.push(path) })
+  await page.addInitScript(() => localStorage.setItem('coral.artist.view', JSON.stringify('list')))
+  await page.goto(`/artists/${artistId}/discography`)
+  await expect(page).toHaveURL(new RegExp(`/artists/${artistId}$`))
+  for (const a of [harbour, salt, low]) {
+    await release(page, a.name).scrollIntoViewIfNeeded()
+    await expect(release(page, a.name).getByRole('listitem')).toHaveCount(3)
+  }
+  expect(asked.filter((p) => p.endsWith('/discography') && p.startsWith('/api/artists/'))).toEqual([`/api/artists/${artistId}/discography`])
+  expect(asked.filter((p) => /^\/api\/albums\/[0-9a-f-]{36}$/.test(p))).toEqual([])
+})
+
+test('Up and Down move between the tracks of all releases', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keys')
+  await open(page)
+  await release(page, harbour.name).locator('.tr').last().focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(release(page, salt.name).locator('.tr').first()).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(release(page, harbour.name).locator('.tr').last()).toBeFocused()
+})
+
+test('grid: Tab reaches a cover, and Enter opens the album', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keys')
+  await open(page, 'grid')
+  await cover(page, harbour).focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(cover(page, harbour)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`/albums/${harbour.id}$`))
+})
+
+test('grid: a long type shows two rows and See all, which picks its pill', async ({ page }) => {
+  const singles = Array.from({ length: 24 }, (_, i) => ({
+    id: `00000000-0000-4000-8000-0000005${String(i).padStart(7, '0')}`, name: `Single ${i + 1}`, artists: low.artists, type: 'Single',
+    releaseYear: 2000 + i, createdAt: low.createdAt, favorited: false, trackCount: 1,
+  }))
+  const releases = [...albums.map((a) => ({ ...a, tracks: undefined, genres: undefined })), ...singles]
+  await page.route(`**/api/artists/${artistId}`, (route) => route.fulfill({ json: { ...low.artists[0], favorited: false, releases, featuredIn: [], remixerIn: [], inCompilation: [] } }))
+  await open(page, 'grid')
+  const type = page.locator('.disco-type', { has: page.getByRole('heading', { name: 'Singles' }) })
+  const shown = await type.locator('.card').count()
+  expect(shown).toBeLessThan(24)
+  await type.getByRole('button', { name: 'See all' }).click()
+  await expect(page.getByRole('button', { name: 'Singles', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.disco-type .card')).toHaveCount(24)
+  await expect(page.getByRole('heading', { name: 'Albums' })).toHaveCount(0)
+})
+
+test('the album page\'s See discography opens the artist page at Discography', async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 600 })
+  await page.goto(`/albums/${salt.id}`)
+  await page.getByRole('link', { name: 'See discography' }).click()
+  await expect(page).toHaveURL(new RegExp(`/artists/${artistId}#discography$`))
+  // The Discography heading (phones: the bar) is at the top, under the top bar.
+  const top = page.locator(isMobile ? '.disco-bar' : '.disco-all > .h2')
+  await expect.poll(async () => (await top.boundingBox())!.y).toBeLessThan(isMobile ? 80 : 140)
+})
+
+test('the artist menu has no Discography item', async ({ page }) => {
+  await open(page)
+  await page.locator('.artist-hero').getByRole('button', { name: /More/ }).click()
+  await expect(page.getByRole('menuitem', { name: 'Play next' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Discography' })).toHaveCount(0)
+})
+
+test('phones: the header stands at the left', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phones')
+  await open(page)
+  const left = async (selector: string) => (await page.locator(selector).first().boundingBox())!.x
+  const hero = await left('.artist-hero')
+  for (const selector of ['.artist-hero h1', '.artist-hero .details', '.artist-hero .buttons > *']) expect(Math.abs(await left(selector) - hero)).toBeLessThan(2)
+})
+
+test('a server without the discography request loads each album on its own', async ({ page }) => {
+  await page.route('**/api/artists/*/discography*', (route) => route.fulfill({ status: 404, json: { error: 'Not found' } }))
+  await open(page)
+  for (const a of [harbour, salt]) {
+    await release(page, a.name).scrollIntoViewIfNeeded()
+    await expect(release(page, a.name).getByRole('listitem')).toHaveCount(3)
+  }
+})

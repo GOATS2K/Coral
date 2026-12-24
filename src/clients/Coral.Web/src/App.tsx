@@ -1,6 +1,6 @@
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useState, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api, APIError, get, setUnauthorizedHandler, type User } from './api/client'
 import { clearUserData, keys, loadExcluded, scanFinished, scanMoved, usePlaylists } from './api/queries'
@@ -15,7 +15,7 @@ import { Artist } from './pages/Artist'
 import { CantReachPage, SignIn, Setup } from './pages/Auth'
 import { Home } from './pages/Home'
 import { NowPlayingPage } from './pages/NowPlaying'
-import { Albums, Artists, Discography, Favourites, Playlist, Recent, Tracks } from './pages/Library'
+import { Albums, Artists, Favourites, Playlist, Recent, Tracks } from './pages/Library'
 import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
@@ -82,7 +82,7 @@ function Shell() {
             <Route path="/queue" element={<Queue />} />
             <Route path="/albums" element={<Albums />} />
             <Route path="/artists" element={<Artists />} />
-            <Route path="/artists/:id/discography" element={<Discography />} />
+            <Route path="/artists/:id/discography" element={<ToArtist />} />
             <Route path="/playlists/:id" element={<Playlist />} />
             <Route path="/favourites" element={<Favourites />} />
             <Route path="/recent" element={<Recent />} />
@@ -196,4 +196,10 @@ export default function App() {
   if (setup) return <Setup onDone={recheck} />
   if (!user) return <SignIn local={local} onSignedIn={recheck} />
   return <BrowserRouter><Shell /></BrowserRouter>
+}
+
+/** The old Discography page: its releases are on the artist page now. */
+function ToArtist() {
+  const { id = '' } = useParams()
+  return <Navigate to={`/artists/${id}`} replace />
 }

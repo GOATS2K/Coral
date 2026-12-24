@@ -1224,14 +1224,23 @@ body.resizing .card-hover { display: none; }
 body.resizing .app * { backdrop-filter: none !important; }
 
 /* MARK: Adding a music folder */
+/* A long path: its start is cut (right to left puts the dots there). The folder's name is always whole, and wraps. */
+.folder-path { position: relative; display: flex; flex: 1; min-width: 0; }
+.folder-path .above { flex: 0 1 auto; min-width: 1.6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+.folder-path .name { flex: 0 0 auto; max-width: 100%; overflow-wrap: anywhere; }
+.folder-path .above + .name { max-width: calc(100% - 1.6em); }
+.set-row .title > span.folder-path { padding-block: 8px; font-size: 15px; line-height: 20px; color: var(--text); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 dialog.dlg.add-folder { width: min(540px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; }
 .add-folder form { display: flex; flex-direction: column; max-height: calc(100dvh - 98px); box-sizing: border-box; }
 .add-folder form > :not(.af-browse, .af-added) { flex: none; }
 .af-added { flex: 0 1 auto; min-height: 44px; max-height: 176px; margin: 0 0 20px; padding: 0; list-style: none; overflow-y: auto; border-radius: 10px; background: var(--field-bg); }
-.af-added li { position: relative; display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 6px 0 14px; font-size: 15px; }
+.af-added li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 6px 0 14px; box-sizing: border-box; font-size: 15px; line-height: 20px; }
 .af-added li + li { box-shadow: inset 0 1px 0 var(--hairline); }
 .af-added svg { flex: none; color: var(--secondary); }
-.af-added .ell { flex: 1; min-width: 0; }
+.af-added .folder-path { padding-block: 10px; }
+.af-added li.bad .folder-path { padding: 0; }
+.af-added li:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; border-radius: 10px; }
 .af-added .num { flex: none; font-size: 13px; color: var(--secondary); }
 .af-path-row { display: flex; gap: 8px; }
 .af-path-row .field { flex: 1; min-width: 0; margin: 0; }
@@ -1252,10 +1261,9 @@ dialog.dlg.add-folder { width: min(540px, calc(100vw - 32px)); max-height: calc(
 @media (max-height: 620px) { .af-added, .af-added:has(.bad) { max-height: 88px; margin-bottom: 12px; } .af-browse + .dlg-label { margin-top: 12px; } .add-folder .dlg-buttons { margin-top: 12px; } }
 @media (max-width: 480px) { .add-folder .dlg-choice { flex-wrap: wrap; column-gap: 12px; row-gap: 0; padding-block: 6px; } .add-folder .dlg-choice > .ell:not(.rel) { flex: 1 0 calc(100% - 30px); } .add-folder .dlg-choice .rel { flex: 1 0 100%; max-width: none; padding-left: 30px; } }
 /* A folder Coral can't add: its line under the path, in the count's place. */
-.af-added li.bad { height: auto; min-height: 44px; padding-block: 10px; align-items: flex-start; }
+.af-added li.bad { padding-block: 10px; align-items: flex-start; }
 .af-added li.bad svg { margin-top: 1px; }
 .af-added li.bad .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.af-added li.bad .what .ell { line-height: 20px; }
 .af-added li.bad .ib { margin-block: -6px; }
 .af-added li.bad .ib svg { margin: 0; }
 .af-error { font-size: 13px; line-height: 18px; color: var(--error); overflow-wrap: anywhere; }

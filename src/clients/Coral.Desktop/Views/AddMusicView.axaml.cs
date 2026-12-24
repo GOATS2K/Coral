@@ -1,6 +1,8 @@
 using System.Collections.Specialized;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
@@ -8,6 +10,7 @@ namespace Coral.Desktop.Views;
 public partial class AddMusicView : UserControl
 {
     private bool _enterDown;
+    private AddMusicWizard? _wizard;
 
     public AddMusicView()
     {
@@ -19,11 +22,26 @@ public partial class AddMusicView : UserControl
         };
     }
 
-    /// <summary>Enter adds the folder in the field, or is Done with an empty one: once for each press of the key.</summary>
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_wizard is not null) _wizard.Refused -= ShowProblem;
+        _wizard = DataContext as AddMusicWizard;
+        if (_wizard is not null) _wizard.Refused += ShowProblem;
+    }
+
+    /// <summary>The first folder with a problem gets the focus, in view: the list may be longer than its box.</summary>
+    private void ShowProblem() => Dispatcher.UIThread.Post(() =>
+    {
+        if (_wizard?.Picked.FirstOrDefault(f => f.HasError) is { } folder)
+            PickedFolders.ContainerFromItem(folder)?.GetVisualDescendants().OfType<Border>().First(b => b.Focusable).Focus(NavigationMethod.Tab);
+    }, DispatcherPriority.Loaded); // once the rows with an error have grown
+
+    /// <summary>Enter in the field adds the folder, or is Done with an empty one: once for each press of the key.</summary>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled || e.Key != Key.Enter || DataContext is not AddMusicWizard wizard) return;
+        if (e.Handled || e.Key != Key.Enter || e.Source is not TextBox || DataContext is not AddMusicWizard wizard) return;
         e.Handled = true;
         if (_enterDown) return;
         _enterDown = true;

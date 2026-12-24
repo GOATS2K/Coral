@@ -27,7 +27,16 @@ Desktop's code and did not run it.
 Two gaps in the design that the real server shows:
 
 - **Up one folder** goes from `/music` to the list of drives, which on Linux is the single row `/`. It must go to `/`.
-- **"In Coral" and "Added"** compare paths without case. On a Linux server `/Music` and `/music` are two folders.
+- **After a Done with problems** the first folder with one is in view and has the focus, also with 20 folders and in a low
+window. Screen readers say its path and its line once, so "Your folders" is no live region.
+
+**A long path** keeps the folder's own name whole: the start is cut, and a long name wraps. This is for "Your folders", the
+folders chosen on this computer, "Music folder" and the rows in Settings, in both apps. The whole path is the tooltip and
+what screen readers say. A name in the server's folder list has a tooltip.
+
+**Quotation marks** around a path ("Copy as path" on Windows) come off, also for the list, the count and "In Coral".
+
+**"In Coral" and "Added"** compare paths without case. On a Linux server `/Music` and `/music` are two folders.
 
 One gap in the web app: **Home shows no scan.** With an empty library it reads "Add your music" for as long as the scan
 has no album. Only Desktop has the scan card. The task says Done opens Home, "where the scan shows".
@@ -120,7 +129,8 @@ the form's place as today, and the picked folders are there when it is back.
 - The analysis card on Home waits until the scan card is gone, as on Desktop.
 - `src/api/client.ts`: `APIError` carries the answer's `data` (the batch's problems).
 - `src/ui/Dialog.tsx`: the design's `data-no-focus` is in, so "Music folder" does not put the focus on a radio button. A
-  busy wizard can't be closed with Esc or a click outside.
+  busy wizard can't be closed with Esc or a click outside: the dialog takes the Esc key before the browser does, and opens
+  again when the browser closed it by itself. A click outside closes only when the press began outside. For all dialogs.
 - `src/lib/folders.ts`: `useFolderPlaceholder` goes.
 - `SetupDesign.tsx` is not taken over.
 

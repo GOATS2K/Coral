@@ -26,6 +26,14 @@
     <Style Selector=".short ScrollViewer.picked">
       <Setter Property="MaxHeight" Value="88" />
     </Style>
+    <Style Selector="Border.ring">
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.picked:focus-visible Border.ring">
+      <Setter Property="BorderBrush" Value="{DynamicResource Text}" />
+    </Style>
     <Style Selector="Button.dir">
       <Setter Property="Height" Value="36" />
       <Setter Property="Padding" Value="10,0" />
@@ -55,26 +63,33 @@
       <TextBlock Classes="label" Text="Your folders" />
       <Border Classes="box" ClipToBounds="True">
         <ScrollViewer Classes="picked" HorizontalScrollBarVisibility="Disabled">
-          <ItemsControl ItemsSource="{Binding Picked}" AutomationProperties.Name="Your folders">
+          <ItemsControl Name="PickedFolders" ItemsSource="{Binding Picked}" AutomationProperties.Name="Your folders">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:PickedFolder">
                 <!-- A folder Coral can't add: its line under the path, in the count's place. -->
-                <StackPanel>
-                  <Border Classes="setRule" />
-                  <DockPanel MinHeight="43" Margin="14,0,6,0">
-                    <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="18" Foreground="{DynamicResource Secondary}" VerticalAlignment="Top" Margin="0,13,12,0" />
-                    <Button DockPanel.Dock="Right" Classes="plain ib dim" Width="32" Height="32" VerticalAlignment="Top" Margin="12,5,0,0"
-                            Command="{Binding $parent[v:AddMusicView].((vm:AddMusicWizard)DataContext).RemoveCommand}" CommandParameter="{Binding}"
-                            AutomationProperties.Name="{Binding Path, StringFormat='Remove {0}'}">
-                      <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
-                    </Button>
-                    <TextBlock DockPanel.Dock="Right" Classes="t13 dim num" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0" IsVisible="{Binding !HasError}" />
-                    <StackPanel VerticalAlignment="Center" Margin="0,10">
-                      <TextBlock Text="{Binding Path}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Classes="t13" Text="{Binding Error}" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource Error}" Margin="0,2,0,0" IsVisible="{Binding HasError}" />
+                <!-- After Done the first one has the focus, and screen readers say its path and its line. -->
+                <Border Classes="picked" Focusable="{Binding HasError}" KeyboardNavigation.IsTabStop="False" FocusAdorner="{x:Null}" AutomationProperties.Name="{Binding Spoken}"
+                        AutomationProperties.AccessibilityView="Content" AutomationProperties.ControlTypeOverride="ListItem">
+                  <Panel>
+                    <StackPanel>
+                      <Border Classes="setRule" />
+                      <DockPanel MinHeight="43" Margin="14,0,6,0">
+                        <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="18" Foreground="{DynamicResource Secondary}" VerticalAlignment="Top" Margin="0,13,12,0" />
+                        <Button DockPanel.Dock="Right" Classes="plain ib dim" Width="32" Height="32" VerticalAlignment="Top" Margin="12,5,0,0"
+                                Command="{Binding $parent[v:AddMusicView].((vm:AddMusicWizard)DataContext).RemoveCommand}" CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding Path, StringFormat='Remove {0}'}">
+                          <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
+                        </Button>
+                        <TextBlock DockPanel.Dock="Right" Classes="t13 dim num" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0" IsVisible="{Binding !HasError}" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,10">
+                          <c:FolderPath Path="{Binding Path}" TextElement.FontSize="15" TextBlock.LineHeight="20" />
+                          <TextBlock Classes="t13" Text="{Binding Error}" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource Error}" Margin="0,2,0,0" IsVisible="{Binding HasError}" />
+                        </StackPanel>
+                      </DockPanel>
                     </StackPanel>
-                  </DockPanel>
-                </StackPanel>
+                    <Border Classes="ring" IsHitTestVisible="False" />
+                  </Panel>
+                </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
@@ -127,9 +142,9 @@
           <ItemsControl ItemsSource="{Binding Chosen}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="x:String">
-                <DockPanel Height="36" Margin="10,0">
+                <DockPanel MinHeight="36" Margin="10,0">
                   <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,12,0" />
-                  <TextBlock Text="{Binding}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <c:FolderPath Path="{Binding}" TextElement.FontSize="15" VerticalAlignment="Center" Margin="0,8" />
                 </DockPanel>
               </DataTemplate>
             </ItemsControl.ItemTemplate>

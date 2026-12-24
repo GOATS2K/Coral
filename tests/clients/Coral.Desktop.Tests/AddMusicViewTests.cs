@@ -9,6 +9,7 @@ using Coral.Desktop.Api;
 using Coral.Desktop.Theme;
 using Coral.Desktop.ViewModels;
 using Coral.Desktop.Views;
+using Coral.Desktop.Views.Controls;
 using NSubstitute;
 
 namespace Coral.Desktop.Tests;
@@ -20,6 +21,12 @@ namespace Coral.Desktop.Tests;
 [Collection(nameof(Snapshots))]
 public class AddMusicViewTests
 {
+    private static readonly string[] LongPaths =
+    [
+        "/mnt/volumes/backup/music/lossless/albums/drum and bass/singles/Untrue",
+        "/mnt/volumes/backup/music/lossless/albums/Break & Total Science - Gun Finger & Acquiesce (2022) [TRIII001] [WEB FLAC]",
+    ];
+
     private static string? Dir => Environment.GetEnvironmentVariable("CORAL_VIEW_OUT");
 
     /// <summary>A server with folders of the test library. Each answers its own count.</summary>
@@ -123,6 +130,84 @@ public class AddMusicViewTests
         }
     }
 
+    /// <summary>The first problem has the focus and is in view, also in a list much longer than its box.</summary>
+    [AvaloniaTheory]
+    [InlineData(8, 900)]
+    [InlineData(20, 640)]
+    public async Task AfterDoneTheFirstProblemHasTheFocusInView(int count, int height)
+    {
+        var api = Gpus.Api(Gpus.Status(GpuStateDto.None));
+        var ui = await ViewShell.Create(api, name: "add-music-view");
+        var window = ui.Window(1040, height);
+        window.Activate();
+        try
+        {
+            ui.Shell.OpenAddMusic();
+            var wizard = (AddMusicWizard)ui.Shell.Modal!;
+            for (var i = 1; i <= count; i++)
+            {
+                wizard.Path = $"/m/{i}";
+                wizard.Enter();
+            }
+            var bad = wizard.Picked[count - 3];
+            api.AddMusicFolders(Arg.Any<AddMusicFoldersRequest>(), Arg.Any<CancellationToken>()).Returns(Task.FromException<MusicFoldersAddedDto>(
+                new CoralApiException(new ApiError { Error = "No folder was added." }, System.Net.HttpStatusCode.BadRequest)
+                {
+                    FolderProblems = wizard.Picked.Skip(count - 3).Select(f => new FolderProblem
+                    {
+                        Path = f.Path, Reason = FolderProblemReason.CantOpen, Message = "Coral can’t open this folder.",
+                    }).ToList(),
+                }));
+            await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(100));
+            // Again: the same problem is shown again.
+            for (var i = 0; i < 2; i++)
+            {
+                await wizard.DoneCommand.ExecuteAsync(null);
+                await Gpus.Pump(() => window.FocusManager?.GetFocusedElement() is Border { DataContext: PickedFolder });
+                var row = (Border)window.FocusManager!.GetFocusedElement()!;
+                Assert.Same(bad, row.DataContext);
+                Assert.Equal($"{bad.Path}. Coral can’t open this folder.", Avalonia.Automation.AutomationProperties.GetName(row));
+                var list = row.FindAncestorOfType<ScrollViewer>()!;
+                await Gpus.Pump(() => row.TranslatePoint(default, list)!.Value.Y >= -0.5
+                    && row.TranslatePoint(new Point(0, row.Bounds.Height), list)!.Value.Y <= list.Bounds.Height + 0.5);
+                list.ScrollToHome();
+                Find<TextBox>(window, t => t.Watermark == "Choose a folder, or type its path").Focus();
+                await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(50));
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>A long path: its start is cut, and the folder's own name is whole.</summary>
+    [AvaloniaTheory]
+    [InlineData("Untrue", 1)]
+    [InlineData("Break & Total Science - Gun Finger & Acquiesce (2022) [TRIII001] [WEB FLAC]", 2)]
+    public void ALongPathKeepsTheFoldersName(string name, int lines)
+    {
+        var path = "/mnt/volumes/backup/music/lossless/albums/drum and bass/singles/" + name;
+        var shown = new FolderPath { Path = path };
+        var window = new Window { Width = 400, Height = 200, Content = new Border { Child = shown } };
+        window.Show();
+        try
+        {
+            var parts = shown.GetVisualDescendants().OfType<TextBlock>().ToList();
+            Assert.Equal("/" + name, parts[1].Text);
+            Assert.Equal(lines, parts[1].TextLayout.TextLines.Count);
+            Assert.DoesNotContain(parts[1].TextLayout.TextLines, l => l.HasCollapsed);
+            Assert.True(parts[0].TextLayout.TextLines[0].HasCollapsed);
+            Assert.True(parts[1].Bounds.Right <= shown.Bounds.Width + 0.5);
+            Assert.Equal(path, ToolTip.GetTip(shown));
+            Assert.Equal(path, Avalonia.Automation.AutomationProperties.GetName(shown));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public async Task Pictures()
     {
@@ -146,6 +231,14 @@ public class AddMusicViewTests
                 shell.UsesThisComputer = false;
                 shell.Navigate(new MusicFoldersPageViewModel(shell));
                 await Save(window, $"folders-{t}.png");
+
+                api.MusicFolders(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<MusicFolderDto>>(
+                    LongPaths.Select(p => new MusicFolderDto { Id = Guid.NewGuid(), Path = p, TrackCount = 300, LastScan = DateTimeOffset.UnixEpoch }).ToList()));
+                shell.Navigate(new MusicFoldersPageViewModel(shell));
+                await Save(window, $"long-paths-{t}.png");
+                api.MusicFolders(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<MusicFolderDto>>(
+                    [new MusicFolderDto { Id = Guid.NewGuid(), Path = "/media/Albums", TrackCount = 300, LastScan = DateTimeOffset.UnixEpoch }]));
+                shell.Navigate(new MusicFoldersPageViewModel(shell));
 
                 shell.OpenAddMusic();
                 await Save(window, $"wizard-empty-{t}.png");

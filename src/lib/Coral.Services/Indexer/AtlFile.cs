@@ -1,5 +1,6 @@
 using System.Reflection;
 using ATL;
+using ATL.AudioData;
 
 namespace Coral.Services.Indexer;
 
@@ -57,6 +58,54 @@ public static class AtlFile
         var formats = ATL.AudioData.AudioDataIOFactory.GetInstance().getFormatsFromPath(extension);
         return formats is { Count: > 1 } && track.AudioFormat.ID == formats[^1].ID;
     }
+
+    // ATL keeps a track's date only as a DateTime ("2021" and "2021-05" both come out as a 1st), and its tag reader
+    // and the text it read are not public. These read the date's text as the file has it.
+    private const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+    private static readonly FieldInfo? FileIOField = typeof(Track).GetField("fileIO", Hidden);
+    private static readonly FieldInfo? TagDataField = typeof(MetaDataHolder).GetField("tagData", Hidden);
+
+    /// <summary>
+    /// The text of the first date tag of the track ("2021-05-14", "20210514", "2021"), else null. ID3v2.3
+    /// keeps the year and the day apart (TYER, TDAT): they come as "2021-05-14". Null too when ATL no longer has the
+    /// members this reads: <see cref="DateTextReadable"/> then says false.
+    /// </summary>
+    public static string? DateText(Track track) =>
+        DateReaders(track).Select(DateText).FirstOrDefault(text => text != null);
+
+    private static string? DateText(MetaDataHolder tag)
+    {
+        if (TagDataField?.GetValue(tag) is not TagData data)
+            return null;
+        var date = FirstValue(data[TagData.Field.RECORDING_DATE]);
+        if (!string.IsNullOrWhiteSpace(date))
+            return date.Trim();
+        var year = FirstValue(data[TagData.Field.RECORDING_YEAR])?.Trim();
+        if (string.IsNullOrEmpty(year))
+            return null;
+        // TDAT is "DDMM"
+        var dayMonth = FirstValue(data[TagData.Field.RECORDING_DAYMONTH])?.Trim();
+        return dayMonth is { Length: 4 } ? $"{year}-{dayMonth[2..]}-{dayMonth[..2]}" : year;
+    }
+
+    /// <summary>Whether this ATL still has what <see cref="DateText(Track)"/> reads (a test guards it on upgrades).</summary>
+    public static bool DateTextReadable => FileIOField != null && TagDataField != null;
+
+    /// <summary>The track's tags, in the order ATL looks for a date in them: its only tag, or each of several.</summary>
+    private static IEnumerable<MetaDataHolder> DateReaders(Track track)
+    {
+        var fileIO = FileIOField?.GetValue(track);
+        if (fileIO?.GetType().GetProperty("Metadata")?.GetValue(fileIO) is not IMetaDataIO metadata)
+            return [];
+        if (metadata is MetaDataHolder single)
+            return [single];
+        // Several tags (an MP3 with ID3v2 and APE, a WAV with INFO and ID3v2)
+        var readers = metadata.GetType().GetField("metaReaders", Hidden)?.GetValue(metadata) as IEnumerable<IMetaDataIO>;
+        return readers?.OfType<MetaDataHolder>() ?? [];
+    }
+
+    /// <summary>The first of the values ATL joined into one text (a tag written twice).</summary>
+    private static string? FirstValue(string? value) => value?.Split('\u02f5')[0];
 
     /// <summary>Closes the file ATL opened again to read the track's pictures. It opens again when ATL reads more.</summary>
     public static void Release(Track track)

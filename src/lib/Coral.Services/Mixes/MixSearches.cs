@@ -82,7 +82,7 @@ public class MixSearches(CoralDbContext context, LibraryLearning learning, ILogg
         {
             context.ChangeTracker.Clear();
             var list = await context.MixTracklists.Include(m => m.Tunes).ThenInclude(t => t.Matches).FirstOrDefaultAsync(m => m.Id == mix.Id);
-            if (list == null || list.State == MixState.Hidden) return;
+            if (list == null || list.State is MixState.NotAMix or MixState.Removed) return;
             if (list.Edited) NameFreeLines(list, found);
             else Replace(list, found);
             list.State = MixState.Ready;

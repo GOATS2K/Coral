@@ -47,6 +47,7 @@ function playFrom(mix: Track, at: number) {
 /** Changes one line. The ones played over it ("w/") keep its time. */
 const edit = (mix: Mix, tune: Tune, to: Partial<Tune>, text: string) => editTunes(mix.track.id, (tunes) => {
   const from = tunes.findIndex((t) => t.id === tune.id)
+  if (from < 0) return null
   return tunes.map((t, i) => {
     if (i === from) return { ...t, ...to }
     const over = to.start !== undefined && i > from && t.start === tune.start && tunes.slice(from + 1, i + 1).every((x) => x.over)
@@ -112,7 +113,7 @@ function Rows({ mix, show, follow }: { mix: Mix; show: (v: View) => void; follow
         ...(hasName(t) ? [{ label: 'Change to ID - ID', icon: <I.Search />, onSelect: () => void edit(mix, t, { track: undefined, artist: null, title: null, maybe: false, matches: [] }, 'Changed to ID - ID') }] : []),
         { label: 'Add a track after this', icon: <I.Plus />, onSelect: () => void editTunes(track.id, (all) => [...all, newTune(Math.round((t.start + t.end) / 2))], 'Added') },
       ],
-      [{ label: 'Remove', icon: <I.Trash />, destructive: true, onSelect: () => void editTunes(track.id, (all) => all.filter((x) => x.id !== t.id), 'Removed') }],
+      [{ label: 'Remove', icon: <I.Trash />, destructive: true, onSelect: () => void editTunes(track.id, (all) => all.some((x) => x.id === t.id) ? all.filter((x) => x.id !== t.id) : null, 'Removed') }],
     ],
   })
   const subtitle = (t: Tune, i: number) => {

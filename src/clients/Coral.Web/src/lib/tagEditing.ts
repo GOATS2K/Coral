@@ -66,6 +66,23 @@ export async function saveTags(changes: TrackChanges[], to: 'files' | 'coral') {
   return get(api.PATCH('/api/tracks/tags', { body: { tracks: changes, saveTo: target(to) } }))
 }
 
+export type RenamePreview = Schemas['RenamePreviewDto']
+export type NamesPreview = Schemas['FromNamesPreviewDto']
+
+/** Every file's new name, as the server will rename it: it also sees the files already in each folder. */
+export async function previewRename(trackIds: string[], template: string) {
+  return get(api.POST('/api/tracks/rename/preview', { body: { trackIds, template } }))
+}
+
+const cases = { keep: 'Keep', title: 'Title', sentence: 'Sentence', lower: 'Lower', upper: 'Upper' } as const
+
+/** The tags the server reads out of each file name; its changes are what Save sends. */
+export async function previewNames(trackIds: string[], template: string, swaps: { find: string; replace: string }[], to: keyof typeof cases) {
+  return get(api.POST('/api/tracks/tags/from-names/preview', {
+    body: { trackIds, template, replace: swaps.filter((s) => s.find), case: cases[to] },
+  }))
+}
+
 export async function renameFiles(trackIds: string[], template: string) {
   return get(api.POST('/api/tracks/rename', { body: { trackIds, template } }))
 }

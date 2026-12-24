@@ -76,8 +76,9 @@ public class RenamePlannerTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
+    /// <param name="folder">Its folders under the music folder, with "/": made into the system's own path.</param>
     private RenameSource Source(string name, string title, string track = "1", string folder = "Moon Band/Orbits") =>
-        new(Guid.NewGuid(), Path.Combine(_root, folder, name), _root, new Dictionary<string, string>
+        new(Guid.NewGuid(), Path.Combine([_root, .. folder.Split('/'), name]), _root, new Dictionary<string, string>
         {
             ["title"] = title, ["track"] = track, ["artist"] = "Moon Band", ["album_artist"] = "Moon Band", ["album"] = "Orbits", ["date"] = "2021-05-14",
         });

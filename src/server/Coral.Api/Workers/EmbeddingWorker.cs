@@ -67,6 +67,7 @@ public class EmbeddingWorker : BackgroundService
         _modelDownloader = modelDownloader;
         _timeProvider = timeProvider;
         _lifetime = lifetime;
+        Speed = new AnalysisSpeed(timeProvider);
         MaxConcurrentInstances = config.Value.Inference.MaxConcurrentInstances;
         _semaphore = new SemaphoreSlim(MaxConcurrentInstances);
     }
@@ -75,6 +76,9 @@ public class EmbeddingWorker : BackgroundService
     /// Tracks queued to be analysed again, or being analysed again, whose new result isn't stored yet.
     /// </summary>
     public bool IsReanalysing(Guid trackId) => _reanalysing.ContainsKey(trackId);
+
+    /// <summary>How fast tracks are analysed, and the time left.</summary>
+    public AnalysisSpeed Speed { get; }
 
     /// <summary>How many tracks are analysed at once: the configured value, or the last one set through onboarding.</summary>
     public int MaxConcurrentInstances { get; private set; }
@@ -344,12 +348,14 @@ public class EmbeddingWorker : BackgroundService
             // From here on a stop waits: with the embedding stored and the rest not, the track would never get its key and BPM.
             stoppingToken.ThrowIfCancellationRequested();
             await _embeddingService.InsertEmbeddingAsync(track.Id, analysis.Embedding);
+            await StoreFingerprintAsync(track, analysis.Fingerprint);
             await using (var scope = _scopeFactory.CreateAsyncScope())
             {
                 var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
                 await TrackAnalysisStore.SaveAsync(context, track.Id, analysis, _logger, CancellationToken.None);
             }
 
+            Speed.Finished();
             _logger.LogInformation("Stored embeddings for track {FilePath} in {Time:F2}s",
                 track.AudioFile.FilePath, sw.Elapsed.TotalSeconds);
         }
@@ -360,6 +366,7 @@ public class EmbeddingWorker : BackgroundService
         }
         catch (Exception ex)
         {
+            Speed.Finished();
             _logger.LogError(ex, "Failed to get embeddings for track: {Path}", track.AudioFile.FilePath);
 
             try
@@ -379,6 +386,23 @@ public class EmbeddingWorker : BackgroundService
             if (!stoppingToken.IsCancellationRequested)
                 await ReportCompletedAsync(job.RequestId);
             Interlocked.Decrement(ref _inFlight);
+        }
+    }
+
+    /// <summary>
+    /// Stores the chroma fingerprint. A failure is only logged: the track still has its embedding, and
+    /// <see cref="FingerprintWorker"/> makes the fingerprint again later.
+    /// </summary>
+    private async Task StoreFingerprintAsync(Coral.Database.Models.Track track, ChromaFingerprint? fingerprint)
+    {
+        if (fingerprint == null) return;
+        try
+        {
+            await _embeddingService.InsertFingerprintAsync(track.Id, fingerprint);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Couldn't store the fingerprint of {Path}", track.AudioFile.FilePath);
         }
     }
 

@@ -78,6 +78,26 @@ public static class ArtworkImage
     }
 
     /// <summary>
+    /// Whether an encoded picture (embedded artwork) decodes completely. A cut one (its file ends early) or junk
+    /// doesn't. Without the image library, every picture counts as whole: nothing can be checked.
+    /// </summary>
+    public static bool DecodesCompletely(byte[] picture)
+    {
+        if (Unavailable != null)
+            return true;
+        try
+        {
+            using var data = SKData.CreateCopy(picture);
+            using var bitmap = Decode(SKCodec.Create(data), "the embedded picture");
+            return true;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// The image's three brightest prominent colours as "#RRGGBB": the image is scaled to 150 pixels wide, reduced to a
     /// six-colour palette, and the palette sorted by perceived brightness.
     /// </summary>
@@ -144,6 +164,29 @@ public static class ArtworkImage
         return below.Count > 0
                && below.All(row => Brightest(savedRows[row]) <= RowIsBlack)
                && below.Any(row => Brightest(wholeRows[row]) >= RowIsVisible);
+    }
+
+    /// <summary>
+    /// Whether the saved cover shows <paramref name="picture"/>: the same size, and every row matches, as LooksCut
+    /// compares them. A picture that can't be read never matches.
+    /// </summary>
+    public static bool SamePicture(string savedPath, byte[] picture)
+    {
+        try
+        {
+            using var data = SKData.CreateCopy(picture);
+            using var whole = Decode(SKCodec.Create(data), "the embedded picture");
+            using var saved = Load(savedPath);
+            if (saved.Width != whole.Width || saved.Height != whole.Height)
+                return false;
+            var savedRows = Rows(saved, savedPath);
+            var wholeRows = Rows(whole, "the embedded picture");
+            return Enumerable.Range(0, CompareSize).All(row => Difference(savedRows[row], wholeRows[row]) <= RowMatches);
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

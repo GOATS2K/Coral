@@ -20,7 +20,7 @@ public static class FolderFiles
     /// <summary>
     /// Every file under the folder, or an exception: <see cref="FolderClosedException"/> when a folder can't be opened,
     /// OperationCanceledException on cancellation. A folder deleted while its parents were listed is skipped, as .NET's
-    /// own listing does. A folder's files come before its folders'.
+    /// own listing does, but only while the music folder itself is there. A folder's files come before its folders'.
     /// </summary>
     public static IEnumerable<FileInfo> All(string root, CancellationToken cancellationToken) =>
         Walk(root, deepFirst: false, afterEachFolder: null, cancellationToken);
@@ -42,7 +42,7 @@ public static class FolderFiles
             var folder = (deepFirst ? folders.Last : folders.First)!.Value;
             if (deepFirst) folders.RemoveLast();
             else folders.RemoveFirst();
-            foreach (var entry in Entries(folder, isRoot: folder.FullName == start.FullName, cancellationToken))
+            foreach (var entry in Entries(folder, start, cancellationToken))
             {
                 if (entry is DirectoryInfo inner)
                     folders.AddLast(inner);
@@ -53,7 +53,7 @@ public static class FolderFiles
         }
     }
 
-    private static List<FileSystemInfo> Entries(DirectoryInfo folder, bool isRoot, CancellationToken cancellationToken)
+    private static List<FileSystemInfo> Entries(DirectoryInfo folder, DirectoryInfo root, CancellationToken cancellationToken)
     {
         var entries = new List<FileSystemInfo>();
         try
@@ -68,8 +68,12 @@ public static class FolderFiles
         {
             return [];
         }
-        catch (DirectoryNotFoundException) when (!isRoot)
+        catch (DirectoryNotFoundException e) when (folder != root)
         {
+            // Deleted, or its drive went away. A drive gone takes the root with it (this then throws) or leaves an empty
+            // mount folder. A folder that is there again was on a drive that came back: its files weren't listed.
+            if (Entries(root, root, cancellationToken).Count == 0 || Directory.Exists(folder.FullName))
+                throw new FolderClosedException(root.FullName, e);
             return [];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

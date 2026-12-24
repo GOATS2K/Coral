@@ -25,7 +25,7 @@ test('a folder’s row follows its scan from the add to the end', async ({ page,
   // Right after the add, before the server has started the scan
   await expect(row).toContainText('Waiting to scan')
   await expect(row).not.toContainText('0 tracks')
-  for (const [text, folder] of states.slice(2)) {
+  for (const [text, folder] of states) {
     set(server, { ...folder, id: server.folders[0].id })
     await expect(row).toContainText(text)
   }

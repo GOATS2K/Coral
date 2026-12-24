@@ -64,6 +64,7 @@ final class AnalysisNotice {
     @ObservationIgnored private var lastServer = ""
 
     static let every: Duration = .seconds(10)
+    static let idleEvery: Duration = .seconds(60)
 
     init(defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
          sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
@@ -75,9 +76,9 @@ final class AnalysisNotice {
     private func key(_ name: String, _ server: String) -> String { "analysisNotice\(name).\(server)" }
     func closed(server: String) -> Bool { defaults.bool(forKey: key("Closed", server)) }
 
-    /// Reads the status now, then every 10 s while tracks wait or analysis runs. An idle answer (nothing waits) ends
-    /// it: Home starts it again when it opens, when the app comes back and after a library load. Run it from a view's
-    /// `.task`, so it stops when Home is off screen.
+    /// Reads the status now, then every 10 s while tracks wait or analysis runs, and every minute while idle (nothing
+    /// waits): the phone hears of no scan or analysis that starts elsewhere. Run it from a view's `.task`, so it stops
+    /// when Home is off screen or the app is in the background.
     func watch() async {
         while !Task.isCancelled {
             guard let app, app.role == .admin, let api = app.api else { return }
@@ -91,8 +92,8 @@ final class AnalysisNotice {
                 // A failed read changes nothing on screen; the next one tries again.
                 Log.network.info("sound analysis status: \(error.localizedDescription, privacy: .public)")
             }
-            guard let s = last, s.analysing || s.remainingTracks > 0 else { return }
-            await sleep(Self.every)
+            let busy = last.map { $0.analysing || $0.remainingTracks > 0 } ?? false
+            await sleep(busy ? Self.every : Self.idleEvery)
         }
     }
 

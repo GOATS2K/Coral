@@ -134,6 +134,10 @@ final class AppModel {
                 UserDefaults.standard.removeObject(forKey: k)
                 UserDefaults.standard.removeObject(forKey: k + "Offline")
             }
+            // Every test starts with Home's analysis card neither shown nor closed.
+            for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("analysisNotice") {
+                UserDefaults.standard.removeObject(forKey: k)
+            }
             server = ""; username = ""
             listening.reset()
             // Every test starts with nothing on the phone; the tests that need a download make their own.

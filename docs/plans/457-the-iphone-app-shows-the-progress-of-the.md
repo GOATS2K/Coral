@@ -27,11 +27,9 @@ The iPhone app gets what task 454 built for web and desktop, with the same words
 
 ## Builds on #454
 
-Task 454 (branch `kiruna/454-coral-shows-the-progress-of-the-sound-an`, PR #351) adds `secondsLeft` (`int?`) to
-`GET /api/sound-analysis`, and has the exact words and rules. It is not in main yet. The build's first step merges
-that branch into this one, then runs `scripts/generate-client.sh` on the merged `openapi.json`. The PR says at the
-top: "Goes in after #351." The field is optional, so the app keeps working with a server without it: no time left
-shows, and Home's card shows the count.
+#454 (PR #351) is in main now, and main is merged into this branch. `secondsLeft` (`int?`) is in `openapi.json`, and
+`scripts/generate-client.sh` adds it to the iOS client. The field is optional, so the app keeps working with a server
+without it: no time left shows, and Home's card shows the count.
 
 ## Rules (the same as web and desktop, from #454)
 
@@ -66,13 +64,13 @@ albums on Home: the empty library and loading states are unchanged.
   `notice` (fraction and progress text, or nil) is worked out when a status comes in, so `body` only reads it.
   The rule itself is a plain function, `AnalysisNoticeRule.decide(status:shown:closed:idleFor:)`, like web's
   `analysisNotice`, for unit tests.
-- Reads `GET /api/sound-analysis` when Home is on screen: on appear, when the app comes back to the foreground, and
-  after a library load. Every 10 s while tracks remain or analysis runs. An idle answer (nothing remains) stops the
-  reads until the next of those events. It stops when Home is off screen or the app is in the background
-  (code rules: polling only serves the screen). Not for non-admins, not once closed.
+- Reads `GET /api/sound-analysis` while Home is on screen: at once on appear, on coming back to the foreground and
+  after a library load, then every 10 s while tracks remain or analysis runs, and every minute while idle. iOS has no
+  library hub, so the minute reads are how an idle Home learns that an analysis started. It stops when Home is off
+  screen or the app is in the background (code rules: polling only serves the screen). Not for non-admins, not once
+  closed. (Changed in the build: the plan stopped the reads on an idle answer. The UI test showed that a Home opened
+  just before an analysis starts never showed the card.)
 - `HomePage` reads the model in place of the design's `homeAnalysisNotice` environment value, which goes.
-- iOS has no library hub, so it can't hear a scan's saved batches as web does. A new user's first scan shows the
-  card once Home reloads the library and the next status read comes in.
 
 ### Settings › Sound analysis
 
@@ -91,12 +89,12 @@ albums on Home: the empty library and loading states are unchanged.
 
 ## Files
 
-- #454's branch, merged in (its server, web and desktop files come with it, unchanged)
-- `Coral/API/Generated/*` (from `scripts/generate-client.sh` on the merged spec)
-- `Coral/App/AnalysisNotice.swift` (new), `Coral/App/AppModel.swift` (holds it)
+- `Coral/API/Generated/*` (from `scripts/generate-client.sh`)
+- `Coral/App/AnalysisNotice.swift` (new), `Coral/App/AppModel.swift` (holds it; `-uitest-reset` clears its flags)
 - `Coral/UI/AnalysisNoticeCard.swift` (new, designed), `Coral/UI/HubView.swift` (`HomePage`)
 - `Coral/UI/AnalysisNoticeDesign.swift` (new, previews), `CoralTests/Shots/ShotCases.swift`
-- `Coral/UI/Settings/SoundAnalysisPage.swift`, `Coral/App/FolderScan.swift`
+- `Coral/UI/Settings/SoundAnalysisPage.swift`, `Coral/UI/Settings/MusicFoldersPage.swift` (the `SoundAnalysis`
+  alias moves to the model), `Coral/App/FolderScan.swift`
 - `CoralTests/AnalysisNoticeTests.swift` (new), `CoralTests/FolderScanTests.swift`
 - `CoralUITests/AnalysisNoticeUITests.swift` (new)
 - `docs/design/ios/README.md`
@@ -112,7 +110,9 @@ albums on Home: the empty library and loading states are unchanged.
 - **Real server**: the branch's own API from `.kiruna/scratch-api.sh` (after the merge it has #454's `secondsLeft`),
   on its own copy of the test library. Fresh analysis runs happen only there: set 1 track at once, send every album
   to `POST /api/albums/{id}/analyse`, and wait until `secondsLeft` comes (about 2 minutes). The shared `coral` service
-  runs main's server, never sends `secondsLeft`, and gets no more analysis runs from this task.
+  runs main's server, never sends `secondsLeft`, and gets no more analysis runs from this task. In the Mac task's
+  sandbox the server crashes (exit 139) when CoreML starts, so the scratch server runs with
+  `CORAL_Inference__Device=Cpu` there.
 - **UI test** (`AnalysisNoticeUITests`) against the script's URL and token (`CORAL_TEST_SERVER`,
   `CORAL_TEST_DEBUG_TOKEN`): Home shows the card during the run, Hide closes it, a relaunch keeps it closed.
   Settings › Sound analysis shows "About … left" once the server sends it. The test starts the analysis with the
@@ -139,7 +139,8 @@ Settings › Music folders:
 
 Designed in code on this branch, rendered with `ViewShots` (fake data: task 385's design library and a 27,000-track
 first analysis). `AnalysisNoticeCard` is the real view. `HomePage` draws it only when the design's
-`homeAnalysisNotice` environment value is set, so the app doesn't show it yet. The Settings change is only the line's
+`homeAnalysisNotice` environment value is set, so the app doesn't show it yet. (Built: the value is gone, and the
+previews set the model with `AnalysisNotice.design`.) The Settings change is only the line's
 text: the design shot draws the real `SoundAnalysisProgress`.
 
 ## Open questions

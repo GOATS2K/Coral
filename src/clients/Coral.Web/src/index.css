@@ -1009,7 +1009,7 @@ dialog.qs::backdrop { background: var(--scrim); }
 .search-field .kbd { font: inherit; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; }
 .search-field:focus-within .kbd { display: none; }
 
-/* MARK: Tag editor (task 463, design). Option A: a 640 dialog with four tabs. Option B: the Edit tags page. */
+/* MARK: Tag editor (task 463, design): one dialog with four tabs. */
 dialog.dlg.tag-editor { width: 640px; margin-top: 120px; }
 .tag-tabs { align-self: flex-start; width: max-content; margin: 0 0 16px; }
 .tag-body { max-height: calc(100dvh - 400px); min-height: 240px; overflow-y: auto; }

@@ -99,7 +99,10 @@ later step (sorting, the file name rule for untagged files) sees no number.
 
 Like the `Own…` fields it has now (`OwnReleaseYear` and others), each track keeps the values of its own tags:
 
-- `Track.OwnLabelId` (FK to `RecordLabels`), `Track.OwnCatalogNumber`, `Track.OwnUpc`, `Track.OwnReleaseDate`.
+- `Track.OwnLabelId` (a `RecordLabels` id with no foreign key), `Track.OwnCatalogNumber`, `Track.OwnUpc`,
+  `Track.OwnReleaseDate`. No foreign key: SQLite adds one by building `Tracks` again, and that drops the triggers that
+  keep track search in step (the first trial run lost track search this way). `UnusedLabels` deletes a label only
+  when no album and no track has it.
 - `Album.ReleaseDate` (new, text). `Album.Upc` exists already.
 
 `CreateTrackBulk` and `UpdateTrackBulk` write the track's values on every read. `GetAlbumBulk` keeps setting a new
@@ -123,7 +126,8 @@ its saved tracks. It follows the pattern of `AlbumTypes.Refresh`:
 - A track's search text uses the track's own label, catalogue number and UPC. The album's values can change after
   the track is saved, and the track's own values can't.
 - `UpdateTrackBulk` stops writing the album's search text. That was built from one track's artists and the album's
-  old values. `AlbumSearchText.Refresh` writes it after the scan for every album with a changed track.
+  old values. `RefreshAlbums` runs `AlbumSearchText.Refresh` after each batch for the batch's albums, and after the
+  scan for every album. It writes only the texts that change.
 - `Coral.Cli`'s `RebuildSearchTextCommand` uses the same rules: it calls `AlbumSearchText.Build`, and adds the UPC
   and the track's own values.
 - `DeleteEmptyArtistsAndAlbums` also deletes labels no album or track uses (`UnusedLabels`, like `UnusedGenres`).
@@ -132,7 +136,8 @@ its saved tracks. It follows the pattern of `AlbumTypes.Refresh`:
 
 - `SimpleAlbumDto` (and so `AlbumDto`) gets `string? ReleaseDate` next to `ReleaseYear`: "2021", "2021-05" or
   "2021-05-14". `ReleaseYear` stays as it is. Mapperly maps it by name. `SearchService` builds `SimpleAlbumDto` by
-  hand in two places, and they get it too. So does `MergePreviewReleaseDto`.
+  hand in two places, and they get it too. `MergePreviewReleaseDto` stays as it is: the server sorts its releases,
+  and Desktop writes that type by hand.
 - Rebuild writes `openapi.json`. Then `bun generate-client` and `generate-models.py` for Desktop. `VERSION`
   2.2.0 → 2.3.0 (an addition).
 - Label, catalogue number and UPC stay out of the API. No app shows them, and there is no new UI.
@@ -154,10 +159,10 @@ is `releaseYear`, else the year of `releaseDate`.
 
 ### Four-digit track numbers
 
-The number column is 24 px in the web (`.tr .n` in `index.css`) and in Desktop (`AlbumView.axaml`,
-`ColumnDefinitions="24,*,Auto"`). Four digits need about 32 px. On an album with a track number above 999, the
-column is 32 px for every row of that album. Other albums look as they do now. Web: a class on the album's track
-list. Desktop: the column width comes from the album's view model.
+The number column was 24 px in the web (`.tr .n` in `index.css`) and in Desktop (`AlbumView.axaml`). Four digits at
+15 px are about 40 px wide, so 32 px is not enough (measured in the browser). The column is now 40 px for every
+album, as the user asked for a fixed width when it looks the same for everybody. Titles move 8 px right. 40 px is
+also the width of the art on the other track rows. The design rules say 40.
 
 ### Libraries that exist: once, with no change to the files
 
@@ -186,33 +191,36 @@ The log is copy too. New lines only. No existing line changes.
   numbers, {Upcs} UPCs and {Dates} full dates. Skipped {Skipped} missing or unreadable files."
 - After a scan or the migration, when albums changed: — → "Updated the label, catalogue number, UPC or date of
   {Count} albums" (like "Updated the type of {Count} albums")
-- When ATL's date text can't be read (an ATL change), once: — → "Couldn't read dates as written. Albums keep their
-  year only."
+- When ATL's date text can't be read (an ATL change), at the start of the migration: — → "Couldn't read dates as
+  written. Albums keep their year only."
+- At the start of the migration (the user asked for a line at the start and the end, with the count and the time):
+  — → "Reading labels, catalogue numbers, UPCs and dates of {Count} tracks"
+- The end line above also gets the time: "Read the tags of {Count} tracks in {Seconds} s. Found …"
 
-**How long for 30,000 tracks:** reading the test library's 596 files with ATL takes about 0.2 s when they are cached
-(0.4 ms a file). The box can't drop its file cache, so I could not measure a cold disk. On a local SSD that is about
-15 to 30 s for 30,000 tracks, plus about 10 s for the database. On a hard disk or a network share each file costs a
-few seeks, about 10 to 30 ms, so 5 to 15 minutes. After it, #462's correction reads the loose files again in the
-first scan. It runs once, in the background, after an update. The app works
-while it runs, and only scans wait. In the trial run I will time it on the test library and say the number in the
-PR.
+**How long for 30,000 tracks:** in the trial run the migration read the test library's 596 tracks in 2.6 s, about
+4.4 ms a track with the database work. That is about 2 to 3 minutes for 30,000 tracks on a local disk. On a network
+drive each file costs a few round trips, so it can take several times longer. It runs once, in the background,
+after an update. The app works while it runs, and only scans wait. Stopping Coral in the middle is harmless: each
+batch of 500 is saved whole, and the next start runs it again from the start. After it, #462's correction reads the
+loose files again in the first scan.
 
 ## Files
 
-- `src/lib/Coral.Database.Models/Album.cs`, `Track.cs`; `src/lib/Coral.Database/CoralDbContext.cs` (FK);
-  a new migration in `src/lib/Coral.Database/Migrations`
+- `src/lib/Coral.Database.Models/Album.cs`, `Track.cs`; a new migration in `src/lib/Coral.Database/Migrations`
 - `src/lib/Coral.Services/Indexer/`: `ReleaseTags.cs` (new), `AlbumReleaseInfo.cs` (new), `UnusedLabels.cs` (new),
-  `AtlFile.cs`, `IndexerService.cs`, `AlbumSearchText.cs`
+  `TrackSearchText.cs` (new, the track search text the indexer, the migration and Coral.Cli share), `AtlFile.cs`,
+  `IndexerService.cs`, `AlbumSearchText.cs`
 - `src/lib/Coral.Services/DataMigrations/ReadReleaseTags.cs` (new)
 - `src/lib/Coral.Services/`: `SearchService.cs`, `ArtistListService.cs`, `ArtistNamesService.cs`,
   `Delivery/TrackDeliveryService.cs`
 - `src/lib/Coral.Dto/Models/SimpleAlbumDto.cs`, `ArtistNamesDtos.cs`
 - `src/tools/Coral.Cli/Commands/RebuildSearchTextCommand.cs`
 - `src/server/Coral.Api/openapi.json` (build output), `VERSION`
-- `src/clients/Coral.Web/src/api/schema.d.ts` (generated), `src/lib/tracks.ts`, `src/pages/Library.tsx`,
-  `src/pages/Album.tsx`, `src/index.css`
-- `src/clients/Coral.Desktop/Api/Models.g.cs` (generated), `ViewModels/LibraryPages.cs`, `ViewModels/Pages.cs`,
-  `Views/AlbumView.axaml`
+- `src/clients/Coral.Web/src/api/schema.d.ts` (generated), `src/lib/releaseOrder.ts` (new), `src/lib/tracks.ts`,
+  `src/pages/Library.tsx`, `src/index.css`, `e2e/track-numbers.spec.ts`
+- `src/clients/Coral.Desktop/Api/Models.g.cs` (generated), `Api/ModelExtensions.cs`, `ViewModels/LibraryPages.cs`,
+  `ViewModels/Pages.cs`, `Views/AlbumView.axaml`
+- `docs/design/web/README.md` (the number column is 40 wide)
 - Tests: `tests/lib/Coral.Services.Tests/` (below)
 
 ## How I will test it
@@ -241,14 +249,27 @@ library names never go in the tests.
   "2021". One such file changed and scanned again stays on its album. Its album sorts with 2021.
 - With #462: a folder of loose files with labels, scanned as #462 splits it. Each loose file's own album has its own
   label. After the data migration, #462's first-scan correction keeps the values. #462's tests keep passing.
-- Sorting: the server sorts (unit tests), the web compare (a small Bun test like the Jotai-only modules), and a
-  Desktop view model test.
-- Four-digit numbers: a web e2e check at both sizes, and a Desktop view test, with a mocked album numbered 1001.
+- Sorting: the server sorts (unit tests), the web compare (`lib/releaseOrder.ts`, a Bun test in
+  `tests/clients/Coral.Web.Tests`), and a Desktop view model test.
+- Four-digit numbers: a web e2e check at both sizes with a mocked album numbered 1001 (`e2e/track-numbers.spec.ts`),
+  and screenshots of 24, 32 and 40 px for the user.
 
 **Trial run:** `.kiruna/scratch-api.sh` on a copy of the test library's data (main's database), with the branch's
 server. The data migration runs at start. Then a small query in `/job/work` (the box has no sqlite3) counts albums
 with a label, a catalogue number, a UPC and a full date, per format, before and after. That list goes in the PR, with
 the time the migration took. It is not merged before the user has seen it.
+
+Result (main's database of the test library, then this branch's server; albums per their files' type):
+
+| Format | Albums | Label before → after | Catalogue number | UPC | Full date |
+|---|---|---|---|---|---|
+| FLAC | 4 | 4 → 4 | 1 → 1 | 0 → 3 | 0 → 0 |
+| M4A | 26 | 0 → 14 | 0 → 7 | 0 → 12 | 0 → 0 |
+| MP3 | 1 | 0 → 1 | 0 → 0 | 0 → 0 | 0 → 0 |
+| All | 31 | 4 → 19 | 1 → 8 | 0 → 15 | 0 → 0 |
+
+The test library has no WAV, AIFF or OGG files and no full dates: tests cover those. The same 31 albums and 596
+tracks, with the same ids.
 
 ## Open questions
 

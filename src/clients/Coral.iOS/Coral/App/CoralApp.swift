@@ -14,6 +14,9 @@ struct CoralApp: App {
     init() {
         #if DEBUG
         MainThreadMeter.startIfAsked()
+        // Every UI test starts with Autoplay on, as a new install does (AppModel resets the rest). Here, because
+        // Player reads it when it is made. The unit tests run in the app and leave their value behind.
+        if CommandLine.arguments.contains("-uitest-reset") { UserDefaults.standard.removeObject(forKey: "autoplay") }
         #endif
         let player = Player()
         let remote = RemoteControl(player: player)

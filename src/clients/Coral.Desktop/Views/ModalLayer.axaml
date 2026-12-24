@@ -75,6 +75,13 @@
     <Style Selector=".short Border.gpuDialog.wide">
       <Setter Property="Margin" Value="0,24" />
     </Style>
+    <Style Selector="Border.addMusic">
+      <Setter Property="Width" Value="540" />
+      <Setter Property="Margin" Value="0,120,0,24" />
+    </Style>
+    <Style Selector=".short Border.addMusic">
+      <Setter Property="Margin" Value="0,24" />
+    </Style>
   </UserControl.Styles>
   <!-- The artist chooser and dialogs: a scrim over the whole window (a click on it closes), the dialog near the top. -->
   <Panel IsVisible="{Binding Modal, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -447,6 +454,20 @@
                 </DockPanel>
               </StackPanel>
             </ScrollViewer>
+          </Border>
+        </DataTemplate>
+        <!-- Adding music: 540 at top 120 (24 in a window under 768 tall). Done waits for the first folder on the list. -->
+        <DataTemplate DataType="vm:AddMusicWizard">
+          <Border Classes="dialog addMusic" Padding="24">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="Add your music" Margin="0,0,0,16" />
+              <v:AddMusicView />
+              <c:DialogButtons Margin="0,20,0,0">
+                <Button Classes="plain dlgButton cancel" Content="Cancel"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+                <Button Classes="plain dlgButton" Classes.primary="{Binding !Picking}" Content="Done" IsEnabled="False" />
+              </c:DialogButtons>
+            </StackPanel>
           </Border>
         </DataTemplate>
         <!-- Files to download (Sound analysis' Download): the lead, the list in the Pill fill (scrolls inside), Cancel / Download. -->

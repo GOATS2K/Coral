@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.AddMusicView"
+             x:DataType="vm:AddMusicWizard">
+  <!-- Adding music: the path field and Add, the box to choose folders, then the choice for albums without a name. -->
+  <StackPanel>
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Classes="plain dlgButton" Classes.primary="{Binding Picking}" Content="Add" IsEnabled="{Binding Picking}" Margin="8,0,0,0" />
+      <TextBox Classes="field" Text="{Binding Path}" Watermark="Choose a folder, or type its path" AutomationProperties.Name="Folder" />
+    </DockPanel>
+    <!-- "Use this computer": a button for the system's folder window. Several folders picked together are listed above the button. -->
+    <Border Background="{DynamicResource FieldBg}" CornerRadius="10" Margin="0,8,0,0" Padding="4">
+      <StackPanel>
+        <ScrollViewer MaxHeight="144" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasChosen}">
+          <ItemsControl ItemsSource="{Binding Chosen}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <DockPanel Height="36" Margin="10,0">
+                  <c:Icon DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="18" Foreground="{DynamicResource Secondary}" Margin="0,0,12,0" />
+                  <TextBlock Text="{Binding}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <Button Name="ChooseFolders" Classes="plain dlgButton" Content="Choose folders" HorizontalAlignment="Center" Classes.after="{Binding HasChosen}">
+          <Button.Styles>
+            <Style Selector="Button#ChooseFolders"><Setter Property="Margin" Value="0,32" /></Style>
+            <Style Selector="Button#ChooseFolders.after"><Setter Property="Margin" Value="0,8,0,12" /></Style>
+          </Button.Styles>
+        </Button>
+      </StackPanel>
+    </Border>
+    <StackPanel IsVisible="{Binding Picking}">
+      <TextBlock Text="Albums without a name" FontSize="13" LineHeight="18" FontWeight="SemiBold" Margin="0,20,0,8" />
+      <StackPanel Spacing="4">
+        <Button Classes="plain choiceRow" Classes.selected="{Binding !UnknownAlbum}" Command="{Binding UseFolderNameCommand}"
+                AutomationProperties.Name="Use the folder’s name" AutomationProperties.HelpText="Such as “Downloads”">
+          <DockPanel>
+            <c:Radio DockPanel.Dock="Left" On="{Binding !UnknownAlbum}" Margin="0,0,12,0" />
+            <TextBlock DockPanel.Dock="Right" Classes="t13 dim" Text="Such as “Downloads”" VerticalAlignment="Center" Margin="12,0,0,0" />
+            <TextBlock Text="Use the folder’s name" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+        </Button>
+        <Button Classes="plain choiceRow" Classes.selected="{Binding UnknownAlbum}" Command="{Binding UseUnknownAlbumCommand}"
+                AutomationProperties.Name="Unknown Album" AutomationProperties.HelpText="One for each artist">
+          <DockPanel>
+            <c:Radio DockPanel.Dock="Left" On="{Binding UnknownAlbum}" Margin="0,0,12,0" />
+            <TextBlock DockPanel.Dock="Right" Classes="t13 dim" Text="One for each artist" VerticalAlignment="Center" Margin="12,0,0,0" />
+            <TextBlock Text="Unknown Album" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+        </Button>
+      </StackPanel>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

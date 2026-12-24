@@ -104,6 +104,7 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
         Assert.Empty(hidden.Suggested);
         Assert.Empty(hidden.Mixes);
         Assert.Null(await Mixes().Get(Mix));
+        Assert.Equal(MixState.NotAMix, (await Db.MixTracklists.AsNoTracking().SingleAsync()).State);
 
         await Mixes().OfferAgain(Mix);
         Assert.Equal([Mix], (await Mixes().List()).Suggested);
@@ -338,6 +339,9 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
         await InterruptedBy(async _ => Assert.Equal(MixOutcome.Done, await Mixes().Hide(Mix))).SaveAsync(search, Found);
         Db.ChangeTracker.Clear();
         Assert.Null(await Mixes().Get(Mix));
+        Assert.Equal(MixState.Removed, (await Db.MixTracklists.AsNoTracking().SingleAsync()).State);
+        // Undo of a hidden offer never deletes a removed tracklist
+        await Mixes().OfferAgain(Mix);
 
         await Mixes().Make([Mix]);
         var back = await Get();

@@ -2,8 +2,8 @@ namespace Coral.Database.Models;
 
 public enum MixState
 {
-    /// <summary>The user hid the offer, or removed the tracklist. The lines stay stored.</summary>
-    Hidden,
+    /// <summary>A user hid the offer: this track is no mix. It has no lines.</summary>
+    NotAMix,
     /// <summary>Waits until every track in the library has a fingerprint.</summary>
     Learning,
     /// <summary>Waits for another mix.</summary>
@@ -14,6 +14,8 @@ public enum MixState
     Failed,
     /// <summary>The search ended with a fault of Coral's own. The file may be fine.</summary>
     SearchFailed,
+    /// <summary>A user removed the tracklist. Its lines stay stored, for Undo and for making it again.</summary>
+    Removed,
 }
 
 /// <summary>

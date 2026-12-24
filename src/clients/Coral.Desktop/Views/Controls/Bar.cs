@@ -23,12 +23,20 @@ public sealed class Bar : Control
     public static readonly DirectProperty<Bar, bool> IsDraggingProperty =
         AvaloniaProperty.RegisterDirect<Bar, bool>(nameof(IsDragging), b => b.IsDragging, (b, v) => b.IsDragging = v, defaultBindingMode: BindingMode.OneWayToSource);
 
+    public static readonly StyledProperty<IReadOnlyList<double>?> MarksProperty = AvaloniaProperty.Register<Bar, IReadOnlyList<double>?>(nameof(Marks));
+
+    /// <summary>Small gaps in the bar (0...1): where a mix's tunes begin.</summary>
+    public IReadOnlyList<double>? Marks { get => GetValue(MarksProperty); set => SetValue(MarksProperty, value); }
+
+    /// <summary>What is at a place of the bar (0...1), shown above it under the mouse; null shows nothing.</summary>
+    public Func<double, string?>? NameAt { get; set; }
+
     private bool _dragging;
     private double _dragValue;
 
     static Bar()
     {
-        AffectsRender<Bar>(ValueProperty, TrackProperty, FillProperty, ThicknessProperty);
+        AffectsRender<Bar>(ValueProperty, MarksProperty, TrackProperty, FillProperty, ThicknessProperty);
         FocusableProperty.OverrideDefaultValue<Bar>(true);
     }
 
@@ -54,9 +62,39 @@ public sealed class Bar : Control
         context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
         var t = Thickness;
         var y = (h - t) / 2;
+        using var gaps = Marks is { Count: > 0 } marks ? context.PushGeometryClip(Between(marks, w, h)) : default(DrawingContext.PushedState?);
         if (Track is { } track) context.DrawRectangle(track, null, new RoundedRect(new Rect(0, y, w, t), t / 2));
         var v = Math.Clamp(IsDragging ? _dragValue : Value, 0, 1);
         if (Fill is { } fill && v > 0) context.DrawRectangle(fill, null, new RoundedRect(new Rect(0, y, Math.Max(t, w * v), t), t / 2));
+    }
+
+    /// <summary>The bar without its gaps: 2px each.</summary>
+    private static GeometryGroup Between(IReadOnlyList<double> marks, double width, double height)
+    {
+        var parts = new GeometryGroup();
+        var from = 0.0;
+        foreach (var x in marks.Select(m => m * width).Append(width + 1))
+        {
+            if (x - 1 > from) parts.Children.Add(new RectangleGeometry(new Rect(from, 0, x - 1 - from, height)));
+            from = Math.Max(from, x + 1);
+        }
+        return parts;
+    }
+
+    private void ShowName(PointerEventArgs e)
+    {
+        var name = Bounds.Width > 0 ? NameAt?.Invoke(Math.Clamp(e.GetPosition(this).X / Bounds.Width, 0, 1)) : null;
+        ToolTip.SetTip(this, name);
+        ToolTip.SetShowDelay(this, 0);
+        ToolTip.SetPlacement(this, PlacementMode.Pointer);
+        ToolTip.SetVerticalOffset(this, -32);
+        ToolTip.SetIsOpen(this, name is not null);
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        if (NameAt is not null) ToolTip.SetIsOpen(this, false);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -72,6 +110,7 @@ public sealed class Bar : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        if (NameAt is not null) ShowName(e);
         if (IsDragging) Follow(e);
     }
 

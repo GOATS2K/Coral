@@ -60,6 +60,7 @@ public class EmbeddingWorkerModelDownloadTests
         builder.Services.AddSingleton(time);
         builder.Services.AddSingleton<ITrackAnalyser>(new InferenceService(new HttpClient()));
         builder.Services.AddScoped(_ => reporter);
+        builder.Services.AddSingleton<Coral.Services.Mixes.LibraryLearning>();
         builder.Services.AddSingleton<EmbeddingWorker>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<EmbeddingWorker>());
         var host = builder.Build();

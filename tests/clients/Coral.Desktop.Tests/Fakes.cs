@@ -121,7 +121,7 @@ internal static class Make
             .Returns(ci => Task.FromResult(new StreamDto
             {
                 Link = $"http://localhost:9999/stream/{ci.ArgAt<Guid>(0)}", Delivery = "original", Container = "flac",
-                Codec = "flac", SourceCodec = "flac", Transcoded = false,
+                Codec = "flac", SourceCodec = "flac", Transcoded = false, Start = 0,
             }));
         api.RecommendationsForTrack(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<SimpleTrackDto>>([]));
@@ -131,6 +131,7 @@ internal static class Make
             .Returns(Task.FromResult(new UserDto { Id = Guid.NewGuid(), Username = "tester", Role = admin ? UserRole.Admin : UserRole.User, HasPassword = true }));
         api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
         api.ExcludedTracks(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ExcludedTrackDto>>([]));
+        api.Mixes(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new MixListDto { Mixes = [], Suggested = [] }));
         ServeTracks(api, []);
         // The wizard that adds music: an empty disk, and counts that are done.
         api.RootDirectories(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<string>>([]));

@@ -78,7 +78,7 @@ export async function loadArtist(id: string) {
   return a
 }
 
-/** False once the server has no discography request (older than 2.5, it answers 404): each release then loads on its own. */
+/** False once the server has no discography request (an older server answers 404): each release then loads on its own. */
 let discographyPages = true
 
 /** One page of an artist's releases with their tracks; each album goes in the cache too. */

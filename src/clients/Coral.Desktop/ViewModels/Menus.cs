@@ -671,12 +671,13 @@ public sealed partial class ShellViewModel
         if (Modal is GpuOfferDialog) return;
         // The tag editor with typed values asks first; the question's Keep editing goes back to it as it was. A save
         // that runs goes on, and its progress moves to a toast
-        if (Modal is TagEditorDialog { Busy: false, HasChanges: true } editor)
+        if (Modal is TagEditorDialog { HasChanges: true } editor && (!editor.Busy || editor.HasOtherChanges))
         {
             Modal = new ConfirmDialog("Discard your changes?", "", "Discard", () => { Modal = null; return Task.CompletedTask; }, "Keep editing", editor);
             return;
         }
-        if (Modal is ConfirmDialog { Back: { } back })
+        // A question or the not-saved dialog over the editor goes back to it
+        if (((Modal as ConfirmDialog)?.Back ?? (Modal as NotSavedDialog)?.Back) is { } back)
         {
             Modal = back;
             return;

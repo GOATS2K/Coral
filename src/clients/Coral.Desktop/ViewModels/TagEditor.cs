@@ -137,6 +137,14 @@ public sealed partial class CompilationField : ObservableObject, IGridCell
     public bool On => Edited is null ? _was : Edited == "1";
     public bool Mixed => Edited is null && _mixed;
 
+    /// <summary>Back to the files' value, after the tags were saved.</summary>
+    public void Reset()
+    {
+        Edited = null;
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(Mixed));
+    }
+
     [RelayCommand]
     private void Toggle()
     {
@@ -279,7 +287,7 @@ public sealed partial class TagEditorDialog : ObservableObject
 
     public string Title { get; }
     public Uri? Cover { get; }
-    public IReadOnlyList<TagFile> Files { get; }
+    public IReadOnlyList<TagFile> Files { get; private set; }
     private IReadOnlyList<Guid> Ids => Files.Select(f => f.Id).ToList();
     public bool Single => Files.Count == 1;
     public bool Many => !Single;
@@ -869,6 +877,37 @@ public sealed partial class TagEditorDialog : ObservableObject
 
     [RelayCommand] private void Cancel() => (Dismiss ?? _close)();
 
+    /// <summary>Typed tags or a picked cover on another tab than the one saved: the editor stays open for them.</summary>
+    private bool OthersLeft(TagTab saved) =>
+        (saved != TagTab.Tags && (TagChanges().Count > 0 || _added.Any(n => n.Name.Trim().Length > 0 || n.Value.Length > 0)))
+        || (saved != TagTab.Cover && CoverChanged);
+
+    /// <summary>What other tabs hold while this tab's save runs: closing then asks first.</summary>
+    public bool HasOtherChanges => OthersLeft(Tab);
+
+    /// <summary>The save leaves the editor open: what another tab holds isn't saved yet.</summary>
+    public bool StaysOpen { get; private set; }
+
+    /// <summary>After a save with typed values left on another tab: the saved part is cleared, the files read again.</summary>
+    private async Task AfterPartSaved(TagTab saved)
+    {
+        if (saved == TagTab.Cover)
+            UndoCover();
+        if (saved == TagTab.Tags)
+        {
+            foreach (var field in AllFields())
+                field.Edited = null;
+            Compilation.Reset();
+            foreach (var tag in _added)
+                Others.Remove(tag);
+            _added.Clear();
+        }
+        var fresh = await _api.ReadTags(Ids);
+        Files = Files.Select(f => fresh.FirstOrDefault(t => t.TrackId == f.Id) is { } t ? f with { Stamp = t.Stamp, FileName = t.FileName } : f).ToList();
+        Tab = TagChanges().Count + _added.Count > 0 ? TagTab.Tags : TagTab.Cover;
+        Changed();
+    }
+
     [RelayCommand(CanExecute = nameof(CanConfirm))]
     private async Task Confirm()
     {
@@ -877,6 +916,8 @@ public sealed partial class TagEditorDialog : ObservableObject
         using var stop = new CancellationTokenSource();
         _ = ShowProgress(Tab switch { TagTab.Rename => SaveKind.Rename, TagTab.Cover => SaveKind.Cover, _ => SaveKind.Tags },
             Tab switch { TagTab.Rename => RenameCount, TagTab.Cover => Files.Count, TagTab.Names => NameChanges().Count, _ => TagChanges().Count }, stop.Token);
+        var savedTab = Tab;
+        StaysOpen = OthersLeft(savedTab);
         try
         {
             switch (Tab)
@@ -886,13 +927,13 @@ public sealed partial class TagEditorDialog : ObservableObject
                     var to = To == SaveTarget.Coral ? SaveTarget.Coral : SaveTarget.Files;
                     var result = await _api.SaveTags(changes, to);
                     if (Tab == TagTab.Names) _ = Remember(names: true, NamesTemplate);
-                    _close();
+                    if (!StaysOpen) _close();
                     _saved(result, TagSaveKind.Tags, only => _api.SaveTags(changes.Where(c => only.Contains(c.TrackId)).ToList(), SaveTarget.Coral, remember: false));
                     break;
                 case TagTab.Rename:
                     var renamed = await _api.Rename(Ids, RenameTemplate);
                     _ = Remember(names: false, RenameTemplate);
-                    _close();
+                    if (!StaysOpen) _close();
                     _saved(renamed, TagSaveKind.Rename, null);
                     break;
                 default:
@@ -901,10 +942,12 @@ public sealed partial class TagEditorDialog : ObservableObject
                     var ids = Ids;
                     var target = To;
                     var cover = picture is null ? await _api.RemoveCover(ids, target) : await _api.SaveCover(ids, picture, name, target);
-                    _close();
+                    if (!StaysOpen) _close();
                     _saved(cover, TagSaveKind.Cover, _ => picture is null ? _api.RemoveCover(ids, SaveTarget.Coral) : _api.SaveCover(ids, picture, name, SaveTarget.Coral));
                     break;
             }
+            if (StaysOpen)
+                await AfterPartSaved(savedTab);
         }
         catch (CoralApiException e)
         {
@@ -950,6 +993,9 @@ public sealed partial class NotSavedFile(FileResultDto result, bool canSaveInCor
 /// </summary>
 public sealed partial class NotSavedDialog : ObservableObject
 {
+    /// <summary>The editor that stays open behind it: Done goes back to it.</summary>
+    public object? Back { get; init; }
+
     public NotSavedDialog(IReadOnlyList<FileResultDto> failed, int saved, Func<IReadOnlyList<Guid>, Task>? saveInCoral)
     {
         Title = $"{ModelExtensions.Count(failed.Count, "file")} not saved";
@@ -1004,7 +1050,7 @@ public sealed partial class ShellViewModel
             TagEditorDialog? dialog = null;
             dialog = new TagEditorDialog(api, title, art, files.Result, settings.Result, targets.Result.FolderOffered,
                 // A save that ends after the editor closed must not close another one opened meanwhile
-                () => { if (Modal == dialog) Modal = null; }, PickPicture, (result, kind, inCoral) => TagsSaved(result, kind, inCoral, art))
+                () => { if (Modal == dialog) Modal = null; }, PickPicture, (result, kind, inCoral) => TagsSaved(result, kind, inCoral, art, dialog is { StaysOpen: true } ? dialog : null))
             {
                 Dismiss = CloseModal,
                 SavingElsewhere = (text, fraction) => SavingToast(dialog, text, fraction, art),
@@ -1034,12 +1080,14 @@ public sealed partial class ShellViewModel
     /// After a save: the toast with Undo, the open page again, and the files that could not be saved in their dialog,
     /// each with Save in Coral. Files that wait count as saved: Coral writes them when they are free.
     /// </summary>
-    internal void TagsSaved(TagsSaveResultDto result, TagSaveKind kind, Func<IReadOnlyList<Guid>, Task<TagsSaveResultDto>>? inCoral, Uri? cover)
+    /// <param name="back">The editor that stays open (typed values on another tab): Done goes back to it.</param>
+    internal void TagsSaved(TagsSaveResultDto result, TagSaveKind kind, Func<IReadOnlyList<Guid>, Task<TagsSaveResultDto>>? inCoral, Uri? cover,
+        TagEditorDialog? back = null)
     {
         SavedToast(result, kind, cover);
         var failed = result.Results.Where(r => r.Outcome == FileOutcome.NotSaved && r.Reason is { Length: > 0 }).ToList();
         if (failed.Count > 0)
-            Modal = new NotSavedDialog(failed, result.Saved, inCoral is null ? null : async only => SavedToast(await inCoral(only), kind, cover));
+            Modal = new NotSavedDialog(failed, result.Saved, inCoral is null ? null : async only => SavedToast(await inCoral(only), kind, cover)) { Back = back };
     }
 
     /// <summary>The page of an album the save emptied goes to the album its tracks are on now.</summary>

@@ -30,6 +30,7 @@ async function editor(page: Page, save: (body: { tracks: { trackId: string; tags
   progress?: () => unknown) {
   const saved: { tracks: { trackId: string; tags: Record<string, string | null> }[]; saveTo: string }[] = []
   let undone = 0
+  let renamed = 0
   const json = (route: Route, body: unknown) => route.fulfill({ json: body })
   await page.route((u) => u.pathname.startsWith('/api/tracks/') && /tags|cover|rename/.test(u.pathname), async (route) => {
     const req = route.request()
@@ -52,6 +53,11 @@ async function editor(page: Page, save: (body: { tracks: { trackId: string; tags
       const { trackIds } = req.postDataJSON() as { trackIds: string[] }
       return json(route, { names: ['TITLE'], misses: 0, files: trackIds.map((id, i) => ({ trackId: id, fileName: 'x.flac', values: [`Read ${i + 1}`], changes: { title: `Read ${i + 1}` } })) })
     }
+    if (path === '/api/tracks/rename') {
+      const { trackIds } = req.postDataJSON() as { trackIds: string[] }
+      renamed++
+      return json(route, { results: trackIds.map((id) => ({ trackId: id, fileName: 'x.flac', outcome: 'Saved', reason: null, canSaveInCoral: false })), saved: trackIds.length, canUndo: true, albumMoves: [] })
+    }
     if (path === '/api/tracks/tags/undo') { undone++; return json(route, { results: [], saved: 0, canUndo: false }) }
     if (path === '/api/tracks/tags' && req.method() === 'PATCH') {
       const body = req.postDataJSON() as (typeof saved)[number]
@@ -60,7 +66,7 @@ async function editor(page: Page, save: (body: { tracks: { trackId: string; tags
     }
     return route.fulfill({ status: 404, json: { error: 'Not mocked' } })
   })
-  return { saved, undone: () => undone }
+  return { saved, undone: () => undone, renamed: () => renamed }
 }
 
 async function open(page: Page) {
@@ -224,4 +230,19 @@ test('a long save says how far it is, and goes on when the editor closes', async
   await expect(page.getByRole('status').getByText('Saving · 1 of 3')).toBeVisible()
   finish()
   await expect(page.getByText('Saved 3 files.')).toBeVisible()
+})
+
+test('tags typed on another tab stay after a rename', async ({ page }) => {
+  const server = await editor(page, all)
+  await open(page)
+  await page.getByRole('textbox', { name: 'Genre', exact: true }).fill('Dub')
+  await page.getByRole('button', { name: 'Tag to filename' }).click()
+  await page.getByRole('button', { name: 'Rename 3 files' }).click()
+  await expect.poll(() => server.renamed()).toBe(1)
+
+  // The editor stays, back on Tags with the typed genre, and Save saves it
+  await expect(page.getByRole('textbox', { name: 'Genre', exact: true })).toHaveValue('Dub')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(() => server.saved.length).toBe(1)
+  expect(server.saved[0].tracks.map((t) => t.tags)).toEqual([{ genre: 'Dub' }, { genre: 'Dub' }, { genre: 'Dub' }])
 })

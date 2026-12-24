@@ -485,6 +485,42 @@ public class TagEditorViewTests
         }
     }
 
+    /// <summary>Tags typed on the Tags tab stay when the Tag to filename tab renames: the editor stays open for them.</summary>
+    [AvaloniaFact]
+    public async Task TagsTypedOnAnotherTab_StayAfterARename()
+    {
+        var api = Api();
+        api.PreviewRename(Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new RenamePreviewDto
+        {
+            Files = Tracks.Select((t, i) => new RenameItemDto
+            {
+                TrackId = t.Id, Now = Tags(i + 1).FileName, Name = $"New {i + 1}.flac", Folder = "", Blocked = false, Needs = [], Moves = false, Changes = true,
+            }).ToList(),
+            Error = null, CoverMoves = false, CueFiles = false, Count = 3,
+        });
+        api.Rename(Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Saved(3, File(1, FileOutcome.Saved), File(2, FileOutcome.Saved), File(3, FileOutcome.Saved)));
+        var view = await ViewShell.Create(api, name: "tag-editor-tabs-kept");
+        var window = view.Window();
+        try
+        {
+            var editor = await OpenFromAlbumMenu(view.Shell, window);
+            Box(window, "Genre").Text = "Dub";
+            editor.Tab = TagTab.Rename;
+            await Pump(() => editor.ConfirmCommand.CanExecute(null));
+            await editor.ConfirmCommand.ExecuteAsync(null);
+
+            Assert.Same(editor, view.Shell.Modal);
+            Assert.Equal(TagTab.Tags, editor.Tab);
+            Assert.All(editor.TagChanges(), c => Assert.Equal("Dub", c.Tags["genre"]));
+            Assert.Equal(3, editor.TagChanges().Count);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>Typed values stay across tabs; closing with changes asks first, and Keep editing goes back as it was.</summary>
     [AvaloniaFact]
     public async Task ClosingWithChangesAsksFirst()

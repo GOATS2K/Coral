@@ -1,6 +1,5 @@
 import SwiftUI
 
-typealias SoundAnalysis = Components.Schemas.SoundAnalysisStatusDto
 
 /// The server's folders (not links), each with "Checked 2 h ago" or its scan (FolderScanState) and a bar, then
 /// Scan all folders now. Adding a folder needs a folder picker that isn't designed yet.

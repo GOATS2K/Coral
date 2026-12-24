@@ -28,11 +28,21 @@ public interface ITrackAnalyser
     Task<TrackAnalysis> RunAnalysis(string filePath, double durationSeconds, CancellationToken cancellationToken = default);
 }
 
+/// <summary>Reads chroma from audio files for finding tracks in a mix. Needs no model.</summary>
+public interface IChromaReader
+{
+    /// <exception cref="InferenceException">The file could not be decoded.</exception>
+    Task<ChromaFingerprint> FingerprintAsync(string filePath, CancellationToken cancellationToken = default);
+
+    /// <exception cref="InferenceException">The file could not be decoded.</exception>
+    Task<MixChroma> ReadMixAsync(string filePath, CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Track embeddings for recommendations: Coral.Inference's pipeline (ffmpeg decode, Essentia-identical
 /// preprocessing, Discogs-EffNet on ONNX Runtime), with the model downloaded on first use.
 /// </summary>
-public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser, IDisposable
+public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser, IChromaReader, IDisposable
 {
     /// <summary>Coral's CDN (a Cloudflare R2 bucket): every model file Coral downloads, by its file name.</summary>
     private const string CdnModels = "https://cdn.nectarine.sh/models/";
@@ -178,6 +188,28 @@ public sealed class InferenceService : IEmbeddingModelDownloader, ITrackAnalyser
         try
         {
             return await _pipeline.Value.AnalyseAsync(filePath, durationSeconds, cancellationToken);
+        }
+        catch (Exception ex) when (_stopping.IsCancellationRequested)
+        {
+            throw Stopped(ex);
+        }
+        catch (EmbeddingException ex)
+        {
+            throw new InferenceException(ex.Message, filePath, ex);
+        }
+    }
+
+    public Task<ChromaFingerprint> FingerprintAsync(string filePath, CancellationToken cancellationToken = default) =>
+        Decode(filePath, () => Chroma.FingerprintAsync(filePath, cancellationToken: cancellationToken));
+
+    public Task<MixChroma> ReadMixAsync(string filePath, CancellationToken cancellationToken = default) =>
+        Decode(filePath, () => Chroma.ReadMixAsync(filePath, cancellationToken: cancellationToken));
+
+    private async Task<T> Decode<T>(string filePath, Func<Task<T>> read)
+    {
+        try
+        {
+            return await read();
         }
         catch (Exception ex) when (_stopping.IsCancellationRequested)
         {

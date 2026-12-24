@@ -21,13 +21,14 @@ public abstract class FfmpegEncoder : IEncoder
     public void ConfigureCommands(TranscodingJob job)
     {
         var request = job.Request;
-        var args = new List<string>
-        {
+        List<string> args =
+        [
             "-hide_banner",
             "-loglevel", "error",
+            .. CommonEncoderMethods.LocalFilesOnly,
             "-i", request.SourceTrack.AudioFile.FilePath,
             "-map", "0:a:0", // audio only: drop embedded artwork
-        };
+        ];
         args.AddRange(CodecArguments(request));
 
         // FFmpeg decodes DSD at 352.8 kHz or more, too much to stream; what is above 40 kHz is DSD's own noise

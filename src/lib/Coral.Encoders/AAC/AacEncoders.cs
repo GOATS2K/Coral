@@ -100,6 +100,7 @@ public class Qaac : IEncoder
     private static Command DecodedByFfmpeg(TranscodingJobRequest request) => Cli.Wrap("ffmpeg").WithArguments(
     [
         "-hide_banner", "-loglevel", "error",
+        .. CommonEncoderMethods.LocalFilesOnly,
         "-i", request.SourceTrack.AudioFile.FilePath,
         "-map", "0:a:0", // audio only: drop embedded artwork
         "-f", "wav", "-c:a", "pcm_f32le", "-",

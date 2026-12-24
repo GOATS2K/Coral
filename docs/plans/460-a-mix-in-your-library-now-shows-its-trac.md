@@ -132,7 +132,8 @@ In this order:
 3. **One line** for two parts in a row only when they are the same recording and the position in the tune moves on with the mix
    (the engine's `MovesOn`: 4 s of tolerance). A tune that starts again stays two lines.
 4. **Maybe:** in an unknown part, a title within 0.005 of the first in at least 3 steps with a best score of 0.96. A title
-   that is already its neighbour is left out, by `TitleKey` as in the measurement. It must also have at most 3 matches
+   that is already its neighbour is left out, by `TitleKey` as in the measurement. The line covers its steps that are close
+   together (at most 2 others between them), and they must cover 30 s, as an "ID - ID" line. It must also have at most 3 matches
    (below): with more, the line is "ID - ID", at the same times and with the same matches. The three numbers stand together as
    constants, with where they were measured.
 5. **Everything else unknown is "ID - ID"** from 30 s, with its times. A gap of under 30 s gets no line of its own: the tune
@@ -285,7 +286,8 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 - The player gets the tracklist once when a mix starts and works from it. `MixChanged` refreshes it.
 - Next and Previous step through tunes in `engine.ts`. With Play on, the controlling app seeks, so it works with every
   player. A web or desktop player that gets Next from an iPhone steps too. The media keys in remote mode go through the
-  engine as well (`mediaSession.ts` sends the command directly today).
+  engine as well (`mediaSession.ts` sends the command directly today). A player that gets Seek right after PlayTracks, before
+  the file is there, starts the track at that time (web and Desktop).
 - "Play the mix from here" starts the mix at that time, and counts as a play of the mix. Today's design code starts it at 0 and then jumps.
 - The cover and the name in the player bar show the tune. The cover opens the tune's album, the title the mix's page.
   A "Maybe" has its pill before the artist, here, in the mini player and on Now playing.

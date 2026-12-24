@@ -74,7 +74,15 @@ const nativeHls = audio.canPlayType('application/vnd.apple.mpegurl') !== ''
 
 /** The heard track's position: relative to the track on the gapless path, the element's time otherwise. */
 const position = () => (gapless ? gapless.position() : audio.currentTime)
+/** A seek while the stream's link is asked for (Play on sends PlayTracks and Seek at once): the track starts there. */
+let linking = false
+let seekWhileLinking: number | null = null
+
 function seekTo(seconds: number) {
+  if (linking) {
+    seekWhileLinking = seconds
+    return
+  }
   if (gapless) gapless.seek(seconds)
   else audio.currentTime = seconds
 }
@@ -510,9 +518,12 @@ async function load(autoplay: boolean, at = 0, relink = false) {
   updatePosition()
   if (!relink) void loadMoreLikeThis(current.track)
   let stream: Stream
+  linking = true
+  seekWhileLinking = null
   try {
     stream = await streamLink(current.track)
   } catch (e) {
+    if (token === loadToken) linking = false
     if (token !== loadToken) return
     store.set(bufferingAtom, false)
     console.warn('[player] no stream for', current.track.id, e)
@@ -522,6 +533,8 @@ async function load(autoplay: boolean, at = 0, relink = false) {
     return
   }
   if (token !== loadToken) return
+  linking = false
+  if (seekWhileLinking !== null) at = seekWhileLinking
   linkedToken = token
   const src = stream.link
   console.info('[player] loading', current.track.title, src)

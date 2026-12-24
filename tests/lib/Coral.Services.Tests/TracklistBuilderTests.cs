@@ -142,6 +142,14 @@ public class TracklistBuilderTests
     }
 
     [Fact]
+    public void Maybe_NeedsItsStepsToCover30Seconds()
+    {
+        // Close in steps 5, 9 and 13: three steps, but no two together, so no line of 30 s
+        Hit[][] steps = [.. Repeat(5, Nothing), [new(7, 0.97f)], .. Repeat(3, Nothing), [new(7, 0.97f)], .. Repeat(3, Nothing), [new(7, 0.97f)], .. Repeat(5, Nothing)];
+        Assert.Equal("0-290 ID", Text(Build(Result([], steps))));
+    }
+
+    [Fact]
     public void Maybe_IsNeverANeighboursTitle()
     {
         // The last tune's title comes back in the unknown part, but never next to it: a second name for the same tune

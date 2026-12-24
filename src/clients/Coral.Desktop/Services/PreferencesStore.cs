@@ -29,7 +29,7 @@ public sealed record RecentSearch(RecentSearchKind Kind, Guid Id, string Title, 
 /// What the app remembers apart from the session: the server address (kept after Sign out), the appearance and
 /// the streaming quality (null bitrate: Original), New downloads and the download folder (null: ~/Music/Coral), and
 /// each screen's sort order (it used to reset on every visit), Settings › Key and BPM (both columns off, Camelot), and
-/// Recent searches, keyed per server and user (<see cref="ViewModels.RecentSearches.Key"/>). For the library on this
+/// Recent searches, keyed per server and user (<see cref="ViewModels.RecentSearches.Key"/>), and the zoom. For the library on this
 /// computer: this device's id and the owner's name (no tokens: the owner signs in again with each connection).
 /// </summary>
 public sealed record Preferences(string? Server = null, Appearance Appearance = Appearance.System, int? Bitrate = null,
@@ -42,7 +42,9 @@ public sealed record Preferences(string? Server = null, Appearance Appearance = 
     // while offline).
     DateTimeOffset? UpdateChecked = null, string? LastServerVersion = null,
     // Where the main window was when it closed (null: the default size, centred).
-    WindowPlace? Window = null);
+    WindowPlace? Window = null,
+    // The zoom the user chose with Ctrl + and Ctrl − (null: 100 %); a smaller screen may show less.
+    double? Zoom = null);
 
 /// <summary>prefs.json next to session.json; unlike the session it survives Sign out.</summary>
 public sealed class PreferencesStore(string? directory = null)

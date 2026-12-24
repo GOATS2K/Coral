@@ -75,7 +75,7 @@ const atom = (page: Page, name: string) => page.evaluate(async (n) => {
 }, name)
 const currentTitle = (page: Page) => atom(page, 'currentAtom').then((c) => (c as { track: { title: string } } | null)?.track.title)
 
-test('three FLAC tracks play without a gap', async ({ page }) => {
+test('three FLAC tracks play without a gap', { tag: '@firefox' }, async ({ page }) => {
   await openPlayer(page)
   const refs = await Promise.all((['t1', 't2', 't3'] as const).map((n) => reference(page, n)))
   await watchTracks(page)
@@ -98,7 +98,7 @@ test('three FLAC tracks play without a gap', async ({ page }) => {
   }
 })
 
-test('a seek close to the end, then the transition', async ({ page, server }) => {
+test('a seek close to the end, then the transition', { tag: '@firefox' }, async ({ page, server }) => {
   await openPlayer(page)
   const refs = await Promise.all((['t1', 't2', 't3'] as const).map((n) => reference(page, n)))
   // t1's last segment waits until after the seek: the seek lands where nothing has loaded yet.
@@ -193,7 +193,7 @@ test('a failed append (quota) is tried again', async ({ page, server }) => {
   expect(logs.some((l) => l.includes('removing played audio'))).toBe(true)
 })
 
-test('a change to another sample rate and bit depth plays on', async ({ page }) => {
+test('a change to another sample rate and bit depth plays on', { tag: '@firefox' }, async ({ page }) => {
   await openPlayer(page)
   const [t1, t3] = await Promise.all([reference(page, 't1'), reference(page, 't3')])
   await play(page, ['t1', 'hr', 't3'])
@@ -219,7 +219,7 @@ test('a change to another sample rate and bit depth plays on', async ({ page }) 
   expect(await currentTitle(page)).toBe('Gapless t3')
 })
 
-test('lossless, then lossy, then lossless', async ({ page }) => {
+test('lossless, then lossy, then lossless', { tag: '@firefox' }, async ({ page }) => {
   await openPlayer(page)
   const aac = albums[0].tracks[0]
   await engine(page, 'playTracks', [gaplessTracks.t1, aac, gaplessTracks.t2], 0)
@@ -239,7 +239,9 @@ test('repeat one and repeat all stay in one run', async ({ page }) => {
     ;(window as unknown as { __coral: { store: { set: (a: unknown, v: unknown) => void } } }).__coral.store.set(atoms.repeatAtom, 'one')
   })
   await play(page, ['t1', 't2'])
-  const src = await page.evaluate(() => (window as unknown as { __coral: { audio: HTMLAudioElement } }).__coral.audio.src)
+  const audioSrc = () => page.evaluate(() => (window as unknown as { __coral: { audio: HTMLAudioElement } }).__coral.audio.src)
+  await expect.poll(audioSrc).not.toBe('')
+  const src = await audioSrc()
   // t1 again, appended after itself: the same entry, the same MediaSource.
   await expect.poll(async () => (await state(page))?.entries.map((e) => e.title).slice(0, 2)).toEqual(['Gapless t1', 'Gapless t1'])
   await expect.poll(async () => (await tracksSeen(page)).changes.filter((x) => (x.offset ?? 0) > 0).length, { timeout: 10_000 }).toBe(0)
@@ -253,7 +255,7 @@ test('repeat one and repeat all stay in one run', async ({ page }) => {
   await expect.poll(() => currentTitle(page), { timeout: 10_000 }).toBe('Gapless t2')
   await expect.poll(async () => (await state(page))?.entries.map((e) => e.title).slice(0, 2), { timeout: 10_000 }).toEqual(['Gapless t2', 'Gapless t1'])
   await expect.poll(() => currentTitle(page), { timeout: 10_000 }).toBe('Gapless t1')
-  expect(await page.evaluate(() => (window as unknown as { __coral: { audio: HTMLAudioElement } }).__coral.audio.src)).toBe(src)
+  expect(await audioSrc()).toBe(src)
 })
 
 test('Play on: taking over part-way into a lossless track', async ({ page }) => {
@@ -335,7 +337,7 @@ test('a next track that fails leaves the playing one alone', async ({ page, serv
   expect(seen.maxPosition['Gapless t1']).toBeGreaterThan(gaplessTracks.t1.durationInSeconds - 0.3)
 })
 
-test('a seek back into audio that was removed loads it again', async ({ page }) => {
+test('a seek back into audio that was removed loads it again', { tag: '@firefox' }, async ({ page }) => {
   await openPlayer(page)
   // Played audio goes 1.5 s behind the playhead: part-way through a 1 s segment.
   await page.evaluate(async () => {

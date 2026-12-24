@@ -28,7 +28,7 @@ async function drag(page: Page, slider: Locator, from: number, to: number[], eac
   await page.mouse.up()
 }
 
-test('the volume follows a drag, and the seek slider seeks when let go', async ({ page }) => {
+test('the volume follows a drag, and the seek slider seeks when let go', { tag: '@firefox' }, async ({ page }) => {
   await page.goto(`/albums/${albums[0].id}`)
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
   const bar = page.locator('.player')
@@ -40,7 +40,8 @@ test('the volume follows a drag, and the seek slider seeks when let go', async (
   await drag(page, volume, 0.9, [0.7, 0.5, 0.3], async (share) => {
     await expect.poll(async () => (await audio(page)).volume).toBeCloseTo(share, 1)
   })
-  await expect(volume).toHaveAttribute('aria-valuetext', '30%')
+  // Firefox gives whole pixels, and one pixel of the slider is 1%.
+  await expect(volume).toHaveAttribute('aria-valuetext', /^(29|30|31)%$/)
 
   const seek = page.getByRole('slider', { name: 'Seek' }).filter({ visible: true })
   const before = (await audio(page)).time

@@ -17,7 +17,7 @@ test('the library shows albums', async ({ page }) => {
   if (!real) for (const a of albums) await expect(cards.filter({ hasText: a.name })).toBeVisible()
 })
 
-test('playing starts', async ({ page, isMobile }) => {
+test('playing starts', { tag: '@firefox' }, async ({ page, isMobile }) => {
   await page.goto('/albums')
   await page.locator('.cards .card').first().click()
   await page.locator('.hero').getByRole('button', { name: 'Play', exact: true }).click()

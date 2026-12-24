@@ -45,7 +45,7 @@ test('a phone has no edges, whatever is saved', async ({ page, isMobile }) => {
 test.describe('on a desktop', () => {
   test.skip(({ isMobile }) => isMobile, 'desktop only')
 
-  test('the sidebar is dragged within its limits, snaps, and a double-click puts it back', async ({ page }) => {
+  test('the sidebar is dragged within its limits, snaps, and a double-click puts it back', { tag: '@firefox' }, async ({ page }) => {
     await page.goto('/albums')
     await drag(page, left(page), 60)
     expect(await widths(page)).toEqual([300, 980, 0])
@@ -64,7 +64,7 @@ test.describe('on a desktop', () => {
     await expect.poll(() => widths(page)).toEqual([240, 1040, 0])
   })
 
-  test('Up next is dragged within its limits, and a double-click puts it back', async ({ page }) => {
+  test('Up next is dragged within its limits, and a double-click puts it back', { tag: '@firefox' }, async ({ page }) => {
     await openUpNext(page)
     await drag(page, right(page), -40)
     expect(await widths(page)).toEqual([240, 640, 400])
@@ -86,7 +86,7 @@ test.describe('on a desktop', () => {
     await expect(left(page)).toHaveAttribute('aria-valuenow', '280')
   })
 
-  test('the arrow keys move a focused edge', async ({ page }) => {
+  test('the arrow keys move a focused edge', { tag: '@firefox' }, async ({ page }) => {
     await openUpNext(page)
     await left(page).focus()
     await page.keyboard.press('ArrowRight')
@@ -186,7 +186,7 @@ test.describe('on a desktop', () => {
     }
   })
 
-  test('Up next holds its width while the sidebar is dragged, and only the sidebar is saved', async ({ page }) => {
+  test('Up next holds its width while the sidebar is dragged, and only the sidebar is saved', { tag: '@firefox' }, async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('coral.sideWidth', '420')
       localStorage.setItem('coral.panelWidth', '560')
@@ -227,7 +227,7 @@ test.describe('on a desktop', () => {
     await expect(page).toHaveURL(/\/settings$/)
   })
 
-  test('a drag saves once, at its end, and React changes nothing on the way', async ({ page }) => {
+  test('a drag saves once, at its end, and React changes nothing on the way', { tag: '@firefox' }, async ({ page }) => {
     await page.goto('/albums')
     await expect(page.locator('.cards .card').first()).toBeVisible()
     await page.evaluate(() => {
@@ -254,7 +254,7 @@ test.describe('on a desktop', () => {
     await expect(page.locator('body')).not.toHaveClass(/resizing/)
   })
 
-  test('Up next closed during a drag leaves no drag behind', async ({ page }) => {
+  test('Up next closed during a drag leaves no drag behind', { tag: '@firefox' }, async ({ page }) => {
     await openUpNext(page)
     const box = (await right(page).boundingBox())!
     await page.mouse.move(box.x + 4, 300)

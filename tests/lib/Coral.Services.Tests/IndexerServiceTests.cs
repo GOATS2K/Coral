@@ -852,7 +852,8 @@ public partial class IndexerServiceTests(DatabaseFixture fixture)
         new ScanChannel(),
         Substitute.For<ILogger<LibraryService>>(),
         Substitute.For<IEmbeddingService>(),
-        Substitute.For<IAlbumMappingHelper>(),
+        // The real one: an album's genres come from it
+        new AlbumMappingHelper(TestDatabase.Context),
         Substitute.For<IFavoritedMappingHelper>());
 
     /// <summary>A copy of the Discovery album, every track tagged with this artist and album artist.</summary>

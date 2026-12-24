@@ -109,6 +109,7 @@ class CoralUITestCase: XCTestCase {
         XCTAssertTrue(server.appears(within: 10))
         // enter() waits for the keyboard and checks the text took: a dropped key in the address is a "Can't reach".
         server.enter(env["CORAL_TEST_SERVER"] ?? "http://localhost:5032", in: app)
+        useUsernameAndPassword()
         app.textFields["username"].enter(env["CORAL_TEST_USER"] ?? "tester", in: app)
         let password = env["CORAL_TEST_PASSWORD"] ?? ""
         let hub = app.buttons["Account"]
@@ -138,6 +139,13 @@ class CoralUITestCase: XCTestCase {
         XCTAssertTrue(hub.exists, "hub did not appear after \(attempts) sign-in attempts" + (shown.map { "; the app says: \($0)" } ?? "; no error shown"))
         XCTAssertTrue(server.disappears(within: 5), "the sign-in screen stayed over the hub")
         waitForHub()
+    }
+
+    /// On the sign-in screen, after the server's address: brings Username and Password back. Every test server lets the
+    /// tests in without a password (they run on its own computer), so the card is always on its way.
+    func useUsernameAndPassword() {
+        tapWhenReady(app.buttons["Use a username and password"], timeout: 15, "Use a username and password")
+        XCTAssertTrue(app.textFields["username"].appears(within: 5), "the fields didn't come back")
     }
 
     /// The screenshot runs: in the session of an earlier run with CORAL_TEST_NO_RESET=1, else signed in now.

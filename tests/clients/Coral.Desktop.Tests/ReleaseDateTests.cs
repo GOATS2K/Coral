@@ -64,6 +64,7 @@ public class ReleaseDateTests
             if (culture.Name.Length > 0)
                 Assert.False(day.Contains(culture.DateTimeFormat.GetDayName(DayOfWeek.Tuesday)), $"{culture.Name}: {day}");
             var month = ReleaseDate.Parse("2021-09")!.Text(culture);
+            Assert.All([day, month], t => Assert.Equal(t.Trim('\u2068', '\u2069').Trim(), t.Trim('\u2068', '\u2069')));
             Assert.True(month.Contains("2021") && !month.Contains("01"), $"{culture.Name}: {month}");
         }
     }

@@ -44,13 +44,13 @@ describe('releaseDate', () => {
   })
 
   test('no time zone moves the day', () => {
-    const module = new URL('../../../src/clients/Coral.Web/src/lib/releaseDate.ts', import.meta.url).pathname
+    const module = new URL('../../../src/clients/Coral.Web/src/lib/releaseDate.ts', import.meta.url).href
     const script = `const { releaseDate } = await import(${JSON.stringify(module)})
       const offset = new Date(2021, 0, 1).getTimezoneOffset()
       console.info([offset, ...['2021-01-01', '2020-12-31', '2021-01'].map((d) => releaseDate({ releaseDate: d, releaseYear: 0 }, 'en-GB').short)].join('|'))`
     for (const [zone, offset] of [['Pacific/Pago_Pago', 660], ['Pacific/Kiritimati', -840]] as const) {
       const run = Bun.spawnSync([process.execPath, '-e', script], { env: { ...process.env, TZ: zone } })
-      expect(run.stdout.toString().trim()).toBe(`${offset}|1 Jan 2021|31 Dec 2020|Jan 2021`)
+      expect(run.stdout.toString().trim(), run.stderr.toString()).toBe(`${offset}|1 Jan 2021|31 Dec 2020|Jan 2021`)
     }
   })
 })

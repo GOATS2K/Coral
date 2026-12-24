@@ -53,6 +53,11 @@ From the code, not seen in a run:
 - **A file that can't be deleted** (open on Windows, no permission, a drive that is away) stays in `Deleting`. The worker
   tries again after 2 s, then every 30 s, and at each start. The other files don't wait for it.
 - A path in `Deleting` never counts as downloaded. A new download of the same track waits until the old file is gone.
+- A path leaves `Deleting` on the disk before a new file may take it, so no later try and no restart deletes a new file.
+  `MoveTo` takes the path out first, then moves. A new download waits until the old file is gone and the list is saved.
+- **`downloads.json` can't be saved** (a full disk): nothing is deleted, and the list stays as it was on the screen. Sign
+  out stops there: the user is still signed in, and the question shows the reason. Another account can't sign in then,
+  because it would see the downloads. The sign-in page shows the reason.
 - `Remove`, `RemoveTrack` and `RemoveAll` put a file they can't delete in `Deleting` too, and so does `MoveTo` for a file
   it couldn't move. Without this, Sign out would no longer know about it.
 
@@ -77,10 +82,11 @@ From the code, not seen in a run:
 - At sign-in (also after setting up a server), before the session opens: another owner means `Clear`, then the new owner is
   saved. The new account sees an empty list. The files go in the background, as in part 2.
 - **An app updated from an older version** has no owner. With a saved session, the username is known at the start and the
-  id comes with `GET /api/Auth/me`. While only the username is known, the usernames are compared (as #488).
+  id comes with `GET /api/Auth/me`. The name is saved at the start, before any request. While only the username is known, the usernames are compared (as #488).
 - **No owner at all** (signed out before the update): nobody can tell whose files they are. They stay, and the account
-  that signs in becomes the owner, as in #488.
-- The owner of "Use this computer" signs in another way and never becomes the owner of the downloads.
+  that signs in becomes the owner, as in #488. Coral doesn't guess from its caches.
+- The owner of "Use this computer" signs in another way and never becomes the owner of the downloads. While that
+  library is open, the store asks its server for nothing: no jobs and no files. The downloads wait for their own server.
 
 ### 5. The question
 
@@ -98,6 +104,8 @@ It uses `ConfirmDialog`, the dialog of "Remove all downloads?", with its red but
   "this computer" on Linux.
 - **Missing in #488: a title.** Its sheet has none, and every desktop dialog has one. "Sign out?" follows "Remove all
   downloads?".
+- **When the list can't be saved:** "This computer is out of space." from Updates, for a full disk. For another cause (no
+  permission) Coral has no text that fits, so the system's own message shows. The pull request says so.
 - Windows shows Sign out before Cancel, as in every dialog.
 
 ## Files
@@ -108,6 +116,7 @@ It uses `ConfirmDialog`, the dialog of "Remove all downloads?", with its red but
 | `src/clients/Coral.Desktop/Services/DownloadFiles.cs` | new: which path is Coral's, and deleting one file |
 | `src/clients/Coral.Desktop/ViewModels/ShellViewModel.cs` | the question, the order at Sign out, the owner at sign-in |
 | `src/clients/Coral.Desktop/ViewModels/Dialogs.cs` | the question (already here) |
+| `src/clients/Coral.Desktop/ViewModels/SignInViewModel.cs`, `SetupViewModel.cs` | the reason when another account can't sign in |
 | `docs/design/web/README.md` | the question, under Downloads and the Card button |
 | `tests/clients/Coral.Desktop.Tests/SignOutDownloadsTests.cs` | new |
 
@@ -128,6 +137,10 @@ exist.
 - A file that can't be deleted: the others go, it isn't listed, and it goes at a later try. On Linux with a read-only
   folder. On Windows with a file held open; this test runs only on Windows.
 - A download of the same track by the next user waits for the old file and is not deleted.
+- A file moved to a path that still had to be deleted stays, also after a restart.
+- A full disk (`/dev/full`, on Linux): nothing is deleted, still signed in, the reason shows, and it works once there is
+  space. Another account can't sign in meanwhile.
+- With "Use this computer" nothing is asked for waiting downloads.
 - The folder is away at Sign out: the files go when it is back.
 - 401, then the same account (also at another address): files and list as they were, and the rest downloads.
 - 401, then another account: its list is empty from the start and the files go.
@@ -138,8 +151,19 @@ exist.
 
 Then all desktop tests, and the run from "In the app now" again against the coral service.
 
-CI runs the desktop tests on Linux only. The Windows test for an open file must be run on a Windows PC, or the result
-stays unchecked; the pull request will say which.
+CI runs the desktop tests on Linux only. The user runs the test for an open file on a Windows PC in QA:
+
+```
+dotnet test tests/clients/Coral.Desktop.Tests -p:SkipFrontendBuild=true --filter "FullyQualifiedName~SignOutDownloadsTests"
+```
+
+By hand there: play a downloaded track, sign out, and look in the download folder after about 5 s. The file is gone.
+
+## Changelog
+
+The freeze is a fault of its own, so the pull request names it under "Changelog":
+- Signing out in the desktop app removes your downloads from the computer
+- Fixed the desktop app freezing when you were signed out during a download
 
 ## Open questions
 

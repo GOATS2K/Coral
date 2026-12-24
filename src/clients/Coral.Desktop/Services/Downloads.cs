@@ -33,6 +33,10 @@ public sealed record DownloadItem(DownloadScope Scope, Guid ScopeId, string Titl
     public string Key => $"{Scope}:{ScopeId}";
 }
 
+/// <param name="Problem">Why nothing was deleted and the list is as it was; null when it is cleared.</param>
+/// <param name="JobsCancelled">Ends when the server's jobs are cancelled, also one that is still being made.</param>
+public sealed record ClearResult(string? Problem, Task JobsCancelled);
+
 /// <summary>How far one download has got.</summary>
 public sealed record DownloadProgress(int Done, int Total, long BytesDone, long BytesTotal, int Failed)
 {
@@ -83,6 +87,8 @@ public sealed partial class DownloadStore : ObservableObject
     /// nothing is written to its path.
     /// </summary>
     private readonly HashSet<string> _deleting = [];
+    /// <summary>The file of <see cref="_deleting"/> that is being deleted off the window's thread.</summary>
+    private string? _deletingNow;
     /// <summary>The worker looks at <see cref="_deleting"/> before its next download.</summary>
     private bool _deleteDue;
     private bool _deleteWaits;
@@ -123,7 +129,8 @@ public sealed partial class DownloadStore : ObservableObject
 
     public DownloadStore(Func<ICoralApi?> api, string? location = null, string? directory = null, HttpMessageHandler? handler = null)
     {
-        _api = api;
+        // The library on this computer has no downloads: the list is another server's, and waits for it.
+        _api = () => api() is { } a && !ThisComputer.IsBase(a.Base) ? a : null;
         Location = location ?? DefaultLocation;
         _index = Path.Combine(directory ?? AppData.Root, "downloads.json");
         _http = new HttpClient(handler ?? new SocketsHttpHandler(), disposeHandler: handler is null) { Timeout = Timeout.InfiniteTimeSpan };
@@ -150,7 +157,8 @@ public sealed partial class DownloadStore : ObservableObject
         }
     }
 
-    private void Save()
+    /// <returns>Why the list couldn't be saved, or null.</returns>
+    private string? Save()
     {
         try
         {
@@ -159,10 +167,12 @@ public sealed partial class DownloadStore : ObservableObject
             var next = _index + ".tmp";
             File.WriteAllText(next, JsonSerializer.Serialize(new DownloadIndex(_items, _deleting.ToList(), Owner), CoralApi.Json));
             File.Move(next, _index, overwrite: true);
+            return null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"[Downloads] couldn't save the index: {e.Message}");
+            return e is IOException io && VelopackUpdater.IsDiskFull(io) ? "This computer is out of space." : e.Message;
         }
     }
 
@@ -465,38 +475,56 @@ public sealed partial class DownloadStore : ObservableObject
     /// Sign out, and another account that signs in: every download goes, the finished and the running ones, and their
     /// list. The list is empty at once; the worker deletes the files. A start after Coral closed goes on with them.
     /// </summary>
-    /// <returns>Ends when the server's jobs are cancelled, also one that is still being made.</returns>
-    public Task Clear()
+    /// <param name="next">Whose downloads come next.</param>
+    public ClearResult Clear(DownloadOwner? next = null)
     {
-        _cleared++;
         var here = Listing();
+        List<string> files = [];
         foreach (var e in _items.SelectMany(i => i.Entries))
         {
             var file = FileOf(e);
             // The running download can still land. With the folder away, the files recorded as saved are in it.
-            if (e.Status == Downloaded || Fetching == e.Track.Id || here?.Contains(file) == true) DeleteLater(file);
-            if (Fetching == e.Track.Id || here?.Contains(PartOf(file)) == true) DeleteLater(PartOf(file));
+            if (e.Status == Downloaded || Fetching == e.Track.Id || here?.Contains(file) == true) files.Add(Path.GetFullPath(file));
+            if (Fetching == e.Track.Id || here?.Contains(PartOf(file)) == true) files.Add(Path.GetFullPath(PartOf(file)));
         }
-        var api = Offline ? null : _api();
-        var ended = api is null ? [] : _items.Select(i => i.JobId).OfType<Guid>().Select(job => Cancel(api, job)).Concat(_asking).ToArray();
+        var items = _items;
+        var owner = Owner;
+        files.RemoveAll(_deleting.Contains);
+        _deleting.UnionWith(files);
         _items = [];
+        Owner = next;
+        // Written down first: files that no saved list names would stay on the disk for good after a restart.
+        if (Save() is { } problem && items.Count > 0)
+        {
+            _deleting.ExceptWith(files);
+            _items = items;
+            Owner = owner;
+            return new ClearResult(problem, Task.CompletedTask);
+        }
+        _cleared++;
         _current?.Cancel();
         _failed.Clear();
         _known = null;
-        Owner = null;
-        Changed();
+        _deleteDue = true;
+        _deleteFailedBefore = false;
+        var api = Offline ? null : _api();
+        var ended = api is null ? [] : items.Select(i => i.JobId).OfType<Guid>().Select(job => Cancel(api, job)).Concat(_asking).ToArray();
+        Changed(save: false);
         Wake();
-        return Task.WhenAll(ended);
+        return new ClearResult(null, Task.WhenAll(ended));
     }
 
     /// <summary>
     /// An account signed in: another one than the last never sees the last one's downloads. By the server's user id, or
     /// by name while no id was saved. With no owner saved nobody can tell whose they are, and they stay.
     /// </summary>
-    public void SignedIn(Guid id, string name)
+    /// <returns>Why the last account's downloads are still here (this account can't sign in then), or null.</returns>
+    public string? SignedIn(Guid id, string name)
     {
-        if (Owner is { } last && (last.Id is { } lastId ? lastId != id : last.Name != name)) _ = Clear();
-        Own(new DownloadOwner(id, name));
+        var owner = new DownloadOwner(id, name);
+        if (Owner is { } last && (last.Id is { } lastId ? lastId != id : last.Name != name)) return Clear(owner).Problem;
+        Own(owner);
+        return null;
     }
 
     /// <summary>A saved session opened: its downloads get their owner when an earlier version saved none.</summary>
@@ -534,12 +562,18 @@ public sealed partial class DownloadStore : ObservableObject
         }
         Refused = null;
         _current?.Cancel();
-        foreach (var e in _items.SelectMany(i => i.Entries).Where(IsOnDisk).DistinctBy(e => e.Track.Id).ToList())
+        var moving = _items.SelectMany(i => i.Entries).Where(IsOnDisk).Select(FileOf).Distinct().ToList();
+        string Target(string from) => Path.GetFullPath(Path.Combine(folder, Path.GetFileName(from)));
+        // An older file there still has to go: the new one takes its path, which leaves the saved list first. So no
+        // later try, also after a restart, deletes the new file.
+        var taken = moving.Select(Target).Where(to => _deleting.Contains(to) && to != _deletingNow).ToHashSet();
+        _deleting.ExceptWith(taken);
+        if (taken.Count > 0 && Save() is not null) _deleting.UnionWith(taken);
+        foreach (var from in moving)
         {
-            var from = FileOf(e);
-            var to = Path.Combine(folder, Path.GetFileName(from));
-            // An older file there still has to go, and the worker may be deleting it now.
-            if (IsGoing(to))
+            var to = Target(from);
+            // Being deleted at this moment: the track downloads again.
+            if (_deleting.Contains(to))
             {
                 DeleteLater(from);
                 continue;
@@ -550,6 +584,7 @@ public sealed partial class DownloadStore : ObservableObject
                 // That track downloads again into the new folder, and the old file goes when it can.
                 Console.Error.WriteLine($"[Downloads] couldn't move {from}: {ex.Message}");
                 DeleteLater(from);
+                if (taken.Contains(to)) DeleteLater(to);
             }
         }
         Location = folder;
@@ -689,22 +724,28 @@ public sealed partial class DownloadStore : ObservableObject
     private async Task DeleteFiles()
     {
         _deleteDue = false;
-        var files = _deleting.ToList();
+        List<string> gone = [];
         var delete = DeleteFile;
-        var results = await Task.Run(() => files.Select(f => new DeleteResult(f, delete(f))).ToList());
-        _deleting.ExceptWith(results.Where(r => r.Problem is null).Select(r => r.File));
-        // Once: a drive can be away for days, and this runs every 30 s.
-        if (!_deleteFailedBefore && results.FirstOrDefault(r => r.Problem is not null) is { } first)
-            Console.Error.WriteLine($"[Downloads] {_deleting.Count} files to delete later, {first.File}: {first.Problem}");
-        // Downloads that waited for these files can start.
-        Changed();
+        foreach (var file in _deleting.ToList())
+        {
+            // A new file took this path meanwhile (MoveTo).
+            if (!_deleting.Contains(file)) continue;
+            _deletingNow = file;
+            var problem = await Task.Run(() => delete(file));
+            _deletingNow = null;
+            if (problem is null) gone.Add(file);
+            // Once: a drive can be away for days, and this runs every 30 s.
+            else if (!_deleteFailedBefore) Console.Error.WriteLine($"[Downloads] deleting {file} later: {problem}");
+        }
+        // A path is free for a new download once the saved list doesn't name it: a restart would delete the new file.
+        gone.RemoveAll(f => !_deleting.Remove(f));
+        if (Save() is not null) _deleting.UnionWith(gone);
+        Changed(save: false);
         if (_deleting.Count == 0 || _deleteWaits) return;
         var wait = _deleteFailedBefore ? LocationRetry : DeleteRetry;
         _deleteFailedBefore = true;
         _ = DeleteAgain(wait);
     }
-
-    private sealed record DeleteResult(string File, string? Problem);
 
     private async Task DeleteAgain(TimeSpan wait)
     {

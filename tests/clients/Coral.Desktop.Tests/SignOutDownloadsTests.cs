@@ -48,10 +48,15 @@ public class SignOutDownloadsTests : IDisposable
         /// <summary>Set: a new job answers when the test says so.</summary>
         public TaskCompletionSource? JobAnswers { get; set; }
         public TaskCompletionSource? LogoutAnswers { get; set; }
+        /// <summary>Runs as the first request comes in.</summary>
+        public Action? First { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.AbsolutePath;
+            var first = First;
+            First = null;
+            first?.Invoke();
             Asked.Enqueue($"{request.Method} {path}");
             if (path.StartsWith("/files/"))
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new Slow(this)) };
@@ -121,10 +126,10 @@ public class SignOutDownloadsTests : IDisposable
         return shell;
     }
 
-    private void SignIn(ShellViewModel shell, Guid user, string name, string address = Address)
+    private string? SignIn(ShellViewModel shell, Guid user, string name, string address = Address)
     {
         _server.User = user;
-        shell.SignedIn(new Uri($"http://{address}/"), address, new LoginResponse
+        return shell.SignedIn(new Uri($"http://{address}/"), address, new LoginResponse
         {
             AccessToken = "access", RefreshToken = "refresh", DeviceId = Guid.NewGuid(),
             User = new UserDto { Id = user, Username = name, Role = UserRole.User, HasPassword = true },
@@ -524,6 +529,104 @@ public class SignOutDownloadsTests : IDisposable
         Assert.Equal(1, Files());
     }
 
+    /// <summary>Location › Change… puts a new file where an old one still has to go: no later try, and no restart, deletes it.</summary>
+    [AvaloniaFact]
+    public async Task AMovedFileIsNotTakenForTheOldOne()
+    {
+        var shell = await WithDownloads(tracks: 1);
+        var store = shell.Downloads;
+        var album = _server.Albums.Keys.Single();
+        store.DeleteFile = _ => "in use";
+        store.RemoveAll();
+        Assert.Null(store.MoveTo(Path.Combine(_root, "elsewhere")));
+        Download(shell, album);
+        await Until(() => store.State(DownloadScope.Album, album) == DownloadState.Downloaded);
+        Assert.Equal(1, DeletingInIndex()); // the old file in the first folder
+
+        Assert.Null(store.MoveTo(Music));
+        Assert.Equal(0, DeletingInIndex());
+        store.DeleteFile = DownloadFiles.Delete;
+        await Wait();
+        Assert.Equal(DownloadState.Downloaded, store.State(DownloadScope.Album, album));
+        var next = App();
+        await Wait();
+        Assert.Equal(DownloadState.Downloaded, next.Downloads.State(DownloadScope.Album, album));
+        Assert.Equal(1, Files());
+    }
+
+    // MARK: A full disk
+
+    /// <summary>downloads.json can't be written: the file it is written to first has no space, or has one again.</summary>
+    private void DiskIsFull(bool full)
+    {
+        if (full) File.CreateSymbolicLink(Index + ".tmp", "/dev/full");
+        else File.Delete(Index + ".tmp");
+    }
+
+    [AvaloniaFact]
+    public async Task AFullDiskKeepsEverythingAndSaysSo()
+    {
+        if (!OperatingSystem.IsLinux()) return; // /dev/full
+        var shell = await WithDownloads();
+        await shell.SignOutHereCommand.ExecuteAsync(null);
+        var question = Assert.IsType<ConfirmDialog>(shell.Modal);
+        DiskIsFull(true);
+        await question.ConfirmCommand.ExecuteAsync(null);
+        Assert.Equal("This computer is out of space.", question.Error);
+        Assert.Same(question, shell.Modal);
+        await Wait();
+        Assert.True(shell.IsSignedIn);
+        Assert.NotNull(new SessionStore(_root).Load());
+        Assert.Equal(2, shell.Downloads.LocalTracks().Count());
+        Assert.Equal(2, Files());
+        Assert.Equal(0, _server.Count("DELETE") + _server.Count("POST /api/Auth/logout"));
+
+        DiskIsFull(false);
+        await question.ConfirmCommand.ExecuteAsync(null);
+        Assert.False(shell.IsSignedIn);
+        await Until(() => Files() == 0);
+    }
+
+    /// <summary>Another account can't sign in while the last one's downloads can't go: it would see them.</summary>
+    [AvaloniaFact]
+    public async Task AFullDiskKeepsAnotherAccountOut()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var shell = await WithDownloads();
+        await ServerSignsOut(shell);
+        DiskIsFull(true);
+        Assert.Equal("This computer is out of space.", SignIn(shell, Sam, "sam"));
+        Assert.False(shell.IsSignedIn);
+        Assert.Null(new SessionStore(_root).Load());
+        Assert.Equal(2, Files());
+
+        Assert.Null(SignIn(shell, Jp, "jp"));
+        Assert.Equal(2, shell.Downloads.LocalTracks().Count());
+    }
+
+    /// <summary>The old file is gone, and the saved list still names it: a new download waits, so no restart deletes it.</summary>
+    [AvaloniaFact]
+    public async Task ANewDownloadWaitsUntilTheListIsSaved()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var shell = await WithDownloads(tracks: 1);
+        var album = _server.Albums.Keys.Single();
+        var locked = true;
+        shell.Downloads.DeleteFile = f => Volatile.Read(ref locked) ? "in use" : DownloadFiles.Delete(f);
+        await SignOut(shell);
+        SignIn(shell, Sam, "sam");
+        Download(shell, album);
+        await Until(() => shell.Downloads.Items.Single().JobId is not null);
+        DiskIsFull(true);
+        Volatile.Write(ref locked, false);
+        await Until(() => Files() == 0);
+        await Wait();
+        Assert.Equal(0, Files());
+        DiskIsFull(false);
+        await Until(() => shell.Downloads.State(DownloadScope.Album, album) == DownloadState.Downloaded);
+        Assert.Equal(0, DeletingInIndex());
+    }
+
     /// <summary>Remove download of a file in use: Sign out still knows about it.</summary>
     [AvaloniaFact]
     public async Task ARemovedFileInUseGoesLater()
@@ -623,6 +726,28 @@ public class SignOutDownloadsTests : IDisposable
         Assert.Equal(new DownloadOwner(Sam, "sam"), shell.Downloads.Owner);
     }
 
+    /// <summary>"Use this computer" opens while a server's downloads wait: nothing about them goes to the library here.</summary>
+    [AvaloniaFact]
+    public async Task TheLibraryOnThisComputerGetsNoDownloadWork()
+    {
+        var shell = await WithDownloads();
+        _server.Holds = true;
+        Download(shell, NewAlbum(3));
+        await Until(() => shell.Downloads.Written > 0);
+        await ServerSignsOut(shell);
+        _server.Holds = false;
+        await Until(() => shell.Downloads.Fetching is null);
+
+        _server.User = Jp;
+        shell.Api = new CoralApi(ThisComputer.Base, new Tokens("access", null), _ => { }, () => { }, handler: _server);
+        var before = _server.Asked.Count(a => a.Contains("/files/") || a.Contains("/downloads/"));
+        shell.Downloads.Resume();
+        await Wait();
+        Assert.Equal(before, _server.Asked.Count(a => a.Contains("/files/") || a.Contains("/downloads/")));
+        Assert.Equal(2, shell.Downloads.Items.Count);
+        Assert.Equal(3, Files());
+    }
+
     // MARK: Whose downloads: an app updated from a version that saved no owner
 
     /// <summary>What an older version leaves: the same list without an owner.</summary>
@@ -636,9 +761,12 @@ public class SignOutDownloadsTests : IDisposable
     {
         await WithDownloads();
         ForgetOwner();
+        DownloadOwner? saved = null;
+        _server.First = () => saved = JsonSerializer.Deserialize<DownloadIndex>(File.ReadAllText(Index), CoralApi.Json)!.Owner;
         var shell = App();
         await shell.Start();
-        Assert.Equal("jp", shell.Downloads.Owner!.Name);
+        await Until(() => _server.First is null);
+        Assert.Equal(new DownloadOwner(null, "jp"), saved); // before the first request
         await Until(() => shell.Downloads.Owner!.Id == Jp);
         Assert.Single(shell.Downloads.Items);
     }

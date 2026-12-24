@@ -10,6 +10,9 @@ Coral's version tells an app what it can expect from a server.
 - **Minor** goes up when the API gains something and nothing breaks.
 - **Patch** is for server fixes.
 - Web and Desktop always have the server's exact version.
+- `VERSION` is the next planned release, and it changes only when a release is planned. A pull request never raises it on
+  its own. What the API gains before that release belongs to it, also between its betas: 2.1.0-beta.1, 2.1.0-beta.2,
+  2.1.0-beta.3, then 2.1.0.
 
 ## Apps that ship on their own (iOS)
 

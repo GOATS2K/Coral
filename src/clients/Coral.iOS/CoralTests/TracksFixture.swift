@@ -1,0 +1,115 @@
+import HTTPTypes
+import OpenAPIRuntime
+import Synchronization
+import XCTest
+@testable import Coral
+
+/// A server with `count` tracks, in the page's order ("Track 0000", …): answers trackPage and shuffle by their query.
+final class TracksServer: ClientTransport {
+    struct Call: Equatable { var operation: String; var find: String?; var sort: String?; var offset: Int?; var limit: Int? }
+    private struct State { var calls: [Call] = []; var count: Int; var held: Set<String> = []; var failing: Set<String> = []; var hidden: [String] = [] }
+    private let state: Mutex<State>
+    init(count: Int) { state = Mutex(State(count: count)) }
+
+    var calls: [Call] { state.withLock { $0.calls } }
+    /// The calls for music: pages, the count and Shuffle.
+    var tracksCalls: [Call] { calls.filter { ["TrackPage", "Shuffle"].contains($0.operation) } }
+    func setCount(_ n: Int) { state.withLock { $0.count = n } }
+    func setHidden(_ ids: [String]) { state.withLock { $0.hidden = ids } }
+    func hold(_ operation: String) { state.withLock { _ = $0.held.insert(operation) } }
+    func release(_ operation: String) { state.withLock { _ = $0.held.remove(operation) } }
+    /// From now on this operation has no network.
+    func fail(_ operation: String, _ on: Bool = true) { state.withLock { if on { $0.failing.insert(operation) } else { $0.failing.remove(operation) } } }
+
+    static func track(_ i: Int) -> Track { TrackListTests.track("t\(i)", String(format: "Track %04d", i)) }
+
+    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+        let items = URLComponents(string: request.path ?? "")?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        let call = Call(operation: operationID, find: value("find"), sort: value("sort"), offset: value("offset").flatMap { Int($0) }, limit: value("limit").flatMap { Int($0) })
+        state.withLock { $0.calls.append(call) }
+        while state.withLock({ $0.held.contains(operationID) }) { try await Task.sleep(for: .milliseconds(5)) }
+        let now = state.withLock { $0 }
+        if now.failing.contains(operationID) { throw URLError(.cannotConnectToHost) }
+        let all = (0..<now.count).map(Self.track).filter { t in call.find.map { t.title.contains($0) } ?? true }
+        let data: Data
+        switch operationID {
+        case "TrackPage":
+            let from = min(call.offset ?? 0, all.count), to = min(from + (call.limit ?? 200), all.count)
+            data = try JSONEncoder().encode(Components.Schemas.TrackPageDto(total: Int32(all.count), tracks: Array(all[from..<to])))
+        case "Shuffle":
+            data = try JSONEncoder().encode(Array(all.shuffled().prefix(call.limit ?? 500)))
+        default:
+            return (HTTPResponse(status: .noContent), nil)
+        }
+        return (HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), HTTPBody(data))
+    }
+}
+
+/// The app signed in to a `TracksServer`, with a player and no real network, files or audio.
+@MainActor
+class TracksTestCase: XCTestCase {
+    private static let keys = ["server", "username", "deviceId", "localSignIn", "authLog"]
+    private var saved: [String: Any] = [:]
+    private var savedTokens: [String: String] = [:]
+    private var root: URL!
+    var server: TracksServer!
+    var app: AppModel!
+    var player: Player!
+
+    override func setUp() async throws {
+        for k in Self.keys { saved[k] = UserDefaults.standard.object(forKey: k) }
+        for k in ["token", "refreshToken"] { savedTokens[k] = Keychain.get(k); Keychain.set(nil, for: k) }
+        UserDefaults.standard.removeObject(forKey: "server")
+        server = TracksServer(count: 1_000)
+        root = FileManager.default.temporaryDirectory.appending(path: "TracksTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        app = AppModel(store: nil, downloads: Downloads(store: nil, folder: root, transport: FakeTransport(),
+                                                        defaults: UserDefaults(suiteName: root.lastPathComponent)!))
+        app.transport = server
+        player = Player(silentOutput: FakeSilentOutput())
+        player.app = app; app.player = player
+        player.autoplay = false
+        try signIn()
+    }
+
+    override func tearDown() async throws {
+        for o in ["TrackPage", "Shuffle"] { server.release(o) }
+        if app.api != nil { app.sessionEnded() }
+        app = nil; player = nil
+        UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+        try? FileManager.default.removeItem(at: root)
+        for k in Self.keys { UserDefaults.standard.set(saved[k], forKey: k) }
+        for k in ["token", "refreshToken"] { Keychain.set(savedTokens[k], for: k) }
+    }
+
+    func signIn(token: String = "t1") throws {
+        let json = """
+            {"user":{"id":"0a000000-0000-0000-0000-00000000000a","username":"anna","role":"User","hasPassword":true},
+             "deviceId":"0d000000-0000-0000-0000-00000000000d","accessToken":"\(token)","refreshToken":"r-\(token)"}
+            """
+        try app.start(JSONDecoder().decode(LoginResponse.self, from: Data(json.utf8)), at: XCTUnwrap(URL(string: "http://one.test")), local: false)
+    }
+
+    /// These tracks are on the phone.
+    func download(_ tracks: [Track]) {
+        let item = LocalFallbackTests.item(.playlist, "p1", tracks)
+        app.downloads.design(items: [item], onDisk: Set(tracks.map(\.id)), downloading: nil, transfer: nil)
+    }
+
+    /// Two failures in a row, as the app counts them. Every request fails, so nothing brings it back online.
+    func goOffline() async {
+        // An answer before this says "reachable" a moment later.
+        try? await Task.sleep(for: .milliseconds(100))
+        for o in ["TrackPage", "Shuffle", "GetStatus"] { server.fail(o) }
+        app.countRequestFailure(); app.countRequestFailure()
+        XCTAssertTrue(app.offline)
+    }
+
+    func eventually(_ what: String, _ condition: @escaping () -> Bool) async {
+        let end = Date().addingTimeInterval(5)
+        while !condition(), Date() < end { try? await Task.sleep(for: .milliseconds(5)) }
+        let ok = condition()
+        XCTAssertTrue(ok, what)
+    }
+}

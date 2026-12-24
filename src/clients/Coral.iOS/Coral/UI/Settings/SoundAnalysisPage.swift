@@ -3,12 +3,9 @@ import SwiftUI
 /// Progress of the analysis, or "Up to date", then "Tracks at once".
 struct SoundAnalysisPage: View {
     @Environment(AppModel.self) private var app
-    @Environment(Accent.self) private var accent
     @State private var status: SoundAnalysis?
     @State private var concurrency = 1
     @State private var saving: Task<Void, Never>?
-    /// For the time-left estimate: the first count seen, and when.
-    @State private var start: (count: Int, at: Date)?
 
     var body: some View {
         SettingsPage {
@@ -16,7 +13,7 @@ struct SoundAnalysisPage: View {
                 .font(.subheadline).foregroundStyle(Theme.accessoryDim).padding(.top, -16)
                 .fixedSize(horizontal: false, vertical: true)
             if let status {
-                SoundAnalysisProgress(status: status, timeLeft: timeLeft(done: Int(status.analysedTracks), total: Int(status.totalTracks)))
+                SoundAnalysisProgress(status: status)
                 SettingsCard {
                     HStack(spacing: 8) {
                         Text("Tracks at once").font(.body)
@@ -39,8 +36,6 @@ struct SoundAnalysisPage: View {
                 guard let s = try? await app.api?.run({ try await $0.getSoundAnalysis().ok.body.json }) else { return }
                 if status == nil { concurrency = Int(s.maxConcurrentInstances) }
                 status = s
-                let done = Int(s.analysedTracks)
-                if start == nil || done < (start?.count ?? 0) { start = (done, .now) }
             }
         }
         .onChange(of: concurrency) { _, n in
@@ -53,25 +48,12 @@ struct SoundAnalysisPage: View {
             }
         }
     }
-
-    /// The app's own estimate from the rate since the page opened: "About 40 min left".
-    private func timeLeft(done: Int, total: Int) -> String? {
-        guard let start, done > start.count else { return nil }
-        let rate = Double(done - start.count) / Date.now.timeIntervalSince(start.at)
-        let s = Double(total - done) / rate
-        guard s.isFinite, s > 0 else { return nil }
-        if s < 90 { return "About a minute left" }
-        if s < 3600 { return "About \(Int((s / 60).rounded())) min left" }
-        return "About \(String(format: "%.0f", s / 3600)) h left"
-    }
 }
 
-/// The progress card: "Analysing new tracks", the count, the bar and the time left; or "Up to date".
+/// The progress card: "Analysing new tracks", the count, the bar and "About 2 h 45 min left"; or "Up to date".
 struct SoundAnalysisProgress: View {
     @Environment(Accent.self) private var accent
     let status: SoundAnalysis
-    /// "About 2 h 45 min left", only once it is known.
-    let timeLeft: String?
 
     var body: some View {
         let s = status
@@ -92,8 +74,9 @@ struct SoundAnalysisProgress: View {
                     }
                 }
                 ScanBar(fraction: Double(done) / Double(total), height: 8).padding(.top, 12)
-                if let left = timeLeft {
-                    Text(left).font(.footnote).foregroundStyle(Theme.accessoryDim).padding(.top, 10)
+                // The server's time from the speed of the last 10 minutes, once it knows it.
+                if let left = status.secondsLeft, left > 0 {
+                    Text("About \(durationText(Int(left))) left").font(.footnote).foregroundStyle(Theme.accessoryDim).padding(.top, 10)
                 }
             } else {
                 HStack(spacing: 10) {

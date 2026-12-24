@@ -12,27 +12,33 @@ enum AnalysisNoticeDesign {
     /// About 2 h 45 min, in the app's total length format.
     static let secondsLeft = 9_900
 
-    static var timeLeft: String { "About \(durationText(secondsLeft)) left" }
-    static var count: String { "\(analysed.formatted()) of \(total.formatted())" }
+    static var timeLeft: String { AnalysisNoticeRule.progress(analysed: analysed, total: total, secondsLeft: secondsLeft) }
+    static var count: String { AnalysisNoticeRule.progress(analysed: analysed, total: total, secondsLeft: nil) }
 
     static var status: SoundAnalysis {
         .init(totalTracks: Int32(total), analysedTracks: Int32(analysed), failedTracks: 0,
-              remainingTracks: Int32(total - analysed), analysing: true, maxConcurrentInstances: 4, cpuCores: 8)
+              remainingTracks: Int32(total - analysed), analysing: true, secondsLeft: Int32(secondsLeft),
+              maxConcurrentInstances: 4, cpuCores: 8)
     }
 
     struct Board: View {
         let c: Case
-        @State private var app = LibraryListsDesign.app(.homeFavourites)
+        @State private var app: AppModel
         @State private var player = Player()
         @State private var accent = Accent()
+
+        init(c: Case) {
+            self.c = c
+            let app = LibraryListsDesign.app(.homeFavourites)
+            app.analysisNotice.design(.init(fraction: Double(analysed) / Double(total), progress: c == .homeTime ? timeLeft : count))
+            _app = State(initialValue: app)
+        }
 
         var body: some View {
             Group {
                 switch c {
                 case .homeTime, .homeCount:
                     HubView(section: .home).environment(\.tabSection, .home)
-                        .environment(\.homeAnalysisNotice, .init(fraction: Double(analysed) / Double(total),
-                                                                 progress: c == .homeTime ? timeLeft : count))
                 case .settings:
                     NavigationStack { SettingsBoard() }
                 }
@@ -52,7 +58,7 @@ enum AnalysisNoticeDesign {
                 Text("Coral listens to each track once to find music that sounds alike.")
                     .font(.subheadline).foregroundStyle(Theme.accessoryDim).padding(.top, -16)
                     .fixedSize(horizontal: false, vertical: true)
-                SoundAnalysisProgress(status: status, timeLeft: timeLeft)
+                SoundAnalysisProgress(status: status)
                 SettingsCard {
                     HStack(spacing: 8) {
                         Text("Tracks at once").font(.body)

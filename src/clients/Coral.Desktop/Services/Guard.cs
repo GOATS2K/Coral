@@ -37,9 +37,9 @@ internal static class Guard
     }
 
     /// <summary>For work nobody waits for: a failure is logged.</summary>
-    public static async void Forget(this Task task, [CallerArgumentExpression(nameof(task))] string what = "") =>
+    public static void Forget(this Task task, [CallerArgumentExpression(nameof(task))] string what = "") =>
         // Can't fail: Run catches everything.
-        await Run(() => task, what.Split('(')[0]);
+        _ = Run(() => task, what.Split('(')[0]);
 
     /// <summary>Runs <paramref name="act"/>; a failure is logged and goes no further.</summary>
     public static bool Attempt(Action? act, string what)

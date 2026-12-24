@@ -185,3 +185,15 @@ I read their code for this plan and will run what I can before the PR. I don't c
 6. Dialogs keep the longer line for an unreachable server.
 7. The two empty catches on Playlists get a log line, and the source test finds those too.
 8. This goes in before #524, so `Downloads.cs` changes as little as possible.
+
+## As built
+
+- `ViewModels/Menus.cs` has `ShellViewModel.Tell`, the one toast for a failure. `Guarded` and the actions with their own
+  line call it.
+- `Playback/HubMessages.cs` holds the checks of a message. A track without a title, an album or artists counts as one the
+  server doesn't have.
+- The source test is `GuardSourceTests.cs`. It also takes `// Can't log: ...` for the log file's own errors.
+- A cancelled Play on call also closed the app: a command throws it on the window's thread. It is logged now.
+- Sign out's request to the server could fail with nobody looking. `EveryCommandTests` found it.
+- `EveryCommandTests` takes about 1 min 40 s, `EveryHubMessageTests` about 35 s.
+- Web: a test in `e2e/mixes.spec.ts` breaks one save and makes the next.

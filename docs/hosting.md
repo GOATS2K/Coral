@@ -64,7 +64,9 @@ starts. In the desktop and iOS apps, enter the same address when you connect.
 
 This works on your local network and over [Tailscale](https://tailscale.com/). To use the web app from the internet, the
 server needs an HTTPS address. Put a reverse proxy such as [Caddy](https://caddyserver.com/) in front of Coral. The proxy
-must send the `X-Forwarded-Proto` and `X-Forwarded-For` headers. Caddy does this by default.
+must send the `X-Forwarded-Proto` and `X-Forwarded-For` headers. Caddy does this by default. Coral needs `X-Forwarded-For` to tell people on the
+internet from people at home. If your proxy can't send it, set `LocalNetworkSignIn` to `false` (see below), or anyone who
+finds the address can sign in as you.
 
 If another device can't open Coral, check the firewall on the server's computer:
 

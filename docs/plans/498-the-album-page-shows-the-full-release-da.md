@@ -35,7 +35,8 @@ No server or API change: `releaseDate` is in the API, `schema.d.ts` and `Models.
 The rules are the iPhone's (`ReleaseDate.swift`), in both apps:
 
 - Read exactly "2021", "2021-05" or "2021-05-14". Any other text, or a date that can't exist, gives `releaseYear`.
-- `releaseYear` 0 with a year in `releaseDate` shows that year. Today such an album shows none.
+- `releaseYear` 0 with a year in `releaseDate` shows that year. Today such an album shows none. Its card still shows
+  none.
 - Only the known parts are written. The calendar is always Gregorian, so the year is the file's.
 - A year alone is plain digits, as today.
 - A right-to-left date is isolated, so the rest of the line keeps its order.
@@ -64,11 +65,11 @@ The web app can only read the browser's language. A browser set to American Engl
   property has the text with the full month name.
 - `Views/Controls/SpokenText.cs` (new): a `TextBlock` with its own screen reader name. A plain `TextBlock` ignores
   `AutomationProperties.Name` (I checked), so it needs its own automation peer, as `BarEdge` has.
-- `Views/AlbumView.axaml`: the details line uses it. It stays on one line, and a very long genre that doesn't fit ends
-  the line in "…".
-- `Packaging/Info.plist`: `CFBundleAllowMixedLocalizations`. Coral has only English text, so macOS tells .NET that a
-  German Mac is "en-DE" and the date would be in English. This key should make macOS give the user's language. It
-  also puts the month headings in the library and macOS's own file dialogs in that language.
+- `Views/AlbumView.axaml`: the details line uses it. It stays on one line. When the line doesn't fit, the
+  genre gets shorter and ends in "…". The date, the track count and the length stay whole. Screen readers get the
+  whole line as one text.
+- No change to `Packaging/Info.plist` (the user's choice). Coral has only English text, so on a Mac set to another
+  language the date is in English, like the rest of the app.
 
 ### Copy
 
@@ -96,7 +97,8 @@ desktop app.
   Japanese, Arabic, Persian and Thai. Broken and impossible dates give the year. Full month names. 1 January and
   31 December stay the same day at UTC−11 and UTC+14 (web: a child process per `TZ`; desktop's date has no time zone).
 - **Every .NET culture:** the desktop text has the day and the year, and no weekday.
-- **Desktop view tests:** the line and its screen reader name, online and offline. `HelperTests`, `DownloadTests` and
+- **Desktop view tests:** the line and its screen reader name, online and offline. A long genre in the smallest window
+  gets shorter and the rest stays whole. `HelperTests`, `DownloadTests` and
   `OfflineViewTests` keep passing with a year.
 - **Web browser test** (`e2e/album-date.spec.ts`, phone and desktop size): day, month and year in en-GB and de-DE with
   the browser at UTC−11, the text in the accessibility tree, and the artist page's cards that keep the year. At 320 px
@@ -107,11 +109,9 @@ desktop app.
   desktop, in light and dark.
 - ESLint, Coral.Web's unit tests and the whole Coral.Desktop.Tests project.
 
-The Mac key can't be checked in this Linux box. The pull request will say so under "Needs a look".
+## Answered by the user
 
-## Open questions
-
-None that stop the work. I assumed:
-
-- "Sept" in British English is fine, because it is the system's own short name.
-- The Mac key belongs in this task, because the date should follow the Mac's language.
+- "Sept" in British English is fine: it is the system's own short name.
+- No Mac key. On a Mac set to another language the date is in English. The pull request says so.
+- Desktop: a long genre shortens first.
+- The pull request says that an album whose year is only in `releaseDate` shows it on its page and not on its card.

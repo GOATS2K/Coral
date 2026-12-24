@@ -451,8 +451,7 @@ public class SignOutDownloadsTests : IDisposable
         var locked = true;
         shell.Downloads.DeleteFile = f => f == stuck && Volatile.Read(ref locked) ? "in use" : DownloadFiles.Delete(f);
         await SignOut(shell);
-        await Until(() => Files() == 1);
-        Assert.Equal(1, DeletingInIndex());
+        await Until(() => Files() == 1 && DeletingInIndex() == 1);
         Assert.Equal(0, shell.Downloads.BytesOnDisk);
 
         Volatile.Write(ref locked, false);
@@ -543,6 +542,9 @@ public class SignOutDownloadsTests : IDisposable
         await Until(() => store.State(DownloadScope.Album, album) == DownloadState.Downloaded);
         Assert.Equal(1, DeletingInIndex()); // the old file in the first folder
 
+        // Between two tries: a file that is being deleted as the folder moves downloads again. A try ends with a new version.
+        var version = store.Version;
+        await Until(() => store.Version != version);
         Assert.Null(store.MoveTo(Music));
         Assert.Equal(0, DeletingInIndex());
         store.DeleteFile = DownloadFiles.Delete;
@@ -765,7 +767,7 @@ public class SignOutDownloadsTests : IDisposable
         _server.First = () => saved = JsonSerializer.Deserialize<DownloadIndex>(File.ReadAllText(Index), CoralApi.Json)!.Owner;
         var shell = App();
         await shell.Start();
-        await Until(() => _server.First is null);
+        await Until(() => saved is not null);
         Assert.Equal(new DownloadOwner(null, "jp"), saved); // before the first request
         await Until(() => shell.Downloads.Owner!.Id == Jp);
         Assert.Single(shell.Downloads.Items);

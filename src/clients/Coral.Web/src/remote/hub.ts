@@ -14,6 +14,7 @@ import {
 } from '../state/remote'
 import { contextDto, fromContextDto } from './context'
 import { onPageHide, onPageShow } from './pageLifecycle'
+import { startInTracks } from './startIndex'
 import { dismissWentOffline, failureToast, problemToast, wentOfflineBanner } from './toasts'
 import type {
   PlaybackCommand, PlaybackDevice, PlaybackProblem, PlaybackQueue, PlaybackSnapshot, PlaybackState, PlaybackStateReport,
@@ -511,7 +512,7 @@ function execute(c: PlaybackCommand) {
     case 'JumpTo': { const i = items.findIndex((x) => x.key === c.itemId); if (i >= 0) engine.playIndex(i); break }
     case 'PlayTracks': {
       store.set(contextAtom, fromContextDto(c.context))
-      if (tracks.length) engine.playTracks(tracks, c.startIndex ?? 0, fromContextDto(c.context))
+      if (tracks.length) engine.playTracks(tracks, startInTracks(c), fromContextDto(c.context))
       else log('PlayTracks without track details: can’t play', c.trackIds)
       break
     }

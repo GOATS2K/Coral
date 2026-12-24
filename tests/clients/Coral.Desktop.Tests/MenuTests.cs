@@ -155,7 +155,7 @@ public class MenuTests
     [Fact]
     public void ArtistAndPlaylistMenus()
     {
-        Assert.Equal(["Play next", "Add to queue", "Download", "Add to favourites", "—", "Discography"], Labels(_shell.ArtistMenu(new ArtistTarget(Guid.NewGuid(), "X"))));
+        Assert.Equal(["Play next", "Add to queue", "Download", "Add to favourites"], Labels(_shell.ArtistMenu(new ArtistTarget(Guid.NewGuid(), "X"))));
         var playlist = _shell.PlaylistMenu(new PlaylistTarget(Guid.NewGuid(), "P"));
         Assert.Equal(["Rename", "Add to queue", "Download", "—", "Delete playlist"], Labels(playlist));
         Assert.True(playlist[^1].Destructive);

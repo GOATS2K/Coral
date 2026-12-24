@@ -1122,6 +1122,8 @@ public sealed record SoundAnalysisStatusDto
     public required int RemainingTracks { get; init; }
     [JsonPropertyName("analysing")]
     public required bool Analysing { get; init; }
+    [JsonPropertyName("secondsLeft")]
+    public int? SecondsLeft { get; init; }
     [JsonPropertyName("maxConcurrentInstances")]
     public required int MaxConcurrentInstances { get; init; }
     [JsonPropertyName("cpuCores")]

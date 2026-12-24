@@ -68,6 +68,9 @@ public sealed partial class Player : ObservableObject
 
     private readonly TimeProvider _time;
 
+    /// <summary>The clock the player waits on; tests pass a fake one.</summary>
+    public TimeProvider Time => _time;
+
     /// <summary>The play heard here: logged with its id, and its listened seconds reported.</summary>
     private readonly PlayReporter _plays;
 

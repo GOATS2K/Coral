@@ -25,7 +25,8 @@ internal sealed class SourceConverter
 {
     private const int BlockFrames = 8192;
 
-    private readonly IMonoSink _sink;
+    private readonly IMonoSink? _sink;
+    private readonly INativeSink? _native;
     private readonly float[] _mono = new float[BlockFrames];
     private readonly float[] _output = new float[BlockFrames];
 
@@ -40,7 +41,13 @@ internal sealed class SourceConverter
     private float _first;      // x[0], stands in for x[-1]
     private float _previous;   // x[_inputBase - 1]
 
-    public SourceConverter(IMonoSink sink) => _sink = sink;
+    /// <param name="sink">Gets the 16 kHz signal, or null for none.</param>
+    /// <param name="native">Gets the mono signal at the source's own rate, before resampling (the chroma).</param>
+    public SourceConverter(IMonoSink? sink, INativeSink? native = null)
+    {
+        _sink = sink;
+        _native = native;
+    }
 
     /// <summary>Forgets the previous track. <see cref="Start"/> must follow before any samples.</summary>
     public void Reset() => _started = false;
@@ -63,6 +70,7 @@ internal sealed class SourceConverter
         _outputCount = 0;
         _first = 0f;
         _previous = 0f;
+        _native?.Start(sampleRate);
     }
 
     /// <summary>Adds interleaved samples in the channel count given to <see cref="Start"/>.</summary>
@@ -78,7 +86,8 @@ internal sealed class SourceConverter
                 for (var i = 0; i < frames; i++)
                     mono[i] = (interleaved[2 * i] + interleaved[2 * i + 1]) * 0.5f;
 
-            Resample(mono);
+            _native?.PushNative(mono);
+            if (_sink != null) Resample(mono);
             interleaved = interleaved[(frames * _channels)..];
         }
     }
@@ -88,6 +97,7 @@ internal sealed class SourceConverter
     public void Finish()
     {
         if (!_started) throw new EmbeddingException("ffmpeg produced no audio for this file.");
+        if (_sink == null) return;
 
         var total = _inputBase;
         if (!_passThrough && total > 0)
@@ -105,7 +115,7 @@ internal sealed class SourceConverter
     {
         if (_passThrough)
         {
-            _sink.PushMono(block);
+            _sink!.PushMono(block);
             _inputBase += block.Length;
             return;
         }
@@ -168,7 +178,7 @@ internal sealed class SourceConverter
     private void Flush()
     {
         if (_outputCount == 0) return;
-        _sink.PushMono(_output.AsSpan(0, _outputCount));
+        _sink!.PushMono(_output.AsSpan(0, _outputCount));
         _outputCount = 0;
     }
 }

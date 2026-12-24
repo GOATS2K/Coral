@@ -100,6 +100,7 @@ public static class CoralServer
         builder.Services.AddHostedService<PluginInitializer>();
         builder.Services.AddSingleton<EmbeddingWorker>();
         builder.Services.AddHostedService<EmbeddingWorker>(sp => sp.GetRequiredService<EmbeddingWorker>());
+        builder.Services.AddHostedService<FingerprintWorker>();
         builder.Services.AddHostedService<DataMigrationWorker>();
         builder.Services.AddHostedService<ScanWorker>();
         builder.Services.AddHostedService<FileSystemWatcherWorker>();

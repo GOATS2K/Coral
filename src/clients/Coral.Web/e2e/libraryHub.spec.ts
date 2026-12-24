@@ -1,39 +1,12 @@
-import type { Page, WebSocketRoute } from '@playwright/test'
 import { createServer, type ViteDevServer } from 'vite'
+import { fakeLibraryHub } from './fake-library-hub.ts'
 import { albums, expect, real, test } from './mock-api.ts'
 
 // /hubs/library: the one connection keeps trying until the server answers, and after it was down the library
 // refreshes once. A fake hub (routeWebSocket) and a fake clock (page.clock): no real server, no sleeps.
 
-const rs = '\x1e'
 const artistId = albums[0].artists[0].id
 const artistApi = new RegExp(`^/api/artists/${artistId}$`)
-
-/** A fake /hubs/library. While `down`, negotiate answers 503. `send` pushes a message; `drop` closes the socket. */
-async function fakeLibraryHub(page: Page) {
-  const hub = { down: false, failed: 0, connections: 0, socket: null as WebSocketRoute | null }
-  await page.route((u) => u.pathname === '/hubs/library/negotiate', (r) => {
-    if (hub.down) { hub.failed++; return r.fulfill({ status: 503 }) }
-    return r.fulfill({
-      json: { negotiateVersion: 1, connectionId: 'c', connectionToken: 't', availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text'] }] },
-    })
-  })
-  await page.routeWebSocket((u) => u.pathname === '/hubs/library', (ws) => {
-    ws.onMessage((data) => {
-      for (const part of String(data).split(rs).filter(Boolean)) {
-        const m = JSON.parse(part) as { protocol?: string }
-        if (!m.protocol) continue
-        ws.send(`{}${rs}`)
-        hub.socket = ws
-        hub.connections++
-      }
-    })
-  })
-  return Object.assign(hub, {
-    send: (target: string) => hub.socket?.send(JSON.stringify({ type: 1, target, arguments: [] }) + rs),
-    drop: () => hub.socket?.close({ code: 1011, reason: 'server update' }),
-  })
-}
 
 test.beforeEach(() => test.skip(real, 'a fake hub'))
 

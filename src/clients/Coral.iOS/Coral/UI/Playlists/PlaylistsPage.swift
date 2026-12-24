@@ -10,6 +10,7 @@ struct PlaylistsPage: View {
     @Environment(\.colorScheme) private var scheme
     @State private var deleting: PlaylistSummary?
     @DownloadedOnly("playlistsDownloadedOnly") private var downloadedOnly
+    @AppStorage(TracksEntry.key) private var tracksEntry = TracksEntry.home
 
     var body: some View {
         let store = app.playlists
@@ -19,6 +20,7 @@ struct PlaylistsPage: View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if !downloadedOnly {
+                if tracksEntry == .playlists { tracksRow }
                 // Favourites (the heart tile, and what's in it), Recently played, Tracks.
                 libraryRow(.playlist, symbol: "heart", title: "Favourites", detail: store.favourites.map { f in
                     [(f.tracks, "track"), (f.albums, "album"), (f.artists, "artist")].filter { $0.0 > 0 }
@@ -28,8 +30,7 @@ struct PlaylistsPage: View {
                 // tracks load on its page, so offline it can't tell: it stays as it is.)
                 libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil,
                            greyed: app.reachability.offline && !app.listening.history.songInfo.keys.contains { app.downloads.local($0) != nil })
-                libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") },
-                           greyed: app.reachability.offline && !app.downloads.items.contains { $0.entries.contains { app.downloads.local($0.track.id) != nil } })
+                if tracksEntry != .playlists { tracksRow }
 
                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
@@ -77,7 +78,15 @@ struct PlaylistsPage: View {
         }
     }
 
-    private func libraryRow(_ route: Route, symbol: String, title: String, detail: String?, coral: Bool = false, greyed: Bool = false) -> some View {
+    private var tracksRow: some View {
+        let count = app.library.tracks?.count
+        return libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: count.map { plural($0, "track") },
+                          greyed: app.reachability.offline && !app.downloads.items.contains { $0.entries.contains { app.downloads.local($0.track.id) != nil } },
+                          shuffle: tracksEntry == .playlists && (count ?? 0) > 0)
+    }
+
+    private func libraryRow(_ route: Route, symbol: String, title: String, detail: String?, coral: Bool = false, greyed: Bool = false,
+                            shuffle: Bool = false) -> some View {
         let light = scheme == .light
         return Button { app.nav.path.append(route) } label: {
             HStack(spacing: 12) {
@@ -97,12 +106,23 @@ struct PlaylistsPage: View {
                     }
                 }
                 Spacer(minLength: 8)
-                Chevron()
+                // The Shuffle button takes the chevron's place.
+                if shuffle { Color.clear.frame(width: 44, height: 44) } else { Chevron() }
             }
             .padding(.vertical, 6).frame(minHeight: 64).contentShape(Rectangle())
             .overlay(alignment: .bottom) { PlaylistsLine.color.frame(height: 0.5) }
         }
         .buttonStyle(RowStyle())
+        .overlay(alignment: .trailing) {
+            if shuffle {
+                Button {} label: {   // The design only: the build wires it.
+                    Image(systemName: "shuffle").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg)
+                        .frame(width: 44, height: 44).background(Circle().fill(PagePill.fill(light)))
+                }
+                .buttonStyle(IconButtonStyle())
+                .accessibilityLabel("Shuffle all tracks")
+            }
+        }
         .greyed(greyed)
     }
 

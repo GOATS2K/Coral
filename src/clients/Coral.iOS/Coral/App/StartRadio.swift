@@ -8,8 +8,11 @@ extension AppModel {
             nav.toast = Toast(symbol: "icloud.slash", title: "You’re offline", detail: "You can start a radio when you’re back online.")
             return
         }
+        let api = api
         Task {
             do { try await player.startRadio(track) } catch {
+                // Signed out while it loaded: nothing to say on the sign-in page.
+                guard self.api === api else { return }
                 Log.ui.error("Start radio for \(track.title, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 let none = if case APIError.notFound = error { true } else { false }
                 nav.queueNotice = QueueNotice(artwork: catalog.artwork(track.album.id), text: none ? "No similar tracks yet" : "Can’t start radio. Try again.")

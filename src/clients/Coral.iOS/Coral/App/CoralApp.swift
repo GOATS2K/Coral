@@ -39,9 +39,9 @@ struct CoralApp: App {
             .environment(lighting.chrome)
             .environment(remote)
             .onAppear {
-                player.app = app; remote.app = app; app.reachability.remote = remote; app.player = player
+                player.app = app; remote.app = app; app.reachability.remote = remote; app.remote = remote; app.player = player
                 #if DEBUG
-                UITestProbe.install()
+                UITestProbe.install(player)
                 let args = CommandLine.arguments
                 if args.contains("-uitest-live-demo") || args.contains("-uitest-live-waiting") || args.contains("-uitest-live-stale") {
                     app.downloads.liveDemo(waiting: args.contains("-uitest-live-waiting"), stale: args.contains("-uitest-live-stale"))

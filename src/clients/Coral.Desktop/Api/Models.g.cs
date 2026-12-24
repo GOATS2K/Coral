@@ -58,6 +58,10 @@ public sealed record AlbumDto
     public required DateTimeOffset CreatedAt { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
+    [JsonPropertyName("trackCount")]
+    public int? TrackCount { get; init; }
+    [JsonPropertyName("discCount")]
+    public int? DiscCount { get; init; }
     [JsonPropertyName("label")]
     public LabelDto? Label { get; init; }
     [JsonPropertyName("catalogNumber")]
@@ -66,6 +70,18 @@ public sealed record AlbumDto
     public required IReadOnlyList<GenreDto> Genres { get; init; }
     [JsonPropertyName("tracks")]
     public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
+}
+
+public sealed record AlbumDtoPaginatedQuery
+{
+    [JsonPropertyName("availableRecords")]
+    public required int AvailableRecords { get; init; }
+    [JsonPropertyName("totalRecords")]
+    public required int TotalRecords { get; init; }
+    [JsonPropertyName("resultCount")]
+    public required int ResultCount { get; init; }
+    [JsonPropertyName("data")]
+    public required IReadOnlyList<AlbumDto> Data { get; init; }
 }
 
 public sealed record AlbumRecommendationDto
@@ -693,6 +709,145 @@ public sealed record MergeArtistsRequest
     public required IReadOnlyList<Guid> MergeIds { get; init; }
 }
 
+public sealed record MixAppearanceDto
+{
+    [JsonPropertyName("mix")]
+    public required TrackDto Mix { get; init; }
+    [JsonPropertyName("start")]
+    public required int Start { get; init; }
+    [JsonPropertyName("end")]
+    public required int End { get; init; }
+}
+
+public sealed record MixDto
+{
+    [JsonPropertyName("track")]
+    public required TrackDto Track { get; init; }
+    [JsonPropertyName("state")]
+    public required MixState State { get; init; }
+    [JsonPropertyName("revision")]
+    public required int Revision { get; init; }
+    [JsonPropertyName("edited")]
+    public required bool Edited { get; init; }
+    [JsonPropertyName("tunes")]
+    public required IReadOnlyList<MixTuneDto> Tunes { get; init; }
+    [JsonPropertyName("learning")]
+    public MixLearningDto? Learning { get; init; }
+    [JsonPropertyName("problem")]
+    public string? Problem { get; init; }
+}
+
+public sealed record MixImportDto
+{
+    [JsonPropertyName("tunes")]
+    public required IReadOnlyList<MixTuneDto> Tunes { get; init; }
+    [JsonPropertyName("withoutTime")]
+    public required int WithoutTime { get; init; }
+}
+
+public sealed record MixLearningDto
+{
+    [JsonPropertyName("done")]
+    public required int Done { get; init; }
+    [JsonPropertyName("total")]
+    public required int Total { get; init; }
+    [JsonPropertyName("secondsLeft")]
+    public int? SecondsLeft { get; init; }
+}
+
+public sealed record MixListDto
+{
+    [JsonPropertyName("mixes")]
+    public required IReadOnlyList<MixSummaryDto> Mixes { get; init; }
+    [JsonPropertyName("suggested")]
+    public required IReadOnlyList<Guid> Suggested { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<MixState>))]
+public enum MixState
+{
+    NotAMix,
+    Learning,
+    Waiting,
+    Searching,
+    Ready,
+    Failed,
+    SearchFailed,
+    Removed,
+}
+
+public sealed record MixSummaryDto
+{
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("state")]
+    public required MixState State { get; init; }
+}
+
+public sealed record MixTextDto
+{
+    [JsonPropertyName("text")]
+    public required string Text { get; init; }
+}
+
+public sealed record MixTuneDto
+{
+    [JsonPropertyName("id")]
+    public required Guid Id { get; init; }
+    [JsonPropertyName("start")]
+    public required int Start { get; init; }
+    [JsonPropertyName("end")]
+    public required int End { get; init; }
+    [JsonPropertyName("track")]
+    public TrackDto? Track { get; init; }
+    [JsonPropertyName("artist")]
+    public string? Artist { get; init; }
+    [JsonPropertyName("title")]
+    public string? Title { get; init; }
+    [JsonPropertyName("maybe")]
+    public required bool Maybe { get; init; }
+    [JsonPropertyName("over")]
+    public required bool Over { get; init; }
+    [JsonPropertyName("byUser")]
+    public required bool ByUser { get; init; }
+    [JsonPropertyName("matches")]
+    public required IReadOnlyList<TrackDto> Matches { get; init; }
+}
+
+public sealed record MixTuneUpdateDto
+{
+    [JsonPropertyName("id")]
+    public Guid? Id { get; init; }
+    [JsonPropertyName("start")]
+    public required int Start { get; init; }
+    [JsonPropertyName("trackId")]
+    public Guid? TrackId { get; init; }
+    [JsonPropertyName("artist")]
+    public string? Artist { get; init; }
+    [JsonPropertyName("title")]
+    public string? Title { get; init; }
+    [JsonPropertyName("maybe")]
+    public required bool Maybe { get; init; }
+    [JsonPropertyName("over")]
+    public required bool Over { get; init; }
+    [JsonPropertyName("byUser")]
+    public required bool ByUser { get; init; }
+    [JsonPropertyName("matches")]
+    public required IReadOnlyList<Guid> Matches { get; init; }
+}
+
+public sealed record MixTunesUpdateDto
+{
+    [JsonPropertyName("revision")]
+    public required int Revision { get; init; }
+    [JsonPropertyName("undo")]
+    public required bool Undo { get; init; }
+    [JsonPropertyName("edited")]
+    public required bool Edited { get; init; }
+    [JsonPropertyName("tunes")]
+    public required IReadOnlyList<MixTuneUpdateDto> Tunes { get; init; }
+}
+
 public sealed record MusicFolderDto
 {
     [JsonPropertyName("id")]
@@ -1145,6 +1300,10 @@ public sealed record SimpleAlbumDto
     public required DateTimeOffset CreatedAt { get; init; }
     [JsonPropertyName("favorited")]
     public required bool Favorited { get; init; }
+    [JsonPropertyName("trackCount")]
+    public int? TrackCount { get; init; }
+    [JsonPropertyName("discCount")]
+    public int? DiscCount { get; init; }
     [JsonPropertyName("label")]
     public LabelDto? Label { get; init; }
     [JsonPropertyName("catalogNumber")]
@@ -1259,6 +1418,8 @@ public sealed record StreamDto
     public int? Bitrate { get; init; }
     [JsonPropertyName("transcoded")]
     public required bool Transcoded { get; init; }
+    [JsonPropertyName("start")]
+    public required int Start { get; init; }
     [JsonPropertyName("transcodeId")]
     public Guid? TranscodeId { get; init; }
 }

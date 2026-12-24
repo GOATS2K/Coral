@@ -19,14 +19,17 @@ import { Slider } from './Slider'
 import { TrackSubtitle } from './TrackRow'
 import { PlayOnButton } from './PlayOn'
 import { playingOnAtom } from '../state/remote'
+import { tuneArtist, tuneNowAtom, tuneTitle } from '../state/tracklist'
+import { useTuneMarks } from './Tracklist'
 
 function Seek() {
   const position = useAtomValue(positionAtom)
   const length = useAtomValue(durationAtom)
+  const { marks, nameAt } = useTuneMarks()
   return (
     <div className="seekrow">
       <span className="num" style={{ textAlign: 'right', width: timeWidth(length) }}>{duration(position)}</span>
-      <Slider value={position} max={length} onChange={engine.seek} label="Seek" step={5}
+      <Slider value={position} max={length} onChange={engine.seek} label="Seek" step={5} marks={marks} nameAt={nameAt}
         valueText={`${duration(position)} of ${duration(length)}`} />
       <EndTime position={position} length={length} width={timeWidth(length)} />
     </div>
@@ -49,6 +52,7 @@ export function PlayerBar() {
   const context = useAtomValue(contextAtom)
   const playlists = usePlaylists()
   const track = current?.track
+  const tune = useAtomValue(tuneNowAtom)
   // Nothing queued yet: no bar at all (the shell drops its inset too).
   if (!track) return null
 
@@ -56,13 +60,14 @@ export function PlayerBar() {
     <div className="player" role="region" aria-label="Player">
       <div className="now" onContextMenu={(e) => openMenuAtPointer(playerMenu(track), e)}>
         {/* Artwork → album, title → where playback started, each artist → their page, ··· → the menu. */}
-        <Link to={`/albums/${track.album.id}`} className="art">
-          <Cover artwork={trackArtwork(track, albums)} alt={`Cover of ${track.album.name}`} size="small" className="" />
+        <Link to={`/albums/${(tune?.track ?? track).album.id}`} className="art">
+          <Cover artwork={tune ? (tune.track ? trackArtwork(tune.track, albums) : null) : trackArtwork(track, albums)} alt={`Cover of ${(tune?.track ?? track).album.name}`} size="small" className="" />
         </Link>
         <div style={{ minWidth: 0, position: 'relative' }}>
-          <PlayingFromTitle track={track} from={playingFrom(track, context, albums, playlists)} />
+          {tune ? <Link to={`/mixes/${track.id}`} className="tl-now ell">{tuneTitle(tune)}</Link>
+            : <PlayingFromTitle track={track} from={playingFrom(track, context, albums, playlists)} />}
           <div className="ell" style={{ fontSize: 13, lineHeight: '18px', color: 'var(--secondary)' }}>{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
-            : <TrackSubtitle track={track} />}</div>
+            : tune ? <>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), track.title].filter(Boolean).join(' · ')}</> : <TrackSubtitle track={track} />}</div>
         </div>
         <button className="ib dim" aria-label={`More options for ${track.title}`} aria-haspopup="menu"
           onClick={(e) => openMenuAt(playerMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={18} /></button>
@@ -124,15 +129,17 @@ export function MiniPlayer() {
   const paused = useAtomValue(pausedAtom)
   const position = useAtomValue(positionAtom)
   const length = useAtomValue(durationAtom)
+  const tune = useAtomValue(tuneNowAtom)
   if (!current) return null
   const t = current.track
   return (
     <div className="mini" role="region" aria-label="Player">
       <div className="progress" aria-hidden="true" style={{ width: `${length ? (position / length) * 100 : 0}%` }} />
-      <Cover artwork={trackArtwork(t, albums)} alt={`Cover of ${t.album.name}`} size="small" className="mini-art" />
+      <Cover artwork={tune ? (tune.track ? trackArtwork(tune.track, albums) : null) : trackArtwork(t, albums)} alt={`Cover of ${(tune?.track ?? t).album.name}`} size="small" className="mini-art" />
       <Link to="/now-playing" className="t" style={{ textDecoration: 'none' }}>
-        <b className="ell">{t.title}</b>
+        <b className="ell">{tune ? tuneTitle(tune) : t.title}</b>
         <i className="ell">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
+          : tune ? <>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), t.title].filter(Boolean).join(' · ')}</>
           : t.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ') || t.artists[0]?.name}</i>
       </Link>
       <button className="ib lg" aria-label={paused ? 'Play' : 'Pause'} onClick={engine.toggle}>{paused ? <I.Play size={20} /> : <I.Pause size={20} />}</button>

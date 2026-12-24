@@ -32,12 +32,13 @@ function album(n: number, name: string): S['AlbumDto'] {
     format: { codec: 'aac', sampleRate: 44100, bitrate: 48000, channels: 1 },
     ...(n === 1 ? musical[t] : {}),
   }))
-  return { id, name, artists: [artist], type: 'Album', releaseYear: 2020 + n, createdAt: `2026-12-0${n}T12:00:00Z`, favorited: false, tracks, genres: [genre] }
+  return { id, name, artists: [artist], type: 'Album', releaseYear: 2020 + n, createdAt: `2026-12-0${n}T12:00:00Z`, favorited: false, trackCount: tracks.length, discCount: 1, tracks, genres: [genre] }
 }
 
 export const albums = [album(1, 'Low Tide'), album(2, 'Salt Marsh'), album(3, 'Harbour Lights')]
 const simple = albums.map((a): S['SimpleAlbumDto'] => ({
   id: a.id, name: a.name, artists: a.artists, type: a.type, releaseYear: a.releaseYear, createdAt: a.createdAt, favorited: a.favorited,
+  trackCount: a.trackCount, discCount: a.discCount,
 }))
 const tracks = albums.flatMap((a) => (a.tracks ?? []).map((t): S['TrackDto'] => ({ ...t, album: simple.find((x) => x.id === a.id)! })))
 
@@ -109,7 +110,7 @@ function search(url: URL): S['SearchResultPaginatedCustomData'] {
 const user: S['UserDto'] = { id: '00000000-0000-4000-8000-0000000000b1', username: 'tester', role: 'Admin', hasPassword: true }
 const status: S['AuthStatusResponse'] = { requiresSetup: false, isAuthenticated: true, localSignInAvailable: false, instanceId: 'e2e' }
 const stream: S['StreamDto'] = {
-  link: '/e2e-stream/playlist.m3u8', delivery: 'hls:fmp4', container: 'fmp4', codec: 'aac', sourceCodec: 'aac', transcoded: false,
+  link: '/e2e-stream/playlist.m3u8', delivery: 'hls:fmp4', container: 'fmp4', codec: 'aac', sourceCodec: 'aac', transcoded: false, start: 0,
 }
 /** The server's build (Settings › About). */
 export const serverVersion: S['ServerVersionDto'] = { version: '0.2.0', commit: '39acfc7d2b1e4f0a9c8b7a6d5e4f3a2b1c0d9e8f', date: '2026-12-15T12:00:00Z', latest: null }
@@ -118,9 +119,9 @@ const gaplessDir = join(import.meta.dirname, 'fixtures', 'gapless')
 
 /**
  * Lossless tracks for the gapless tests (e2e/fixtures/make-gapless.sh): t1, t2 and t3 are one recording cut in 3
- * (44.1 kHz/16-bit FLAC), hr is 48 kHz/24-bit. They are in no album; tests queue them through the engine.
+ * (44.1 kHz/16-bit FLAC), hr is 48 kHz/24-bit, long is 16 s. They are in no album; tests queue them through the engine.
  */
-const gaplessFormats = { t1: [101437, 44100, 16], t2: [100003, 44100, 16], t3: [100671, 44100, 16], hr: [110017, 48000, 24] } as const
+const gaplessFormats = { t1: [101437, 44100, 16], t2: [100003, 44100, 16], t3: [100671, 44100, 16], hr: [110017, 48000, 24], long: [705600, 44100, 16] } as const
 export type GaplessName = keyof typeof gaplessFormats
 export const gaplessTracks = Object.fromEntries(Object.entries(gaplessFormats).map(([name, [samples, sampleRate, bitDepth]], i) => [name, {
   ...albums[0].tracks[0], id: `00000000-0000-4000-8000-00000000f00${i + 1}`, title: `Gapless ${name}`, trackNumber: i + 1,
@@ -134,7 +135,7 @@ export const mp3Track: S['SimpleTrackDto'] = {
 function streamFor(trackId: string): S['StreamDto'] {
   const name = gaplessById.get(trackId)
   return name
-    ? { link: `/e2e-gapless/${name}/playlist.m3u8`, delivery: 'hls:fmp4', container: 'fmp4', codec: 'flac', sourceCodec: 'flac', transcoded: false }
+    ? { link: `/e2e-gapless/${name}/playlist.m3u8`, delivery: 'hls:fmp4', container: 'fmp4', codec: 'flac', sourceCodec: 'flac', transcoded: false, start: 0 }
     : stream
 }
 
@@ -169,6 +170,62 @@ function summary(p: S['PlaylistDto']): S['PlaylistSummaryDto'] {
   return { id, name, description, trackCount, durationInSeconds, artworks, createdAt, updatedAt }
 }
 
+/**
+ * "Night Ferry Mix": 31 minutes for the library, on the 4 s stream. A test sets server.mix to give it a tracklist;
+ * without one the album offers to make it.
+ */
+export const mixTrack: S['TrackDto'] = {
+  ...tracks[0], id: '00000000-0000-4000-8000-00000000ab01', title: 'Night Ferry Mix', durationInSeconds: 1860,
+  album: { ...simple[0], id: '00000000-0000-4000-8000-00000000ab00', name: 'Night Ferry' },
+}
+const mixAlbum: S['AlbumDto'] = { ...albums[0], id: mixTrack.album.id, name: 'Night Ferry', tracks: [{ ...mixTrack, album: { id: mixTrack.album.id, name: 'Night Ferry' } }] }
+let tuneN = 0
+export const tune = (start: number, to: Partial<S['MixTuneDto']> = {}): S['MixTuneDto'] => ({
+  id: `00000000-0000-4000-8000-0000000d${String(++tuneN).padStart(4, '0')}`, start, end: 0, maybe: false, over: false, byUser: false, matches: [],
+  ...to, title: to.title ?? to.track?.title ?? null, artist: to.artist ?? null,
+})
+export const mixOf = (tunes: S['MixTuneDto'][], to: Partial<S['MixDto']> = {}): S['MixDto'] => ({ track: mixTrack, state: 'Ready', revision: 1, edited: false, tunes, ...to })
+/** The library's tracks, as a tune or its matches. */
+export const tuneTracks = tracks
+
+/** The mix's routes. A save works as on the server: an old revision gets 409. */
+function mixRoutes(server: MockServer): Routes {
+  const line = (sent: S['MixTuneUpdateDto']): S['MixTuneDto'] => {
+    const track = tracks.find((t) => t.id === sent.trackId)
+    return tune(sent.start, { ...(sent.id ? { id: sent.id } : {}), track, title: track?.title ?? sent.title, artist: sent.artist, maybe: sent.maybe, over: sent.over,
+      matches: (sent.matches ?? []).map((id) => tracks.find((t) => t.id === id)!) })
+  }
+  const changed = { status: 409 }
+  return [
+    ['GET', new RegExp(`^/api/albums/${mixAlbum.id}$`), () => ({ json: mixAlbum })],
+    ['GET', /^\/api\/mixes$/, () => ({ json: { mixes: server.mix ? [{ trackId: mixTrack.id, state: server.mix.state }] : [], suggested: server.mix || server.offerHidden ? [] : [mixTrack.id] } satisfies S['MixListDto'] })],
+    ['GET', /^\/api\/mixes\/([^/]+)$/, () => server.mix ? { json: server.mix } : { status: 404 }],
+    ['POST', /^\/api\/mixes$/, () => { server.mix = server.removedMix ?? mixOf([], { state: 'Searching' }); return { status: 202 } }],
+    ['POST', /^\/api\/mixes\/([^/]+)\/find$/, () => { server.mix = { ...server.mix!, state: 'Searching' }; return { status: 202 } }],
+    ['POST', /^\/api\/mixes\/([^/]+)\/offer$/, () => { server.offerHidden = false; return { status: 204 } }],
+    ['DELETE', /^\/api\/mixes\/([^/]+)$/, () => {
+      if (server.mix) server.removedMix = server.mix
+      else server.offerHidden = true
+      server.mix = null
+      return { status: 204 }
+    }],
+    ['PUT', /^\/api\/mixes\/([^/]+)\/tunes$/, (_, body) => {
+      const update = body as S['MixTunesUpdateDto']
+      server.saves.push(update)
+      if (!server.mix || update.revision !== server.mix.revision) return changed
+      server.mix = { ...server.mix, state: 'Ready', revision: server.mix.revision + 1, edited: true, tunes: (update.tunes ?? []).map(line) }
+      return { json: server.mix }
+    }],
+    // One line for each line of the text: the minute and the name.
+    ['POST', /^\/api\/mixes\/([^/]+)\/import$/, (_, body) => {
+      const read = ((body as S['MixTextDto']).text ?? '').split('\n').map((l) => l.match(/^(\d+):(\d+) (.*)$/)).filter((m) => m !== null)
+      const left = ((body as S['MixTextDto']).text ?? '').split('\n').filter((l) => l.trim() && !/^\d+:\d+ /.test(l)).length
+      return { json: { tunes: read.map((m) => tune(Number(m[1]) * 60 + Number(m[2]), { title: m[3], track: tracks.find((t) => t.title === m[3]) })), withoutTime: left } satisfies S['MixImportDto'] }
+    }],
+    ['GET', /^\/api\/mixes\/([^/]+)\/text$/, () => ({ json: { text: '00:00 Tidal Lines - Low Tide 1\n05:00 ID - ID' } satisfies S['MixTextDto'] })],
+  ]
+}
+
 // MARK: routes
 
 type Answer = { json: unknown } | { status: number }
@@ -191,7 +248,7 @@ const routes: Routes = [
   ['GET', /^\/api\/history\/recommendations\/albums$/, () => ({ json: [] })],
   ['GET', /^\/api\/recommendations\/excluded-tracks$/, () => ({ json: [] })],
   ['GET', /^\/api\/tracks\/([^/]+)\/recommendations$/, () => ({ json: [] })],
-  ['GET', /^\/api\/stream\/tracks\/([^/]+)$/, (m) => ({ json: streamFor(m[1]) })],
+  ['GET', /^\/api\/stream\/tracks\/([^/]+)$/, (m, _, url) => ({ json: { ...streamFor(m[1]), start: Number(url.searchParams.get('start') ?? 0) } })],
   ['GET', /^\/api\/Devices$/, () => ({ json: [] })],
   ['GET', /^\/api\/Version$/, () => ({ json: serverVersion })],
   ['POST', /^\/api\/history\/plays$/, () => ({ status: 204 })],
@@ -291,6 +348,13 @@ function userRoutes(server: MockServer): Routes {
       const a = albums.find((x) => x.id === m[1])
       return a ? { json: favourite(a) } : { status: 404 }
     }],
+    // The artist's releases with their tracks, newest first, as the server pages them.
+    ['GET', /^\/api\/artists\/([^/]+)\/discography$/, (_, __, url) => {
+      const list = [...albums].reverse().map(favourite)
+      const offset = Number(url.searchParams.get('offset') ?? 0)
+      const data = list.slice(offset, offset + Number(url.searchParams.get('limit') ?? 20))
+      return { json: { data, totalRecords: list.length, resultCount: data.length, availableRecords: Math.max(0, list.length - offset - data.length) } satisfies S['AlbumDtoPaginatedQuery'] }
+    }],
     ['GET', /^\/api\/favorites\/albums$/, () => ({ json: simple.filter((a) => favourites.has(a.id)).map((a) => ({ ...a, favorited: true })) })],
     ['POST', /^\/api\/favorites\/albums\/([^/]+)$/, (m) => { favourites.add(m[1]); return { status: 204 } }],
     ['DELETE', /^\/api\/favorites\/albums\/([^/]+)$/, (m) => { favourites.delete(m[1]); return { status: 204 } }],
@@ -357,7 +421,15 @@ export class MockServer {
    * Delete the entry to show all of it, ended.
    */
   growing = new Map<GaplessName, number>()
+  /** The same for the stream every other track plays: 2 s a segment. 0: all of it is there. */
+  streamGrows = 0
   gpuCalls: string[] = []
+  /** The mix's tracklist (mixOf). Null: a long track the album offers to make one for. */
+  mix: S['MixDto'] | null = null
+  removedMix: S['MixDto'] | null = null
+  offerHidden = false
+  /** The saves of tracklists, in order. */
+  saves: S['MixTunesUpdateDto'][] = []
   private add(re: RegExp) {
     const h: Hold = { re, count: 0, release: () => {}, held: null, fail: 0, times: 0 }
     this.holds.push(h)
@@ -411,10 +483,24 @@ async function answer(route: Route, unmocked: string[], own: Routes, server: Moc
   return route.fulfill({ status: 404, json: { error: 'Not mocked' } })
 }
 
+/** A playlist that still grows: its first `shown` segments, and no end tag. */
+function growingPlaylist(text: string, shown: number) {
+  const lines = text.split('\n').filter((l) => l !== '#EXT-X-ENDLIST').map((l) => l.replace('PLAYLIST-TYPE:VOD', 'PLAYLIST-TYPE:EVENT'))
+  const out: string[] = []
+  let segments = 0
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('#EXTINF')) {
+      if (segments++ >= shown) break
+      out.push(lines[i], lines[++i])
+    } else out.push(lines[i])
+  }
+  return out.join('\n') + '\n'
+}
+
 /** Routes /api to the fake library and serves the HLS fixture. */
 async function mock(page: Page, unmocked: string[], server: MockServer) {
   // URL tests on the path: a glob like **/api/** would also catch Vite's /src/api/ modules.
-  const own = [...userRoutes(server), ...playlistRoutes()]
+  const own = [...mixRoutes(server), ...userRoutes(server), ...playlistRoutes()]
   await page.route((u) => u.pathname.startsWith('/api/'), (r) => answer(r, unmocked, own, server))
   await page.route((u) => u.pathname.startsWith('/e2e-stream/'), async (r) => {
     const path = new URL(r.request().url()).pathname
@@ -422,7 +508,8 @@ async function mock(page: Page, unmocked: string[], server: MockServer) {
     if (failed) return r.fulfill({ status: failed })
     const name = path.split('/').pop() ?? ''
     const type = name.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp4'
-    await r.fulfill({ body: await readFile(join(streamDir, name)), contentType: type })
+    const body = await readFile(join(streamDir, name))
+    await r.fulfill({ body: name.endsWith('.m3u8') && server.streamGrows ? growingPlaylist(body.toString(), server.streamGrows) : body, contentType: type })
   })
   // The gapless fixtures: /e2e-gapless/<track>/<file>, and /e2e-gapless/<track>.flac (the reference).
   await page.route((u) => u.pathname.startsWith('/e2e-gapless/'), async (r) => {
@@ -434,19 +521,7 @@ async function mock(page: Page, unmocked: string[], server: MockServer) {
     const track = rel.split('/')[0] as GaplessName
     let body: Buffer | string = await readFile(join(gaplessDir, rel))
     const shown = server.growing.get(track)
-    if (rel.endsWith('.m3u8') && shown !== undefined) {
-      // Still growing: the first `shown` segments, no end tag.
-      const lines = body.toString().split('\n').filter((l) => l !== '#EXT-X-ENDLIST')
-      const out: string[] = []
-      let segments = 0
-      for (let i = 0; i < lines.length; i++) {
-        if (lines[i].startsWith('#EXTINF')) {
-          if (segments++ >= shown) break
-          out.push(lines[i], lines[++i])
-        } else out.push(lines[i])
-      }
-      body = out.join('\n') + '\n'
-    }
+    if (rel.endsWith('.m3u8') && shown !== undefined) body = growingPlaylist(body.toString(), shown)
     const type = rel.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : rel.endsWith('.flac') ? 'audio/flac' : 'audio/mp4'
     await r.fulfill({ body, contentType: type, headers: { 'Cache-Control': 'no-cache, no-store' } })
   })

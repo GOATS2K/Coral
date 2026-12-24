@@ -59,7 +59,7 @@ public class OfflineViewTests
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
-        var pills = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("pill")).ToList();
+        var pills = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("pill") && b.IsEffectivelyVisible).ToList();
         Assert.Equal(2, pills.Count);
         Assert.All(pills, b => Assert.Equal(1.0, b.Opacity));
         window.Close();
@@ -85,7 +85,7 @@ public class OfflineViewTests
         Dispatcher.UIThread.RunJobs();
 
         var details = window.GetVisualDescendants().OfType<TextBlock>().Single(b => b.Text == page.Details);
-        var pills = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("pill")).ToList();
+        var pills = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("pill") && b.IsEffectivelyVisible).ToList();
         var rows = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tr")).ToList();
         Assert.Equal(2, rows.Count);
         Assert.Equal("2021 · 2 tracks · 6 min", details.Text);

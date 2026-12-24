@@ -59,7 +59,8 @@ interface Entry {
 /**
  * Loading ahead stops at `aheadBytes` or `aheadSeconds` past the playhead (Chromium's audio quota is about 12 MiB),
  * but never below `minAheadSeconds`: after running dry, Chromium waits for more than a second of audio before it plays
- * again. Audio more than `keepBehind` seconds behind the playhead is removed. The tests make them small.
+ * again. Only audio that joins on to the playhead counts; audio further on (after a jump back) goes first when there
+ * is no room. Audio more than `keepBehind` seconds behind the playhead is removed. The tests make them small.
  */
 export const limits = { aheadBytes: 8 * 1024 * 1024, aheadSeconds: 120, minAheadSeconds: 10, keepBehind: 10 }
 const full = (a: { bytes: number; seconds: number }) =>
@@ -297,6 +298,7 @@ export class Gapless {
         // The current track fills its own holes (after a seek) within its own budget; the next ones within the run's.
         const a = i === 0 ? this.ahead(t, e) : ahead
         if (missing !== first && full(a)) return false
+        if (await this.makeRoom(t)) return true
         await this.appendSegment(e, missing)
         return true
       }
@@ -350,22 +352,48 @@ export class Gapless {
     return e.offset + (last ? last.start + last.duration : 0)
   }
 
-  /** What's buffered past the playhead: bytes (of one entry, or all) and seconds of the range that holds it. */
-  private ahead(t: number, only?: Entry) {
-    let bytes = 0
-    let seconds = 0
-    for (const c of this.chunks) {
-      if (c.end <= t || (only && c.entry !== only)) continue
-      bytes += c.bytes
-      if (only) seconds += c.end - Math.max(c.start, t)
+  /** The loaded audio that plays on from the playhead without a gap. */
+  private joined(t: number) {
+    const chunks: Chunk[] = []
+    let end = t
+    for (const c of [...this.chunks].sort((x, y) => x.start - y.start)) {
+      if (c.end <= t) continue
+      // The playlist's times are rounded, and a track's are not exactly its audio's.
+      if (c.start > end + 0.1) break
+      chunks.push(c)
+      end = Math.max(end, c.end)
     }
-    if (only) return { bytes, seconds }
-    const b = this.queue?.buffered
-    if (b) for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) > t) seconds = b.end(i) - t
-    return { bytes, seconds }
+    return chunks
   }
 
-  /** Removes audio more than keepBehind seconds behind the playhead. True when it removed something. */
+  /** What plays on from the playhead without a gap, in bytes and seconds (of one entry, or all). */
+  private ahead(t: number, only?: Entry) {
+    const chunks = this.joined(t).filter((c) => !only || c.entry === only)
+    return {
+      bytes: chunks.reduce((n, c) => n + c.bytes, 0),
+      seconds: chunks.reduce((n, c) => n + c.end - Math.max(c.start, t), 0),
+    }
+  }
+
+  /**
+   * Makes room for the audio at the playhead: when everything loaded past it fills the budget (or `always`: the
+   * browser has no room), the last segment that doesn't join on to the playhead goes. True when it removed one.
+   */
+  private async makeRoom(t: number, always = false) {
+    const past = this.chunks.filter((c) => c.end > t)
+    if (!always && past.reduce((n, c) => n + c.bytes, 0) < limits.aheadBytes) return false
+    const joined = new Set(this.joined(t))
+    const apart = past.filter((c) => !joined.has(c))
+    if (!apart.length) return false
+    const last = apart.reduce((a, c) => c.start > a.start ? c : a)
+    log('making room: removing', last.entry.item.track.title, 'from', last.start.toFixed(3))
+    last.entry.appended.delete(last.index)
+    this.chunks = this.chunks.filter((c) => c !== last)
+    // Nothing is loaded after it. 5 ms early, so rounding never leaves its first frame: the one before starts earlier still.
+    await this.queue!.remove(last.start - 0.005, Infinity)
+    return true
+  }
+
   /**
    * Removes whole segments that end more than `behind` seconds before the playhead. Only whole ones: a segment that
    * is partly removed would still count as loaded, and a seek back into it (Previous) would wait for ever.
@@ -488,7 +516,7 @@ export class Gapless {
     return e.init
   }
 
-  /** Fetches and appends one segment; never skips it (a quota error removes played audio and tries again). */
+  /** Fetches and appends one segment; never skips it (a quota error removes other audio and tries again). */
   private async appendSegment(e: Entry, index: number) {
     const seg = e.playlist.segments[index]
     let data: ArrayBuffer
@@ -520,7 +548,7 @@ export class Gapless {
     this.chunks.push({ entry: e, index, start: e.offset + seg.start, end: e.offset + seg.start + seg.duration, bytes: data.byteLength })
   }
 
-  /** One append; on QuotaExceededError, removes played audio and appends the same data again. */
+  /** One append; on QuotaExceededError, removes played audio, then audio further on, and appends the same data again. */
   private async add(e: Entry, data: ArrayBuffer) {
     for (;;) {
       try {
@@ -529,9 +557,9 @@ export class Gapless {
       } catch (err) {
         if (!(err instanceof DOMException && err.name === 'QuotaExceededError')) throw err
         const t = this.audio.currentTime
-        log('quota exceeded at', t.toFixed(3), '· removing played audio and trying again')
-        if (await this.removePlayed(t, 2)) continue
-        // Nothing behind the playhead to remove: wait until playback frees some.
+        log('quota exceeded at', t.toFixed(3), '· removing audio and trying again')
+        if (await this.removePlayed(t, 2) || await this.makeRoom(t, true)) continue
+        // Nothing to remove: wait until playback frees some.
         this.quotaWait = true
         await new Promise<void>((r) => this.audio.addEventListener('timeupdate', () => r(), { once: true }))
         this.quotaWait = false

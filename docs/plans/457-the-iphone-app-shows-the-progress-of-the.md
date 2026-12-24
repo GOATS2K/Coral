@@ -3,7 +3,8 @@
 ## In the app now
 
 I built the app on main, signed in as the admin on the `coral` service (585 tracks), and sent every album to
-`POST /api/albums/{id}/analyse` so a full analysis ran (585 waiting, 4 at once).
+`POST /api/albums/{id}/analyse` so a full analysis ran (585 waiting, 4 at once). That was the wrong server for a fresh
+analysis run (CLAUDE.md: use `.kiruna/scratch-api.sh`). Every later run uses the script's copy.
 
 - **Home** showed the usual rows. Nothing says that an analysis runs.
 - **Settings › Sound analysis** showed "Analysing new tracks · 39 of 585" and the bar. No time left showed. The page
@@ -24,11 +25,12 @@ The iPhone app gets what task 454 built for web and desktop, with the same words
 2. Home shows the first analysis in a card. It says the music is ready to play, and how far the analysis is.
 3. A Music folders scan with no total yet reads "Scanning", as on web.
 
-## Depends on #454
+## Builds on #454
 
-Task 454 (branch `kiruna/454-coral-shows-the-progress-of-the-sound-an`) adds `secondsLeft` (`int?`) to
-`GET /api/sound-analysis`. It is not in main yet. The build waits for it in main, then merges main and runs
-`scripts/generate-client.sh`. The field is optional, so the app keeps working with an older server: no time left
+Task 454 (branch `kiruna/454-coral-shows-the-progress-of-the-sound-an`, PR #351) adds `secondsLeft` (`int?`) to
+`GET /api/sound-analysis`, and has the exact words and rules. It is not in main yet. The build's first step merges
+that branch into this one, then runs `scripts/generate-client.sh` on the merged `openapi.json`. The PR says at the
+top: "Goes in after #351." The field is optional, so the app keeps working with a server without it: no time left
 shows, and Home's card shows the count.
 
 ## Rules (the same as web and desktop, from #454)
@@ -89,7 +91,8 @@ albums on Home: the empty library and loading states are unchanged.
 
 ## Files
 
-- `Coral/API/Generated/*` (from `scripts/generate-client.sh` after #454 is in main)
+- #454's branch, merged in (its server, web and desktop files come with it, unchanged)
+- `Coral/API/Generated/*` (from `scripts/generate-client.sh` on the merged spec)
 - `Coral/App/AnalysisNotice.swift` (new), `Coral/App/AppModel.swift` (holds it)
 - `Coral/UI/AnalysisNoticeCard.swift` (new, designed), `Coral/UI/HubView.swift` (`HomePage`)
 - `Coral/UI/AnalysisNoticeDesign.swift` (new, previews), `CoralTests/Shots/ShotCases.swift`
@@ -106,11 +109,16 @@ albums on Home: the empty library and loading states are unchanged.
   and clears the flag when nothing remains; closed stays closed; the text with and without `secondsLeft`; flags per
   server.
 - **Unit** (`FolderScanTests`): `.reading(done: 0, total: 0)` reads "Scanning".
-- **UI test** against the `coral` service (`scripts/test-server.sh`): re-analyse every album, open Home and see the
-  card, Hide it, relaunch and see it stay closed. Settings › Sound analysis shows "About … left" once the server
-  sends it.
+- **Real server**: the branch's own API from `.kiruna/scratch-api.sh` (after the merge it has #454's `secondsLeft`),
+  on its own copy of the test library. Fresh analysis runs happen only there: set 1 track at once, send every album
+  to `POST /api/albums/{id}/analyse`, and wait until `secondsLeft` comes (about 2 minutes). The shared `coral` service
+  runs main's server, never sends `secondsLeft`, and gets no more analysis runs from this task.
+- **UI test** (`AnalysisNoticeUITests`) against the script's URL and token (`CORAL_TEST_SERVER`,
+  `CORAL_TEST_DEBUG_TOKEN`): Home shows the card during the run, Hide closes it, a relaunch keeps it closed.
+  Settings › Sound analysis shows "About … left" once the server sends it. The test starts the analysis with the
+  API, so it runs only against a scratch server; it skips without `CORAL_TEST_ANALYSE=1`.
 - **Shots**: `analysis-home`, `analysis-home-count`, `analysis-settings` in `ViewShots`, light and dark; and the real
-  app on the `coral` service during an analysis.
+  app on the script's server during an analysis.
 
 ## Copy (before → after)
 
@@ -136,5 +144,4 @@ text: the design shot draws the real `SoundAnalysisProgress`.
 
 ## Open questions
 
-- Should the build wait for #454 in main (the plan), or build on the 454 branch's spec?
 - The card uses the glass surface of Home (the web card uses its card fill). Is that right for iOS?

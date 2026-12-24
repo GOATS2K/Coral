@@ -1,3 +1,4 @@
+using Coral.Inference.GpuRuntime;
 using Microsoft.ML.OnnxRuntime;
 
 namespace Coral.Inference;
@@ -38,12 +39,23 @@ public interface IProviderSource
 
     /// <exception cref="Exception">The provider could not be added (for example its native libraries are missing).</exception>
     void Append(SessionOptions options, ExecutionProvider provider);
+
+    /// <summary>
+    /// Why the provider must not even be tried on this computer, or null. For a provider that would end the process
+    /// where another one throws.
+    /// </summary>
+    string? Unusable(ExecutionProvider provider) => null;
 }
 
 /// <summary>ONNX Runtime itself.</summary>
 public sealed class OrtProviderSource : IProviderSource
 {
+    public const string NoMetalGpu = "Metal finds no GPU on this Mac";
+
     public IReadOnlyList<string> Available() => OrtEnv.Instance().GetAvailableProviders();
+
+    public string? Unusable(ExecutionProvider provider) =>
+        provider == ExecutionProvider.CoreMl && !AppleGpu.HasMetalGpu() ? NoMetalGpu : null;
 
     public void Append(SessionOptions options, ExecutionProvider provider)
     {
@@ -113,8 +125,8 @@ public sealed class OnnxSessions : IDisposable
         new(new OrtProviderSource(), ExecutionProvider.Cpu, memoryArena, null, stopping);
 
     /// <summary>
-    /// Picks the provider: the first GPU in <see cref="ExecutionProvider.Gpus"/> that the package has, that opens
-    /// and that passes <paramref name="check"/>; else the CPU.
+    /// Picks the provider: the first GPU in <see cref="ExecutionProvider.Gpus"/> that the package has, that can be
+    /// tried here (<see cref="IProviderSource.Unusable"/>), that opens and that passes <paramref name="check"/>; else the CPU.
     /// </summary>
     /// <param name="check">Tries the models on the candidate: null when they work, else why not. Exceptions count as failures.</param>
     /// <exception cref="OperationCanceledException"><paramref name="stopping"/> was cancelled during the check.</exception>
@@ -138,6 +150,12 @@ public sealed class OnnxSessions : IDisposable
         var reasons = new List<string>();
         foreach (var candidate in candidates)
         {
+            if (source.Unusable(candidate) is { } unusable)
+            {
+                reasons.Add($"{candidate.DisplayName}: {unusable}");
+                continue;
+            }
+
             var sessions = new OnnxSessions(source, candidate, memoryArena, null, stopping);
             string? failure;
             try

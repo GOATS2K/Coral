@@ -36,7 +36,8 @@ public record ScanJob(
 public enum ScanType
 {
     Index,   // Regular library indexing (full or incremental)
-    Rename   // Handle file renames to preserve metadata
+    Rename,  // Handle file renames to preserve metadata
+    Regroup  // Group the files without an album name again, after the folder's choice for them changed
 }
 
 public enum ScanTrigger

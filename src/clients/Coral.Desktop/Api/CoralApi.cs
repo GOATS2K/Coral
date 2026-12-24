@@ -58,6 +58,8 @@ public interface ICoralApi
     /// </summary>
     Task<IReadOnlyList<SimpleTrackDto>> Shuffle(string find, int limit, CancellationToken ct = default);
     Task<SearchResult> Search(string query, SearchType type, int limit, CancellationToken ct = default);
+    /// <summary>A later page of one type's matches. Unlike the first (<see cref="Search"/>), it isn't saved for offline.</summary>
+    Task<SearchResult> SearchPage(string query, SearchType type, int offset, int limit, CancellationToken ct = default);
     Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForTrack(Guid id, CancellationToken ct = default);
     /// <summary>Tracks like the playlist's that aren't in it, most shared first (the server ranks them, up to 50).</summary>
     Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForPlaylist(Guid id, CancellationToken ct = default);
@@ -437,6 +439,9 @@ public sealed class CoralApi : ICoralApi
     public async Task<SearchResult> Search(string query, SearchType type, int limit, CancellationToken ct = default) =>
         (await Get<SearchResultPaginatedCustomData>($"api/search?query={Uri.EscapeDataString(query)}&type={type}&limit={limit}", ct)).Data;
 
+    public async Task<SearchResult> SearchPage(string query, SearchType type, int offset, int limit, CancellationToken ct = default) =>
+        (await Get<SearchResultPaginatedCustomData>($"api/search?query={Uri.EscapeDataString(query)}&type={type}&limit={limit}&offset={offset}", ct)).Data;
+
     public Task<IReadOnlyList<SimpleTrackDto>> RecommendationsForTrack(Guid id, CancellationToken ct = default) =>
         Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/{id}/recommendations", ct);
 
@@ -734,7 +739,9 @@ public sealed class CoralApi : ICoralApi
             path.StartsWith("api/music-folders") || path.StartsWith("api/version") || path.StartsWith("api/gpu") ||
             path.StartsWith("api/Onboarding", StringComparison.OrdinalIgnoreCase) ||
             // Random answers, and every Find text is a new address. Offline, the Tracks page uses the downloads.
-            path.StartsWith("api/tracks/shuffle") || path.StartsWith("api/tracks/page"))
+            path.StartsWith("api/tracks/shuffle") || path.StartsWith("api/tracks/page") ||
+            // Offline, a search shows its first page.
+            path.StartsWith("api/search") && path.Contains("&offset="))
             return null;
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)))[..32];
         return Path.Combine(_cache, hash + ".json");

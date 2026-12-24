@@ -26,6 +26,16 @@
         /// </summary>
         [System.Text.Json.Serialization.JsonIgnore]   // the scan's own state: not part of the API
         public bool LooseFilesPending { get; set; }
+
+        /// <summary>How the folder's files without an album name are grouped. A change regroups them.</summary>
+        public AlbumsWithoutName AlbumsWithoutName { get; set; }
+
+        /// <summary>
+        /// <see cref="AlbumsWithoutName"/> or the artist name rules changed, and the folder's files without an album
+        /// name aren't regrouped yet. Set with the change, cleared once every one of them follows the current choice.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]   // the scan's own state: not part of the API
+        public bool AlbumNamesPending { get; set; }
         public List<AudioFile> AudioFiles { get; set; } = null!;
     }
 }

@@ -45,11 +45,14 @@ test('a new user’s first scan brings the albums and the card to Home', async (
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Add your music' })).toBeVisible()
   await expect.poll(() => hub.connections).toBe(1)
-  // A folder was added on another device: its scan saves the first 50 tracks and analyses them, hours before it ends.
+  // A folder was added on another device: its scan saves the first 50 tracks and analyses them.
   server.empty = false
   server.analysis = analysisStatus(12, 148)
   hub.send('LibraryScanProgress', scanProgress(1))
   await expect(page.getByRole('heading', { name: 'Recently added' })).toBeVisible()
+  // Every track is in: the scan card makes room for this one, hours before the analysis ends.
+  hub.send('LibraryScanProgress', scanProgress(4, true))
+  await page.clock.runFor(2_000)
   await expect(card(page)).toContainText('12 of 160')
 })
 

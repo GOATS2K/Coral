@@ -1,13 +1,25 @@
+import type { Schemas } from '../api/client'
 import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from '@microsoft/signalr'
 
-/** The part of the server's ScanProgressDto the app reads: the scan, how often it saved tracks, and all saved. */
-export type ScanMoved = { requestId: string; batchesSaved: number; indexingDone: boolean }
+/**
+ * The part of the server's ScanProgressDto the app reads: the scan, how often it saved tracks, all saved, and for
+ * Home's scan card how far it is.
+ */
+export type ScanMoved = {
+  requestId: string; batchesSaved: number; indexingDone: boolean
+  counted: boolean; fromFileWatcher: boolean; expectedTracks: number; tracksAdded: number; tracksUpdated: number
+  filesFound: number; phase: Schemas['ScanPhase']; trigger: Schemas['ScanTrigger']
+}
 
 /**
  * What /hubs/library tells: a scan moved on, or finished. `reconnected`: the connection is back after it was down
- * (or the first start failed), so a scan may have finished unheard.
+ * (or the first start failed), so a scan may have finished unheard. `running`: the scans that run now, each time it
+ * connects. `ended`: one scan finished or failed.
  */
-export type LibraryListener = { progress?: (scan: ScanMoved) => void; complete?: () => void; reconnected?: () => void }
+export type LibraryListener = {
+  progress?: (scan: ScanMoved) => void; complete?: () => void; reconnected?: () => void
+  running?: (scans: ScanMoved[]) => void; ended?: (requestId: string) => void
+}
 
 const listeners = new Set<LibraryListener>()
 let conn: HubConnection | null = null
@@ -32,8 +44,10 @@ export function onLibrary(l: LibraryListener) {
       .configureLogging(LogLevel.Warning)
       .build()
     c.on('LibraryScanProgress', (scan: ScanMoved) => listeners.forEach((x) => x.progress?.(scan)))
-    c.on('LibraryScanComplete', () => listeners.forEach((x) => x.complete?.()))
-    c.onreconnected(() => listeners.forEach((x) => x.reconnected?.()))
+    const ended = (scan: { requestId: string }) => listeners.forEach((x) => x.ended?.(scan.requestId))
+    c.on('LibraryScanComplete', (scan: { requestId: string }) => { ended(scan); listeners.forEach((x) => x.complete?.()) })
+    c.on('LibraryScanFailed', ended)
+    c.onreconnected(() => { listeners.forEach((x) => x.reconnected?.()); void tellRunning(c) })
     conn = c
     void connect(c, 0)
   }
@@ -50,9 +64,20 @@ async function connect(c: HubConnection, attempt: number) {
   try {
     await c.start()
     if (attempt > 0) listeners.forEach((x) => x.reconnected?.())
+    void tellRunning(c)
   } catch (e) {
     if (conn !== c) return
     console.warn('[library hub] can’t connect, trying again', e)
     setTimeout(() => { if (conn === c && c.state === HubConnectionState.Disconnected) void connect(c, attempt + 1) }, retryDelay(attempt))
   }
+}
+
+async function tellRunning(c: HubConnection) {
+  let scans: ScanMoved[] = []
+  try {
+    scans = await c.invoke<ScanMoved[]>('GetProgress')
+  } catch (e) {
+    console.warn('[library hub] the running scans', e)
+  }
+  if (conn === c) listeners.forEach((x) => x.running?.(scans))
 }

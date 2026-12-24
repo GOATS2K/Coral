@@ -4,7 +4,7 @@ import { rememberAlbums } from '../lib/albums'
 import { favouritesAtom } from '../lib/favourite'
 import { albumsAtom } from '../state/atoms'
 import type { ScanMoved } from '../lib/libraryHub'
-import { api, get, type PlaylistSummary } from './client'
+import { api, get, type PlaylistSummary, type Schemas } from './client'
 
 /**
  * The cache of server data. A page opened again shows its data at once and refreshes in the background after 30 s.
@@ -59,6 +59,8 @@ export const keys = {
   mergePreview: (keep: string, merge: string[]) => ['merge-preview', keep, ...merge] as const,
   devices: ['devices'] as const,
   musicFolders: ['music-folders'] as const,
+  folderCount: (path: string) => ['folder-count', path] as const,
+  directories: (path: string) => ['directories', path] as const,
   soundAnalysis: ['sound-analysis'] as const,
   gpu: ['gpu'] as const,
   systemInfo: ['system-info'] as const,
@@ -76,6 +78,8 @@ export async function loadArtist(id: string) {
 }
 
 export const loadPlaylists = async (): Promise<PlaylistSummary[]> => (await get(api.GET('/api/playlists'))) ?? []
+export const loadMusicFolders = () => get(api.GET('/api/music-folders'))
+export const loadSystemInfo = () => get(api.GET('/api/Onboarding/system-info'))
 export const loadExcluded = async () => (await get(api.GET('/api/recommendations/excluded-tracks'))) ?? []
 
 /** The sidebar's playlists (also Home, Playlists, the player and the menus). */
@@ -92,6 +96,13 @@ const invalidate = (queryKey: readonly unknown[]) => queryClient.invalidateQueri
 
 /** A heart changed: the favourites lists and their counts. */
 export const favouritesChanged = () => invalidate(keys.favourites)
+/** Folders were added or changed: their rows show at once, with their scan. */
+export function foldersAdded(folders: Schemas['MusicFolderDto'][]) {
+  const ids = new Set(folders.map((f) => f.id))
+  queryClient.setQueryData<Schemas['MusicFolderDto'][]>(keys.musicFolders, (old) =>
+    old && [...old.filter((f) => !ids.has(f.id)), ...folders].sort((a, b) => (a.path < b.path ? -1 : 1)))
+  void foldersChanged()
+}
 /** Music folders and the GPU files' status (its held scans) after a folder was added or a GPU answer given. */
 export const foldersChanged = () => Promise.all([invalidate(keys.musicFolders), invalidate(keys.gpu)])
 

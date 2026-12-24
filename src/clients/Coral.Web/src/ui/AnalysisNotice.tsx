@@ -13,9 +13,9 @@ import { Ring } from './States'
  * Home's card while the first sound analysis runs (admins): the music is ready to play, and how far the analysis is.
  * When it shows is in lib/analysisNotice.ts. It reads the status on load, and every 10 s while tracks wait or analysis
  * runs. An idle Home asks nothing more: a scan that saves tracks reads it again (scanMoved in api/queries.ts), and then
- * the 10 s reads start.
+ * the 10 s reads start. `hidden`: the scan card shows in its place.
  */
-export function AnalysisNotice() {
+export function AnalysisNotice({ hidden }: { hidden: boolean }) {
   const admin = useAtomValue(userAtom)?.role === 'Admin'
   const [shown, setShown] = useAtom(analysisNoticeShownAtom)
   const [closed, setClosed] = useAtom(analysisNoticeClosedAtom)
@@ -46,7 +46,7 @@ export function AnalysisNotice() {
     if (keep !== undefined && keep !== shown) setShown(keep)
   }, [keep, shown, setShown])
 
-  if (!admin || !s || !notice?.show) return null
+  if (hidden || !admin || !s || !notice?.show) return null
   const left = s.secondsLeft != null ? `About ${totalLength(s.secondsLeft)} left` : null
   const count = `${s.analysedTracks.toLocaleString('en-GB')} of ${s.totalTracks.toLocaleString('en-GB')}`
   return (

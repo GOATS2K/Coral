@@ -118,12 +118,13 @@ A 401 of the current session:
   - No username saved either: there was no earlier account to compare with. The files stay.
 
 What is deleted: only Coral's own download files, with names of the form `<track id>.<container>`, in Coral's Downloads
-folder. "Remove all downloads" empties the whole folder today; it gets the same rule.
+folder. "Remove all downloads" empties the whole folder today; it gets the same rule. Other files in the folder no longer count in the downloads' size, so they can't make Sign out ask.
 
 ### 5. Sign out asks first
 
-- With downloads on the phone, Sign out asks, with their size. iOS's own confirmation dialog, as "Remove all downloads"
-  uses in Settings.
+- With downloads on the phone, Sign out asks, with their size. It uses the app's action sheet from the design rules
+  (`bottomActionSheet`), as "Remove all downloads" does, with a title line. (An earlier version of this plan called that
+  sheet iOS's own dialog; it is Coral's.)
 - With nothing on the phone it signs out without asking, also when a first download has only started.
 - The dialog is built first, with a `#Preview` and a shot case. Its picture goes to the user with `add_screenshot`, light
   and dark, before QA. The rest is built meanwhile. If the user changes the dialog, it is changed before QA.
@@ -150,8 +151,10 @@ Listening history and saved covers stay on the phone at Sign out. That is today'
 | `Coral/App/RemoteControl.swift`, `RemoteControl+Playing.swift` | `leave()`: last "paused" report, then close |
 | `Coral/App/CoralApp.swift` | gives `AppModel` the `RemoteControl` |
 | `Coral/Player/Player.swift`, `Player+PlayOn.swift` | `signedOut()`, the task for all reports, Start radio's check |
-| `Coral/Player/Downloads.swift`, `DownloadStore.swift`, `DownloadRunner.swift` | delete all, the mark, finishing it at launch, only Coral's files |
-| `Coral/UI/Settings/AccountPage.swift` | the question before Sign out |
+| `Coral/Player/Downloads.swift`, `DownloadStore.swift` | delete all, the mark, finishing it at launch, only Coral's files |
+| `Coral/Player/DownloadSession.swift`, `DownloadLink.swift` | `ended()`: waits until the cancelled transfers have ended |
+| `Coral/UI/Settings/AccountPage.swift`, `AboutPreview.swift`, `Coral/UI/NavBar.swift` | the question before Sign out, its preview, the sheet's title line |
+| `Coral/App/UITestProbe.swift`, `StartRadio.swift` | the DEBUG value for silence; no notice after a sign-out |
 | `Coral/UI/Library/ArtistView.swift`, `Coral/UI/SearchView.swift` | the check after the wait |
 | `CoralTests/Shots/ShotCases.swift` | the dialog's shot case |
 | `CoralTests/SignOutTests.swift` | new |

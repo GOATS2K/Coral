@@ -53,8 +53,10 @@ protocol DownloadTransport: AnyObject, Sendable {
     /// Starts a task and returns its id. `mobile`: it may use mobile data and Low Data Mode.
     func start(_ url: URL, tag: DownloadTag, mobile: Bool) -> Int
     func cancel(_ id: Int)
-    /// Cancels every task (Remove all).
+    /// Cancels every task (Remove all, Sign out).
     func cancelAll()
+    /// Waits, after `cancelAll`, until the tasks have ended: a file that still landed is in the folder then.
+    func ended() async
 }
 
 /// The background URLSession for downloads: transfers go on while Coral is suspended, and iOS launches Coral again
@@ -157,6 +159,16 @@ final class DownloadSession: NSObject, DownloadTransport, URLSessionDownloadDele
 
     func cancelAll() {
         session.getAllTasks { tasks in tasks.forEach { $0.cancel() } }
+    }
+
+    func ended() async {
+        // A cancelled task leaves the list in a moment. At most 5 s, for one iOS doesn't let go.
+        for _ in 0..<100 {
+            if await session.allTasks.isEmpty { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        // Its last delegate call may still run.
+        await withCheckedContinuation { k in queue.addOperation { k.resume() } }
     }
 
     private func send(_ e: DownloadEvent) {

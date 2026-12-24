@@ -52,12 +52,21 @@ The endpoints are in main and answer on the test server. Nothing is missing.
 - **Shuffle:** `GET /api/tracks/shuffle?limit=500`, with `find` when Find in tracks has text. With text it plays
   exactly the matches, up to 500, long and hidden ones included. The queue plays the server's order from its first
   track. The shuffle button in Now playing stays off, as in #466.
-- **Play and a row:** one `GET /api/tracks/page` request, with up to 100 rows before the row and 500 from it. The queue
+- **Play and a row:** with the server's list on screen, one `GET /api/tracks/page` request, with up to 100 rows before the row and 500 from it. The queue
   starts at that row. With the shuffle button on, that row plays first and the rest follow in random order.
 - **Late answers:** an answer is dropped when the user started something else after the tap.
 - **Failure:** the glass notice says "Can’t shuffle. Try again." or "Can’t play. Try again." The queue stays.
-- **Offline:** no request. Shuffle takes up to 500 of the downloaded tracks, with the same rules. The phone knows the
-  hidden tracks from its last load of them.
+- **The downloaded list on screen** (offline, while the server's first answer loads, or after it failed): Play, a row
+  and Shuffle play from that list, with no request. Its rows have other places than the server's, so its places are
+  never sent to the server. The list a row was drawn from decides, also when the server's list arrives during the tap.
+  - Play and a row: the same window, up to 100 rows before the row and 500 from it, in the list's sort and Find.
+  - Shuffle: up to 500 of the downloaded tracks, with the same rules for long and hidden tracks and for Find.
+  - C's Shuffle button has no list on screen: it asks the server when online, and uses the downloads when offline.
+- **Hidden tracks are saved on the phone.** Today `Recommendations.hidden` is only in memory and starts empty, so after
+  an offline launch no track counts as hidden. The ids go into the app database (`LibraryStore`, a new table) after
+  each load from the server and each hide or recommend again, and only the rows that changed are written. The launch's
+  restore reads them back, and a list the server already sent wins over the saved one. Sign out clears them, and a
+  restore still running then does not bring them back. After the update, the first load from the server fills the table.
 - **Play on:** goes through `Player.play` as now. The hub takes 500 tracks since #466.
 
 ## 3. The Tracks page loads in pages
@@ -86,6 +95,8 @@ The two error lines are #466's.
 - `Coral/UI/Collections/TracksView.swift`: reads pages. The split into page, sort button and content stays only with B.
 - `Coral/App/LibraryTracks.swift`: pages, total, Find and sort through the server; the local list for offline.
 - New `Coral/App/TrackShuffle.swift`: the Shuffle, Play and row requests, late answers and the offline rules.
+- `Coral/App/Recommendations.swift`, `App/LibraryStore.swift` (and its owner's tables), `App/AppModel.swift` (restore
+  and Sign out): the saved hidden ids.
 - `Coral/App/Playlists.swift`, `UI/OfflineViews.swift`: a notice with no cover (on this branch).
 - `openapi/openapi-generator-config.yaml`: `TrackPage` and `Shuffle` in, `Tracks` out. Then `scripts/generate-client.sh`.
 - `docs/design/ios/README.md`: the way to Tracks, Shuffle's rules, the "#" order, the notice with no cover.
@@ -95,7 +106,9 @@ The two error lines are #466's.
 - **Unit** (`CoralTests`, fake answers): pages join in order with no double rows; a new sort or Find drops older
   answers; the "#" groups; a row's request around its place, also at the start and end; a late Shuffle answer changes
   nothing; a failure keeps the queue and shows the notice; offline Shuffle leaves out long and hidden tracks and stops
-  at 500. `TrackListTests` changes with the list.
+  at 500; with the downloaded list on screen (offline, loading, failed) Play and a row start the right track and send no
+  request, also when the server's list arrives after the tap; the hidden ids come back after a relaunch with no server,
+  follow a hide and a recommend again, and are gone after Sign out, also when it comes during the restore. `TrackListTests` changes with the list.
 - **UI** (`TracksUITests`, coral service): the chosen way opens Tracks; Shuffle plays; two Shuffles give two queues;
   Find then Shuffle plays only matches. Then `LibraryUITests`, `PlaylistsUITests`, `OfflineUITests` and the smoke tests.
 - **By hand, for the report:** Release build with 30,000 tracks, before and after: time to Home's first frame, time to

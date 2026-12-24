@@ -7,6 +7,8 @@ struct LibraryShell<Content: View, Trailing: View>: View {
     let route: Route
     let title: String
     @ViewBuilder let trailing: () -> Trailing
+    /// Follows the title's move into the bar (a page with two controls keeps one there, so the title fits).
+    var titleInBar: Binding<Bool> = .constant(false)
     @ViewBuilder let content: () -> Content
     @State private var scrolled = false
 
@@ -21,7 +23,7 @@ struct LibraryShell<Content: View, Trailing: View>: View {
             .padding(.horizontal, 16).padding(.bottom, 190)
         }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 40 } action: { _, v in
-            withAnimation(.easeOut(duration: 0.18)) { scrolled = v }
+            withAnimation(.easeOut(duration: 0.18)) { scrolled = v; titleInBar.wrappedValue = v }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             PageBar(back: app.backTitle(route, in: section), title: scrolled ? title : nil, frosted: scrolled, trailing: trailing)
@@ -36,7 +38,7 @@ struct LibraryShell<Content: View, Trailing: View>: View {
 
 extension LibraryShell where Trailing == EmptyView {
     init(route: Route, title: String, @ViewBuilder content: @escaping () -> Content) {
-        self.init(route: route, title: title, trailing: { EmptyView() }, content: content)
+        self.init(route: route, title: title, trailing: { EmptyView() }, titleInBar: .constant(false), content: content)
     }
 }
 

@@ -15,6 +15,18 @@ export function Spinner({ label = 'Loading' }: { label?: string }) {
   )
 }
 
+/** A progress ring in the text colour on the ring track. */
+export function Ring({ fraction }: { fraction: number }) {
+  const r = 9
+  const c = 2 * Math.PI * r
+  return (
+    <svg className="ring" width="22" height="22" viewBox="0 0 24 24" fill="none" strokeWidth="2.4" aria-hidden="true">
+      <circle cx="12" cy="12" r={r} stroke="var(--ring-track)" />
+      <circle cx="12" cy="12" r={r} stroke="var(--text)" strokeLinecap="round" strokeDasharray={`${c * fraction} ${c}`} transform="rotate(-90 12 12)" />
+    </svg>
+  )
+}
+
 /** A spinner and a line, shown only once loading has taken 300ms. */
 export function Loading({ active, text }: { active: boolean; text: string }) {
   if (!useDelayed(active)) return null

@@ -1058,3 +1058,7 @@ input.tl-time { background: var(--field-bg); color: var(--text); outline: 0; box
   .mix-offer > .pill { order: 2; margin-left: 34px; }
 }
 .state-loading + .tl-page, .state-error + .tl-page { margin-top: 24px; }
+button.tl-maybe { border: 0; font-family: inherit; cursor: pointer; }
+button.tl-maybe:hover { background: var(--tile); box-shadow: inset 0 0 0 1px var(--hairline); }
+.tl-group { margin: 0; padding: 4px 12px 8px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
+.tl-check { width: 18px; height: 18px; flex: none; color: var(--accent-text); }

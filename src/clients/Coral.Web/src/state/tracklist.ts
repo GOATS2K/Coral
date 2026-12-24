@@ -3,7 +3,7 @@ import type { Track } from '../api/client'
 import { currentAtom, positionAtom } from './atoms'
 
 /** One tune of a mix. track: it is in the library. name: known by name only. Neither: ID - ID. */
-export interface Tune { key: number; at: number; track?: Track; name?: { artist: string; title: string }; /** Coral isn't sure. */ maybe?: boolean; /** Played over the one before (a double drop): "w/". */ over?: boolean }
+export interface Tune { key: number; at: number; track?: Track; name?: { artist: string; title: string }; /** Coral isn't sure. */ maybe?: boolean; /** The library's tracks it can be, best first, with the one shown. They stay after the user picks one. */ matches?: Track[]; /** Played over the one before (a double drop): "w/". */ over?: boolean }
 
 export const mixAtom = atom<Track | null>(null)
 export const tunesAtom = atom<Tune[]>([])

@@ -20,6 +20,7 @@ import { Page } from '../ui/Shell'
 import { PickList } from '../lib/picking'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { PageState } from '../ui/States'
+import { MixOffer } from '../ui/Tracklist'
 
 /** The details line starts with the genre when more than half the tracks share it. */
 function details(a: AlbumDto) {
@@ -100,6 +101,7 @@ export function Album() {
           />
         </div>
       </div>
+      <MixOffer tracks={tracks} />
       <PickList.Provider value={tracks}>
       <div className="tracks">
         {discs.map((d) => (
@@ -128,7 +130,7 @@ export function Album() {
       {!compilation && mainArtist && more.length > 0 && <>
         {/* A rule between Sonically similar and More by. */}
         {!!similar.data?.length && <hr className="section-rule" aria-hidden="true" />}
-        <Section title={`More by ${mainArtist.name}`} more={{ to: `/artists/${mainArtist.id}/discography`, label: 'See discography' }}>
+        <Section title={`More by ${mainArtist.name}`} more={{ to: `/artists/${mainArtist.id}#discography`, label: 'See discography' }}>
           <div className="cards one-row">{more.map((s) => <AlbumCard key={s.id} album={s} subtitle="type" />)}</div>
         </Section>
       </>}

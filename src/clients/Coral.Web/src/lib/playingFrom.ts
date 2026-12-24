@@ -23,7 +23,8 @@ export function playingFrom(track: Track, context: PlaybackContext | null, album
       const a = track.artists.find((x) => x.id === id)
       return a ? { to: `/artists/${id}`, name: a.name } : album
     }
-    case 'discography': return id ? { to: `/artists/${id}/discography`, name: 'Discography' } : album
+    // The Discography page is part of the artist page now; other apps may still send this kind.
+    case 'discography': return id ? { to: `/artists/${id}`, name: track.artists.find((x) => x.id === id)?.name ?? context.name ?? null } : album
     case 'favourites': return { to: '/favourites', name: 'Favourites' }
     case 'tracks': return { to: '/tracks', name: 'Tracks' }
     case 'search': return id ? { to: `/search?q=${encodeURIComponent(id)}`, name: 'Search' } : album

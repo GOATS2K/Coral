@@ -1,9 +1,9 @@
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useState, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api, APIError, get, setUnauthorizedHandler, type User } from './api/client'
-import { clearUserData, keys, loadExcluded, scanFinished, scanMoved, usePlaylists } from './api/queries'
+import { mixesChanged, clearUserData, keys, loadExcluded, scanFinished, scanMoved, usePlaylists } from './api/queries'
 import { panelLimits, sideLimits } from './lib/barWidths'
 import { onLibrary } from './lib/libraryHub'
 import { loadAlbums } from './lib/albums'
@@ -15,7 +15,7 @@ import { Artist } from './pages/Artist'
 import { CantReachPage, SignIn, Setup } from './pages/Auth'
 import { Home } from './pages/Home'
 import { NowPlayingPage } from './pages/NowPlaying'
-import { Albums, Artists, Discography, Favourites, Playlist, Recent, Tracks } from './pages/Library'
+import { Albums, Artists, Favourites, Playlist, Recent, Tracks } from './pages/Library'
 import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
@@ -25,6 +25,9 @@ import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
 import { Edge } from './ui/Edge'
 import { MenuHost } from './ui/MenuHost'
+import { MixPage, MixPanel } from './ui/Tracklist'
+import { shownMixAtom } from './state/tracklist'
+import { usePlayingMix } from './lib/mixes'
 import { HeldScanOffer } from './ui/GpuOffer'
 import { ToastHost } from './ui/Toast'
 import { PlaylistDialogs } from './ui/PlaylistDialogs'
@@ -65,9 +68,10 @@ function Shell() {
   useQuery({ queryKey: keys.allAlbums, queryFn: loadAlbums })
   usePlaylists()
   useQuery({ queryKey: keys.excluded, queryFn: loadExcluded })
+  usePlayingMix()
   // A scan finished anywhere (another client, the file watcher): every library page refreshes. After the hub was
   // down, a scan may have finished unheard: the same refresh, once. While a scan runs, its saved tracks show on Home.
-  useEffect(() => onLibrary({ progress: scanMoved, complete: () => void scanFinished(), reconnected: () => void scanFinished() }), [])
+  useEffect(() => onLibrary({ progress: scanMoved, complete: () => void scanFinished(), reconnected: () => void scanFinished(), mix: (id) => void mixesChanged(id) }), [])
   return (
     <div id="shell" style={style} className={playing ? undefined : 'no-player'}>
       <div className="app">
@@ -83,10 +87,11 @@ function Shell() {
             <Route path="/queue" element={<Queue />} />
             <Route path="/albums" element={<Albums />} />
             <Route path="/artists" element={<Artists />} />
-            <Route path="/artists/:id/discography" element={<Discography />} />
+            <Route path="/artists/:id/discography" element={<ToArtist />} />
             <Route path="/playlists/:id" element={<Playlist />} />
             <Route path="/favourites" element={<Favourites />} />
             <Route path="/recent" element={<Recent />} />
+            <Route path="/mixes/:id" element={<MixPage />} />
             <Route path="/tracks" element={<Tracks />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/settings/account" element={<Account />} />
@@ -100,7 +105,7 @@ function Shell() {
             <Route path="*" element={<Pending title="Not found" />} />
           </Routes>
         </div>
-        {open && playing && <NowPlayingPanel style={style} />}
+        {open && playing && <SidePanel style={style} />}
         <Edge side="left" atom={sideWidthAtom} limits={sideLimits} label="Width of the sidebar" />
         {open && playing && <Edge side="right" atom={panelWidthAtom} limits={panelLimits} label="Width of Up next" />}
       </div>
@@ -198,4 +203,16 @@ export default function App() {
   if (setup) return <Setup onDone={recheck} />
   if (!user) return <SignIn local={local} onSignedIn={recheck} />
   return <BrowserRouter><Shell /></BrowserRouter>
+}
+
+/** The old Discography page: its releases are on the artist page now. */
+function ToArtist() {
+  const { id = '' } = useParams()
+  return <Navigate to={`/artists/${id}`} replace />
+}
+
+/** While a mix plays, its tracklist takes the place of Up next once it has lines. */
+function SidePanel({ style }: { style: React.CSSProperties }) {
+  const mix = useAtomValue(shownMixAtom)
+  return mix ? <MixPanel mix={mix} style={style} /> : <NowPlayingPanel style={style} />
 }

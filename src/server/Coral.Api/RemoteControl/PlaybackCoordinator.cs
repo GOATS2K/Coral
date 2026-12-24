@@ -36,6 +36,9 @@ public class PlaybackCoordinator : BackgroundService
     public static string UserGroup(Guid userId) => $"playback-user:{userId}";
     public static string DeviceGroup(Guid deviceId) => $"playback-device:{deviceId}";
 
+    /// <summary>A device of any user plays. Work that can wait leaves the computer to it.</summary>
+    public bool AnyPlaying { get; private set; }
+
     /// <summary>Runs `change` in turn, sends the messages it returns, and returns its result.</summary>
     public async Task<T> Run<T>(Func<DateTimeOffset, PlaybackSessions, T> change, Func<T, List<PlaybackMessage>> messagesOf)
     {
@@ -84,6 +87,7 @@ public class PlaybackCoordinator : BackgroundService
                 await work();
                 // The tag editor writes a waiting file as soon as no device has it open
                 _playing.Update(_sessions.OpenTrackIds());
+                AnyPlaying = _sessions.AnyPlaying;
             }
             catch (Exception e)
             {

@@ -9,6 +9,8 @@ namespace Coral.Desktop.Views.Controls;
 public static class Converters
 {
     public static readonly IValueConverter PlayPauseLabel = new FuncValueConverter<bool, string>(playing => playing ? "Pause" : "Play");
+    /// <summary>A heart button's name and tooltip: what a click does.</summary>
+    public static readonly IValueConverter FavouriteName = new FuncValueConverter<bool, string>(on => on ? "Remove from favourites" : "Add to favourites");
 
     /// <summary>0...100 ↔ 0...1 (volume).</summary>
     public static readonly IValueConverter Percent = new PercentConverter();

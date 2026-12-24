@@ -231,6 +231,7 @@ public class ShowInExplorerTests : IDisposable
         Assert.Equal("Can’t find this file.", _shell.Toast?.Text);
     }
 
+    // The URI is made from the path's text alone, so these use Linux paths on every system, and no files.
     [Theory]
     [InlineData("01 Track with spaces.flac")]
     [InlineData("02 Comma, and \"quotes\".flac")]
@@ -239,7 +240,7 @@ public class ShowInExplorerTests : IDisposable
     [InlineData("05 Björk Café.flac")]
     public void TheLinuxUriKeepsEveryName(string name)
     {
-        var file = RealFile(name);
+        var file = "/home/me/Music/" + name;
         var uri = FileReveal.FileUri(file);
         Assert.StartsWith("file:///", uri);
         Assert.DoesNotContain(' ', uri);
@@ -250,11 +251,9 @@ public class ShowInExplorerTests : IDisposable
     [Fact]
     public void TheLinuxUriKeepsAVeryLongPath()
     {
-        var folder = TestTemp.Dir("coral-reveal").FullName;
-        for (var i = 0; i < 4; i++) folder = Path.Combine(folder, new string((char)('a' + i), 80) + " folder");
-        Directory.CreateDirectory(folder);
-        var file = Path.Combine(folder, "01 Long, long track.flac");
-        File.WriteAllText(file, "");
+        var folder = "/home/me/Music";
+        for (var i = 0; i < 4; i++) folder += "/" + new string((char)('a' + i), 80) + " folder";
+        var file = folder + "/01 Long, long track.flac";
         Assert.True(file.Length > 300);
         Assert.Equal(file, Uri.UnescapeDataString(FileReveal.FileUri(file)["file://".Length..]));
     }

@@ -373,7 +373,7 @@ i.split .yr { flex: none; white-space: pre; }
 .cards.tall { row-gap: 32px; }
 .hero > .art.mosaic-art { overflow: hidden; }
 .mosaic-art .mosaic { width: 100%; height: 100%; border-radius: 0; outline: none; }
-.disco { scroll-margin-top: 72px; }
+.disco-all { scroll-margin-top: 72px; }
 .narrow-actions { display: none; }
 
 /* MARK: Narrow Now playing */
@@ -548,7 +548,7 @@ dialog.chooser::backdrop { background: var(--scrim); }
   .artist-grid { grid-template-columns: minmax(0, 1fr); margin: 0 -12px; }
   .tab-row { flex-wrap: wrap; }
   .search-field.find { width: 100%; }
-  .disco { scroll-margin-top: 16px; }
+  .disco-all { scroll-margin-top: 16px; }
 }
 
 /* Artist: Your most played, two columns of up to five */
@@ -1304,6 +1304,157 @@ dialog.dlg.cover-view { width: min(760px, calc(100dvh - 180px)); margin: auto; p
 .te-case { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .te-case .segmented button { white-space: nowrap; }
 @media (max-width: 767px) { .te-clean { flex-direction: column; align-items: stretch; gap: 14px; } .te-case .segmented { max-width: 100%; overflow-x: auto; } }
+
+/* MARK: Artist page discography.
+   List (the default): one line per release (cover, title, icons), then its tracks. A small bar with its cover, title
+   and Play stays at the top while its tracks scroll. Grid (compact): covers. A click opens the album page. */
+/* No artist pictures: the name stands on its own, and the music starts higher up. */
+.artist-hero { margin: 24px 0 40px; }
+.artist-hero h1 { font-size: 64px; line-height: 72px; }
+.artist-hero .details { font-size: 15px; line-height: 20px; margin-top: 4px; }
+/* Only the colour of the newest cover: an even gradient. The blurred cover, stretched over a wide window, made blotches. */
+.page:has(.artist-hero) .wash-art { display: none; }
+.page:has(.artist-hero) .wash { height: max(var(--wash-h), 62vh); }
+:root:not([data-theme='light']) .page:has(.artist-hero) .wash { background: linear-gradient(180deg, var(--wash-0) 0, color-mix(in oklab, var(--wash-0) 78%, var(--ground)) 22%, color-mix(in oklab, var(--wash-0) 48%, var(--ground)) 46%, color-mix(in oklab, var(--wash-0) 20%, var(--ground)) 72%, var(--ground) 100%); }
+.disco-all { --album-gap: 72px; }
+.disco-all.grid { --album-gap: 48px; }
+.disco-all > .h2 { margin-bottom: 8px; }
+.disco-all > .h2 h2 { font-size: 28px; line-height: 36px; }
+.disco-bar { position: sticky; top: 64px; z-index: 2; display: flex; align-items: center; gap: 16px; height: 56px; margin: 0 calc(-1 * var(--gutter)) 16px; padding: 0 var(--gutter); transition: background .2s, box-shadow .2s; }
+.disco-bar.stuck { background: var(--ground); box-shadow: inset 0 -1px 0 var(--hairline); }
+/* Once the bar is stuck, the top bar above it is solid too, so no track shows through between them. */
+.page:has(.disco-bar.stuck) .topbar { background: var(--ground); backdrop-filter: none; box-shadow: none; }
+.stuck-mark { height: 0; }
+.disco-bar .chips { margin: 0; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.disco-bar .chip { flex: none; white-space: nowrap; }
+.disco-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.disco-tools > .ib { background: var(--pill); }
+.disco-type { margin: 0 0 var(--album-gap); }
+.disco-type:last-child, .disco-type > .release-block:last-child { margin-bottom: 0; }
+.disco-type > .h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0 0 24px; }
+.disco-type > .h3 h3 { font-size: 22px; line-height: 28px; font-weight: 700; }
+.disco-type > .h3 button.link { font-size: 15px; font-weight: 600; flex: none; }
+/* Disc headings as on the album page: 8 above the first, 24 above the next. flow-root keeps the 8 inside the list, so a
+   release's height is known from its tracks and discs (lib/discography.ts tracksHeight). */
+.rt-list { display: flow-root; }
+.rt-list .disc { height: 32px; margin: 8px 0 0; padding: 7px 12px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
+.rt-list .disc ~ .disc { margin-top: 24px; }
+.rt-skeleton { margin: 0 12px; background: linear-gradient(transparent 19px, var(--skeleton, rgba(255, 255, 255, .06)) 19px 33px, transparent 33px) 52px 0 / 200px 52px repeat-y; }
+/* List: a release block. Only the blocks near the window are drawn; the others are one box of their height (.far), so
+   3,000 tracks scroll smoothly. The block reaches to the page's edges: the rows' highlight and the small bar stick out
+   over the covers' line. Rows keep clear of the bars when the keys move to them (top bar 64, the bar 56, the small bar 64;
+   phones: the bar 52, the small bar 60). */
+.release-block { margin: 0 calc(-1 * var(--gutter)) var(--album-gap); padding: 0 var(--gutter); }
+.release-block .tr { scroll-margin: 184px 0 96px; }
+.release-block .rt-list { margin: 16px -12px 0; }
+/* One release: the title at the cover's top edge, the icons at its bottom edge, as on the album page. */
+.rb-line { display: flex; align-items: center; gap: 20px; padding: 0 0 16px; box-shadow: inset 0 -1px 0 var(--hairline); }
+.rb-art { flex: none; display: block; }
+.rb-line .art { display: block; width: 128px; height: 128px; border-radius: 8px; outline: .5px solid var(--edge); outline-offset: -.5px; object-fit: cover; }
+.rb-line .art.art-tile { display: grid; place-items: center; }
+.rb-line .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.rb-line h3 { font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+.rb-line h3 a:hover, .rb-details a:hover { text-decoration: underline; }
+.rb-line .details { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.rb-details a { color: var(--text); }
+.rb-play { display: flex; align-items: center; gap: 4px; margin-top: auto; }
+.rb-play .ib { color: var(--secondary); }
+.rb-play .ib.glass { color: var(--text); margin-right: 4px; }
+.rb-play .ib:not(.glass):hover { background: var(--row-hover); color: var(--text); }
+.rb-play .ib.on { color: var(--accent-text); }
+.rb-line .rb-circle { display: none; }
+/* The small bar: it sits on the block's top edge and shows while the block's line is above it. */
+.rb-mini { position: sticky; top: 120px; z-index: 1; height: 0; margin: 0 calc(-1 * var(--gutter)); }
+.rb-mini > div { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 var(--gutter); background: var(--ground); box-shadow: inset 0 -1px 0 var(--hairline); visibility: hidden; opacity: 0; transition: opacity .15s, visibility .15s; }
+.rb-mini > div.on { visibility: visible; opacity: 1; }
+.rb-mini-art { width: 44px; height: 44px; border-radius: 4px; flex: none; object-fit: cover; }
+.rb-mini b { font-size: 17px; line-height: 22px; font-weight: 600; }
+.rb-mini .ib.lg { width: 40px; height: 40px; }
+.rb-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: inherit; color: inherit; text-decoration: none; border-radius: 8px; -webkit-tap-highlight-color: transparent; }
+.rb-link:active { opacity: .6; }
+.rb-link:focus-visible { outline: 2px solid var(--accent, var(--text)); outline-offset: 4px; }
+/* Grid. */
+.disco-all .cards.wrap { row-gap: 40px; }
+.disco-all.grid .cards.wrap { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+@media (min-width: 768px) {
+  .rb-line .meta { align-self: stretch; margin-top: .25em; }
+  .rb-line h3 { margin-top: -7px; }
+  .rb-mini .rb-link { flex: none; max-width: calc(100% - 64px); }
+}
+@media (max-width: 767px) {
+  .artist-hero { margin: 8px 0 24px; }
+  /* No artist picture: the name, the count line and the buttons stand at the left, as on big screens. */
+  .artist-hero, .artist-hero .meta { align-items: flex-start; text-align: left; }
+  .artist-hero .buttons { justify-content: flex-start; }
+  .artist-hero h1 { font-size: 34px; line-height: 40px; }
+  .disco-all { --album-gap: 48px; }
+  .disco-all.grid { --album-gap: 40px; }
+  .disco-all > .h2 { display: none; }
+  .disco-bar { top: 0; height: 52px; gap: 8px; }
+  .disco-type { margin-bottom: 24px; }
+  .disco-type > .h3 { margin-bottom: 16px; }
+  .disco-type > .h3 h3 { font-size: 20px; line-height: 26px; }
+  .release-block .rt-list { margin-top: 8px; }
+  /* The icons go; a Play circle at the right, under the thumb. */
+  .rb-line { gap: 16px; }
+  .rb-line .art { width: 88px; height: 88px; }
+  .rb-line h3 { font-size: 20px; line-height: 26px; }
+  .rb-play { display: none; }
+  .rb-line .rb-circle { display: flex; width: 44px; height: 44px; }
+  .rb-mini { top: 52px; }
+  .release-block .tr { scroll-margin: 112px 0 160px; }
+  .rb-mini > div { height: 60px; }
+  .disco-all .cards.wrap { row-gap: 32px; }
+}
+
+/* MARK: Tracklist of a mix (design) */
+dialog.dlg.tracklist { margin: auto; width: 720px; height: min(760px, calc(100dvh - 64px)); padding: 0; }
+.dlg.tracklist form { display: flex; flex-direction: column; height: 100%; padding: 24px; box-sizing: border-box; }
+.dlg.tracklist .dlg-head, .dlg.tracklist h2 { margin-bottom: 4px; }
+.tl-sum { margin: 0 0 16px; font-size: 13px; line-height: 18px; color: var(--secondary); }
+.tl-rows { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -12px; }
+.tracklist .field { flex: none; }
+.tracklist .field + .tl-rows { margin-top: 12px; }
+.tracklist .field.tl-text { flex: 1; padding: 12px 16px; resize: none; font-size: 15px; line-height: 24px; }
+.tl-foot { display: flex; gap: 12px; margin-top: 16px; }
+.tl-time { width: 64px; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--secondary); font: inherit; font-size: 13px; text-align: right; box-sizing: border-box; }
+button.tl-time:hover { background: var(--field-bg); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--text); }
+input.tl-time { background: var(--field-bg); color: var(--text); outline: 0; box-shadow: 0 0 0 2px var(--accent-text); }
+.tracklist .tr { padding: 0 12px 0 4px; }
+.tracklist .tr .d { display: none; }
+.tracklist .tr .k, .tracklist .tr .bpm { display: block; }
+.tracklist .tr .bpm { width: 64px; }
+.tracklist .tr .k.camelot { width: 32px; }
+.tl-rows .tr .more { display: flex; opacity: 1; }
+.tl-id .t b { color: var(--secondary); }
+@media (max-width: 767px) { dialog.dlg.tracklist { width: 100vw; max-width: 100vw; height: calc(100dvh - 24px); margin: 24px 0 0; border-radius: 16px 16px 0 0; } .dlg.tracklist form { padding: 20px 16px; } .tracklist .tr { gap: 8px; padding: 0 4px 0 0; } .tl-time { width: 52px; padding: 0 4px; } }
+.tl-gap { flex: 1; }
+.tl-time.over { color: var(--secondary); opacity: .75; }
+.tl-maybe { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; background: var(--pill); color: var(--text); font-style: normal; font-size: 11px; line-height: 16px; font-weight: 600; vertical-align: 1px; }
+.tl-unsure .t b { color: var(--secondary); }
+.tl-page .tl-rows { overflow: visible; }
+.tl-page .tr { padding-left: 4px; } .tl-page .tr .d { display: none; }
+.tl-panel .tl-rows { margin: 0; overflow: visible; }
+.tl-panel .tr { padding: 0 4px; gap: 10px; } .tl-panel .tr .d { display: none; } .tl-panel .tl-time { width: 50px; padding: 0 4px; }
+.tl-done { opacity: .5; } .tl-done:hover { opacity: 1; }
+.now .tl-now { display: block; max-width: 100%; text-align: left; font-size: 15px; line-height: 20px; }
+@media (max-width: 767px) { .tracklist .tr .more { margin-left: 4px; } .tracklist .tr .bpm { width: auto; } }
+.slider .mark { position: absolute; width: 2px; height: 4px; margin-left: -1px; background: var(--ground); pointer-events: none; }
+.slider-tip { position: absolute; bottom: 18px; transform: translateX(-50%); padding: 4px 8px; border-radius: 6px; background: var(--menu, #22272f); color: var(--text); box-shadow: var(--shadow-1); font-size: 12px; line-height: 16px; white-space: pre; pointer-events: none; z-index: 5; }
+@media (max-width: 767px) {
+  .tl-hero .buttons { gap: 8px; }
+  .tl-hero .pill.text { padding: 0 18px; }
+  .mix-offer { gap: 8px 12px; padding: 12px 8px 12px 16px; }
+  .mix-offer .msg { flex: 1 0 calc(100% - 100px); }
+  .mix-offer > .ib { order: 1; }
+  .mix-offer > .pill { order: 2; margin-left: 34px; }
+}
+.state-loading + .tl-page, .state-error + .tl-page { margin-top: 24px; }
+button.tl-maybe { border: 0; font-family: inherit; cursor: pointer; }
+button.tl-maybe:hover { background: var(--tile); box-shadow: inset 0 0 0 1px var(--hairline); }
+.tl-group { margin: 0; padding: 4px 12px 8px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--secondary); }
+.tl-check { width: 18px; height: 18px; flex: none; color: var(--accent-text); }
+
 /* MARK: Edges that can be dragged: the sidebar and Up next */
 /* Set by Edge.tsx on .app. Not inherited: else every element on the page gets new styles for each movement. */
 @property --side-user { syntax: '<length>'; inherits: false; initial-value: 240px; }

@@ -303,11 +303,15 @@ public class RemoteControlTests
 
             // Picking a device there takes over without the old queue playing, then plays what was just tried.
             player.Play(tracks, 1);
+            Assert.Equal([PlaybackCommandKind.SetShuffle, PlaybackCommandKind.PlayTracks], player.Attempted!.Select(c => c.Kind));
+            // From a tune of a mix: the device starts there too
+            player.Play(tracks, 1, at: 2160);
             Run(remote.PickCommand.ExecuteAsync(remote.Rows.First(r => r.Id == Browser)));
             Assert.Equal([(Browser, false)], hub.Transfers);
             Assert.Empty(hub.Commands);
             hub.Events!.StateChanged(State(1, Browser, null, false));
-            Until(() => hub.Commands.Count == 2);
+            Until(() => hub.Commands.Count == 3);
+            Assert.Equal((PlaybackCommandKind.Seek, 2_160_000), (hub.Commands[2].Kind, hub.Commands[2].PositionMs));
             Assert.Equal(PlaybackCommandKind.SetShuffle, hub.Commands[0].Kind);
             Assert.Equal(PlaybackCommandKind.PlayTracks, hub.Commands[1].Kind);
             Assert.Equal(tracks.Select(t => t.Track.Id), hub.Commands[1].TrackIds!);
@@ -321,7 +325,7 @@ public class RemoteControlTests
             Dispatcher.UIThread.RunJobs();
             player.Play(tracks);
             Assert.Contains(hub.Commands, c => c.Kind == PlaybackCommandKind.PlayTracks);
-            Assert.Equal(6, banners.Count(b => b.Title == "This computer can’t play audio"));
+            Assert.Equal(7, banners.Count(b => b.Title == "This computer can’t play audio"));
 
             // Alone: no pill.
             hub.Events!.DevicesChanged([Device(Me, "satellite", PlaybackDeviceKind.Desktop)]);

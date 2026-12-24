@@ -1,6 +1,7 @@
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Services;
+using Coral.Services.Mixes;
 using Coral.Services.ChannelWrappers;
 using Coral.Services.DataMigrations;
 using Coral.Services.Indexer;
@@ -184,6 +185,7 @@ public class ScanWorker : BackgroundService
             _logger, cancellationToken);
 
         _logger.LogInformation("Completed indexing of {Directory}", library.LibraryPath);
+        await FollowMixes(scope, cancellationToken);
 
         // Only check for missing embeddings on re-scans, not initial library additions
         // (initial scans already queue all tracks via Create events)
@@ -203,6 +205,19 @@ public class ScanWorker : BackgroundService
         // Completes now if nothing was queued for embeddings, else when the last queued embedding is done. Files that
         // were updated or skipped queue none, so counting files (ExpectedTracks) would never complete such a scan.
         await reporter.IndexingFinished(job.RequestId);
+    }
+
+    /// <summary>The tracklists of mixes whose files moved find them again. A failure never stops the scan.</summary>
+    private async Task FollowMixes(AsyncServiceScope scope, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<MixFiles>().FollowAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Couldn't check the files of the mixes. The next scan tries again.");
+        }
     }
 
     /// <summary>How often clients hear how many files the listing found. Tests make it shorter.</summary>
@@ -371,6 +386,8 @@ public class ScanWorker : BackgroundService
                 // Continue with other renames even if one fails
             }
         }
+
+        await FollowMixes(scope, cancellationToken);
 
         // Complete the scan immediately (no embeddings needed for renames)
         await reporter.CompleteScan(job.RequestId);

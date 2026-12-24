@@ -1998,6 +1998,12 @@ export interface components {
             tracks: components["schemas"]["SimpleTrackDto"][];
             genres: components["schemas"]["GenreDto"][];
         };
+        AlbumMoveDto: {
+            /** Format: uuid */
+            from: string;
+            /** Format: uuid */
+            to: string;
+        };
         AlbumRecommendationDto: {
             album: components["schemas"]["SimpleAlbumDto"];
             /** Format: int32 */
@@ -2986,6 +2992,7 @@ export interface components {
             /** Format: int32 */
             saved: number;
             canUndo: boolean;
+            albumMoves: components["schemas"]["AlbumMoveDto"][];
         };
         TakeOverDto: {
             state: components["schemas"]["PlaybackStateDto"];

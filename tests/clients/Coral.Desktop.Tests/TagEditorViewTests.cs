@@ -53,7 +53,7 @@ public class TagEditorViewTests
 
     private static readonly IReadOnlyList<TrackTagsDto> Read = [Tags(1), Tags(2), Tags(3)];
 
-    private static TagsSaveResultDto Saved(int saved, params FileResultDto[] results) => new() { Results = results, Saved = saved, CanUndo = true };
+    private static TagsSaveResultDto Saved(int saved, params FileResultDto[] results) => new() { Results = results, Saved = saved, CanUndo = true, AlbumMoves = [] };
 
     private static FileResultDto File(int n, FileOutcome outcome, string? reason = null) =>
         new() { TrackId = Tracks[n - 1].Id, FileName = Tags(n).FileName, Outcome = outcome, Reason = reason, CanSaveInCoral = reason is not null };
@@ -190,7 +190,7 @@ public class TagEditorViewTests
     [Fact]
     public async Task ASaveSendsThePatchBody()
     {
-        var handler = new Recorder("""{"results":[],"saved":1,"canUndo":true}""");
+        var handler = new Recorder("""{"results":[],"saved":1,"canUndo":true,"albumMoves":[]}""");
         var api = new CoralApi(new Uri("http://203.0.113.5:5036/"), new Tokens("token", null), _ => { }, () => { }, handler);
         var id = Guid.NewGuid();
 
@@ -413,6 +413,33 @@ public class TagEditorViewTests
         using var stream = new MemoryStream();
         bitmap.Save(stream);
         return stream.ToArray();
+    }
+
+    /// <summary>A save that empties the open album's page goes to the album its tracks are on now.</summary>
+    [AvaloniaFact]
+    public async Task AfterAnAlbumChangeTheAppGoesToTheNewAlbum()
+    {
+        var api = Api();
+        var newAlbum = Guid.NewGuid();
+        api.SaveTags(Arg.Any<IReadOnlyList<TrackTagsChangeDto>>(), Arg.Any<SaveTarget>(), Arg.Any<CancellationToken>(), Arg.Any<bool>())
+            .Returns(Saved(3, File(1, FileOutcome.Saved), File(2, FileOutcome.Saved), File(3, FileOutcome.Saved))
+                with { AlbumMoves = [new AlbumMoveDto { From = AlbumId, To = newAlbum }] });
+        var view = await ViewShell.Create(api, name: "tag-editor-follow");
+        var window = view.Window();
+        try
+        {
+            view.Shell.OpenAlbum(AlbumId);
+            var editor = await OpenFromAlbumMenu(view.Shell, window);
+            Box(window, "Album").Text = "Made Up Album (Deluxe)";
+            await Pump(() => Confirm(window).IsEffectivelyEnabled);
+            await editor.ConfirmCommand.ExecuteAsync(null);
+            await Pump(() => view.Shell.CurrentPage is AlbumPageViewModel { Id: var id } && id == newAlbum);
+            Assert.Equal(newAlbum, Assert.IsType<AlbumPageViewModel>(view.Shell.CurrentPage).Id);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     /// <summary>Typed values stay across tabs; closing with changes asks first, and Keep editing goes back as it was.</summary>

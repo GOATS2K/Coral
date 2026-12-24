@@ -39,7 +39,14 @@ public record FileResultDto(Guid TrackId, string FileName, FileOutcome Outcome, 
 
 /// <param name="Saved">Files saved, counting the ones saved later.</param>
 /// <param name="CanUndo">The save can be undone from the toast.</param>
-public record TagsSaveResultDto(List<FileResultDto> Results, int Saved, bool CanUndo);
+public record TagsSaveResultDto(List<FileResultDto> Results, int Saved, bool CanUndo)
+{
+    /// <summary>Albums the save emptied, each with the album most of its tracks went to: the app goes there.</summary>
+    public List<AlbumMoveDto> AlbumMoves { get; init; } = [];
+}
+
+/// <summary>Album <paramref name="From"/>'s tracks are now on <paramref name="To"/>; the old id leads there.</summary>
+public record AlbumMoveDto(Guid From, Guid To);
 
 public record RenameRequestDto(List<Guid> TrackIds, string Template);
 

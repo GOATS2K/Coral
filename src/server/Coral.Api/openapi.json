@@ -5525,6 +5525,23 @@
           }
         }
       },
+      "AlbumMoveDto": {
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "AlbumRecommendationDto": {
         "required": [
           "album",
@@ -8935,6 +8952,7 @@
       },
       "TagsSaveResultDto": {
         "required": [
+          "albumMoves",
           "canUndo",
           "results",
           "saved"
@@ -8953,6 +8971,12 @@
           },
           "canUndo": {
             "type": "boolean"
+          },
+          "albumMoves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumMoveDto"
+            }
           }
         }
       },

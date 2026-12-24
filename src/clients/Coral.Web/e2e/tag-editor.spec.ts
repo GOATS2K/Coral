@@ -192,3 +192,12 @@ test('closing without changes asks nothing', async ({ page }) => {
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
+
+test('after an album change the app goes to the new album', async ({ page }) => {
+  const to = albums[1].id
+  await editor(page, (body) => ({ ...all(body), albumMoves: [{ from: lowTide.id, to }] }))
+  await open(page)
+  await page.getByRole('textbox', { name: 'Album', exact: true }).fill('Low Tide (Deluxe)')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/albums/${to}$`))
+})

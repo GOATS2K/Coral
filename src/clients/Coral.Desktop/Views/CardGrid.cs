@@ -42,6 +42,12 @@ public sealed class CardGrid : Panel
         if (Near() != _shown) InvalidateMeasure();
     };
 
+    /// <summary>A card came near the window and got a tile (by its place): a list that loads in pages loads it now.</summary>
+    public event Action<int>? CardShown;
+
+    /// <summary>The places of the cards that have a tile now.</summary>
+    public IReadOnlyList<int> ShownCards => _tiles.Keys.ToList();
+
     public IReadOnlyList<CardViewModel>? Cards
     {
         get => GetValue(CardsProperty);
@@ -103,6 +109,7 @@ public sealed class CardGrid : Panel
             tile.DataContext = cards[at];
             _tiles.Add(at, tile);
             Children.Insert(_tiles.IndexOfKey(at), tile);
+            CardShown?.Invoke(at);
         }
         // The list changed: a tile takes the card that is in its place now.
         foreach (var (at, tile) in _tiles)

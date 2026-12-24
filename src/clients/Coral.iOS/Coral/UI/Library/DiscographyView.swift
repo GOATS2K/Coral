@@ -32,11 +32,12 @@ struct DiscographyView: View {
     var body: some View {
         // Offline, the library's releases (greyed where nothing is on the phone).
         let offline = app.reachability.offline
-        let own = detail.map { ReleaseGroup.own($0.releases) } ?? ReleaseGroup.own(app.catalog.artists.first { $0.id == id }?.albums ?? [])
-        let groups = own + (detail.map { ReleaseGroup.others($0) }
-            ?? (offline ? ReleaseGroup.others(offline: id, own: app.catalog.artists.first { $0.id == id }?.albums ?? [], library: app.offlineLibrary) : []))
-        let shown = (filter == "All" ? groups : groups.filter { $0.title == filter })
-            .map { g in ReleaseGroup(title: g.title, albums: oldestFirst ? g.albums.reversed() : g.albums) }
+        let newest = !oldestFirst
+        let releases = detail?.releases ?? app.catalog.artists.first { $0.id == id }?.albums ?? []
+        let own = ReleaseGroup.own(releases, newest: newest)
+        let groups = own + (detail.map { ReleaseGroup.others($0, newest: newest) }
+            ?? (offline ? ReleaseGroup.others(offline: id, own: releases, library: app.offlineLibrary, newest: newest) : []))
+        let shown = filter == "All" ? groups : groups.filter { $0.title == filter }
         let isOwn = Set(own.flatMap(\.albums).map(\.id))
         // Own releases "EP · 2022"; Featured in and Remixer in "Main Artist · 2023"; Appears in "Compilation · 2022".
         let subtitle: (String, Album) -> String = { group, a in

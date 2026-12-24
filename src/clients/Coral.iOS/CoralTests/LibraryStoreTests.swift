@@ -268,6 +268,23 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertTrue(RowDiff.make(old: old, new: new, id: \.id).isEmpty)
     }
 
+    /// Albums saved before the app read release dates load as they are, and the next refresh writes the dates.
+    func testARefreshAddsReleaseDatesToSavedAlbums() async {
+        let s = store()
+        _ = await s.load()
+        s.send(.albums(.make(old: [], new: [Self.album("x"), Self.album("y")], id: \.id)))
+        let second = await relaunch(s)
+        let saved = await second.load().albums
+        XCTAssertEqual(saved.map(\.releaseDate), [nil, nil])
+        var fresh = saved
+        fresh[0].releaseDate = "2021-05-14"
+        let diff = RowDiff.make(old: saved, new: fresh, id: \.id)
+        XCTAssertEqual(diff.upserts.map(\.id), ["x"])
+        second.send(.albums(diff))
+        let l = await relaunch(second).load()
+        XCTAssertEqual(l.albums.map(\.releaseDate), ["2021-05-14", nil])
+    }
+
     // MARK: Relaunch, prune, pins
 
     func testARelaunchLoadsWhatWasWritten() async {

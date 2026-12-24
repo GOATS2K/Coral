@@ -20,10 +20,7 @@ public static class LocalNetwork
         new(IPAddress.Parse("fc00::"), 7),        // unique local, Tailscale's fd7a:115c:a1e0::/48 included
     ];
 
-    /// <summary>
-    /// True for loopback, private, link-local and Tailscale addresses. Uses the connection's own address: forwarded
-    /// headers are never trusted, so behind a reverse proxy every client counts as the proxy.
-    /// </summary>
+    /// <summary>True for loopback, private, link-local and Tailscale addresses.</summary>
     public static bool IsLocal(IPAddress? address)
     {
         if (address == null)
@@ -33,6 +30,26 @@ public static class LocalNetwork
 
         return Ranges.Any(range => Contains(range, address));
     }
+
+    /// <summary>
+    /// Whether the client behind a connection is local. A reverse proxy on this machine makes every client look local,
+    /// so every address it forwards must be local too. A client that forges the headers can only shut itself out.
+    /// </summary>
+    /// <param name="connection">The connection's own address.</param>
+    /// <param name="forwardedFor">The values of the request's <see cref="ForwardedForHeaders"/>.</param>
+    public static bool IsLocalClient(IPAddress? connection, IEnumerable<string?> forwardedFor) =>
+        IsLocal(connection)
+        && forwardedFor
+            .SelectMany(header => (header ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            .All(IsLocalAddress);
+
+    /// <summary>The headers in which proxies name the client they forward.</summary>
+    public static readonly string[] ForwardedForHeaders = ["X-Forwarded-For", "X-Real-IP"];
+
+    // Some proxies add the port: "192.168.1.20:51000" or "[fd00::1]:51000"
+    private static bool IsLocalAddress(string value) =>
+        (IPAddress.TryParse(value, out var address) && IsLocal(address))
+        || (IPEndPoint.TryParse(value, out var endpoint) && IsLocal(endpoint.Address));
 
     private static bool Contains(Range range, IPAddress address)
     {

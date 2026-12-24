@@ -30,13 +30,26 @@ export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn
 }
 
+/**
+ * Counts the sign-ins. A 401 for a request sent before the newest one is about the old session, so it doesn't sign
+ * the new one out (a slow server can answer minutes later).
+ */
+let session = 0
+const sentIn = new WeakMap<Request, number>()
+export function newSession() {
+  session++
+}
+
 /** The web client signs in with a cookie, so every call is same-origin (/api is proxied in development). */
 const errors: Middleware = {
-  async onResponse({ response, schemaPath }) {
+  onRequest({ request }) {
+    sentIn.set(request, session)
+  },
+  async onResponse({ request, response, schemaPath }) {
     setOffline(unreachable(response.status))
     if (unreachable(response.status)) throw new APIError(0, unreachableMessage)
     if (response.ok) return undefined
-    if (response.status === 401 && !schemaPath.startsWith('/api/Auth/')) onUnauthorized?.()
+    if (response.status === 401 && !schemaPath.startsWith('/api/Auth/') && sentIn.get(request) === session) onUnauthorized?.()
     let message = `The server answered with an error (${response.status}).`
     try {
       const body = (await response.clone().json()) as { error?: string; message?: string }

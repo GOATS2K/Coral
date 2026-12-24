@@ -2,6 +2,7 @@ import { useAtomValue } from 'jotai'
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from '../lib/device'
 import { api, APIError, get, unreachableMessage } from '../api/client'
+import { signingIn } from '../lib/signOut'
 import { coral, coverVars } from '../lib/color'
 import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
 import { isLightAtom } from '../state/atoms'
@@ -116,6 +117,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
     e.preventDefault()
     if (!ready) return
     setBusy(true)
+    signingIn()
     try {
       saveDeviceId((await get(api.POST('/api/Auth/login', { body: { username: username.trim(), password, device, deviceId: savedDeviceId() } }))).deviceId)
       localStorage.removeItem(signedOutKey)
@@ -167,8 +169,10 @@ export function Setup({ onDone }: { onDone: () => void }) {
   const register = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
+    signingIn()
     try {
       saveDeviceId((await get(api.POST('/api/Auth/register', { body: { username: username.trim(), password, device } }))).deviceId)
+      localStorage.removeItem(signedOutKey)
       setStep(2)
       setError(null)
     } catch (err) {

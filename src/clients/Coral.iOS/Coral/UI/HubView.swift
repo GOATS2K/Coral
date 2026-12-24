@@ -38,7 +38,6 @@ struct HubView: View {
                 Spacer()
                 switch s {
                 case .artists: ArtistsSortButton()
-                case .home: TracksPill()
                 case .albums: AlbumsControls()
                 case .playlists: PlaylistsControls()
                 default: EmptyView()

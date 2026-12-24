@@ -98,12 +98,22 @@ export type Saved = 'saved' | 'changed' | 'failed'
 /** One save after another: each edit starts from the list the one before left. */
 let last: Promise<unknown> = Promise.resolve()
 
-/** Saves the lines `edit` makes, with Undo. The change shows at once and goes back when the save fails. */
-export function editTunes(mixId: string, edit: (tunes: Tune[]) => Tune[], text: string, quiet = false): Promise<Saved> {
+const tracklistChanged = 'The tracklist changed. Try again.'
+
+/**
+ * Saves the lines `edit` makes, with Undo. The change shows at once and goes back when the save fails.
+ * `edit` gives null when its line is gone (a search or another device replaced it): then nothing is saved.
+ */
+export function editTunes(mixId: string, edit: (tunes: Tune[]) => Tune[] | null, text: string, quiet = false): Promise<Saved> {
   const run = async (): Promise<Saved> => {
     const before = queryClient.getQueryData<Mix>(keys.mix(mixId))
     if (!before) return 'failed'
-    const saved = await put(before, { tunes: edit(before.tunes) }, quiet)
+    const tunes = edit(before.tunes)
+    if (!tunes) {
+      if (!quiet) showToast({ text: tracklistChanged })
+      return 'changed'
+    }
+    const saved = await put(before, { tunes }, quiet)
     if (saved === 'saved') {
       const { revision } = queryClient.getQueryData<Mix>(keys.mix(mixId))!
       showToast({ text, undo: () => {
@@ -135,7 +145,7 @@ async function put(mix: Mix, to: { tunes: Tune[]; undo?: boolean; edited?: boole
     queryClient.setQueryData<Mix>(key, mix)
     await queryClient.invalidateQueries({ queryKey: key })
     const changed = e instanceof APIError && e.status === 409
-    if (!quiet) (!changed ? saveFailed : failed(to.undo ? 'Couldn’t undo. The tracklist changed.' : 'The tracklist changed. Try again.'))(e)
+    if (!quiet) (!changed ? saveFailed : failed(to.undo ? 'Couldn’t undo. The tracklist changed.' : tracklistChanged))(e)
     return changed ? 'changed' : 'failed'
   }
 }

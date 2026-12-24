@@ -154,6 +154,28 @@ test('Undo changes nothing when the list changed since', async ({ page, server }
   expect(await lines(page)).toBe('Low Tide 3')
 })
 
+test('a line that is gone when the user picks its track saves nothing', async ({ page, server }) => {
+  server.mix = mixOf([tune(0, { track: low1 }), tune(300)])
+  await page.goto(page1)
+  /** A search ends: every line is new, and this window hears of it. */
+  const searchEnds = async () => {
+    server.mix = { ...server.mix!, revision: server.mix!.revision + 1, tunes: [tune(0, { track: low1 }), tune(200, { track: low2 }), tune(400, { track: low3 })] }
+    await page.evaluate(async (id) => {
+      const { mixesChanged } = (await import('/src/api/queries.ts')) as { mixesChanged: (id: string) => Promise<void> }
+      await mixesChanged(id)
+    }, mixTrack.id)
+  }
+  await pick(page, 1, 'Name this track')
+  const dialog = page.getByRole('dialog', { name: 'Name this track' })
+  await dialog.getByLabel('Track').fill('Mira Holt - Two Rivers')
+  await searchEnds()
+  await expect(rows(page)).toHaveCount(3)
+  await dialog.getByRole('button', { name: 'Use this name' }).click()
+  await expect(page.getByText('The tracklist changed. Try again.')).toBeVisible()
+  expect(server.saves).toHaveLength(0)
+  expect(await lines(page)).toBe('Low Tide 1; Low Tide 2; Low Tide 3')
+})
+
 test('an import without times says why it can’t', async ({ page, server }) => {
   server.mix = mixOf([tune(0, { track: low1 })])
   await page.goto(page1)

@@ -1,16 +1,13 @@
 using System.Text;
 using CliWrap;
 
-namespace Coral.Services.Tagging;
+namespace Coral.Services.Tests.Tagging;
 
-/// <summary>Hashes a file's audio packets, as ffmpeg reads them, without decoding: equal hashes mean equal audio.</summary>
-public interface IAudioHash
-{
-    /// <summary>The hash, or null when ffmpeg can't read the file.</summary>
-    Task<string?> HashAsync(string path, CancellationToken cancellationToken);
-}
-
-public class FfmpegAudioHash(string ffmpeg = "ffmpeg") : IAudioHash
+/// <summary>
+/// Tests: ffmpeg's hash of a file's audio packets, a check of the audio by a reader other than Coral's own. Equal
+/// hashes mean equal audio. Null when ffmpeg can't read the file.
+/// </summary>
+public class FfmpegAudioHash(string ffmpeg = "ffmpeg")
 {
     public async Task<string?> HashAsync(string path, CancellationToken cancellationToken)
     {

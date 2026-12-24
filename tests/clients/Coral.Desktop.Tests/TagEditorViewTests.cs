@@ -442,6 +442,45 @@ public class TagEditorViewTests
         }
     }
 
+    /// <summary>A long save says how far it is; closing the editor doesn't stop it, and a toast takes the progress.</summary>
+    [AvaloniaFact]
+    public async Task ALongSaveSaysHowFarItIs_AndGoesOnWhenTheEditorCloses()
+    {
+        var api = Api();
+        var answer = new TaskCompletionSource<TagsSaveResultDto>();
+        api.SaveTags(Arg.Any<IReadOnlyList<TrackTagsChangeDto>>(), Arg.Any<SaveTarget>(), Arg.Any<CancellationToken>(), Arg.Any<bool>()).Returns(_ => answer.Task);
+        api.SaveProgress(Arg.Any<CancellationToken>()).Returns(new SaveProgressDto { Kind = SaveKind.Tags, Done = 1, Total = 3 });
+        var view = await ViewShell.Create(api, name: "tag-editor-progress");
+        var window = view.Window();
+        try
+        {
+            var editor = await OpenFromAlbumMenu(view.Shell, window);
+            Box(window, "Album").Text = "Made Up Album (Deluxe)";
+            await Pump(() => Confirm(window).IsEffectivelyEnabled);
+            _ = editor.ConfirmCommand.ExecuteAsync(null);
+            await Pump(() => editor.Saving == "Saving · 1 of 3");
+            Assert.Equal("Saving · 1 of 3", editor.Saving);
+            Assert.Contains("Saving · 1 of 3", Texts(window));
+            Snap(window, "tag-editor-saving");
+
+            // Esc: no question while it saves, and the toast shows how far it is
+            view.Shell.CloseModalCommand.Execute(null);
+            Assert.Null(view.Shell.Modal);
+            await Pump(() => view.Shell.Toast?.HasProgress == true);
+            Assert.Equal("Saving · 1 of 3", view.Shell.Toast?.Text);
+
+            answer.SetResult(Saved(3, File(1, FileOutcome.Saved), File(2, FileOutcome.Saved), File(3, FileOutcome.Saved)));
+            await Pump(() => view.Shell.Toast?.Text == "Saved 3 files.");
+            Assert.Equal("Saved 3 files.", view.Shell.Toast?.Text);
+            await Pump(() => false, TimeSpan.FromMilliseconds(700));
+            Assert.Equal("Saved 3 files.", view.Shell.Toast?.Text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>Typed values stay across tabs; closing with changes asks first, and Keep editing goes back as it was.</summary>
     [AvaloniaFact]
     public async Task ClosingWithChangesAsksFirst()

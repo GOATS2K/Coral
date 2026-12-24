@@ -323,7 +323,46 @@ public sealed partial class TagEditorDialog : ObservableObject
     /// <summary>Folder is for a cover only, when the folder holds this one album: on the other tabs it means the files.</summary>
     public SaveTarget To => SaveTo == SaveTarget.Folder && (Tab != TagTab.Cover || !FolderOffered) ? SaveTarget.Files : SaveTo;
 
-    public bool ShowSaveTo => Tab != TagTab.Rename;
+    public bool ShowSaveTo => Tab != TagTab.Rename && Saving is null;
+
+    /// <summary>"Saving · 38 of 200" while a save that takes a moment runs, in place of Save to; else null.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowSaveTo), nameof(IsSaving))] private string? _saving;
+    [ObservableProperty] private double _savingFraction;
+    public bool IsSaving => Saving is not null;
+
+    /// <summary>The shell's toast for a save that runs with the editor closed; null text when the save is over.</summary>
+    public Action<string?, double>? SavingElsewhere { get; init; }
+
+    public static string SavingText(SaveKind kind, int done, int total) => $"{(kind == SaveKind.Rename ? "Renaming" : "Saving")} · {done} of {total}";
+
+    /// <summary>Asks the server how far the save is, twice a second, from a moment after it starts until it ends.</summary>
+    private async Task ShowProgress(SaveKind kind, int total, CancellationToken stop)
+    {
+        try
+        {
+            await Task.Delay(300, stop);
+            var (done, all) = (0, total);
+            while (!stop.IsCancellationRequested)
+            {
+                var text = SavingText(kind, done, all);
+                var fraction = all == 0 ? 0 : (double)done / all;
+                Saving = text;
+                SavingFraction = fraction;
+                SavingElsewhere?.Invoke(text, fraction);
+                await Task.Delay(500, stop);
+                if (await _api.SaveProgress(stop) is { } p)
+                    (kind, done, all) = (p.Kind, p.Done, p.Total);
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or CoralApiException)
+        {
+        }
+        finally
+        {
+            Saving = null;
+            SavingElsewhere?.Invoke(null, 1);
+        }
+    }
 
     public IReadOnlyList<Choice> SaveToChoices
     {
@@ -821,6 +860,9 @@ public sealed partial class TagEditorDialog : ObservableObject
     {
         Busy = true;
         Error = null;
+        using var stop = new CancellationTokenSource();
+        _ = ShowProgress(Tab switch { TagTab.Rename => SaveKind.Rename, TagTab.Cover => SaveKind.Cover, _ => SaveKind.Tags },
+            Tab switch { TagTab.Rename => RenameCount, TagTab.Cover => Files.Count, TagTab.Names => NameChanges().Count, _ => TagChanges().Count }, stop.Token);
         try
         {
             switch (Tab)
@@ -857,6 +899,7 @@ public sealed partial class TagEditorDialog : ObservableObject
         }
         finally
         {
+            stop.Cancel();
             Busy = false;
         }
     }
@@ -944,8 +987,15 @@ public sealed partial class ShellViewModel
             await Task.WhenAll(files, settings, targets);
             var art = cover ?? AlbumArt(tracks[0].Album.Id, "Original");
             var title = name ?? (tracks.Count == 1 ? tracks[0].Title : $"{tracks.Count} tracks");
-            Modal = new TagEditorDialog(api, title, art, files.Result, settings.Result, targets.Result.FolderOffered,
-                CloseTagEditor, PickPicture, (result, kind, inCoral) => TagsSaved(result, kind, inCoral, art)) { Dismiss = CloseModal };
+            TagEditorDialog? dialog = null;
+            dialog = new TagEditorDialog(api, title, art, files.Result, settings.Result, targets.Result.FolderOffered,
+                // A save that ends after the editor closed must not close another one opened meanwhile
+                () => { if (Modal == dialog) Modal = null; }, PickPicture, (result, kind, inCoral) => TagsSaved(result, kind, inCoral, art))
+            {
+                Dismiss = CloseModal,
+                SavingElsewhere = (text, fraction) => SavingToast(dialog, text, fraction, art),
+            };
+            Modal = dialog;
         }
         catch (CoralApiException e)
         {
@@ -955,9 +1005,15 @@ public sealed partial class ShellViewModel
         }
     }
 
-    private void CloseTagEditor()
+    /// <summary>A save that runs with its editor closed: "Saving · 38 of 200" with a bar, until the saved toast.</summary>
+    private void SavingToast(TagEditorDialog? dialog, string? text, double fraction, Uri? cover)
     {
-        if (Modal is TagEditorDialog) Modal = null;
+        if (text is null)
+        {
+            if (Toast is { HasProgress: true }) Toast = null;
+            return;
+        }
+        if (Modal != dialog) ShowToast(new ToastViewModel(cover, text, null) { Sticky = true, Progress = fraction });
     }
 
     /// <summary>

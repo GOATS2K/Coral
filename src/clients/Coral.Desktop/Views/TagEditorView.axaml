@@ -325,6 +325,12 @@
           <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,0,0,12" TextWrapping="Wrap"
                      IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           <DockPanel>
+            <!-- A save that takes a moment: "Saving · 38 of 200" with its bar, in place of Save to. -->
+            <StackPanel DockPanel.Dock="Left" Spacing="6" VerticalAlignment="Center" Width="200" IsVisible="{Binding IsSaving}">
+              <TextBlock Classes="t13 dim" Text="{Binding Saving}" />
+              <ProgressBar Classes="analysis" Minimum="0" Maximum="1" Value="{Binding SavingFraction}" Height="4" CornerRadius="2"
+                           Background="{DynamicResource SliderTrack}" Foreground="{DynamicResource BrandNav}" />
+            </StackPanel>
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="{Binding ShowSaveTo}">
               <TextBlock Classes="t13 dim" Text="Save to" VerticalAlignment="Center" />
               <Border CornerRadius="17" Padding="2" Background="{DynamicResource Pill}">

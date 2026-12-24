@@ -45,6 +45,16 @@ public record TagsSaveResultDto(List<FileResultDto> Results, int Saved, bool Can
     public List<AlbumMoveDto> AlbumMoves { get; init; } = [];
 }
 
+public enum SaveKind
+{
+    Tags,
+    Rename,
+    Cover,
+}
+
+/// <summary>A save that runs: <paramref name="Done"/> of <paramref name="Total"/> files.</summary>
+public record SaveProgressDto(SaveKind Kind, int Done, int Total);
+
 /// <summary>Album <paramref name="From"/>'s tracks are now on <paramref name="To"/>; the old id leads there.</summary>
 public record AlbumMoveDto(Guid From, Guid To);
 

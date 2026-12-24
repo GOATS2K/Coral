@@ -1,3 +1,4 @@
+import { atom, getDefaultStore } from 'jotai'
 import { api, get, type Schemas } from '../api/client'
 import { invalidateLibrary } from '../api/queries'
 import { plural } from './format'
@@ -107,6 +108,33 @@ export async function saveCover(trackIds: string[], picture: File | Blob | null,
 }
 
 /** The toast after a save, with Undo. Files that wait count as saved: Coral writes them when they are free. */
+/** The save or rename that runs, and how far it is: "Saving · 38 of 200". */
+export type Saving = { kind: Schemas['SaveKind']; done: number; total: number }
+export const savingAtom = atom<Saving | null>(null)
+
+export const savingText = (s: Saving) => `${s.kind === 'Rename' ? 'Renaming' : 'Saving'} · ${s.done} of ${s.total}`
+
+/** Runs a save and asks the server how far it is, twice a second, until it is done. */
+export async function withProgress<T>(kind: Schemas['SaveKind'], total: number, run: () => Promise<T>): Promise<T> {
+  const store = getDefaultStore()
+  store.set(savingAtom, { kind, done: 0, total })
+  let running = true
+  const poll = async () => {
+    while (running) {
+      await new Promise((r) => setTimeout(r, 500))
+      const { data } = await api.GET('/api/tracks/tags/progress').catch(() => ({ data: undefined }))
+      if (running && data) store.set(savingAtom, { kind: data.kind, done: data.done, total: data.total })
+    }
+  }
+  void poll()
+  try {
+    return await run()
+  } finally {
+    running = false
+    store.set(savingAtom, null)
+  }
+}
+
 /** The album page of an album the save emptied goes to the album its tracks are on now. */
 function followAlbums(result: SaveResult) {
   const at = /^\/albums\/([^/]+)$/.exec(window.location.pathname)?.[1]

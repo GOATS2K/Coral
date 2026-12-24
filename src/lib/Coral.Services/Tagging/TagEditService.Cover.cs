@@ -74,14 +74,21 @@ public partial class TagEditService
         CancellationToken cancellationToken)
     {
         var prepared = picture == null ? null : Prepare(picture);
-        var result = await queue.Run(ct => saveTo switch
+        try
         {
-            SaveTarget.Folder => CoverInFolder(userId, trackIds, prepared, ct),
-            SaveTarget.Coral => CoverInCoral(userId, trackIds, prepared, ct),
-            _ => CoverInFiles(userId, trackIds, prepared, ct),
-        });
-        await refresh.Refresh(trackIds.ToList(), CancellationToken.None);
-        return result;
+            var result = await queue.Run(ct => saveTo switch
+            {
+                SaveTarget.Folder => CoverInFolder(userId, trackIds, prepared, ct),
+                SaveTarget.Coral => CoverInCoral(userId, trackIds, prepared, ct),
+                _ => CoverInFiles(userId, trackIds, prepared, ct),
+            });
+            await refresh.Refresh(trackIds.ToList(), CancellationToken.None);
+            return result;
+        }
+        finally
+        {
+            _progress.Done(userId);
+        }
     }
 
     private async Task<TagsSaveResultDto> CoverInFiles(Guid userId, IReadOnlyList<Guid> trackIds, NewPicture? picture, CancellationToken cancellationToken)
@@ -97,8 +104,10 @@ public partial class TagEditService
 
         var record = undo.Begin(userId, "cover");
         var results = blocked.Select(t => new FileResultDto(t.Track.Id, Path.GetFileName(t.Path), FileOutcome.NotSaved, t.NotWritable ?? FormatReason, true)).ToList();
-        foreach (var track in tracks.Except(blocked))
+        var writing = tracks.Except(blocked).ToList();
+        foreach (var track in writing)
         {
+            _progress.Set(userId, SaveKind.Cover, results.Count - blocked.Count, writing.Count);
             var name = Path.GetFileName(track.Path);
             if (playing.IsPlaying(track.Track.Id))
             {

@@ -983,6 +983,24 @@ public sealed record RenameRequestDto
     public required string Template { get; init; }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<SaveKind>))]
+public enum SaveKind
+{
+    Tags,
+    Rename,
+    Cover,
+}
+
+public sealed record SaveProgressDto
+{
+    [JsonPropertyName("kind")]
+    public required SaveKind Kind { get; init; }
+    [JsonPropertyName("done")]
+    public required int Done { get; init; }
+    [JsonPropertyName("total")]
+    public required int Total { get; init; }
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<SaveTarget>))]
 public enum SaveTarget
 {

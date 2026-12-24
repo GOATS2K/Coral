@@ -20,7 +20,7 @@ public class TagWriterTests : IDisposable
     {
         Directory.CreateDirectory(_directory);
         _journal = Path.Combine(_directory, "journal");
-        _writer = new TagWriter(_journal, new FfmpegAudioHash(), NullLogger<TagWriter>.Instance);
+        _writer = new TagWriter(_journal, NullLogger<TagWriter>.Instance);
     }
 
     public void Dispose()
@@ -274,7 +274,7 @@ public class TagWriterTests : IDisposable
 
         Assert.Equal(original, await File.ReadAllBytesAsync(path));
         // The next start removes the copy the cut left
-        new TagWriter(_journal, new FfmpegAudioHash(), NullLogger<TagWriter>.Instance).CleanUpLeftovers();
+        new TagWriter(_journal, NullLogger<TagWriter>.Instance).CleanUpLeftovers();
         NoCopiesLeft();
         Assert.Equal(original, await File.ReadAllBytesAsync(path));
     }

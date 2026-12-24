@@ -39,11 +39,11 @@ internal enum TagWriteStep { Copy, Write, Verify, Swap }
 /// <summary>
 /// Writes tags to one file without ever damaging it. The changes go into a copy in the same folder; the copy is read
 /// again and checked (the changed tags have their new values, every other tag, picture and other app's data is byte
-/// for byte as before, the audio is the same bytes and ffmpeg hashes it the same); only then does the copy take the
+/// for byte as before, the audio is the same bytes, and ATL reads the same audio); only then does the copy take the
 /// file's place, in one rename. Until that rename the file is never opened for writing. A copy left by a power cut
 /// is named in the journal and removed at the next start (<see cref="CleanUpLeftovers"/>).
 /// </summary>
-public class TagWriter(string journalDirectory, IAudioHash audioHash, ILogger<TagWriter> logger)
+public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
 {
     public const string TempSuffix = ".coral-tmp";
 
@@ -323,23 +323,20 @@ public class TagWriter(string journalDirectory, IAudioHash audioHash, ILogger<Ta
     }
 
     /// <summary>
-    /// Readers other than Coral's own: ATL, which the scan uses, reads the copy as the same audio (and the new title),
-    /// and ffmpeg hashes its audio packets as the original's (the two hashes run at once).
+    /// A reader other than Coral's own: ATL, which the scan uses, reads the copy as the same audio (and the new title).
+    /// The audio bytes are compared before this, so nothing needs to be decoded.
     /// </summary>
-    private async Task<string?> OtherReaders(string path, string temp, string? title, CancellationToken cancellationToken)
+    private static Task<string?> OtherReaders(string path, string temp, string? title, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var atlBefore = AtlFile.Read(path);
         var atlAfter = AtlFile.Read(temp);
         if (atlAfter.AudioFormat.MainID != atlBefore.AudioFormat.MainID || Math.Abs(atlAfter.DurationMs - atlBefore.DurationMs) > 1)
-            return "ATL reads the copy as other audio";
+            return Task.FromResult<string?>("ATL reads the copy as other audio");
         // ATL trims a title's spaces at its ends
         if (title != null && !title.Contains(';') && atlAfter.Title.Trim() != title.Trim())
-            return "ATL reads another title";
-
-        var hashes = await Task.WhenAll(audioHash.HashAsync(path, cancellationToken), audioHash.HashAsync(temp, cancellationToken));
-        if (hashes[0] == null || hashes[0] != hashes[1])
-            return "ffmpeg hashes the audio differently";
-        return null;
+            return Task.FromResult<string?>("ATL reads another title");
+        return Task.FromResult<string?>(null);
     }
 
     /// <summary>The tags the copy must have: the old ones with the changes.</summary>

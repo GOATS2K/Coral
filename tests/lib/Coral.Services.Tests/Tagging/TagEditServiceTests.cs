@@ -23,6 +23,10 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"coral-tag-edit-{Guid.NewGuid():N}");
     private readonly Guid _user = Guid.NewGuid();
     private readonly PlayingTracks _playing = new();
+    private readonly TagSaveProgress _progress = new();
+
+    /// <summary>The user's save progress when the save asked for its scan: every file done.</summary>
+    internal SaveProgressDto? ProgressAtRefresh { get; private set; }
     private readonly TagWriteQueue _queue = new();
     private readonly CancellationTokenSource _stop = new();
     private MusicLibrary _library = null!;
@@ -40,6 +44,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     {
         public async Task Refresh(IReadOnlyCollection<Guid> trackIds, CancellationToken cancellationToken, bool wait = true)
         {
+            tests.ProgressAtRefresh = tests._progress.Of(tests._user);
             var context = tests.TestDatabase.Context;
             var files = await context.Tracks.Where(t => trackIds.Contains(t.Id)).Select(t => t.AudioFileId).ToListAsync(cancellationToken);
             await context.AudioFiles.Where(f => files.Contains(f.Id))
@@ -97,9 +102,9 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     private TagEditService Service()
     {
         return new TagEditService(TestDatabase.Context,
-            new TagWriter(Path.Combine(_root, ".journal"), new FfmpegAudioHash(), NullLogger<TagWriter>.Instance),
+            new TagWriter(Path.Combine(_root, ".journal"), NullLogger<TagWriter>.Instance),
             _queue, _playing, new ScanNow(this), _undo, new OwnChanges(TimeProvider.System),
-            NullLogger<TagEditService>.Instance);
+            NullLogger<TagEditService>.Instance, _progress);
     }
 
     private async Task<Track> Track(string title) =>
@@ -124,6 +129,19 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         Assert.Equal("Gallileo (Tide Mix)", TagWriter.Read(track.AudioFile.FilePath)!["title"]);
         var after = await TrackById(track.Id);
         Assert.Equal("Gallileo (Tide Mix)", after.Title);
+    }
+
+    [SkippableFact]
+    public async Task ASave_SaysHowFarItIs_AndForgetsItWhenDone()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var tracks = await TestDatabase.Context.Tracks.AsNoTracking().Where(t => t.AudioFile.LibraryId == _library.Id).ToListAsync();
+
+        await service.Save(_user, tracks.Select(t => Change(t.Id, ("genre", "Dub"))).ToList(), SaveTarget.Files, CancellationToken.None);
+
+        Assert.Equal(new SaveProgressDto(SaveKind.Tags, tracks.Count, tracks.Count), ProgressAtRefresh);
+        Assert.Null(service.Progress(_user));
     }
 
     [SkippableFact]
@@ -215,7 +233,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         await service.Save(_user, [Change(track.Id, ("title", "Coral's title"), ("genre", "Ambient"))], SaveTarget.Files, CancellationToken.None);
 
         // Another app changes the title and the album while Coral waits
-        var other = new TagWriter(Path.Combine(_root, ".other"), new FfmpegAudioHash(), NullLogger<TagWriter>.Instance);
+        var other = new TagWriter(Path.Combine(_root, ".other"), NullLogger<TagWriter>.Instance);
         await other.WriteAsync(track.AudioFile.FilePath, new TagChanges(new Dictionary<string, string?> { ["title"] = "App's title", ["album"] = "App's album" }), null, CancellationToken.None);
 
         _playing.Update([]);
@@ -484,7 +502,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         {
             // 10 tracks: the two of the album, and copies with their own titles
             var source = Directory.GetFiles(folder, "*.flac")[0];
-            var writer = new TagWriter(Path.Combine(_root, ".fixture"), new FfmpegAudioHash(), NullLogger<TagWriter>.Instance);
+            var writer = new TagWriter(Path.Combine(_root, ".fixture"), NullLogger<TagWriter>.Instance);
             for (var i = 3; i <= 10; i++)
             {
                 var copy = Path.Combine(folder, $"{i:D2} - Copy {i}.flac");

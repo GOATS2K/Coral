@@ -26,7 +26,8 @@ function tagsOf(id: string, i: number) {
 }
 
 /** The editor's routes; `save` answers PATCH /api/tracks/tags and records its bodies. */
-async function editor(page: Page, save: (body: { tracks: { trackId: string; tags: Record<string, string | null> }[]; saveTo: string }) => unknown) {
+async function editor(page: Page, save: (body: { tracks: { trackId: string; tags: Record<string, string | null> }[]; saveTo: string }) => unknown | Promise<unknown>,
+  progress?: () => unknown) {
   const saved: { tracks: { trackId: string; tags: Record<string, string | null> }[]; saveTo: string }[] = []
   let undone = 0
   const json = (route: Route, body: unknown) => route.fulfill({ json: body })
@@ -35,6 +36,7 @@ async function editor(page: Page, save: (body: { tracks: { trackId: string; tags
     const path = new URL(req.url()).pathname
     if (path === '/api/tracks/tags/read') return json(route, (req.postDataJSON() as { trackIds: string[] }).trackIds.map((id) => tagsOf(id, ids.indexOf(id))))
     if (path === '/api/tracks/tags/settings') return json(route, { saveTo: 'Files', recentRenameTemplates: [], recentNameTemplates: [] })
+    if (path === '/api/tracks/tags/progress') return progress?.() ? json(route, progress()) : route.fulfill({ status: 204 })
     if (path === '/api/tracks/cover/targets') return json(route, { folderOffered: true })
     if (path === '/api/tracks/tags/credits/preview') return json(route, [])
     if (path === '/api/tracks/rename/preview') {
@@ -54,7 +56,7 @@ async function editor(page: Page, save: (body: { tracks: { trackId: string; tags
     if (path === '/api/tracks/tags' && req.method() === 'PATCH') {
       const body = req.postDataJSON() as (typeof saved)[number]
       saved.push(body)
-      return json(route, save(body))
+      return json(route, await save(body))
     }
     return route.fulfill({ status: 404, json: { error: 'Not mocked' } })
   })
@@ -200,4 +202,21 @@ test('after an album change the app goes to the new album', async ({ page }) => 
   await page.getByRole('textbox', { name: 'Album', exact: true }).fill('Low Tide (Deluxe)')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/albums/${to}$`))
+})
+
+test('a long save says how far it is, and goes on when the editor closes', async ({ page }) => {
+  let finish = () => {}
+  const done = new Promise<void>((r) => { finish = r })
+  await editor(page, async (body) => { await done; return all(body) }, () => ({ kind: 'Tags', done: 1, total: 3 }))
+  await open(page)
+  await page.getByRole('textbox', { name: 'Genre', exact: true }).fill('Dub')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('dialog').getByText('Saving · 1 of 3')).toBeVisible()
+
+  // Esc closes the editor without a question; the save goes on in a notice
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('status').getByText('Saving · 1 of 3')).toBeVisible()
+  finish()
+  await expect(page.getByText('Saved 3 files.')).toBeVisible()
 })

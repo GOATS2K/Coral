@@ -46,9 +46,16 @@ public partial class TagEditService
     public async Task<TagsSaveResultDto> Rename(Guid userId, RenameRequestDto request, CancellationToken cancellationToken)
     {
         await RememberTemplate(userId, request.Template, rename: true, cancellationToken);
-        var result = await queue.Run(ct => RenameFiles(userId, request, ct));
-        await refresh.Refresh(result.Results.Where(r => r.Outcome == FileOutcome.Saved).Select(r => r.TrackId).ToList(), CancellationToken.None);
-        return result;
+        try
+        {
+            var result = await queue.Run(ct => RenameFiles(userId, request, ct));
+            await refresh.Refresh(result.Results.Where(r => r.Outcome == FileOutcome.Saved).Select(r => r.TrackId).ToList(), CancellationToken.None);
+            return result;
+        }
+        finally
+        {
+            _progress.Done(userId);
+        }
     }
 
     private async Task<TagsSaveResultDto> RenameFiles(Guid userId, RenameRequestDto request, CancellationToken cancellationToken)
@@ -65,8 +72,10 @@ public partial class TagEditService
         undo.Save(userId, record);
         var results = new List<FileResultDto>();
         var covers = CoverMoves(plan);
-        foreach (var r in plan.Results.Where(r => r.Changes))
+        var moving = plan.Results.Where(r => r.Changes).ToList();
+        foreach (var r in moving)
         {
+            _progress.Set(userId, SaveKind.Rename, results.Count, moving.Count);
             var track = tracks.First(t => t.Track.Id == r.TrackId);
             var name = Path.GetFileName(track.Path);
             if (!RenamePlanner.IsInside(r.Target, track.LibraryRoot))

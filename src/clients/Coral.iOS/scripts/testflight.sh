@@ -7,6 +7,8 @@
 # The build number is the first-parent commit count, so upload from main; each commit can be uploaded once.
 # Signs in with the Apple ID in Xcode → Settings → Accounts. To sign in with an App Store Connect API key
 # instead (no Xcode account needed), set ASC_KEY_PATH (the .p8), ASC_KEY_ID and ASC_ISSUER_ID.
+# With a key, the build also gets release notes in TestFlight (scripts/testflight-notes.py). A failure there doesn't
+# stop the upload, but the script then ends with an error.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -27,6 +29,17 @@ fi
 rm -rf "$OUT"
 mkdir -p "$OUT"
 xcodegen generate --quiet
+
+NOTES="$OUT/notes.txt"
+if [ -n "${ASC_KEY_PATH:-}" ]; then
+  if scripts/testflight-notes.py write "$BUILD_NUMBER" > "$NOTES"; then
+    echo "Release notes:"
+    cat "$NOTES"
+  else
+    rm -f "$NOTES"
+    echo "Couldn't write the release notes."
+  fi
+fi
 
 echo "Archiving Coral $VERSION ($BUILD_NUMBER)"
 xcodebuild archive -project Coral.xcodeproj -scheme Coral -configuration Release \
@@ -57,6 +70,11 @@ PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" xcodebuild -exportArchive -archivePat
 
 if [ "$DESTINATION" = upload ]; then
   echo "Uploaded Coral $VERSION ($BUILD_NUMBER). It appears in TestFlight after App Store Connect processes it (usually 5–15 min)."
+  if [ -n "${ASC_KEY_PATH:-}" ]; then
+    { [ -f "$NOTES" ] && scripts/testflight-notes.py set "$BUILD_NUMBER" "$NOTES"; } ||
+      { echo "Build $BUILD_NUMBER is uploaded, but has no release notes. Set them with scripts/testflight-notes.py set $BUILD_NUMBER <file>."; exit 1; }
+    echo "Release notes set."
+  fi
 else
   echo "Exported $OUT/export/Coral.ipa ($VERSION, build $BUILD_NUMBER)."
 fi

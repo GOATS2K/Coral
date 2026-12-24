@@ -148,6 +148,28 @@ No server, API, database or iOS change.
 8. **Screenshots for the PR**, real music: normal, widest, narrow (light and dark), and 1100 with both at
    their widest, for both apps.
 
+## Measured
+
+All at 1908x1000, in a box with no graphics card that other work shares (load 6 to 8 on 8 cores). Times are ms, median /
+95 %. Work is one frame's script, styles, layout and paint on the page's thread. The design is 0e5fa5b7.
+
+| Web | Layout, build | Layout, design | Work, build | Work, design |
+|---|---|---|---|---|
+| Chromium, 125 covers | 1.8 / 2.9 | 1.9 / 3.5 | 6.3 / 9.9 | 6.4 / 11.6 |
+| Chromium, 3,000 albums, 1,000 cards loaded | 5.3 / 8.2 | 5.0 / 8.1 | 18.5 / 39.4 | 17.7 / 35.1 |
+| Firefox, 125 covers | 7 / 10 | 8 / 11 | 10 / 14 | 11 / 15 |
+| Firefox, 3,000 albums, 1,000 to 1,200 cards loaded | 28 / 37 | 28 / 37 | 32 / 45 | 32 / 43 |
+
+| Desktop, release build | Layout, rows of cards | Layout, `CardGrid` | Whole frame, `CardGrid` |
+|---|---|---|---|
+| Albums, 3,000 albums | 8.8 / 291 | 7.2 / 24 (18.5 in another run) | 47 / 92 |
+| Discography, 300 covers | 62 / 2,507 | 6.1 / 13.6 | 53 / 73 |
+
+- The web build is as fast as the design in both browsers.
+- Desktop's whole frame is mostly drawing without a graphics card, so it is over 14 ms here.
+- Desktop's layout is within 14 ms for 95 % of the frames on Discography. On Albums the frames where the number of columns
+  changes are over it.
+
 ## Open questions
 
 None block the work. I assumed:

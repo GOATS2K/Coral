@@ -496,7 +496,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - **Disabled:** the label at .4 opacity. The card stays.
 - **Busy:** a small spinner in the same colour replaces the label. The button keeps its size.
 - **Keyboard focus:** a 2 px focus ring, offset 2, radius 14.
-- **Where:** Sign out in Settings, web and desktop. Desktop's server setup (Continue, Done, Try again).
+- **Where:** Sign out in Settings, web and desktop. On desktop with downloads on the computer it opens the "Sign out?" dialog ("Downloads"). Desktop's server setup (Continue, Done, Try again).
 - Dialog buttons, such as "Sign out" for another device in Sessions, stay dialog button pairs.
 - Other card rows with centred 15/600 brand text ("Sign out all other sessions", "Scan all folders now") use the same look.
 
@@ -1048,6 +1048,7 @@ Downloads exist only when the desktop app talks to a server on **another machine
     - **Change to a folder Coral can't write:** the folder stays as it was, with no dialog. The line under Location reads "Coral can’t write to “<folder name>”. Choose another folder." until the next Change. It is 13px in the error colour, inside the card under Location.
     - The footnote reads "With Ask, you choose the quality each time. Downloads play when you’re offline." It is 13/18 secondary under the card, padding 0 16, 32 below.
   - **Last:** "Remove all downloads", a 52px card, centred 15/600 in the error colour. It opens the dialog "Remove all downloads?" with the body "This removes <size> of music from this Mac. You can download it again later." and Cancel and a destructive "Remove all".
+- **Sign out** deletes the downloads. With downloads on the computer it first opens the dialog "Sign out?" with the body "Signing out also removes <size> of downloads from this Mac." ("this PC" on Windows, "this computer" on Linux) and Cancel and a destructive "Sign out". With none it signs out at once.
 
 ### Offline on desktop
 

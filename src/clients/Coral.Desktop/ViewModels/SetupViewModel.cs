@@ -93,7 +93,11 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
             var login = await CoralApi.Register(Server, username, Password, Handler);
             Password = "";
             if (!IsOpen) return;
-            Shell.SignedIn(Server, ServerAddress, login);
+            if (Shell.SignedIn(Server, ServerAddress, login) is { } problem)
+            {
+                Message = problem;
+                return;
+            }
             Step = SetupStep.Music;
             Loading = LoadMusic();
             await Loading;

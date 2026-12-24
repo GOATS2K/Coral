@@ -21,7 +21,7 @@ public class TrackFileControllerTests(DatabaseFixture fixture) : TransactionTest
         library.GetTrack(Arg.Any<Guid>()).Returns(null as Coral.Database.Models.Track);
         library.GetTrack(TestDatabase.LilSouljah.Id).Returns(_ => TestDatabase.Context.Tracks
             .Include(t => t.AudioFile).First(t => t.Id == TestDatabase.LilSouljah.Id));
-        return new(library, null!)
+        return new(library, null!, null!)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };

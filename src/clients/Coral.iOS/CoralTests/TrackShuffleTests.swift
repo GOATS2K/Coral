@@ -91,6 +91,18 @@ final class TrackShuffleTests: TracksTestCase {
         XCTAssertEqual(ids.first, "t290")
     }
 
+    /// As the web app (#466): nothing to shuffle changes nothing and says nothing.
+    func testShuffleWithNothingToPlayDoesNothing() async {
+        let list = await list()
+        await start(.play, list)
+        let before = player.queue.map(\.id)
+        server.setCount(0)
+        await start(.shuffle, list)
+        XCTAssertEqual(player.queue.map(\.id), before)
+        XCTAssertNil(notice)
+        XCTAssertNil(app.nav.toast)
+    }
+
     // MARK: Failures and late answers
 
     func testAFailureKeepsTheQueueAndSaysSo() async {
@@ -194,6 +206,14 @@ final class TrackShuffleTests: TracksTestCase {
         await app.library.show(.init())
         await start(.shuffle, app.library.list!)
         XCTAssertEqual(Set(ids), ["t2", "t4"])
+        // Only a long track is left: nothing changes and nothing is said.
+        let before = player.queue.map(\.id)
+        download([long])
+        await app.library.downloadsChanged()
+        await start(.shuffle, app.library.list!)
+        XCTAssertEqual(player.queue.map(\.id), before)
+        XCTAssertNil(app.nav.toast)
+        download([long, edge, TracksServer.track(3), TracksServer.track(4)])
         // With text it plays exactly the matches.
         await app.library.show(.init(find: "Track"))
         await start(.shuffle, app.library.list!)

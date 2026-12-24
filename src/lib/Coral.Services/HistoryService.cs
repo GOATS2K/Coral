@@ -103,7 +103,7 @@ public class HistoryService : IHistoryService
     private readonly IPlaybackService _playbackService;
     private readonly IMemoryCache _memoryCache;
     private readonly TimeProvider _timeProvider;
-    private readonly IArtworkMappingHelper _artworkMappingHelper;
+    private readonly IAlbumMappingHelper _albumMappingHelper;
     private readonly IFavoritedMappingHelper _favoritedMappingHelper;
 
     public HistoryService(
@@ -112,7 +112,7 @@ public class HistoryService : IHistoryService
         IPlaybackService playbackService,
         IMemoryCache memoryCache,
         TimeProvider timeProvider,
-        IArtworkMappingHelper artworkMappingHelper,
+        IAlbumMappingHelper albumMappingHelper,
         IFavoritedMappingHelper favoritedMappingHelper)
     {
         _context = context;
@@ -120,7 +120,7 @@ public class HistoryService : IHistoryService
         _playbackService = playbackService;
         _memoryCache = memoryCache;
         _timeProvider = timeProvider;
-        _artworkMappingHelper = artworkMappingHelper;
+        _albumMappingHelper = albumMappingHelper;
         _favoritedMappingHelper = favoritedMappingHelper;
     }
 
@@ -365,7 +365,7 @@ public class HistoryService : IHistoryService
             .ProjectToTrackDto()
             .ToDictionaryAsync(t => t.Id);
 
-        await _artworkMappingHelper.MapArtworksToAlbums(tracks.Values.Select(t => t.Album));
+        await _albumMappingHelper.MapAlbums(tracks.Values.Select(t => t.Album));
         await _favoritedMappingHelper.MapFavoritedToTracks(tracks.Values);
 
         var data = page
@@ -431,7 +431,7 @@ public class HistoryService : IHistoryService
             .ProjectToSimpleAlbumDto()
             .ToDictionaryAsync(a => a.Id);
         var ordered = albumIds.Where(albums.ContainsKey).Select(id => albums[id]).ToList();
-        await _artworkMappingHelper.MapArtworksToAlbums(ordered);
+        await _albumMappingHelper.MapAlbums(ordered);
         return ordered;
     }
 

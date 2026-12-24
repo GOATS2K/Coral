@@ -70,10 +70,18 @@ extension Components {
             internal var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/AlbumDto/favorited`.
             internal var favorited: Swift.Bool
-            /// - Remark: Generated from `#/components/schemas/AlbumDto/tracks`.
-            internal var tracks: [Components.Schemas.SimpleTrackDto]
+            /// - Remark: Generated from `#/components/schemas/AlbumDto/label`.
+            internal var label: Components.Schemas.LabelDto?
+            /// The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AlbumDto/catalogNumber`.
+            internal var catalogNumber: Swift.String?
+            /// The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs.
+            ///
             /// - Remark: Generated from `#/components/schemas/AlbumDto/genres`.
             internal var genres: [Components.Schemas.GenreDto]
+            /// - Remark: Generated from `#/components/schemas/AlbumDto/tracks`.
+            internal var tracks: [Components.Schemas.SimpleTrackDto]
             /// Creates a new `AlbumDto`.
             ///
             /// - Parameters:
@@ -86,8 +94,10 @@ extension Components {
             ///   - artworks:
             ///   - createdAt:
             ///   - favorited:
+            ///   - label:
+            ///   - catalogNumber: The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
+            ///   - genres: The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs.
             ///   - tracks:
-            ///   - genres:
             internal init(
                 id: Swift.String,
                 name: Swift.String,
@@ -98,8 +108,10 @@ extension Components {
                 artworks: Components.Schemas.ArtworkDto? = nil,
                 createdAt: Foundation.Date,
                 favorited: Swift.Bool,
-                tracks: [Components.Schemas.SimpleTrackDto],
-                genres: [Components.Schemas.GenreDto]
+                label: Components.Schemas.LabelDto? = nil,
+                catalogNumber: Swift.String? = nil,
+                genres: [Components.Schemas.GenreDto],
+                tracks: [Components.Schemas.SimpleTrackDto]
             ) {
                 self.id = id
                 self.name = name
@@ -110,8 +122,10 @@ extension Components {
                 self.artworks = artworks
                 self.createdAt = createdAt
                 self.favorited = favorited
-                self.tracks = tracks
+                self.label = label
+                self.catalogNumber = catalogNumber
                 self.genres = genres
+                self.tracks = tracks
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -123,8 +137,10 @@ extension Components {
                 case artworks
                 case createdAt
                 case favorited
-                case tracks
+                case label
+                case catalogNumber
                 case genres
+                case tracks
             }
         }
         /// - Remark: Generated from `#/components/schemas/AlbumRecommendationDto`.
@@ -810,6 +826,31 @@ extension Components {
             }
             internal enum CodingKeys: String, CodingKey {
                 case maxConcurrentInstances
+            }
+        }
+        /// An album's label: spellings that differ only in case and signs are one. An album's label is null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
+        ///
+        /// - Remark: Generated from `#/components/schemas/LabelDto`.
+        internal struct LabelDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LabelDto/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LabelDto/name`.
+            internal var name: Swift.String
+            /// Creates a new `LabelDto`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            internal init(
+                id: Swift.String,
+                name: Swift.String
+            ) {
+                self.id = id
+                self.name = name
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case name
             }
         }
         /// - Remark: Generated from `#/components/schemas/LocalLoginRequest`.
@@ -1715,6 +1756,16 @@ extension Components {
             internal var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/favorited`.
             internal var favorited: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/label`.
+            internal var label: Components.Schemas.LabelDto?
+            /// The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/catalogNumber`.
+            internal var catalogNumber: Swift.String?
+            /// The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SimpleAlbumDto/genres`.
+            internal var genres: [Components.Schemas.GenreDto]?
             /// Creates a new `SimpleAlbumDto`.
             ///
             /// - Parameters:
@@ -1727,6 +1778,9 @@ extension Components {
             ///   - artworks:
             ///   - createdAt:
             ///   - favorited:
+            ///   - label:
+            ///   - catalogNumber: The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs.
+            ///   - genres: The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs.
             internal init(
                 id: Swift.String,
                 name: Swift.String,
@@ -1736,7 +1790,10 @@ extension Components {
                 releaseDate: Swift.String? = nil,
                 artworks: Components.Schemas.ArtworkDto? = nil,
                 createdAt: Foundation.Date,
-                favorited: Swift.Bool
+                favorited: Swift.Bool,
+                label: Components.Schemas.LabelDto? = nil,
+                catalogNumber: Swift.String? = nil,
+                genres: [Components.Schemas.GenreDto]? = nil
             ) {
                 self.id = id
                 self.name = name
@@ -1747,6 +1804,9 @@ extension Components {
                 self.artworks = artworks
                 self.createdAt = createdAt
                 self.favorited = favorited
+                self.label = label
+                self.catalogNumber = catalogNumber
+                self.genres = genres
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1758,6 +1818,9 @@ extension Components {
                 case artworks
                 case createdAt
                 case favorited
+                case label
+                case catalogNumber
+                case genres
             }
         }
         /// - Remark: Generated from `#/components/schemas/SimpleArtistDto`.

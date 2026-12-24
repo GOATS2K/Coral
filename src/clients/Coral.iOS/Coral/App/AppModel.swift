@@ -9,8 +9,8 @@ final class AppModel {
 
     /// The session signed in now. Nil: signed out.
     @ObservationIgnored private(set) var session: SignedInSession?
-    /// How sessions send their requests (tests give a fake).
-    @ObservationIgnored var transport: any ClientTransport = CoralAPI.transport
+    /// How sessions send their requests (tests give a fake). Nil: `CoralAPI`'s own.
+    @ObservationIgnored private let transport: (any ClientTransport)?
     /// Leaves Play on at sign-out.
     @ObservationIgnored weak var remote: RemoteControl?
 
@@ -107,12 +107,13 @@ final class AppModel {
         return title(path[i - 1])
     }
 
-    /// `downloads`: tests give their own, in a temporary folder.
-    init(store: LibraryStore? = .app, downloads: Downloads? = nil) {
+    /// `downloads`: tests give their own, in a temporary folder. `transport`: given here, as a saved session starts in init.
+    init(store: LibraryStore? = .app, downloads: Downloads? = nil, transport: (any ClientTransport)? = nil) {
         #if DEBUG
         FakeStores.writeIfAsked()
         #endif
         self.store = store
+        self.transport = transport
         self.downloads = downloads ?? Downloads(transport: DownloadSession.claim())
         listening = Listening(store: store)
         catalog = Catalog(listening: listening, store: store)
@@ -251,6 +252,7 @@ final class AppModel {
         guard let token = res.accessToken else { throw APIError.server("Couldn’t sign in. Try again.") }
         // Before anything of the new session: downloads a 401 left here can belong to another account.
         downloads.signedIn(id: res.user.id, name: res.user.username, lastName: defaults.string(forKey: "username"))
+        recommendations.reset()
         Keychain.set(token, for: "token")
         Keychain.set(res.refreshToken, for: "refreshToken")
         defaults.set(url.absoluteString, forKey: "server")

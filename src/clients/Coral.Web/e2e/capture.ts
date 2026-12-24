@@ -11,8 +11,9 @@ import { expect } from './mock-api.ts'
 const worklet = `
 class Capture extends AudioWorkletProcessor {
   process(inputs) {
+    // With nothing playing, Chromium gives silence and Firefox gives no channel. Record both as silence.
     const ch = inputs[0] && inputs[0][0]
-    if (ch && ch.length) this.port.postMessage(ch.slice())
+    this.port.postMessage(ch && ch.length ? ch.slice() : new Float32Array(128))
     return true
   }
 }

@@ -205,7 +205,8 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 - **Dark wash stops** at 0 / 45% / 70% / 100% of the wash height: `hsl(h 40% L)`, with L capped so luminance stays ≤ .075 / .055 / .032 before the ground. On the designs the stops are `hsl(h 40% 35%)`, `hsl(h−2 36% 30%)`, `hsl(h−6 30% 19%)`, then the ground. The hue drifts 2 and 6 degrees down the wash.
 - **Light wash:** `hsl(h 32% 84%)` to `hsl(h 22% 88%)` at 55%, then the ground.
-- **Wash heights:** Home 520px, album and playlist 640px, artist 560px, Queue and Discography 600px, sign-in and setup 630px. The wash starts at the sidebar's right edge and spans the content width. The Up next panel has its own wash over its full height.
+- **Artist page wash:** the newest release's colour, with no blurred cover behind it. Dark is an even gradient: the top colour at 0, mixed into the ground at 78% (22% down), 48% (46%), 20% (72%), then the ground. Light keeps the light wash.
+- **Wash heights:** Home 520px, album and playlist 640px, artist 600px (at least 62% of the window on the web), Queue 600px, sign-in and setup 630px. The wash starts at the sidebar's right edge and spans the content width. The Up next panel has its own wash over its full height.
 - **Coral wash** (sign-in, setup, no music, empty playlist): hue 5. Dark `hsl(5 40% 34%)` at 0, `hsl(3 36% 29.5%)` at 283, `hsl(359 30% 19%)` at 441, the ground at 630 (640 on the empty playlist). Light `hsl(5 32% 84%)` to `hsl(5 22% 88%)` at 346, the ground at 630.
 
 ### Cover glow
@@ -351,10 +352,10 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 - **Previous:** restarts the track only after it has played 3 s since the change. Ignore a late position report from the track before, so Previous goes back.
 - **Links:**
   - The artwork opens the track's album.
-  - The title opens where playback started (`context` in the playback state): the album, playlist, artist, Favourites, Tracks, discography, or search (with the query restored). If that place has no page or is gone (a deleted playlist, recommendations, a radio, `None`), the title opens the album and has no tooltip. When the artist context isn't one of the track's artists, the title still opens that artist, with no tooltip.
+  - The title opens where playback started (`context` in the playback state): the album, playlist, artist, Favourites, Tracks, or search (with the query restored). A discography context (from another app) opens the artist page. If that place has no page or is gone (a deleted playlist, recommendations, a radio, `None`), the title opens the album and has no tooltip. When the artist context isn't one of the track's artists, the title still opens that artist, with no tooltip.
   - Each artist name is its own link to that artist, so no chooser is needed. The artist line stays the artist while another device plays.
   - The title and artist names underline on hover, 3px under the text, and the artwork darkens to `brightness(.85)`. Each has a focus ring. Tab order: artwork, title, artists, ···.
-- **Title tooltip:** names the place, for example "Playing from Late night rollers". An album, playlist or artist context uses its name. Favourites, Tracks, Search and Discography use those words. A radio reads "Playing from <track title> radio". Screen readers get "Playing from …" as the link's description.
+- **Title tooltip:** names the place, for example "Playing from Late night rollers". An album, playlist or artist context uses its name. Favourites, Tracks and Search use those words. A discography context uses the artist's name. A radio reads "Playing from <track title> radio". Screen readers get "Playing from …" as the link's description.
   - Look: padding 8 12, r8, 13/18 in the text colour, the Menu glass with its .5px edge and the level 2 shadow. It sits 8 above the title, its left edge on the title's left edge.
 - **The ··· menu** ("More options for <title>"): 300px, right-aligned to the ···, anchored above it and kept 8px from the window edge. The ··· is a 36px button with the glyph in the secondary colour. Right-click on the player bar's track opens the same menu. Rows:
   - Add to queue
@@ -416,7 +417,7 @@ At narrow widths every menu is the iOS-style menu from the ··· (see "Track ro
   - Go to artist lists the album's artists without Various Artists. It is left out for compilations and whenever no artist remains. Each track's own artist stays reachable from the track menu.
   - A focused card gets a 2px ring in the text colour while its menu is open.
   - For admins, a separator and "Analyse again" (waveform glyph) come last. The toast reads "Analysing 12 tracks." ("Analysing 1 track.", or "No tracks to analyse." when no track is 1 to 15 minutes long).
-- **Artist:** Play next, Add to queue, Download (desktop), Add to favourites, a separator, then Discography. For admins, a separator and "Merge with…" (merge glyph) come last.
+- **Artist:** Play next, Add to queue, Download (desktop), Add to favourites. For admins, a separator and "Merge with…" (merge glyph) come last.
 - **Playlist header ···** (248px wide, the menu width): Rename, Add to queue, Download (desktop), a separator, then Delete playlist (destructive).
 - **Download** sits after Add to playlist in the track, album, artist and playlist menus, on desktop when the server is on another machine. Once downloaded it reads "Remove download", with no confirmation. The item is never hidden.
 
@@ -426,7 +427,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 - Albums: Recently added / Title / Artist / Year.
 - Artists: Name / Most releases (`releaseCount`, highest first, ties by name. The server sorts, so it holds across pages).
 - Tracks: Title / Artist / Album.
-- Discography: Newest / Oldest / Title.
+- Artist page discography: Newest / Oldest / Title.
 - Playlists (220px): Recently changed (default), Recently added, Name. The menu top is 54 from the window top (4 under the button, as for every menu opened from a button).
 
 ### Toasts and banners
@@ -510,7 +511,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 ### Pills and segments
 
 - **Glass pill:** the Pill fill with the glass pill edge. Small pills are 32 tall, padding 0 16, full radius, 13/600 (Sessions Sign out, Rename, Recommend again, Change, Merge).
-- **Segment pills** (search scopes, Favourites, Discography): 32 tall, padding 0 16, full radius, 13/600, gap 8. The selected pill uses the Selected segment colours. The others use the Pill fill with the glass pill edge. Single-select, with `aria-pressed`.
+- **Segment pills** (search scopes, Favourites, the artist page's types): 32 tall, padding 0 16, full radius, 13/600, gap 8. The selected pill uses the Selected segment colours. The others use the Pill fill with the glass pill edge. Single-select, with `aria-pressed`.
 - **Segmented control** (Appearance): a group with padding 2, gap 2, full radius, the Pill fill. Each segment is 30 tall, padding 0 12, full radius, 13/600. The selected one uses the Selected segment colours.
 - **Grid/list switch:** a group with padding 2, gap 2, full radius, the Row hover fill. Each button is 32px. The selected one has the Pill fill with the glass pill edge and a text-colour glyph. The other has a secondary glyph. The sort button is 36px with the glyph in the text colour.
 - **Show more:** a 40px pill in the Pill fill with the glass pill edge, padding 0 24, 15/600, left-aligned, 8 under the rows.
@@ -672,31 +673,36 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
   - iOS uses the same field and copy.
 - **Various Artists is never an artist:** the server leaves it out of the artist list and its sorts, on every client. Compilations stay under Albums and on each real artist's page under Appears in.
 
-### Discography
-
-- Reached from See discography. The h1 (24 below), then the filter pills, then sections with 22/700 headers. The wash is the newest release's hue and 600 tall. The top bar has sort plus the grid/list switch.
-- **Pills:** All, then one per type the artist has releases of, in the type order. Segment pill style. The pill row has 32 below.
-- **Types and order:** Albums, EPs, Singles, Featured in, Remixer in, Appears in. A type with no releases gets no pill and no section. There's no separate Compilations type: compilations the artist is on go under Appears in.
-- **All**, the default, lists every type under its 22/700 heading, in that order. Sections are 32 apart.
-- **One type** shows only that type's cards, without a heading. Selecting the active pill again does nothing. All goes back.
-- Sort and the grid/list switch apply to what's shown. The filter resets to All each time the page opens. Back/forward restores it within the session.
-- **Fewer than 2 types:** no pill row, because All and the single type would show the same thing.
-- **Card subtitles:** the artist's own releases read "Album · 2019" (or EP, Single). Releases by other artists (Featured in, Remixer in) read "<main artist> · year", for example "Charli Brix · 2023". Compilations read "Compilation · year". Mini albums are listed under EPs and read "EP · year", like iOS's type label, so a card's word matches its pill. "<main artist>" is the release's full artist line ("A, B · 2019", trimmed with the year kept), like iOS's artist line. A remixed compilation reads "Various Artists · year".
-- Web and desktop keep the All pill. iOS shows ✕ plus the chosen chip, where ✕ means All. The behaviour is the same.
-- If iOS settles a detail differently, web and desktop follow it after a new approval.
-
 ### Album page
 
 - The page header, then the track list at full width. The list has no width cap.
 - **Details line:** starts with the genre when more than half the tracks share it. Until every server splits genre tags, cut each track's genre at the first ";", "/" or ",", trim it, then count. Travel Light reads "Dancehall · 2018 · …".
-- **More by <artist>** follows the iOS album page rules: at most 4 releases, See discography.
+- **More by <artist>** follows the iOS album page rules: at most 4 releases, See discography. See discography opens the artist page at its Discography heading.
 - **Separator:** between Sonically similar and More by <artist>, a 1 px rule in the divider colour (dark rgba(255,255,255,.08), light rgba(17,24,33,.10)) across the content width, 32 px above the next heading. It's decorative (aria-hidden).
 - **Compilations:** a compilation is type Compilation, or has more than 3 album artists in the Main role. Remixers and featured artists never count, so a remix album with 1 Main artist and 27 remixers is no compilation. Its artist line reads "Various Artists" as plain text with no link. Each track shows its own artists.
 - **Artist line with 2+ artists:** opens the artist chooser dialog.
 
 ### Artist page
 
-- The artist header, then "Your most played" in two columns, then the sections with See discography.
+The whole discography is on the artist page. Web and desktop draw it the same way (desktop, wide window and tablet).
+The Discography page is gone: its old address opens the artist page.
+- **Header:** no artist pictures, so the name stands alone at the left, phones too: 64/72 700 (phones 34/40; desktop draws it in an 80 line so descenders show, with the 72 line's place), 24 below the top bar. Under it, 15/20 secondary: the artist's own releases, "2 albums · 26 EPs · 27 singles" (a type with none is left out). Then Play, Shuffle, heart and ···, 24 below. 40 to the music below.
+- Then "Your most played" in two columns, as before, then **Discography** (28/36 700; not on phones).
+- **The bar** (web): the type pills, then the sort and the grid/list switch at the right. It sticks under the top bar while the page scrolls, and the top bar turns solid while it is stuck. On phones the pills scroll sideways. Desktop keeps the sort and the switch in the top bar, and the pills above the types. Once the pills scroll under the top bar, a 56px pill bar (the ground and a hairline) with the same pills stays under it, and the small bar goes under the pill bar.
+- **A pick keeps the bar in place:** a pill, See all, the sort or the view while the bar is stuck scrolls the page so the bar stays where it is, over the start of the new list.
+- **Types:** Albums, EPs, Singles, Featured in, Remixer in, Appears in, in that order. Pills: All, then one per type the artist has, segment pill style. A type with no releases gets no pill and no section. Compilations the artist is on go under Appears in, mini albums under EPs. Fewer than 2 types: no pills. In All each type has a 22/28 700 heading (phones 20/26), 24 above its first release. A picked type shows only its releases, without a heading. The active pill again does nothing.
+- **List (the default):** one line per release, then all its tracks. Releases and types are 72 apart (phones 48).
+  - The line: the 128px cover (phones 88), r8. Beside it, 20 apart: the title, 28/36 700 (phones 20/26), its top at the cover's top edge; under it the line, 13/18 secondary, "2015 · 26 tracks · 2 h 12 min". At the cover's bottom edge, the icons: Play (a 36px glass circle), Shuffle, heart and ···, 36px each, secondary, 4 apart. A hairline 16 below the cover.
+  - Phones leave out the icons and show a 44px glass Play circle at the right of the line, under the thumb. A tap on the cover or title opens the album.
+  - Other artists by name, each a link in the text colour: an own release with others reads "with SpectraSoul · 2021 · …". A release by other artists names them ("Riya · 2016 · …"); a compilation reads "Compilation · …".
+  - The tracks: the album page's numbered 52px rows, 16 below the hairline. A row names its artists, as links, when they are not the page's artist alone (for someone else's release: not that release's artists). The hover reaches 12 past the cover's edge and past the times, r8, and nothing cuts it off.
+  - **Small bar:** while a release's tracks scroll under the top bar, a 64px bar on the ground with a hairline shows its 44px cover (r4), the title (17/22 600) and a 40px glass Play. The next release's bar takes its place.
+- **Grid (the compact view):** covers, 180px minimum, rows 40 apart, types 48 apart. Own releases show the year under the title; other artists' releases their artist line, compilations "Compilation". In All, a type with more than two rows shows two rows and See all, which picks its pill (phones: one row that scrolls sideways, then See all). A click on a cover opens the album page, as on the Albums page. Right-click and ··· open the album's menu. A long type draws 200 covers at a time.
+- **The view** opens as the list. The choice is remembered (web: in this browser; desktop: with the other display settings).
+- **300 releases:** releases load their tracks, 20 releases a request, 2,400px before they come on screen, and are drawn 1,200px before. The first 20 come with the artist. A release out of reach is one box of its real height: its line, 52 a track, 32 a disc heading (8 above the first, 24 above the next), or the height it had when drawn. So nothing jumps, the scroll bar is right, and Back finds the same release at the same place.
+- **A release that fails** says why, with Try again, in its tracks' space. Play and Shuffle load the tracks themselves.
+- **Keys:** Tab reaches the bar, each release's links and Play, and its rows. Up and Down move between the tracks of all releases, and a row they reach is never behind the bars. In the grid a cover is a link.
+- **Back from an album** returns to the same view, type, sort and scroll position (web: per history entry; desktop: back and forward).
 
 ### Playlist page
 
@@ -773,6 +779,22 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - Rows are numbered by their position in the queue and listed in queue order. On a Various Artists album each row shows the track's own artist.
 - **Clear** empties Up next only. The page then shows the playing track and the Up next empty line.
 - Once the last track ends with autoplay off, the player bar stays, paused on that track.
+
+### Mix page
+
+A long track can have a tracklist. Its page is like the album page: `/mixes/<track>` on the web.
+- **Header:** the cover, the title and the artist as on an album. Details: "Mix · 59:47 · 9 of 38 tracks known · 2 maybe". A "Maybe" is never counted as known. The buttons are Play or Pause, Import, Export (once there are lines) and ···.
+- **Rows:** the 52px row with the start time first (64 wide, 13px secondary, tabular), a 40px cover, the title and artist, then key and BPM when they are on. A click on the time edits it: Enter saves, Esc leaves, the arrows move it by a second, with Shift by ten.
+  - "ID - ID" stands for a tune nobody knows, in the secondary colour, with no cover.
+  - "w/" stands in place of the time for a tune played over the one before.
+  - **Maybe:** a 16px pill (r4, the Pill fill, 11/600) before the artist when Coral isn't sure. The title is secondary. With several matches it reads "Maybe · 3 matches" ("Maybe · 3" in the panel) and opens the list to choose from. More than 3 matches make it "ID - ID": the list is then behind "Choose track" in its menu.
+  - Right-click opens the tune's menu. The web also keeps the ··· on these rows.
+- **State line** above the rows: the spinner and what Coral does, or the error with Try again. The rows stay in every state.
+- **Nothing found:** one "ID - ID" row and an empty line under it.
+- **Dialogs** (Choose track, Change track, Import, Export): 720 wide, at most 760 tall and 32 clear of the window's top and bottom.
+- **While the mix plays:** the player bar and the mini player show the tune of the moment, then "Artist · Mix", with the Maybe pill before it when Coral isn't sure. The title opens the mix's page, the cover the tune's album. The seek bar has 2px gaps where tunes begin, and shows the time and title under the mouse. Next and Previous go from tune to tune.
+- **Tracklist panel:** takes the place of Up next while a mix with lines plays. What has played is at .5. The next tune says "in 03:10". The list keeps the playing tune in view.
+- **Offer** on the album page: a card in the look of "Can’t reach the server" with the waveform glyph, "Make a tracklist" and ×. It shows for tracks of 30 minutes and more.
 
 ### Settings
 

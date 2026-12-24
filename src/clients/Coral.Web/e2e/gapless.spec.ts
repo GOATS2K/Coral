@@ -420,3 +420,63 @@ test('new links that work don’t add up', async ({ page, server }) => {
   expect(await page.evaluate(() => (window as unknown as { __cantPlay: number }).__cantPlay)).toBe(0)
 })
 
+
+/** `long`: 16 s in 1 s segments. Its third segment ends, and its fourth starts, at this time. */
+const segmentEdge = 3.030204
+
+for (const [name, places, quota] of [
+  ['to a segment’s edge', [segmentEdge], false],
+  ['into the middle of a segment', [3.5], false],
+  ['twice', [5.4, segmentEdge], false],
+  ['with the browser’s buffer full', [segmentEdge], true],
+] as const) {
+  test(`a jump far forward, then back ${name}, plays on without a gap`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __quota: { armed: boolean; thrown: number } }
+      w.__quota = { armed: false, thrown: 0 }
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const append = SourceBuffer.prototype.appendBuffer
+      SourceBuffer.prototype.appendBuffer = function (data: BufferSource) {
+        if (w.__quota.armed) {
+          w.__quota.armed = false
+          w.__quota.thrown++
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+        }
+        append.call(this, data)
+      }
+    })
+    const logs: string[] = []
+    page.on('console', (m) => { if (m.text().startsWith('[gapless]')) logs.push(m.text()) })
+    await openPlayer(page)
+    // About 3 segments ahead, and played audio goes after 1 s: like 8 MB in an hour-long mix.
+    await page.evaluate(async () => {
+      const m = await import('/src/player/gapless.ts') as unknown as { limits: { aheadBytes: number; minAheadSeconds: number; keepBehind: number } }
+      m.limits.aheadBytes = 60_000
+      m.limits.minAheadSeconds = 2
+      m.limits.keepBehind = 1
+    })
+    const ref = await reference(page, 'long')
+    await play(page, ['long'])
+    await expect.poll(() => atom(page, 'positionAtom')).toBeGreaterThan(0)
+    const forward = 10.2
+    for (const back of places) {
+      await engine(page, 'seek', forward)
+      // It plays there, and its budget is loaded.
+      await expect.poll(() => atom(page, 'positionAtom')).toBeGreaterThan(forward + 0.3)
+      await expect.poll(async () => (await state(page))!.entries[0].appended.filter((s) => s >= 10).length).toBeGreaterThanOrEqual(3)
+      await page.evaluate((q) => { (window as unknown as { __quota: { armed: boolean } }).__quota.armed = q }, quota)
+      await engine(page, 'seek', back)
+      await expect.poll(() => atom(page, 'positionAtom')).toBeLessThan(forward)
+      // Longer than a segment.
+      await expect.poll(() => atom(page, 'positionAtom')).toBeGreaterThan(back + 1.2)
+    }
+    // From the last place to the end, sample for sample: 12 segments, also over the ones loaded for the jump forward.
+    const at = Math.round((places[places.length - 1] + 0.1) * 44100)
+    const around = compareAround(await finishCapture(page), [ref.subarray(0, at), ref.subarray(at)], 1)
+    console.info(`[gapless] forward, then back ${name}:`, JSON.stringify(around))
+    expect(around.before).toBeGreaterThanOrEqual(Math.floor(0.09 * 44100))
+    expect(around.after).toBe(around.expectedAfter)
+    expect(logs.some((l) => l.includes('making room'))).toBe(true)
+    expect(await page.evaluate(() => (window as unknown as { __quota: { thrown: number } }).__quota.thrown)).toBe(quota ? 1 : 0)
+  })
+}

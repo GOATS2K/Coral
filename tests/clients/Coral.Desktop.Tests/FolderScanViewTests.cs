@@ -16,6 +16,12 @@ namespace Coral.Desktop.Tests;
 /// server queued, held for the GPU answer, listing or reading always shows, and Home never offers "Add your music"
 /// meanwhile. With CORAL_VIEW_OUT set, each state is saved as a PNG.
 /// </summary>
+/// <remarks>
+/// Runs with no other test: it changes static wait times (FolderScans.OlderServerWait, WatchEvery, ScanPoll) that the
+/// pages of other tests read too, like SetupTests.
+/// </remarks>
+[Collection(nameof(FolderScanViewTests))]
+[CollectionDefinition(nameof(FolderScanViewTests), DisableParallelization = true)]
 public class FolderScanViewTests
 {
     private static string? Dir => Environment.GetEnvironmentVariable("CORAL_VIEW_OUT");

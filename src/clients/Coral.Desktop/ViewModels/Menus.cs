@@ -97,6 +97,8 @@ public sealed partial class ShellViewModel
     public IReadOnlyList<MenuEntry>? MenuFor(object? source) => source switch
     {
         TrackRowViewModel r => TrackMenu(r.Target),
+        TuneRowViewModel r => r.Menu(),
+        MixPageViewModel { Mix: { } m } => MixMenu(m),
         CardViewModel { Target: { } t } => MenuFor(t),
         ListRowViewModel { Target: { } t } => MenuFor(t),
         ArtistCellViewModel { Id: { } id } c => ArtistMenu(new ArtistTarget(id, c.Name)),
@@ -144,6 +146,7 @@ public sealed partial class ShellViewModel
         var artists = t.Artists.Where(a => !a.IsVariousArtists()).ToList();
         var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();
         if (artists.Count > 0) menu.Add(GoToArtist((main.Count > 0 ? main : artists.Take(1)).Select(a => new ArtistTarget(a.Id, a.Name)).ToList()));
+        if (TracklistEntry(t) is { } tracklist) menu.Add(tracklist);
         if (menu[^1] == MenuEntry.Separator) menu.RemoveAt(menu.Count - 1); // neither Go to entry: no stray rule
         // A last group, before Remove from queue / Remove from playlist.
         menu.Add(MenuEntry.Separator);
@@ -260,7 +263,7 @@ public sealed partial class ShellViewModel
         return menu;
     }
 
-    /// <summary>Artist: Play next, Add to queue, favourite, then Discography, and for admins Merge with….</summary>
+    /// <summary>Artist: Play next, Add to queue, favourite, and for admins Merge with….</summary>
     public IReadOnlyList<MenuEntry> ArtistMenu(ArtistTarget a)
     {
         var fav = IsFavourite(a.Id, a.Favorited);
@@ -270,9 +273,7 @@ public sealed partial class ShellViewModel
             new("Add to queue", Icons.AddToQueue, () => _ = QueueArtist(a.Id, next: false)),
             ..(HasDownloads ? [DownloadEntry(a)] : Array.Empty<MenuEntry>()),
             new(fav ? "Remove from favourites" : "Add to favourites", Icons.Heart, () => _ = SetFavourite(FavouriteKind.Artist, a.Id, !fav)),
-            MenuEntry.Separator,
-            new("Discography", Icons.GridView, () => OpenDiscography(a.Id, a.Name)),
-            ..(IsAdmin && !Offline ? [MergeWithEntry(a)] : Array.Empty<MenuEntry>()),
+            ..(IsAdmin && !Offline ? [MenuEntry.Separator, MergeWithEntry(a)] : Array.Empty<MenuEntry>()),
         ];
     }
 
@@ -471,7 +472,7 @@ public sealed partial class ShellViewModel
     private async Task QueueArtist(Guid id, bool next) => await Guarded(async () =>
     {
         var artist = await Api!.Artist(id);
-        var releases = DiscographyPageViewModel.Newest(artist.Releases).Take(30).ToList();
+        var releases = Discography.Newest(artist.Releases).Take(30).ToList();
         var albums = await Task.WhenAll(releases.Select(r => Api!.Album(r.Id)));
         var cover = releases.FirstOrDefault(r => r.Artworks is not null) is { } c ? Art(c.Artworks) : null;
         QueueTracks(albums.SelectMany(SortedAlbumTracks).ToList(), next, cover);

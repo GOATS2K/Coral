@@ -122,6 +122,24 @@ public class PlayerTests
     }
 
     [Fact]
+    public void ASeekBeforeTheFileHasLoaded_StartsItThere()
+    {
+        // Play on: the app in control sends PlayTracks and Seek at once
+        var link = new TaskCompletionSource<StreamDto>();
+        var stream = _api.Stream(_tracks[0].Id, "", "").Result;
+        _api.Stream(_tracks[0].Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(link.Task);
+        _player.Play(_tracks, _ => null);
+        _player.Seek(300);
+        Assert.DoesNotContain("seek 300", _engine.Calls); // the engine may still have the track before
+        link.SetResult(stream);
+        Assert.Contains($"replace {Path(0)}", _engine.Calls);
+        _engine.Calls.Clear();
+        _player.Handle(new EngineEvent.FileLoaded());
+        Assert.Equal(["seek 300", "play"], _engine.Calls);
+        Assert.Equal(300, _player.Position);
+    }
+
+    [Fact]
     public void Previous_InTheFirstSeconds_GoesBackATrack()
     {
         _player.Play(_tracks, _ => null, start: 1);

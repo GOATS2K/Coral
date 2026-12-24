@@ -97,8 +97,8 @@ export type WashKind = 'none' | 'plain' | 'cover'
 /**
  * A page inside the content column: the Wash (plain, or with the blurred upside-down cover for Album, Artist and
  * Queue), the dot grid, and the top bar that frosts once content scrolls under it.
+ * restoreScroll: where a new title starts (back to a page that remembers its place); else the top.
  */
-/** restoreScroll: where a new title starts (back to a page that remembers its place); else the top. */
 export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, actions, children, narrowTitle, restoreScroll }: {
   title?: string; wash?: WashKind; washHeight?: number; coverUrl?: string; style?: CSSProperties; actions?: ReactNode; children: ReactNode; narrowTitle?: string
   restoreScroll?: number

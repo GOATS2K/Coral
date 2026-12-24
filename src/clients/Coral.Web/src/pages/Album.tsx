@@ -110,7 +110,7 @@ export function Album() {
       {!compilation && mainArtist && more.length > 0 && <>
         {/* A rule between Sonically similar and More by. */}
         {!!similar.data?.length && <hr className="section-rule" aria-hidden="true" />}
-        <Section title={`More by ${mainArtist.name}`} more={{ to: `/artists/${mainArtist.id}/discography`, label: 'See discography' }}>
+        <Section title={`More by ${mainArtist.name}`} more={{ to: `/artists/${mainArtist.id}#discography`, label: 'See discography' }}>
           <div className="cards one-row">{more.map((s) => <AlbumCard key={s.id} album={s} subtitle="type" />)}</div>
         </Section>
       </>}

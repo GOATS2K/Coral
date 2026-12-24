@@ -1,13 +1,15 @@
 import { useAtom, useAtomValue } from 'jotai'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useLocation, useParams } from 'react-router'
 import { api, art, get, type SimpleAlbum, type Track } from '../api/client'
 import { keys, loadArtist } from '../api/queries'
-import { orderReleases, releaseGroups, type ReleaseGroup, type ReleaseKind } from '../lib/discography'
+import { discographyPages, orderReleases, releaseGroups, type ReleaseGroup, type ReleaseKind } from '../lib/discography'
 import { artistLine, plural } from '../lib/format'
 import { artistTracks, newestFirst as newest } from '../lib/tracks'
 import { useCoverStyle, useServer } from '../lib/hooks'
+import { placeOf, useKeepPlace } from '../lib/keepPlace'
 import { useStuck } from '../lib/stuck'
+import { useWindowed } from '../lib/windowed'
 import { artistMenu, trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
 import { artistViewAtom, contextAtom, currentAtom, discographySortAtom, pausedAtom } from '../state/atoms'
@@ -49,8 +51,16 @@ const barTop = () => window.matchMedia(narrowQuery).matches ? 0 : 64
 /** Own releases sit under their type's heading, so their line starts with the year. Others start with their artists. */
 const byLine = (g: ReleaseGroup, r: SimpleAlbum) => g.sub === 'artist' ? artistLine(r.artists, r.type) : g.sub === 'compilation' ? 'Compilation' : undefined
 
-/** The picked type and the scroll position of each visit (history entry), so back from an album returns to them. */
-const places = new Map<string, { filter: 'all' | ReleaseKind; scroll: number }>()
+/** Up and Down move between the track rows of the whole discography. */
+function moveBetweenRows(e: KeyboardEvent<HTMLElement>) {
+  const row = e.target as HTMLElement
+  if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || !row.classList.contains('tr') || e.altKey || e.ctrlKey || e.metaKey) return
+  const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('.tr'))
+  const next = rows[rows.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)]
+  if (!next) return
+  e.preventDefault()
+  next.focus()
+}
 
 /** Each history entry gets its own page, with the place it had. */
 export function Artist() {
@@ -75,25 +85,26 @@ function ArtistPage({ place }: { place: string }) {
   const [sort, setSort] = useAtom(discographySortAtom)
   const [view, setView] = useAtom(artistViewAtom)
   const narrow = useNarrow()
-  const [back] = useState(() => places.get(place))
-  const [filter, setFilter] = useState<'all' | ReleaseKind>(back?.filter ?? 'all')
+  // Back from an album: the picked type and the scroll position of this visit (history entry).
+  const [back] = useState(() => placeOf<'all' | ReleaseKind>(place))
+  const [filter, setFilter] = useState<'all' | ReleaseKind>(back?.state ?? 'all')
   const { mark: barMark, stuck: barIsStuck } = useStuck(barTop)
   const hero = useRef<HTMLDivElement>(null)
+  const discography = useRef<HTMLElement>(null)
+  const { hash } = useLocation()
   const loaded = !!artist.data && artist.data.id === id
+  // The album page's "See discography" opens the page at the Discography heading (#discography); back keeps its place.
   useEffect(() => {
-    const el = hero.current?.closest('.content')
-    if (!el) return
-    const save = () => places.set(place, { filter, scroll: el.scrollTop })
-    save()
-    el.addEventListener('scroll', save, { passive: true })
-    return () => el.removeEventListener('scroll', save)
-  }, [place, filter, loaded])
+    if (loaded && hash === '#discography' && back === undefined) discography.current?.scrollIntoView({ block: 'start' })
+  }, [loaded, hash, back])
+  useKeepPlace(place, filter)
 
   if (!a) return <Page title="Artist" wash="plain"><PageState load={artist} title="Artist" label="Loading artist" /></Page>
   const playingHere = context?.kind === 'artist' && context.id === a.id
   const play = async (shuffle: boolean) => engine.playTracks(await artistTracks(a.id, releases), 0, { kind: 'artist', id: a.id }, shuffle)
   const mostPlayed: Track[] = most.data ?? []
   const groups = releaseGroups(a)
+  const pages = discographyPages(groups)
   const shownGroups = filter === 'all' ? groups : groups.filter((g) => g.id === filter)
 
   // The pills, sort and view stay under the top bar while the page scrolls.
@@ -116,7 +127,7 @@ function ArtistPage({ place }: { place: string }) {
   const sections = shownGroups.map((g) => view === 'list' ? (
     <div className="disco-type" key={g.id}>
       {filter === 'all' && <div className="h3"><h3>{g.title}</h3></div>}
-      {orderReleases(g.list, sort).map((r) => <ReleaseTracks artistId={a.id} key={r.id} release={r} by={byLine(g, r)} />)}
+      {orderReleases(g.list, sort).map((r) => <ReleaseTracks artistId={a.id} key={r.id} release={r} by={byLine(g, r)} page={pages.get(r.id) ?? 0} />)}
     </div>
   ) : (
     <CoverSection key={g.id} group={g} sort={sort} narrow={narrow} picked={filter !== 'all'} capped={filter === 'all' && groups.length > 1}
@@ -152,7 +163,7 @@ function ArtistPage({ place }: { place: string }) {
         </Section>
       )}
       {!!groups.length && (
-        <section className={`section disco-all ${view}`}>
+        <section ref={discography} id="discography" className={`section disco-all ${view}`} onKeyDown={moveBetweenRows}>
           <div className="h2"><h2>Discography</h2></div>
           <div ref={barMark} className="stuck-mark" />
           {bar}
@@ -174,7 +185,9 @@ function CoverSection({ group, sort, narrow, picked, capped, onSeeAll }: {
   const list = orderReleases(group.list, sort)
   const limit = narrow ? 10 : cols * 2
   const cut = capped && list.length > limit
-  const shown = cut ? list.slice(0, limit) : list
+  // A long type's covers come 200 at a time, as on the Albums page.
+  const { shown: windowed, sentinel } = useWindowed(list, sort)
+  const shown = cut ? list.slice(0, limit) : windowed
   const row = narrow && !picked
   return (
     <div className="disco-type">
@@ -189,6 +202,7 @@ function CoverSection({ group, sort, narrow, picked, capped, onSeeAll }: {
           <AlbumCard key={r.id} album={r} subtitle={group.sub} subtitleText={group.sub === 'type' ? String(r.releaseYear || '') : undefined} />
         ))}
       </div>
+      {!cut && sentinel}
     </div>
   )
 }

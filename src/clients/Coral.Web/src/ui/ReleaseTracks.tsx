@@ -1,9 +1,8 @@
 import { useAtomValue } from 'jotai'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { api, get, type SimpleAlbum } from '../api/client'
-import { keys } from '../api/queries'
-import { rememberAlbums } from '../lib/albums'
+import type { SimpleAlbum } from '../api/client'
+import { keys, loadRelease } from '../api/queries'
 import { andList, isCompilation, plural, totalLength } from '../lib/format'
 import { useServer } from '../lib/hooks'
 import { useStuck } from '../lib/stuck'
@@ -25,9 +24,9 @@ const sameArtists = (x: { id: string }[], y: { id: string }[]) => x.length === y
 /**
  * A release and its tracks in the artist page's list view, one release after the other, every one open. Its head stays
  * in view while its tracks scroll. by: the line's first part, for releases by other artists ("Charli Brix"); own releases start with the year, since
- * the type is the heading above them.
+ * the type is the heading above them. page: the page of the artist's discography request the release is on.
  */
-export function ReleaseTracks({ release, artistId, by }: { release: SimpleAlbum; artistId: string; by?: string }) {
+export function ReleaseTracks({ release, artistId, by, page }: { release: SimpleAlbum; artistId: string; by?: string; page: number }) {
   // Blocks load their tracks when they come near the window, so 300 releases open as fast as 3.
   const ref = useRef<HTMLElement>(null)
   const [near, setNear] = useState(false)
@@ -38,11 +37,8 @@ export function ReleaseTracks({ release, artistId, by }: { release: SimpleAlbum;
     io.observe(el)
     return () => io.disconnect()
   }, [near])
-  const album = useServer(keys.album(release.id), async () => {
-    const a = await get(api.GET('/api/albums/{albumId}', { params: { path: { albumId: release.id } } }))
-    rememberAlbums([a])
-    return a
-  }, { enabled: near })
+  // A near block loads its page of 20 releases with their tracks, so the blocks after it come with the same request.
+  const album = useServer(keys.album(release.id), () => loadRelease(artistId, release.id, page), { enabled: near })
   const { mark: headMark, stuck: headStuck } = useStuck(headTop)
   const current = useAtomValue(currentAtom)
   const context = useAtomValue(contextAtom)
@@ -75,7 +71,7 @@ export function ReleaseTracks({ release, artistId, by }: { release: SimpleAlbum;
 
   const list = (
     <div className="rt-list" role="list">
-      {!a && Array.from({ length: 6 }, (_, i) => <div key={i} className="rt-skeleton" aria-hidden="true" />)}
+      {!a && Array.from({ length: release.trackCount || 6 }, (_, i) => <div key={i} className="rt-skeleton" aria-hidden="true" />)}
       {discs.map((d) => (
         <Fragment key={d.disc}>
           {discs.length > 1 && <h4 className="disc">Disc {d.disc}</h4>}
@@ -96,7 +92,9 @@ export function ReleaseTracks({ release, artistId, by }: { release: SimpleAlbum;
   // The head scrolls away, and a small bar takes its place at the top while the tracks go on.
   const link = (children: ReactNode, props = {}) => <Link to={`/albums/${release.id}`} aria-label={`${release.name}, ${details}`} {...props}>{children}</Link>
   return (
-    <section ref={ref} className="release-block" aria-label={release.name}>
+    // Off screen, the block keeps the height of its tracks (52 each) under the line, so the scroll bar stays still.
+    <section ref={ref} className="release-block" aria-label={release.name}
+      style={{ containIntrinsicSize: `auto ${160 + 52 * (a?.tracks.length ?? (release.trackCount || 6))}px` }}>
       <div className="rb-line">
         {link(<Cover artwork={release.artworks} alt="" className="art" />, { className: 'rb-art', tabIndex: -1 })}
         <div className="meta">

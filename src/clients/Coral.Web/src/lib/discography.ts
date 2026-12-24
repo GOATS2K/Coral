@@ -1,12 +1,10 @@
 import type { Artist, SimpleAlbum } from '../api/client'
+import { byRelease } from './releaseOrder'
 
 export type ReleaseKind = 'albums' | 'eps' | 'singles' | 'featured' | 'remixer' | 'appears'
 export type ReleaseGroup = { id: ReleaseKind; title: string; list: SimpleAlbum[]; sub: 'type' | 'artist' | 'compilation' }
 
 const eps = ['EP', 'MiniAlbum']
-
-/** Newest year first, then the newest added. */
-export const newest = (x: SimpleAlbum, y: SimpleAlbum) => (y.releaseYear || 0) - (x.releaseYear || 0) || y.createdAt.localeCompare(x.createdAt)
 
 /**
  * The artist's releases by type, in the type order: own Albums, EPs and Singles, then Featured in, Remixer in and
@@ -27,9 +25,21 @@ export function releaseGroups(a: Artist): ReleaseGroup[] {
   return groups.filter((g) => g.list.length)
 }
 
-/** Newest, Oldest or Title, as on the old Discography page. */
+/** Newest, Oldest or Title. Newest and Oldest go by the full date within a year. */
 export function orderReleases(list: SimpleAlbum[], sort: string) {
   if (sort === 'title') return [...list].sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }))
-  const sorted = [...list].sort(newest)
-  return sort === 'oldest' ? sorted.reverse() : sorted
+  return [...list].sort(byRelease(sort !== 'oldest'))
+}
+
+/** Releases per request of GET /api/artists/{id}/discography. */
+export const discographyPageSize = 20
+
+/**
+ * The page of the discography request each release is on. The server lists the releases as the page's types do, each
+ * type newest first, whatever the sort on screen.
+ */
+export function discographyPages(groups: ReleaseGroup[]) {
+  const pages = new Map<string, number>()
+  groups.flatMap((g) => orderReleases(g.list, 'newest')).forEach((r, i) => pages.set(r.id, Math.floor(i / discographyPageSize)))
+  return pages
 }

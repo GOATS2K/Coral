@@ -26,6 +26,9 @@
           <SolidColorBrush x:Key="ArtEdge" Color="#1FFFFFFF" />
           <SolidColorBrush x:Key="SliderTrack" Color="#29FFFFFF" />
           <SolidColorBrush x:Key="OnAccent" Color="#10141A" />
+          <!-- Sign in: Coral's own accent, as the web's .auth-button. -->
+          <SolidColorBrush x:Key="SignIn.Accent" Color="#F26B5F" />
+          <BoxShadows x:Key="SignIn.AccentShadow">0 8 24 0 #4DDD493C</BoxShadows>
           <!-- Account initial: ink on coral in dark, white on #7C403C in light. -->
           <SolidColorBrush x:Key="AvatarFill" Color="#FF6B5E" />
           <!-- Top-bar controls: the view switch track (the Row hover fill) and its lit button. -->
@@ -84,6 +87,8 @@
           <SolidColorBrush x:Key="ArtEdge" Color="#1A111821" />
           <SolidColorBrush x:Key="SliderTrack" Color="#1A111821" />
           <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="SignIn.Accent" Color="#7C403C" />
+          <BoxShadows x:Key="SignIn.AccentShadow">0 8 24 0 #33993B33</BoxShadows>
           <SolidColorBrush x:Key="AvatarFill" Color="#7C403C" />
           <SolidColorBrush x:Key="SegTrack" Color="#0F111821" />
           <SolidColorBrush x:Key="SegOn" Color="#12111821" />

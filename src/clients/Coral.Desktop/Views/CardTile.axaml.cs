@@ -64,11 +64,16 @@ public partial class CardTile : UserControl
         _player = null;
     }
 
-    protected override async void OnDataContextChanged(EventArgs e)
+    protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
         UpdateHere();
         if (DataContext is not CardViewModel { HasHoverActions: true } card) return;
+        TakeColours(card).Forget();
+    }
+
+    private async Task TakeColours(CardViewModel card)
+    {
         _circle.Background = new SolidColorBrush(Color.Parse("#5A5F66"));
         _circle.Tag = Brushes.White;
         var colours = await ImageStore.Shared.Dominant(card.ColourSources);
@@ -98,7 +103,7 @@ public partial class CardTile : UserControl
         {
             // Offline with nothing downloaded it only says so: nothing was played.
             if (Coral.Desktop.Services.DownloadStore.Current?.Missing(target) != true) ((CardViewModel)DataContext).Opened?.Invoke();
-            _ = shell.PlayFromStart(target);
+            shell.PlayFromStart(target).Forget();
         }
     }
 }

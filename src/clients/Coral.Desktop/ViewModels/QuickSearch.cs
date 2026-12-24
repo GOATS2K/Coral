@@ -195,7 +195,7 @@ public sealed partial class QuickSearchViewModel : ObservableObject
             Loading = false;
             return;
         }
-        _ = Run(q, _version);
+        Run(q, _version).Forget();
     }
 
     [RelayCommand]
@@ -205,13 +205,13 @@ public sealed partial class QuickSearchViewModel : ObservableObject
         if (q.Length == 0) return;
         _version++;
         _cts?.Cancel();
-        _ = Run(q, _version);
+        Run(q, _version).Forget();
     }
 
     private async Task Run(string q, int version)
     {
         var cts = _cts = new CancellationTokenSource();
-        _ = SpinnerLater(version, cts.Token);
+        SpinnerLater(version, cts.Token).Forget();
         try
         {
             await Task.Delay(Debounce, cts.Token);

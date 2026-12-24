@@ -251,7 +251,7 @@ public sealed partial class ShellViewModel
                 if (r.Scope == DownloadScope.Track) Downloads.RemoveTrack(r.Id);
                 else Downloads.Remove($"{r.Scope}:{r.Id}");
             });
-        return new MenuEntry("Download", Theme.Icons.Download, () => _ = Guarded(async () =>
+        return new MenuEntry("Download", Theme.Icons.Download, () => Guarded(async () =>
         {
             if (Offline)
             {
@@ -265,7 +265,7 @@ public sealed partial class ShellViewModel
                 case ArtistTarget a: DownloadArtist(a.Id, a.Name); break;
                 case PlaylistTarget p: DownloadPlaylist(await Api!.Playlist(p.Id)); break;
             }
-        }));
+        }).Forget());
     }
 }
 

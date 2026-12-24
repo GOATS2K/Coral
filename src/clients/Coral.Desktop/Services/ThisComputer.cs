@@ -355,7 +355,7 @@ internal sealed class OwnerToken
                 return current;
             var fresh = new TaskCompletionSource<LoginResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
             if (Interlocked.CompareExchange(ref _current, fresh.Task, current) != current) continue;
-            _ = Run(signIn, fresh);
+            Run(signIn, fresh).Forget();
             return fresh.Task;
         }
     }

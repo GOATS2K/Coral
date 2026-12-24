@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -140,7 +141,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         _details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")}" + (p.TrackCount > 0 ? $" · {ModelExtensions.Length(p.DurationInSeconds)}" : "");
         if (Shell.HasDownloads && Download is null)
         {
-            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Playlist, Id, () => _ = DownloadThis(), () => _tracks)
+            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Playlist, Id, () => DownloadThis().Forget(), () => _tracks)
             {
                 OfflineClick = Shell.ShowOfflineDownload,
             };
@@ -227,12 +228,12 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
             Mosaic = Shell.Mosaic(p.Artworks);
             await Shell.LoadSidebar();
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
+            Guard.Log("move in a playlist", e);
             _dropped = _moveVersion;
             ShowEntries(_saved);
-            Shell.Failed(e);
-            Shell.ShowToast(new ToastViewModel(Shell.AlbumArt(entry.Track.Album.Id), $"Couldn’t move {entry.Track.Title}", null));
+            Shell.Tell(e, $"Couldn’t move {entry.Track.Title}", Shell.AlbumArt(entry.Track.Album.Id));
         }
     }
 
@@ -274,10 +275,10 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
             RecommendationsLoaded = true;
             RefreshMoreLikeThis();
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
+            Guard.Log("playlist recommendations", e);
             if (fetch != _recommendationsFetch) return;
-            Console.Error.WriteLine($"[Coral] playlist recommendations: {e.Message}");
             _recommendationsAsked = false;
             RecommendationsLoaded = false;
         }
@@ -338,7 +339,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         }, () => row.Added = false);
     }
 
-    private async Task DownloadThis() => Shell.DownloadPlaylist(await Api.Playlist(Id));
+    private Task DownloadThis() => Shell.Guarded(async () => Shell.DownloadPlaylist(await Api.Playlist(Id)));
 
     /// <summary>Offline with nothing here downloaded: Play and Shuffle (dimmed) say so instead.</summary>
     private bool NothingToPlay()
@@ -576,7 +577,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
 
     private TrackSort SortNow => CurrentSort switch { "Artist" => TrackSort.Artist, "Album" => TrackSort.Album, _ => TrackSort.Title };
 
-    partial void OnFindChanged(string value) => _ = FindLater(value);
+    partial void OnFindChanged(string value) => FindLater(value).Forget();
 
     /// <summary>Find asks the server once typing stops for 250 ms.</summary>
     private async Task FindLater(string value)
@@ -588,7 +589,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         await Requery();
     }
 
-    public override void Resort() => _ = Requery();
+    public override void Resort() => Requery().Forget();
 
     private async Task Requery()
     {
@@ -630,7 +631,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
     {
         if (_offline is not null || index < 0 || index >= _rows.Length || _rows[index] is not null) return;
         var page = index / PageSize;
-        if (_asked.Add(page)) _ = LoadPage(page, _generation);
+        if (_asked.Add(page)) LoadPage(page, _generation).Forget();
     }
 
     private async Task LoadPage(int page, int gen)
@@ -649,11 +650,11 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
                 Tracks[i].IsPlaying = r.Tracks[j].Id == current;
             }
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
             // Shown again, it asks again.
             if (gen == _generation) _asked.Remove(page);
-            Console.Error.WriteLine($"[Coral] Tracks page {page}: {e.Message}");
+            Guard.Log($"Tracks page {page}", e);
         }
     }
 
@@ -693,8 +694,8 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         var sort = _sort;
         var query = _query;
         var from = Math.Max(0, index - ShellViewModel.QueueBefore);
-        _ = Shell.PlayFromServer(async () => (await Api.TrackPage(sort, query, from, index - from + ShellViewModel.QueueMax)).Tracks,
-            index - from, Ctx, shuffleOff: false);
+        Shell.PlayFromServer(async () => (await Api.TrackPage(sort, query, from, index - from + ShellViewModel.QueueMax)).Tracks,
+            index - from, Ctx, shuffleOff: false, failed: "Can’t play. Try again.").Forget();
     }
 
     [RelayCommand]
@@ -722,7 +723,8 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         }
         // Random tracks for the Find text the shown list is for (typing waits 250 ms).
         var query = _query;
-        await Shell.PlayFromServer(() => Api.Shuffle(query, ShellViewModel.QueueMax), 0, Ctx, shuffleOff: true);
+        await Shell.PlayFromServer(() => Api.Shuffle(query, ShellViewModel.QueueMax), 0, Ctx, shuffleOff: true,
+            failed: "Can’t shuffle. Try again.");
     }
 
     /// <summary>The hidden tracks as last read (offline, from the cache); none when there is no copy.</summary>
@@ -732,8 +734,9 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         {
             return (await Api.ExcludedTracks()).Select(e => e.Track.Id).ToHashSet();
         }
-        catch (CoralApiException)
+        catch (Exception e)
         {
+            Guard.Log("hidden tracks", e);
             return [];
         }
     }

@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -136,7 +137,7 @@ public sealed partial class GpuGroupViewModel(ShellViewModel shell, Func<bool> i
         foreach (var name in new[] { nameof(IsVisible), nameof(Name), nameof(InUse), nameof(Line), nameof(IsFailed), nameof(IsDownloading),
                      nameof(Progress), nameof(PillLabel), nameof(HasPill), nameof(HasFooter) })
             OnPropertyChanged(name);
-        if (value?.State == GpuStateDto.Downloading && !_watching) _ = Watch();
+        if (value?.State == GpuStateDto.Downloading && !_watching) Watch().Forget();
     }
 
     public async Task Load()
@@ -150,9 +151,8 @@ public sealed partial class GpuGroupViewModel(ShellViewModel shell, Func<bool> i
         {
             Status = null;
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] gpu: {e.Message}");
             shell.Failed(e);
         }
     }
@@ -217,21 +217,13 @@ public sealed partial class GpuGroupViewModel(ShellViewModel shell, Func<bool> i
     private async Task Act(Func<CancellationToken, Task> call, bool starts = false)
     {
         Busy = true;
-        try
+        await shell.Guarded(async () =>
         {
             await call(default);
             // Downloading at once, before the server has its first progress.
             if (starts && Status is { } s) Status = s with { State = GpuStateDto.Downloading, Download = null };
-        }
-        catch (CoralApiException e)
-        {
-            Console.Error.WriteLine($"[Coral] gpu: {e.Message}");
-            shell.Failed(e);
-        }
-        finally
-        {
-            Busy = false;
-        }
+        });
+        Busy = false;
         await Load();
     }
 }
@@ -290,7 +282,7 @@ public sealed partial class GpuOfferDialog : ObservableObject
         _timings = timings ?? GpuOfferTimings.Default;
         Body = $"Coral can scan your library faster with your GPU. This needs {GpuText.Bytes(downloadBytes)} of space. Coral must restart once.";
         _step = start == GpuOfferStart.Offer ? Step.Offer : Step.Watch;
-        _ = Begin();
+        Begin().Forget();
     }
 
     /// <summary>"Use your GPU?"'s body, with the pinned download size.</summary>
@@ -352,8 +344,8 @@ public sealed partial class GpuOfferDialog : ObservableObject
         if (_closed) return;
         _step = step;
         Changed();
-        if (step == Step.Watch) _ = Watch(++_watch);
-        else if (step == Step.Restarting) _ = WaitForRestart(++_watch);
+        if (step == Step.Watch) Watch(++_watch).Forget();
+        else if (step == Step.Restarting) WaitForRestart(++_watch).Forget();
         else _watch++;
     }
 
@@ -363,11 +355,11 @@ public sealed partial class GpuOfferDialog : ObservableObject
         {
             Status = await _api.Gpu();
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] gpu offer: {e.Message}");
+            Guard.Log("gpu offer", e);
         }
-        if (_step == Step.Watch) _ = Watch(++_watch);
+        if (_step == Step.Watch) Watch(++_watch).Forget();
     }
 
     /// <summary>While it downloads, the status every second; it stops at the restart, a failure or any other step.</summary>
@@ -381,9 +373,9 @@ public sealed partial class GpuOfferDialog : ObservableObject
             {
                 Status = await _api.Gpu();
             }
-            catch (CoralApiException e)
+            catch (Exception e)
             {
-                Console.Error.WriteLine($"[Coral] gpu offer: {e.Message}");
+                Guard.Log("gpu offer", e);
             }
         }
     }
@@ -429,9 +421,9 @@ public sealed partial class GpuOfferDialog : ObservableObject
             await action();
             if (next is { } n) Go(n);
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] gpu offer: {e.Message}");
+            Guard.Log("gpu offer", e);
             var now = await Probe();
             if (now?.State is GpuStateDto.Downloading or GpuStateDto.RestartNeeded)
             {
@@ -443,9 +435,9 @@ public sealed partial class GpuOfferDialog : ObservableObject
             {
                 await _api.DeclineGpuOffer();
             }
-            catch (CoralApiException e2)
+            catch (Exception e2)
             {
-                Console.Error.WriteLine($"[Coral] gpu offer: decline after a failure: {e2.Message}");
+                Guard.Log("gpu offer: decline after a failure", e2);
             }
             Go(Step.Failed);
         }
@@ -462,7 +454,7 @@ public sealed partial class GpuOfferDialog : ObservableObject
         {
             return await _api.ProbeGpu();
         }
-        catch (Exception e) when (e is CoralApiException or HttpRequestException or OperationCanceledException)
+        catch (Exception e)
         {
             Console.Error.WriteLine($"[Coral] gpu offer: probe: {e.Message}");
             return null;
@@ -514,7 +506,9 @@ public sealed partial class GpuOfferDialog : ObservableObject
         if (_host is { ServerIsInThisApp: true })
         {
             // No wait for an answer: Coral closes, and the next start runs the held scans.
-            _step = _host.RestartApp() ? Step.Restarting : Step.Gone;
+            var restarts = false;
+            Guard.Attempt(() => restarts = _host.RestartApp(), "restart Coral");
+            _step = restarts ? Step.Restarting : Step.Gone;
             _watch++;
             Changed();
             return;
@@ -594,7 +588,7 @@ public sealed partial class ShellViewModel : IServerRestartHost
         if (!back) return;
         // What failed to load while it was away loads again.
         if (Offline) Online();
-        else if (CurrentPage is { Error: not null } page) _ = page.Reload();
+        else if (CurrentPage is { Error: not null } page) page.Reload().Forget();
     }
 
     /// <summary>The waits the offer uses; tests make them short.</summary>
@@ -671,7 +665,7 @@ public sealed partial class ShellViewModel : IServerRestartHost
         OpenGpuOffer(s.DownloadBytes, st, () =>
         {
             _heldOfferClosed = true;
-            if (CurrentPage is MusicFoldersPageViewModel folders) _ = folders.Reload();
+            if (CurrentPage is MusicFoldersPageViewModel folders) folders.Reload().Forget();
         });
     }
 }

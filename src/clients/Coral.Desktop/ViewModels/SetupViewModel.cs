@@ -88,7 +88,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
         Message = null;
         UsernameProblem = false;
         var username = Username.Trim();
-        try
+        await Asked(async () =>
         {
             var login = await CoralApi.Register(Server, username, Password, Handler);
             Password = "";
@@ -101,43 +101,32 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
             Step = SetupStep.Music;
             Loading = LoadMusic();
             await Loading;
-        }
-        catch (CoralApiException e) when (e.Unreachable)
-        {
-            GoDown();
-        }
-        catch (CoralApiException e) when (e.Status is HttpStatusCode.Forbidden)
+        }, "create the first user", e =>
         {
             // Someone else finished the setup meanwhile.
-            if (IsOpen) Shell.LeaveSetup(username, setUpByOthers: true);
-        }
-        catch (CoralApiException e) when (e.Status is HttpStatusCode.BadRequest)
-        {
-            UsernameProblem = true;
-            Message = e.Message;
-        }
-        catch (CoralApiException e)
-        {
-            Message = e.Message;
-        }
+            if (e.Status is HttpStatusCode.Forbidden && IsOpen) Shell.LeaveSetup(username, setUpByOthers: true);
+            UsernameProblem = e.Status is HttpStatusCode.BadRequest;
+        });
     }
+
+    /// <summary>A failure shows under the form; a server that stopped answering shows Down.</summary>
+    /// <param name="refused">What else the server's own refusal changes.</param>
+    private Task Asked(Func<Task> call, string what, Action<CoralApiException>? refused = null) => Guard.Run(call, what, e =>
+    {
+        if (e is CoralApiException { Unreachable: true })
+        {
+            GoDown();
+            return;
+        }
+        Message = Guard.DialogText(e);
+        if (e is CoralApiException answer) refused?.Invoke(answer);
+    });
 
     /// <summary>Step 2's data: whether the picker is offered, the placeholder, the folders. Unreachable → Down.</summary>
     private async Task LoadMusic()
     {
         if (Shell.Api is not { } api) return;
-        try
-        {
-            Show(api, await ReadMusic(api));
-        }
-        catch (CoralApiException e) when (e.Unreachable)
-        {
-            GoDown();
-        }
-        catch (CoralApiException e)
-        {
-            Message = e.Message;
-        }
+        await Asked(async () => Show(api, await ReadMusic(api)), "setup folders");
     }
 
     /// <summary>Sets whether the picker is offered and the placeholder, and answers the folders.</summary>
@@ -184,9 +173,9 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
         {
             GoDown();
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] setup folders: {e.Message}");
+            Guard.Log("setup folders", e);
         }
     }
 
@@ -202,7 +191,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
     {
         if (Shell.Api is not { } api) return;
         Message = null;
-        try
+        await Asked(async () =>
         {
             var folder = await api.AddMusicFolder(path);
             _readUntil = FolderScans.ReadUntil(folder);
@@ -214,15 +203,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
                 {
                     if (IsOpen && !Down) Loading = LoadMusic();
                 });
-        }
-        catch (CoralApiException e) when (e.Unreachable)
-        {
-            GoDown();
-        }
-        catch (CoralApiException e)
-        {
-            Message = e.Message;
-        }
+        }, "add a music folder");
     }
 
     /// <summary>Setup ends; Home shows the scan or the empty state.</summary>
@@ -231,7 +212,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
     {
         if (!IsOpen) return;
         Shell.Setup = null;
-        if (Shell.CurrentPage is HomePageViewModel home) _ = home.Reload();
+        if (Shell.CurrentPage is HomePageViewModel home) home.Reload().Forget();
         else Shell.GoHomeCommand.Execute(null);
     }
 
@@ -284,13 +265,10 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
             Down = false;
             Show(api, folders);
         }
-        catch (CoralApiException e) when (e.Unreachable)
+        catch (Exception e)
         {
             // Still down: the next try runs on its own.
-        }
-        catch (CoralApiException e)
-        {
-            Console.Error.WriteLine($"[Coral] setup try again: {e.Message}");
+            Console.Error.WriteLine($"[Coral] setup try again: {(e is CoralApiException ? e.Message : e)}");
         }
     }
 }

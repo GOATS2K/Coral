@@ -4,7 +4,7 @@ import { bigArtist } from './big-artist.ts'
 
 // The artist page's list draws only the releases near the screen. The release with the focus stays drawn wherever
 // the page scrolls, so the keys go on scrolling from it, as in Search (search-keys.spec.ts, #471). In Firefox the keys
-// stop when the focused element is gone (Chromium goes on), so playwright.config.ts runs this file there too.
+// stop when the focused element is gone (Chromium goes on), so these tests run there too (@firefox).
 test.skip(real, 'needs the mocked 300 releases')
 
 const artistId = albums[0].artists[0].id
@@ -39,7 +39,7 @@ async function open(page: Page) {
 const focusedRelease = (page: Page) => page.evaluate(() => document.activeElement?.closest('.release-block')?.getAttribute('aria-label') ?? '')
 
 for (const how of ['click', 'keys'] as const) {
-  test(`after a track takes the focus (${how}), the keys go on scrolling`, async ({ page, isMobile, errors }) => {
+  test(`after a track takes the focus (${how}), the keys go on scrolling`, { tag: '@firefox' }, async ({ page, isMobile, errors }) => {
     test.skip(isMobile, 'keys')
     const big = await open(page)
     const row = page.locator('.release-block .tr').nth(2)
@@ -60,7 +60,7 @@ for (const how of ['click', 'keys'] as const) {
   })
 }
 
-test('Tab never moves the page back, and goes on where it is', async ({ page, isMobile, errors }) => {
+test('Tab never moves the page back, and goes on where it is', { tag: '@firefox' }, async ({ page, isMobile, errors }) => {
   test.skip(isMobile, 'keys')
   const big = await open(page)
   await page.locator('.release-block .tr').first().focus()
@@ -77,7 +77,7 @@ test('Tab never moves the page back, and goes on where it is', async ({ page, is
   expect(errors).toEqual([])
 })
 
-test('Tab from a track scrolled away skips what can\'t take the focus', async ({ page, isMobile, errors }) => {
+test('Tab from a track scrolled away skips what can\'t take the focus', { tag: '@firefox' }, async ({ page, isMobile, errors }) => {
   test.skip(isMobile, 'keys')
   const big = await open(page)
   await page.locator('.release-block .tr').first().click()

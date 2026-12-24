@@ -80,7 +80,7 @@ test('other artists are named and link to their page', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/artists/${guest.id}$`))
 })
 
-test('grid: a cover opens the album, and back returns to the same place', async ({ page }) => {
+test('grid: a cover opens the album, and back returns to the same place', { tag: '@firefox' }, async ({ page }) => {
   // A short window, so the covers scroll.
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 480 })
   await open(page, 'grid')
@@ -285,7 +285,7 @@ test('a content column 420 wide: the list fits, and the grid has one column', as
   expect(await fits()).toBe(true)
 })
 
-test('300 releases: a release out of reach is as tall as when it is drawn, so nothing moves', async ({ page }) => {
+test('300 releases: a release out of reach is as tall as when it is drawn, so nothing moves', { tag: '@firefox' }, async ({ page }) => {
   const { big } = await bigArtist(page)
   await open(page)
   const content = page.locator('.content')
@@ -301,7 +301,7 @@ test('300 releases: a release out of reach is as tall as when it is drawn, so no
   }
 })
 
-test('300 releases: back from an album finds the same release at the same place', async ({ page }) => {
+test('300 releases: back from an album finds the same release at the same place', { tag: '@firefox' }, async ({ page }) => {
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 844 })
   const { big } = await bigArtist(page)
   await open(page)
@@ -326,7 +326,7 @@ test('300 releases: back from an album finds the same release at the same place'
   }
 })
 
-test('300 releases: tracks load well before they come on screen', async ({ page }) => {
+test('300 releases: tracks load well before they come on screen', { tag: '@firefox' }, async ({ page }) => {
   const { big } = await bigArtist(page)
   // How far below the window the page's first release was when the page was asked for.
   const below: number[] = []
@@ -372,7 +372,7 @@ test('300 releases: a release that fails says so, Try again loads it, and one fa
   expect(state.albums).toBe(albums)
 })
 
-test('Up between the tracks keeps the focused row clear of the bars', async ({ page, isMobile }) => {
+test('Up between the tracks keeps the focused row clear of the bars', { tag: '@firefox' }, async ({ page, isMobile }) => {
   test.skip(isMobile, 'keys')
   const { big } = await bigArtist(page)
   await open(page)

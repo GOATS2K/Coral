@@ -538,7 +538,14 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   button. Copy in 15/20.
 - With the keyboard up the mark shrinks into a header. Signing in: an 18pt ring inside the button.
 - The disabled Sign in text is at 58% opacity.
-- When the server allows local sign-in, Sign in works with only the server address.
+- When the server lets the phone in without a password, a second glass group takes the place of username and password,
+  12pt under the server: `lock.open`, "Sign in available" (headline) and "No password needed on this network."
+  (subheadline). Sign in is ready.
+  - Under Sign in, a text button (subheadline, accent text, 44pt target) reads "Use a username and password". With the
+    fields showing it reads "Sign in without a password".
+  - A new address brings the fields back until that server has answered. Fields the user has typed in stay.
+  - The app never signs in by itself.
+- At the accessibility text sizes the mark is always the small header, and the screen scrolls when it has to.
 - An error outlines its field and shows one line under the group:
   - "Username or password is incorrect"
   - "Enter your username and password"

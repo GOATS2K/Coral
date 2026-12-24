@@ -42,10 +42,11 @@ final class MPVShutdownTests: XCTestCase {
 enum MPVLeaks {
     static var alive: Int { MPV.alive.load(ordering: .relaxed) }
 
-    /// Waits up to 2 s for the count of live mpv instances to fall back to `count` (or below: one from an earlier test
-    /// can end during this one).
+    /// Waits for the count of live mpv instances to fall back to `count` (or below: one from an earlier test can end
+    /// during this one). That takes a few milliseconds. The 30 s are only the limit for a leak: on a busy CI Mac the
+    /// event thread and mpv's own threads can wait seconds for their turn (2 s was too short).
     static func assertBack(to count: Int, file: StaticString = #filePath, line: UInt = #line) async {
-        let end = Date().addingTimeInterval(2)
+        let end = Date().addingTimeInterval(30)
         while alive > count, Date() < end { try? await Task.sleep(for: .milliseconds(10)) }
         XCTAssertLessThanOrEqual(alive, count, "mpv instances left behind", file: file, line: line)
     }

@@ -91,8 +91,9 @@ takes over 0.5 s.
      album or artist matches when one of its downloaded tracks does.
 
   Downloads from before this change have no saved search text. Coral gets it once, quietly, at the next start or
-  reconnect with the server: a sync job at original quality, which starts no transcode, removed again at once. Until
-  then part 2 finds them by title, artist, album and genre. The count is that of the list shown.
+  reconnect with the server: a sync job at original quality, which starts no transcode, removed again at once. A server
+  that doesn't know the download (the app has one list for every library) leaves it to ask again later. Until then
+  part 2 finds them by title, artist, album and genre. The count is that of the list shown.
 - **Offline, without Downloaded only:** the list has only the rows that are here: the first page as last saved, or the
   rows that had loaded when the server went away. The count is of the rows shown, and the line under it says "Offline.
   These are the saved results." A filter with no saved answer shows what is of its type in the answer saved for All.

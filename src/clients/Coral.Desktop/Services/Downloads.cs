@@ -19,7 +19,7 @@ public enum DownloadQuality { Ask, Original, Aac320 }
 /// <summary>One track of a download, as the server's sync job planned it.</summary>
 /// <param name="Status">The server's status: Ready, Queued, Transcoding, Failed or Unavailable.</param>
 /// <param name="Link">A signed link; while the track transcodes, the server holds the request until it's ready.</param>
-/// <param name="SearchText">What the server's search finds the track by. Null: not asked yet. Empty: the server has none.</param>
+/// <param name="SearchText">What the server's search finds the track by. Null: no answer from its server yet. Empty: the server has none.</param>
 public sealed record DownloadEntry(SimpleTrackDto Track, string? Container = null, long? Size = null, string Status = "Queued",
     string? Link = null, string? Error = null, string? SearchText = null);
 
@@ -221,7 +221,7 @@ public sealed partial class DownloadStore : ObservableObject
         string.Join(' ', [t.Title, t.Album.Name, .. t.Artists.Select(a => a.Name), .. t.Genres.Select(g => g.Name), t.Genre?.Name ?? ""]);
 
     /// <summary>
-    /// Downloads from before search texts were saved: asks the server for them, once per download. A job at original
+    /// Downloads from before search texts were saved: asks the server for them, until it answers. A job at original
     /// quality plans the tracks without transcoding, and goes again. With no server, the next start or reconnect asks.
     /// </summary>
     private async Task FillSearchTexts()
@@ -245,8 +245,9 @@ public sealed partial class DownloadStore : ObservableObject
                 {
                     Console.Error.WriteLine($"[Downloads] search texts of {item.Title}: {e.Message}");
                     if (e.Unreachable) return;
-                    // Gone from the server: its own title, artists and genres stay what it is found by.
-                    if (e.Status != System.Net.HttpStatusCode.NotFound) continue;
+                    // Also a 404: the downloads are one list for every library, so this can be another library's server.
+                    // The text stays null, and the next start or reconnect asks again.
+                    continue;
                 }
                 var k = _items.FindIndex(i => i.Key == item.Key);
                 if (k < 0) continue;

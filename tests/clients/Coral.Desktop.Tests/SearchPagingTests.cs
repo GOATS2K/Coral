@@ -391,12 +391,7 @@ public class SearchPagingTests : IDisposable
     {
         var track = _tracks[0];
         await Download(track, "reef 0000 2016 ambient");
-        // The file as an older app wrote it.
-        var index = Path.Combine(_root, "index", "downloads.json");
-        var old = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(index), ",\\s*\"searchText\":\\s*\"[^\"]*\"", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        Assert.DoesNotContain("2016 ambient", old);
-        File.WriteAllText(index, old);
-        var store = new DownloadStore(() => _api, Path.Combine(_root, "music"), Path.Combine(_root, "index"), _files);
+        var (store, index) = OlderStore();
         Assert.Equal([track.Id], store.Find("reef tidal").Select(t => t.Id));
         Assert.Empty(store.Find("2016"));
         _api.ClearReceivedCalls();
@@ -411,6 +406,39 @@ public class SearchPagingTests : IDisposable
         _ = _api.Received(1).Sync(DownloadScope.Track, track.Id, "original", Arg.Any<CancellationToken>());
         _ = _api.ReceivedWithAnyArgs(1).CancelSync(default);
         Assert.Contains("2016 ambient", File.ReadAllText(index));
+    }
+
+    /// <summary>The downloads as an app from before search texts saved them, opened again.</summary>
+    private (DownloadStore Store, string Index) OlderStore()
+    {
+        var index = Path.Combine(_root, "index", "downloads.json");
+        var old = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(index), ",\\s*\"searchText\":\\s*\"[^\"]*\"", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Assert.DoesNotContain("searchText", old, StringComparison.OrdinalIgnoreCase);
+        File.WriteAllText(index, old);
+        return (new DownloadStore(() => _api, Path.Combine(_root, "music"), Path.Combine(_root, "index"), _files), index);
+    }
+
+    /// <summary>The app has one list of downloads for every library, so another library's server can be asked first.</summary>
+    [AvaloniaFact]
+    public async Task AnotherLibrarysServerLeavesTheSearchTextToAskForAgain()
+    {
+        var track = _tracks[0];
+        await Download(track, "reef 0000 2016 ambient");
+        var (store, _) = OlderStore();
+        var right = await _api.Sync(DownloadScope.Track, track.Id, "original");
+        _api.ClearReceivedCalls();
+        _api.Sync(DownloadScope.Track, track.Id, Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new CoralApiException(new ApiError { Error = "Not found." }, HttpStatusCode.NotFound));
+
+        store.Resume();
+        await Reached(() => _api.ReceivedCalls().Any(c => c.GetMethodInfo().Name == nameof(ICoralApi.Sync)));
+        Assert.Equal([track.Id], store.Find("reef tidal").Select(t => t.Id));
+        Assert.Empty(store.Find("2016"));
+
+        // Back on the server the download came from.
+        _api.Sync(DownloadScope.Track, track.Id, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(right));
+        store.Resume();
+        await Reached(() => store.Find("2016").Count == 1);
     }
 
     private async Task Download(TrackDto t, string text = "")

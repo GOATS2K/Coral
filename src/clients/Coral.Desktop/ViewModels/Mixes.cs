@@ -49,6 +49,7 @@ public sealed partial class ShellViewModel
     {
         _mixes = [];
         _offered = [];
+        _saved = null;
         Player.Mix = null;
     }
 
@@ -160,6 +161,7 @@ public sealed partial class ShellViewModel
     /// <param name="quiet">The caller shows why it failed (the import dialog).</param>
     public Task<SaveResult> EditTunes(Guid mixId, Func<IReadOnlyList<MixTuneDto>, IEnumerable<MixTuneDto>> edit, string text, bool quiet = false)
     {
+        var open = Known(mixId);
         var save = After(_lastSave);
         _lastSave = save;
         return save;
@@ -167,23 +169,28 @@ public sealed partial class ShellViewModel
         async Task<SaveResult> After(Task last)
         {
             await last;
-            if (Known(mixId) is not { } before) return SaveResult.Failed;
+            // The user may have left the page while the save before this one ran
+            if ((Known(mixId) ?? open) is not { } before) return SaveResult.Failed;
             var result = await Save(before, new MixTunesUpdateDto { Revision = before.Revision, Undo = false, Edited = true, Tunes = Sent(edit(before.Tunes)) },
                 before with { Tunes = Sorted(edit(before.Tunes)) }, quiet);
             // Undo puts back only the list this edit left: a change made since, here or on another device, stays
-            if (result == SaveResult.Saved && Known(mixId)?.Revision is { } saved)
+            if (result == SaveResult.Saved && _saved is { } saved)
                 ShowToast(new ToastViewModel(AlbumArt(before.Track.Album.Id), text, async () =>
                 {
-                    if (Known(mixId) is { } now)
-                        await Save(now, new MixTunesUpdateDto { Revision = saved, Undo = true, Edited = before.Edited, Tunes = Sent(before.Tunes) },
-                            now with { Tunes = before.Tunes }, quiet: false);
+                    // The toast stays when the user goes to another page: then the list as it was saved
+                    var now = Known(mixId) ?? saved;
+                    await Save(now, new MixTunesUpdateDto { Revision = saved.Revision, Undo = true, Edited = before.Edited, Tunes = Sent(before.Tunes) },
+                        now with { Tunes = before.Tunes }, quiet: false);
                 }));
             return result;
         }
     }
 
+    /// <summary>The list the last save left, for a mix that is on no page and doesn't play.</summary>
+    private MixDto? _saved;
+
     private MixDto? Known(Guid mixId) => (CurrentPage as MixPageViewModel)?.Mix is { } mix && mix.Track.Id == mixId ? mix
-        : Player.Mix?.Track.Id == mixId ? Player.Mix : null;
+        : Player.Mix?.Track.Id == mixId ? Player.Mix : _saved?.Track.Id == mixId ? _saved : null;
 
     private void Show(MixDto mix)
     {
@@ -196,7 +203,8 @@ public sealed partial class ShellViewModel
         Show(shown);
         try
         {
-            Show(await Api!.SaveTunes(before.Track.Id, update));
+            _saved = await Api!.SaveTunes(before.Track.Id, update);
+            Show(_saved);
             return SaveResult.Saved;
         }
         catch (CoralApiException e)

@@ -87,7 +87,7 @@ public class ArtistListService : IArtistListService
     }
 
     /// <summary>Release count: distinct albums over all the artist's roles. Artwork: the newest of those albums
-    /// (release year, then when it was added) that has artwork.</summary>
+    /// (release year, then the full date, then when it was added) that has artwork.</summary>
     private static IQueryable<Row> Rows(IQueryable<Artist> artists) =>
         artists.Select(a => new Row
         {
@@ -97,7 +97,10 @@ public class ArtistListService : IArtistListService
             ReleaseCount = a.Roles.SelectMany(r => r.Albums).Select(al => al.Id).Distinct().Count(),
             ArtworkId = a.Roles.SelectMany(r => r.Albums)
                 .Where(al => al.Artwork != null)
-                .OrderByDescending(al => al.ReleaseYear)
+                // By the date's year: a date that can't exist leaves ReleaseYear empty, and the date has the year
+                .OrderByDescending(al => al.ReleaseDate != null ? al.ReleaseDate.Substring(0, 4) : al.ReleaseYear.ToString())
+                .ThenByDescending(al => al.ReleaseDate!.Length)
+                .ThenByDescending(al => al.ReleaseDate)
                 .ThenByDescending(al => al.CreatedAt)
                 .Select(al => (Guid?)al.Artwork!.Id)
                 .FirstOrDefault(),

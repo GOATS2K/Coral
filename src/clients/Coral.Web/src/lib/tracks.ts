@@ -1,5 +1,6 @@
 import { api, get, type SimpleAlbum, type Track } from '../api/client'
 import { rememberAlbums } from './albums'
+import { byRelease } from './releaseOrder'
 
 /**
  * Album order: the server's sortIndex when it sends one (b3c97a9 and later). Older servers:
@@ -23,7 +24,7 @@ export function byDisc<T extends Pick<Track, 'discNumber'>>(tracks: T[]) {
   }
   return discs
 }
-export const newestFirst = (a: SimpleAlbum[]) => [...a].sort((x, y) => (y.releaseYear || 0) - (x.releaseYear || 0) || y.createdAt.localeCompare(x.createdAt))
+export const newestFirst = (a: SimpleAlbum[]) => [...a].sort(byRelease())
 
 /** An album's tracks in disc and track order. */
 export async function albumTracks(albumId: string) {

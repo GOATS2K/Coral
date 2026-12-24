@@ -643,7 +643,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     private Dictionary<Guid, int> _pageOf = [];
     /// <summary>The pages asked for, by number. Only the UI thread reads and writes it.</summary>
     private readonly Dictionary<int, Task<IReadOnlyList<AlbumDto>?>> _pages = [];
-    /// <summary>The server has no discography request (older than 2.5).</summary>
+    /// <summary>The server has no discography request.</summary>
     private bool _noPages;
 
     public override bool ShowsLibrary => true;

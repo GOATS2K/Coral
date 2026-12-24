@@ -46,9 +46,11 @@ for (const how of ['click', 'keys'] as const) {
     if (how === 'click') await row.click()
     else await row.focus()
     expect(await focusedRelease(page)).toBe(big[0].name)
-    // Far past 1,200px: the focused release is still in the page, and the keys still scroll.
+    // Far past the 1,200px after which a release is no longer drawn: the focused release is still in the page, and
+    // the keys still scroll. (A Page Down is a window less the bars, and less again with the player bar after a click.)
     for (let i = 0; i < 25; i++) await press(page, 'PageDown')
-    expect(await scrollTop(page)).toBeGreaterThan(15000)
+    const window = await content(page).evaluate((el) => el.clientHeight)
+    expect(await scrollTop(page)).toBeGreaterThan(1200 + 5 * window)
     expect(await focusedRelease(page)).toBe(big[0].name)
     await press(page, 'PageUp')
     await press(page, 'End')
@@ -74,3 +76,32 @@ test('Tab never moves the page back, and goes on where it is', async ({ page, is
   await press(page, 'PageDown')
   expect(errors).toEqual([])
 })
+
+test('Tab from a track scrolled away skips what can\'t take the focus', async ({ page, isMobile, errors }) => {
+  test.skip(isMobile, 'keys')
+  const big = await open(page)
+  await page.locator('.release-block .tr').first().click()
+  // Scrolled so that a release's line sits just under the bars: its hidden small bar's link (tabindex -1) is the first
+  // link under them, and Tab goes past it to what can take the focus.
+  for (const name of [big[20].name, big[33].name]) {
+    const line = page.getByRole('region', { name, exact: true })
+    await expect(async () => {
+      await line.scrollIntoViewIfNeeded({ timeout: 1000 })
+      await expect(line.locator('.rb-line')).toBeVisible({ timeout: 1000 })
+    }).toPass()
+    await content(page).evaluate((el, n) => {
+      const l = document.querySelector(`section[aria-label="${n}"] .rb-line`)!
+      el.scrollTop += l.getBoundingClientRect().top - el.getBoundingClientRect().top - 64 - 56 - 30
+    }, name)
+    const at = await rest(page)
+    await page.locator('.release-block .tr').first().evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }))
+    await page.keyboard.press('Tab')
+    await expect(page.locator(':focus')).toBeInViewport()
+    expect(await focusedRelease(page)).not.toBe(big[0].name)
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement).tabIndex)).toBe(0)
+    expect(await page.evaluate(() => !!document.activeElement?.closest('[aria-hidden="true"]'))).toBe(false)
+    expect(await rest(page)).toBe(at)
+  }
+  expect(errors).toEqual([])
+})
+

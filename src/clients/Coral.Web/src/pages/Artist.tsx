@@ -52,8 +52,9 @@ const barTop = () => window.matchMedia(narrowQuery).matches ? 0 : 64
 /** Own releases sit under their type's heading, so their line starts with the year. Others start with their artists. */
 const byLine = (g: ReleaseGroup, r: SimpleAlbum) => g.sub === 'artist' ? artistLine(r.artists, r.type) : g.sub === 'compilation' ? 'Compilation' : undefined
 
-/** What Tab stops at in the list. */
-const focusable = 'a[href], button:not([disabled]), [tabindex="0"]'
+/** What Tab stops at in the list: no tabindex -1 (the small bar's link), nothing hidden or aria-hidden. */
+const focusable = 'a[href]:not([tabindex="-1"]), button:not([disabled]):not([tabindex="-1"]), [tabindex="0"]'
+const canTakeFocus = (el: HTMLElement) => !el.closest('[aria-hidden="true"]') && el.checkVisibility({ visibilityProperty: true })
 /** The top bar and the stuck bar over the list (phones: the bar). */
 const barsHeight = () => barTop() + (window.matchMedia(narrowQuery).matches ? 52 : 56)
 
@@ -110,7 +111,7 @@ function ArtistPage({ place }: { place: string }) {
     if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || !focused || near.draw.has(focused)) return
     const top = (contentScroller()?.getBoundingClientRect().top ?? 0) + barsHeight()
     const next = Array.from(discography.current?.querySelectorAll<HTMLElement>(focusable) ?? [])
-      .find((el) => !el.closest(`[data-id="${focused}"]`) && el.getBoundingClientRect().top >= top && el.getClientRects().length > 0)
+      .find((el) => !el.closest(`[data-id="${focused}"]`) && el.getBoundingClientRect().top >= top && canTakeFocus(el))
     if (!next) return
     e.preventDefault()
     next.focus({ preventScroll: true })

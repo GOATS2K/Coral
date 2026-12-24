@@ -1081,6 +1081,9 @@ dialog.qs::backdrop { background: var(--scrim); }
 }
 @media (max-width: 767px) {
   .artist-hero { margin: 8px 0 24px; }
+  /* No artist picture: the name, the count line and the buttons stand at the left, as on big screens. */
+  .artist-hero, .artist-hero .meta { align-items: flex-start; text-align: left; }
+  .artist-hero .buttons { justify-content: flex-start; }
   .artist-hero h1 { font-size: 34px; line-height: 40px; }
   .disco-all { --album-gap: 48px; }
   .disco-all.grid { --album-gap: 40px; }

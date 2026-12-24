@@ -170,7 +170,7 @@ public class PlatformDesignViewTests
                 shell.Modal = null;
 
                 // Download quality: the chosen option.
-                shell.Modal = new DownloadQualityDialog(album.Title, album.Album?.Tracks, shell.Downloads.Location, _ => { });
+                shell.Modal = new DownloadQualityDialog(album.Title, album.Album?.Tracks, shell.Downloads.Space, _ => { });
                 await Pump(() => false, TimeSpan.FromMilliseconds(600));
                 await CropDialog(window, $"{t}-download-quality.png");
                 shell.Modal = null;

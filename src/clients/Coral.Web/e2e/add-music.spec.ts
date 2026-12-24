@@ -66,7 +66,7 @@ test('the folder list comes when the server is back', async ({ page, server }) =
   await expect(folder(page, '/')).toBeVisible()
 })
 
-test('Enter adds the folder to the list, and does nothing for one that is there or in Coral', async ({ page, server }) => {
+test('Enter adds the folder to the list, and does nothing for one that is there or in Coral', { tag: '@firefox' }, async ({ page, server }) => {
   server.folders = [inCoral('/srv/Music')]
   await pickFolders(page)
   await expect(button(page, 'Done')).toBeDisabled()
@@ -182,7 +182,7 @@ test('a click on a folder changes its albums without a name', async ({ page, ser
   expect(server.changes.at(-1)).toEqual({ albumsWithoutName: 'UnknownAlbum' })
 })
 
-test('in a low window the folder list gives way and the buttons stay in view', async ({ page }) => {
+test('in a low window the folder list gives way and the buttons stay in view', { tag: '@firefox' }, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 560 })
   await pickFolders(page, '/music', '/srv')
   await field(page).fill('/srv/Music')

@@ -11,6 +11,8 @@
         Background="{DynamicResource Ground}"
         Icon="avares://Coral.Desktop/Assets/logo.png">
   <!-- 320×456: 320px art with the expand glass circle; title, artist, heart, seek bar and the five controls. -->
+  <!-- Zoom: the app's, or less when this window's screen can't hold it (MiniPlayerWindow.ApplyZoom). -->
+  <LayoutTransformControl Name="ZoomHost">
   <Panel>
     <c:Wash Brush="{DynamicResource Now.Wash}" />
     <c:Cover Width="320" Height="320" VerticalAlignment="Top" Radius="0" Source="{Binding LargeCover}" DecodeWidth="640" EmptyIsNoCover="{Binding HasTrack}" />
@@ -73,4 +75,5 @@
       </Panel>
     </StackPanel>
   </Panel>
+  </LayoutTransformControl>
 </Window>

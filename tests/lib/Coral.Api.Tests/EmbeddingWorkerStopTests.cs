@@ -125,4 +125,37 @@ public class EmbeddingWorkerStopTests
         await host.StopAsync();
         Assert.Contains(s.Log.Errors, e => e.Contains("Failed to get embeddings for track: /music/busy.flac"));
     }
+
+    [Fact]
+    public async Task TheFingerprintIsStoredWithTheEmbedding()
+    {
+        var s = await Analysing();
+        using var host = s.Host;
+        var stored = new TaskCompletionSource<ChromaFingerprint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        s.Embeddings.InsertFingerprintAsync(Arg.Any<Guid>(), Arg.Do<ChromaFingerprint>(f => stored.TrySetResult(f)))
+            .Returns(Task.CompletedTask);
+        var fingerprint = new ChromaFingerprint(new byte[120], Chroma.Version);
+
+        s.Analyser.Finish.SetResult(new TrackAnalysis([1f], null, null, Fingerprint: fingerprint));
+
+        Assert.Same(fingerprint, await stored.Task.WaitAsync(Limit));
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public async Task AFingerprintThatCantBeStored_IsNotAFailedTrack()
+    {
+        var s = await Analysing();
+        using var host = s.Host;
+        var tried = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        s.Embeddings.InsertFingerprintAsync(Arg.Any<Guid>(), Arg.Any<ChromaFingerprint>())
+            .Returns(_ => { tried.TrySetResult(); return Task.FromException(new IOException("disk full")); });
+
+        s.Analyser.Finish.SetResult(new TrackAnalysis([1f], null, null, Fingerprint: new ChromaFingerprint(new byte[120], 1)));
+        await tried.Task.WaitAsync(Limit);
+        await host.StopAsync();
+
+        await s.Embeddings.Received(1).InsertEmbeddingAsync(Arg.Any<Guid>(), Arg.Any<float[]>());
+        await s.Embeddings.DidNotReceive().RecordFailedEmbeddingAsync(Arg.Any<Guid>(), Arg.Any<string>());
+    }
 }

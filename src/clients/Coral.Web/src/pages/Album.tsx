@@ -17,6 +17,7 @@ import { openCover } from '../ui/CoverEditor'
 import { folderOffered } from '../lib/tagEditing'
 import { HeroButtons } from '../ui/Hero'
 import { Page } from '../ui/Shell'
+import { PickList } from '../lib/picking'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { PageState } from '../ui/States'
 
@@ -97,6 +98,7 @@ export function Album() {
           />
         </div>
       </div>
+      <PickList.Provider value={tracks}>
       <div className="tracks">
         {discs.map((d) => (
           <Fragment key={d.disc}>
@@ -115,6 +117,7 @@ export function Album() {
           </Fragment>
         ))}
       </div>
+      </PickList.Provider>
       {!!similar.data?.length && (
         <Section title="Sonically similar">
           <div className="cards one-row">{similar.data.map((s) => <AlbumCard key={s.id} album={s} />)}</div>

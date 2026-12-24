@@ -27,12 +27,17 @@ type Load = Track[] | (() => Promise<Track[]>)
 const tracksOf = async (load: Load) => typeof load === 'function' ? load() : load
 
 /** Play next / Add to queue, then the toast with Undo. */
-async function enqueue(load: Load, playNext: boolean, artwork?: Artwork | null) {
+/** A pick puts at most this many tracks in the queue (the queue stays at 501 tracks or fewer, as Play does). */
+export const MaxQueued = 500
+
+async function enqueue(load: Load, playNext: boolean, artwork?: Artwork | null, capped = false) {
   try {
-    const tracks = await tracksOf(load)
-    if (!tracks.length) return
+    const all = await tracksOf(load)
+    if (!all.length) return
+    const tracks = capped ? all.slice(0, MaxQueued) : all
     const keys = engine.addToQueue(tracks, playNext)
-    showToast({ text: playNext ? 'Playing next' : 'Added to queue', artwork, undo: () => engine.removeManyFromQueue(keys) })
+    const text = tracks.length < all.length ? `Added the first ${MaxQueued} tracks.` : playNext ? 'Playing next' : 'Added to queue'
+    showToast({ text, artwork, undo: () => engine.removeManyFromQueue(keys) })
   } catch (e) {
     console.warn('[menu] queue', e)
   }
@@ -253,14 +258,14 @@ export function queueMenu(q: QueueItem): MenuSpec {
   }
 }
 
-/** Task 463 design: the menu of 2 or more picked rows (right-click on a picked row). */
+/** The menu of 2 or more picked rows (right-click on a picked row). */
 export function selectionMenu(tracks: Track[]): MenuSpec {
   return {
     label: `Options for ${tracks.length} tracks`,
     groups: [
       [{ label: `${tracks.length} tracks`, header: true },
-        { label: 'Play next', icon: <I.PlayNext />, onSelect: () => void enqueue(tracks, true) },
-        { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(tracks, false) },
+        { label: 'Play next', icon: <I.PlayNext />, onSelect: () => void enqueue(tracks, true, undefined, true) },
+        { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(tracks, false, undefined, true) },
         playlistItems(tracks)],
       compact([editTagsItem(tracks)]),
     ],
@@ -314,6 +319,7 @@ export function playlistMenu(p: Pick<PlaylistSummary, 'id' | 'name' | 'artworks'
         // Hidden while the playlist is empty.
         p.trackCount !== 0 && { label: 'Add to queue', icon: <I.AddToQueue />, onSelect: () => void enqueue(load, false, p.artworks.find((x) => x.small)) },
       ]),
+      compact([p.trackCount !== 0 && editTagsItem(load, p.name, p.artworks.find((x) => x.small) ?? null)]),
       [{ label: 'Delete playlist', icon: <I.Trash />, destructive: true, onSelect: () => openDialog({ kind: 'delete', playlist: p }) }],
     ],
   }

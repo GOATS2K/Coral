@@ -2,8 +2,8 @@
 # runner and claude at /kiruna, appends /kiruna/bin to PATH and runs the box as uid 1000 with HOME=/job/home, so
 # the image needs no user or home of its own: everything here is root-owned and world-readable.
 # Built and pushed as ghcr.io/goats2k/coral-agent:latest (amd64, arm64) by .github/workflows/agent-image.yml.
-# Agents look at and test Coral.Web with Playwright in the box: its headless shell, @playwright/test from Coral.Web's
-# node_modules and the playwright-cli command line tool (CLAUDE.md, "Browser tests").
+# Agents look at and test Coral.Web with Playwright in the box: its headless shell and Firefox,
+# @playwright/test from Coral.Web's node_modules and the playwright-cli command line tool (CLAUDE.md, "Browser tests").
 FROM mcr.microsoft.com/dotnet/sdk:11.0
 
 # git, ca-certificates: kiruna. curl, unzip: the Bun download below. ffmpeg: AtlCodecTests (ffmpeg and ffprobe).
@@ -33,7 +33,8 @@ RUN case "$TARGETARCH" in \
  && rm -rf "$tmp"
 
 # Playwright: Coral.Web's package.json decides both versions; bun .kiruna/check-playwright.ts fails when these differ.
-# The headless shell (the small Chromium) and the system libraries it misses, in /opt/ms-playwright for any user.
+# The headless shell (the small Chromium), Firefox and the system libraries they miss, in /opt/ms-playwright for any
+# user. pulseaudio: a silent sound device for Firefox, which plays no audio at the right speed without one.
 # playwright-cli reads /opt/playwright/cli.config.json: Chromium with no channel, so it opens the headless shell (its
 # default is Google Chrome, which has no Linux arm64 build), and audio plays without a click.
 ARG PLAYWRIGHT_VERSION=1.66.0
@@ -46,7 +47,8 @@ RUN mkdir -p /opt/playwright \
  && bun add --exact "playwright@${PLAYWRIGHT_VERSION}" "@playwright/cli@${PLAYWRIGHT_CLI_VERSION}" \
  && ln -s /opt/playwright/node_modules/.bin/playwright-cli /usr/local/bin/playwright-cli \
  && apt-get update \
- && node /opt/playwright/node_modules/playwright/cli.js install --with-deps --only-shell chromium \
+ && node /opt/playwright/node_modules/playwright/cli.js install --with-deps --only-shell chromium firefox \
+ && apt-get install -y --no-install-recommends pulseaudio \
  && rm -rf /var/lib/apt/lists/* /root/.bun/install/cache \
  && printf '%s\n' '{"browser": {"browserName": "chromium", "launchOptions": {"args": ["--autoplay-policy=no-user-gesture-required"]}}}' \
       > /opt/playwright/cli.config.json \

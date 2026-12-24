@@ -8863,6 +8863,7 @@
       "TagValueDto": {
         "required": [
           "coralOnly",
+          "count",
           "key"
         ],
         "type": "object",
@@ -8880,11 +8881,16 @@
           "fileValue": {
             "type": "string",
             "nullable": true
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
       "TagsBatchSaveDto": {
         "required": [
+          "remember",
           "saveTo",
           "tracks"
         ],
@@ -8898,6 +8904,9 @@
           },
           "saveTo": {
             "$ref": "#/components/schemas/SaveTarget"
+          },
+          "remember": {
+            "type": "boolean"
           }
         }
       },

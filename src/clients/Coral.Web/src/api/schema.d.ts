@@ -2966,10 +2966,13 @@ export interface components {
             value?: string | null;
             coralOnly: boolean;
             fileValue?: string | null;
+            /** Format: int32 */
+            count: number;
         };
         TagsBatchSaveDto: {
             tracks: components["schemas"]["TrackTagsChangeDto"][];
             saveTo: components["schemas"]["SaveTarget"];
+            remember: boolean;
         };
         TagsSaveDto: {
             tags: {

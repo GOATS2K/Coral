@@ -52,6 +52,11 @@ public partial class TagEditService(
     public const string CheckReason = "The check failed. The file is not changed.";
     public const string SameNameReason = "Another file has this name.";
     public const string OutsideReason = "This file is outside the music folder.";
+    public const string InUseReason = "This file is in use.";
+
+    /// <summary>A waiting row's file value when the file couldn't be read: the user's value is written as it is.</summary>
+    internal const string UnknownFileValue = "\u0000";
+    public const string FormReason = "Coral cannot write the tags of this file.";
 
     // MARK: Reading
 
@@ -139,8 +144,26 @@ public partial class TagEditService(
         catch (Exception e) when (e is UnsupportedTagFormatException or InvalidDataException or EndOfStreamException)
         {
             // A form Coral doesn't write: shown as ATL reads it
+            return (SafeAtlView(path), false, FormReason);
         }
-        return (AtlView(path), false, FormatReason);
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Held by another program: it waits, and the others go on
+            return ([], false, InUseReason);
+        }
+        return (SafeAtlView(path), false, FormatReason);
+    }
+
+    private static Dictionary<string, string> SafeAtlView(string path)
+    {
+        try
+        {
+            return AtlView(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     private static Dictionary<string, string> Dictionary(IEnumerable<TagEntry> tags)
@@ -204,8 +227,9 @@ public partial class TagEditService(
     // MARK: Saving
 
     /// <summary>Saves tags: into the files, or only into Coral. One save, one undo, a result per file.</summary>
+    /// <param name="remember">False for "Save in Coral" in the not-saved dialog: it doesn't change where the next save goes.</param>
     public async Task<TagsSaveResultDto> Save(Guid userId, IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool remember = true)
     {
         var wanted = changes.GroupBy(c => c.TrackId).Select(g => g.Last()).ToList();
         foreach (var change in wanted)
@@ -216,17 +240,18 @@ public partial class TagEditService(
                     throw new ArgumentException($"\"{key}\" cannot be the name of a tag.");
             }
         }
-        await RememberSaveTo(userId, saveTo == SaveTarget.Coral ? SaveTarget.Coral : SaveTarget.Files, cancellationToken);
+        if (remember)
+            await RememberSaveTo(userId, saveTo == SaveTarget.Coral ? SaveTarget.Coral : SaveTarget.Files, cancellationToken);
 
         var result = saveTo == SaveTarget.Coral
             ? await SaveInCoral(userId, wanted, cancellationToken)
             : await queue.Run(ct => SaveInFiles(userId, wanted, ct));
-        await refresh.Refresh(wanted.Select(w => w.TrackId).ToList(), cancellationToken);
+        await refresh.Refresh(wanted.Select(w => w.TrackId).ToList(), CancellationToken.None);
         return result;
     }
 
     private static Dictionary<string, string?> Normalize(Dictionary<string, string?> tags) =>
-        tags.ToDictionary(t => TagKeys.Normalize(t.Key), t => string.IsNullOrWhiteSpace(t.Value) ? null : t.Value);
+        tags.ToDictionary(t => TagKeys.Normalize(t.Key), t => string.IsNullOrWhiteSpace(t.Value) ? null : t.Value.Trim());
 
     private async Task<TagsSaveResultDto> SaveInCoral(Guid userId, List<TrackTagsChangeDto> changes, CancellationToken cancellationToken)
     {
@@ -283,6 +308,19 @@ public partial class TagEditService(
             var change = changes.First(c => c.TrackId == track.Track.Id);
             var tags = Normalize(change.Tags);
             var name = Path.GetFileName(track.Path);
+            if (track.NotWritable == InUseReason)
+            {
+                // Held by another program, so its tags can't be read now: it waits, and the user's values are
+                // written whatever the file holds when it is free
+                Wait(track, tags, record);
+                foreach (var key in tags.Keys)
+                {
+                    if (track.Overrides.TryGetValue(key, out var row))
+                        row.FileValue = UnknownFileValue;
+                }
+                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
+                continue;
+            }
             if (!track.Writable)
             {
                 results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, track.NotWritable ?? FormatReason, true));
@@ -323,7 +361,7 @@ public partial class TagEditService(
                     results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
                     break;
                 default:
-                    results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, Reason(written.Outcome), true));
+                    results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, Reason(written), true));
                     break;
             }
         }
@@ -371,6 +409,10 @@ public partial class TagEditService(
         own.Add(path);
         return writer.WriteAsync(path, changes, expected, cancellationToken);
     }
+
+    /// <summary>The reason a write gives; a type Coral writes in a form it doesn't says so, not "this type".</summary>
+    public static string Reason(TagWriteResult result) =>
+        result.Outcome == TagWriteOutcome.FormatLeftOut && result.Detail != null ? FormReason : Reason(result.Outcome);
 
     public static string Reason(TagWriteOutcome outcome) => outcome switch
     {
@@ -430,7 +472,7 @@ public partial class TagEditService(
         var fileWon = new List<string>();
         foreach (var row in rows)
         {
-            if (track.FileTags.GetValueOrDefault(row.Key) == row.FileValue)
+            if (row.FileValue == UnknownFileValue || track.FileTags.GetValueOrDefault(row.Key) == row.FileValue)
                 changes[row.Key] = row.Value;
             else
                 fileWon.Add(row.Key);
@@ -589,7 +631,7 @@ public partial class TagEditService(
             own.Add(file.Path);
             var result = await writer.RestoreAsync(file.Path, snapshot, null, cancellationToken);
             return result.Ok ? new FileResultDto(file.TrackId, name, FileOutcome.Saved, null, false)
-                : new FileResultDto(file.TrackId, name, FileOutcome.NotSaved, Reason(result.Outcome), false);
+                : new FileResultDto(file.TrackId, name, FileOutcome.NotSaved, Reason(result), false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or UnsupportedTagFormatException or InvalidDataException)
         {

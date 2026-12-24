@@ -54,7 +54,7 @@ public class TagWriterTests : IDisposable
         var result = await Cli.Wrap("ffprobe")
             .WithArguments(["-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "default=nw=1", path])
             .ExecuteBufferedAsync();
-        return result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+        return result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r'))
             .Where(l => l.StartsWith("TAG:"))
             .Select(l => l[4..].Split('=', 2))
             .GroupBy(p => p[0].ToLowerInvariant())

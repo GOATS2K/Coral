@@ -56,15 +56,16 @@ public class TrackTagsController(TagEditService tags) : ControllerBase
     [ProducesResponseType<TagsSaveResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
     public Task<ActionResult<TagsSaveResultDto>> SaveTags(TagsBatchSaveDto request, CancellationToken cancellationToken) =>
-        Save(request.Tracks, request.SaveTo, cancellationToken);
+        Save(request.Tracks, request.SaveTo, cancellationToken, request.Remember);
 
-    private async Task<ActionResult<TagsSaveResultDto>> Save(List<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken cancellationToken)
+    private async Task<ActionResult<TagsSaveResultDto>> Save(List<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken cancellationToken,
+        bool remember = true)
     {
         if (saveTo == SaveTarget.Folder)
             return BadRequest(new ApiError("Tags go into the files or into Coral."));
         try
         {
-            return Ok(await tags.Save(UserId, changes, saveTo, cancellationToken));
+            return Ok(await tags.Save(UserId, changes, saveTo, cancellationToken, remember));
         }
         catch (ArgumentException e)
         {

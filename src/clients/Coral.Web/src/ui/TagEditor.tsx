@@ -72,6 +72,7 @@ function Field({ k, files, edits, set, of, quiet, label, end }: {
   const changed = edits[id] !== undefined && edits[id] !== was
   const name = label ?? tagName(k)
   const data = isData(was) || (was === null && files.some((f) => isData(f.tags[k])))
+  const long = isLong(was) || files.some((f) => isLong(f.tags[k] ?? null))
   const props = {
     readOnly: data, title: data ? 'Data of another app, for example Serato' : undefined,
     id: `tag-${id}`, value: shown ?? '', spellCheck: false, 'data-no-focus': files.length > 1 ? '' : undefined, 'aria-label': of ? `${name}, ${baseName(of.path)}` : name,
@@ -79,9 +80,10 @@ function Field({ k, files, edits, set, of, quiet, label, end }: {
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(id, e.target.value),
   }
   return (
-    <label className={`te-field te-${k.replace(/[^a-z]/g, '')}${data ? ' data' : ''}${data || isLong(shown) ? ' wide' : ` ${room(k, files)}`}`}>
+    <label className={`te-field te-${k.replace(/[^a-z]/g, '')}${data ? ' data' : ''}${data || long ? ' wide' : ` ${room(k, files)}`}`}>
       {!quiet && <span className="te-name">{name}</span>}
-      {isLong(shown) && !data ? <textarea {...props} /> : end ? <span className="te-with"><input {...props} />{end}</span> : <input {...props} />}
+      {/* Long by what the file holds, never by what is typed: typing must not swap the field and lose the focus */}
+      {long && !data ? <textarea {...props} /> : end ? <span className="te-with"><input {...props} />{end}</span> : <input {...props} />}
     </label>
   )
 }
@@ -468,7 +470,7 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
         const changes = tab === 'tags' ? tagSave : namesSave
         const result = await saveTags(changes, to === 'coral' ? 'coral' : 'files')
         if (tab === 'names') void rememberNameTemplate(namesPattern)
-        after(result, 'tags', (only) => saveTags(changes.filter((c) => only.includes(c.trackId)), 'coral'))
+        after(result, 'tags', (only) => saveTags(changes.filter((c) => only.includes(c.trackId)), 'coral', false))
       } else if (tab === 'rename') {
         after(await renameFiles(ids, pattern), 'rename')
       } else if (cover !== undefined) {

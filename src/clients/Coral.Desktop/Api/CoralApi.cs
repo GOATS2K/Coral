@@ -146,7 +146,8 @@ public interface ICoralApi
     /// <summary>The tags of the tracks, in the order asked for.</summary>
     Task<IReadOnlyList<TrackTagsDto>> ReadTags(IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
     /// <summary>One save, one undo, a result per file. A tag not sent stays; "" removes it.</summary>
-    Task<TagsSaveResultDto> SaveTags(IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken ct = default);
+    /// <param name="remember">False for "Save in Coral" in the not-saved dialog: where the next save goes stays.</param>
+    Task<TagsSaveResultDto> SaveTags(IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken ct = default, bool remember = true);
     /// <summary>Every file's new name and folder from a template; changes nothing.</summary>
     Task<RenamePreviewDto> PreviewRename(IReadOnlyList<Guid> trackIds, string template, CancellationToken ct = default);
     Task<TagsSaveResultDto> Rename(IReadOnlyList<Guid> trackIds, string template, CancellationToken ct = default);
@@ -640,8 +641,8 @@ public sealed class CoralApi : ICoralApi
     public Task<IReadOnlyList<TrackTagsDto>> ReadTags(IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
         Call<IReadOnlyList<TrackTagsDto>>(HttpMethod.Post, "api/tracks/tags/read", new TrackIdsRequestDto { TrackIds = trackIds }, ct);
 
-    public Task<TagsSaveResultDto> SaveTags(IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken ct = default) =>
-        Call<TagsSaveResultDto>(HttpMethod.Patch, "api/tracks/tags", new TagsBatchSaveDto { Tracks = changes, SaveTo = saveTo }, ct);
+    public Task<TagsSaveResultDto> SaveTags(IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken ct = default, bool remember = true) =>
+        Call<TagsSaveResultDto>(HttpMethod.Patch, "api/tracks/tags", new TagsBatchSaveDto { Tracks = changes, SaveTo = saveTo, Remember = remember }, ct);
 
     public Task<RenamePreviewDto> PreviewRename(IReadOnlyList<Guid> trackIds, string template, CancellationToken ct = default) =>
         Call<RenamePreviewDto>(HttpMethod.Post, "api/tracks/rename/preview", new RenameRequestDto { TrackIds = trackIds, Template = template }, ct);

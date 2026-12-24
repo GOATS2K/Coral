@@ -62,8 +62,9 @@ export function readCredits(artist: string, title: string) {
 /** Changes per track: a tag set to "" or null is removed. */
 export type TrackChanges = { trackId: string; tags: Record<string, string | null>; stamp?: string }
 
-export async function saveTags(changes: TrackChanges[], to: 'files' | 'coral') {
-  return get(api.PATCH('/api/tracks/tags', { body: { tracks: changes, saveTo: target(to) } }))
+/** remember false: "Save in Coral" in the not-saved dialog, which doesn't change where the next save goes. */
+export async function saveTags(changes: TrackChanges[], to: 'files' | 'coral', remember = true) {
+  return get(api.PATCH('/api/tracks/tags', { body: { tracks: changes, saveTo: target(to), remember } }))
 }
 
 export type RenamePreview = Schemas['RenamePreviewDto']

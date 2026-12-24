@@ -112,7 +112,9 @@ test('a file that cannot be saved offers Save in Coral', async ({ page }) => {
   await expect(dialog).toContainText('This file is read-only.')
   await dialog.getByRole('button', { name: 'Save in Coral' }).click()
   await expect.poll(() => server.saved.length).toBe(2)
-  expect(server.saved[1]).toEqual({ saveTo: 'Coral', tracks: [{ trackId: ids[0], tags: { album: 'Low Tide (Deluxe)' }, stamp: '100:0' }] })
+  // Save in Coral once leaves "Save to" as it was (remember: false)
+  expect(server.saved[1]).toEqual({ saveTo: 'Coral', remember: false, tracks: [{ trackId: ids[0], tags: { album: 'Low Tide (Deluxe)' }, stamp: '100:0' }] })
+  expect(server.saved[0]).toMatchObject({ saveTo: 'Files', remember: true })
 })
 
 test('the year shows and keeps the whole date', async ({ page }) => {

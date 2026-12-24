@@ -651,6 +651,8 @@ public sealed record MixLearningDto
     public required int Done { get; init; }
     [JsonPropertyName("total")]
     public required int Total { get; init; }
+    [JsonPropertyName("secondsLeft")]
+    public int? SecondsLeft { get; init; }
 }
 
 public sealed record MixListDto
@@ -670,6 +672,7 @@ public enum MixState
     Searching,
     Ready,
     Failed,
+    SearchFailed,
 }
 
 public sealed record MixSummaryDto

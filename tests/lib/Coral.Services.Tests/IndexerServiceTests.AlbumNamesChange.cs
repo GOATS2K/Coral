@@ -112,6 +112,99 @@ public partial class IndexerServiceTests
         Assert.False(await Pending(library));
     }
 
+    private async Task Scan(MusicLibrary library)
+    {
+        TestDatabase.Context.ChangeTracker.Clear();
+        await ScanLibrary(CreateServices(), await TestDatabase.Context.MusicLibraries.AsNoTracking().SingleAsync(l => l.Id == library.Id));
+        TestDatabase.Context.ChangeTracker.Clear();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // the files of the artist with most tracks are gone too, before the scan
+    public async Task AFileDeletedBeforeTheChange_ItsAlbumsOldIdAndFavouriteFollowTheOthers(bool moreGone)
+    {
+        var me = TestDatabase.SignIn();
+        var root = NewLibraryFolder();
+        var folder = Path.Combine(root, "Downloads");
+        var one = await Loose(folder, "1.flac", "Ana", "One");
+        var two = await Loose(folder, "2.flac", "Ana", "Two");
+        var three = await Loose(folder, "3.flac", "Bo", "Three");
+        var gone = await Loose(folder, "4.flac", "Cy", "Four");
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        var downloads = await AlbumIdOf(one);
+        await Favorite(downloads, me);
+        File.Delete(gone);
+
+        await Choose(library, AlbumsWithoutName.UnknownAlbum);
+        await Regroup(library);
+        Assert.True(await Pending(library));
+        Assert.Equal(downloads, await AlbumIdOf(gone));
+        if (moreGone)
+        {
+            File.Delete(one);
+            File.Delete(two);
+        }
+        await Scan(library);
+
+        Assert.False(await Pending(library));
+        var follows = await AlbumIdOf(moreGone ? three : one);
+        Assert.Equal(follows, await AlbumRedirects.Resolve(TestDatabase.Context, downloads));
+        Assert.Equal([follows], await FavoritesOf(me));
+        Assert.Empty(await TestDatabase.Context.AlbumMoves.ToListAsync());
+
+        await Change(library, AlbumsWithoutName.FolderName);
+        Assert.Equal(downloads, await AlbumIdOf(three));
+        Assert.Equal([downloads], await FavoritesOf(me));
+        await AssertNoOrphans();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // it never opens: it is deleted
+    public async Task AFileInUseDuringWholeScans_ItsAlbumsOldIdAndFavouriteFollowMostTracks(bool deleted)
+    {
+        var me = TestDatabase.SignIn();
+        var root = NewLibraryFolder();
+        var one = await Loose(Path.Combine(root, "Downloads"), "1.flac", "Ana", "One");
+        await Loose(Path.Combine(root, "Downloads"), "2.flac", "Ana", "Two");
+        var busy = await Loose(Path.Combine(root, "Downloads"), "3.flac", "Bo", "Three");
+        var otherRoot = NewLibraryFolder();
+        await Loose(Path.Combine(otherRoot, "More"), "1.flac", "Di", "Else");
+        var library = LibraryAt(root);
+        var other = LibraryAt(otherRoot);
+        await ScanLibrary(CreateServices(), library);
+        await ScanLibrary(CreateServices(), other);
+        var downloads = await AlbumIdOf(one);
+        await Favorite(downloads, me);
+        await Choose(library, AlbumsWithoutName.UnknownAlbum);
+
+        await using (new FileStream(busy, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await Scan(library);
+            // Neither another scan nor another folder's change and scan forgets the moves
+            await Scan(library);
+            await Change(other, AlbumsWithoutName.UnknownAlbum);
+            await Scan(other);
+            Assert.True(await Pending(library));
+            Assert.Equal([downloads], await FavoritesOf(me));
+        }
+        if (deleted) File.Delete(busy);
+        await Scan(library);
+
+        Assert.False(await Pending(library));
+        var ana = await AlbumIdOf(one);
+        Assert.Equal(ana, await AlbumRedirects.Resolve(TestDatabase.Context, downloads));
+        Assert.Equal([ana], await FavoritesOf(me));
+        Assert.Empty(await TestDatabase.Context.AlbumMoves.ToListAsync());
+
+        await Change(library, AlbumsWithoutName.FolderName);
+        Assert.Equal(downloads, await AlbumIdOf(one));
+        Assert.Equal([downloads], await FavoritesOf(me));
+        await AssertNoOrphans();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]   // a kill after the moves, then a scan

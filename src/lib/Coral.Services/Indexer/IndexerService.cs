@@ -1405,6 +1405,9 @@ public partial class IndexerService : IIndexerService
     private async Task LoadUnfinishedMoves()
     {
         _albumMoves.Clear();
+        // Back on the album they left (the choice was changed back meanwhile): not moved
+        await _context.AlbumMoves.Where(m => _context.Tracks.Any(t => t.Id == m.TrackId && t.AlbumId == m.FromAlbumId))
+            .ExecuteDeleteAsync();
         var moves = await _context.AlbumMoves.AsNoTracking()
             .Where(m => _context.Albums.Any(a => a.Id == m.ToAlbumId))
             .GroupBy(m => new { m.FromAlbumId, m.ToAlbumId })
@@ -1600,6 +1603,8 @@ public partial class IndexerService : IIndexerService
             }
         }
 
+        // One of them can be the last track of an album whose other tracks an unfinished regroup moved
+        await FollowEmptiedAlbums();
         await DeleteEmptyArtistsAndAlbums();
 
         // Finally, delete the missing file entries
@@ -1661,6 +1666,20 @@ public partial class IndexerService : IIndexerService
     }
 
     /// <summary>
+    /// Redirects and favourites of the albums that unfinished moves left without tracks, and the credits of the albums
+    /// they moved to. Before DeleteEmptyArtistsAndAlbums, which takes the emptied albums' ids and favourites along.
+    /// Returns whether there are any.
+    /// </summary>
+    private async Task<bool> FollowEmptiedAlbums()
+    {
+        var moved = MovedAlbums();
+        if (await MoveFavorites(ended: false) == 0)
+            return false;
+        await RefreshAlbums(moved, CancellationToken.None);
+        return true;
+    }
+
+    /// <summary>
     /// A favourite on an album that regrouping left empty moves to the album most of its tracks went to, unless that
     /// one is a favourite already, or it went back to the album it came from (ReturnFavorites). Before the empty albums
     /// are deleted.
@@ -1689,7 +1708,10 @@ public partial class IndexerService : IIndexerService
             if (await _context.Tracks.AnyAsync(t => t.AlbumId == oldAlbumId))
                 continue;
             emptied.Add(oldAlbumId);
-            var target = targets.MaxBy(t => t.Value).Key;
+            // One that still has tracks: the moved files can be gone too
+            var targetIds = targets.Keys.ToList();
+            var inUse = await _context.Tracks.Where(t => targetIds.Contains(t.AlbumId)).Select(t => t.AlbumId).Distinct().ToListAsync();
+            var target = targets.OrderByDescending(t => inUse.Contains(t.Key)).ThenByDescending(t => t.Value).First().Key;
             // Apps keep album ids (downloads): the old id opens the album most of its tracks went to
             await AlbumRedirects.Add(_context, oldAlbumId, target, movedTracks[oldAlbumId].ToList());
             // Every user's (the scan has no signed-in user), except users who have the target already
@@ -1871,13 +1893,9 @@ public partial class IndexerService : IIndexerService
 
         // Before anything deletes the albums they emptied
         await LoadUnfinishedMoves();
-        var moved = MovedAlbums();
         await RefreshSearchOfMovedTracks();
-        if (await MoveFavorites(ended: false) > 0)
-        {
-            await RefreshAlbums(moved, CancellationToken.None);
+        if (await FollowEmptiedAlbums())
             await DeleteEmptyArtistsAndAlbums();
-        }
 
         var events = await DeleteMissingTracks(library, cancellationToken);
         if (events.Count > 0)
@@ -2149,7 +2167,10 @@ public partial class IndexerService : IIndexerService
 
         // Favourites follow regrouped tracks, then the pieces of one release join (and a join that no longer holds
         // splits). Then orphaned albums and artists go (album/genre changes during rescans).
-        await MoveFavorites(ended: true);
+        // While a folder waits for a file that can't be opened, the moves so far stay: its album can be emptied later, and
+        // follows most of its tracks then
+        var ended = !await _context.MusicLibraries.AnyAsync(l => l.AlbumNamesPending, CancellationToken.None);
+        await MoveFavorites(ended);
         cancellationToken.ThrowIfCancellationRequested();
         var joinsPending = _tracksChanged
                            || await _context.MusicLibraries.AnyAsync(l => l.Id == library.Id && l.AlbumJoinsPending, cancellationToken);
@@ -2166,7 +2187,8 @@ public partial class IndexerService : IIndexerService
                 await DeleteEmptyArtistsAndAlbums();
         }
 
-        await AlbumRedirects.DeleteGivenBack(_context);
+        if (ended)
+            await AlbumRedirects.DeleteGivenBack(_context);
         _oldAlbums = null;
         if (_looseFilesCorrected)
         {

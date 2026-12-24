@@ -18,7 +18,7 @@ public class AnalyseAgainControllerTests(DatabaseFixture fixture) : TransactionT
     private IAnalysisRequests Requests() =>
         new AnalysisRequests(TestDatabase.Context, Substitute.For<IEmbeddingService>(), new EmbeddingChannel());
 
-    private TracksController Tracks() => new(Substitute.For<ILibraryService>(), Requests())
+    private TracksController Tracks() => new(Substitute.For<ILibraryService>(), Requests(), Substitute.For<ITrackGroupService>())
     {
         ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
     };

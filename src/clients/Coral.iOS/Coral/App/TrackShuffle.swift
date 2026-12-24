@@ -93,6 +93,8 @@ final class TrackShuffle {
 
     /// Plays from the downloaded tracks, with the server's rules for Shuffle.
     private func play(_ start: Start, downloaded list: TrackList, player: Player) {
+        // Offline with nothing downloaded: the player says so.
+        if list.tracks.isEmpty, app?.reachability.offline == true { return player.play(tracks: [], from: "Tracks") }
         switch start {
         case .shuffle:
             let hidden = app?.recommendations.hidden ?? []
@@ -112,8 +114,8 @@ final class TrackShuffle {
     /// Shuffle's tracks are in random order already and Play goes in the list's order, so both turn the shuffle button
     /// off. A row keeps it: with it on, the row plays first and the rest follow in random order.
     private func play(_ start: Start, _ tracks: [Track], at i: Int, _ player: Player) {
-        // Offline, an empty list still goes to the player: it says that nothing is downloaded.
-        guard !tracks.isEmpty || app?.reachability.offline == true else { return }
+        // Nothing to play (every track is long or hidden): nothing changes, as in the web app (#466).
+        guard !tracks.isEmpty else { return }
         if case .row = start {} else { player.shuffle = false }
         player.play(tracks: tracks, at: i, from: "Tracks", context: .tracks)
     }

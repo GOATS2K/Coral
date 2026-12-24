@@ -11,8 +11,8 @@ final class Recommendations {
     private(set) var version = 0
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored var store: LibraryStore?
-    /// The server's list is here: the saved one doesn't replace it.
-    @ObservationIgnored private var loaded = false
+    /// The saved list is replaced: by the server's, or by a sign-in or Sign out (it was another session's).
+    @ObservationIgnored private var replaced = false
 
     func isHidden(_ id: String) -> Bool { hidden.contains(id) }
 
@@ -30,16 +30,16 @@ final class Recommendations {
     /// another device). No version bump, so the list doesn't reload itself.
     func sync(_ ids: Set<String>) {
         // Assigned and saved only when it changed, so a refresh with the same list redraws and writes nothing.
-        if hidden != ids || !loaded { store?.send(.hidden(ids)) }
-        loaded = true
+        if hidden != ids || !replaced { store?.send(.hidden(ids)) }
+        replaced = true
         if hidden != ids { hidden = ids }
     }
 
-    /// The launch's saved list, unless the server's came first.
-    func apply(saved: Set<String>) { if !loaded, hidden != saved { hidden = saved } }
+    /// The launch's saved list, unless it is replaced already.
+    func apply(saved: Set<String>) { if !replaced, hidden != saved { hidden = saved } }
 
     /// Signing out or in as someone else.
-    func reset() { hidden = []; loaded = false; version += 1; store?.send(.clearHidden) }
+    func reset() { hidden = []; replaced = true; version += 1; store?.send(.clearHidden) }
 
     /// Offline (#118's rule): says so and changes nothing. True when offline.
     func explainOffline() -> Bool {

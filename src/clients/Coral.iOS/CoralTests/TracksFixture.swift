@@ -39,6 +39,13 @@ final class TracksServer: ClientTransport {
             data = try JSONEncoder().encode(Components.Schemas.TrackPageDto(total: Int32(all.count), tracks: Array(all[from..<to])))
         case "Shuffle":
             data = try JSONEncoder().encode(Array(all.shuffled().prefix(call.limit ?? 500)))
+        case "ExcludedTracks":
+            data = Data("[\(try now.hidden.map { id in
+                let track = String(decoding: try JSONEncoder().encode(TrackListTests.track(id, id)), as: UTF8.self)
+                return #"{"track":\#(track),"excludedAt":"2026-01-01T00:00:00Z"}"#
+            }.joined(separator: ","))]".utf8)
+        case "ExcludeTrack", "IncludeTrack":
+            return (HTTPResponse(status: .ok), nil)
         default:
             return (HTTPResponse(status: .noContent), nil)
         }

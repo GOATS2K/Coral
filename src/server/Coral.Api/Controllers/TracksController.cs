@@ -13,11 +13,13 @@ public class TracksController : ControllerBase
 {
     private readonly ILibraryService _libraryService;
     private readonly IAnalysisRequests _analysisRequests;
+    private readonly ITrackGroupService _trackGroups;
 
-    public TracksController(ILibraryService libraryService, IAnalysisRequests analysisRequests)
+    public TracksController(ILibraryService libraryService, IAnalysisRequests analysisRequests, ITrackGroupService trackGroups)
     {
         _libraryService = libraryService;
         _analysisRequests = analysisRequests;
+        _trackGroups = trackGroups;
     }
 
     [HttpGet]
@@ -47,6 +49,31 @@ public class TracksController : ControllerBase
     public async Task<ActionResult<List<SimpleTrackDto>>> Shuffle(string? find = null, int limit = 500)
     {
         return Ok(await _libraryService.GetShuffle(find, Math.Clamp(limit, 1, 500)));
+    }
+
+    [HttpGet]
+    [Route("group")]
+    [EndpointSummary("Up to limit tracks of one label, genre or year, or of the compilations, to play. In order: the " +
+        "releases newest or oldest first (albums without a year last), each in disc and track order. With shuffle: in " +
+        "random order, without tracks over 20 minutes and hidden tracks, unless that leaves none. A label or genre is " +
+        "found by the id of any of its spellings. A year after next year has no tracks.")]
+    [ProducesResponseType<List<SimpleTrackDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<List<SimpleTrackDto>>> GroupTracks(Guid? labelId = null, Guid? genreId = null,
+        int? year = null, bool compilations = false, ReleaseOrder order = ReleaseOrder.Newest, bool shuffle = false,
+        int limit = 500)
+    {
+        var group = new TrackGroup(labelId, genreId, year, compilations);
+        if (!group.IsOne)
+            return BadRequest(new ApiError("Choose one label, genre, year or the compilations."));
+        var answer = await _trackGroups.GetTracks(group, order, shuffle, Math.Clamp(limit, 1, 500));
+        return answer.Outcome switch
+        {
+            TrackGroupOutcome.LabelNotFound => NotFound(new ApiError("Label not found.")),
+            TrackGroupOutcome.GenreNotFound => NotFound(new ApiError("Genre not found.")),
+            _ => Ok(answer.Tracks),
+        };
     }
 
     [HttpGet]

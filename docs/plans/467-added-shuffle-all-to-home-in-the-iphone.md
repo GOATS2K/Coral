@@ -3,7 +3,8 @@
 ## In the app now
 
 I ran main's app on the simulator, against the coral test server (31 albums, 596 tracks). For a large library the
-debug setting `CORAL_DEBUG_TRACK_COPIES=46` repeats those tracks, which gives 27,416.
+debug setting `CORAL_DEBUG_TRACK_COPIES=46` repeats those tracks, which gives 27,416. (The setting goes with
+`GET /api/tracks`: the server makes the pages now, so a large library comes from a large server.)
 
 - Home, Artists and Albums have no way to Tracks. The only way is Playlists > Tracks (third row) > Shuffle: three taps.
 - The Tracks page has Find in tracks, the count, Play and Shuffle.
@@ -36,8 +37,11 @@ The endpoints are in main and answer on the test server. Nothing is missing.
 - **Shuffle:** `GET /api/tracks/shuffle?limit=500`, with `find` when Find in tracks has text. With text it plays
   exactly the matches, up to 500, long and hidden ones included. The queue plays the server's order from its first
   track. The shuffle button in Now playing stays off, as in #466.
+- **Nothing to shuffle** (every track is long or hidden, or the library is empty by now): nothing changes and nothing is
+  said, as on the web (#466).
 - **Play and a row:** with the server's list on screen, one `GET /api/tracks/page` request, with up to 100 rows
-  before the row and 500 from it. The queue starts at that row. A row keeps the shuffle button: with it on, the row
+  before the row and 500 from it. The queue starts at the tapped track, found by its id in the
+  answer. When it isn’t in it (the library changed), the rows on screen play from its place. A row keeps the shuffle button: with it on, the row
   plays first and the rest follow in random order. Play turns it off and plays in order, as on web (#466) and today.
 - **Late answers:** an answer is dropped when the user started something else after the tap.
 - **Same session:** each request notes the session before it waits and checks it after. After Sign out, also when
@@ -61,8 +65,9 @@ The endpoints are in main and answer on the test server. Nothing is missing.
 - **Hidden tracks are saved on the phone.** Today `Recommendations.hidden` is only in memory and starts empty, so after
   an offline launch no track counts as hidden. The ids go into the app database (`LibraryStore`, a new table) after
   each load from the server and each hide or recommend again, and only the rows that changed are written. The launch's
-  restore reads them back, and a list the server already sent wins over the saved one. Sign out clears them, and a
-  restore still running then does not bring them back. After the update, the first load from the server fills the table.
+  restore reads them back, and a list the server already sent wins over the saved one. Sign out and a new sign-in clear
+  them, and a restore still running then does not bring them back. Load, hide and recommend again check the session
+  after they wait, like Shuffle, so ids of an earlier account are never saved for the next one. After the update, the first load from the server fills the table.
 - **Play on:** goes through `Player.play` as now. The hub takes 500 tracks since #466.
 
 ## 3. The Tracks page loads in pages
@@ -107,7 +112,7 @@ The two error lines are #466's. The last line is the user's.
   nothing; a failure keeps the queue and shows the notice; offline Shuffle leaves out long and hidden tracks and stops
   at 500; with the downloaded list on screen (offline, loading, failed) Play and a row start the right track and send no
   request, also when the server's list arrives after the tap; the hidden ids come back after a relaunch with no server,
-  follow a hide and a recommend again, and are gone after Sign out, also when it comes during the restore;
+  follow a hide and a recommend again, answers of an old session change and save nothing, and are gone after Sign out, also when it comes during the restore;
   with the server's list on screen and the phone offline, a downloaded row plays, a row that is not downloaded shows the
   banner and keeps the queue (the first row too), Play and Shuffle use only downloaded tracks, no request is sent, and a
   request that fails on the way does the same; a Shuffle, Play or row answer after Sign out, and after a new sign-in,

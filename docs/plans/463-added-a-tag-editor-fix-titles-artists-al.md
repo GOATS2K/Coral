@@ -313,10 +313,13 @@ All admins only (`[AdminOnly]`), except `GET /api/tracks/ids`. Errors as APIErro
 
 ## With other tasks
 
-- **#475** makes the scan read label, catalogue number and UPC from every format and follow changed tags. **#475 lands
-  first**: the editor shows these fields as the scan stores them, and its Files re-index needs the scan to follow
-  changed tags. The tag-name map (`TagKeys`) is built on #475's reading of these fields; if #475 is not merged when the
-  build reaches it, the build waits for it rather than adding a second reader.
+- **#475** makes the scan read label, catalogue number and UPC from every format and follow changed tags. It was in
+  QA when the build started, so the build began with what doesn't need it (the safe write, the templates, the API),
+  as the user asked, and **merges #475's branch when it has passed**. The editor's own reading doesn't wait for it:
+  Coral's writers name these tags themselves (Vorbis LABEL, CATALOGNUMBER, UPC; ID3 TPUB, TXXX:CATALOGNUMBER,
+  TXXX:UPC). What waits is the scan showing them on album pages, and #475's `AtlFile.DateText` for full dates.
+- **#466** (Tracks page, `/api/tracks/page`) is not merged yet: `GET /api/tracks/ids` and Shift ranges over rows not
+  loaded wait for it. Until then a pick covers the rows a list has loaded.
 - #455 (Own… fields), #462 (one album per picture), #466 (Tracks page, `/api/tracks/page`), #470 (`AtlFile.Read`,
   `PickArtwork`, `ArtworkImage`): this task builds on each, as above.
 - VERSION: one minor above main's at merge time, checked again after every merge of main (#466 plans 2.3.0).
@@ -324,23 +327,29 @@ All admins only (`[AdminOnly]`), except `GET /api/tracks/ids`. Errors as APIErro
 ## What changes (files)
 
 Server and libraries:
-- `src/lib/Coral.Database.Models/TagOverride.cs` (new), settings per user, a Coral-only flag on `Artwork`; a migration.
-- `src/lib/Coral.Services/Tagging/` (new): `TagTemplate.cs` (templates both ways, find and replace, casing),
-  `TagKeys.cs`, `AppData.cs` (other apps' data, by content), `TagWriter.cs`, `AudioHash.cs`, `FileRenamer.cs`,
-  `CoverWriter.cs`, `TagEditService.cs`, `TagUndoStore.cs`, `OwnChanges.cs`.
-- `src/server/Coral.Api/Workers/TagWriteWorker.cs` (new); `ScanChannel.cs` and `ScanWorker.cs` (`Files` jobs);
-  `FileSystemWatcherWorker.cs` (own changes, `.coral-tmp`).
-- `src/server/Coral.Api/Controllers/TracksController.cs`: the endpoints above.
+- `src/lib/Coral.Database.Models/TagOverride.cs` (with `WritePending`), `TagEditorSetting.cs`, `PendingRename.cs`, a
+  Coral-only flag on `Artwork`; one migration (`TagEditor`).
+- `src/lib/Coral.Services/Tagging/` (new): the writers `FlacFile.cs`, `Mp3File.cs`, `OggFile.cs` with
+  `VorbisComments.cs`, `NativeTags.cs` (one set of rules for every format), `TagKeys.cs`, `TagWriter.cs` (the safe
+  write and its journal), `AudioHash.cs`; `TagTemplate.cs` (templates both ways, find and replace, casing),
+  `RenamePlanner.cs`; `AtlOverrides.cs` and `TagOverrideStore.cs` (Coral-only values in the scan); `TagEditService.cs`
+  (with `.Rename.cs` and `.Cover.cs`), `TagWriteQueue.cs`, `TagUndoStore.cs`, `LibraryRefresh.cs`, `OwnChanges.cs`.
+- `src/lib/Coral.Services/RemoteControl/PlayingTracks.cs` (new), fed by `PlaybackCoordinator`.
+- `src/server/Coral.Api/Workers/TagWriteWorker.cs` (new); `ScanChannel.cs` and `ScanWorker.cs` (a scan's completion);
+  `FileSystemWatcherWorker.cs` (own changes; `.coral-tmp` is no audio type, so it is skipped already).
+- `src/server/Coral.Api/Controllers/TrackTagsController.cs` (new, admins only): the endpoints above.
 - `src/lib/Coral.Services/Indexer/ArtistCredits.cs`, `RegexPatterns.cs`, `DataMigrations/ReadFeaturedArtists.cs`.
-- `src/lib/Coral.Services/Indexer/IndexerService.cs`: Coral-only values before grouping.
-- `src/lib/Coral.Dto`: the DTOs. `openapi.json` as `dotnet build` writes it.
+- `src/lib/Coral.Services/Indexer/IndexerService.cs`: Coral-only values applied where each file is read; a Coral-only
+  cover is kept by the pick.
+- `src/lib/Coral.Dto/Models/TagEditorDtos.cs`. `openapi.json` as `dotnet build` writes it.
 - Generated, never edited by hand: `bun generate-client` writes `src/api/schema.d.ts`;
   `python3 -I src/clients/Coral.Desktop/Api/generate-models.py` writes `Api/Models.g.cs`.
 
 Clients:
-- Coral.Web: `src/ui/TagEditor.tsx`, `src/ui/CoverEditor.tsx`, `src/state/tagEditor.ts`, `src/lib/menus.tsx` (the
-  real API in place of `/api/design/tags`, Edit tags in the playlist menu), `src/pages/Album.tsx` (the cover), the
-  track lists (picking). `tagPattern.ts` and `tagCleanup.ts` stay only where the dialog draws without waiting (the
+- Coral.Web: `src/lib/tagEditing.ts` (the calls), `src/ui/TagEditor.tsx`, `src/ui/CoverEditor.tsx`,
+  `src/state/tagEditor.ts`, `src/lib/menus.tsx` (the real API in place of `/api/design/tags`, Edit tags in the
+  playlist menu, the 500-track cap), `src/pages/Album.tsx` (the cover), `src/lib/picking.ts` and `src/ui/TrackRow.tsx`
+  with the track lists (picking). `tagPattern.ts` and `tagCleanup.ts` stay only where the dialog draws without waiting (the
   live preview of what the user types); every saved result comes from the server.
 - Coral.Desktop: the same dialog with native controls (`Views/TagEditorView.axaml`, a view model), Edit tags in
   `ViewModels/Menus.cs`, picking on the track lists.

@@ -125,13 +125,24 @@ below, and check that a signed-out player (no track) stays paused.
 
 ## The pull request
 
-Not internal: people notice the download bug. Suggested title: "Fixed downloads that stopped when you left the iPhone
-app". The description says that Autoplay worked and only its test was wrong.
+Not internal: people notice the download bug. Title: "Fixed downloads on iOS stopping when you left Coral without
+having played music". The description says:
+- Which of the three it was: the app (and the test) for the download, only the test for Autoplay. The test service was
+  not at fault.
+- The choice below about files that Coral asks for twice.
+- That nobody has tried it on a real iPhone yet.
+
+## Decided: files that Coral asks for twice
+
+When iOS starts Coral for finished files, Coral asks again for the ones whose events have not arrived yet, then cancels
+those requests as the events come (5 of 13 in the run above, within about 20 ms). The code for this is older than this
+task.
+
+**Choice: it stays as it is here.** The album is complete and right, and at most a little data is fetched twice. A fix
+changes how `Downloads` picks up its files after a launch. #488 has just changed that part, so it needs a task and
+tests of its own.
 
 ## Open questions
 
 - None that stop the work.
 - A check on a real iPhone would confirm the fix: open Coral, play nothing, download a large album, lock the phone.
-- Seen on the way, not in this task: when iOS starts Coral for finished files, Coral asks again for the ones whose
-  events have not arrived yet, then cancels them (5 of 13 in the run above). The album is right, but some data may be
-  fetched twice.

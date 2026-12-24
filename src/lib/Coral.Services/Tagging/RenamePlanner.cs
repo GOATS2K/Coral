@@ -105,10 +105,11 @@ public static class RenamePlanner
 
     /// <summary>
     /// A name part as a file system takes it: characters a name can't have become "-" (also in the template's own
-    /// text, so "C:" can't name a drive), no spaces at its ends, no dots at its end (Windows drops those).
+    /// text, so "C:" can't name a drive; tabs and other control characters, which Windows refuses), no spaces at its
+    /// ends, no dots at its end (Windows drops those).
     /// </summary>
     private static string Clean(string part) =>
-        System.Text.RegularExpressions.Regex.Replace(part, @"[\\:*?""<>|]", "-").Trim().TrimEnd('.', ' ');
+        System.Text.RegularExpressions.Regex.Replace(part, @"[\\:*?""<>|\x00-\x1f]", "-").Trim().TrimEnd('.', ' ');
 
     /// <summary>
     /// A name Windows keeps for devices (CON, PRN, AUX, NUL, COM1 to COM9, LPT1 to LPT9), in any case and with any

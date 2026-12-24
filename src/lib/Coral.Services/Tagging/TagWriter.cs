@@ -123,7 +123,8 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
         var format = TagFormats.For(path)!;
 
         var folder = Path.GetDirectoryName(path)!;
-        var temp = Path.Combine(folder, $".{Path.GetFileName(path)}.{Guid.NewGuid().ToString("N")[..8]}{TempSuffix}");
+        // A short name of its own: a file whose name has the most a name may have still gets its copy
+        var temp = Path.Combine(folder, $".coral-{Guid.NewGuid().ToString("N")[..12]}{TempSuffix}");
         var journal = Path.Combine(journalDirectory, $"{Guid.NewGuid():N}.json");
         var before = FileStamp.Of(path);
         var swapping = false;

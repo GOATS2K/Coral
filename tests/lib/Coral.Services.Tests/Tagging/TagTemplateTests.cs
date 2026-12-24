@@ -96,6 +96,15 @@ public class RenamePlannerTests : IDisposable
         Assert.Equal(0, plan.Count);
     }
 
+    [Fact]
+    public void Plan_ATabInATitle_BecomesADash()
+    {
+        var plan = RenamePlanner.Plan("{title}", [Source("a.flac", "Sun\tSong")]);
+
+        Assert.Null(plan.Error);
+        Assert.Equal("Sun-Song.flac", Assert.Single(plan.Results).Name);
+    }
+
     [Theory]
     [InlineData("Console")]
     [InlineData("Con - Song")]

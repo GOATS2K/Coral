@@ -102,8 +102,8 @@ pills gone under the top bar. A picture of the desktop pill bar is added before 
 
 ## Built
 
-- Server: the discography endpoint, `trackCount` and `discCount` (below). VERSION is 2.5.0, one minor above main's
-  2.4.0 at the last merge of main.
+- Server: the discography endpoint, `trackCount` and `discCount` (below). VERSION stays at main's 2.5.0: the minor
+  goes up at most once per release, and 2.5.0 isn't released yet.
 - Web and desktop: the Discography page is gone. Its address and the album page's See discography open the artist page
   (See discography at its Discography heading). The artist menu has no Discography item. Releases load 20 at a time.
 - Web: a `discography` playback context (from another app) opens the artist page and reads "Playing from <artist>".
@@ -122,11 +122,10 @@ pills gone under the top bar. A picture of the desktop pill bar is added before 
   most), so the list doesn't make 300 album requests. The order is the page's types (Albums, EPs, Singles, Featured
   in, Remixer in, Appears in), each newest first, whatever the sort on screen: a client works out which page a release
   is on from that order. A release that isn't on its page (the library changed) loads on its own, and so does every
-  release from a server without the endpoint (older than 2.4). Desktop reads `trackCount` as optional for those
+  release from a server without the endpoint (older than 2.5). Desktop reads `trackCount` as optional for those
   servers (`OPTIONAL` in generate-models.py). `SimpleAlbumDto` gets `trackCount`, so a block that has
   not loaded keeps its real height. A new endpoint and field: a minor version (`VERSION`, `docs/versioning.md`).
-  `VERSION` is set to one minor above main's at merge time (main is 2.4.0 now, so this branch is 2.5.0). After each merge of main into this branch, it is checked again: if main has moved on, this branch takes the
-  next minor above it, so two branches never claim the same version. Regenerate `openapi.json`, `schema.d.ts` and
+  The minor goes up at most once per release: main's 2.5.0 isn't released yet, so `VERSION` stays 2.5.0. Regenerate `openapi.json`, `schema.d.ts` and
   `Models.g.cs`.
 - **Known heights.** `SimpleAlbumDto` also gets `discCount` (the discs its tracks are on), with `trackCount` a
   COUNT(*) and a count of the distinct disc numbers: no track column is read for an album list (a test reads the SQL).
@@ -140,7 +139,7 @@ pills gone under the top bar. A picture of the desktop pill bar is added before 
   no track shows through it (desktop, `BackgroundSizing="OuterBorderEdge"`). The first page of 20 is asked for beside the artist, so the first screen
   comes with one wait.
 - **Failures.** A release that fails to load says why, with Try again, in its tracks' space. Play and Shuffle load the
-  tracks themselves. Only a 404 (a server older than 2.4) turns the paged requests off; any other failure asks again.
+  tracks themselves. Only a 404 (a server older than 2.5) turns the paged requests off; any other failure asks again.
 - **Keys.** Rows have a scroll margin of the bars' height (184; phones 112), so a row Up or Down moves to is never
   behind them. The release with the focus stays drawn wherever the page scrolls (web and desktop), so Page Down, the
   arrows and Page Up go on from it, and Tab from a release that has scrolled away goes on where the page is: main's

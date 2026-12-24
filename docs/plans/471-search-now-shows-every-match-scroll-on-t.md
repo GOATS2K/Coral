@@ -41,8 +41,8 @@ No new endpoint and no API change, so `VERSION` stays.
 pages or on none. Each ranked query gets the row id as its second key. The artists of the matching tracks can share both,
 so they also sort by their place on the track, then by id.
 
-There is no cache: a page is fast enough without one. I measure again on a Release build and add one only if a page
-takes over 0.5 s.
+There is no cache of the ranked ids. A page takes about 0.2 s, and a click no longer waits for one. A cache isn't small:
+scans, artist merges and removed folders change what matches, so each would have to clear it.
 
 ### 2. Web: `pages/Search.tsx`
 
@@ -71,8 +71,8 @@ takes over 0.5 s.
 
 - All keeps its one request (24). A filter asks for its own list, first page first, when it is picked.
 - As on the Tracks page, the list has a row for every match from the start, so the scroll bar is the whole list's. A
-  page loads when one of its rows shows. Albums and Artists use the virtualized card rows of the Albums page
-  (`CardGridRow`). A card that hasn't loaded is an empty tile.
+  page loads when one of its rows shows. Albums and Artists use the Albums page's `CardGrid`, which now tells which
+  cards show. A card that hasn't loaded is an empty tile.
 - A small class, `SearchMatches`, holds the list: the total, the loaded items and the pages asked for. Every search makes
   a new one, so an old answer has nowhere to go. It runs on the UI thread, with no lock.
 - The count line under the pills.
@@ -101,20 +101,31 @@ takes over 0.5 s.
 
 ### 4. Play on a track (web and desktop)
 
-The Tracks page's rule: up to 100 matches before the row for Previous, and 500 from the row on. With the shuffle button
+The Tracks page's range: up to 100 matches before the row for Previous, and 500 from the row on. With the shuffle button
 on, that row plays first and the rest follow in random order. It works under All and Tracks. Top result still plays
 alone.
 
-Search gives at most 200 a request, so this takes up to three requests, sent together. An answer that comes after the
-user started something else is dropped.
+- **At once:** the clicked track starts with the loaded matches around it, with no request first. The others load (at
+  most 200 an answer, sent together) and join the queue before and after them. The playing track goes on, with no restart.
+- **Dropped:** a play or a queue change by the user (another track or album, Add to queue, Clear) drops the rest. Pause,
+  seek, Next and Previous don't: the list goes on.
+- **It fails:** the track plays on with the matches that were loaded.
+- **Play on another device** takes the whole queue in one command, so there the whole list loads first. So does a
+  desktop row that hasn't loaded.
+- The Tracks page plays as before: `playFromServer` (web) and `PlayFromServer` (desktop) moved to where both can use them.
 
 **Desktop, Downloaded only or offline:** a click sends no request. It plays from the list on the page, as the Tracks page
 does with `_offline`, with the same 100 before and 500 on. The list remembers that it is a local one, so a row's number
 is never used as a place in the server's results. As everywhere offline, tracks that aren't downloaded are left out of
 the queue.
 
-When all the tracks a click needs have loaded, it plays them at once, with no request. `playFromServer` (web) and
-`PlayFromServer` (desktop) move out of the Tracks page so both pages use them.
+### 5. Keyboard (web)
+
+The row with the focus stays in the page when the list scrolls away from it, at its own place. Without it, Firefox stopped
+scrolling with the keys. The Tracks page doesn't have the fault, since all its loaded rows stay in the page (it doesn't
+use `lib/rowWindow.ts`). Tab from a row that has scrolled away goes to the first row on screen, so the list never jumps.
+
+`e2e/search-keys.spec.ts` runs in Firefox too: in CI, and in a box that has Playwright's Firefox.
 
 ### Copy
 

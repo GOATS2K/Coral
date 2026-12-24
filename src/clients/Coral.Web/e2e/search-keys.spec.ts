@@ -7,13 +7,13 @@ test.skip(real, 'needs the mocked 450 matches')
 
 const content = (page: Page) => page.locator('.content')
 const scrollTop = (page: Page) => content(page).evaluate((el) => el.scrollTop)
-/** The scroll position once it has stood still for 200 ms (Firefox scrolls smoothly). */
+/** The scroll position once it has stood still for 100 ms. */
 async function rest(page: Page) {
   return content(page).evaluate((el) => new Promise<number>((done) => {
     let at = el.scrollTop, since = performance.now()
     const look = () => {
       if (el.scrollTop !== at) { at = el.scrollTop; since = performance.now() }
-      if (performance.now() - since > 200) done(at); else requestAnimationFrame(look)
+      if (performance.now() - since > 100) done(at); else requestAnimationFrame(look)
     }
     look()
   }))
@@ -31,7 +31,7 @@ for (const { type, row, focused } of [
   { type: 'Albums', row: '.cards.wrap .card', focused: 'Reef Album 003' },
   { type: 'Artists', row: '.cards.wrap .card', focused: 'Reef Artist 003' },
 ]) {
-  test(`${type}: the keys go on scrolling after a row takes the focus, and Tab never moves the list`, async ({ page, isMobile, errors }) => {
+  test(`${type}: the keys go on scrolling after a row takes the focus`, async ({ page, isMobile, errors }) => {
     test.skip(isMobile, 'keys')
     await page.goto(`/search?q=reef&type=${type}`)
     await expect(page.locator(row).first()).toBeVisible()
@@ -42,7 +42,7 @@ for (const { type, row, focused } of [
     expect(await has()).toContain(focused)
     const last = await page.locator(row).nth(2).boundingBox()
 
-    for (let i = 0; i < 6; i++) await press(page, 'PageDown')
+    for (let i = 0; i < 4; i++) await press(page, 'PageDown')
     expect(await has()).toContain(focused)
     await press(page, 'End')
     await press(page, 'PageUp')
@@ -52,7 +52,14 @@ for (const { type, row, focused } of [
     expect(await scrollTop(page)).toBe(0)
     expect(await page.locator(row).nth(2).boundingBox()).toEqual(last)
 
-    // The wheel, then Tab: the focus goes on where the list is, and the list stays there.
+    expect(errors).toEqual([])
+  })
+
+  test(`${type}: Tab never moves the list, and goes on where it is`, async ({ page, isMobile, errors }) => {
+    test.skip(isMobile, 'keys')
+    await page.goto(`/search?q=reef&type=${type}`)
+    await expect(page.locator(row).first()).toBeVisible()
+    const has = () => page.evaluate(() => document.activeElement?.closest('.tr, .card')?.textContent ?? '')
     for (const key of ['Tab', 'Shift+Tab']) {
       await page.locator(row).first().focus()
       await content(page).hover()

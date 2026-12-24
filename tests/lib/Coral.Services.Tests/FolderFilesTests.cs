@@ -1,0 +1,196 @@
+using Coral.Services.Indexer;
+using Xunit;
+using OperatingSystem = System.OperatingSystem;
+
+namespace Coral.Services.Tests;
+
+/// <summary>The listing a scan and the count before adding a folder share, the count, and list-directories.</summary>
+public sealed class FolderFilesTests : IDisposable
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
+
+    private readonly string _root = LibraryPaths.Normalize(Directory.CreateDirectory(
+        Path.Combine(Path.GetTempPath(), $"coral-folder-files-{Guid.NewGuid():N}")).FullName);
+
+    private readonly List<string> _closed = [];
+
+    public void Dispose()
+    {
+        foreach (var folder in _closed)
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Directory.Delete(_root, recursive: true);
+    }
+
+    private string Music(string folder, int files)
+    {
+        var path = Directory.CreateDirectory(Path.Combine(_root, folder)).FullName;
+        for (var i = 0; i < files; i++)
+            File.WriteAllBytes(Path.Combine(path, $"{i}.flac"), []);
+        File.WriteAllBytes(Path.Combine(path, "cover.jpg"), []);
+        return path;
+    }
+
+    /// <summary>Closes a folder to this user. False where that can't be done (Windows, or root).</summary>
+    private bool Close(string folder)
+    {
+        if (OperatingSystem.IsWindows()) return false;
+        File.SetUnixFileMode(folder, UnixFileMode.None);
+        _closed.Add(folder);
+        try
+        {
+            Directory.GetFiles(folder);
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    private List<string> All() => FolderFiles.All(_root, CancellationToken.None).Select(f => f.FullName).ToList();
+
+    private static async Task<FolderCount> Finish(FolderCounter counter, string path)
+    {
+        using var timeout = new CancellationTokenSource(Timeout);
+        while (true)
+        {
+            var count = counter.Ask(path);
+            if (count.Done) return count;
+            await Task.Delay(10, timeout.Token);
+        }
+    }
+
+    [Fact]
+    public void All_ListsWhatDotNetLists_AlsoHiddenAndLinked()
+    {
+        Music("Album/CD1", 3);
+        Music(".hidden", 2);
+        Music("Loose", 1);
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(Path.Combine(_root, "link"), Path.Combine(_root, "Album"));
+            File.CreateSymbolicLink(Path.Combine(_root, "broken.flac"), Path.Combine(_root, "nothing"));
+        }
+
+        // The listing before this one: every file under the folder, folders by breadth
+        Assert.Equal(new DirectoryInfo(_root).EnumerateFiles("*", SearchOption.AllDirectories).Select(f => f.FullName).ToList(), All());
+    }
+
+    [Fact]
+    public async Task AClosedFolder_EndsTheListingAndTheCount_AndIsNamed()
+    {
+        Music("Open", 4);
+        var closed = Music("Zz/Closed", 1);
+        if (!Close(closed)) return;
+
+        Assert.Equal($"Coral can’t open {closed}.", Assert.Throws<FolderClosedException>(All).Message);
+        using var counter = new FolderCounter();
+        Assert.Equal(new FolderCount(_root, 4, Done: true, $"Coral can’t open {closed}."), await Finish(counter, _root));
+    }
+
+    [Theory]
+    [InlineData("System Volume Information")]
+    [InlineData("$RECYCLE.BIN")]
+    [InlineData("lost+found")]
+    public async Task AClosedSystemFolder_IsSkipped(string name)
+    {
+        Music("Open", 4);
+        if (!Close(Music(name, 1))) return;
+
+        Assert.Equal(5, All().Count);
+        using var counter = new FolderCounter();
+        Assert.Equal(new FolderCount(_root, 4, Done: true, null), await Finish(counter, _root));
+    }
+
+    [Fact]
+    public async Task Count_IsTheScansOwn_AndStaysAfterItEnded()
+    {
+        Music("A", 30);
+        Music("B/C", 12);
+        using var counter = new FolderCounter();
+        Assert.Equal(new FolderCount(_root, 42, Done: true, null), await Finish(counter, _root));
+        Music("D", 5);
+        Assert.Equal(42, counter.Ask(_root).Found);
+    }
+
+    [Fact]
+    public async Task AFinishedCount_IsForgotten_WhenNobodyAsks()
+    {
+        Music("A", 3);
+        using var counter = new FolderCounter(TimeSpan.FromSeconds(10), keepFor: TimeSpan.FromMilliseconds(50));
+        Assert.Equal(3, (await Finish(counter, _root)).Found);
+        Music("B", 4);
+        await Task.Delay(150);
+        // Counted again: asked for at once, it can still say 0
+        Assert.Equal(7, (await Finish(counter, _root)).Found);
+    }
+
+    [Theory]
+    [InlineData("nothing-here")]
+    [InlineData("\0")]
+    public async Task Count_OfNoFolder_SaysSo(string name)
+    {
+        using var counter = new FolderCounter();
+        var count = await Finish(counter, _root + Path.DirectorySeparatorChar + name);
+        Assert.Equal(MusicFolderChecks.NotFound, count.Error);
+        Assert.Equal(0, count.Found);
+    }
+
+    [Fact]
+    public async Task Count_Grows_AndStopsWhenNobodyAsks()
+    {
+        for (var i = 0; i < 1500; i++)
+            Music($"{i / 100}/{i}", 1);
+        using var counter = new FolderCounter(stopAfter: TimeSpan.FromMilliseconds(40), keepFor: TimeSpan.FromMinutes(1));
+
+        Assert.False(counter.Ask(_root).Done);
+        using var timeout = new CancellationTokenSource(Timeout);
+        while (counter.Ask(_root) is { Found: 0 })
+            await Task.Delay(1, timeout.Token);
+        var part = counter.Ask(_root);
+        Assert.False(part.Done, "counted all before it could be asked: make the folder larger");
+        Assert.InRange(part.Found, 1, 1499);
+
+        // Nobody asks: it stops by itself, and the next request starts again
+        while (counter.Running > 0)
+            await Task.Delay(5, timeout.Token);
+        Assert.Equal(1500, (await Finish(counter, _root)).Found);
+    }
+
+    [Fact]
+    public async Task ListDirectories_SortsByName_AndSaysWhyThereIsNoList()
+    {
+        Music("beta", 0);
+        Music("Alpha", 0);
+        Music("gamma", 0);
+        var service = new FileSystemService();
+
+        var listing = await service.GetDirectoriesInPath(_root);
+        Assert.Null(listing.Problem);
+        Assert.Equal(["Alpha", "beta", "gamma"], listing.Folders.Select(f => Path.GetFileName(f)!));
+        Assert.Equal(FolderProblemReason.NotFound, (await service.GetDirectoriesInPath(Path.Combine(_root, "no"))).Problem?.Reason);
+        Assert.Empty((await service.GetDirectoriesInPath(Path.Combine(_root, "beta"))).Folders);
+        if (Close(Path.Combine(_root, "gamma")))
+            Assert.Equal(FolderProblemReason.CantOpen, (await service.GetDirectoriesInPath(Path.Combine(_root, "gamma"))).Problem?.Reason);
+    }
+
+    [Theory]
+    [InlineData("C:", true, @"C:\")]
+    [InlineData("d: ", true, @"d:\")]
+    [InlineData(@"C:\", true, @"C:\")]
+    [InlineData(@"C:Music", true, "C:Music")]
+    [InlineData("C:", false, "C:")]
+    public void WholeDrive_IsTheDrivesRoot(string path, bool windows, string expected) =>
+        Assert.Equal(expected, LibraryPaths.WholeDrive(path, windows));
+
+    [Fact]
+    public void IsInside_IsAboutFolders_NotLetters()
+    {
+        var music = Path.Combine(_root, "music");
+        Assert.True(LibraryPaths.IsInside(Path.Combine(music, "a", "b"), music));
+        Assert.True(LibraryPaths.IsInside(music, Path.GetPathRoot(music)!));
+        Assert.False(LibraryPaths.IsInside(music, music));
+        Assert.False(LibraryPaths.IsInside(music + "-old", music));
+        Assert.False(LibraryPaths.IsInside(_root, music));
+    }
+}

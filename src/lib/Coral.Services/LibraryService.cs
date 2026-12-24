@@ -819,11 +819,10 @@ namespace Coral.Services
             Func<IReadOnlyList<string>, bool>? holdScans = null, CancellationToken cancellationToken = default)
         {
             // The disk first: it can take long, and nothing else of Coral waits for it
-            var problems = await SlowDisk.Read(() => MusicFolderChecks.OnDisk(folders), cancellationToken);
-            var readable = folders.Where(f => problems.All(p => p.Path != f.Path)).ToList();
-            problems.AddRange(MusicFolderChecks.WithOthers(readable, await StoredPaths()));
+            var onDisk = await SlowDisk.Read(() => folders.Select(f => MusicFolderChecks.OpenProblem(f.Path)).ToList(), cancellationToken);
+            var problems = MusicFolderChecks.Check(folders, onDisk, await StoredPaths());
             if (problems.Count > 0)
-                return new AddFoldersResult([], InOrder(folders, problems), false);
+                return new AddFoldersResult([], problems, false);
             var hold = holdScans != null
                        && await SlowDisk.Read(() => holdScans(folders.Select(f => LibraryPaths.Normalize(f.Path)).ToList()), cancellationToken);
 
@@ -833,7 +832,7 @@ namespace Coral.Services
                              ? await _context.Database.BeginTransactionAsync(CancellationToken.None)
                              : null)
             {
-                problems = MusicFolderChecks.WithOthers(folders, await StoredPaths());
+                problems = MusicFolderChecks.Check(folders, onDisk, await StoredPaths());
                 if (problems.Count > 0)
                     return new AddFoldersResult([], problems, false);
                 libraries = folders.Select(f => new MusicLibrary
@@ -862,12 +861,6 @@ namespace Coral.Services
             return new AddFoldersResult(libraries, [], hold);
 
             Task<List<string>> StoredPaths() => _context.MusicLibraries.Select(l => l.LibraryPath).ToListAsync(cancellationToken);
-        }
-
-        private static List<FolderProblem> InOrder(IReadOnlyList<NewMusicFolder> folders, List<FolderProblem> problems)
-        {
-            var order = folders.Select(f => f.Path).ToList();
-            return problems.OrderBy(p => order.IndexOf(p.Path)).ToList();
         }
 
         public async Task<bool> SetAlbumsWithoutName(Guid libraryId, AlbumsWithoutName choice)

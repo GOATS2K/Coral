@@ -91,6 +91,11 @@ public class AccessTests
     [InlineData("GET", "api/Onboarding/list-directories?path=/")]
     [InlineData("GET", "api/Onboarding/music-libraries")]
     [InlineData("POST", "api/Onboarding/register?path=/nowhere-at-all")]
+    [InlineData("GET", "api/music-folders")]
+    [InlineData("POST", "api/music-folders")]
+    [InlineData("POST", "api/music-folders/batch")]
+    [InlineData("PATCH", "api/music-folders/2f0a1a52-6d0f-4a7e-9b52-0f0f5b8f3c11")]
+    [InlineData("GET", "api/music-folders/count?path=/nowhere-at-all")]
     public async Task TheServersFolders_NeedAnAdmin(string method, string path)
     {
         await using var coral = await LibraryFixture.Start();

@@ -237,12 +237,16 @@ public partial class MainWindow : Window
     /// <summary>The width of a bar while its edge is dragged; the preferences get it at the end.</summary>
     private double? _draggedSidebar, _draggedUpNext;
 
+    /// <summary>While the sidebar is dragged: Up next's width when the drag began, which it holds until the end.</summary>
+    private double? _heldUpNext;
+
     private void AttachEdges()
     {
         SidebarEdge.Room = () => Room(shown => shown.Sidebar);
         UpNextEdge.Room = () => Room(shown => shown.UpNext);
         SidebarEdge.Moved += width =>
         {
+            if (_draggedSidebar is null && Shell is { NowPlayingOpen: true } shell) _heldUpNext = ShownBars(shell).UpNext;
             _draggedSidebar = width;
             ApplyBars();
         };
@@ -254,6 +258,7 @@ public partial class MainWindow : Window
         SidebarEdge.Chosen += width =>
         {
             _draggedSidebar = null;
+            _heldUpNext = null;
             if (width is { } chosen && Shell is { } shell) shell.SidebarWidth = chosen;
             ApplyBars();
         };
@@ -269,7 +274,7 @@ public partial class MainWindow : Window
     private double LayoutWidth => ClientSize.Width / Zoom.Shared.Value;
 
     private Services.ShownBars ShownBars(ShellViewModel shell) => Services.BarWidths.Show(
-        LayoutWidth, _draggedSidebar ?? shell.SidebarWidth, _draggedUpNext ?? shell.UpNextWidth, shell.NowPlayingOpen);
+        LayoutWidth, _draggedSidebar ?? shell.SidebarWidth, _heldUpNext ?? _draggedUpNext ?? shell.UpNextWidth, shell.NowPlayingOpen);
 
     /// <summary>What an edge starts from: its bar's width, and the most it can take before the content gets under its minimum.</summary>
     private BarRoom Room(Func<Services.ShownBars, double> bar)

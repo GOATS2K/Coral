@@ -228,6 +228,54 @@ public class ResizableBarsTests(ITestOutputHelper output)
     }
 
     [AvaloniaFact]
+    public async Task UpNextHoldsItsWidthWhileTheSidebarIsDraggedAndOnlyTheSidebarIsSaved()
+    {
+        using var ui = await Open(1280, new Preferences(SidebarWidth: 420, UpNextWidth: 560), upNext: true);
+        Assert.Equal(new Widths(420, 420, 440), ui.Widths);
+        var end = ui.Hold(ui.SidebarEdge, -100);
+        Assert.Equal(new Widths(320, 520, 440), ui.Widths);
+        ui.Window.MouseUp(end, MouseButton.Left);
+        Assert.Equal(new Widths(320, 420, 540), ui.Widths);
+        Assert.Equal(320, ui.Saved.SidebarWidth);
+        Assert.Equal(560, ui.Saved.UpNextWidth);
+    }
+
+    /// <summary>As the web's: half after a short hover, full while dragged and with keyboard focus, on the bar's own edge.</summary>
+    [AvaloniaFact]
+    public async Task TheEdgesLineShowsOnHoverDragAndKeyboardFocus()
+    {
+        using var ui = await Open();
+        var line = ui.SidebarEdge.Child!;
+        async Task Wait(int ms)
+        {
+            for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < ms; await Task.Delay(10)) Pump();
+        }
+        Assert.Equal(239, line.TranslatePoint(default, ui.Window)!.Value.X);
+        Assert.Equal(2, line.Bounds.Width);
+        Assert.Equal(0, line.Opacity);
+        var at = ui.Middle(ui.SidebarEdge);
+        ui.Window.MouseMove(at);
+        Pump();
+        Assert.Equal(0, line.Opacity); // the delay
+        await Wait(500);
+        Assert.Equal(0.5, line.Opacity);
+        ui.Window.MouseDown(at, MouseButton.Left);
+        await Wait(300);
+        Assert.Equal(1, line.Opacity);
+        ui.Window.MouseUp(at, MouseButton.Left);
+        ui.Window.MouseMove(at + new Point(300, 0));
+        await Wait(300);
+        Assert.Equal(0, line.Opacity);
+        // A click gives the edge focus, but shows no line: the line is for the keyboard.
+        Assert.True(ui.SidebarEdge.IsFocused);
+        Assert.Equal(0, line.Opacity);
+        ui.Find<TextBox>("Search").Focus(NavigationMethod.Tab);
+        ui.SidebarEdge.Focus(NavigationMethod.Tab);
+        await Wait(300);
+        Assert.Equal(1, line.Opacity);
+    }
+
+    [AvaloniaFact]
     public async Task TheNarrowSidebarStaysNarrowAcrossASmallWindow()
     {
         using var ui = await Open(prefs: new Preferences(SidebarWidth: 76));

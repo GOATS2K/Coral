@@ -153,23 +153,29 @@
     <Setter Property="Background" Value="{DynamicResource Tile}" />
     <Setter Property="Foreground" Value="{DynamicResource BrandNav}" />
   </Style>
-  <!-- An edge that can be dragged: a 2px line, half on after a short hover, full while dragged or with keyboard focus. -->
+  <!-- An edge that can be dragged, as on the web: a 2px line, half on after 150 ms of hover, full while dragged or with
+       keyboard focus. Every change fades over 120 ms. -->
   <Style Selector="c|BarEdge">
     <Setter Property="FocusAdorner" Value="{x:Null}" />
   </Style>
   <Style Selector="c|BarEdge > Border">
     <Setter Property="Background" Value="{DynamicResource Now.AccentText}" />
     <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions">
+      <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" /></Transitions>
+    </Setter>
   </Style>
   <Style Selector="c|BarEdge:pointerover > Border">
-    <Setter Property="Opacity" Value="0.5" />
     <Setter Property="Transitions">
       <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" Delay="0:0:0.15" /></Transitions>
     </Setter>
+    <Setter Property="Opacity" Value="0.5" />
   </Style>
   <Style Selector="c|BarEdge:focus-visible > Border, c|BarEdge:dragging > Border">
+    <Setter Property="Transitions">
+      <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" /></Transitions>
+    </Setter>
     <Setter Property="Opacity" Value="1" />
-    <Setter Property="Transitions" Value="{x:Null}" />
   </Style>
   <!-- Tablet rail items: 60×56, r12, the 22px icon over a 10/600 label, gap 2; active as the nav rows. -->
   <Style Selector="Button.rail">

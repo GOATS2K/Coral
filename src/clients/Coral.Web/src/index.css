@@ -1028,6 +1028,8 @@ dialog.qs::backdrop { background: var(--scrim); }
 /* Set by Edge.tsx on .app. Not inherited: else every element on the page gets new styles for each movement. */
 @property --side-user { syntax: '<length>'; inherits: false; initial-value: 240px; }
 @property --np-user { syntax: '<length>'; inherits: false; initial-value: 360px; }
+/* While the sidebar is dragged: Up next's width when the drag began, which it holds. */
+@property --np-held { syntax: '<length>'; inherits: false; initial-value: 560px; }
 .edge {
   display: none; position: absolute; top: 0; bottom: 0; width: 9px; z-index: 12;
   cursor: col-resize; touch-action: none; outline: none;
@@ -1047,7 +1049,7 @@ dialog.qs::backdrop { background: var(--scrim); }
     grid-template-columns:
       min(var(--side-user), 100% - 420px - 300px)
       minmax(0, 1fr)
-      max(300px, min(var(--np-user), 100% - 420px - var(--side-user)));
+      max(300px, min(var(--np-user), var(--np-held), 100% - 420px - var(--side-user)));
   }
   .app > .np { width: 100%; }
   .edge.right { display: block; grid-column: 3 / 4; left: -4px; }

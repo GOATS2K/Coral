@@ -74,6 +74,22 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
 
     private PlaybackContext Ctx => new(PlaybackContextKind.Album, _release.Id, _release.Name);
 
+    /// <summary>Playback started from this release (its Play, a track row, the small bar).</summary>
+    private bool IsContext => _shell.Player.Context is { Kind: PlaybackContextKind.Album } c && c.Id == _release.Id;
+    /// <summary>The release plays: its circle and the small bar's show Pause.</summary>
+    public bool ShowsPause => IsContext && !_shell.Player.Paused;
+    /// <summary>"Play Elements" or "Pause Elements", the circle's name.</summary>
+    public string PlayName => $"{(ShowsPause ? "Pause" : "Play")} {Title}";
+    public string PlayTip => ShowsPause ? "Pause" : "Play";
+
+    /// <summary>The player changed (the track, Pause, where playback started).</summary>
+    public void PlayerChanged()
+    {
+        OnPropertyChanged(nameof(ShowsPause));
+        OnPropertyChanged(nameof(PlayName));
+        OnPropertyChanged(nameof(PlayTip));
+    }
+
     private string Line(int? length) => string.Join(" · ", new[]
     {
         HasLinks ? "" : _by ?? "", _release.ReleaseYear > 0 ? $"{_release.ReleaseYear}" : "",
@@ -114,9 +130,15 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
         Details = Line(_tracks.Sum(t => t.DurationInSeconds));
     }
 
+    /// <summary>Plays the release from its first track; while it plays, pauses it, and then goes on.</summary>
     [RelayCommand]
     private async Task Play()
     {
+        if (IsContext)
+        {
+            _shell.Player.Toggle();
+            return;
+        }
         await Load();
         _shell.Player.Shuffle = false;
         _shell.Play(_tracks, 0, Ctx);

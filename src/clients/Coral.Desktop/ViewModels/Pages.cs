@@ -647,11 +647,21 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     public override bool HasViewSwitch => true;
 
     private bool _viewSet;
+    private bool _hooked;
 
     protected override async Task Load()
     {
         // The list (every release with its tracks) is the default; the grid is the compact view. The choice is remembered.
         if (!_viewSet) { ListView = !Shell.Prefs.ArtistGrid; _viewSet = true; }
+        if (!_hooked)
+        {
+            // Pause and Play elsewhere (the player bar, a key) show on the releases' circles.
+            _hooked = true;
+            Shell.Player.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(Player.Paused) or nameof(Player.Context)) PlayerChanged();
+            };
+        }
         var artist = await Api.Artist(Id);
         _artist = artist;
         Name = artist.Name;
@@ -820,8 +830,9 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     public override void PlayerChanged()
     {
         var current = Shell.Player.Current?.Track.Id;
-        var releases = Releases.SelectMany(s => s.Rows.OfType<ReleaseTracksViewModel>());
+        var releases = Releases.SelectMany(s => s.Rows.OfType<ReleaseTracksViewModel>()).ToList();
         foreach (var row in MostPlayedLeft.Concat(MostPlayedRight).Concat(releases.SelectMany(r => r.Rows))) row.IsPlaying = row.Track.Id == current;
+        foreach (var release in releases) release.PlayerChanged();
     }
 }
 

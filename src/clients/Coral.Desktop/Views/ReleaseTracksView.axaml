@@ -37,9 +37,12 @@
           </Button>
           <DockPanel Grid.Column="1">
             <StackPanel DockPanel.Dock="Bottom" Classes="icons" Orientation="Horizontal" Spacing="4">
-              <Button AutomationProperties.Name="{Binding Title, StringFormat='Play {0}'}" ToolTip.Tip="Play" Classes="plain ib glass" Margin="0,0,4,0"
+              <Button AutomationProperties.Name="{Binding PlayName}" ToolTip.Tip="{Binding PlayTip}" Classes="plain ib glass" Margin="0,0,4,0"
                       Command="{Binding PlayCommand}">
-                <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
+                <Panel>
+                  <c:Icon Data="{x:Static t:Icons.Play}" Size="18" IsVisible="{Binding !ShowsPause}" />
+                  <c:Icon Data="{x:Static t:Icons.Pause}" Size="18" IsVisible="{Binding ShowsPause}" />
+                </Panel>
               </Button>
               <Button AutomationProperties.Name="{Binding Title, StringFormat='Shuffle {0}'}" ToolTip.Tip="Shuffle" Classes="plain ib dim"
                       Command="{Binding ShufflePlayCommand}">

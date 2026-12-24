@@ -40,6 +40,7 @@ enum ShotCases {
         Case("download-progress-queue") { DownloadProgressDesign.QueueBoard() },
         Case("lighting-hidden-tab") { LightingDesign.Board() },
         Case("downloads-page") { DownloadProgressDesign.PageBoard() },
+        Case("sign-out-asks") { AboutPreview(server: "0.2.0 · 4e4eeea · 16 Dec 2026", asking: 158_000_000) },
         Case("live-card") { DownloadCardDesign.Card() },
         Case("live-card-stale") { DownloadCardDesign.Card(stale: true) },
         Case("live-island-row") { DownloadCardDesign.IslandRow() },

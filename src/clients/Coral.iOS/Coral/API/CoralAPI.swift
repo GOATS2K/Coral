@@ -48,9 +48,9 @@ final class CoralAPI: Sendable {
 
     /// `refreshToken` keeps a native session alive: when the 1-hour access token lapses, the next request's 401 is
     /// answered by one call to /api/auth/refresh and a retry. Only a failed refresh (the session was signed out)
-    /// signs the app out. `onTokens` stores each new pair.
+    /// signs the app out. `onTokens` stores each new pair; `onUnauthorized` gets the name of the call that got the 401.
     init(base: URL, token: String, refreshToken: String?, onTokens: @escaping @Sendable (String, String) -> Void,
-         onUnauthorized: @escaping @Sendable () -> Void, onReachable: @escaping @Sendable () -> Void = {},
+         onUnauthorized: @escaping @Sendable (String) -> Void, onReachable: @escaping @Sendable () -> Void = {},
          onUnreachable: @escaping @Sendable () -> Void = {}, transport: any ClientTransport = CoralAPI.transport) {
         self.base = base
         self.onReachable = onReachable
@@ -234,7 +234,7 @@ final class CoralAPI: Sendable {
 private struct Session: ClientMiddleware {
     let tokens: Tokens?
     let refresher: Refresher?
-    let onUnauthorized: (@Sendable () -> Void)?
+    let onUnauthorized: (@Sendable (String) -> Void)?
 
     /// Calls that never retry through a refresh: the refresh itself, and signing in or out.
     private static let noRefresh: Set<String> = ["Refresh", "Login", "Logout", "Register"]
@@ -254,10 +254,7 @@ private struct Session: ClientMiddleware {
             (response, responseBody) = try await next(request, body, baseURL)
         }
         if response.status.code == 401 {
-            if let onUnauthorized {
-                AuthLog.add("401 on \(operationID): signing out")
-                onUnauthorized()
-            }
+            onUnauthorized?(operationID)
             throw APIError.unauthorized
         }
         guard response.status.kind == .successful else {

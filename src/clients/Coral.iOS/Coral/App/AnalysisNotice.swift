@@ -81,8 +81,11 @@ final class AnalysisNotice {
     /// when Home is off screen or the app is in the background.
     func watch() async {
         while !Task.isCancelled {
-            guard let app, app.role == .admin, let api = app.api else { return }
+            // Not an admin (or not yet known), or signed out: no card.
+            guard let app, app.role == .admin, let api = app.api else { notice = nil; return }
             let server = app.server
+            // Another server's card never shows here, also before the first read.
+            if server != lastServer { notice = nil }
             guard !closed(server: server) else { notice = nil; return }
             do {
                 let s = try await api.run { try await $0.getSoundAnalysis().ok.body.json }
@@ -112,6 +115,14 @@ final class AnalysisNotice {
             progress: AnalysisNoticeRule.progress(analysed: Int(s.analysedTracks), total: Int(s.totalTracks),
                                                   secondsLeft: s.secondsLeft.map(Int.init))) : nil
         if next != notice { notice = next }
+    }
+
+    /// Sign-out: forgets the card and the last status. The flags stay on the phone, per server.
+    func reset() {
+        notice = nil
+        last = nil
+        idleSince = nil
+        lastServer = ""
     }
 
     /// Hide: closes the card for good on this phone, for this server.

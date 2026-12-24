@@ -70,6 +70,15 @@ public class MixesController(IMixService mixes) : ControllerBase
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult> RemoveTracklist(Guid trackId) => Answer(await mixes.Hide(trackId), NoContent());
 
+    [HttpPost("{trackId}/offer")]
+    [EndpointSummary("Undo for a hidden offer: the track is offered again.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult> OfferAgain(Guid trackId)
+    {
+        await mixes.OfferAgain(trackId);
+        return NoContent();
+    }
+
     [HttpGet("/api/tracks/{trackId}/mixes")]
     [EndpointSummary("The mixes a track plays in, and when.")]
     [ProducesResponseType<List<MixAppearanceDto>>(StatusCodes.Status200OK)]

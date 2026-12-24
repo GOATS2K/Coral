@@ -3074,6 +3074,31 @@
         }
       }
     },
+    "/api/mixes/{trackId}/offer": {
+      "post": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "Undo for a hidden offer: the track is offered again.",
+        "operationId": "OfferAgain",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/tracks/{trackId}/mixes": {
       "get": {
         "tags": [

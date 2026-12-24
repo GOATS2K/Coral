@@ -150,14 +150,16 @@ function shuffled<T>(a: T[]) {
 
 /**
  * Replaces the queue and starts it. With shuffle on, the start track leads and the rest is shuffled.
- * `seedPlaylistId`: the tracks are suggestions for that playlist.
+ * `seedPlaylistId`: the tracks are suggestions for that playlist. `at`: where the first one starts, in seconds.
  */
-export function playTracks(tracks: Track[], start = 0, context: PlaybackContext | null = null, shuffle?: boolean, seedPlaylistId: string | null = null) {
+export function playTracks(tracks: Track[], start = 0, context: PlaybackContext | null = null, shuffle?: boolean, seedPlaylistId: string | null = null, at = 0) {
   if (!tracks.length) return
   if (isRemote()) {
     if (shuffle !== undefined) sendCommand({ kind: 'SetShuffle', on: shuffle })
-    return sendCommand({ kind: 'PlayTracks', trackIds: tracks.map((t) => t.id), startIndex: start, context: contextDto(context) },
-      () => playTracks(tracks, start, context, shuffle, seedPlaylistId))
+    sendCommand({ kind: 'PlayTracks', trackIds: tracks.map((t) => t.id), startIndex: start, context: contextDto(context) },
+      () => playTracks(tracks, start, context, shuffle, seedPlaylistId, at))
+    if (at) sendCommand({ kind: 'Seek', positionMs: Math.round(at * 1000) })
+    return
   }
   claim()
   if (shuffle !== undefined) store.set(shuffleAtom, shuffle)
@@ -176,7 +178,7 @@ export function playTracks(tracks: Track[], start = 0, context: PlaybackContext 
   store.set(queueAtom, items)
   store.set(indexAtom, index)
   store.set(interludeAtom, null)
-  void load(true)
+  void load(true, at)
 }
 
 /** More like this: plays now, never joins the queue. */

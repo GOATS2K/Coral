@@ -187,7 +187,7 @@ public sealed partial class DownloadStore : ObservableObject
     /// <summary>The stop square: stops a download, keeping the tracks already done. With none done it goes away.</summary>
     public Task Stop(string key) => Taken(_worker.Stop(key));
 
-    /// <summary>Remove download: the entry, then the files no other download needs.</summary>
+    /// <summary>Remove download: the entry, and the files no other download needs. The task ends when they were deleted.</summary>
     public Task Remove(string key) => Taken(_worker.Remove(key));
 
     /// <summary>A track's Remove download: off this computer, from every download that has it.</summary>

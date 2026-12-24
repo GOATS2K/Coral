@@ -23,6 +23,11 @@ internal sealed record FetchJob(string Key, DownloadEntry Entry, Uri Url, string
 /// <summary>A question to the server about a download. Its answer counts only while the list still waits for it.</summary>
 internal sealed record PlanRequest(DownloadItem Item);
 
+/// <summary>What a Remove takes off the list.</summary>
+/// <param name="Files">The files to delete now, full paths. One that can't be deleted goes to <see cref="DownloadList.Delete"/>.</param>
+/// <param name="JobId">The server's job to cancel.</param>
+internal sealed record Removal(IReadOnlyList<string> Files, Guid? JobId = null);
+
 /// <summary>How a <see cref="FetchJob"/> ended.</summary>
 internal abstract record FetchResult
 {
@@ -178,31 +183,26 @@ internal sealed class DownloadList(string location, DownloadIndex index)
     }
 
     /// <summary>Remove download: the files no other download needs, and the entry.</summary>
-    /// <returns>The server's job to cancel.</returns>
-    public Guid? Remove(string key, TimeSpan now)
+    public Removal Remove(string key)
     {
         Woken();
-        if (Find(key) is not { } item) return null;
+        if (Find(key) is not { } item) return new Removal([]);
         Forget(key);
         var others = Items.Where(i => i.Key != key).SelectMany(i => i.Entries).Select(e => e.Track.Id).ToHashSet();
-        Delete(item.Entries.Where(e => !others.Contains(e.Track.Id)).SelectMany(FilesOf), now);
         Replace(Items.Where(i => i.Key != key));
-        return item.JobId;
+        return new Removal(item.Entries.Where(e => !others.Contains(e.Track.Id)).Select(FileOf).ToList(), item.JobId);
     }
 
     /// <summary>A track's Remove download: from every download that has it.</summary>
-    public void RemoveTrack(Guid trackId, TimeSpan now)
+    public Removal RemoveTrack(Guid trackId)
     {
         Woken();
-        Delete(Items.SelectMany(i => i.Entries).Where(e => e.Track.Id == trackId).SelectMany(FilesOf).ToList(), now);
+        var files = Items.SelectMany(i => i.Entries).Where(e => e.Track.Id == trackId).Select(FileOf).Distinct().ToList();
         // A download with only this track goes; one the server hasn't planned yet has no tracks, and stays.
         Replace(Items.Where(i => i.Entries.Count == 0 || i.Entries.Any(e => e.Track.Id != trackId))
             .Select(i => i with { Entries = i.Entries.Where(e => e.Track.Id != trackId).ToList() }));
+        return new Removal(files);
     }
-
-    /// <summary>The entry's file, and its .part while it downloads.</summary>
-    private IEnumerable<string> FilesOf(DownloadEntry e) =>
-        Fetching is { } f && f.TrackId == e.Track.Id ? [FileOf(e), f.File, f.Part] : [FileOf(e)];
 
     /// <summary>
     /// Sign out, and another account that signs in: every download goes, the finished and the running ones. The caller
@@ -325,7 +325,7 @@ internal sealed class DownloadList(string location, DownloadIndex index)
 
     // MARK: Deleting
 
-    /// <summary>These files have to go. Until one is gone it doesn't count as downloaded, and nothing is written to its path.</summary>
+    /// <summary>These files couldn't be deleted, and go later. Until one is gone it doesn't count as downloaded, and nothing is written to its path.</summary>
     public void Delete(IEnumerable<string> files, TimeSpan now)
     {
         var before = _deleting.Count;
@@ -409,16 +409,16 @@ internal sealed class DownloadList(string location, DownloadIndex index)
         && Items.Any(i => i.Entries.Any(e => e.Track.Id == job.TrackId && (e.Container is null || e.Container == job.Entry.Container)));
 
     /// <summary>The file from <see cref="Next"/> ended. Whatever happened, it isn't given out again at once.</summary>
-    public void Fetched(FetchJob job, FetchResult result, TimeSpan now)
+    /// <returns>A file to delete now: it was removed as its last bytes came, and no download has it. Else null.</returns>
+    public string? Fetched(FetchJob job, FetchResult result, TimeSpan now)
     {
         Fetching = null;
+        if (result.Leftover is { } part) Delete([part], now);
+        // Cleared: the path waits to be deleted already.
+        if (result is FetchResult.Saved && !Wants(job)) return IsGoing(job.File) ? null : job.File;
         if (result is not (FetchResult.Stopped or FetchResult.Refused)) _held[job.File] = now + DownloadStore.LocationRetry;
         switch (result)
         {
-            // Removed, or cleared, as the last bytes came: no download has this file.
-            case FetchResult.Saved when !Wants(job):
-                Delete([job.File], now);
-                break;
             case FetchResult.Saved saved:
                 _refused.Remove(job.Key);
                 _names?.Add(Path.GetFileName(job.File));
@@ -443,7 +443,7 @@ internal sealed class DownloadList(string location, DownloadIndex index)
                 _pausedUntil = now + DownloadStore.LocationRetry;
                 break;
         }
-        if (result.Leftover is { } part) Delete([part], now);
+        return null;
     }
 
     /// <summary>

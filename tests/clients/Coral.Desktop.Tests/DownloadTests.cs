@@ -135,7 +135,7 @@ public class DownloadTests : IDisposable
 
         var onlyFile = _store.Local(only.Id)!;
         await _store.Remove($"{DownloadScope.Album}:{album}");
-        await Until(() => !File.Exists(onlyFile));
+        Assert.False(File.Exists(onlyFile));
         Assert.NotNull(_store.Local(shared.Id));
         Assert.Equal(DownloadState.None, _store.State(DownloadScope.Album, album));
     }
@@ -152,7 +152,7 @@ public class DownloadTests : IDisposable
 
         await _store.RemoveAll();
         Assert.Empty(_store.Items);
-        await Until(() => !File.Exists(file));
+        Assert.False(File.Exists(file));
         Assert.Equal(0, _store.BytesOnDisk);
     }
 

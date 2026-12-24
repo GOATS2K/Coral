@@ -66,7 +66,6 @@ internal sealed class DownloadWorker
         // Stopped, removed or cleared: its end comes as a message, and only then the next job starts.
         if (_running is { Job: FetchJob fetch } running && !_list.Wants(fetch)) running.Stop.Cancel();
         var next = _running is null ? _list.Next(now, _server.Server) : null;
-        // Before the job starts: a file is deleted only after downloads.json has said so.
         if (_list.Unsaved) Save();
         if (next is not null) Start(next);
         Ask(now);
@@ -151,7 +150,10 @@ internal sealed class DownloadWorker
             Console.Error.WriteLine($"[Downloads] {job.Entry.Track.Title}: {e}");
             result = new FetchResult.Threw();
         }
-        return () => _list.Fetched(job, result, Now);
+        return () =>
+        {
+            if (_list.Fetched(job, result, Now) is { } unwanted) DeleteNow([unwanted]);
+        };
     }
 
     private void Progressed(FetchJob job, TransferProgress progress)
@@ -189,14 +191,40 @@ internal sealed class DownloadWorker
 
     public Task Stop(string key) => _loop.Do(() => _server.Cancel(_list.Stop(key)));
 
-    public Task Remove(string key) => _loop.Do(() => _server.Cancel(_list.Remove(key, Now)));
+    public Task Remove(string key) => _loop.Do(() => Removed([_list.Remove(key)]));
 
-    public Task RemoveTrack(Guid trackId) => _loop.Do(() => _list.RemoveTrack(trackId, Now));
+    public Task RemoveTrack(Guid trackId) => _loop.Do(() => Removed([_list.RemoveTrack(trackId)]));
 
-    public Task RemoveAll() => _loop.Do(() =>
+    public Task RemoveAll() => _loop.Do(() => Removed(_list.Items.Select(i => _list.Remove(i.Key)).ToList()));
+
+    /// <summary>
+    /// Shows the list without them, then deletes the files. The round saves the list after that, with the files that couldn't
+    /// be deleted.
+    /// </summary>
+    private async Task<bool> Removed(IReadOnlyList<Removal> removals)
     {
-        foreach (var item in _list.Items) _server.Cancel(_list.Remove(item.Key, Now));
-    });
+        Show();
+        foreach (var removal in removals) _server.Cancel(removal.JobId);
+        // The file that downloads now ends first, so it can't land after the delete.
+        if (_running is { Job: FetchJob fetch } running && !_list.Wants(fetch))
+        {
+            running.Stop.Cancel();
+            await Finish(running);
+        }
+        DeleteNow(removals.SelectMany(r => r.Files));
+        return true;
+    }
+
+    /// <summary>Deletes files. One that can't be deleted yet goes later.</summary>
+    private void DeleteNow(IEnumerable<string> files)
+    {
+        foreach (var file in files)
+        {
+            if (_files.Remove(file) is not { } problem) continue;
+            Console.Error.WriteLine($"[Downloads] couldn't delete {file}: {problem}");
+            _list.Delete([file], Now);
+        }
+    }
 
     public Task Resume() => _loop.Do(() => _list.Resume(Now));
 

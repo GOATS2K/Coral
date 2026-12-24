@@ -38,6 +38,13 @@ final class FolderScanTests: XCTestCase {
         XCTAssertEqual(FolderScanState(f).fraction!, 840.0 / 1_350, accuracy: 0.0001)
     }
 
+    /// A rescan that finds nothing new reads tracks with no total: "Scanning", as on Coral.Web (#447's QA).
+    func testReadingWithNoTotalSaysScanning() {
+        let f = D.folder("/music", scan: D.scan(.reading, done: 0, total: 0))
+        XCTAssertEqual(line(f), "Scanning")
+        XCTAssertEqual(FolderScanState(f).fraction, 0)
+    }
+
     func testNoScanIsIdle() {
         let f = D.folder("/music")
         XCTAssertEqual(FolderScanState(f), .idle)

@@ -50,12 +50,3 @@ private struct AnalysisRing: View {
     }
 }
 
-/// What Home's analysis card shows. Set only by the design previews until the card is wired to the server.
-struct HomeAnalysisNotice: Equatable {
-    let fraction: Double
-    let progress: String
-}
-
-extension EnvironmentValues {
-    @Entry var homeAnalysisNotice: HomeAnalysisNotice? = nil
-}

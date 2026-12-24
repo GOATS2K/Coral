@@ -228,7 +228,8 @@ struct HomePage: View {
     @State private var discoverFrom: Album?
     @State private var sample: [Album] = []
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.homeAnalysisNotice) private var analysisNotice
+    @Environment(\.tabSection) private var tab
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         // Offline, every section keeps only what's downloaded, and empty sections drop out. The lists are made once
@@ -243,8 +244,11 @@ struct HomePage: View {
                     app.nav.settingsOpensDownloads = true; app.nav.accountOpen = true
                 }
             } else {
-                if let n = analysisNotice, !offline {
-                    AnalysisNoticeCard(fraction: n.fraction, progress: n.progress) {}
+                if !offline, let n = app.analysisNotice.notice {
+                    AnalysisNoticeCard(fraction: n.fraction, progress: n.progress) {
+                        withAnimation(.easeOut(duration: 0.2)) { app.analysisNotice.hide(server: app.server) }
+                    }
+                    .transition(.opacity)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     // The accent "See all", on the title's baseline.
@@ -283,6 +287,12 @@ struct HomePage: View {
         }
         .task(id: "\(app.catalog.albums.count) \(app.reachability.offline)") { pickSample() }
         .task(id: app.listening.lastAlbum) { await loadDiscover() }
+        // The analysis card's status reads: only while this Home is the one on screen, with the app in front.
+        // A library load (the count) and coming back to the app start them again.
+        .task(id: "\(tab == .home && app.nav.tab == .home && scenePhase == .active) \(app.catalog.albums.count) \(String(describing: app.role))") {
+            guard tab == .home, app.nav.tab == .home, scenePhase == .active else { return }
+            await app.analysisNotice.watch()
+        }
     }
 
     /// A fresh handful of albums you haven't played, beyond the ones already in Recently added.

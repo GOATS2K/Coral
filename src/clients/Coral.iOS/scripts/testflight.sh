@@ -7,6 +7,7 @@
 # The build number is the first-parent commit count, so upload from main; each commit can be uploaded once.
 # Signs in with the Apple ID in Xcode → Settings → Accounts. To sign in with an App Store Connect API key
 # instead (no Xcode account needed), set ASC_KEY_PATH (the .p8), ASC_KEY_ID and ASC_ISSUER_ID.
+# With a key, it stops when nothing built into the app (app-paths.txt) changed since the last build in TestFlight.
 # With a key, the build also gets release notes in TestFlight (scripts/testflight-notes.py). A failure there doesn't
 # stop the upload, but the script then ends with an error.
 set -euo pipefail
@@ -24,6 +25,14 @@ AUTH=()
 if [ -n "${ASC_KEY_PATH:-}" ]; then
   AUTH=(-authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "${ASC_KEY_ID:?ASC_KEY_ID is not set}"
         -authenticationKeyIssuerID "${ASC_ISSUER_ID:?ASC_ISSUER_ID is not set}")
+fi
+
+if [ "$DESTINATION" = upload ] && [ -n "${ASC_KEY_PATH:-}" ]; then
+  CHANGED=$(scripts/testflight-notes.py changed "$BUILD_NUMBER") || CHANGED=unknown # no answer: upload
+  if [ "$CHANGED" = no ]; then
+    echo "Nothing to upload: the app is the same as TestFlight's last build. Tests, scripts and docs don't count."
+    exit 0
+  fi
 fi
 
 rm -rf "$OUT"

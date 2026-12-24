@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests check-api-version.sh in a scratch repo with a stand-in oasdiff: the release tag it compares with skips
-# pre-release tags (v2.0.0-beta.1), and no release tag means nothing to compare.
+# Tests check-api-version.sh in a scratch repo with a stand-in oasdiff: it compares with the newest release tag in
+# semver order, betas included (v2.0.0-beta.1 before v2.0.0), an API addition needs one minor bump per release, and no
+# tag means nothing to compare.
 set -euo pipefail
 
 script="$(cd "$(dirname "$0")" && pwd)/check-api-version.sh"
@@ -12,10 +13,11 @@ git config user.email test@example.invalid
 git config user.name test
 mkdir -p src/server/Coral.Api .github
 : > .github/oasdiff-levels.txt
-# The stand-in oasdiff finds no change and writes down the spec it compared with.
+# The stand-in oasdiff writes down the spec it compared with. It finds no change, or an addition with ADDITION=1.
 cat > oasdiff <<STUB
 #!/usr/bin/env bash
 cat "\$2" > "$repo/compared.txt"
+[ "\$1" = breaking ] || [ -z "\${ADDITION:-}" ]
 STUB
 chmod +x oasdiff
 export OASDIFF="$repo/oasdiff"
@@ -32,15 +34,23 @@ commit spec-1 2.0.0
 git tag v2.0.0-beta.1
 commit spec-2 2.0.0
 out="$("$script")"
-grep -q "at v1.0.0 " <<< "$out" || fail "compares with v1.0.0, not the pre-release"
-[ "$(cat compared.txt)" = spec-0 ] || fail "reads v1.0.0's openapi.json"
+grep -q "at v2.0.0-beta.1 " <<< "$out" || fail "a beta is newer than the release before it"
+[ "$(cat compared.txt)" = spec-1 ] || fail "reads the beta's openapi.json"
+
+git tag v2.0.0-beta.10
+git tag v2.0.0-beta.9
+out="$("$script")"
+grep -q "at v2.0.0-beta.10 " <<< "$out" || fail "beta 10 is newer than beta 9"
 
 git tag v2.0.0
 out="$("$script")"
-grep -q "at v2.0.0 " <<< "$out" || fail "compares with the release v2.0.0"
+grep -q "at v2.0.0 " <<< "$out" || fail "the release v2.0.0 is newer than its betas"
 
-git tag -d v1.0.0 v2.0.0 > /dev/null
-out="$("$script")"
-grep -q "No release tag yet" <<< "$out" || fail "only a pre-release tag"
+if out="$(ADDITION=1 "$script")"; then fail "the first addition after a release needs a higher minor"; fi
+grep -q "2.1.0" <<< "$out" || fail "names the next version"
+commit spec-3 2.1.0
+out="$(ADDITION=1 "$script")" || fail "the first addition raises the minor"
+commit spec-4 2.1.0
+out="$(ADDITION=1 "$script")" || fail "the next addition keeps it"
 
 echo "check-api-version.sh: all tests passed"

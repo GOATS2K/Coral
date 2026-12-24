@@ -50,6 +50,9 @@ public interface IEmbeddingService
     /// <summary>Tracks with an embedding and no fingerprint of <paramref name="version"/>: analysed before fingerprints.</summary>
     Task<List<Guid>> GetTrackIdsWithoutFingerprintAsync(int version);
 
+    /// <summary>Every track with a fingerprint of <paramref name="version"/>.</summary>
+    Task<HashSet<Guid>> GetFingerprintedTrackIdsAsync(int version);
+
     /// <summary>Every fingerprint of <paramref name="version"/>.</summary>
     Task<List<Coral.Services.Mixes.StoredFingerprint>> GetFingerprintsAsync(int version);
 }
@@ -704,6 +707,19 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         command.Parameters.Add(new DuckDBParameter(version));
         using var reader = command.ExecuteReader();
         var ids = new List<Guid>();
+        while (reader.Read()) ids.Add(reader.GetGuid(0));
+        return ids;
+    });
+
+    public Task<HashSet<Guid>> GetFingerprintedTrackIdsAsync(int version) => OnOwnThread(() =>
+    {
+        using var connection = Connection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT track_id FROM track_fingerprints WHERE version = $1";
+        command.Parameters.Add(new DuckDBParameter(version));
+        using var reader = command.ExecuteReader();
+        var ids = new HashSet<Guid>();
         while (reader.Read()) ids.Add(reader.GetGuid(0));
         return ids;
     });

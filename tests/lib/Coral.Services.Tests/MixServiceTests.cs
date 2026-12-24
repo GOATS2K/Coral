@@ -1,0 +1,427 @@
+using Coral.Database;
+using Coral.Database.Models;
+using Coral.Dto.Models;
+using Coral.Inference;
+using Coral.Services.Helpers;
+using Coral.Services.Mixes;
+using Coral.TestProviders;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using Xunit;
+
+namespace Coral.Services.Tests;
+
+/// <summary>Tracklists as users make, edit and lose them. "The mix" is Believe, made an hour long.</summary>
+public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixture)
+{
+    private const int Hour = 3600;
+    private readonly IMixEvents _events = Substitute.For<IMixEvents>();
+    private readonly IEmbeddingService _store = Substitute.For<IEmbeddingService>();
+    private bool _storeClosed;
+    private bool _learned = true;
+    private LibraryLearning? _learning;
+
+    private CoralDbContext Db => TestDatabase.Context;
+    private Guid Mix => TestDatabase.Believe.Id;
+    private Track Tune => TestDatabase.LilSouljah;
+    private Track Other => TestDatabase.Zusterliefde;
+
+    private LibraryLearning Learning => _learning ??= new LibraryLearning(_store,
+        new ServiceCollection().AddSingleton(Db).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>()) { StoreClosed = () => _storeClosed };
+
+    private MixService Mixes() => new(Db, Learning, new MixQueue(), _events, new ArtworkMappingHelper(Db), new FavoritedMappingHelper(Db));
+    private MixSearches Searches() => new(Db, Learning, NullLogger<MixSearches>.Instance);
+
+    private async Task Start()
+    {
+        TestDatabase.SignIn();
+        TestDatabase.Believe.DurationInSeconds = Hour;
+        TestDatabase.Believe.AudioFile.FilePath = "/music/mixes/night-ferry.mp3";
+        TestDatabase.Believe.AudioFile.FileSizeInBytes = 1000;
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
+        _store.GetFingerprintedTrackIdsAsync(Chroma.Version)
+            .Returns(async _ => _learned ? (await Db.Tracks.Select(t => t.Id).ToListAsync()).ToHashSet() : []);
+    }
+
+    private static TuneInfo Info(Track t) => new(t.Id, "x", t.Title);
+    private FoundTune[] Found => [new(0, 600, Info(Tune), false, [Tune.Id]), new(600, 1200, null, false, []), new(1200, Hour, Info(Other), true, [Other.Id, Tune.Id])];
+
+    /// <summary>The mix with <see cref="Found"/> as its tracklist.</summary>
+    private async Task<MixDto> Searched()
+    {
+        await Start();
+        await Mixes().Make([Mix]);
+        await Searches().SaveAsync((await Searches().NextAsync(default))!, Found);
+        return await Get();
+    }
+
+    private async Task<MixDto> Get()
+    {
+        Db.ChangeTracker.Clear();
+        return (await Mixes().Get(Mix))!;
+    }
+
+    private static MixTuneUpdateDto Sent(MixTuneDto t) => new()
+    {
+        Id = t.Id, Start = t.Start, TrackId = t.Track?.Id, Artist = t.Artist, Title = t.Title, Maybe = t.Maybe, Over = t.Over, ByUser = t.ByUser,
+        Matches = t.Matches.Select(m => m.Id).ToList(),
+    };
+
+    private async Task<MixOutcome> Save(MixDto mix, IEnumerable<MixTuneUpdateDto> tunes, bool undo = false, bool edited = false)
+    {
+        Db.ChangeTracker.Clear();
+        return await Mixes().Save(Mix, new MixTunesUpdateDto { Revision = mix.Revision, Tunes = tunes.ToList(), Undo = undo, Edited = edited });
+    }
+
+    private static string Lines(MixDto mix) => string.Join("; ", mix.Tunes.Select(t => $"{t.Start} {t.Title ?? "ID"}{(t.Maybe ? "?" : "")}{(t.ByUser ? "!" : "")}"));
+
+    [Fact]
+    public async Task ASearch_MakesTheTracklist()
+    {
+        var mix = await Searched();
+        Assert.Equal(MixState.Ready, mix.State);
+        Assert.Equal($"0 {Tune.Title}; 600 ID; 1200 {Other.Title}?", Lines(mix));
+        Assert.Equal([600, 1200, Hour], mix.Tunes.Select(t => t.End));
+        Assert.Equal([Other.Id, Tune.Id], mix.Tunes[2].Matches.Select(m => m.Id));
+        Assert.False(mix.Edited);
+        Assert.Equal([(Mix, 0, 600), (Mix, 1200, Hour)],
+            (await Mixes().MixesWith(Tune.Id)).Concat(await Mixes().MixesWith(Other.Id)).Select(a => (a.Mix.Id, a.Start, a.End)));
+    }
+
+    [Fact]
+    public async Task LongTracks_AreOffered_UntilTheUserDecides_ButNotSpokenWord()
+    {
+        await Start();
+        Assert.Equal([Mix], (await Mixes().List()).Suggested);
+
+        Assert.Equal(MixOutcome.Done, await Mixes().Hide(Mix));
+        var hidden = await Mixes().List();
+        Assert.Empty(hidden.Suggested);
+        Assert.Empty(hidden.Mixes);
+        Assert.Null(await Mixes().Get(Mix));
+
+        await Db.MixTracklists.ExecuteDeleteAsync();
+        Db.Tracks.Include(t => t.Genres).First(t => t.Id == Mix).Genres.Add(new Genre { Name = "Audiobook" });
+        await Db.SaveChangesAsync();
+        Assert.Empty((await Mixes().List()).Suggested);
+    }
+
+    [Fact]
+    public async Task Make_TakesOnlyLongTracks()
+    {
+        await Start();
+        Assert.Equal(MixOutcome.TooShort, await Mixes().Make([Tune.Id]));
+        Assert.Equal(MixOutcome.TrackNotFound, await Mixes().Make([Guid.NewGuid()]));
+        Assert.Empty(await Db.MixTracklists.ToListAsync());
+    }
+
+    [Fact]
+    public async Task WithoutAllFingerprints_TheMixLearns_AndTellsHowFar()
+    {
+        _learned = false;
+        await Start();
+        await Mixes().Make([Mix]);
+        var total = await Db.Tracks.CountAsync(t => t.DurationInSeconds >= 60 && t.DurationInSeconds <= 900);
+        Learning.GiveUp(Tune.Id); // its file can't be read: done
+
+        var mix = await Get();
+        Assert.Equal(MixState.Learning, mix.State);
+        Assert.Equal(new MixLearningDto { Done = 1, Total = total }, mix.Learning);
+        Assert.True((await Searches().ReleaseAsync(new HashSet<Guid>(), default)).StillWaiting);
+        Assert.Null(await Searches().NextAsync(default));
+
+        _learned = true;
+        Assert.Equal([Mix], (await Searches().ReleaseAsync(new HashSet<Guid>(), default)).Released);
+        Assert.NotNull(await Searches().NextAsync(default));
+    }
+
+    [Fact]
+    public async Task WithTheStoreClosed_ThePageSaysWhy()
+    {
+        _storeClosed = true;
+        await Start();
+        Assert.Equal(MixOutcome.Done, await Mixes().Make([Mix]));
+        Assert.Equal("Coral can’t look for tracks right now. Check the server log.", (await Get()).Problem);
+        Assert.Null(await Searches().NextAsync(default));
+    }
+
+    [Fact]
+    public async Task AnEdit_IsTheUsers_AndAnOldRevisionIsRefused()
+    {
+        var mix = await Searched();
+        var tunes = mix.Tunes.Select(Sent).ToList();
+        tunes[2] = tunes[2] with { Maybe = false }; // "This is right"
+        Assert.Equal(MixOutcome.Done, await Save(mix, tunes));
+
+        var after = await Get();
+        Assert.Equal($"0 {Tune.Title}; 600 ID; 1200 {Other.Title}!", Lines(after));
+        Assert.Equal(2, after.Tunes[2].Matches.Count);
+        Assert.True(after.Edited);
+        Assert.Equal(MixOutcome.Changed, await Save(mix, tunes));
+        Assert.Equal(MixOutcome.BadTime, await Save(after, [tunes[0] with { Start = Hour + 1 }]));
+    }
+
+    [Fact]
+    public async Task Undo_BringsTheLineBackAsItWas()
+    {
+        var mix = await Searched();
+        var tunes = mix.Tunes.Select(Sent).ToList();
+        await Save(mix, [tunes[0] with { TrackId = null, Artist = "Mira Holt", Title = "Two Rivers", Matches = [] }, tunes[1]]);
+        var edited = await Get();
+        Assert.Equal("0 Two Rivers!; 600 ID", Lines(edited));
+
+        Assert.Equal(MixOutcome.Done, await Save(edited, tunes, undo: true, edited: false));
+        var back = await Get();
+        Assert.Equal(Lines(mix), Lines(back));
+        Assert.Equal(mix.Tunes.Select(t => t.Matches.Count), back.Tunes.Select(t => t.Matches.Count));
+        Assert.False(back.Edited);
+    }
+
+    [Fact]
+    public async Task ChangeToIdId_StaysTheUsers_AndANewLineWithNoNameIsFree()
+    {
+        var mix = await Searched();
+        var tunes = mix.Tunes.Select(Sent).ToList();
+        tunes[0] = tunes[0] with { TrackId = null, Artist = null, Title = null };
+        tunes.Insert(1, new MixTuneUpdateDto { Start = 300 });
+        await Save(mix, tunes);
+        Assert.Equal($"0 ID!; 300 ID; 600 ID; 1200 {Other.Title}?", Lines(await Get()));
+    }
+
+    [Fact]
+    public async Task ATrackThatIsGone_LeavesItsName_AndAMatchThatIsGoneGoes()
+    {
+        var mix = await Searched();
+        await Db.Tracks.Where(t => t.Id == Tune.Id).ExecuteDeleteAsync();
+        // The app still sends the ids it knew
+        Assert.Equal(MixOutcome.Done, await Save(mix, mix.Tunes.Select(Sent)));
+
+        var after = await Get();
+        Assert.Equal((null, Tune.Title, false), (after.Tunes[0].Track, after.Tunes[0].Title, after.Tunes[0].ByUser));
+        Assert.Equal([Other.Id], after.Tunes[2].Matches.Select(m => m.Id));
+    }
+
+    [Fact]
+    public async Task FindAgain_InAnEditedList_NamesOnlyFreeLines()
+    {
+        var mix = await Searched();
+        var tunes = mix.Tunes.Select(Sent).ToList();
+        tunes[2] = tunes[2] with { Start = 1300, Maybe = false };
+        await Save(mix, [tunes[0] with { TrackId = null, Artist = null, Title = null }, tunes[1], tunes[2]]);
+
+        await Mixes().FindAgain(Mix);
+        var search = (await Searches().NextAsync(default))!;
+        // It would also name the user's ID - ID, move the last tune, and add one
+        await Searches().SaveAsync(search,
+            [new(0, 600, Info(Tune), false, [Tune.Id]), new(620, 1250, Info(TestDatabase.GimmeASec), true, [TestDatabase.GimmeASec.Id]), new(1250, Hour, Info(Tune), false, [])]);
+
+        var after = await Get();
+        Assert.Equal($"0 ID!; 600 {TestDatabase.GimmeASec.Title}?; 1300 {Other.Title}!", Lines(after));
+        Assert.Equal(2, after.Tunes[2].Matches.Count);
+    }
+
+    [Fact]
+    public async Task FindAgain_NeverPutsANeighboursTitleOnAFreeLine_OrATuneThatFillsLessThanHalf()
+    {
+        var mix = await Searched();
+        await Save(mix, mix.Tunes.Select(Sent));
+        await Mixes().FindAgain(Mix);
+        await Searches().SaveAsync((await Searches().NextAsync(default))!,
+            [new(0, 1000, Info(Tune), false, []), new(1000, 1200, Info(TestDatabase.GimmeASec), false, []), new(1200, Hour, null, false, [])]);
+        Assert.Equal(Lines(mix), Lines(await Get()));
+    }
+
+    [Fact]
+    public async Task AnImportDuringTheSearch_Stays()
+    {
+        await Start();
+        await Mixes().Make([Mix]);
+        var search = (await Searches().NextAsync(default))!;
+        await Save(await Get(), [new() { Start = 0, Artist = "Mira Holt", Title = "Two Rivers" }, new() { Start = 1150 }]);
+
+        await Searches().SaveAsync(search, Found);
+
+        Assert.Equal($"0 Two Rivers!; 1150 {Other.Title}?", Lines(await Get()));
+        Assert.Equal(MixState.Ready, (await Get()).State);
+    }
+
+    /// <summary>The first save meets a change made after it read the list.</summary>
+    private MixSearches InterruptedBy(Func<CoralDbContext, Task> change)
+    {
+        var options = new DbContextOptionsBuilder<CoralDbContext>().UseSqlite(Db.Database.GetDbConnection())
+            .AddInterceptors(new Interruption(change)).Options;
+        return new MixSearches(new CoralDbContext(options), Learning, NullLogger<MixSearches>.Instance);
+    }
+
+    private sealed class Interruption(Func<CoralDbContext, Task> change) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        private bool _done;
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_done)
+            {
+                _done = true;
+                await change((CoralDbContext)eventData.Context!);
+            }
+            return result;
+        }
+    }
+
+    [Fact]
+    public async Task ASaveBetweenTheSearchsReadAndItsSave_IsKept()
+    {
+        await Start();
+        await Mixes().Make([Mix]);
+        var search = (await Searches().NextAsync(default))!;
+        await InterruptedBy(async _ => Assert.Equal(MixOutcome.Done,
+            await Save(await Get(), [new() { Start = 0, Artist = "Mira Holt", Title = "Two Rivers" }]))).SaveAsync(search, Found);
+        Assert.Equal("0 Two Rivers!", Lines(await Get()));
+    }
+
+    [Fact]
+    public async Task RemovingTheTracklistDuringTheSearch_StaysRemoved_AndComesBackWhole()
+    {
+        var mix = await Searched();
+        await Save(mix, mix.Tunes.Select(Sent).Take(1));
+        await Mixes().FindAgain(Mix);
+        var search = (await Searches().NextAsync(default))!;
+        await InterruptedBy(async _ => Assert.Equal(MixOutcome.Done, await Mixes().Hide(Mix))).SaveAsync(search, Found);
+        Db.ChangeTracker.Clear();
+        Assert.Null(await Mixes().Get(Mix));
+
+        await Mixes().Make([Mix]);
+        var back = await Get();
+        Assert.Equal((MixState.Ready, $"0 {Tune.Title}"), (back.State, Lines(back)));
+    }
+
+    [Theory]
+    [InlineData(MixState.Learning, MixState.Ready)]
+    [InlineData(MixState.Waiting, MixState.Ready)]
+    [InlineData(MixState.Failed, MixState.Ready)]
+    [InlineData(MixState.Searching, MixState.Searching)]
+    public async Task ASave_EndsTheWait(MixState before, MixState after)
+    {
+        var mix = await Searched();
+        await Db.MixTracklists.ExecuteUpdateAsync(s => s.SetProperty(m => m.State, before));
+        await Save(mix, mix.Tunes.Select(Sent));
+        Assert.Equal(after, (await Get()).State);
+    }
+
+    [Theory]
+    [InlineData(MixState.Searching, false, MixState.Waiting)]
+    [InlineData(MixState.Searching, true, MixState.Ready)]
+    [InlineData(MixState.Waiting, true, MixState.Ready)]
+    [InlineData(MixState.Learning, true, MixState.Learning)]
+    public async Task AfterARestart_OnlyListsNobodyEditedAreSearchedAgain(MixState before, bool edited, MixState after)
+    {
+        await Searched();
+        await Db.MixTracklists.ExecuteUpdateAsync(s => s.SetProperty(m => m.State, before).SetProperty(m => m.Edited, edited));
+        await Searches().RecoverAsync(default);
+        Assert.Equal(after, (await Get()).State);
+    }
+
+    [Fact]
+    public async Task Import_FindsTheTunesInTheLibrary_AndSavesNothing()
+    {
+        var mix = await Searched();
+        var artist = (await Db.TunesAsync([Tune.Id]))[Tune.Id].Artist;
+        var read = (await Mixes().Import(Mix, $"00:00 {artist.ToUpperInvariant()} - Lil’ Souljah\n05:00 {artist} - lil souljah\n10:00 Someone - Lil Souljah\nno time"))!;
+        Assert.Equal([Tune.Id, Tune.Id, null], read.Tunes.Select(t => t.Track?.Id));
+        Assert.Equal(1, read.WithoutTime);
+        Assert.Equal(Lines(mix), Lines(await Get()));
+        Assert.StartsWith("00:00 ", await Mixes().Text(Mix));
+    }
+
+    private MixFiles Files() => new(Db, _events);
+
+    /// <summary>What a scan does with a moved file: the old track goes, a new one comes.</summary>
+    private async Task<Guid> Move(string path, decimal size = 1000)
+    {
+        var old = await Db.Tracks.AsNoTracking().Include(t => t.AudioFile).FirstOrDefaultAsync(t => t.Id == Mix);
+        if (old != null) await Db.Tracks.Where(t => t.Id == Mix).ExecuteDeleteAsync();
+        var believe = TestDatabase.Believe;
+        var track = new Track
+        {
+            Id = Guid.NewGuid(), Title = "Night Ferry", AlbumId = believe.AlbumId, DurationInSeconds = Hour,
+            AudioFile = new AudioFile { FilePath = path, FileSizeInBytes = size, LibraryId = believe.AudioFile.LibraryId, AudioMetadataId = believe.AudioFile.AudioMetadataId },
+        };
+        Db.Tracks.Add(track);
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
+        return track.Id;
+    }
+
+    private async Task<string?> After(Guid trackId) => await Mixes().Get(trackId) is { } mix ? Lines(mix) : null;
+
+    [Theory]
+    [InlineData("/music/other/night-ferry.mp3")]
+    [InlineData("/music/mixes/renamed.mp3")]
+    public async Task AMovedMix_KeepsItsTracklist(string path)
+    {
+        var mix = await Searched();
+        await Save(mix, mix.Tunes.Select(Sent).Take(1));
+        var moved = await Move(path);
+        await Files().FollowAsync();
+        Assert.Equal($"0 {Tune.Title}", await After(moved));
+        await _events.Received().Changed(moved);
+    }
+
+    [Fact]
+    public async Task ADriveThatWasAway_BringsTheTracklistBack()
+    {
+        await Searched();
+        await Db.Tracks.Where(t => t.Id == Mix).ExecuteDeleteAsync();
+        await Files().FollowAsync();
+        Assert.Empty((await Mixes().List()).Mixes);
+        var back = await Move("/music/mixes/night-ferry.mp3");
+        await Files().FollowAsync();
+        Assert.NotNull(await After(back));
+    }
+
+    [Fact]
+    public async Task OfTwoFilesOfTheSameSize_TheOneWithItsNameIsTheMix()
+    {
+        await Searched();
+        await Move("/music/a/copy.mp3");
+        var moved = await Move("/music/b/night-ferry.mp3");
+        await Files().FollowAsync();
+        Assert.NotNull(await After(moved));
+    }
+
+    [Fact]
+    public async Task TagsEditedInPlace_ThenMoved()
+    {
+        await Searched();
+        await Db.AudioFiles.Where(f => f.FileSizeInBytes == 1000).ExecuteUpdateAsync(s => s.SetProperty(f => f.FileSizeInBytes, 1234));
+        await Files().FollowAsync();
+        var moved = await Move("/music/other/new-name.mp3", 1234);
+        await Files().FollowAsync();
+        Assert.NotNull(await After(moved));
+    }
+
+    [Fact]
+    public async Task TagsEditedAndMoved_BetweenTwoScans()
+    {
+        await Searched();
+        var moved = await Move("/music/other/night-ferry.mp3", 5678);
+        await Files().FollowAsync();
+        Assert.NotNull(await After(moved));
+    }
+
+    [Fact]
+    public async Task ALineWhoseTuneMoved_FindsItAgainByItsName()
+    {
+        await Searched();
+        var info = (await Db.TunesAsync([Tune.Id]))[Tune.Id];
+        await Db.MixTunes.Where(t => t.TrackId == Tune.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.TrackId, (Guid?)null).SetProperty(t => t.Artist, info.Artist));
+        await Files().FollowAsync();
+        Assert.Equal(Tune.Id, (await Get()).Tunes[0].Track?.Id);
+    }
+}

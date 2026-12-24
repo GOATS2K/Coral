@@ -7,9 +7,9 @@
              x:Class="Coral.Desktop.Views.SearchView"
              x:DataType="vm:SearchPageViewModel">
   <StackPanel Margin="32,0,32,24">
-    <!-- Tablet: the rail has no search field, so the page shows its own (the sidebar field's look), 8 below the top bar. -->
+    <!-- The rail has no search field, so the page shows its own (the sidebar field's look), 8 below the top bar. -->
     <Border Name="PageSearch" Height="36" CornerRadius="8" Background="{DynamicResource SearchField}" Padding="12,0" Margin="0,8,0,24"
-            BorderThickness="1.5" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Tablet, FallbackValue=False}"
+            BorderThickness="1.5" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).RailShown, FallbackValue=False}"
             Classes.searching="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
       <Border.Styles>
         <Style Selector="Border.searching">
@@ -135,19 +135,7 @@
                 Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.Albums}">See all</Button>
         <TextBlock Classes="h2" Text="Albums" />
       </DockPanel>
-      <ItemsControl ItemsSource="{Binding ShownAlbums}" Margin="0,0,-24,0">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate>
-            <UniformGrid Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" />
-          </ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <!-- The album card (hover play, ···, focus ring), as everywhere else. -->
-          <DataTemplate DataType="vm:CardViewModel">
-            <v:CardTile Margin="0,0,24,24" />
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+      <v:CardGrid Cards="{Binding ShownAlbums}" />
     </StackPanel>
 
     <StackPanel IsVisible="{Binding ShowArtists}">

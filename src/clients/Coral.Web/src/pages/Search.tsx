@@ -53,7 +53,7 @@ export function Search() {
 
   return (
     <Page title="Search">
-      {/* Below 1024 there is no sidebar field: the page carries its own (index.css, .page-search). */}
+      {/* The narrow sidebar has no field: the page carries its own (index.css, .page-search). */}
       <SearchField className="page-search" focusIfVisible />
       {(q || r) && !(none && filter === 'All') && (
         <div className="chips" role="group" aria-label="Show">

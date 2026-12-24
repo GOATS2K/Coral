@@ -353,7 +353,9 @@ struct SearchView: View {
             Task {
                 guard let api = app.api,
                       let album = try? await api.run({ try await $0.album(path: .init(albumId: item.albumId ?? "")).ok.body.json }),
-                      let t = album.tracks.first(where: { $0.id == item.id }) else { return }
+                      let t = album.tracks.first(where: { $0.id == item.id }),
+                      // Signed out while it loaded: nothing plays.
+                      app.api === api else { return }
                 player.play(tracks: [t], from: "Search")
             }
         }

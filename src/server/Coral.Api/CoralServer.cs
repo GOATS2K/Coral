@@ -41,6 +41,7 @@ public static class CoralServer
     /// <exception cref="DataFolderInUseException">
     /// Another Coral process has the data folder open. Nothing in it was written.
     /// </exception>
+    /// <exception cref="ListenException">Listen in config.json has an address Coral can't use.</exception>
     public static WebApplication Build(CoralServerOptions options)
     {
         // One process per data folder. A folder given with CORAL_Paths__Data (StartEmbedded sets it) is locked before
@@ -78,6 +79,14 @@ public static class CoralServer
         {
             builder.WebHost.UseTestServer();
         }
+        else
+        {
+            // --urls and ASPNETCORE_URLS win; else Listen in config.json says where the server answers
+            var listen = ListenAddress.Decide(builder.Configuration,
+                coralConfig.GetSection("Listen").Get<ListenSettings>() ?? new ListenSettings());
+            builder.Services.AddSingleton(listen);
+            builder.WebHost.ConfigureKestrel(listen.Configure);
+        }
 
         // Configure IOptions for ServerConfiguration
         builder.Services.Configure<ServerConfiguration>(coralConfig);
@@ -91,6 +100,7 @@ public static class CoralServer
         builder.Services.AddHostedService<PluginInitializer>();
         builder.Services.AddSingleton<EmbeddingWorker>();
         builder.Services.AddHostedService<EmbeddingWorker>(sp => sp.GetRequiredService<EmbeddingWorker>());
+        builder.Services.AddHostedService<FingerprintWorker>();
         builder.Services.AddHostedService<DataMigrationWorker>();
         builder.Services.AddHostedService<ScanWorker>();
         builder.Services.AddHostedService<FileSystemWatcherWorker>();
@@ -109,7 +119,9 @@ public static class CoralServer
                                          e.ErrorMessage.Length > 0 ? e.ErrorMessage : "is invalid.")))))
             );
         });
-        builder.Services.AddSignalR().AddJsonProtocol(signalR =>
+        // A queue report holds every entry (about 130 bytes each): a queue from the Tracks page has 500, and an album or
+        // playlist can be longer. SignalR's default of 32 KB closed the connection at about 250 entries.
+        builder.Services.AddSignalR(hub => hub.MaximumReceiveMessageSize = 1024 * 1024).AddJsonProtocol(signalR =>
             signalR.PayloadSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         builder.Services.AddSingleton(TimeProvider.System);
         // Settings › About: this server's version, commit and commit date (GET /api/version).

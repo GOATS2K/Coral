@@ -34,7 +34,7 @@ internal class ConfigMigrator4 : IConfigurationMigrator
     }
 
     /// <summary>Adds the section's settings that the file doesn't have. Keys match without case, as Coral reads them.</summary>
-    private static void AddMissing<T>(JsonObject root, string sectionName, T defaults)
+    internal static void AddMissing<T>(JsonObject root, string sectionName, T defaults)
     {
         var defaultValues = JsonSerializer.SerializeToNode(defaults)!.AsObject();
         var name = FindKey(root, sectionName);

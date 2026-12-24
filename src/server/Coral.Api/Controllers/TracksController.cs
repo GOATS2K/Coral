@@ -30,6 +30,26 @@ public class TracksController : ControllerBase
     }
 
     [HttpGet]
+    [Route("page")]
+    [EndpointSummary("One page of the Tracks list, sorted and found on the server, with the total for this Find.")]
+    [ProducesResponseType<TrackPageDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<TrackPageDto>> TrackPage(TrackSort sort = TrackSort.Title, string? find = null,
+        int offset = 0, int limit = 200)
+    {
+        return Ok(await _libraryService.GetTrackPage(sort, find, Math.Max(offset, 0), Math.Clamp(limit, 1, 600)));
+    }
+
+    [HttpGet]
+    [Route("shuffle")]
+    [EndpointSummary("Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. " +
+        "With no find, tracks over 20 minutes and hidden tracks are left out.")]
+    [ProducesResponseType<List<SimpleTrackDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<List<SimpleTrackDto>>> Shuffle(string? find = null, int limit = 500)
+    {
+        return Ok(await _libraryService.GetShuffle(find, Math.Clamp(limit, 1, 500)));
+    }
+
+    [HttpGet]
     [Route("{trackId}/recommendations")]
     [ProducesResponseType<List<SimpleTrackDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]

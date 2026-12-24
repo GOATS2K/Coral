@@ -29,10 +29,19 @@ public sealed class MergedNames
     /// <summary>A merged label's id gives the ids of all its spellings.</summary>
     public IReadOnlyDictionary<Guid, IReadOnlyList<Guid>> LabelSpellings { get; }
 
+    /// <summary>Every label id that was read, also of the labels left out.</summary>
+    private readonly HashSet<Guid> _labelIds;
+
+    /// <summary>The genre or label was read: an id it doesn't know came later, so the names are out of date.</summary>
+    public bool Knows(IEnumerable<Guid> genreIds, IEnumerable<Guid> labelIds) =>
+        genreIds.All(Genres.ContainsKey) && labelIds.All(_labelIds.Contains);
+
     public static readonly MergedNames None = new([], []);
 
     public MergedNames(IEnumerable<NameSpelling> genres, IEnumerable<NameSpelling> labels)
     {
+        labels = labels.ToList();
+        _labelIds = labels.Select(l => l.Id).ToHashSet();
         var genreGroups = Group(genres, GenreKey);
         var labelGroups = Group(labels.Where(l => !string.IsNullOrWhiteSpace(l.Name)), LabelKey);
         Genres = genreGroups.SelectMany(g => g.Spellings.Select(id => (id, g)))
@@ -128,11 +137,16 @@ public sealed class MergedNamesCache(TimeProvider? clock = null)
     private Kept? _kept;
     private long _version;
 
-    /// <summary>The kept names while they are new enough, else names read now and kept.</summary>
-    public async Task<MergedNames> Get(CoralDbContext context, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// The kept names while they are new enough, else names read now and kept. Also read now when the kept ones don't
+    /// know one of these ids: a data migration or an admin made it after they were read.
+    /// </summary>
+    public async Task<MergedNames> Get(CoralDbContext context, IEnumerable<Guid>? genreIds = null,
+        IEnumerable<Guid>? labelIds = null, CancellationToken cancellationToken = default)
     {
         var version = Interlocked.Read(ref _version);
-        if (Volatile.Read(ref _kept) is { } k && k.Version == version && _time.GetUtcNow() - k.At < KeepFor)
+        if (Volatile.Read(ref _kept) is { } k && k.Version == version && _time.GetUtcNow() - k.At < KeepFor
+            && k.Names.Knows(genreIds ?? [], labelIds ?? []))
             return k.Names;
         var names = await MergedNames.Load(context, cancellationToken);
         // A Clear while they loaded leaves them out of date: the version doesn't match, so the next call reads again

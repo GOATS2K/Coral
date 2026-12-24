@@ -167,6 +167,30 @@ public class LibraryGroupsTests(DatabaseFixture fixture) : TransactionTestBase(f
         Assert.Equal("Critical Music", found.Data.Tracks.Single().Album.Label?.Name);
     }
 
+    [Fact]
+    public async Task KeptNames_AreReadAgain_ForALabelOrGenreMadeAfterThem()
+    {
+        var cache = new MergedNamesCache();
+        var first = Album("First", label: Label("Hyperdub"));
+        Track(first, 0, genres: [Genre("Dubstep")]);
+        await Save();
+        var helper = new AlbumMappingHelper(TestDatabase.Context, cache);
+        await helper.MapAlbums(new SimpleAlbumDto { Id = first.Id });
+
+        // A data migration reads the files' labels after the server started
+        var later = Album("Later", label: Label("Tectonic"));
+        Track(later, 0, genres: [Genre("Grime")]);
+        await Save();
+        var answer = new SimpleAlbumDto { Id = later.Id };
+        await helper.MapAlbums(answer);
+        Assert.Equal("Tectonic", answer.Label?.Name);
+        Assert.Equal(["Grime"], answer.Genres.Select(g => g.Name));
+
+        var played = await new TrackGroupService(TestDatabase.Context, Library(), cache, new FixedClock())
+            .GetTracks(new TrackGroup(LabelId: later.Label!.Id), ReleaseOrder.Newest, false, 500);
+        Assert.Equal(["Later 0"], played.Tracks.Select(t => t.Title));
+    }
+
     // ---- play a group ----
 
     [Fact]

@@ -33,8 +33,6 @@ public class AlbumMappingHelper(CoralDbContext context, MergedNamesCache? names 
 
         var albumIds = albumList.Select(a => a.Id).Distinct().ToList();
         var all = albumIds.Count >= ManyAlbums;
-        var merged = names != null ? await names.Get(context) : await MergedNames.Load(context);
-
         var artworks = await context.Artworks.AsNoTracking()
             .Where(a => all || albumIds.Contains(a.AlbumId))
             .ToListAsync();
@@ -49,6 +47,10 @@ public class AlbumMappingHelper(CoralDbContext context, MergedNamesCache? names 
             .Where(l => all || albumIds.Contains(l.Track.AlbumId))
             .Select(l => new AlbumGenre(l.Track.AlbumId, l.TrackId, l.GenreId))
             .ToListAsync();
+        var merged = names != null
+            ? await names.Get(context, genreRows.Select(r => r.GenreId).Distinct(),
+                releases.Values.Where(r => r.LabelId != null).Select(r => r.LabelId!.Value).Distinct())
+            : await MergedNames.Load(context);
         var genresByAlbum = genreRows
             .GroupBy(r => r.AlbumId)
             .ToDictionary(g => g.Key, g => AlbumGenres(g, merged));

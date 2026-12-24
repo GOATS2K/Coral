@@ -49,7 +49,8 @@ menu with Favourites, Recently played and Settings, so Desktop already has a way
   window of 1100: sidebar 380, Up next 300, content 420.** At 1024: 244, 360 and 420.
 - Giving way changes only what shows. The chosen widths stay saved and come back in a larger window or when Up next closes.
 - From 1024 to 1099 Up next stays at 360 with no edge, as in the design. There only the sidebar gives way.
-- A drag stops where the content would go under 420. It never moves the other bar.
+- A drag stops where the content would go under 420. Pulling a bar in gives room back to one that had given way. The
+  narrow sidebar can always be pulled out to 200, and Up next then gives way.
 - Arrow keys move a focused edge by 16. From 200 the next step in gives 76, and one step out gives 200 again.
 - A saved width that is not a number becomes the normal one. One outside the limits becomes the nearest allowed.
 - Under 1024 there are no edges and the layout is as today. The player bar does not change.
@@ -87,11 +88,10 @@ menu with Favourites, Recently played and Settings, so Desktop already has a way
 - **The drag takes the same care as the web:**
   - Pointer moves only note the width. The column gets it once per frame. Preferences are saved once, at the end.
   - Only what is visible is laid out. Albums, Artists, Tracks and playlists already draw only the rows near the window.
-    Home, Search, an artist's page and Discography have no such list: I measure them and leave out what is off screen
-    while dragging.
-  - Hover buttons are left out while dragging.
-  - Card rows are built again only when the number of columns changes. With thousands of albums I measure that step
-    too. If it is over a frame, only the rows near the window are built during the drag, and the rest at the end.
+    Discography, Search and Playlists get the same with `CardGrid`. Home and an artist's page have a few rows only.
+  - A change of columns made every row and card of the page again: 0.3 s and more on Albums, 2.5 s on Discography.
+    `CardGrid` takes the place of the rows on Albums, Favourites, Discography, Search and Playlists. It has tiles only
+    near the window and moves them when the columns change.
 
 ### Copy
 
@@ -109,13 +109,13 @@ Web (`src/clients/Coral.Web`)
 - `src/lib/barWidths.ts` (new): the branch's limits, `fit` and `step`, moved out of `Edge.tsx`, with the room rule and
   reading a saved value. No imports, so `bun test` can run it.
 - `src/ui/Edge.tsx` (new), `src/lib/fitYears.ts`, `src/App.tsx`, `src/state/atoms.ts`, `src/ui/Shell.tsx`, `src/index.css`
-- `src/pages/Library.tsx`: "+ Add music" checks that the sidebar's field shows
 - `e2e/resizable-bars.spec.ts` (new), `tests/clients/Coral.Web.Tests/barWidths.test.ts` (new)
 
 Desktop (`src/clients/Coral.Desktop`)
 - `Services/BarWidths.cs` (new): the same rules, with no views
 - `Views/Controls/BarEdge.cs` (new), `Views/MainWindow.axaml` and `.cs`, `Views/Styles.axaml`
-- `Views/SearchView.axaml`, `Views/PlaylistsView.axaml`, `ViewModels/ShellViewModel.cs`, `ViewModels/Pages.cs`
+- `Views/CardGrid.cs` (new), in the place of `CardGridRowView`, on the five pages above
+- `Views/SearchView.axaml`, `Views/PlaylistsView.axaml`, `ViewModels/LibraryPages.cs`, `ViewModels/ShellViewModel.cs`, `ViewModels/Pages.cs`
 - `Services/PreferencesStore.cs`
 - `tests/clients/Coral.Desktop.Tests/BarWidthsTests.cs` and `ResizableBarsTests.cs` (new)
 
@@ -138,9 +138,9 @@ No server, API, database or iOS change.
    - A change that helps one browser and slows the other stays out.
    - Firefox comes from Playwright, matching the repo's version, in the work folder. The repo and CI don't change.
    - A web e2e test checks that a drag writes storage once and does not render the page in React.
-5. **Desktop times, release build:** Albums and Home at 1908x1000 with at least 300 covers on the page, and Albums with
-   3,000 albums. A script moves the edge for a few hundred frames and lists median, 95 % and longest, with layout and
-   drawing apart. Goal: 95 % of the frames within 14 ms, as in Chromium. The box has no graphics card, so if drawing
+5. **Desktop times, release build:** Discography at 1908x1000 with 300 covers, and Albums with 3,000 albums. Home never
+   has that many. A script moves the edge for a few hundred frames and lists median, 95 % and longest, with layout and
+   drawing apart. `CORAL_DRAG_TIMES=1` runs it (`ResizableBarsTests.DragTimes`). Goal: 95 % of the frames within 14 ms, as in Chromium. The box has no graphics card, so if drawing
    alone is over that, the PR says so and layout has to stay within it.
    A view test checks that rows off screen are not laid out during a drag, and that preferences are saved once.
 6. **The PR has a table with the times of Chromium, Firefox and Desktop**, next to the design's numbers.

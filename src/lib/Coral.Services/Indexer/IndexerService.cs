@@ -668,7 +668,8 @@ public partial class IndexerService : IIndexerService
 
     /// <summary>
     /// The indexed files in the folder of <paramref name="tracks"/> that aren't among them, with their stored tags.
-    /// An album named after the folder, without an album artist tag, is an untagged file's (see GetAlbumBulk).
+    /// Stored before OwnAlbumTagged was kept, a file on an album named after the folder, without an album artist tag, is an
+    /// untagged one (see GetAlbumBulk).
     /// </summary>
     private async Task<List<FolderSibling>> StoredSiblings(List<ATL.Track> tracks)
     {
@@ -690,7 +691,7 @@ public partial class IndexerService : IIndexerService
             .Select(t => new FolderSibling(
                 // A loose file's own album is named by its title (LooseFiles): it is untagged all the same
                 t.OwnAlbumTagged == false
-                || (t.Name == folderName && t.AlbumArtistTag == null && !_readTagged.Contains(t.FilePath)) ? null : t.Name,
+                || (t.OwnAlbumTagged == null && t.Name == folderName && t.AlbumArtistTag == null && !_readTagged.Contains(t.FilePath)) ? null : t.Name,
                 t.AlbumArtistTag, t.ArtistTag,
                 t.ReleaseYear, t.DiscTotal, t.TrackTotal))
             .ToList();

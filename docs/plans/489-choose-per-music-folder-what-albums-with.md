@@ -54,7 +54,9 @@ An Unknown Album **never has a cover**. Its tracks come from many folders, so an
 **With #475 (labels and dates):** #475 sets each album's label, catalogue number, UPC and date from its tracks, for albums
 with a name only. A folder album and an Unknown Album get none of them, with both choices, after a scan and after a
 change. A folder album keeps the year its files share. Each track keeps its own values, and search finds it by them.
-#475's data migration reads every file's tags again and moves no track, so both choices stay as they are.
+#475's data migration reads every file's tags again and moves no track, so both choices stay as they are. It does store an untagged file that its folder's release had adopted as untagged. So a
+change leaves a file where it is when a tagged file of its folder has the same album (name and group key). When that album
+is named as the folder, it can also be the folder album, and the rule for adopting files decides.
 
 **With album joins (#456):** joins only use tagged files. Nothing changes.
 

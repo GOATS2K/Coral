@@ -410,3 +410,16 @@ test('a click on a tune plays the mix from there', async ({ page, server }, info
   await pick(page, 1, 'Play the mix from here')
   await expect(player(page, info.project.name === 'desktop')).toContainText('Low Tide 2')
 })
+
+test('a save that breaks doesn’t stop the next one', async ({ page, server }) => {
+  server.mix = mixOf([tune(0, { track: low1 }), tune(300, { track: low2 })])
+  await page.goto(page1)
+  await expect(rows(page)).toHaveCount(2)
+  const first = await page.evaluate(`import('/src/lib/mixes.ts').then((m) =>
+    m.editTunes('${mixTrack.id}', () => { throw new Error('broken') }, 'Edited').then(() => 'saved', () => 'broke'))`)
+  expect(first).toBe('broke')
+  await pick(page, 1, 'Remove')
+  await expect(rows(page)).toHaveCount(1)
+  await undo(page)
+  await expect(rows(page)).toHaveCount(2)
+})

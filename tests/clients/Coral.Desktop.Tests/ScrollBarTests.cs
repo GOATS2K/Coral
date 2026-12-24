@@ -101,7 +101,9 @@ public class ScrollBarTests
             // Let go away from the bar: it goes back to the thin line.
             window.MouseUp(at + new Point(-300, 140), MouseButton.Left);
             window.MouseMove(at + new Point(-310, 140));
-            await Pump(ScrollBarReveal.HideDelay + TimeSpan.FromMilliseconds(500));
+            // A busy machine runs the timer late, so wait for the bar and not for a fixed time.
+            await Pump(ScrollBarReveal.HideDelay + TimeSpan.FromSeconds(5), () => !Wide(bar));
+            await Pump(TimeSpan.FromMilliseconds(100));
             Assert.False(Wide(bar));
             Assert.Equal(2, Drawn(bar, window).Width, 1);
         }

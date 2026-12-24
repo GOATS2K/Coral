@@ -24,8 +24,8 @@ RENAME = {"OperatingSystem": "DeviceOs"}
 # nullable so those still decode.
 OPTIONAL = {("TrackDto", "sortIndex"), ("SimpleTrackDto", "sortIndex"), ("ArtistListItemDto", "releaseCount"),
             ("ScanJobProgress", "phase"), ("ScanJobProgress", "filesFound"), ("ScanJobProgress", "trigger"),
-            ("MusicFolderDto", "scanHeld"), ("SimpleAlbumDto", "trackCount"), ("AlbumDto", "trackCount"),
-            ("SimpleAlbumDto", "discCount"), ("AlbumDto", "discCount")}
+            ("MusicFolderDto", "scanHeld"), ("MusicFolderDto", "albumsWithoutName"), ("SimpleAlbumDto", "trackCount"),
+            ("AlbumDto", "trackCount"), ("SimpleAlbumDto", "discCount"), ("AlbumDto", "discCount")}
 
 
 # Schemas the app defines by hand, with its own behaviour (positional records, defaults for older servers, tolerant

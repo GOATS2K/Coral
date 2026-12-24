@@ -68,12 +68,12 @@ public class ScanReporter : IScanReporter
     };
 
     /// <summary>
-    /// An index scan is queued: clients show "Waiting to scan" from now on. Scheduled and file watcher scans stay quiet
+    /// An index scan or a regroup is queued: clients show "Waiting to scan" from now on. Scheduled and file watcher scans stay quiet
     /// until their files are counted, as before.
     /// </summary>
     public async Task Queued(ScanJob job)
     {
-        if (job.Type != ScanType.Index || job.RequestId is not { } requestId) return;
+        if (job.Type == ScanType.Rename || job.RequestId is not { } requestId) return;
 
         var progress = NewProgress(requestId, job.Library) with
         {

@@ -46,7 +46,7 @@ struct PlainToolbarButton: ToolbarContent {
     }
 }
 
-/// Sign out all / Remove all: a bottom action sheet. The page dims (ground .55), then one card with
+/// Sign out / Sign out all / Remove all: a bottom action sheet. The page dims (ground .55), then one card with
 /// the message and the destructive action, and a separate Cancel card, 8pt from the screen edges. iOS 26 shows
 /// `confirmationDialog` as a popover instead, so this draws its own.
 extension View {

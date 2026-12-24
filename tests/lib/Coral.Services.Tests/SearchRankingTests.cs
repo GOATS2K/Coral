@@ -228,4 +228,40 @@ public class SearchRankingTests(DatabaseFixture fixture) : TransactionTestBase(f
         Assert.Equal(featured.Id, ids[2]);
         Assert.Equal(titleOnly.Id, ids[3]);
     }
+
+    /// <summary>Equal texts give equal scores: the pages of each list still hold every match exactly once.</summary>
+    [Theory]
+    [InlineData(SearchType.Tracks)]
+    [InlineData(SearchType.Albums)]
+    [InlineData(SearchType.Artists)]
+    public async Task Search_PagesOfEqualMatches_GiveEveryMatchOnce(SearchType type)
+    {
+        for (var i = 0; i < 12; i++)
+        {
+            var artist = AddArtist("Equinox");
+            var guest = AddArtist("Equinox");
+            var album = AddAlbum("Equinox", artist);
+            // Two artists with the same place on the track: only the last key tells them apart.
+            AddTrack("Equinox", album, artist).Artists.Add(new ArtistWithRole { Artist = guest, Role = ArtistRole.Guest });
+        }
+        await Save();
+
+        var paged = new List<Guid>();
+        int total;
+        do
+        {
+            var page = await SearchService.Search("equinox", paged.Count, 5, type);
+            total = page.TotalRecords;
+            Assert.NotEqual(0, page.ResultCount);
+            paged.AddRange(Ids(page.Data));
+        } while (paged.Count < total);
+
+        var whole = Ids((await SearchService.Search("equinox", 0, 100, type)).Data);
+        Assert.Equal(type == SearchType.Artists ? 24 : 12, total);
+        Assert.Equal(whole, paged);
+        Assert.Equal(total, paged.Distinct().Count());
+    }
+
+    private static List<Guid> Ids(Coral.Services.Models.SearchResult r) =>
+        [.. r.Tracks.Select(t => t.Id), .. r.Albums.Select(a => a.Id), .. r.Artists.Select(a => a.Id)];
 }

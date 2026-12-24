@@ -1033,3 +1033,5 @@ dialog.qs::backdrop { background: var(--scrim); }
 .edge:hover::after { opacity: .5; transition-delay: .15s; }
 .edge.dragging::after, .edge:focus-visible::after { opacity: 1; transition-delay: 0s; }
 body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; }
+.rail a.avatar { width: 28px; height: 28px; margin-bottom: 8px; border-radius: 50%; font-size: inherit; color: #10141A; background: var(--coral); }
+.rail a.avatar:hover { box-shadow: 0 0 0 3px var(--row-hover); background: var(--coral); }

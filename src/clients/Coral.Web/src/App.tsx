@@ -3,11 +3,12 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api, APIError, get, setUnauthorizedHandler, type User } from './api/client'
-import { clearUserData, keys, loadExcluded, scanFinished, usePlaylists } from './api/queries'
+import { clearUserData, keys, loadExcluded, scanFinished, scanMoved, usePlaylists } from './api/queries'
 import { onLibrary } from './lib/libraryHub'
 import { loadAlbums } from './lib/albums'
 import { startHub, stopHub } from './remote/hub'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from './lib/device'
+import { endSession } from './lib/signOut'
 import { Album } from './pages/Album'
 import { Artist } from './pages/Artist'
 import { CantReachPage, SignIn, Setup } from './pages/Auth'
@@ -62,8 +63,8 @@ function Shell() {
   usePlaylists()
   useQuery({ queryKey: keys.excluded, queryFn: loadExcluded })
   // A scan finished anywhere (another client, the file watcher): every library page refreshes. After the hub was
-  // down, a scan may have finished unheard: the same refresh, once.
-  useEffect(() => onLibrary({ complete: () => void scanFinished(), reconnected: () => void scanFinished() }), [])
+  // down, a scan may have finished unheard: the same refresh, once. While a scan runs, its saved tracks show on Home.
+  useEffect(() => onLibrary({ progress: scanMoved, complete: () => void scanFinished(), reconnected: () => void scanFinished() }), [])
   return (
     <div id="shell" style={style} className={playing ? undefined : 'no-player'}>
       <div className="app">
@@ -117,8 +118,14 @@ async function loadSession(): Promise<Session> {
   try {
     const status = await get(api.GET('/api/Auth/status'))
     if (status.requiresSetup) return { setup: true, user: null }
-    // Local network: sign in as the owner without a password, unless the user signed out (then the login screen stays).
-    if (!status.isAuthenticated && status.localSignInAvailable && !localStorage.getItem(signedOutKey)) {
+    // Signed out: the login screen stays until the user signs in. The server may have missed the sign-out, so the
+    // cookie still works: ask it again.
+    if (localStorage.getItem(signedOutKey)) {
+      if (status.isAuthenticated) void endSession()
+      return { setup: false, user: null }
+    }
+    // Local network: sign in as the owner without a password.
+    if (!status.isAuthenticated && status.localSignInAvailable) {
       try {
         saveDeviceId((await get(api.POST('/api/Auth/local', { body: { device, deviceId: savedDeviceId() } }))).deviceId)
         return { setup: false, user: await get(api.GET('/api/Auth/me')) }

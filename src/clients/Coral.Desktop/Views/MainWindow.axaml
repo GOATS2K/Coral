@@ -36,6 +36,8 @@
     <DataTemplate DataType="vm:ArtistNamesPageViewModel"><v:ArtistNamesView /></DataTemplate>
   </Window.DataTemplates>
 
+  <!-- Zoom (Ctrl + and Ctrl −): the whole window at Zoom.Shared's scale. -->
+  <LayoutTransformControl Name="ZoomHost" LayoutTransform="{Binding Transform, Source={x:Static v:Zoom.Shared}}">
   <Panel>
     <!-- Signed in: sidebar, content, Now playing panel, player bar. -->
     <Grid Name="Frame" RowDefinitions="*,Auto" ColumnDefinitions="240,*,Auto" IsVisible="{Binding IsSignedIn}" Classes.tablet="{Binding Tablet}">
@@ -80,6 +82,9 @@
               </Button>
               <Button AutomationProperties.Name="Albums" Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Albums}}" Command="{Binding GoAlbumsCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Albums}" /><TextBlock Text="Albums" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+              <Button AutomationProperties.Name="Tracks" Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Tracks}}" Command="{Binding GoTracksCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Note}" /><TextBlock Text="Tracks" VerticalAlignment="Center" /></StackPanel>
               </Button>
               <Button AutomationProperties.Name="Playlists" Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Command="{Binding GoPlaylistsCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Playlists}" /><TextBlock Text="Playlists" VerticalAlignment="Center" /></StackPanel>
@@ -358,4 +363,5 @@
       <Button AutomationProperties.Name="Close" Name="CloseButton" Classes="plain caption close" ToolTip.Tip="Close"><c:Icon Data="{x:Static t:Icons.Close}" Size="16" StrokeWidth="1.25" /></Button>
     </StackPanel>
   </Panel>
+  </LayoutTransformControl>
 </Window>

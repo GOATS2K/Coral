@@ -384,7 +384,7 @@ export interface paths {
         put?: never;
         /**
          * Sign in without a password, from this machine or the local network.
-         * @description For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must name the server by IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). 403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.
+         * @description For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must name the server by its local IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). 403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.
          */
         post: operations["LocalLogin"];
         delete?: never;
@@ -1591,6 +1591,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One page of the Tracks list, sorted and found on the server, with the total for this Find. */
+        get: operations["TrackPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/shuffle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out. */
+        get: operations["Shuffle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks/{trackId}/recommendations": {
         parameters: {
             query?: never;
@@ -2068,6 +2102,11 @@ export interface components {
         LeaveRequestDto: {
             connectionId: string;
         };
+        ListenSettings: {
+            address: string;
+            /** Format: int32 */
+            port: number;
+        };
         LocalLoginRequest: {
             device: components["schemas"]["DeviceInfo"];
             /** Format: uuid */
@@ -2493,6 +2532,7 @@ export interface components {
             scheduledTasks: components["schemas"]["ScheduledTaskSettings"];
             auth: components["schemas"]["AuthSettings"];
             updateCheck: components["schemas"]["UpdateCheckSettings"];
+            listen: components["schemas"]["ListenSettings"];
         };
         ServerVersionDto: {
             version: string;
@@ -2584,6 +2624,8 @@ export interface components {
             /** Format: int32 */
             remainingTracks: number;
             analysing: boolean;
+            /** Format: int32 */
+            secondsLeft?: number | null;
             /** Format: int32 */
             maxConcurrentInstances: number;
             /** Format: int32 */
@@ -2682,6 +2724,13 @@ export interface components {
             /** Format: float */
             happy: number;
         };
+        TrackPageDto: {
+            /** Format: int32 */
+            total: number;
+            tracks: components["schemas"]["SimpleTrackDto"][];
+        };
+        /** @enum {string} */
+        TrackSort: "Title" | "Artist" | "Album";
         TranscodeJobDto: {
             /** Format: uuid */
             id: string;
@@ -6220,6 +6269,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrackDto"][];
+                };
+            };
+        };
+    };
+    TrackPage: {
+        parameters: {
+            query?: {
+                sort?: components["schemas"]["TrackSort"];
+                find?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackPageDto"];
+                };
+            };
+        };
+    };
+    Shuffle: {
+        parameters: {
+            query?: {
+                find?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleTrackDto"][];
                 };
             };
         };

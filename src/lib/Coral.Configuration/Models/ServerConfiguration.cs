@@ -5,7 +5,7 @@ namespace Coral.Configuration.Models;
 
 public class ServerConfiguration
 {
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
 
     public int ConfigVersion { get; set; } = CurrentVersion;
     public PathSettings Paths { get; set; } = new();
@@ -16,6 +16,7 @@ public class ServerConfiguration
     public ScheduledTaskSettings ScheduledTasks { get; set; } = new();
     public AuthSettings Auth { get; set; } = new();
     public UpdateCheckSettings UpdateCheck { get; set; } = new();
+    public ListenSettings Listen { get; set; } = new();
 }
 
 public class FileWatcherSettings
@@ -153,4 +154,23 @@ public class UpdateCheckSettings
     /// latest). Only a Release build outside the Development environment checks. Default: true.
     /// </summary>
     public bool Enabled { get; set; } = true;
+}
+
+/// <summary>
+/// Where the standalone server answers. --urls, ASPNETCORE_URLS and ASPNETCORE_HTTP_PORTS win over it (the Docker image
+/// sets ASPNETCORE_URLS). The server inside Coral Desktop has no network port and ignores it.
+/// </summary>
+public class ListenSettings
+{
+    public const string Network = "Network";
+    public const string ThisComputer = "ThisComputer";
+
+    /// <summary>
+    /// "Network": every network of this computer. Only devices on a local network or Tailscale may connect.
+    /// "ThisComputer": localhost only. Or one IP address of this computer, e.g. "192.168.1.20". Default: "Network".
+    /// </summary>
+    public string Address { get; set; } = Network;
+
+    /// <summary>The TCP port. Default: 5000.</summary>
+    public int Port { get; set; } = 5000;
 }

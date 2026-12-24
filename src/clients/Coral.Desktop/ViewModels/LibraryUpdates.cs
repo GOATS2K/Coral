@@ -91,11 +91,15 @@ public sealed partial class ShellViewModel
     private static readonly TimeSpan BatchRefresh = TimeSpan.FromSeconds(3);
     private int _batches;
 
-    /// <summary>The scan card moves on. A saved batch shows its albums on Home; other pages wait for the scan's end.</summary>
+    /// <summary>
+    /// The scan card moves on. A saved batch shows its albums on Home, and an idle Home reads the analysis status again;
+    /// other pages wait for the scan's end.
+    /// </summary>
     internal void ScanMoved(ScanProgress scan)
     {
         Scans.Moved(scan);
         ScanHeard();
+        if (scan.BatchesSaved > 0 || scan.IndexingDone) (CurrentPage as HomePageViewModel)?.ScanSaved();
         if (scan.BatchesSaved == 0 || scan.IndexingDone) return;
         var batch = HashCode.Combine(scan.RequestId, scan.BatchesSaved);
         if (batch == _batches || CurrentPage is not HomePageViewModel home || home.Age < BatchRefresh) return;

@@ -4,7 +4,7 @@ using Coral.Desktop.Api;
 
 namespace Coral.Desktop.ViewModels;
 
-public enum NavSection { None, Home, Artists, Albums, Playlists, Downloads, Settings, Favourites, RecentlyPlayed, Search }
+public enum NavSection { None, Home, Artists, Albums, Playlists, Downloads, Settings, Favourites, RecentlyPlayed, Search, Tracks }
 
 /// <summary>A row of the top bar's sort menu: a label, ticked when it's the current order.</summary>
 public sealed partial class SortChoice(string label, bool selected, Action pick)
@@ -170,7 +170,9 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>Album, artist and playlist load behind a skeleton of their header and rows.</summary>
     public virtual bool HasSkeleton => false;
 
-    /// <summary>Sections a page fetches after it counts as loaded (the album's Sonically similar and More by).</summary>
+    /// <summary>
+    /// What a page fetches after it counts as loaded (the album's Sonically similar and More by, Home's analysis card).
+    /// </summary>
     public Task Extras { get; protected set; } = Task.CompletedTask;
 
     /// <summary>The line beside the spinner (Home: "Loading your library…"); null shows no spinner.</summary>

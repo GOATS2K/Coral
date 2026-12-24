@@ -58,6 +58,26 @@ public class ScanReporterTests
         return (new ScanReporter(hub), client);
     }
 
+    [Fact]
+    public async Task IndexingFinished_EmbeddingsQueued_EmptiesTheTrackList()
+    {
+        // QA (task 466): the analysis can take hours, and the apps load their lists again when the tracks are saved.
+        var client = new CountingClient();
+        var hub = Substitute.For<IHubContext<LibraryHub, ILibraryHubClient>>();
+        hub.Clients.All.Returns(client);
+        var trackList = new Coral.Services.TrackListCache();
+        var reporter = new ScanReporter(hub, trackList);
+        var id = Guid.NewGuid();
+        reporter.RegisterScan(id, 1, Library);
+        reporter.EmbeddingQueued(id);
+        trackList.Keep([new(Guid.NewGuid(), "Old", "Album", "Artist", ["Artist"])], trackList.Version);
+
+        await reporter.IndexingFinished(id);
+
+        Assert.Null(trackList.Keys);
+        Assert.Equal(0, client.CompleteCount);
+    }
+
     private static readonly MusicLibrary Library = new() { Id = Guid.NewGuid(), LibraryPath = "/music" };
 
     /// <summary>Runs each action on the thread pool, all released by one gate.</summary>

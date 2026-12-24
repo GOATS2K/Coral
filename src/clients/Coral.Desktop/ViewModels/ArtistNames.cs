@@ -518,7 +518,7 @@ public sealed partial class ShellViewModel
             case ArtistPageViewModel p when keep is not null && gone.Any(g => g.Id == p.Id):
                 OpenArtist(keep.Id, keep.Name);
                 break;
-            case ArtistPageViewModel or ArtistsPageViewModel or DiscographyPageViewModel:
+            case ArtistPageViewModel or ArtistsPageViewModel:
                 await CurrentPage.Reload();
                 break;
         }

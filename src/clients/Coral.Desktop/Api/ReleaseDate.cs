@@ -37,7 +37,8 @@ public sealed partial record ReleaseDate(int Year, int? Month = null, int? Day =
         else culture.DateTimeFormat.Calendar = gregorian;
 
         var format = Day is null ? culture.DateTimeFormat.YearMonthPattern : WithoutWeekday(culture.DateTimeFormat.LongDatePattern);
-        format = Era().Replace(format, "");
+        // Windows writes the era last in Arabic ("yyyy g"), and the space before it stays.
+        format = Era().Replace(format, "").TrimEnd();
         if (!fullMonth) format = format.Replace("MMMM", "MMM");
         var text = new DateOnly(Year, month, Day ?? 1).ToString(format, culture);
         // Isolated, so a right-to-left date doesn't reorder the English text around it.

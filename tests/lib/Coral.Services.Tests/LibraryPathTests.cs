@@ -63,7 +63,7 @@ public class LibraryPathTests(DatabaseFixture fixture) : TransactionTestBase(fix
         new ScanChannel(),
         Substitute.For<ILogger<LibraryService>>(),
         Substitute.For<IEmbeddingService>(),
-        Substitute.For<IArtworkMappingHelper>(),
+        Substitute.For<IAlbumMappingHelper>(),
         Substitute.For<IFavoritedMappingHelper>());
 
     /// <summary>A music folder with two albums (Discovery and Who Discovered Me), one subfolder each.</summary>

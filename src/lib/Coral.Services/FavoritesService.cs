@@ -35,13 +35,13 @@ public enum FavoriteResult
 public class FavoritesService : IFavoritesService
 {
     private readonly CoralDbContext _context;
-    private readonly IArtworkMappingHelper _artworkMappingHelper;
+    private readonly IAlbumMappingHelper _albumMappingHelper;
     private readonly IPlaylistService _playlistService;
 
-    public FavoritesService(CoralDbContext context, IArtworkMappingHelper artworkMappingHelper, IPlaylistService playlistService)
+    public FavoritesService(CoralDbContext context, IAlbumMappingHelper albumMappingHelper, IPlaylistService playlistService)
     {
         _context = context;
-        _artworkMappingHelper = artworkMappingHelper;
+        _albumMappingHelper = albumMappingHelper;
         _playlistService = playlistService;
     }
 
@@ -105,7 +105,7 @@ public class FavoritesService : IFavoritesService
             .ProjectToSimpleAlbumDto()
             .ToListAsync();
 
-        await _artworkMappingHelper.MapArtworksToAlbums(albums);
+        await _albumMappingHelper.MapAlbums(albums);
         return albums;
     }
 

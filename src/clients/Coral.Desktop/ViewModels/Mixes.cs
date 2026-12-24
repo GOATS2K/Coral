@@ -158,8 +158,9 @@ public sealed partial class ShellViewModel
     /// <summary>
     /// Saves the lines <paramref name="edit"/> makes, with Undo. The change shows at once and goes back when it can't be saved.
     /// </summary>
+    /// <param name="edit">Gives null when its line is gone (a search or another device replaced it): then nothing is saved.</param>
     /// <param name="quiet">The caller shows why it failed (the import dialog).</param>
-    public Task<SaveResult> EditTunes(Guid mixId, Func<IReadOnlyList<MixTuneDto>, IEnumerable<MixTuneDto>> edit, string text, bool quiet = false)
+    public Task<SaveResult> EditTunes(Guid mixId, Func<IReadOnlyList<MixTuneDto>, IReadOnlyList<MixTuneDto>?> edit, string text, bool quiet = false)
     {
         var open = Known(mixId);
         var save = After(_lastSave);
@@ -171,8 +172,13 @@ public sealed partial class ShellViewModel
             await last;
             // The user may have left the page while the save before this one ran
             if ((Known(mixId) ?? open) is not { } before) return SaveResult.Failed;
-            var result = await Save(before, new MixTunesUpdateDto { Revision = before.Revision, Undo = false, Edited = true, Tunes = Sent(edit(before.Tunes)) },
-                before with { Tunes = Sorted(edit(before.Tunes)) }, quiet);
+            if (edit(before.Tunes) is not { } tunes)
+            {
+                if (!quiet) ShowToast(new ToastViewModel(null, TracklistChanged, null) { Icon = Icons.Waveform });
+                return SaveResult.Changed;
+            }
+            var result = await Save(before, new MixTunesUpdateDto { Revision = before.Revision, Undo = false, Edited = true, Tunes = Sent(tunes) },
+                before with { Tunes = Sorted(tunes) }, quiet);
             // Undo puts back only the list this edit left: a change made since, here or on another device, stays
             if (result == SaveResult.Saved && _saved is { } saved)
                 ShowToast(new ToastViewModel(AlbumArt(before.Track.Album.Id), text, async () =>
@@ -421,7 +427,7 @@ public sealed partial class TuneRowViewModel(ShellViewModel shell, MixDto mix, M
     }
 
     [RelayCommand] private void Play() => shell.PlayMix(_mix, Tune.Start);
-    [RelayCommand] private void Choose() => shell.Modal = new PickTuneDialog(shell, Tune, Set);
+    [RelayCommand] private void Choose() => Choose(Tune);
 
     // MARK: The start time
 
@@ -452,6 +458,7 @@ public sealed partial class TuneRowViewModel(ShellViewModel shell, MixDto mix, M
         // The ones played over it ("w/") keep its time
         _ = shell.EditTunes(_mix.Track.Id, tunes =>
         {
+            if (tunes.All(t => t.Id != id)) return null;
             var moving = false;
             return tunes.Select(t =>
             {
@@ -471,34 +478,36 @@ public sealed partial class TuneRowViewModel(ShellViewModel shell, MixDto mix, M
 
     // MARK: The menu
 
-    private void Set(MixTuneDto to, string text)
-    {
-        var id = Tune.Id;
-        _ = shell.EditTunes(_mix.Track.Id, tunes => tunes.Select(t => t.Id == id ? to with { Id = id, Start = t.Start } : t).ToList(), text);
-    }
+    // The row can get another line while its menu or dialog is open, so these keep the line they were opened for
+
+    private void Choose(MixTuneDto tune) => shell.Modal = new PickTuneDialog(shell, tune, Set);
+
+    /// <param name="to">The line as it will be, with its own id.</param>
+    private void Set(MixTuneDto to, string text) => _ = shell.EditTunes(_mix.Track.Id,
+        tunes => tunes.Any(t => t.Id == to.Id) ? tunes.Select(t => t.Id == to.Id ? to with { Start = t.Start } : t).ToList() : null, text);
 
     public IReadOnlyList<MenuEntry> Menu()
     {
-        var id = Tune.Id;
-        List<MenuEntry> menu = [new("Play the mix from here", Icons.Play, Play)];
-        if (Tune.Track is { } track)
+        var (mix, tune) = (_mix, Tune);
+        List<MenuEntry> menu = [new("Play the mix from here", Icons.Play, () => shell.PlayMix(mix, tune.Start))];
+        if (tune.Track is { } track)
         {
             menu.Add(new("Play this track", Icons.Note, () => shell.Play([track.Simple()], 0, null)));
             menu.Add(new("Go to album", Icons.GoToAlbum, () => shell.OpenAlbum(track.Album.Id)) { Detail = track.Album.Name });
         }
         menu.Add(MenuEntry.Separator);
-        if (Tune.Maybe)
+        if (tune.Maybe)
         {
-            menu.Add(new("This is right", Icons.Check, () => Set(Tune with { Maybe = false }, "Saved")));
+            menu.Add(new("This is right", Icons.Check, () => Set(tune with { Maybe = false }, "Saved")));
             menu.Add(MenuEntry.Separator);
         }
-        menu.Add(new(Matches > 1 ? "Choose track" : Unknown ? "Name this track" : "Change track", Icons.Rename, Choose) { Detail = Matches > 1 ? MatchCount : null });
+        menu.Add(new(Matches > 1 ? "Choose track" : Unknown ? "Name this track" : "Change track", Icons.Rename, () => Choose(tune)) { Detail = Matches > 1 ? MatchCount : null });
         if (!Unknown)
-            menu.Add(new("Change to ID - ID", Icons.Search, () => Set(Tune with { Track = null, Artist = null, Title = null, Maybe = false, Matches = [] }, "Changed to ID - ID")));
-        menu.Add(new("Add a track after this", Icons.Plus, () => _ = shell.EditTunes(_mix.Track.Id,
-            tunes => [..tunes, ShellViewModel.NewTune((Tune.Start + Tune.End) / 2)], "Added")));
+            menu.Add(new("Change to ID - ID", Icons.Search, () => Set(tune with { Track = null, Artist = null, Title = null, Maybe = false, Matches = [] }, "Changed to ID - ID")));
+        menu.Add(new("Add a track after this", Icons.Plus, () => _ = shell.EditTunes(mix.Track.Id,
+            tunes => [..tunes, ShellViewModel.NewTune((tune.Start + tune.End) / 2)], "Added")));
         menu.Add(MenuEntry.Separator);
-        menu.Add(new("Remove", Icons.Trash, () => _ = shell.EditTunes(_mix.Track.Id, tunes => tunes.Where(t => t.Id != id).ToList(), "Removed")) { Destructive = true });
+        menu.Add(new("Remove", Icons.Trash, () => _ = shell.EditTunes(mix.Track.Id, tunes => tunes.Any(t => t.Id == tune.Id) ? tunes.Where(t => t.Id != tune.Id).ToList() : null, "Removed")) { Destructive = true });
         return menu;
     }
 }

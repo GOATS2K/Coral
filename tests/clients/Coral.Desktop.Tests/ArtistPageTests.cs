@@ -367,4 +367,79 @@ public class ArtistPageTests
             window.Close();
         }
     }
+
+    /// <summary>An artist with <paramref name="count"/> releases of 10 tracks, every 7th on two discs, paged as the server does.</summary>
+    private static ICoralApi ManyApi(int count)
+    {
+        var releases = Enumerable.Range(0, count).Select(i => Release($"LP {i}", 2400 - i, AlbumType.Album, Me) with
+        {
+            TrackCount = 10, DiscCount = i % 7 == 3 ? 2 : 1,
+        }).ToList();
+        var api = Make.Api();
+        api.Artist(Me.Id, Arg.Any<CancellationToken>()).Returns(new ArtistDto
+        {
+            Id = Me.Id, Name = Me.Name, Favorited = false, Releases = releases, FeaturedIn = [], RemixerIn = [], InCompilation = [],
+        });
+        api.MostPlayedArtistTracks(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(new PlayedTrackDtoPaginatedQuery { AvailableRecords = 0, TotalRecords = 0, ResultCount = 0, Data = [] });
+        AlbumDto Full(SimpleAlbumDto a) => new()
+        {
+            Id = a.Id, Name = a.Name, ReleaseYear = a.ReleaseYear, CreatedAt = a.CreatedAt, Favorited = false, Genres = [], Type = a.Type,
+            Artists = a.Artists, TrackCount = 10, DiscCount = a.DiscCount,
+            Tracks = Enumerable.Range(1, 10).Select(n => Make.Track($"{a.Name} {n}", a.Id) with
+            {
+                TrackNumber = n, DiscNumber = a.DiscCount == 2 && n > 5 ? 2 : 1, SortIndex = n,
+            }).ToList(),
+        };
+        api.Discography(Me.Id, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(c =>
+        {
+            var data = releases.Skip(c.ArgAt<int>(1)).Take(c.ArgAt<int>(2)).Select(Full).ToList();
+            return new AlbumDtoPaginatedQuery { Data = data, TotalRecords = count, ResultCount = data.Count, AvailableRecords = 0 };
+        });
+        api.Album(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(c => Full(releases.Single(r => r.Id == c.ArgAt<Guid>(0))));
+        return api;
+    }
+
+    [AvaloniaFact]
+    public async Task EveryReleaseHasItsRealHeightAndBackFindsTheSameRelease()
+    {
+        var ui = await ViewShell.Create(ManyApi(200), name: "artist-page");
+        var window = ui.Window(1440, 900);
+        try
+        {
+            ui.Shell.OpenArtist(Me.Id, Me.Name);
+            await ServerModeViewTests.Pump(() => window.GetVisualDescendants().OfType<TrackNumberRow>().Any(), TimeSpan.FromSeconds(5));
+            var scroller = Scroller(window);
+            var extent = scroller.Extent.Height;
+            foreach (var y in new[] { 15000.0, 40000.0 })
+            {
+                scroller.Offset = new Vector(0, y);
+                await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(500));
+                // The page's length is the real one: scrolling, drawing and loading don't change it.
+                Assert.Equal(extent, scroller.Extent.Height, 0.5);
+                Assert.Equal(y, scroller.Offset.Y, 0.5);
+                var block = window.GetVisualDescendants().OfType<ReleaseTracksView>()
+                    .First(v => v.TranslatePoint(default, scroller)!.Value.Y is var top && top <= 300 && top + v.Bounds.Height > 300);
+                var release = Assert.IsType<ReleaseTracksViewModel>(block.DataContext);
+                var at = block.TranslatePoint(default, scroller)!.Value.Y;
+                // Every drawn release (one disc or two) is as tall as its tracks said before it was drawn.
+                var drawn = window.GetVisualDescendants().OfType<ReleaseTracksView>().Where(v => v.DataContext is ReleaseTracksViewModel { Rows.Count: > 0 }).ToList();
+                Assert.Contains(drawn, v => v.DataContext is ReleaseTracksViewModel { Rows: var rows } && rows.Any(r => r.DiscHeader is not null));
+                foreach (var v in drawn) Assert.Equal(((ReleaseTracksViewModel)v.DataContext!).Estimated, v.Bounds.Height, 0.5);
+
+                release.GoToAlbumCommand.Execute(null);
+                await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(300));
+                ui.Shell.GoBackCommand.Execute(null);
+                await ServerModeViewTests.Pump(() => Math.Abs(scroller.Offset.Y - y) < 0.5, TimeSpan.FromSeconds(3));
+                await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(300));
+                Assert.Equal(y, scroller.Offset.Y, 0.5);
+                var again = window.GetVisualDescendants().OfType<ReleaseTracksView>().Single(v => v.DataContext == release);
+                Assert.Equal(at, again.TranslatePoint(default, scroller)!.Value.Y, 0.5);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
 }

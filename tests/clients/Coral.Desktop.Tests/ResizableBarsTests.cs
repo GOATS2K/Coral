@@ -297,6 +297,36 @@ public class ResizableBarsTests(ITestOutputHelper output)
         Assert.Equal(300, ui.Widths.Sidebar);
     }
 
+    /// <summary>At 110 % the window is a fraction wide in the app's own units: 1100.9 and 1163.6.</summary>
+    [AvaloniaTheory]
+    [InlineData(1211, 420, 380, 300)]
+    [InlineData(1280, 240, 240, 503)]
+    public async Task InAWindowAFractionWideNoRoomKeepsTheChosenWidths(int window, double sidebar, double shownSidebar, double shownUpNext)
+    {
+        using var ui = await Open(window, new Preferences(Zoom: 1.1, SidebarWidth: sidebar, UpNextWidth: 560), upNext: true);
+        void Unchanged()
+        {
+            var shown = ui.Widths;
+            Assert.Equal(shownSidebar, shown.Sidebar, 1.0);
+            Assert.Equal(shownUpNext, shown.UpNext, 1.0);
+            Assert.Equal(sidebar, ui.Saved.SidebarWidth);
+            Assert.Equal(560, ui.Saved.UpNextWidth);
+        }
+        Unchanged();
+        foreach (var by in new[] { 100, 1 })
+        {
+            ui.Drag(ui.SidebarEdge, by);
+            ui.Drag(ui.UpNextEdge, -by);
+            Unchanged();
+        }
+        ui.Press(ui.SidebarEdge, PhysicalKey.ArrowRight);
+        ui.Press(ui.UpNextEdge, PhysicalKey.ArrowLeft);
+        Unchanged();
+        ui.Resize(1760);
+        Assert.Equal(sidebar, ui.Widths.Sidebar, 1.0);
+        Assert.Equal(560, ui.Widths.UpNext, 1.0);
+    }
+
     [AvaloniaFact]
     public async Task UpNextClosedDuringADragEndsIt()
     {

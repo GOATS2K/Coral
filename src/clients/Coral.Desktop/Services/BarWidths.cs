@@ -14,7 +14,8 @@ public sealed record BarLimits(double Min, double Max, double Normal, double? Na
     public double Fit(double width, double room = double.PositiveInfinity)
     {
         if (Narrow is { } narrow && width < (narrow + Min) / 2) return narrow;
-        return Math.Round(Math.Max(Min, Math.Min(width, Math.Min(Max, room))));
+        // The room rounds down: at most zoom levels it is a fraction, and a width rounded up from it wouldn't fit.
+        return Math.Max(Min, Math.Min(Math.Round(width), Math.Min(Max, Math.Floor(room))));
     }
 
     /// <summary>The width after an arrow key: the narrow form is one step below the minimum.</summary>
@@ -48,12 +49,13 @@ public static class BarWidths
 
     /// <summary>
     /// What shows of the chosen widths in a window (1024 and wider): with no room for both, Up next gives way first,
-    /// down to its minimum, then the sidebar.
+    /// down to its minimum, then the sidebar. Always whole numbers, as <see cref="BarLimits.Fit"/> gives, so an edge that
+    /// didn't move is seen as that; the content takes the fraction a zoomed window can have.
     /// </summary>
     public static ShownBars Show(double window, double sidebar, double upNext, bool upNextOpen)
     {
         if (!upNextOpen) return new(sidebar, 0);
-        var room = window - ContentMin;
+        var room = Math.Floor(window - ContentMin);
         if (window < UpNextMovesFrom) return new(Math.Min(sidebar, room - UpNext.Normal), UpNext.Normal);
         return new(Math.Min(sidebar, room - UpNext.Min), Math.Max(UpNext.Min, Math.Min(upNext, room - sidebar)));
     }

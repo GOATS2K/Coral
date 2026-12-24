@@ -145,6 +145,26 @@ test.describe('on a desktop', () => {
     expect(await at(1500)).toEqual([420, 520, 560])
   })
 
+  test('a page a fraction wide (browser zoom) keeps the chosen widths where there is no room', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('coral.sideWidth', '420')
+      localStorage.setItem('coral.panelWidth', '560')
+    })
+    await page.setViewportSize({ width: 1101, height: 800 })
+    await openUpNext(page)
+    for (const [cut, viewport] of [['0.1px', 1101], ['0.6px', 1101], ['0.4px', 1281]] as const) {
+      await page.setViewportSize({ width: viewport, height: 800 })
+      await page.addStyleTag({ content: `.app { right: ${cut} !important }` })
+      for (const by of [100, 1]) {
+        await drag(page, left(page), by)
+        await drag(page, right(page), -by)
+      }
+      await left(page).press('ArrowRight')
+      await right(page).press('ArrowLeft')
+      expect(await saved(page)).toEqual(['420', '560'])
+    }
+  })
+
   test('Up next holds its width while the sidebar is dragged, and only the sidebar is saved', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('coral.sideWidth', '420')

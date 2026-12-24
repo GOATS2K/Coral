@@ -39,6 +39,10 @@ export const Person = ({ active, ...p }: P & { active?: boolean }) => (
 export const Albums = ({ active, ...p }: P & { active?: boolean }) => (
   <Stroke {...p} width={active ? 1.9 : 1.75}><rect x="4" y="7" width="13" height="13" rx="2" /><path d="M7 4h11a2 2 0 0 1 2 2v11" /><circle cx="10.5" cy="13.5" r="2.2" /></Stroke>
 )
+/** The Tracks nav row: the note, with the nav icons' active stroke. */
+export const Tracks = ({ active, ...p }: P & { active?: boolean }) => (
+  <Stroke {...p} width={active ? 1.9 : 1.75}><path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></Stroke>
+)
 export const Playlists = ({ active, ...p }: P & { active?: boolean }) => (
   <Stroke {...p} width={active ? 1.9 : 1.75}><path d="M4 6h11M4 11h11M4 16h6" /><path d="M18 18.5V9l3-1" /><circle cx="16" cy="18.5" r="2" /></Stroke>
 )

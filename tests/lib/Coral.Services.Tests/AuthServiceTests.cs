@@ -4,6 +4,7 @@ using Coral.Database.Models;
 using Coral.Dto.Auth;
 using Coral.TestProviders;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -324,11 +325,12 @@ public class AuthServiceTests(DatabaseFixture fixture) : TransactionTestBase(fix
             new RegisterRequest("logoutuser", "password123", CreateDeviceInfo()));
 
         // act
-        await AuthService.LogoutAsync(registerResult!.Device.Id);
+        var ended = await AuthService.LogoutAsync(registerResult!.Device.Id, registerResult.Device.TokenId!.Value);
 
         // assert
-        var device = await TestDatabase.Context.Devices.FindAsync(registerResult.Device.Id);
-        Assert.Null(device!.TokenId);
+        Assert.True(ended);
+        var device = await TestDatabase.Context.Devices.AsNoTracking().SingleAsync(d => d.Id == registerResult.Device.Id);
+        Assert.Null(device.TokenId);
         Assert.Null(device.SessionExpiresAt);
     }
 
@@ -339,7 +341,23 @@ public class AuthServiceTests(DatabaseFixture fixture) : TransactionTestBase(fix
         var nonExistentDeviceId = Guid.NewGuid();
 
         // act & assert - should not throw
-        await AuthService.LogoutAsync(nonExistentDeviceId);
+        Assert.False(await AuthService.LogoutAsync(nonExistentDeviceId, Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task LogoutAsync_AfterANewSignInOnTheDevice_KeepsTheNewSession()
+    {
+        await UserService.CreateUserAsync("againuser", "password123");
+        var old = await AuthService.LoginAsync(new LoginRequest("againuser", "password123", CreateDeviceInfo()));
+        var oldToken = old!.Device.TokenId!.Value;
+        var again = await AuthService.LoginAsync(new LoginRequest("againuser", "password123", CreateDeviceInfo(), old.Device.Id));
+        var newToken = again!.Device.TokenId!.Value;
+        Assert.Equal(old.Device.Id, again.Device.Id);
+
+        // The first session's sign-out was slow and runs now.
+        Assert.False(await AuthService.LogoutAsync(old.Device.Id, oldToken));
+
+        Assert.True((await AuthService.ValidateAndExtendSessionAsync(again.Device.Id, newToken)).IsValid);
     }
 
     [Fact]
@@ -457,7 +475,9 @@ public class AuthServiceTests(DatabaseFixture fixture) : TransactionTestBase(fix
         await UserService.CreateUserAsync("logoutuser", "password123");
         var login = await AuthService.LoginAsync(new LoginRequest("logoutuser", "password123", NativeDevice()));
 
-        await AuthService.LogoutAsync(login!.Device.Id);
+        await AuthService.LogoutAsync(login!.Device.Id, login.Device.TokenId!.Value);
+        // As the next request: its own context, with nothing tracked
+        TestDatabase.Context.ChangeTracker.Clear();
 
         Assert.Null(await AuthService.RefreshAsync(login.RefreshToken!));
     }

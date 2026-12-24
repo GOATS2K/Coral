@@ -83,6 +83,9 @@
               <Button AutomationProperties.Name="Albums" Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Albums}}" Command="{Binding GoAlbumsCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Albums}" /><TextBlock Text="Albums" VerticalAlignment="Center" /></StackPanel>
               </Button>
+              <Button AutomationProperties.Name="Tracks" Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Tracks}}" Command="{Binding GoTracksCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Note}" /><TextBlock Text="Tracks" VerticalAlignment="Center" /></StackPanel>
+              </Button>
               <Button AutomationProperties.Name="Playlists" Classes="plain nav" Classes.active="{Binding Section, Converter={x:Static c:Converters.Is}, ConverterParameter={x:Static vm:NavSection.Playlists}}" Command="{Binding GoPlaylistsCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="12"><c:Icon Data="{x:Static t:Icons.Playlists}" /><TextBlock Text="Playlists" VerticalAlignment="Center" /></StackPanel>
               </Button>

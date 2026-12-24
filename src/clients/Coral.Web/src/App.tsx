@@ -19,9 +19,10 @@ import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
 import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
-import { currentAtom, isLightAtom, nowPlayingOpenAtom, systemDarkAtom, userAtom } from './state/atoms'
+import { currentAtom, isLightAtom, nowPlayingOpenAtom, panelWidthAtom, sideWidthAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
+import { Edge, panelLimits, sideLimits } from './ui/Edge'
 import { MenuHost } from './ui/MenuHost'
 import { HeldScanOffer } from './ui/GpuOffer'
 import { ToastHost } from './ui/Toast'
@@ -98,6 +99,8 @@ function Shell() {
           </Routes>
         </div>
         {open && playing && <NowPlayingPanel style={style} />}
+        <Edge side="left" atom={sideWidthAtom} limits={sideLimits} label="Width of the sidebar" />
+        {open && playing && <Edge side="right" atom={panelWidthAtom} limits={panelLimits} label="Width of the panel" />}
       </div>
       <PlayerBar />
       <NarrowChrome />

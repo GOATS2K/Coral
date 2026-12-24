@@ -79,6 +79,9 @@ export const volumeAtom = atom(
 export const autoplayAtom = atomWithStorage('coral.autoplay', true)
 
 export const nowPlayingOpenAtom = atomWithStorage('coral.nowPlayingOpen', false)
+/** The sidebar's width (76: the narrow one) and the right panel's, as the user dragged them. Per device. */
+export const sideWidthAtom = atomWithStorage('coral.sideWidth', 240, undefined, { getOnInit: true })
+export const panelWidthAtom = atomWithStorage('coral.panelWidth', 360, undefined, { getOnInit: true })
 
 /** More like this for the playing track. */
 export const moreLikeThisAtom = atom<Track[]>([])

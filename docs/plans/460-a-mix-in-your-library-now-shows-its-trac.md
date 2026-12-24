@@ -33,7 +33,7 @@ What the engine of #459 gives (`identify-mix`, 585 tracks, 4 threads, both runs 
 
 Taken over from `design/mix-tracklist` (cherry-picked; one conflict in `Slider.tsx`, main's `live` volume is kept). The
 later messages of the user win over the prompt: no alternatives, no time next to the tune in the player, and only the first
-candidate with "Maybe" in place of "A or B".
+match in the row, with "Maybe" in place of "A or B". The other matches are one click away.
 
 Added on this branch for the points left open, with existing components only:
 
@@ -44,6 +44,7 @@ Added on this branch for the points left open, with existing components only:
 | Mix page when the file can't be read | the page error with Try again |
 | Mix page when Coral looks again, or that fails, and the list has lines | the same line or error above the rows, which stay |
 | Mix page when nothing was found | one "ID - ID" row and the empty line |
+| "Maybe · 3 matches", and the list to choose from | the "Maybe" pill as a button, and the Change track dialog with the matches above the search |
 | ··· on the mix page and "Make a tracklist" in track menus | the track menu |
 | Below 768 px: mini player and Now playing show the tune | the same two lines as the player bar |
 
@@ -68,10 +69,11 @@ and logs.
 | Failed | — → "Coral can’t read this file." "Try again" |
 | Nothing found | — → "Coral found no tracks from your library. Import a tracklist, or name the tracks yourself." |
 | Mix menu | — → "Find tracks again", "Remove tracklist" |
-| Tune menu | — → "Play the mix from here", "Play this track", "Go to album", "This is right", "Change track", "Name this track", "Change to ID - ID", "Add a track after this", "Remove" |
-| Row | — → "Maybe", "w/", "ID - ID", "in 03:10" |
+| Tune menu | — → "Play the mix from here", "Play this track", "Go to album", "This is right", "Change track", "Name this track", or "Choose track" with "3 matches" when there are several, "Change to ID - ID", "Add a track after this", "Remove" |
+| Row | — → "Maybe", with several matches "Maybe · 3 matches", in the side panel "Maybe · 3"; "w/", "ID - ID", "in 03:10" |
 | Side panel | — → "Tracklist", "Close the tracklist" |
 | Name dialog | — → title "Change track" or "Name this track", field "Artist - Title", "At 14:18. Choose it from your library, or write its name." "Use this name" |
+| Name dialog, several matches | — → title "Choose track", "At 17:52. Choose a match, search your library, or write its name.", "3 matches" |
 | Import dialog | — → "Import a tracklist", "Paste it here, for example from a YouTube comment. It replaces this tracklist.", "Import", "26 tracks, 24 in your library. Without a time: 1" |
 | Import field, example | — → "00:00 Artist - Title", "01:28 ID - ID", "04:15 Artist - Title" |
 | Export dialog | — → "Export the tracklist", "Copy", "Copied", "Save as .txt" |
@@ -84,6 +86,8 @@ and logs.
 |---|---|
 | A tune's time | — → "Start time 04:15", and "Start time" for its field |
 | A tune's menu | — → "Options for this tune" |
+| The "Maybe" pill with several matches | — → "Maybe. 3 matches. Choose track" |
+| The check in the list | — → "Chosen" |
 | Name field, import field, export field | — → "Track", "Tracklist", "Tracklist as text" |
 
 | Server | — → after |
@@ -129,17 +133,27 @@ In this order:
 5. **Everything else unknown is "ID - ID"** from 30 s, with its times. A gap of under 30 s gets no line of its own: the tune
    before it simply runs on. At the very start there is no tune before, so the first tune starts at 00:00.
 
+**Matches:** each line also gets the tracks it can be, for the list to choose from.
+
+- A match is a title within 0.005 of the first in at least 1 step of the part, with a best score of 0.96. A neighbour's title
+  is left out. Tracks of the same recording count once, as the original.
+- The shown track is first, then the ones with the most steps, then the best score. At most 10.
+- These numbers are a proposal, next to the two of "Maybe". The build checks them on the six real mixes. In the two measured so
+  far, the one "Maybe" has a single match.
+- The matches never decide what gets "Maybe": that keeps its own rule (3 steps, 0.96). "ID - ID" shows no matches.
+
 3 steps is the user's rule: it finds all 8 missing tunes and 3 wrong ones, and those 3 say "Maybe". The engine's own naming
 rules don't change. Coral never makes a "w/" line: it comes from an import.
 
 ### 2. Server: storage
 
-Two SQLite tables and one migration:
+Three SQLite tables and one migration:
 
 - `MixTracklist`: `TrackId` (unique, set to null when the track goes), `FileSizeInBytes`, `DurationInSeconds`, `FileName`,
   `State` (Hidden, Learning, Waiting, Searching, Ready, Failed), `Edited`, `Revision` (concurrency token).
 - `MixTune`: `StartSeconds`, `Order`, `TrackId` (set to null when that track goes), `Artist`, `Title`, `Maybe`, `Over`,
   `ByUser`. Artist and title are also kept for a library tune, so the line keeps its name when the file goes.
+- `MixTuneMatch`: the line, `Position` and `TrackId` (deleted with the track, so a match that is gone is left out).
 
 The end of a tune is the next start. The API gives both. An index on `MixTune.TrackId` answers in which mixes a tune plays.
 
@@ -162,9 +176,12 @@ track again by the same artist and exact title, also after a scan.
 - A change marks its line `ByUser` and the list `Edited`.
 - A new line with no name (from an import, or "Add a track after this") stays free: Coral may name it later. "Change to
   ID - ID" on a named line is the user's choice and stays.
+- A pick from the matches, and "This is right", are the user's choice: the line is `ByUser` and "Maybe" goes. Its matches stay
+  stored, so the user can pick another one later.
 - "Find tracks again" on a list nobody edited replaces it.
 - On an edited list it only names "ID - ID" lines that are not `ByUser`. It never adds, moves or removes a line there. A
-  line gets the found tune that fills at least half of it, never a neighbour's title, and "Maybe" stays "Maybe".
+  line gets the found tune that fills at least half of it, never a neighbour's title, and "Maybe" stays "Maybe". The matches of a `ByUser` line
+  never change.
 - "Remove tracklist" hides it and keeps the lines, so Undo and a later "Make a tracklist" bring the user's work back.
 
 **The user saves while a search runs.** Import and edits work in every state. The worker decides what to do when it saves,
@@ -220,7 +237,7 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 | Call | Does |
 |---|---|
 | `GET /api/mixes` | the mixes with their state, and the suggested track ids. Small, loaded once, like the excluded tracks |
-| `GET /api/mixes/{trackId}` | the mix with state, revision and tunes (start, end, track or name, maybe, over); while Learning also how many tracks are done and the total |
+| `GET /api/mixes/{trackId}` | the mix with state, revision and tunes (start, end, track or name, maybe, over, and the matches as tracks, in order); while Learning also how many tracks are done and the total |
 | `POST /api/mixes` | makes tracklists for these track ids |
 | `POST /api/mixes/{trackId}/find` | finds the tracks again, also after Failed |
 | `PUT /api/mixes/{trackId}/tunes` | saves the whole list with its revision; 409 when it changed since |
@@ -229,7 +246,7 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 | `DELETE /api/mixes/{trackId}` | hides the tracklist or the offer |
 | `GET /api/tracks/{trackId}/mixes` | in which mixes this tune plays, and when |
 
-- One write call covers every edit, the import and Undo. The server compares it with what it has to set `ByUser`.
+- One write call covers every edit, the import and Undo. Each line sends its match ids back, so Undo brings them back too. The server compares it with what it has to set `ByUser`.
 - The parser and the text format move from `Tracklist.tsx` to C# (`TracklistText.cs`), so both apps share one.
 - `/hubs/library` gets `MixChanged(trackId)`: the page fills in when the search is done or another device edits.
   While Learning the page asks again every 5 s for the numbers.
@@ -247,13 +264,16 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 - The cover and the name in the player bar show the tune. The cover opens the tune's album, the title the mix's page.
 - An import that meets a 409 keeps its text: the dialog stays open with the pasted text and says "The tracklist changed. Try
   again." The app loads the new revision, so Import works again. The same on Desktop.
+- With more than one match, the pill and "Choose track" open the list: the matches first, and the library's results once the user
+  types. "Use this name" takes the typed name. The same list opens for a tune that has a name, with a check at the one shown.
+  With one match or none, "Change track" opens the search as before.
 - An edit shows at once and goes back when saving fails. Esc closes the panel, as Up next does.
 
 ### 6. Coral.Desktop
 
 The same in Avalonia: `MixView`, `MixPanel` in the place of Up next, the tune in `PlayerBar` and the mini player, gaps and the
 hover label in `Controls/Bar.cs`, and stepping in `Player.Next` and `Player.Previous`. The keys, media session, taskbar
-buttons and Play on already call those two. `LibraryHub` gets `MixChanged`. It follows the web design with the desktop's own
+buttons and Play on already call those two. `LibraryHub` gets `MixChanged`. It gets the same list of matches. It follows the web design with the desktop's own
 menus and dialogs. Desktop screenshots come with the build.
 
 ### 7. Docs
@@ -262,7 +282,7 @@ The mix page, the panel, the player and the offer go into `docs/design/web/READM
 
 ## Files
 
-New: `Coral.Database.Models/MixTracklist.cs`, `MixTune.cs`, a migration; `Coral.Services/Mixes/TracklistBuilder.cs`,
+New: `Coral.Database.Models/MixTracklist.cs`, `MixTune.cs`, `MixTuneMatch.cs`, a migration; `Coral.Services/Mixes/TracklistBuilder.cs`,
 `TracklistText.cs`, `MixService.cs`, `ChannelWrappers/MixChannel.cs`; `Coral.Dto/Models/MixDtos.cs`;
 `Coral.Api/Controllers/MixesController.cs`, `Workers/MixWorker.cs`; Desktop `Views/MixView.axaml`, `MixPanel.axaml`,
 `ViewModels/Mixes.cs`; `e2e/mixes.spec.ts`.
@@ -278,6 +298,8 @@ Built in this order, each its own commits: server, web, desktop.
 
 - **Tracklist rules** (Coral.Services.Tests): every rule in part 1 with made-up scores, next to `MixNamerTests`. One test per
   number: 2 and 3 steps, 0.959 and 0.96, 29 and 30 s.
+- **Matches:** which titles a part gets, their order and the limit of 10, neighbours left out, the same recording once, 0.959 and
+  0.96; a match whose track is gone is left out; a pick keeps them, and "Find tracks again" doesn't change them.
 - **Same recording:** the same artist and title at a close score is one; another artist is not; a remix, a VIP and a version
   beside the original each stay their own tune; "(Mixed)" gives way to the original, and stays when only a remix or another
   artist's track is there; two parts whose position moves on are one line, and a tune that starts again is two.
@@ -296,7 +318,7 @@ Built in this order, each its own commits: server, web, desktop.
 - **Text:** times in brackets, past the hour, numbered lines, "w/", "ID - ID", lines without a time; export then import gives
   the same list.
 - **Worker** (Coral.Api.Tests): one at a time, goes on after a restart, a missing file gives Failed.
-- **Web e2e**, phone and desktop: the Learning line and its numbers, an import that meets a 409 keeps its text and then works, the rows stay while Coral looks again and when that fails, offer to finished page, edit and Undo, "This is right", import, the tune changes while
+- **Web e2e**, phone and desktop: the Learning line and its numbers, an import that meets a 409 keeps its text and then works, the list of matches from the pill (pick, Undo, replace a pick), the rows stay while Coral looks again and when that fails, offer to finished page, edit and Undo, "This is right", import, the tune changes while
   playing and after a jump, Next and Previous at the edges, the last tune moves the queue on.
 - **Desktop:** `Player` stepping, view tests, and the API client against the built-in server.
 - **Real mixes:** both mixes above through the whole app. Expected: 34 tunes and one "ID - ID" of 40 s, and 19 tunes and one

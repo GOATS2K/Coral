@@ -108,8 +108,14 @@ A 401 of the current session:
   way and with the same mark.
 - The user id is a Guid from the server, saved in `UserDefaults` at sign-in (it is not a secret) and kept after a 401. An
   app updated from an older version has none: it is saved at the next library load.
-- No saved id when an account signs in after a 401: the files stay and that account is saved as theirs. The app can't
-  tell who they belong to.
+- No saved id when an account signs in after a 401 (an updated app whose session ended before its first library load):
+  the app compares the username, which it already keeps in `UserDefaults` after a sign-out. It reads the old one before
+  sign-in writes the new one.
+  - Another username: another account. Everything is deleted before its session starts, as above.
+  - The same username: the files stay, and the new id is saved. This also holds at another server address, which can be
+    the same server (its name or its IP address). A person with the same username on a second server is then not
+    recognised; from the first saved id on, they are.
+  - No username saved either: there was no earlier account to compare with. The files stay.
 
 What is deleted: only Coral's own download files, with names of the form `<track id>.<container>`, in Coral's Downloads
 folder. "Remove all downloads" empties the whole folder today; it gets the same rule.
@@ -119,8 +125,8 @@ folder. "Remove all downloads" empties the whole folder today; it gets the same 
 - With downloads on the phone, Sign out asks, with their size. iOS's own confirmation dialog, as "Remove all downloads"
   uses in Settings.
 - With nothing on the phone it signs out without asking, also when a first download has only started.
-- **Design first:** the dialog is built first, with a `#Preview` and a shot case, and shown as a picture. The rest is built
-  after the user approves it.
+- The dialog is built first, with a `#Preview` and a shot case. Its picture goes to the user with `add_screenshot`, light
+  and dark, before QA. The rest is built meanwhile. If the user changes the dialog, it is changed before QA.
 
 Listening history and saved covers stay on the phone at Sign out. That is today's choice and stays.
 
@@ -169,7 +175,8 @@ Unit tests (`SignOutTests`, no server: a fake transport, a fake `PlaySink`, a fa
 - The app closed during the delete: a new start with the mark finishes it, and nothing of it is listed or picked up.
 - A 401, then the same user: files, list and running downloads as they were.
 - A 401, then another user: everything is gone before the new session starts.
-- A 401 with no saved user id: the files stay and the new id is saved.
+- A 401 with no saved user id: the same username keeps the files, also at another address, and the new id is saved.
+  Another username: everything is gone before the new session starts.
 - Another file in the Downloads folder stays, for Sign out and for Remove all.
 
 UI test (`SignOutUITests/testSignOutStopsTheMusic`): play, sign out, sign in, no mini player, play another album, the
@@ -187,7 +194,8 @@ new tests run three times each. They are not added to CI's smoke tests; the unit
 
 ## Open questions
 
-None. The user decided what happens to downloads (part 4). The dialog's picture waits for approval before the rest is built.
+None. The user decided what happens to downloads (part 4). The user approved the plan. Only the dialog's picture
+still waits for the user: it is shown in light and dark before QA, and the rest is built meanwhile.
 
 ## Found, not part of this task
 

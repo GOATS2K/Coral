@@ -44,8 +44,9 @@ export function onLibrary(l: LibraryListener) {
       .configureLogging(LogLevel.Warning)
       .build()
     c.on('LibraryScanProgress', (scan: ScanMoved) => listeners.forEach((x) => x.progress?.(scan)))
+    c.on('LibraryScanComplete', () => listeners.forEach((x) => x.complete?.()))
     const ended = (scan: { requestId: string }) => listeners.forEach((x) => x.ended?.(scan.requestId))
-    c.on('LibraryScanComplete', (scan: { requestId: string }) => { ended(scan); listeners.forEach((x) => x.complete?.()) })
+    c.on('LibraryScanComplete', ended)
     c.on('LibraryScanFailed', ended)
     c.onreconnected(() => { listeners.forEach((x) => x.reconnected?.()); void tellRunning(c) })
     conn = c

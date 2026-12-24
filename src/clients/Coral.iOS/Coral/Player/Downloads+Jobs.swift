@@ -13,17 +13,18 @@ extension Downloads {
     }
 
     /// Plans the item on the server and takes the tracks' links and sizes from the job.
-    func createJob(_ id: String) async {
+    /// Tracks that failed stay failed, unless it is a `retry`: another track's new links don't start them again.
+    func createJob(_ id: String, retry: Bool = false) async {
         guard let api = app?.api, let i = items.first(where: { $0.id == id }) else { return }
         makes += 1
         let n = makes
-        let work = Task { await make(i, api) }
+        let work = Task { await make(i, api, retry: retry) }
         making[n] = work
         await work.value
         making[n] = nil
     }
 
-    private func make(_ i: Item, _ api: CoralAPI) async {
+    private func make(_ i: Item, _ api: CoralAPI, retry: Bool) async {
         // The same download: one of the same album added later has its own job.
         func listed() -> Bool { items.contains { $0.id == i.id && $0.added == i.added } }
         do {
@@ -40,7 +41,10 @@ extension Downloads {
                 _ = try? await api.run { try await $0.cancelSyncJob(path: .init(syncJobId: job.id)) }
                 return
             }
-            apply(job, to: i.id)
+            let old = items.first { $0.id == i.id }?.jobId
+            apply(job, to: i.id, retry: retry)
+            // After the new job: transcodes both need go on.
+            if let old, old != job.id { cancelJob(old) }
             failed.remove(i.id)
         } catch {
             Self.log.error("job for \(i.title, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
@@ -52,9 +56,13 @@ extension Downloads {
         run()
     }
 
-    private func apply(_ job: SyncJob, to id: String) {
+    private func apply(_ job: SyncJob, to id: String, retry: Bool) {
+        let failed = retry ? [] : items.first { $0.id == id }?.entries.filter { $0.status == "Failed" } ?? []
+        let errors = Dictionary(failed.map { ($0.track.id, $0.error) }, uniquingKeysWith: { a, _ in a })
         apply(jobId: job.id, entries: job.tracks.map { t in
-            Entry(track: Track(t.track), container: t.container, size: t.fileSizeInBytes, status: t.status.rawValue, link: t.link, error: t.error)
+            var e = Entry(track: Track(t.track), container: t.container, size: t.fileSizeInBytes, status: t.status.rawValue, link: t.link, error: t.error)
+            if let error = errors[e.track.id] { (e.status, e.error) = ("Failed", error) }
+            return e
         }, to: id)
     }
 

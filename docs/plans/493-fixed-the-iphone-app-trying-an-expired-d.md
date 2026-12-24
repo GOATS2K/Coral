@@ -45,11 +45,20 @@ Adding 401 to the list alone would fix the first fault and make the described lo
    removed, stopped or added again.
 3. **Signed out, `replan` stops there.** The item also goes in `failed`, as when the server can't be reached.
 4. **`resume()` makes a new job for each item in the set**, next to the items with no job. Sign-in already calls it.
-5. **A new link that is refused too fails the track**, with Retry, as an HTTP 500 does today. Without this, a proxy
-   that answers 401 to every file would make a loop while signed in. The mark is per track. It goes when the file lands,
-   on Retry and at sign-in.
+5. **A new link that is refused soon fails the track**, with Retry, as an HTTP 500 does today. Without this, a proxy
+   that answers 401 to every file would make a loop while signed in.
+   - "Soon" is within 1 hour of asking for the new links. After that a refused link gets a new one, as the first did, so a
+     link that ends after its own 24 h is replaced again.
+   - The time is kept per album, playlist, artist or track download (`renewed`, in memory), so several refused tracks end
+     after one round together. It is the time of day: the app's idle clock stands still while the phone sleeps.
+   - Retry and a sign-in clear it before the new links start.
+   - A failed track stays failed when another track brings a new job. Only Retry starts it again.
 6. **A late answer of the old session** no longer marks an item failed after a new sign-in (`make` checks that its
    session is still the current one).
+7. **The old server job is cancelled** when its new one is made (`DELETE /api/downloads/jobs/{id}`, which the app already
+   uses). It goes after the new job exists, so transcodes both need go on. This also holds for Retry.
+
+A new job that fails (offline) waits for the next launch or Retry, as today.
 
 After a relaunch while signed out the set is empty. A link is then tried at most once more, and the item waits again.
 
@@ -64,10 +73,11 @@ No new words. A waiting download uses what is there: "Waiting for the server" in
 
 | File | Change |
 | --- | --- |
-| `Coral/Player/DownloadRunner.swift` | 401, `replan` with no session, `enqueue` skips waiting items, a second refusal fails the track |
-| `Coral/Player/Downloads.swift` | the two sets, `resume()`, `start`, `retry`, `remove`, `deleteAll` and `stopQueue` clear them |
-| `Coral/Player/Downloads+Jobs.swift` | `apply` ends the wait, the check of the session after an error |
+| `Coral/Player/DownloadRunner.swift` | 401, `replan` with no session, `enqueue` skips waiting items, a refusal within an hour of new links fails the track |
+| `Coral/Player/Downloads.swift` | the set, the times, `resume()`, `start`, `retry`, `remove`, `deleteAll` and `stopQueue` clear them |
+| `Coral/Player/Downloads+Jobs.swift` | `apply` ends the wait and keeps failed tracks failed, the old job is cancelled, the check of the session after an error |
 | `CoralTests/DownloadLinkRenewalTests.swift` | new |
+| `CoralTests/SignOutTests.swift` | its fake server (as #515 left it) also notes the paths |
 | `CoralTests/DownloadSessionTests.swift` | 3 tests relied on the loop (no app, same link started again): their refused-link parts move to the new file, which has a signed-in app with a fake server. The fake transport notes each link |
 
 ## Tests
@@ -82,6 +92,11 @@ main:
 - The finished file of the same album is still on the phone and listed, before and after.
 - Another account signs in: the downloads go, as in #488.
 - A new link that is refused too: the track fails, no third request. Retry makes a new job.
+- A link that ends a day later, again and again: a new one each time.
+- Two and three refused tracks in one album: one new job, each track starts once more and then fails.
+- A failed track isn't started again by another track's new job.
+- Refused twice, signed out in between: the sign-in starts with no mark, and gives one more round.
+- The old job is cancelled, once, after the new one is made.
 - Stop while a download waits: the next sign-in doesn't bring the stopped tracks back.
 - The old session's job request fails after the new sign-in: the item is not marked failed.
 
@@ -95,5 +110,6 @@ Then:
 
 ## Decided
 
-The user approved the plan: both faults are fixed here. Proposed pull request title: "Fixed iPhone downloads failing when
+The user approved both fixes, and asked for the 1 hour rule, the tests with several refused tracks and the cancelled old
+job. Both faults are fixed here. Proposed pull request title: "Fixed iPhone downloads failing when
 their link expired, or trying again and again while signed out".

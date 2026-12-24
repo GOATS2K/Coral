@@ -93,8 +93,8 @@ final class Downloads {
     @ObservationIgnored var lastTransfer: TimeInterval = 0
     /// Items whose links the server refused: nothing of them starts until a new job brings new links.
     @ObservationIgnored var needsLinks: Set<String> = []
-    /// Item → its tracks whose link was refused, until the file lands: a second refusal fails the track.
-    @ObservationIgnored var refusedLinks: [String: Set<String>] = [:]
+    /// Item → when refused links were last replaced. Not kept across a sign-in or Retry.
+    @ObservationIgnored var renewed: [String: Date] = [:]
     @ObservationIgnored var runner: Task<Void, Never>?
     @ObservationIgnored var watchdog: Task<Void, Never>?
     @ObservationIgnored private var reader: Task<Void, Never>?
@@ -106,6 +106,8 @@ final class Downloads {
     #endif
     /// The clock, for the idle limit (tests move it).
     @ObservationIgnored var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    /// The time of day, for the age of links: `now` stands still while the phone sleeps (tests move it).
+    @ObservationIgnored var date: () -> Date = { .now }
     @ObservationIgnored private(set) lazy var live = LiveDownloads(self)
     @ObservationIgnored let meter = DownloadMeter()
     @ObservationIgnored let store: DownloadStore?
@@ -382,8 +384,8 @@ final class Downloads {
 
     func retry(_ i: Item) {
         failed.remove(i.id)
-        refusedLinks[i.id] = nil
-        Task { await createJob(i.id) }
+        renewed[i.id] = nil
+        Task { await createJob(i.id, retry: true) }
     }
 
     func remove(_ i: Item) {
@@ -439,7 +441,7 @@ final class Downloads {
         items = []
         failed.removeAll()
         needsLinks.removeAll()
-        refusedLinks.removeAll()
+        renewed.removeAll()
         files = [:]
         bytesOnDisk = 0
         onDisk += 1
@@ -528,7 +530,7 @@ final class Downloads {
         Task {
             await ready()
             failed.removeAll()
-            refusedLinks.removeAll()
+            renewed.removeAll()
             for i in items where i.jobId == nil || needsLinks.contains(i.id) {
                 Task { await createJob(i.id) }
             }

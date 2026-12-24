@@ -356,6 +356,37 @@ public class SearchPagingTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task DownloadedOnlyUnderAllQueues500FromTheTrackOn()
+    {
+        // One download with all 1,200 tracks.
+        var album = Guid.NewGuid();
+        _api.Sync(DownloadScope.Album, album, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(new SyncJobDto
+        {
+            Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.Now, Scope = SyncJobScope.Album, ScopeId = album,
+            Delivery = "original", Quality = "original", Status = SyncJobStatus.Ready,
+            Tracks = _tracks.Select(t => new DownloadTrackDto
+            {
+                Track = t, SearchText = t.Title, Status = DownloadStatus.Ready, Container = "flac", Transcoded = false, FileSizeInBytes = 4,
+                Link = $"http://127.0.0.1:5036/api/downloads/file/{t.Id}",
+            }).ToList(),
+        }));
+        // The files are there already, so nothing has to download.
+        var music = Directory.CreateDirectory(Path.Combine(_root, "music")).FullName;
+        foreach (var t in _tracks) File.WriteAllBytes(Path.Combine(music, $"{t.Id}.flac"), [1, 2, 3, 4]);
+        _store.Download(new DownloadItem(DownloadScope.Album, album, "Reef", "Album", [], "original", null, [], DateTimeOffset.Now));
+        await Reached(() => _store.LocalTracks().Count() == 1200);
+        var ui = await Shell();
+        var page = await Open(ui, SearchFilter.All);
+        page.DownloadedOnly = true;
+        await Reached(() => page.Tracks.Count == 1200);
+
+        page.ShownTracks.ElementAt(3).PlayCommand.Execute(null);
+
+        Assert.Equal(page.Tracks.Take(503).Select(r => r.Track.Id), Queue(ui));
+        Assert.Equal(3, ui.Player.Index);
+    }
+
+    [AvaloniaFact]
     public async Task DownloadsSavedWithoutSearchTextGetItOnceWhenOnline()
     {
         var track = _tracks[0];

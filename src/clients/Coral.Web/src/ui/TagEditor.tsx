@@ -1,17 +1,19 @@
 import { useAtom } from 'jotai'
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { andList, plural } from '../lib/format'
 import { Cover } from './Cover'
 import { CoverDialog, CoverPicker, useCoverDrop, type CoverChange } from './CoverEditor'
 import { Dialog } from './Dialog'
 import * as I from './icons'
-import { tagEditorAtom, type TagEditorRequest, type TagTab } from '../state/tagEditor'
+import { notSavedAtom, showNotSaved, tagEditorAtom, type TagEditorRequest, type TagTab } from '../state/tagEditor'
+import { notSaved, readCredits, rememberNameTemplate, renameFiles, saveCover, savedToast, saveTags, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
+import { showToast } from '../state/toast'
 import { noCleanup, type Case, type Cleanup, type Swap } from './tagCleanup'
-import { artistCredits, baseName, bestPattern, bestRename, keyOf, type Piece, folderOf, formatPattern, patterns, readPattern, titleCredits, type TagFile } from './tagPattern'
+import { artistCredits, baseName, bestPattern, bestRename, keyOf, type Piece, folderOf, formatPattern, patterns, readPattern, titleCredits, type Credit, type TagFile } from './tagPattern'
 
 /*
- * DESIGN ONLY (task 463): the tag editor as the user approved it: one dialog with four tabs, drawn from the files given
- * to openTagEditor. Nothing is saved yet.
+ * The tag editor (admins): one dialog with four tabs, drawn from the files openTagEditor gets from the server. Every
+ * save goes to the server, which writes the files safely or keeps the change only in Coral.
  */
 
 /** Every tag a scan stores: each always has its place, also when it is empty. Any other tag shows its own name. */
@@ -56,11 +58,14 @@ function room(k: string, files: TagFile[]) {
 
 type Edits = Record<string, string>
 
+/** A file's own key in edits and lists: its track (two music folders may hold the same path). */
+const fileKey = (f: TagFile) => f.id ?? f.path
+
 /** One field for all files, or for one (of). Its name sits above it, small. */
 function Field({ k, files, edits, set, of, quiet, label, end }: {
   k: string; files: TagFile[]; edits: Edits; set: (key: string, value: string) => void; of?: TagFile; quiet?: boolean; label?: string; end?: React.ReactNode
 }) {
-  const id = of ? `${of.path}|${k}` : k
+  const id = of ? `${fileKey(of)}|${k}` : k
   const values = new Set((of ? [of] : files).map((f) => f.tags[k] ?? ''))
   const was = values.size === 1 ? [...values][0] : null
   const shown = edits[id] ?? was
@@ -83,9 +88,18 @@ function Field({ k, files, edits, set, of, quiet, label, end }: {
 
 /** The guests and remixers Coral finds in a title and an artist, as small square pills beside the main artist. */
 function Roles({ f, edits, single }: { f: TagFile; edits: Edits; single: boolean }) {
-  const get = (k: string) => edits[single ? k : `${f.path}|${k}`] ?? f.tags[k] ?? ''
-  const credits = [...artistCredits(get('artist')), ...titleCredits(get('title'))].filter((c) => c.role !== 'Main')
-  return credits.length ? <span className="te-roles">{credits.map((c) => <span key={c.role + c.name} className="te-role"><i>{c.role}</i>{c.name}</span>)}</span> : null
+  const get = (k: string) => edits[single ? k : `${fileKey(f)}|${k}`] ?? f.tags[k] ?? ''
+  const artist = get('artist')
+  const title = get('title')
+  // Drawn at once from the same rules, then from the server, which knows the admin's never-split names
+  const [credits, setCredits] = useState<Credit[]>(() => [...artistCredits(artist), ...titleCredits(title)])
+  useEffect(() => {
+    let live = true
+    const wait = setTimeout(() => void readCredits(artist, title).then((c) => { if (live) setCredits(c as Credit[]) }), 250)
+    return () => { live = false; clearTimeout(wait) }
+  }, [artist, title])
+  const shown = credits.filter((c) => c.role !== 'Main')
+  return shown.length ? <span className="te-roles">{shown.map((c) => <span key={c.role + c.name} className="te-role"><i>{c.role}</i>{c.name}</span>)}</span> : null
 }
 
 /** Compilation: a checkbox, half ticked when the files differ. */
@@ -101,8 +115,12 @@ function Compilation({ files, edits, set }: { files: TagFile[]; edits: Edits; se
   )
 }
 
-function TagsPane({ files, edits, set }: { files: TagFile[]; edits: Edits; set: (key: string, value: string) => void }) {
-  const [added, setAdded] = useState<number[]>([])
+/** A tag added with "Add tag": its name and value. */
+export type NewTag = { name: string; value: string }
+
+function TagsPane({ files, edits, set, added, setAdded }: {
+  files: TagFile[]; edits: Edits; set: (key: string, value: string) => void; added: NewTag[]; setAdded: (a: NewTag[]) => void
+}) {
   const single = files.length === 1
   const field = (k: string) => <Field key={k} k={k} files={files} edits={edits} set={set} />
   const others = rows(files).map((x) => x.key).filter((k) => !known.some(([n]) => n === k))
@@ -125,7 +143,7 @@ function TagsPane({ files, edits, set }: { files: TagFile[]; edits: Edits; set: 
         <section className="te-tracks" aria-label="Tracks">
           <div className="te-tr te-th" aria-hidden="true"><span>#</span><span>Title</span><span>Artist</span><span>Key</span><span>BPM</span><span>ISRC</span></div>
           {files.map((f) => (
-            <div className="te-tr" key={f.path}>
+            <div className="te-tr" key={fileKey(f)}>
               <Field k="track" of={f} files={files} edits={edits} set={set} quiet />
               <Field k="title" of={f} files={files} edits={edits} set={set} quiet />
               <Field k="artist" of={f} files={files} edits={edits} set={set} quiet end={<Roles f={f} edits={edits} single={false} />} />
@@ -135,27 +153,35 @@ function TagsPane({ files, edits, set }: { files: TagFile[]; edits: Edits; set: 
         </section>
       )}
       <section className="te-others" aria-label="Other tags">
-        {(others.length > 0 || added.length > 0) && <h3>Other tags</h3>}
+        {(others.length > 0 || added.length > 0 || files.some((f) => f.appData?.length)) && <h3>Other tags</h3>}
         <div className="te-grid more">
           {others.map(field)}
-          {added.map((n) => (
-            <span className="te-field te-new" key={n}>
-              <input className="te-name-in" placeholder="Name" aria-label="Tag name" autoFocus />
-              <input className="te-in" placeholder="Value" aria-label="Value" />
+          {added.map((n, i) => (
+            <span className="te-field te-new" key={i}>
+              <input className="te-name-in" placeholder="Name" aria-label="Tag name" autoFocus value={n.name} spellCheck={false}
+                onChange={(e) => setAdded(added.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+              <input className="te-in" placeholder="Value" aria-label="Value" value={n.value} spellCheck={false}
+                onChange={(e) => setAdded(added.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
             </span>
           ))}
+          {/* Other apps' data, one line each, read-only: a save keeps it byte for byte */}
+          {[...new Set(files.flatMap((f) => (f.appData ?? []).map((a) => a.name)))].map((name) => (
+            <label className="te-field data wide" key={`data-${name}`}>
+              <span className="te-name">{name}</span>
+              <input className="te-in" readOnly value="Data of another app, for example Serato" title="Data of another app, for example Serato" data-no-focus="" />
+            </label>
+          ))}
         </div>
-        <button type="button" className="te-add" onClick={() => setAdded([...added, added.length])}><I.Plus size={16} />Add tag</button>
+        <button type="button" className="te-add" onClick={() => setAdded([...added, { name: '', value: '' }])}><I.Plus size={16} />Add tag</button>
       </section>
     </>
   )
 }
 
 /** Where tag changes go. Shown left of the dialog's buttons. */
-function SaveTo({ value, folder }: { value: 'files' | 'folder' | 'coral'; folder?: boolean }) {
-  const [picked, setV] = useState(value)
+export function SaveTo({ value, onChange: setV, folder }: { value: Target; onChange: (v: Target) => void; folder?: boolean }) {
   // Folder is for a cover only: on the other tabs it means the files.
-  const v = picked === 'folder' && !folder ? 'files' : picked
+  const v = value === 'folder' && !folder ? 'files' : value
   return (
     <span className="tag-saveto">
       <span id="saveto-label">Save to</span>
@@ -222,15 +248,17 @@ function renames(pattern: string, files: TagFile[]) {
     const out = formatPattern(pattern, f)
     const now = baseName(f.path)
     const parts = splitPath(out.pieces)
-    const folder = parts.folder.map((p) => p.text).join('')
-    const name = parts.file.map((p) => p.text).join('') + now.slice(now.lastIndexOf('.'))
+    // As the server cleans them: no spaces at the ends of a part, no dots at its end
+    const clean = (t: string) => t.trim().replace(/[. ]+$/, '')
+    const folder = parts.folder.map((p) => p.text).join('').split('/').map(clean).join('/')
+    const name = clean(parts.file.map((p) => p.text).join('')) + now.slice(now.lastIndexOf('.'))
     const blocked = out.empty.length > 0
     const moves = !blocked && !!folder && !`/${folderOf(f.path).replaceAll('\\', '/')}`.endsWith(`/${folder}`)
     return { f, now, name, folder: blocked ? '' : folder, blocked, needs: out.empty, moves, changes: !blocked && (moves || name !== now), replaced: out.replaced }
   })
   // Two files can't share a name in one folder, and a name can't be blank. Windows and macOS ignore case.
   const target = (x: (typeof results)[number]) => (x.blocked ? x.f.path : `${x.folder || folderOf(x.f.path)}/${x.name}`).replaceAll('\\', '/').toLowerCase()
-  const blank = results.some((x) => !x.blocked && !x.name.slice(0, x.name.lastIndexOf('.')).trim())
+  const blank = results.some((x) => !x.blocked && (!x.name.slice(0, x.name.lastIndexOf('.')).trim() || (!!x.folder && x.folder.split('/').includes(''))))
   const error = files.map((f) => formatPattern(pattern, f).error).find(Boolean)
     ?? (blank ? 'The template gives no file name.' : new Set(results.map(target)).size < results.length ? 'Some files would get the same name.' : undefined)
   return { results, error, count: error ? 0 : results.filter((x) => x.changes).length }
@@ -256,7 +284,7 @@ function RenamePane({ files, pattern, setPattern, open }: { files: TagFile[]; pa
         <>
           <ul className="dlg-files tag-preview" aria-label="New names">
             {results.map((x, i) => (
-              <Fragment key={x.f.path}>
+              <Fragment key={fileKey(x.f)}>
                 {x.folder && x.folder !== results[i - 1]?.folder && <li className="tag-folder"><I.Folder size={16} /><span className="ell">{x.folder}</span></li>}
                 <li className={x.blocked || x.name === x.now ? 'same' : ''}>
                   <span className="head"><span className="ell">{x.blocked ? x.now : x.name}</span></span>
@@ -321,7 +349,7 @@ function NamesPane({ files, pattern, setPattern, open, cleanup, setCleanup }: {
           <thead><tr>{names.map((n) => <th key={n} className={keyOf(n) === 'date' ? 'short date' : shortTags.has(keyOf(n)) ? 'short' : ''}>{tagName(keyOf(n))}</th>)}</tr></thead>
           <tbody>
             {read.map(({ f, values }) => (
-              <tr key={f.path}>
+              <tr key={fileKey(f)}>
                 {values ? values.map((v, i) => <td key={i} className="ell">{v}</td>)
                   : <td colSpan={names.length} className="miss"><span className="ell">{baseName(f.path)}</span><span className="tag-nofit">No match</span></td>}
               </tr>
@@ -347,24 +375,93 @@ function confirmLabel(tab: TagTab, n: number) {
   return 'Save'
 }
 
+/** What the Tags tab changes in each file: shared fields for every file, a row's fields for its own. */
+function tagChanges(files: TagFile[], edits: Edits, added: NewTag[]): TrackChanges[] {
+  return files.map((f) => {
+    const tags: Record<string, string | null> = {}
+    for (const [id, value] of Object.entries(edits)) {
+      const bar = id.lastIndexOf('|')
+      const [path, key] = bar < 0 ? [null, id] : [id.slice(0, bar), id.slice(bar + 1)]
+      if (path !== null && path !== fileKey(f)) continue
+      if (value !== (f.tags[key] ?? '')) tags[key] = value.trim() === '' ? null : value
+    }
+    for (const n of added) {
+      const name = n.name.trim().toLowerCase()
+      if (name && n.value !== (f.tags[name] ?? '')) tags[name] = n.value === '' ? null : n.value
+    }
+    return { trackId: f.id!, tags, stamp: f.stamp }
+  }).filter((c) => Object.keys(c.tags).length > 0)
+}
+
+/** What Filename to tag changes in each file. */
+function nameChanges(files: TagFile[], pattern: string, cleanup: Cleanup): TrackChanges[] {
+  return files.map((f) => {
+    const x = readPattern(pattern, f, cleanup)
+    const tags: Record<string, string | null> = {}
+    x.values?.forEach((v, i) => { const key = keyOf(x.names[i]); if (!sameValue(v, f.tags[key] ?? '')) tags[key] = v })
+    return { trackId: f.id!, tags, stamp: f.stamp }
+  }).filter((c) => Object.keys(c.tags).length > 0)
+}
+
 /** The editor: one dialog, the four jobs as tabs. */
 function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   const [tab, setTab] = useState<TagTab>(r.tab ?? 'tags')
   const [edits, setEdits] = useState<Edits>(r.edits ?? {})
+  const [added, setAdded] = useState<NewTag[]>([])
   const [cover, setCover] = useState<CoverChange>()
+  const [saveTo, setSaveTo] = useState<Target>(r.saveTo ?? 'files')
+  const [busy, setBusy] = useState(false)
   const over = useCoverDrop((c) => { setCover(c); setTab('cover') })
   const files = r.files
   const [pattern, setPattern] = useState(() => r.pattern ?? bestRename(r.files))
   const count = renames(pattern, files).count
   const [namesPattern, setNamesPattern] = useState(() => r.pattern ?? bestPattern(r.files))
   const [cleanup, setCleanup] = useState(noCleanup)
-  // Something to save: at least one file fits the template, and a tag in it would change.
-  const reads = files.some((f) => { const x = readPattern(namesPattern, f, cleanup); return x.values?.some((v, i) => !sameValue(v, f.tags[keyOf(x.names[i])] ?? '')) })
+  const ids = files.map((f) => f.id!).filter(Boolean)
+  const tagSave = tagChanges(files, edits, added)
+  const namesSave = nameChanges(files, namesPattern, cleanup)
   const artist = new Set(files.map((f) => f.tags.album_artist || f.tags.artist || ''))
-  const changed = Object.keys(edits).length > 0
+  // Folder is offered for a cover only, when the folder holds this one album
+  const to = saveTo === 'folder' && (tab !== 'cover' || !r.folderCover) ? 'files' : saveTo
+
+  /** Files that could not be saved open the "not saved" dialog, each with Save in Coral. */
+  const after = (result: SaveResult, kind: 'tags' | 'rename' | 'cover', inCoral?: (ids: string[]) => Promise<SaveResult>) => {
+    savedToast(result, kind)
+    const failed = notSaved(result)
+    if (failed.length) {
+      showNotSaved({
+        results: failed, saved: result.saved,
+        saveInCoral: async (only) => { if (inCoral) savedToast(await inCoral(only), kind) },
+      })
+    }
+  }
+
+  const confirm = async () => {
+    setBusy(true)
+    try {
+      if (tab === 'tags' || tab === 'names') {
+        const changes = tab === 'tags' ? tagSave : namesSave
+        const result = await saveTags(changes, to === 'coral' ? 'coral' : 'files')
+        if (tab === 'names') void rememberNameTemplate(namesPattern)
+        after(result, 'tags', (only) => saveTags(changes.filter((c) => only.includes(c.trackId)), 'coral'))
+      } else if (tab === 'rename') {
+        after(await renameFiles(ids, pattern), 'rename')
+      } else if (cover !== undefined) {
+        const picture = cover ? await (await fetch(cover.url)).blob() : null
+        after(await saveCover(ids, picture, to), 'cover', () => saveCover(ids, picture, 'coral'))
+      }
+      close()
+    } catch (e) {
+      showToast({ text: e instanceof Error ? e.message : 'Coral could not save the changes.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <Dialog step="Edit tags" title={r.title} onCancel={close} onConfirm={close} confirm={confirmLabel(tab, count)} className={`tag-editor${files.length > 1 ? ' many' : ''}`} confirmDisabled={(tab === 'tags' && !changed) || (tab === 'cover' && cover === undefined) || (tab === 'rename' && !count) || (tab === 'names' && !reads)}
-      aside={tab !== 'rename' && <SaveTo value={r.saveTo ?? 'files'} folder={tab === 'cover'} />}>
+    <Dialog step="Edit tags" title={r.title} onCancel={close} onConfirm={() => void confirm()} confirm={confirmLabel(tab, count)} className={`tag-editor${files.length > 1 ? ' many' : ''}`}
+      confirmDisabled={busy || (tab === 'tags' && !tagSave.length) || (tab === 'cover' && cover === undefined) || (tab === 'rename' && !count) || (tab === 'names' && !namesSave.length)}
+      aside={tab !== 'rename' && <SaveTo value={to} onChange={setSaveTo} folder={tab === 'cover' && r.folderCover} />}>
       <p className="te-sub ell">{[artist.size === 1 ? [...artist][0] : null, plural(files.length, 'file')].filter(Boolean).join(' · ')}</p>
       <button type="button" className="te-cover" aria-label="Cover" onClick={() => setTab('cover')}>
         {cover ? <img src={cover.url} alt="" className="te-cover-art" /> : <Cover artwork={cover === null ? null : r.artwork} alt="" size="small" className="te-cover-art" />}
@@ -375,7 +472,9 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
       </div>
       <div className="tag-body">
         {/* Always there, unseen on the other tabs: the dialog keeps the size its tags need, so the buttons never move. */}
-        <div className="te-pane" inert={tab !== 'tags'} data-hidden={tab !== 'tags' || undefined}><TagsPane files={files} edits={edits} set={(k, v) => setEdits({ ...edits, [k]: v })} /></div>
+        <div className="te-pane" inert={tab !== 'tags'} data-hidden={tab !== 'tags' || undefined}>
+          <TagsPane files={files} edits={edits} set={(k, v) => setEdits({ ...edits, [k]: v })} added={added} setAdded={setAdded} />
+        </div>
         {tab !== 'tags' && (
           <div className="te-pane">
             {tab === 'rename' && <RenamePane files={files} pattern={pattern} setPattern={setPattern} open={r.patternsOpen} />}
@@ -393,20 +492,23 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
  * with its reason and "Save in Coral". A file that is playing or in use isn't mentioned anywhere: it counts as saved,
  * and Coral writes it by itself as soon as it is free.
  */
-function Failed({ r, close }: { r: TagEditorRequest; close: () => void }) {
-  const stuck = (r.failed ?? []).filter((f) => !f.busy)
-  const saved = r.files.length - stuck.length
+function Failed() {
+  const [n, setN] = useAtom(notSavedAtom)
+  const [done, setDone] = useState<string[]>([])
+  if (!n) return null
+  const close = () => { setN(null); setDone([]) }
+  const stuck = n.results.filter((f) => !done.includes(f.trackId))
   return (
-    <Dialog title={`${plural(stuck.length, 'file')} not saved`} onCancel={close} onConfirm={close} confirm="Done" single="confirm" className="files">
-      <p className="dlg-body">{plural(saved, 'file')} saved.</p>
+    <Dialog title={`${plural(n.results.length, 'file')} not saved`} onCancel={close} onConfirm={close} confirm="Done" single="confirm" className="files">
+      {n.saved > 0 && <p className="dlg-body">{plural(n.saved, 'file')} saved.</p>}
       <ul className="dlg-files tag-failed">
         {stuck.map((f) => (
-          <li key={f.name}>
+          <li key={f.trackId}>
             <span className="tag-failed-t">
-              <span className="head"><span className="ell">{f.name}</span></span>
+              <span className="head"><span className="ell">{f.fileName}</span></span>
               <span className="does">{f.reason}</span>
             </span>
-            <button type="button" className="pill small">Save in Coral</button>
+            {f.canSaveInCoral && <button type="button" className="pill small" onClick={() => void n.saveInCoral([f.trackId]).then(() => setDone([...done, f.trackId]))}>Save in Coral</button>}
           </li>
         ))}
       </ul>
@@ -417,10 +519,13 @@ function Failed({ r, close }: { r: TagEditorRequest; close: () => void }) {
 /** The editor and the "not saved" dialog, over any page. */
 export function TagEditor() {
   const [r, setR] = useAtom(tagEditorAtom)
-  if (!r) return <CoverDialog saveTo={<SaveTo value="files" folder />} />
-  const close = () => setR(null)
-  // Only files that really can't be saved open the dialog.
-  if (r.failed?.some((f) => !f.busy)) return <Failed r={r} close={close} />
-  if (r.failed) return null
-  return <TagDialog r={r} close={close} />
+  const [coverTo, setCoverTo] = useState<Target>('files')
+  return (
+    <>
+      {r ? <TagDialog key={r.files.map((f) => f.id).join()} r={r} close={() => setR(null)} />
+        : <CoverDialog saveTo={(folder) => <SaveTo value={coverTo} onChange={setCoverTo} folder={folder} />} saveToValue={coverTo} />}
+      <Failed />
+    </>
+  )
 }
+

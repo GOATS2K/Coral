@@ -1,0 +1,100 @@
+import { api, get, type Schemas } from '../api/client'
+import { invalidateLibrary } from '../api/queries'
+import { plural } from './format'
+import { showToast } from '../state/toast'
+import type { TagFile } from '../ui/tagPattern'
+
+/** The tag editor's calls to the server: reading, saving, renaming, covers, undo and the user's settings. */
+
+export type SaveTo = 'files' | 'folder' | 'coral'
+export type FileResult = Schemas['FileResultDto']
+export type SaveResult = Schemas['TagsSaveResultDto']
+
+const target = (to: SaveTo): Schemas['SaveTarget'] => (to === 'coral' ? 'Coral' : to === 'folder' ? 'Folder' : 'Files')
+
+/** One file as the editor works on it: the TagFile the panes draw, and what the server said about it. */
+export function tagFile(t: Schemas['TrackTagsDto']): TagFile {
+  const tags: Record<string, string> = {}
+  for (const tag of t.tags) if (tag.value != null) tags[tag.key] = tag.value
+  return {
+    path: t.folder ? `${t.folder}/${t.fileName}` : t.fileName,
+    tags,
+    id: t.trackId,
+    stamp: t.stamp,
+    writable: t.writable,
+    appData: t.appData,
+  }
+}
+
+/** The tags of the tracks, in their order. */
+export async function readTags(trackIds: string[]) {
+  return (await get(api.POST('/api/tracks/tags/read', { body: { trackIds } }))).map(tagFile)
+}
+
+export async function loadSettings(): Promise<{ saveTo: 'files' | 'coral'; recentRename: string[]; recentNames: string[] }> {
+  const s = await get(api.GET('/api/tracks/tags/settings'))
+  return { saveTo: s.saveTo === 'Coral' ? 'coral' : 'files', recentRename: s.recentRenameTemplates, recentNames: s.recentNameTemplates }
+}
+
+export async function rememberNameTemplate(template: string) {
+  const s = await get(api.GET('/api/tracks/tags/settings'))
+  const recent = [template, ...s.recentNameTemplates.filter((t) => t !== template)].slice(0, 10)
+  await api.PUT('/api/tracks/tags/settings', { body: { ...s, recentNameTemplates: recent } })
+}
+
+/** Whether "Folder" can be offered for a cover: the tracks are one album alone in its folder. */
+export async function folderOffered(trackIds: string[]) {
+  return (await get(api.POST('/api/tracks/cover/targets', { body: { trackIds } }))).folderOffered
+}
+
+/** The guests and remixers Coral reads from an artist and a title, as the scan will. Cached per pair. */
+const credits = new Map<string, Promise<Schemas['CreditDto'][]>>()
+export function readCredits(artist: string, title: string) {
+  const key = `${artist}\u0000${title}`
+  let found = credits.get(key)
+  if (!found) {
+    found = get(api.POST('/api/tracks/tags/credits/preview', { body: { artist, title } })).catch(() => [])
+    credits.set(key, found)
+  }
+  return found
+}
+
+/** Changes per track: a tag set to "" or null is removed. */
+export type TrackChanges = { trackId: string; tags: Record<string, string | null>; stamp?: string }
+
+export async function saveTags(changes: TrackChanges[], to: 'files' | 'coral') {
+  return get(api.PATCH('/api/tracks/tags', { body: { tracks: changes, saveTo: target(to) } }))
+}
+
+export async function renameFiles(trackIds: string[], template: string) {
+  return get(api.POST('/api/tracks/rename', { body: { trackIds, template } }))
+}
+
+/** A new cover (a picture), or none (null), for the tracks. */
+export async function saveCover(trackIds: string[], picture: File | Blob | null, to: SaveTo) {
+  if (!picture) return get(api.DELETE('/api/tracks/cover', { body: { trackIds, saveTo: target(to) } }))
+  const form = new FormData()
+  form.append('picture', picture)
+  for (const id of trackIds) form.append('trackIds', id)
+  form.append('saveTo', target(to))
+  const response = await fetch('/api/tracks/cover', { method: 'PUT', body: form, credentials: 'include' })
+  if (!response.ok) throw new Error(((await response.json().catch(() => null)) as { error?: string } | null)?.error ?? 'The cover could not be saved.')
+  return (await response.json()) as SaveResult
+}
+
+/** The toast after a save, with Undo. Files that wait count as saved: Coral writes them when they are free. */
+export function savedToast(result: SaveResult, kind: 'tags' | 'rename' | 'cover') {
+  void invalidateLibrary()
+  if (!result.saved) return
+  const text = kind === 'rename' ? `Renamed ${plural(result.saved, 'file')}.` : kind === 'cover' ? 'Saved the cover.' : `Saved ${plural(result.saved, 'file')}.`
+  showToast({ text, undo: result.canUndo ? () => void undoLast() : undefined })
+}
+
+export async function undoLast() {
+  const result = await get(api.POST('/api/tracks/tags/undo'))
+  void invalidateLibrary()
+  if (result.results.some((r) => r.outcome === 'NotSaved')) showToast({ text: 'This file changed since.' })
+}
+
+/** The files a save could not write and why; files that wait are not among them. */
+export const notSaved = (result: SaveResult) => result.results.filter((r) => r.outcome === 'NotSaved' && r.reason)

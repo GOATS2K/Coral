@@ -1,13 +1,24 @@
 import { applyCase, hasCase, noCleanup, swapText, type Cleanup } from './tagCleanup'
 
 /*
- * DESIGN ONLY (task 463): a stand-in for the server's pattern engine, so the tag editor's design shows real results.
- * Patterns use curly braces: {albumartist} - {album} ({year}) [{label}]/{track} - {title}. Any tag by its
- * name, / starts a folder, and everything else is text. The server owns the real one.
+ * Templates with curly braces, as the server's TagTemplate reads them: {albumartist} - {album} ({year}) [{label}]/
+ * {track} - {title}. Any tag by its name, / starts a folder, and everything else is text. The dialog draws its
+ * previews with this while the user types; every save goes through the server, which runs the same rules
+ * (tests/Content/tagging/templates.json is the cases both are tested on).
  */
 
-/** One file: its place in the music folder ("2020 - Album/01 - Title.flac") and its tags, keyed as the file stores them. */
-export type TagFile = { path: string; tags: Record<string, string> }
+/**
+ * One file: its place in the music folder ("2020 - Album/01 - Title.flac") and its tags by Coral's key. From the
+ * server also: its track, its state when read (stamp), whether Coral can write it, and other apps' data.
+ */
+export type TagFile = {
+  path: string
+  tags: Record<string, string>
+  id?: string
+  stamp?: string
+  writable?: boolean
+  appData?: { name: string; size: number }[]
+}
 
 /** One piece of a result: plain text, a value whose characters a name can't have were replaced, or an empty tag. */
 export type Piece = { text: string; kind?: 'replaced' | 'empty'; tag?: string }
@@ -162,7 +173,7 @@ const splitNames = (s: string) => separators.reduce((parts, sep) => parts.flatMa
   .map((p) => p.trim()).filter(Boolean)
 const remix = /\(([^()]*)(?: Edit| Remix| VIP| Bootleg)\)|\[([^[\]]*)(?: Edit| Remix| VIP| Bootleg)\]/i
 const featTitle = /\((?:feat|ft|featuring)\.? (.*?)\)|\[(?:feat|ft|featuring)\.? (.*?)\]|(?:^|\s)(?:feat\.|ft\.|featuring) (.+?)(?=\s*[([]|$)/i
-const featTag = /\s(?:feat\.?|ft\.|featuring)\s/i
+const featTag = /\s(?:feat\.|ft\.|featuring)\s/i
 
 /** The credits from an artist tag: main artists, then guests after "feat.". */
 export function artistCredits(artist: string): Credit[] {

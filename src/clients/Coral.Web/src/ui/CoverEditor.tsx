@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { Artwork } from '../api/client'
 import { userAtom } from '../state/atoms'
 import { showToast } from '../state/toast'
+import { notSaved, saveCover, savedToast, type SaveTo } from '../lib/tagEditing'
+import { showNotSaved } from '../state/tagEditor'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
 import * as I from './icons'
 
-/** DESIGN ONLY (task 463): a cover picked but not saved yet. null: the cover is to be removed. */
+/** A cover picked but not saved yet. null: the cover is to be removed. */
 export interface NewCover { url: string; name: string; width: number; height: number; bytes: number }
 export type CoverChange = NewCover | null | undefined
 
@@ -96,19 +98,23 @@ export function CoverPicker({ artwork, change, set, over, edit = true }: {
   )
 }
 
-/** Just the cover of an album: opened by a click on it, or by dropping a picture on it. */
-export interface CoverView { title: string; artwork?: Artwork | null; dropped?: File }
+/**
+ * Just the cover of an album: opened by a click on it, or by dropping a picture on it. Admins can replace it; the
+ * album's tracks get it (folderOffered: the album is alone in its folder, so Folder is offered).
+ */
+export interface CoverView { title: string; artwork?: Artwork | null; dropped?: File; trackIds: string[]; folderOffered?: boolean }
 export const coverViewAtom = atom<CoverView | null>(null)
 export function openCover(v: CoverView) { getDefaultStore().set(coverViewAtom, v) }
 
-export function CoverDialog({ saveTo }: { saveTo: React.ReactNode }) {
+export function CoverDialog({ saveTo, saveToValue }: { saveTo: (folder: boolean) => React.ReactNode; saveToValue: SaveTo }) {
   const [view, setView] = useAtom(coverViewAtom)
-  return view ? <Open key={view.title} view={view} saveTo={saveTo} close={() => setView(null)} /> : null
+  return view ? <Open key={view.title} view={view} saveTo={saveTo(!!view.folderOffered)} to={saveToValue} close={() => setView(null)} /> : null
 }
 
-function Open({ view, saveTo, close }: { view: CoverView; saveTo: React.ReactNode; close: () => void }) {
+function Open({ view, saveTo, to, close }: { view: CoverView; saveTo: React.ReactNode; to: SaveTo; close: () => void }) {
   const admin = useAtomValue(userAtom)?.role === 'Admin'
   const [change, set] = useState<CoverChange>()
+  const [busy, setBusy] = useState(false)
   const over = useCoverDrop((c) => admin && set(c))
   useEffect(() => { void readCover(view.dropped).then((c) => c && set(c)) }, [view.dropped])
   if (change === undefined) {
@@ -118,8 +124,26 @@ function Open({ view, saveTo, close }: { view: CoverView; saveTo: React.ReactNod
       </Dialog>
     )
   }
+  const target = to === 'folder' && !view.folderOffered ? 'files' : to
+  const save = async () => {
+    setBusy(true)
+    try {
+      const picture = change ? await (await fetch(change.url)).blob() : null
+      const result = await saveCover(view.trackIds, picture, target)
+      savedToast(result, 'cover')
+      const failed = notSaved(result)
+      if (failed.length) {
+        showNotSaved({ results: failed, saved: result.saved, saveInCoral: async () => savedToast(await saveCover(view.trackIds, picture, 'coral'), 'cover') })
+      }
+      close()
+    } catch (e) {
+      showToast({ text: e instanceof Error ? e.message : 'Coral could not save the cover.' })
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
-    <Dialog key="edit" title={view.title} className="cover-view" onCancel={close} onConfirm={close} confirm="Save cover" aside={saveTo}>
+    <Dialog key="edit" title={view.title} className="cover-view" onCancel={close} onConfirm={() => void save()} confirm="Save cover" confirmDisabled={busy} aside={saveTo}>
       <CoverPicker artwork={view.artwork} change={change} set={set} over={over} />
     </Dialog>
   )

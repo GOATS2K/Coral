@@ -17,7 +17,8 @@ import { go } from './nav'
 import { hideFromRecommendations, isExcluded, recommendAgain } from './recommendations'
 import { albumTracks, artistTracks } from './tracks'
 import { openTagEditor } from '../state/tagEditor'
-import type { TagFile } from '../ui/tagPattern'
+import { patterns } from '../ui/tagPattern'
+import { folderOffered, loadSettings, readTags } from './tagEditing'
 
 /** Menus for tracks, queue rows, albums, artists and playlists. */
 
@@ -169,12 +170,22 @@ function trackDetailsItem(t: Track): MenuItem {
   return { label: 'Track details', icon: <I.PianoKeys />, onSelect: () => openTrackDetails(t) }
 }
 
-/** Admins: the tag editor. DESIGN ONLY: /api/design/tags is the design's own server, the build replaces it. */
+/** Admins: the tag editor for a track, an album, a playlist or picked rows. */
 function editTagsItem(of: Track[] | (() => Promise<Track[]>), name?: string, artworks?: Artwork | null): MenuItem | false {
   const open = async () => {
-    const tracks = typeof of === 'function' ? await of() : of
-    const files = await (await fetch(`/api/design/tags?ids=${tracks.map((t) => t.id).join(',')}`)).json() as TagFile[]
-    openTagEditor({ title: name ?? (tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`), artwork: artworks ?? tracks[0].album.artworks, files, folderCover: !!name })
+    try {
+      const tracks = typeof of === 'function' ? await of() : of
+      const ids = tracks.map((t) => t.id)
+      const [files, settings, folder] = await Promise.all([readTags(ids), loadSettings(), folderOffered(ids)])
+      patterns.rename.recent = settings.recentRename
+      patterns.names.recent = settings.recentNames
+      openTagEditor({
+        title: name ?? (tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`), artwork: artworks ?? artworkOf(tracks[0]),
+        files, folderCover: folder, saveTo: settings.saveTo,
+      })
+    } catch (e) {
+      showToast({ text: e instanceof Error ? e.message : 'Coral could not read the tags.' })
+    }
   }
   return store.get(userAtom)?.role === 'Admin' && { label: 'Edit tags', icon: <I.Pencil />, onSelect: () => void open() }
 }

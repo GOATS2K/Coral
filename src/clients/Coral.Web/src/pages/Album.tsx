@@ -1,4 +1,4 @@
-import { useAtomValue } from 'jotai'
+import { getDefaultStore, useAtomValue } from 'jotai'
 import { Fragment, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, art, get, type Album as AlbumDto } from '../api/client'
@@ -9,11 +9,12 @@ import { useCoverStyle, useServer } from '../lib/hooks'
 import { keys, loadArtist } from '../api/queries'
 import { albumMenu, trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
-import { contextAtom, currentAtom, pausedAtom } from '../state/atoms'
+import { contextAtom, currentAtom, pausedAtom, userAtom } from '../state/atoms'
 import { AlbumCard, Section } from '../ui/Cards'
 import { ArtistChooser } from '../ui/ArtistChooser'
 import { Cover } from '../ui/Cover'
 import { openCover } from '../ui/CoverEditor'
+import { folderOffered } from '../lib/tagEditing'
 import { HeroButtons } from '../ui/Hero'
 import { Page } from '../ui/Shell'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
@@ -31,6 +32,13 @@ function details(a: AlbumDto) {
   const genre = top && top[1] > a.tracks.length / 2 ? top[0] : null
   const length = a.tracks.reduce((s, t) => s + t.durationInSeconds, 0)
   return [genre, a.releaseYear || null, plural(a.tracks.length, 'track'), length ? totalLength(length) : null].filter(Boolean).join(' · ')
+}
+
+/** The album's cover, large; admins can replace it (Folder only when the album is alone in its folder). */
+async function coverOf(a: AlbumDto, dropped?: File) {
+  const trackIds = a.tracks.map((t) => t.id)
+  const admin = getDefaultStore().get(userAtom)?.role === 'Admin'
+  openCover({ title: a.name, artwork: a.artworks, dropped, trackIds, folderOffered: admin && await folderOffered(trackIds).catch(() => false) })
 }
 
 export function Album() {
@@ -67,9 +75,9 @@ export function Album() {
   return (
     <Page title={a.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(a.artworks, 'small')} style={style}>
       <div className="hero top">
-        <button type="button" className="art hero-cover" aria-label={`Cover of ${a.name}`} onClick={() => openCover({ title: a.name, artwork: a.artworks })}
+        <button type="button" className="art hero-cover" aria-label={`Cover of ${a.name}`} onClick={() => void coverOf(a)}
           onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.currentTarget.classList.add('over') } }} onDragLeave={(e) => e.currentTarget.classList.remove('over')}
-          onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove('over'); openCover({ title: a.name, artwork: a.artworks, dropped: e.dataTransfer.files[0] }) }}>
+          onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove('over'); void coverOf(a, e.dataTransfer.files[0]) }}>
           <Cover artwork={a.artworks} alt="" className="hero-art" />
         </button>
         <div className="meta">

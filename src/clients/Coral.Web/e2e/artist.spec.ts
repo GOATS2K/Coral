@@ -226,6 +226,21 @@ test('300 releases: only the near ones load, the end is reached, and a pill keep
   // Scrolled into the albums: the bar is stuck, and the top bar above it is solid.
   await content.evaluate((el) => { el.scrollTop = 6000 })
   await expect(page.locator('.disco-bar')).toHaveClass(/stuck/)
+  // The top bar is the ground colour, with no frosted glass, and what shows there is the top bar, never a track.
+  const topbar = await page.locator('.topbar').evaluate((el) => {
+    const probe = document.createElement('div')
+    probe.style.background = 'var(--ground)'
+    el.append(probe)
+    const ground = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    const style = getComputedStyle(el)
+    const box = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    return { background: style.backgroundColor, ground, filter: style.backdropFilter, track: !!hit?.closest('.tr, .release-block') }
+  })
+  expect(topbar.background).toBe(topbar.ground)
+  expect(topbar.filter).toBe('none')
+  expect(topbar.track).toBe(false)
   const bar = await page.locator('.disco-bar').boundingBox()
   await page.getByRole('button', { name: 'EPs', exact: true }).click()
   await expect(page.locator('.release-block h3').first()).toHaveText(big[100].name)

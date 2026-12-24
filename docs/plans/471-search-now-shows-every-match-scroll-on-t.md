@@ -38,7 +38,8 @@ Search text: "a". It matches 8,910 tracks, 2,160 albums and 8,010 artists.
 No new endpoint and no API change, so `VERSION` stays.
 
 `SearchService` orders by `bm25` alone. Tracks with the same score have no fixed order, so a track could show on two
-pages or on none. Each ranked query gets the row id as its second key.
+pages or on none. Each ranked query gets the row id as its second key. The artists of the matching tracks can share both,
+so they also sort by their place on the track, then by id.
 
 There is no cache: a page is fast enough without one. I measure again on a Release build and add one only if a page
 takes over 0.5 s.
@@ -46,17 +47,24 @@ takes over 0.5 s.
 ### 2. Web: `pages/Search.tsx`
 
 - All keeps its one request (24) and its query.
-- Tracks, Albums and Artists use `useInfiniteQuery` and `useMore`, as the Tracks page does: 200 a page, the next one
-  800 px before the end. The key has the text and the filter, so an old answer stays with its old text. Unlike the
-  Tracks page, the old rows are not kept while new text loads (Search does that today too).
+- Tracks, Albums and Artists load 200 a page, the next one 800 px before the end (`useMore`, as on the Tracks page).
+  Each page is its own query (`lib/searchMatches.ts`), and only the pages on screen are on. So Back draws the cached
+  pages at once and loads only what is on screen. After a library change every page is marked old and loads when it
+  shows, never all in a row. The key has the text and the filter, so an old answer stays with its old text. The old rows
+  are not kept while new text loads (Search does that today too).
 - A match that comes twice (the library changed between two pages) shows once.
 - The count line (`.count`) under the pills, from the type's total.
-- "See all" on Tracks, Albums and Artists under All, shown when the section has more than it shows.
+- "See all" on Tracks, Albums and Artists under All, shown when the section's total is larger than what it shows. For
+  a row of cards that is measured from the row's and a card's width.
 - **Place:** Search remembers its scroll position per history entry and sets it again on Back or Forward. The loaded
   pages are still in the query cache (30 min). New text or another filter goes to the top. On phones and tablets the
   page's search field takes focus with `preventScroll`.
-- **Smooth scrolling:** I measure frames with all 8,910 rows loaded. If it isn't smooth, rows out of view get
-  `content-visibility: auto`.
+- **Smooth scrolling:** with all 8,910 rows in the page a frame took 100 ms, also with `content-visibility: auto`. So
+  only the rows near the screen are in the page, with padding in place of the others (`lib/rowWindow.ts`). The
+  browser's own Find sees only those rows.
+- **Place, with #464:** the artist page also keeps its place per history entry. #464 isn't merged. The desktop names
+  (`KeepsPlace`, `ScrollY`, `ShowPlace`) and the web's `restoreScroll` are the same as on its branch. On web,
+  `lib/keepPlace.ts` is the one helper to use.
 
 ### 3. Desktop: `SearchPageViewModel`, `SearchView.axaml`
 
@@ -64,8 +72,8 @@ takes over 0.5 s.
 - As on the Tracks page, the list has a row for every match from the start, so the scroll bar is the whole list's. A
   page loads when one of its rows shows. Albums and Artists use the virtualized card rows of the Albums page
   (`CardGridRow`). A card that hasn't loaded is an empty tile.
-- A small class, `PagedMatches<T>`, holds this for the three lists: the total, the loaded items, the pages asked for,
-  and a generation number that drops old answers. It runs on the UI thread, with no lock.
+- A small class, `SearchMatches`, holds the list: the total, the loaded items and the pages asked for. Every search makes
+  a new one, so an old answer has nowhere to go. It runs on the UI thread, with no lock.
 - The count line under the pills.
 - All gets the Artists row with "See all", as the design rules say.
 - **Place:** a page can keep its scroll position when you leave it. Only Search uses this. Back and Forward set it
@@ -81,10 +89,13 @@ takes over 0.5 s.
      it today. `DownloadEntry` now saves it, and each word of the search must start a word of it, as on the server. An
      album or artist matches when one of its downloaded tracks does.
 
-  Downloads from before this change have no saved search text. Part 2 finds them by title, artist, album and genre.
-  Found only by year, label or catalogue number, and past the server's first page, they stay missing until they are
-  downloaded again. The count is that of the list shown.
-- **Offline:** the first page as last saved on this computer. Later pages are not saved.
+  Downloads from before this change have no saved search text. Coral gets it once, quietly, at the next start or
+  reconnect with the server: a sync job at original quality, which starts no transcode, removed again at once. Until
+  then part 2 finds them by title, artist, album and genre. The count is that of the list shown.
+- **Offline, without Downloaded only:** the list has only the rows that are here: the first page as last saved, or the
+  rows that had loaded when the server went away. The count is of the rows shown, and the line under it says "Offline.
+  These are the saved results." A filter with no saved answer shows what is of its type in the answer saved for All.
+  Later pages are not saved. Back online, the whole list loads again.
 
 ### 4. Play on a track (web and desktop)
 
@@ -97,11 +108,11 @@ user started something else is dropped.
 
 **Desktop, Downloaded only or offline:** a click sends no request. It plays from the list on the page, as the Tracks page
 does with `_offline`, with the same 100 before and 500 on. The list remembers that it is a local one, so a row's number
-is never used as a place in the server's results. When the connection goes away after a list has loaded, a click plays
-from the loaded rows around it, up to the first row that hasn't loaded.
+is never used as a place in the server's results. As everywhere offline, tracks that aren't downloaded are left out of
+the queue.
 
-`playFromServer` (web) and `PlayFromServer` (desktop) move out of the Tracks
-page so both pages use them.
+When all the tracks a click needs have loaded, it plays them at once, with no request. `playFromServer` (web) and
+`PlayFromServer` (desktop) move out of the Tracks page so both pages use them.
 
 ### Copy
 
@@ -109,13 +120,15 @@ page so both pages use them.
 - — → "See all" (web: Albums and Artists under All. Desktop: Artists under All)
 - — → "Artists" (desktop: section title under All)
 - — → "Can’t play. Try again." (web toast on Search, the same line as on Tracks)
+- — → "Offline. These are the saved results." (desktop: under the count of a filter, offline)
 
 ## Files
 
 - Server: `src/lib/Coral.Services/SearchService.cs`, `tests/lib/Coral.Services.Tests/SearchRankingTests.cs`.
-- Web: `pages/Search.tsx`, `pages/Library.tsx`, `lib/playFromServer.ts` (new), `lib/keepPlace.ts` (new),
-  `ui/SearchField.tsx`, `index.css`, `e2e/mock-api.ts`, `e2e/search.spec.ts`.
-- Desktop: `ViewModels/Pages.cs`, `ViewModels/PagedMatches.cs` (new), `ViewModels/LibraryPages.cs`,
+- Web: `pages/Search.tsx`, `pages/Library.tsx`, `ui/Shell.tsx`, `ui/Cards.tsx`,
+  `ui/SearchField.tsx`, and new in `lib`: `searchMatches.ts`, `rowWindow.ts`, `keepPlace.ts`, `playFromServer.ts`.
+  Tests: `e2e/mock-api.ts`, `e2e/search-pages.spec.ts` (new).
+- Desktop: `ViewModels/Pages.cs`, `ViewModels/SearchMatches.cs` (new), `ViewModels/LibraryPages.cs`,
   `ViewModels/PageViewModel.cs`, `ViewModels/ShellViewModel.cs`, `Views/SearchView.axaml(.cs)`,
   `Views/MainWindow.axaml.cs`, `Api/CoralApi.cs` (a search call with an offset; later pages stay out of the saved
   answers), `Services/Downloads.cs` (saves the search text), and a new `SearchPagingTests.cs`.
@@ -134,13 +147,14 @@ page so both pages use them.
   - Offline, and with Downloaded only on, a click plays that track and the shown list after it, with no request.
   - Downloaded only finds a download past the server's first page by year, genre, label and catalogue number, and one
     that only the server's answer finds (a merged-away spelling).
-  - A saved downloads file without search text still opens, and its tracks are found by title, artist, album and genre.
+  - A saved downloads file without search text still opens, its tracks are found by title, artist, album and genre, and
+    it gets the texts once when online.
 - The whole server, web and desktop suites, and eslint.
 - **By hand, 27,000 tracks, a one-letter search, before and after:** time to the first row, frames while scrolling to
   the end, time from click to the queue, and the number of requests. Screenshots of web (phone and desktop) and the
   desktop app, light and dark, from the real library.
 
-## Open questions (my picks, unless you say otherwise)
+## Settled with the user
 
 1. A queue from Search ends after its 500 tracks, as on the Tracks page.
 2. The count shows under Tracks, Albums and Artists. All shows no count.

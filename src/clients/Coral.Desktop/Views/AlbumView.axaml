@@ -70,7 +70,7 @@
             <!-- "Disc N" on multi-disc albums, 32 tall, 13/18 SemiBold, aligned with the track numbers. -->
             <TextBlock Classes="t13 b pageDim" Text="{Binding DiscHeader}" IsVisible="{Binding HasDiscHeader}"
                        Height="32" Padding="0,7" Margin="{Binding DiscHeaderMargin}" AutomationProperties.HeadingLevel="3" />
-            <Button AutomationProperties.Name="{Binding Title}" Classes="plain tr" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
+            <Button AutomationProperties.Name="{Binding Title}" Classes="plain tr" Classes.picked="{Binding Picked}" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
               <AutomationProperties.HelpText>
                 <MultiBinding Converter="{x:Static c:Converters.RowDescription}">
                   <Binding Path="Track" />

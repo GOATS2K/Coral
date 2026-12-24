@@ -89,10 +89,13 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
     [ObservableProperty] private bool _isPlaying;
     /// <summary>A playlist row being dragged: it keeps the hover fill and its handle. On the item, so a recycled row container never carries it.</summary>
     [ObservableProperty] private bool _dragging;
+    /// <summary>Picked with Ctrl/⌘-click or Shift-click (ShellViewModel.PickClick): the Pill fill.</summary>
+    [ObservableProperty] private bool _picked;
 
-    /// <summary>IsPlaying stays as it is: the page sets it for its rows (PlayerChanged).</summary>
+    /// <summary>IsPlaying stays as it is: the page sets it for its rows (PlayerChanged). Picked stays while it is the same track.</summary>
     public bool Become(TrackRowViewModel next)
     {
+        if (next.Track.Id != Track.Id) Picked = false;
         _play = next._play;
         Track = next.Track;
         Index = next.Index;

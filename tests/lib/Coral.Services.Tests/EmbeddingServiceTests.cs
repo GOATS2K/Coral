@@ -101,4 +101,64 @@ public class EmbeddingServiceTests : IAsyncLifetime
 
         Assert.Equal(twins.Order(), all[seed].Select(t => t.TrackId));
     }
+
+    private static Coral.Inference.ChromaFingerprint Fingerprint(byte value, int version = Coral.Inference.Chroma.Version) =>
+        new(Enumerable.Repeat(value, 12 * 800).ToArray(), version);
+
+    [Fact]
+    public async Task Fingerprints_AreStoredReplacedAndRead()
+    {
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        await _service.InsertFingerprintAsync(a, Fingerprint(1));
+        await _service.InsertFingerprintAsync(a, Fingerprint(2));
+        await _service.InsertFingerprintAsync(b, Fingerprint(3));
+
+        var stored = (await _service.GetFingerprintsAsync(Coral.Inference.Chroma.Version)).ToDictionary(f => f.TrackId);
+        Assert.Equal(2, stored.Count);
+        Assert.All(stored[a].Frames, v => Assert.Equal(2, v));
+        Assert.Equal(12 * 800, stored[b].Frames.Length);
+    }
+
+    [Fact]
+    public async Task TracksWithoutFingerprint_AreThoseWithAnEmbeddingAndNoneOfThisVersion()
+    {
+        var none = Guid.NewGuid();
+        var old = Guid.NewGuid();
+        var current = Guid.NewGuid();
+        var embedding = Enumerable.Repeat(1f, 1280).ToArray();
+        foreach (var id in new[] { none, old, current }) await _service.InsertEmbeddingAsync(id, embedding);
+        await _service.InsertFingerprintAsync(old, Fingerprint(1, version: 0));
+        await _service.InsertFingerprintAsync(current, Fingerprint(1));
+
+        var missing = await _service.GetTrackIdsWithoutFingerprintAsync(Coral.Inference.Chroma.Version);
+
+        Assert.Equal(new[] { none, old }.Order(), missing.Order());
+        Assert.Single(await _service.GetFingerprintsAsync(Coral.Inference.Chroma.Version));
+    }
+
+    [Fact]
+    public async Task DeletingEmbeddings_DeletesTheFingerprints()
+    {
+        var track = Guid.NewGuid();
+        await _service.InsertEmbeddingAsync(track, Enumerable.Repeat(1f, 1280).ToArray());
+        await _service.InsertFingerprintAsync(track, Fingerprint(1));
+
+        await _service.DeleteEmbeddingsAsync([track]);
+
+        Assert.Empty(await _service.GetFingerprintsAsync(Coral.Inference.Chroma.Version));
+    }
+
+    [Fact]
+    public async Task InsertFingerprint_SameTrackTwiceAtOnce_BothSucceed()
+    {
+        // The analysis and the fingerprint worker may store the same track at the same moment
+        var tracks = Enumerable.Range(0, 30).Select(_ => Guid.NewGuid()).ToArray();
+        await Task.WhenAll(tracks.SelectMany(id => new[]
+        {
+            Task.Run(() => _service.InsertFingerprintAsync(id, Fingerprint(1))),
+            Task.Run(() => _service.InsertFingerprintAsync(id, Fingerprint(2))),
+        }));
+        Assert.Equal(tracks.Length, (await _service.GetFingerprintsAsync(Coral.Inference.Chroma.Version)).Count);
+    }
 }

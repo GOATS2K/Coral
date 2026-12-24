@@ -119,6 +119,21 @@ async Task RunCommandLineApp(ServiceCollection services, string[] args)
             .WithDescription("Measure playlist recommendations")
             .WithExample("measure-recommendations", "--data", "\"C:\\Coral copy\"")
             .WithExample("measure-recommendations", "--data", "/tmp/coral", "--playlist", "<id>", "--classify", "<id>,<id>,<id>");
+
+        // Chroma fingerprints for finding tracks in a mix
+        opt.AddCommand<FingerprintsCommand>("fingerprints")
+            .WithDescription("Make the chroma fingerprints of analysed tracks that have none")
+            .WithExample("fingerprints", "--concurrency 4");
+
+        opt.AddCommand<IdentifyMixCommand>("identify-mix")
+            .WithDescription("Name the library's tunes in a mix, with their times")
+            .WithExample("identify-mix", "mix.mp3")
+            .WithExample("identify-mix", "live.mp3", "--live", "--json", "live.json");
+
+        opt.AddCommand<MixTestCommand>("mix-test")
+            .WithDescription("Search test mixes from make-mixes.py and compare with their truth files")
+            .WithExample("mix-test", "mixes/*.json")
+            .WithExample("mix-test", "mixes/mix-01.json", "--tracks 28000");
     });
 
     await app.RunAsync(args);

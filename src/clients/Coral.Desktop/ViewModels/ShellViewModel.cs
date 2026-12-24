@@ -59,10 +59,13 @@ public sealed partial class ShellViewModel : ObservableObject
     }
     private int _volumeVersion;
 
+    /// <summary>How long the volume must stay the same before it is saved, so a drag saves once.</summary>
+    public static readonly TimeSpan VolumeSaveDelay = TimeSpan.FromMilliseconds(400);
+
     private async void SaveVolume(double volume)
     {
         var version = ++_volumeVersion;
-        await Task.Delay(400);
+        await Task.Delay(VolumeSaveDelay, Player.Time);
         if (version == _volumeVersion && Prefs.Volume != volume) SavePrefs(Prefs with { Volume = volume });
     }
 

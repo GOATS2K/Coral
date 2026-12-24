@@ -653,7 +653,7 @@ Sign in and Sign out share one button.
 ### Artist page
 
 The whole discography is on the artist page. Web and desktop draw it the same way (desktop, wide window and tablet).
-- **Header:** no artist pictures, so the name stands alone: 64/72 700 (phones 34/40; desktop draws it in an 80 line so descenders show, with the 72 line's place), 24 below the top bar. Under it, 15/20 secondary: the artist's own releases, "2 albums · 26 EPs · 27 singles" (a type with none is left out). Then Play, Shuffle, heart and ···, 24 below. 40 to the music below.
+- **Header:** no artist pictures, so the name stands alone at the left, phones too: 64/72 700 (phones 34/40; desktop draws it in an 80 line so descenders show, with the 72 line's place), 24 below the top bar. Under it, 15/20 secondary: the artist's own releases, "2 albums · 26 EPs · 27 singles" (a type with none is left out). Then Play, Shuffle, heart and ···, 24 below. 40 to the music below.
 - Then "Your most played" in two columns, as before, then **Discography** (28/36 700; not on phones).
 - **The bar** (web): the type pills, then the sort and the grid/list switch at the right. It sticks under the top bar while the page scrolls, and the top bar turns solid while it is stuck. Desktop keeps the sort and the switch in the top bar, and the pills above the types.
 - **Types:** Albums, EPs, Singles, Featured in, Remixer in, Appears in, in that order, with the Discography page's pill rules. In All each type has a 22/28 700 heading (phones 20/26), 24 above its first release.

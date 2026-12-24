@@ -66,7 +66,7 @@ struct ArtistView: View {
                         }
                         if !releases.isEmpty {
                             PageSectionHeader(title: "Releases").padding(.top, 13)
-                            ForEach(ReleaseGroup.newest(releases).prefix(4)) { a in
+                            ForEach(ReleaseGroup.sorted(releases).prefix(4)) { a in
                                 ReleaseRow(album: a, subtitle: ReleaseGroup.kindYear(a), art: 64)
                             }
                             GlassPill(title: "See discography") { app.nav.path.append(.discography(id, name)) }
@@ -123,7 +123,7 @@ struct ArtistView: View {
 
     /// The newest release with a cover lights the page, and its discography.
     static func cover(_ releases: [Album]) -> Artwork? {
-        ReleaseGroup.newest(releases).first { $0.artworks != nil }?.artworks
+        ReleaseGroup.sorted(releases).first { $0.artworks != nil }?.artworks
     }
 
     @ViewBuilder private func menu(_ releases: [Album]) -> some View {
@@ -144,7 +144,7 @@ struct ArtistView: View {
 
     private func play(_ releases: [Album], shuffled: Bool, enqueue: Bool = false) async {
         guard let api = app.api, !releases.isEmpty || app.reachability.offline else { return }
-        let ordered = ReleaseGroup.newest(releases)
+        let ordered = ReleaseGroup.sorted(releases)
         if app.reachability.offline {
             // The downloaded tracks of each release, newest release first.
             // Then the artist's own downloaded tracks on albums they only appear in.
@@ -163,7 +163,8 @@ struct ArtistView: View {
             return out.sorted { $0.0 < $1.0 }.compactMap(\.1)
         }
         let tracks = details.flatMap { d in Track.albumOrder(d.tracks) }
-        guard !tracks.isEmpty else { return }
+        // Signed out while they loaded: nothing plays.
+        guard !tracks.isEmpty, app.api === api else { return }
         if enqueue { return tracks.forEach { player.enqueue($0) } }
         player.shuffle = shuffled
         player.play(tracks: tracks, at: shuffled ? Int.random(in: 0..<tracks.count) : 0, from: name, context: .artist(id))

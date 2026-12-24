@@ -50,6 +50,16 @@ final class Navigation {
     }
     var accountOpen = false
     var nowPlayingOpen = false
+
+    /// Signed out: Home, with every page, sheet and notice closed.
+    func reset() {
+        for s in stacks.values { s.routes = [] }
+        tab = .home
+        accountOpen = false; settingsOpensDownloads = false; nowPlayingOpen = false; offlineInfo = false
+        newPlaylist = nil; addToPlaylist = nil; trackDetails = nil; downloadTrack = nil
+        toast = nil; queueNotice = nil
+        heroStatusBar = false
+    }
 }
 
 enum Route: Hashable {

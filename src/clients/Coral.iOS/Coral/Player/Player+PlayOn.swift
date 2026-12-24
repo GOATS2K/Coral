@@ -111,6 +111,33 @@ extension Player {
         }
     }
 
+    /// Signed out: the music stops, and the player is as after a fresh start, here and on the lock screen. Sends no
+    /// Play on command: another device that plays goes on. Returns the reports of what was heard, still on their way.
+    @discardableResult
+    func signedOut() -> Task<Void, Never>? {
+        remote = nil
+        halt()
+        seeding?.cancel(); seeding = nil; seed = nil
+        prefetch.clear()
+        // No hub report for any of this.
+        mirroring = true
+        queue = []; index = nil; source = ""; context = nil
+        unshuffled = []; similarRun = false
+        shuffle = false; repeatMode = .off
+        // Mirroring another device can have changed it; the saved one is this iPhone's.
+        autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true
+        waiting = false; position = 0; duration = 0
+        mirroring = false
+        mpv.command(["set", "loop-file", "no"])
+        recommendations = []; recommendationSeeds = [:]; recommendationsLoaded = false; recommendationsShown = 10
+        played = []
+        error = nil; canSkipError = false
+        playing = nil; appended = nil
+        artworkImage = nil; artwork = nil; mirroredDevice = nil
+        updateNowPlaying()
+        return reports
+    }
+
     /// Hub commands that address queue entries: Move by item id (nil: to the top).
     func moveItem(_ id: UUID, after: UUID?) {
         let mine = queue.filter { !$0.auto }

@@ -43,7 +43,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>The Wash as one colour fading evenly to the ground (the artist page), in place of the usual three steps.</summary>
     public virtual bool EvenWash => false;
 
-    /// <summary>Whether back and forward return to where the page was scrolled (the artist page).</summary>
+    /// <summary>Whether back and forward return to where the page was scrolled (Search, the artist page).</summary>
     public virtual bool KeepsPlace => false;
 
     /// <summary>Where the page was scrolled when it was last shown (<see cref="KeepsPlace"/>).</summary>

@@ -547,9 +547,10 @@ public partial class MainWindow : Window
         UpdateTopBar();
     }
 
-    /// <summary>The top bar is transparent at rest and frosted with a hairline once content scrolls under it.</summary>
-    /// <summary>A new page starts at the top. A page that keeps its place (back to the artist page) goes back to where
-    /// it was, once its view is laid out.</summary>
+    private bool _placing;
+
+    /// <summary>A new page starts at the top. A page that keeps its place (back to Search or the artist page) goes back
+    /// to where it was, once its view is laid out.</summary>
     private void ShowPlace(PageViewModel? page)
     {
         var y = page is { KeepsPlace: true } ? page.ScrollY : 0;
@@ -562,8 +563,8 @@ public partial class MainWindow : Window
             _placing = false;
         }, DispatcherPriority.Loaded);
     }
-    private bool _placing;
 
+    /// <summary>The top bar is transparent at rest and frosted with a hairline once content scrolls under it.</summary>
     private void UpdateTopBar()
     {
         var scrolled = Scroller.Offset.Y > 2;

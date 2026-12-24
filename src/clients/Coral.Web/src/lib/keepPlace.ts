@@ -21,6 +21,10 @@ export function useKeepPlace<T>(entry: string, state: T) {
     const save = () => places.set(entry, { scroll: el.scrollTop, state: JSON.parse(key) as T })
     save()
     el.addEventListener('scroll', save, { passive: true })
-    return () => el.removeEventListener('scroll', save)
+    return () => {
+      el.removeEventListener('scroll', save)
+      // The last scroll's event can still be a frame away.
+      save()
+    }
   }, [entry, key])
 }

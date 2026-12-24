@@ -6,38 +6,37 @@
              xmlns:t="using:Coral.Desktop.Theme"
              x:Class="Coral.Desktop.Views.ArtistView"
              x:DataType="vm:ArtistPageViewModel">
+  <Panel>
   <StackPanel Margin="32,0,32,24">
-    <!-- Header: the person-glyph tile (no artist images), name 48/700, Play / Shuffle / heart. -->
-    <DockPanel Margin="0,8,0,40">
-      <Border DockPanel.Dock="Left" Classes="headArt" CornerRadius="8" Background="{DynamicResource Pill}">
-        <c:Icon Data="{x:Static t:Icons.Person}" Size="96" StrokeWidth="1.1" Foreground="{DynamicResource Secondary}" />
-      </Border>
-      <!-- The title and the button row sit at the bottom of the header row. -->
-      <StackPanel Classes="headName" VerticalAlignment="Bottom" Spacing="2">
-        <TextBlock Classes="hero" Text="{Binding Name}" />
-        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,24,0,0">
-          <Button AutomationProperties.Name="Play" Classes="plain pill accent" Command="{Binding PlayCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
-              <TextBlock Text="Play" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Button AutomationProperties.Name="Shuffle" Classes="plain pill" Command="{Binding ShufflePlayCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
-              <TextBlock Text="Shuffle" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Button AutomationProperties.Name="Add to favourites" Classes="plain ib glass circle40" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Add to favourites">
-            <Panel>
-              <c:Icon Data="{x:Static t:Icons.Heart}" Size="18" IsVisible="{Binding !Favorited}" />
-              <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" Foreground="{DynamicResource Page.AccentText}" />
-            </Panel>
-          </Button>
-          <Button AutomationProperties.Name="More" Classes="plain ib glass circle40 more" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
-        </StackPanel>
+    <!-- Header, as on the web: no artist pictures, so the name (64/72 Bold) stands on its own, with "2 albums · 26 EPs"
+         (15/20) under it, then Play / Shuffle / heart / ···. 24 below the top bar, 40 above the music. -->
+    <StackPanel Margin="0,24,0,40" Spacing="2">
+      <!-- 80 tall so the descenders (the y in "Hybrid Minds") show; the margins keep the 72 line of the web. -->
+      <TextBlock Classes="hero" Text="{Binding Name}" FontSize="64" LineHeight="80" Margin="0,-4" LetterSpacing="-1.6" />
+      <TextBlock Text="{Binding Counts}" FontSize="15" LineHeight="20" Margin="0,4,0,0" Foreground="{DynamicResource Page.Secondary}"
+                 IsVisible="{Binding Counts, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,24,0,0">
+        <Button AutomationProperties.Name="Play" Classes="plain pill accent" Command="{Binding PlayCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <c:Icon Data="{x:Static t:Icons.Play}" Size="18" />
+            <TextBlock Text="Play" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button AutomationProperties.Name="Shuffle" Classes="plain pill" Command="{Binding ShufflePlayCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <c:Icon Data="{x:Static t:Icons.Shuffle}" Size="18" />
+            <TextBlock Text="Shuffle" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button AutomationProperties.Name="Add to favourites" Classes="plain ib glass circle40" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Add to favourites">
+          <Panel>
+            <c:Icon Data="{x:Static t:Icons.Heart}" Size="18" IsVisible="{Binding !Favorited}" />
+            <c:Icon Data="{x:Static t:Icons.Heart}" Filled="True" Size="18" IsVisible="{Binding Favorited}" Foreground="{DynamicResource Page.AccentText}" />
+          </Panel>
+        </Button>
+        <Button AutomationProperties.Name="More" Classes="plain ib glass circle40 more" ToolTip.Tip="More"><c:Icon Data="{x:Static t:Icons.More}" Size="18" /></Button>
       </StackPanel>
-    </DockPanel>
+    </StackPanel>
 
     <!-- Your most played: two columns of five. -->
     <StackPanel IsVisible="{Binding HasMostPlayed}" Margin="0,0,0,48">
@@ -56,16 +55,95 @@
       </Grid>
     </StackPanel>
 
-    <ItemsControl ItemsSource="{Binding Releases}">
-      <ItemsControl.ItemTemplate>
-        <DataTemplate DataType="vm:CardSection"><v:CardRow /></DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
-
-    <ItemsControl ItemsSource="{Binding AppearsOn}">
-      <ItemsControl.ItemTemplate>
-        <DataTemplate DataType="vm:CardSection"><v:CardRow /></DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <!-- Discography: every type of release on the page. The pills pick one type (no pills under 2 types). The list view
+         (the default) shows every release with its tracks; in the grid a cover opens the album page. -->
+    <StackPanel IsVisible="{Binding HasReleases}">
+      <TextBlock Name="DiscographyHeading" Classes="h2" Text="Discography" FontSize="28" LineHeight="36" Margin="0,0,0,24" />
+      <ItemsControl Name="Pills" ItemsSource="{Binding Filters}" IsVisible="{Binding HasFilters}" Margin="0,0,0,32">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:DiscographyFilter">
+            <Button Classes="plain filter" Classes.selected="{Binding IsSelected}" Content="{Binding Title}" Command="{Binding PickCommand}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding Releases}" ClipToBounds="False">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:ArtistReleaseSection">
+            <!-- Types and releases 72 apart in the list, 48 in the grid (the last card row's 24 plus 24). Headings 22/28
+                 Bold, See all on their baseline. -->
+            <StackPanel Margin="{Binding $parent[v:ArtistView].((vm:ArtistPageViewModel)DataContext).TypeGap, FallbackValue=0}">
+              <DockPanel Margin="0,0,0,24" IsVisible="{Binding ShowTitle}">
+                <Button DockPanel.Dock="Right" Classes="plain seeAll" Content="See all" Command="{Binding SeeAllCommand}" IsVisible="{Binding HasSeeAll}" />
+                <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" VerticalAlignment="Bottom" AutomationProperties.HeadingLevel="3" />
+              </DockPanel>
+              <ItemsControl ItemsSource="{Binding Rows}" ClipToBounds="False">
+                <!-- Every release has its real height; only those near the window are drawn (ReleaseSlot), so 300
+                     releases (3,000 tracks) scroll smoothly and Back finds the same place. -->
+                <ItemsControl.DataTemplates>
+                  <!-- A card row. -->
+                  <DataTemplate DataType="vm:ArtistCardRow">
+                    <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,-24,24" ClipToBounds="False">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <UniformGrid Rows="1" Columns="{Binding $parent[v:ArtistView].((vm:ArtistPageViewModel)DataContext).GridColumns, FallbackValue=6}" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:CardViewModel"><v:CardTile Margin="0,0,24,0" /></DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </DataTemplate>
+                  <!-- Releases 72 apart; the last one's 72 is the type's gap. -->
+                  <DataTemplate DataType="vm:ReleaseTracksViewModel"><v:ReleaseSlot Margin="0,0,0,72" /></DataTemplate>
+                </ItemsControl.DataTemplates>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
   </StackPanel>
+
+  <!-- The pill bar: once the pills have scrolled up under the top bar, the same pills stay in reach just under it, 56
+       tall on the ground with a hairline. ArtistView.axaml.cs places it, as the small bar. -->
+  <Border Name="PillBar" BackgroundSizing="OuterBorderEdge" VerticalAlignment="Top" Height="56" Padding="32,0" IsVisible="False" Background="{DynamicResource Ground}"
+          BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1">
+    <ItemsControl ItemsSource="{Binding Filters}" VerticalAlignment="Center">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:DiscographyFilter">
+          <Button Classes="plain filter" Classes.selected="{Binding IsSelected}" Content="{Binding Title}" Command="{Binding PickCommand}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </Border>
+
+  <!-- The small bar: while a release's tracks scroll under the top bar, its cover (44), title (17/22 SemiBold) and Play
+       (a glass circle, 40) stay at the top, 64 tall on the ground with a hairline. ArtistView.axaml.cs places it. It
+       lies inside the scroller, so the scroll bar stays above it and keeps its clicks. -->
+  <Border Name="MiniBar" BackgroundSizing="OuterBorderEdge" VerticalAlignment="Top" Height="64" Padding="32,0" IsVisible="False" Background="{DynamicResource Ground}"
+          BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" x:DataType="vm:ReleaseTracksViewModel">
+    <!-- Play right after the title, as on the web. -->
+    <StackPanel Orientation="Horizontal" Spacing="12">
+      <Button Classes="plain textLink" VerticalAlignment="Center" Padding="0" Command="{Binding GoToAlbumCommand}" AutomationProperties.Name="{Binding Title}">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <Border Width="44" Height="44"><c:Cover Source="{Binding Cover}" Radius="4" Edge="{DynamicResource ArtEdge}" /></Border>
+          <TextBlock Text="{Binding Title}" FontSize="17" LineHeight="22" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Button>
+      <Button AutomationProperties.Name="{Binding PlayName}" ToolTip.Tip="{Binding PlayTip}" Classes="plain ib glass circle40"
+              Command="{Binding PlayCommand}" VerticalAlignment="Center">
+        <Panel>
+          <c:Icon Data="{x:Static t:Icons.Play}" Size="18" IsVisible="{Binding !ShowsPause}" />
+          <c:Icon Data="{x:Static t:Icons.Pause}" Size="18" IsVisible="{Binding ShowsPause}" />
+        </Panel>
+      </Button>
+    </StackPanel>
+  </Border>
+  </Panel>
 </UserControl>

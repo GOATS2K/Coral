@@ -67,7 +67,6 @@ public class TabletPagesViewTests
                 ("artists", () => new ArtistsPageViewModel(shell)),
                 ("album", () => new AlbumPageViewModel(shell, album.Id)),
                 ("artist", () => new ArtistPageViewModel(shell, artist.Id, artist.Name)),
-                ("discography", () => new DiscographyPageViewModel(shell, artist.Id, artist.Name)),
                 ("playlists", () => new PlaylistsPageViewModel(shell)),
                 ("playlist", () => new PlaylistPageViewModel(shell, playlist.Id, playlist.Name)),
                 ("favourites", () => new FavouritesPageViewModel(shell)),

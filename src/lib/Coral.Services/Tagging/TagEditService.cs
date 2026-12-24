@@ -243,11 +243,37 @@ public partial class TagEditService(
         if (remember)
             await RememberSaveTo(userId, saveTo == SaveTarget.Coral ? SaveTarget.Coral : SaveTarget.Files, cancellationToken);
 
+        var ids = wanted.Select(w => w.TrackId).ToList();
+        var albums = await AlbumsOf(ids);
         var result = saveTo == SaveTarget.Coral
             ? await SaveInCoral(userId, wanted, cancellationToken)
             : await queue.Run(ct => SaveInFiles(userId, wanted, ct));
-        await refresh.Refresh(wanted.Select(w => w.TrackId).ToList(), CancellationToken.None);
-        return result;
+        await refresh.Refresh(ids, CancellationToken.None);
+        return result with { AlbumMoves = await AlbumMoves(albums) };
+    }
+
+    /// <summary>The album of each track, before a save.</summary>
+    private Task<Dictionary<Guid, Guid>> AlbumsOf(IReadOnlyCollection<Guid> trackIds) =>
+        context.Tracks.AsNoTracking().Where(t => trackIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.AlbumId);
+
+    /// <summary>
+    /// After a save and its scan: each album the save left without its tracks, and the album most of them are on now.
+    /// An album that still exists keeps its page. The scan leaves a redirect from the old id (AlbumRedirects).
+    /// </summary>
+    private async Task<List<AlbumMoveDto>> AlbumMoves(Dictionary<Guid, Guid> before)
+    {
+        var now = await AlbumsOf(before.Keys);
+        var moves = new List<AlbumMoveDto>();
+        foreach (var old in before.GroupBy(b => b.Value))
+        {
+            var to = old.Where(t => now.ContainsKey(t.Key)).GroupBy(t => now[t.Key]).MaxBy(g => g.Count())?.Key;
+            if (to is not { } target || target == old.Key)
+                continue;
+            if (await context.Albums.AnyAsync(a => a.Id == old.Key))
+                continue;
+            moves.Add(new AlbumMoveDto(old.Key, target));
+        }
+        return moves;
     }
 
     private static Dictionary<string, string?> Normalize(Dictionary<string, string?> tags) =>
@@ -646,10 +672,12 @@ public partial class TagEditService(
         var record = undo.Last(userId);
         if (record == null)
             return null;
+        var ids = record.TrackIds();
+        var albums = await AlbumsOf(ids);
         var result = await queue.Run(ct => UndoRecord(userId, record, ct));
         undo.Clear(userId);
         await refresh.Refresh(result.Results.Select(r => r.TrackId).Distinct().ToList(), CancellationToken.None);
-        return result;
+        return result with { AlbumMoves = await AlbumMoves(albums) };
     }
 
     public const string ChangedSinceSave = "This file changed since.";

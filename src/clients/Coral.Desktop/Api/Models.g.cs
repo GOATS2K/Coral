@@ -46,6 +46,14 @@ public sealed record AlbumDto
     public required IReadOnlyList<GenreDto> Genres { get; init; }
 }
 
+public sealed record AlbumMoveDto
+{
+    [JsonPropertyName("from")]
+    public required Guid From { get; init; }
+    [JsonPropertyName("to")]
+    public required Guid To { get; init; }
+}
+
 public sealed record AlbumRecommendationDto
 {
     [JsonPropertyName("album")]
@@ -1415,6 +1423,8 @@ public sealed record TagsSaveResultDto
     public required int Saved { get; init; }
     [JsonPropertyName("canUndo")]
     public required bool CanUndo { get; init; }
+    [JsonPropertyName("albumMoves")]
+    public required IReadOnlyList<AlbumMoveDto> AlbumMoves { get; init; }
 }
 
 public sealed record TextSwapDto

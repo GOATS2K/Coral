@@ -972,8 +972,16 @@ public sealed partial class ShellViewModel
             Modal = new NotSavedDialog(failed, result.Saved, inCoral is null ? null : async only => SavedToast(await inCoral(only), kind, cover));
     }
 
+    /// <summary>The page of an album the save emptied goes to the album its tracks are on now.</summary>
+    private void FollowAlbums(TagsSaveResultDto result)
+    {
+        if (CurrentPage is AlbumPageViewModel page && result.AlbumMoves.FirstOrDefault(m => m.From == page.Id) is { } move)
+            OpenAlbum(move.To);
+    }
+
     private void SavedToast(TagsSaveResultDto result, TagSaveKind kind, Uri? cover)
     {
+        FollowAlbums(result);
         LibraryChanged();
         if (result.Saved == 0) return;
         var text = kind switch
@@ -990,6 +998,7 @@ public sealed partial class ShellViewModel
         try
         {
             var result = await Api!.UndoTags();
+            FollowAlbums(result);
             LibraryChanged();
             if (result.Results.Any(r => r.Outcome == FileOutcome.NotSaved)) ShowToast(new ToastViewModel(cover, "This file changed since.", null));
         }

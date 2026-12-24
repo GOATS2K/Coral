@@ -1,6 +1,7 @@
 import { api, get, type Schemas } from '../api/client'
 import { invalidateLibrary } from '../api/queries'
 import { plural } from './format'
+import { go } from './nav'
 import { showToast } from '../state/toast'
 import type { TagFile } from '../ui/tagPattern'
 
@@ -106,8 +107,16 @@ export async function saveCover(trackIds: string[], picture: File | Blob | null,
 }
 
 /** The toast after a save, with Undo. Files that wait count as saved: Coral writes them when they are free. */
+/** The album page of an album the save emptied goes to the album its tracks are on now. */
+function followAlbums(result: SaveResult) {
+  const at = /^\/albums\/([^/]+)$/.exec(window.location.pathname)?.[1]
+  const move = at && result.albumMoves?.find((m) => m.from === at)
+  if (move) go(`/albums/${move.to}`)
+}
+
 export function savedToast(result: SaveResult, kind: 'tags' | 'rename' | 'cover') {
   void invalidateLibrary()
+  followAlbums(result)
   if (!result.saved) return
   const text = kind === 'rename' ? `Renamed ${plural(result.saved, 'file')}.` : kind === 'cover' ? 'Saved the cover.' : `Saved ${plural(result.saved, 'file')}.`
   showToast({ text, undo: result.canUndo ? () => void undoLast() : undefined })
@@ -116,6 +125,7 @@ export function savedToast(result: SaveResult, kind: 'tags' | 'rename' | 'cover'
 export async function undoLast() {
   const result = await get(api.POST('/api/tracks/tags/undo'))
   void invalidateLibrary()
+  followAlbums(result)
   if (result.results.some((r) => r.outcome === 'NotSaved')) showToast({ text: 'This file changed since.' })
 }
 

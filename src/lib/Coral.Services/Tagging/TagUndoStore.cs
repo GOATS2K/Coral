@@ -49,6 +49,11 @@ public record UndoRecord(string Kind, DateTime At, string Folder)
 
     /// <summary>Renames that wait for their file: undo drops them, so the file keeps its name.</summary>
     public List<Guid> PendingRenames { get; init; } = [];
+
+    /// <summary>Every track the save touched.</summary>
+    public List<Guid> TrackIds() =>
+        Files.Select(f => f.TrackId).Concat(Overrides.Select(o => o.TrackId)).Concat(Moves.Select(m => m.TrackId).OfType<Guid>())
+            .Concat(PendingRenames).Distinct().ToList();
 }
 
 /// <summary>

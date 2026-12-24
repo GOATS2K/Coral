@@ -1,6 +1,6 @@
 import { getDefaultStore, useAtomValue } from 'jotai'
 import { Fragment, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { api, art, get, type Album as AlbumDto } from '../api/client'
 import { remember, rememberAlbums } from '../lib/albums'
 import { andList, isCompilation, plural, totalLength } from '../lib/format'
@@ -63,6 +63,8 @@ export function Album() {
   const paused = useAtomValue(pausedAtom)
   const [chooser, setChooser] = useState(false)
 
+  // An old id (the album was joined, split or retagged) answers with the album it leads to: show it under its own id
+  if (album.data && album.data.id !== id) return <Navigate to={`/albums/${album.data.id}`} replace />
   if (!a) return <Page title="Album" wash="plain"><PageState load={album} title="Album" label="Loading album" /></Page>
 
   const tracks = albumOrder(a.tracks)

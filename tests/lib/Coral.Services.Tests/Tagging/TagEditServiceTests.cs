@@ -127,6 +127,35 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     }
 
     [SkippableFact]
+    public async Task AChangedAlbumName_SaysWhereTheAlbumWent_AndTheOldIdLeadsThere()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var tracks = await TestDatabase.Context.Tracks.AsNoTracking().Where(t => t.AudioFile.LibraryId == _library.Id).ToListAsync();
+        var oldAlbum = Assert.Single(tracks.Select(t => t.AlbumId).Distinct());
+
+        var result = await service.Save(_user, tracks.Select(t => Change(t.Id, ("album", "Discovery (Deluxe)"))).ToList(), SaveTarget.Files,
+            CancellationToken.None);
+
+        var move = Assert.Single(result.AlbumMoves);
+        Assert.Equal(oldAlbum, move.From);
+        var newAlbum = (await TrackById(tracks[0].Id)).AlbumId;
+        Assert.NotEqual(oldAlbum, newAlbum);
+        Assert.Equal(newAlbum, move.To);
+        Assert.Equal(newAlbum, await AlbumRedirects.Resolve(TestDatabase.Context, oldAlbum));
+
+        // Undo goes back: the album moves again, and gets its old id back
+        var undone = (await service.Undo(_user, CancellationToken.None))!;
+        var back = Assert.Single(undone.AlbumMoves);
+        Assert.Equal(newAlbum, back.From);
+        Assert.Equal(oldAlbum, back.To);
+
+        // A change that keeps the album: no move
+        var again = await service.Save(_user, [Change(tracks[0].Id, ("comment", "a note"))], SaveTarget.Files, CancellationToken.None);
+        Assert.Empty(again.AlbumMoves);
+    }
+
+    [SkippableFact]
     public async Task SaveInCoral_LeavesTheFile_AndSurvivesARescanOfAChangedFile()
     {
         Ffmpeg.SkipUnlessInstalled();

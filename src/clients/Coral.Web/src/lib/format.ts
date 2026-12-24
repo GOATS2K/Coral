@@ -53,5 +53,5 @@ export function artistLine(artists: { name: string }[], type?: string | null) {
   return artists.map((a) => a.name).join(', ')
 }
 
-/** "A", "A & B", "A, B & C". */
+/** "A", "A & B", "A, B & C": an album's artist line ("Lenzman & Children of Zeus"). */
 export const andList = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`

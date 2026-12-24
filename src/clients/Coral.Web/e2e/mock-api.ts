@@ -32,12 +32,13 @@ function album(n: number, name: string): S['AlbumDto'] {
     format: { codec: 'aac', sampleRate: 44100, bitrate: 48000, channels: 1 },
     ...(n === 1 ? musical[t] : {}),
   }))
-  return { id, name, artists: [artist], type: 'Album', releaseYear: 2020 + n, createdAt: `2026-12-0${n}T12:00:00Z`, favorited: false, tracks, genres: [genre] }
+  return { id, name, artists: [artist], type: 'Album', releaseYear: 2020 + n, createdAt: `2026-12-0${n}T12:00:00Z`, favorited: false, trackCount: tracks.length, discCount: 1, tracks, genres: [genre] }
 }
 
 export const albums = [album(1, 'Low Tide'), album(2, 'Salt Marsh'), album(3, 'Harbour Lights')]
 const simple = albums.map((a): S['SimpleAlbumDto'] => ({
   id: a.id, name: a.name, artists: a.artists, type: a.type, releaseYear: a.releaseYear, createdAt: a.createdAt, favorited: a.favorited,
+  trackCount: a.trackCount, discCount: a.discCount,
 }))
 const tracks = albums.flatMap((a) => (a.tracks ?? []).map((t): S['TrackDto'] => ({ ...t, album: simple.find((x) => x.id === a.id)! })))
 
@@ -375,6 +376,13 @@ function userRoutes(server: MockServer): Routes {
     ['GET', /^\/api\/albums\/([0-9a-f-]{36})$/, (m) => {
       const a = albums.find((x) => x.id === m[1])
       return a ? { json: favourite(a) } : { status: 404 }
+    }],
+    // The artist's releases with their tracks, newest first, as the server pages them.
+    ['GET', /^\/api\/artists\/([^/]+)\/discography$/, (_, __, url) => {
+      const list = [...albums].reverse().map(favourite)
+      const offset = Number(url.searchParams.get('offset') ?? 0)
+      const data = list.slice(offset, offset + Number(url.searchParams.get('limit') ?? 20))
+      return { json: { data, totalRecords: list.length, resultCount: data.length, availableRecords: Math.max(0, list.length - offset - data.length) } satisfies S['AlbumDtoPaginatedQuery'] }
     }],
     ['GET', /^\/api\/favorites\/albums$/, () => ({ json: simple.filter((a) => favourites.has(a.id)).map((a) => ({ ...a, favorited: true })) })],
     ['POST', /^\/api\/favorites\/albums\/([^/]+)$/, (m) => { favourites.add(m[1]); return { status: 204 } }],

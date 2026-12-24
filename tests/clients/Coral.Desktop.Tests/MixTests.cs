@@ -230,6 +230,29 @@ public class MixTests
         Assert.Equal("Tin Roof Rain; Untitled Dub", Lines(_mix));
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)] // another device changed the list since
+    public async Task Undo_WorksFromAnotherPage_WhileTheMixDoesntPlay(bool changed)
+    {
+        var ui = await ViewShell.Create(_api, name: "mix-undo");
+        await ui.Shell.LoadMixes();
+        var page = await Page(ui);
+        var before = Lines(_mix);
+        page.Tracklist.Rows[0].Menu().Single(m => m.Label == "Remove").Pick!();
+        await Until(() => ui.Shell.Toast is { Text: "Removed" });
+        ui.Shell.OpenMix(Guid.NewGuid());
+        Assert.Null(ui.Player.Mix);
+        var removed = Lines(_mix);
+        if (changed) _mix = _mix with { Revision = _mix.Revision + 1 };
+
+        await ui.Shell.Toast!.UndoAction!();
+
+        Assert.True(_saved is { Undo: true });
+        Assert.Equal(changed ? removed : before, Lines(_mix));
+        if (changed) Assert.Equal("Couldn’t undo. The tracklist changed.", ui.Shell.Toast!.Text);
+    }
+
     [AvaloniaFact]
     public async Task Undo_ChangesNothing_WhenTheListChangedSince()
     {

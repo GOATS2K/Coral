@@ -301,6 +301,9 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
   the answer's `start` says where the stream begins. The web asks for it from 1:00 on. A seek before its start, or past what
   is made, asks for another one. When the whole track is converted already, the server answers with that.
 - Gapless playback (lossless at Original) waits and never uses `start`: its tracks are joined by the audio's own times.
+- **A jump back in a long lossless mix plays on** (`gapless.ts`; main has the fault too). Only audio that joins on to the
+  playhead without a gap counts as loaded ahead. The budgets stay the same. When audio further on takes the room, it goes
+  first, never the part around the playhead.
 - "Play the mix from here" starts the mix at that time, and counts as a play of the mix. Today's design code starts it at 0 and then jumps.
 - The cover and the name in the player bar show the tune. The cover opens the tune's album, the title the mix's page.
   A "Maybe" has its pill before the artist, here, in the mini player and on Now playing.
@@ -365,6 +368,8 @@ Built in this order, each its own commits: server, web, desktop.
 - **Worker** (Coral.Api.Tests): one at a time, goes on after a restart, a file that can't be read gives Failed, any other fault SearchFailed; fingerprints a few at once, and one at a time while somebody plays.
 - **Web e2e**, phone and desktop: the Learning line and its numbers, an import that meets a 409 keeps its text and then works, the list of matches from the pill (pick, Undo, replace a pick), the rows stay while Coral looks again and when that fails, offer to finished page, edit and Undo, "This is right", import, the tune changes while
   playing and after a jump, Next and Previous at the edges, the last tune moves the queue on.
+- **A jump back, by the sound** (`gapless.spec.ts`): FLAC, far forward, then back to a segment's edge, into the middle of
+  one, twice, and with the browser's buffer full. Every sample from there to the end is compared.
 - **Desktop:** `Player` stepping, view tests, and the API client against the built-in server.
 - **Real mixes:** the six of the test library through the whole server, 45 to 50 s each with half of 8 cores. They give 21, 20,
   34, 23, 34 and 39 lines: one "ID - ID" and 11 "Maybe" in all. The first estimate for the 1 h mix had one "ID - ID" of 40 s;

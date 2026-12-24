@@ -118,9 +118,9 @@ const gaplessDir = join(import.meta.dirname, 'fixtures', 'gapless')
 
 /**
  * Lossless tracks for the gapless tests (e2e/fixtures/make-gapless.sh): t1, t2 and t3 are one recording cut in 3
- * (44.1 kHz/16-bit FLAC), hr is 48 kHz/24-bit. They are in no album; tests queue them through the engine.
+ * (44.1 kHz/16-bit FLAC), hr is 48 kHz/24-bit, long is 16 s. They are in no album; tests queue them through the engine.
  */
-const gaplessFormats = { t1: [101437, 44100, 16], t2: [100003, 44100, 16], t3: [100671, 44100, 16], hr: [110017, 48000, 24] } as const
+const gaplessFormats = { t1: [101437, 44100, 16], t2: [100003, 44100, 16], t3: [100671, 44100, 16], hr: [110017, 48000, 24], long: [705600, 44100, 16] } as const
 export type GaplessName = keyof typeof gaplessFormats
 export const gaplessTracks = Object.fromEntries(Object.entries(gaplessFormats).map(([name, [samples, sampleRate, bitDepth]], i) => [name, {
   ...albums[0].tracks[0], id: `00000000-0000-4000-8000-00000000f00${i + 1}`, title: `Gapless ${name}`, trackNumber: i + 1,

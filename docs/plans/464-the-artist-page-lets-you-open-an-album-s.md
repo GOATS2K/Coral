@@ -137,6 +137,10 @@ pills gone under the top bar. A picture of the desktop pill bar is added before 
   desktop: `ReleaseSlot` in a plain stack). The bars under the top bar paint the ground under their hairline too, so
   no track shows through it (desktop, `BackgroundSizing="OuterBorderEdge"`). The first page of 20 is asked for beside the artist, so the first screen
   comes with one wait.
+- **Play from the server.** The header's Play and Shuffle, and Play or Shuffle from a release or a track, go through
+  `Shell.PlayFromServer`, as on the Tracks page: with the server gone or an album answering 404 the app shows its
+  usual failure (the offline card for an unreachable server), keeps the queue and stays open (desktop;
+  `LibraryPageTests`).
 - **Failures.** A release that fails to load says why, with Try again, in its tracks' space. Play and Shuffle load the
   tracks themselves. Only a 404 (an older server) turns the paged requests off; any other failure asks again.
 - **Keys.** Rows have a scroll margin of the bars' height (184; phones 112), so a row Up or Down moves to is never

@@ -311,6 +311,39 @@ public class LibraryPageTests
         Assert.Equal("Comp 1", shell.Player.Current!.Track.Title);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PlayAndShuffleWithAnAlbumThatFailsLeaveTheQueue_AndTheAppStays(bool unreachable)
+    {
+        var lp = Album("LP", 2018);
+        var ep = Album("EP", 2019, AlbumType.EP);
+        var artist = new ArtistDto { Id = Guid.NewGuid(), Name = "X", Favorited = false, Releases = [lp, ep], FeaturedIn = [], RemixerIn = [], InCompilation = [] };
+        var api = ArtistApi(artist);
+        CoralApiException Error() => unreachable
+            ? CoralApiException.UnreachableServer(new HttpRequestException("gone"))
+            : new CoralApiException(new ApiError { Error = "Album not found." }, System.Net.HttpStatusCode.NotFound);
+        api.Discography(artist.Id, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(_ => Task.FromException<AlbumDtoPaginatedQuery>(Error()));
+        api.Album(lp.Id, Arg.Any<CancellationToken>()).Returns(WithTracks(lp));
+        api.Album(ep.Id, Arg.Any<CancellationToken>()).Returns(_ => Task.FromException<AlbumDto>(Error()));
+        var shell = Shell(api);
+        var page = new ArtistPageViewModel(shell, artist.Id, "X");
+        await page.EnsureLoaded();
+        var queued = Make.Track("Already queued");
+        shell.Play([queued], 0, new Coral.Desktop.Playback.PlaybackContext(Coral.Desktop.Playback.PlaybackContextKind.Tracks, Guid.Empty));
+
+        // The header's buttons, and a release's: nothing escapes to the window's thread, and the queue stays.
+        await page.PlayCommand.ExecuteAsync(null);
+        await page.ShufflePlayCommand.ExecuteAsync(null);
+        var block = page.Releases.SelectMany(x => x.Rows.OfType<ReleaseTracksViewModel>()).Single(b => b.Id == ep.Id);
+        await block.PlayCommand.ExecuteAsync(null);
+        await block.ShufflePlayCommand.ExecuteAsync(null);
+        Assert.Equal([queued.Id], shell.Player.Queue.Select(q => q.Track.Id));
+        Assert.True(block.HasFailed);
+        // An unreachable server shows the offline card, as on the Tracks page.
+        Assert.Equal(unreachable, shell.Offline);
+    }
+
     [Fact]
     public void TheArtistPageHasNoPillsUnderTwoTypes()
     {

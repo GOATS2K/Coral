@@ -817,7 +817,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     /// Every track of the artist's releases, newest release first. An artist with no releases of their own plays what
     /// the page shows (Featured in, Appears in…), in its order, at most 30 releases.
     /// </summary>
-    private async Task<List<SimpleTrackDto>> AllTracks()
+    private async Task<IReadOnlyList<SimpleTrackDto>> AllTracks()
     {
         if (_artist is null) return [];
         IEnumerable<SimpleAlbumDto> list = _artist.Releases.Count > 0
@@ -827,15 +827,12 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         return albums.SelectMany(a => a.Tracks.AlbumOrder()).ToList();
     }
 
+    // The albums come from the server: a failure shows its toast, and the queue stays as it was.
     [RelayCommand]
-    private async Task Play()
-    {
-        Shell.Player.Shuffle = false;
-        Shell.Play(await AllTracks(), 0, Ctx);
-    }
+    private Task Play() => Shell.PlayFromServer(AllTracks, 0, Ctx, shuffleOff: true);
 
     [RelayCommand]
-    private async Task ShufflePlay() => Shell.Player.ShufflePlay((await AllTracks()).Select(t => new QueueItem(t, null)).ToList(), Ctx);
+    private Task ShufflePlay() => Shell.PlayFromServer(AllTracks, 0, Ctx, shuffleOff: false, shuffle: true);
 
     [RelayCommand]
     private async Task ToggleFavorite()

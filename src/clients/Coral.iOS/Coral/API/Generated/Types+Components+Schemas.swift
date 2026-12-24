@@ -1912,6 +1912,8 @@ extension Components {
             internal var remainingTracks: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/SoundAnalysisStatusDto/analysing`.
             internal var analysing: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/SoundAnalysisStatusDto/secondsLeft`.
+            internal var secondsLeft: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/SoundAnalysisStatusDto/maxConcurrentInstances`.
             internal var maxConcurrentInstances: Swift.Int32
             /// - Remark: Generated from `#/components/schemas/SoundAnalysisStatusDto/cpuCores`.
@@ -1924,6 +1926,7 @@ extension Components {
             ///   - failedTracks:
             ///   - remainingTracks:
             ///   - analysing:
+            ///   - secondsLeft:
             ///   - maxConcurrentInstances:
             ///   - cpuCores:
             internal init(
@@ -1932,6 +1935,7 @@ extension Components {
                 failedTracks: Swift.Int32,
                 remainingTracks: Swift.Int32,
                 analysing: Swift.Bool,
+                secondsLeft: Swift.Int32? = nil,
                 maxConcurrentInstances: Swift.Int32,
                 cpuCores: Swift.Int32
             ) {
@@ -1940,6 +1944,7 @@ extension Components {
                 self.failedTracks = failedTracks
                 self.remainingTracks = remainingTracks
                 self.analysing = analysing
+                self.secondsLeft = secondsLeft
                 self.maxConcurrentInstances = maxConcurrentInstances
                 self.cpuCores = cpuCores
             }
@@ -1949,6 +1954,7 @@ extension Components {
                 case failedTracks
                 case remainingTracks
                 case analysing
+                case secondsLeft
                 case maxConcurrentInstances
                 case cpuCores
             }

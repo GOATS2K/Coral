@@ -24,6 +24,18 @@ struct AlbumView: View {
     @State private var reload = 0
     @State private var downloadSheet = false
 
+    init(id: String) { self.id = id }
+
+    #if DEBUG
+    /// The page with these details, for shots and previews (`AlbumPageDesign`).
+    init(design detail: AlbumDetail) {
+        id = detail.id
+        let loader = LocalFirst<AlbumDetail>()
+        loader.show(local: detail)
+        _loader = State(initialValue: loader)
+    }
+    #endif
+
     var body: some View {
         let album = detail?.album ?? app.catalog.albumsById[id]
         GeometryReader { geo in
@@ -110,29 +122,24 @@ struct AlbumView: View {
                             // A compilation's line ("Various Artists", or many album artists) is plain text.
                             Text(album.artistLine).font(.callout).foregroundStyle(accent.secondary).multilineTextAlignment(.leading)
                         }
-                        // The genre most tracks share goes first, and truncates before the rest of the line.
-                        HStack(spacing: 0) {
-                            if let g = genre {
-                                Text(g).lineLimit(1).truncationMode(.tail)
-                                Text(" · ").fixedSize()
-                            }
-                            Text(meta(album)).fixedSize()
-                        }
-                        .font(.footnote).monospacedDigit().foregroundStyle(accent.secondary).padding(.top, 2)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel([genre, meta(album, spoken: true)].compactMap { $0 }.joined(separator: " · "))
+                        AlbumDetailsLine(genre: genre, text: meta(album), spoken: meta(album, spoken: true))
+                            .foregroundStyle(accent.secondary).padding(.top, 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     FavouriteButton(on: app.favourites.isOn(.album, album.id, server: album.favorited), name: album.name) { app.favourites.set(.album, album.id, !$0) }
                         .padding(.top, -6).padding(.trailing, -10)
                 }
-                HStack {
-                    // Offline and not downloaded: nothing of it to play until the server is back.
-                    PlayShuffle(name: album.name, context: .album(id), play: { start(at: 0) }, shuffle: { start(shuffled: true) })
-                        .disabled(nothingHere).opacity(nothingHere ? 0.4 : 1)
-                    Spacer(minLength: 8)
-                    // Downloading needs the server; the circle dims itself offline.
-                    DownloadCircle(name: album.name, item: app.downloads.item(.album, album.id)) { download(album) }
+                // Under each other when large text leaves no room for one row.
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        playShuffle(album)
+                        Spacer(minLength: 8)
+                        downloadCircle(album)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        playShuffle(album, stacked: true)
+                        downloadCircle(album)
+                    }
                 }
                 .padding(.top, 16)
             }
@@ -150,6 +157,17 @@ struct AlbumView: View {
             }
         }
         .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 32)
+    }
+
+    private func playShuffle(_ album: Album, stacked: Bool = false) -> some View {
+        // Offline and not downloaded: nothing of it to play until the server is back.
+        PlayShuffle(name: album.name, context: .album(id), play: { start(at: 0) }, shuffle: { start(shuffled: true) }, stacked: stacked)
+            .disabled(nothingHere).opacity(nothingHere ? 0.4 : 1)
+    }
+
+    /// Downloading needs the server; the circle dims itself offline.
+    private func downloadCircle(_ album: Album) -> some View {
+        DownloadCircle(name: album.name, item: app.downloads.item(.album, album.id)) { download(album) }
     }
 
     /// Online, the server didn't answer (in time), and the page shows what's saved.
@@ -268,9 +286,9 @@ struct AlbumView: View {
 
     private func meta(_ a: Album, spoken: Bool = false) -> String {
         var parts: [String] = []
-        if a.releaseYear > 0 { parts.append(String(a.releaseYear)) }
+        if let date = ReleaseDate(a) { parts.append(date.text(spoken: spoken)) }
         if app.reachability.offline {
-            // Offline: "2021 · 3 of 8 tracks downloaded"; without saved details the total isn't known.
+            // Offline: "14 May 2021 · 3 of 8 tracks downloaded"; without saved details the total isn't known.
             let have = detail.map { local($0).count } ?? 0
             if have > 0 {
                 if let all = app.offlineLibrary.details[id]?.tracks.count {

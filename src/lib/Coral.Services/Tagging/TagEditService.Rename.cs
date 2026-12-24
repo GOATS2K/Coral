@@ -47,7 +47,7 @@ public partial class TagEditService
     {
         await RememberTemplate(userId, request.Template, rename: true, cancellationToken);
         var result = await queue.Run(ct => RenameFiles(userId, request, ct));
-        await refresh.Refresh(result.Results.Where(r => r.Outcome == FileOutcome.Saved).Select(r => r.TrackId).ToList(), cancellationToken);
+        await refresh.Refresh(result.Results.Where(r => r.Outcome == FileOutcome.Saved).Select(r => r.TrackId).ToList(), CancellationToken.None);
         return result;
     }
 

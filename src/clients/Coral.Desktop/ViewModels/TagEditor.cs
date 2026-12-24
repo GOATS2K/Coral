@@ -818,7 +818,7 @@ public sealed partial class TagEditorDialog : ObservableObject
                     var result = await _api.SaveTags(changes, to);
                     if (Tab == TagTab.Names) _ = Remember(names: true, NamesTemplate);
                     _close();
-                    _saved(result, TagSaveKind.Tags, only => _api.SaveTags(changes.Where(c => only.Contains(c.TrackId)).ToList(), SaveTarget.Coral));
+                    _saved(result, TagSaveKind.Tags, only => _api.SaveTags(changes.Where(c => only.Contains(c.TrackId)).ToList(), SaveTarget.Coral, remember: false));
                     break;
                 case TagTab.Rename:
                     var renamed = await _api.Rename(Ids, RenameTemplate);

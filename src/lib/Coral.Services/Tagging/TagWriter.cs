@@ -173,6 +173,10 @@ public class TagWriter(string journalDirectory, IAudioHash audioHash, ILogger<Ta
         catch (UnauthorizedAccessException e)
         {
             Delete(temp, journal);
+            // Windows refuses to replace a file another program has open with ordinary sharing (ffmpeg, a player): it
+            // waits. Read-only is only what the file or its folder says it is
+            if (OperatingSystem.IsWindows() && File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) == 0)
+                return new TagWriteResult(TagWriteOutcome.InUse, e.Message);
             return new TagWriteResult(TagWriteOutcome.ReadOnly, e.Message);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException)

@@ -1168,7 +1168,7 @@ div.te-cover-art { display: grid; place-items: center; }
 .te-in.changed:focus { box-shadow: 0 0 0 2px var(--accent-text); }
 textarea.te-in { height: auto; max-height: 120px; padding: 7px 10px; line-height: 20px; resize: none; field-sizing: content; }
 .te-tracks { margin-top: 24px; }
-.te-tr { display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1fr); gap: 4px; align-items: start; padding: 2px 0; }
+.te-tr { display: grid; grid-template-columns: 60px minmax(0, 1fr) minmax(0, 1fr); gap: 4px; align-items: start; padding: 2px 0; }
 .te-th { padding: 0 0 4px; }
 .te-th span { padding: 0 10px; }
 /* The track list reads as a list: a field shows itself under the mouse or the cursor. */
@@ -1224,7 +1224,7 @@ textarea.te-in { height: auto; max-height: 120px; padding: 7px 10px; line-height
   .tag-editor .dlg-buttons { margin: 0 -16px; padding: 12px 16px 0; }
   .te-grid > .te-field, .te-grid.single > :is(.te-genre, .te-label), .te-grid > :is(.te-genre, .te-label) { grid-column: 1 / -1; }
   .te-grid > :is(.te-track, .te-disc, .te-date) { grid-column: span 4; }
-  .te-tr { grid-template-columns: 40px minmax(0, 1fr); } .te-tr > .te-artist, .te-th span:last-child { grid-column: 2; } .te-th span:last-child { display: none; } .te-tr > .te-artist .te-in { height: 26px; font-size: 13px; color: var(--secondary); }
+  .te-tr { grid-template-columns: 56px minmax(0, 1fr); } .te-tr > .te-artist, .te-th span:last-child { grid-column: 2; } .te-th span:last-child { display: none; } .te-tr > .te-artist .te-in { height: 26px; font-size: 13px; color: var(--secondary); }
   .te-in { font-size: 16px; }
   .te-role i { display: none; }
   .tag-editor .tag-cover-art { width: 260px; height: 260px; }
@@ -1278,7 +1278,7 @@ dialog.dlg.cover-view { width: min(760px, calc(100dvh - 180px)); margin: auto; p
 .te-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 @media (min-width: 768px) {
   dialog.dlg.tag-editor.many { width: min(1160px, calc(100vw - 32px)); }
-  .te-tr { grid-template-columns: 44px minmax(0, 6fr) minmax(0, 6fr) 56px 60px 138px; }
+  .te-tr { grid-template-columns: 60px minmax(0, 6fr) minmax(0, 6fr) 56px 60px 138px; }
 }
 .te-tr :is(.te-initialkey, .te-bpm, .te-isrc) .te-in { color: var(--secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
 @media (max-width: 767px) {

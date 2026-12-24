@@ -80,7 +80,7 @@ public partial class TagEditService
             SaveTarget.Coral => CoverInCoral(userId, trackIds, prepared, ct),
             _ => CoverInFiles(userId, trackIds, prepared, ct),
         });
-        await refresh.Refresh(trackIds.ToList(), cancellationToken);
+        await refresh.Refresh(trackIds.ToList(), CancellationToken.None);
         return result;
     }
 
@@ -126,7 +126,7 @@ public partial class TagEditService
                 results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
             }
             else
-                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, Reason(written.Outcome), true));
+                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, Reason(written), true));
         }
         await ClearCoralCover(trackIds, record, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);

@@ -1383,6 +1383,8 @@ public sealed record TagValueDto
     public required bool CoralOnly { get; init; }
     [JsonPropertyName("fileValue")]
     public string? FileValue { get; init; }
+    [JsonPropertyName("count")]
+    public required int Count { get; init; }
 }
 
 public sealed record TagsBatchSaveDto
@@ -1391,6 +1393,8 @@ public sealed record TagsBatchSaveDto
     public required IReadOnlyList<TrackTagsChangeDto> Tracks { get; init; }
     [JsonPropertyName("saveTo")]
     public required SaveTarget SaveTo { get; init; }
+    [JsonPropertyName("remember")]
+    public required bool Remember { get; init; }
 }
 
 public sealed record TagsSaveDto

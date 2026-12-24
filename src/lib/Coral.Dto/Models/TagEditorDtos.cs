@@ -30,7 +30,8 @@ public record TrackTagsChangeDto(Guid TrackId, Dictionary<string, string?> Tags,
 
 public record TagsSaveDto(Dictionary<string, string?> Tags, SaveTarget SaveTo = SaveTarget.Files, string? Stamp = null);
 
-public record TagsBatchSaveDto(List<TrackTagsChangeDto> Tracks, SaveTarget SaveTo = SaveTarget.Files);
+/// <param name="Remember">False for "Save in Coral" in the not-saved dialog: where the next save goes stays as it was.</param>
+public record TagsBatchSaveDto(List<TrackTagsChangeDto> Tracks, SaveTarget SaveTo = SaveTarget.Files, bool Remember = true);
 
 /// <param name="Reason">Why a file was not saved ("This file is read-only."), null otherwise.</param>
 /// <param name="CanSaveInCoral">A file that was not saved can still get the change only in Coral.</param>

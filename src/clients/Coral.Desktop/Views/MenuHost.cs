@@ -42,22 +42,25 @@ public static class MenuHost
         var w = width ?? (entries.Any(e => e.Wide) ? 272 : 248);
         // A row's ··· only shows on hover; opened any other way, the menu hangs from the row instead.
         if (!anchor.IsEffectivelyVisible || anchor.Bounds.Width <= 0) anchor = owner;
+        // The menu takes the zoom from its anchor (Popup.InheritsTransform); its offsets are in the window's pixels.
+        var z = Zoom.Shared.Value;
+        var room = ShadowRoom * z;
         var menu = new ContextMenu
         {
             // The panel sits inside a transparent margin (ShadowRoom) so the popup doesn't clip its shadow.
             Width = w + ShadowRoom.Left + ShadowRoom.Right,
             Placement = atPointer ? PlacementMode.Pointer : underStart ? PlacementMode.BottomEdgeAlignedLeft : PlacementMode.BottomEdgeAlignedRight,
             PlacementTarget = anchor,
-            HorizontalOffset = atPointer || underStart ? -ShadowRoom.Left : ShadowRoom.Right,
+            HorizontalOffset = atPointer || underStart ? -room.Left : room.Right,
             // 4 under the button, as every menu opened from a button.
-            VerticalOffset = atPointer ? -ShadowRoom.Top : 4 - ShadowRoom.Top,
+            VerticalOffset = atPointer ? -room.Top : 4 * z - room.Top,
             ItemsSource = entries.Select(Item).ToList(),
         };
         if (above is { } a)
         {
             menu.Placement = PlacementMode.TopEdgeAlignedLeft;
-            menu.HorizontalOffset = a.X - ShadowRoom.Left;
-            menu.VerticalOffset = ShadowRoom.Bottom - a.Y;
+            menu.HorizontalOffset = (a.X - ShadowRoom.Left) * z;
+            menu.VerticalOffset = (ShadowRoom.Bottom - a.Y) * z;
             // The shadow room pokes past the window's left edge; flipping or sliding would move the panel off its spot.
             menu.PlacementConstraintAdjustment = PopupPositionerConstraintAdjustment.FlipY | PopupPositionerConstraintAdjustment.SlideY
                 | PopupPositionerConstraintAdjustment.ResizeY;

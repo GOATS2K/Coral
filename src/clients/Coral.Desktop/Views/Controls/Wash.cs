@@ -46,7 +46,7 @@ public sealed class Wash : Control
     public override void Render(DrawingContext context)
     {
         var bounds = new Rect(Bounds.Size);
-        var scale = (float)(TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
+        var scale = (float)Zoom.PixelsPerUnit(this);
         var height = (int)Math.Ceiling(bounds.Height * scale);
         if (Brush is not LinearGradientBrush b || b.GradientStops.Count < 2 || height <= 0)
         {

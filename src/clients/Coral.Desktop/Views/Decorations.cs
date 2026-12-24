@@ -114,7 +114,7 @@ public sealed class CoverGlow : Control
     public override void Render(DrawingContext context)
     {
         if (_cover is not { } cover) return;
-        var scale = (float)(TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
+        var scale = (float)Zoom.PixelsPerUnit(this);
         var size = new SKSizeI((int)Math.Ceiling(Bounds.Width * scale), (int)Math.Ceiling(Bounds.Height * scale));
         if (size.Width <= 0 || size.Height <= 0) return;
         var key = new BandKey(cover, size, scale, ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light);

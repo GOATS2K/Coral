@@ -163,7 +163,8 @@ public partial class TagEditService
         }
         catch (UnauthorizedAccessException)
         {
-            return TagWriteOutcome.ReadOnly;
+            // The folder (or the one it goes to) doesn't let Coral make or remove files there
+            return TagWriteOutcome.NoAccess;
         }
         catch (IOException e)
         {

@@ -59,6 +59,7 @@ public partial class TagEditService(
     public const string SameNameReason = "Another file has this name.";
     public const string OutsideReason = "This file is outside the music folder.";
     public const string InUseReason = "This file is in use.";
+    public const string NoAccessReason = "Coral may not change files in this folder.";
 
     /// <summary>A waiting row's file value when the file couldn't be read: the user's value is written as it is.</summary>
     internal const string UnknownFileValue = "\u0000";
@@ -491,6 +492,7 @@ public partial class TagEditService(
     public static string Reason(TagWriteOutcome outcome) => outcome switch
     {
         TagWriteOutcome.ReadOnly => ReadOnlyReason,
+        TagWriteOutcome.NoAccess => NoAccessReason,
         TagWriteOutcome.DriveGone => DriveGoneReason,
         TagWriteOutcome.FormatLeftOut => FormatReason,
         TagWriteOutcome.ChangedSince => ChangedReason,

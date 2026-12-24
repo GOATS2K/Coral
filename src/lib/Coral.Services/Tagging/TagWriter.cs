@@ -15,6 +15,8 @@ public enum TagWriteOutcome
     FormatLeftOut,
     ChangedSince,
     CheckFailed,
+    /// <summary>Coral may not make files in the file's folder (permissions): its copy can't be made.</summary>
+    NoAccess,
 }
 
 public record TagWriteResult(TagWriteOutcome Outcome, string? Detail = null)
@@ -124,6 +126,7 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
         var temp = Path.Combine(folder, $".{Path.GetFileName(path)}.{Guid.NewGuid().ToString("N")[..8]}{TempSuffix}");
         var journal = Path.Combine(journalDirectory, $"{Guid.NewGuid():N}.json");
         var before = FileStamp.Of(path);
+        var swapping = false;
         try
         {
             if (PullPlugAt?.Invoke(TagWriteStep.Copy) == true)
@@ -164,6 +167,7 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
                 Delete(temp, journal);
                 return new TagWriteResult(TagWriteOutcome.ChangedSince);
             }
+            swapping = true;
             KeepPermissions(path, temp);
             KeepCreationTime(path, temp);
             File.Move(temp, path, overwrite: true);
@@ -178,8 +182,11 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
         catch (UnauthorizedAccessException e)
         {
             Delete(temp, journal);
-            // Windows refuses to replace a file another program has open with ordinary sharing (ffmpeg, a player): it
-            // waits. Read-only is only what the file or its folder says it is
+            // Before the swap, the copy couldn't be made: Coral may not make files in the folder, an error at once.
+            // At the swap, Windows refuses to replace a file another program has open with ordinary sharing (ffmpeg,
+            // a player): it waits. Read-only is only what the file says it is
+            if (!swapping)
+                return new TagWriteResult(TagWriteOutcome.NoAccess, e.Message);
             if (OperatingSystem.IsWindows() && File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) == 0)
                 return new TagWriteResult(TagWriteOutcome.InUse, e.Message);
             return new TagWriteResult(TagWriteOutcome.ReadOnly, e.Message);
@@ -289,12 +296,24 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
             File.SetCreationTimeUtc(temp, File.GetCreationTimeUtc(path));
     }
 
-    private static void KeepPermissions(string path, string temp)
+    /// <summary>The copy gets the file's own permissions: its mode, or on Windows its attributes and access rules.</summary>
+    private void KeepPermissions(string path, string temp)
     {
-        if (OperatingSystem.IsWindows())
-            File.SetAttributes(temp, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
-        else
+        if (!OperatingSystem.IsWindows())
+        {
             File.SetUnixFileMode(temp, File.GetUnixFileMode(path));
+            return;
+        }
+        File.SetAttributes(temp, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
+        try
+        {
+            // A new file takes its folder's rules; the file's own ones (also ones it doesn't inherit) go along
+            new FileInfo(temp).SetAccessControl(new FileInfo(path).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access));
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or InvalidOperationException or System.Security.Principal.IdentityNotMappedException)
+        {
+            logger.LogWarning(e, "Coral could not give the new copy of {Path} its access rules", path);
+        }
     }
 
     private void Delete(string temp, string journal)

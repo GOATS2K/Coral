@@ -121,7 +121,7 @@ All under `[AdminOnly]`. `VERSION` 2.3.0 → 2.4.0 (additions only).
   - **Playback first:** one thread per count, and it rests after each short piece of work. I measure this (below).
 - `GET Onboarding/list-directories`: 404 for a missing folder, 400 when Coral can't open it. The list is sorted by
   name. It runs off the request thread, since a network drive can hang.
-- `list-directories`, `root-directories` and `register` become admin only. No app calls them today.
+- `list-directories`, `root-directories` and `register` become admin only. No app calls them today. The iOS script `ci-server.sh` calls `register` as the first user, who is an admin.
 - Windows: `root-directories` gives "C:", and .NET reads "C:" as the current folder of that drive. `LibraryPaths`
   will read a drive alone as its root, for listing, counting and adding.
 

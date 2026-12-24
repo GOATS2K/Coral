@@ -325,6 +325,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/artists/{artistId}/discography": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Discography"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Artwork": {
         parameters: {
             query?: never;
@@ -1076,6 +1092,144 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mixes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The mixes that have a tracklist, and the long tracks that look like a mix. */
+        get: operations["Mixes"];
+        put?: never;
+        /** Makes tracklists for long tracks: Coral looks for the library's tunes in them, in the background. */
+        post: operations["MakeTracklists"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mixes/{trackId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A mix with its tracklist. */
+        get: operations["Mix"];
+        put?: never;
+        post?: never;
+        /** Removes a tracklist, or hides the offer to make one. The lines stay stored: making it again brings them back. */
+        delete: operations["RemoveTracklist"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mixes/{trackId}/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Looks for the tunes again. In a tracklist a user edited, only "ID - ID" lines get a name. */
+        post: operations["FindTracksAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mixes/{trackId}/tunes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves the whole tracklist: every edit, an import, and Undo. 409 when it changed since the revision sent. */
+        put: operations["SaveTunes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mixes/{trackId}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads a pasted tracklist and finds its tunes in the library. Saves nothing. */
+        post: operations["ReadTracklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mixes/{trackId}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tracklist as text, one tune a line. */
+        get: operations["TracklistText"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mixes/{trackId}/offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo for a hidden offer: the track is offered again. */
+        post: operations["OfferAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/{trackId}/mixes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The mixes a track plays in, and when. */
+        get: operations["MixesWithTrack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/music-folders": {
         parameters: {
             query?: never;
@@ -1694,6 +1848,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Up to limit tracks of one label, genre or year, or of the compilations, to play. In order: the releases newest or oldest first (albums without a year last), each in disc and track order. With shuffle: in random order, without tracks over 20 minutes and hidden tracks, unless that leaves none. A label or genre is found by the id of any of its spellings. A year after next year has no tracks. */
+        get: operations["GroupTracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks/{trackId}/recommendations": {
         parameters: {
             query?: never;
@@ -1868,8 +2039,25 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             favorited: boolean;
-            tracks: components["schemas"]["SimpleTrackDto"][];
+            /** Format: int32 */
+            trackCount: number;
+            /** Format: int32 */
+            discCount: number;
+            label?: components["schemas"]["LabelDto"];
+            /** @description The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs. */
+            catalogNumber?: string | null;
+            /** @description The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs. */
             genres: components["schemas"]["GenreDto"][];
+            tracks: components["schemas"]["SimpleTrackDto"][];
+        };
+        AlbumDtoPaginatedQuery: {
+            /** Format: int32 */
+            availableRecords: number;
+            /** Format: int32 */
+            totalRecords: number;
+            /** Format: int32 */
+            resultCount: number;
+            data: components["schemas"]["AlbumDto"][];
         };
         AlbumRecommendationDto: {
             album: components["schemas"]["SimpleAlbumDto"];
@@ -2193,6 +2381,12 @@ export interface components {
             /** Format: uuid */
             ruleId: string;
         };
+        /** @description An album's label: spellings that differ only in case and signs are one. An album's label is null without one, and in the albums of the tracks of GET /api/tracks and of download jobs. */
+        LabelDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         LastFmConfigRequest: {
             apiKey: string;
             sharedSecret: string;
@@ -2272,6 +2466,86 @@ export interface components {
             trackCount: number;
             currentArtistName: string;
             changes: boolean;
+        };
+        MixAppearanceDto: {
+            mix: components["schemas"]["TrackDto"];
+            /** Format: int32 */
+            start: number;
+            /** Format: int32 */
+            end: number;
+        };
+        MixDto: {
+            track: components["schemas"]["TrackDto"];
+            state: components["schemas"]["MixState"];
+            /** Format: int32 */
+            revision: number;
+            edited: boolean;
+            tunes: components["schemas"]["MixTuneDto"][];
+            learning?: components["schemas"]["MixLearningDto"];
+            problem?: string | null;
+        };
+        MixImportDto: {
+            tunes: components["schemas"]["MixTuneDto"][];
+            /** Format: int32 */
+            withoutTime: number;
+        };
+        MixLearningDto: {
+            /** Format: int32 */
+            done: number;
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            secondsLeft?: number | null;
+        };
+        MixListDto: {
+            mixes: components["schemas"]["MixSummaryDto"][];
+            suggested: string[];
+        };
+        /** @enum {string} */
+        MixState: "NotAMix" | "Learning" | "Waiting" | "Searching" | "Ready" | "Failed" | "SearchFailed" | "Removed";
+        MixSummaryDto: {
+            /** Format: uuid */
+            trackId: string;
+            state: components["schemas"]["MixState"];
+        };
+        MixTextDto: {
+            text: string;
+        };
+        MixTuneDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            start: number;
+            /** Format: int32 */
+            end: number;
+            track?: components["schemas"]["TrackDto"];
+            artist?: string | null;
+            title?: string | null;
+            maybe: boolean;
+            over: boolean;
+            byUser: boolean;
+            matches: components["schemas"]["TrackDto"][];
+        };
+        MixTuneUpdateDto: {
+            /** Format: uuid */
+            id?: string | null;
+            /** Format: int32 */
+            start: number;
+            /** Format: uuid */
+            trackId?: string | null;
+            artist?: string | null;
+            title?: string | null;
+            maybe: boolean;
+            over: boolean;
+            byUser: boolean;
+            matches: string[];
+        };
+        MixTunesUpdateDto: {
+            /** Format: int32 */
+            revision: number;
+            undo: boolean;
+            edited: boolean;
+            tunes: components["schemas"]["MixTuneUpdateDto"][];
         };
         MusicFolderDto: {
             /** Format: uuid */
@@ -2546,6 +2820,8 @@ export interface components {
             password: string;
             device: components["schemas"]["DeviceInfo"];
         };
+        /** @enum {string} */
+        ReleaseOrder: "Newest" | "Oldest";
         RenameDeviceRequest: {
             name?: string | null;
         };
@@ -2674,6 +2950,15 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             favorited: boolean;
+            /** Format: int32 */
+            trackCount: number;
+            /** Format: int32 */
+            discCount: number;
+            label?: components["schemas"]["LabelDto"];
+            /** @description The catalogue number most of the album's tracks have. Null without one, and in the albums of the tracks of GET /api/tracks and of download jobs. */
+            catalogNumber?: string | null;
+            /** @description The genres of the album's tracks, the one most tracks have first. Empty in the albums of the tracks of GET /api/tracks and of download jobs. */
+            genres: components["schemas"]["GenreDto"][];
         };
         SimpleAlbumDtoPaginatedQuery: {
             /** Format: int32 */
@@ -2749,6 +3034,8 @@ export interface components {
             /** Format: int32 */
             bitrate?: number | null;
             transcoded: boolean;
+            /** Format: int32 */
+            start: number;
             /** Format: uuid */
             transcodeId?: string | null;
         };
@@ -3475,6 +3762,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArtistDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    Discography: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                artistId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumDtoPaginatedQuery"];
                 };
             };
             /** @description Not Found */
@@ -5152,6 +5473,325 @@ export interface operations {
             };
         };
     };
+    Mixes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixListDto"];
+                };
+            };
+        };
+    };
+    MakeTracklists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": string[];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    Mix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RemoveTracklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    FindTracksAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SaveTunes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MixTunesUpdateDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ReadTracklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MixTextDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixImportDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TracklistText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixTextDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    OfferAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MixesWithTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixAppearanceDto"][];
+                };
+            };
+        };
+    };
     GetMusicFolders: {
         parameters: {
             query?: never;
@@ -6488,6 +7128,7 @@ export interface operations {
                 delivery?: string;
                 codecs?: string;
                 quality?: string;
+                start?: number;
             };
             header?: never;
             path: {
@@ -6700,6 +7341,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimpleTrackDto"][];
+                };
+            };
+        };
+    };
+    GroupTracks: {
+        parameters: {
+            query?: {
+                labelId?: string;
+                genreId?: string;
+                year?: number;
+                compilations?: boolean;
+                order?: components["schemas"]["ReleaseOrder"];
+                shuffle?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimpleTrackDto"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

@@ -15,7 +15,7 @@ namespace Coral.Services.Tests;
 
 /// <summary>
 /// The transcoder's guarantees when requests race: shared jobs, the playback lane, owners and cancelling.
-/// The fake encoder runs <c>cat</c> and the test decides when each job starts writing and when it ends,
+/// The fake encoder runs <c>sort</c> and the test decides when each job starts writing and when it ends,
 /// so nothing here waits on time. Needs no FFmpeg; writes to the test run's scratch data folder.
 /// </summary>
 public class TranscoderServiceConcurrencyTests : IDisposable
@@ -46,8 +46,9 @@ public class TranscoderServiceConcurrencyTests : IDisposable
     }
 
     /// <summary>
-    /// An encoder the test drives. Its command is <c>cat</c> writing the job's output file; cat's input is
-    /// held open until the test finishes the job, and cancelling kills cat as it would kill FFmpeg.
+    /// An encoder the test drives. Its command is <c>sort</c> (Windows, macOS and Linux all have it) writing the job's
+    /// output file; sort's input is held open until the test finishes the job, and cancelling kills sort as it would
+    /// kill FFmpeg.
     /// </summary>
     private class GateEncoder : IEncoder
     {
@@ -64,7 +65,7 @@ public class TranscoderServiceConcurrencyTests : IDisposable
 
         public JobGate Gate(Guid jobId) => _gates.GetOrAdd(jobId, _ => new JobGate());
 
-        public string ExecutableName => "cat";
+        public string ExecutableName => "sort";
         public string FileExtension(TranscodingJobRequest request) => "bin";
         public bool EnsureEncoderExists() => true;
 
@@ -82,7 +83,7 @@ public class TranscoderServiceConcurrencyTests : IDisposable
             }
 
             var gate = Gate(job.Id);
-            job.TranscodingCommand = Cli.Wrap("cat")
+            job.TranscodingCommand = Cli.Wrap("sort")
                 .WithStandardInputPipe(PipeSource.Create(async (stream, ct) =>
                 {
                     Interlocked.Increment(ref gate.Starts);

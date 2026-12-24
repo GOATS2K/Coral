@@ -36,7 +36,7 @@ public class PlaylistRecommendationTests(DatabaseFixture fixture) : TransactionT
 
     private LibraryService Library() => new(TestDatabase.Context, new ScanChannel(),
         Substitute.For<ILogger<LibraryService>>(), _embeddings,
-        new ArtworkMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
+        new AlbumMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
 
     /// <summary>A fixed vector near a shared base (cosine distance about 0.04 to the base), or far from it.</summary>
     /// <remarks>A <paramref name="width"/> of 2 puts it about 0.13 from the base: still within 0.2 of the others.</remarks>

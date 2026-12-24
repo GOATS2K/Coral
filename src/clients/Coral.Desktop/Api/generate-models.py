@@ -20,10 +20,13 @@ OUT = HERE / "Models.g.cs"
 RENAME = {"OperatingSystem": "DeviceOs"}
 
 # Fields the spec requires that older servers don't send (sortIndex before b3c97a9, releaseCount before 5e43ad8, the
-# scan's phase, filesFound, trigger and the folder's scanHeld before #446): generated nullable so those still decode.
+# scan's phase, filesFound, trigger and the folder's scanHeld before #446, an album's genres before #510, an album's
+# trackCount and discCount before #464): generated nullable so those still decode. An album's genres also keep
+# prefs.json readable: Recent searches saves albums.
 OPTIONAL = {("TrackDto", "sortIndex"), ("SimpleTrackDto", "sortIndex"), ("ArtistListItemDto", "releaseCount"),
             ("ScanJobProgress", "phase"), ("ScanJobProgress", "filesFound"), ("ScanJobProgress", "trigger"),
-            ("MusicFolderDto", "scanHeld"), ("MusicFolderDto", "albumsWithoutName")}
+            ("MusicFolderDto", "scanHeld"), ("MusicFolderDto", "albumsWithoutName"), ("SimpleAlbumDto", "genres"),
+            ("SimpleAlbumDto", "trackCount"), ("AlbumDto", "trackCount"), ("SimpleAlbumDto", "discCount"), ("AlbumDto", "discCount")}
 
 
 # Schemas the app defines by hand, with its own behaviour (positional records, defaults for older servers, tolerant

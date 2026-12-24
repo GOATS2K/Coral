@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, real, test } from './mock-api.ts'
 
 // Task 471: a row that has the focus stays in the page when the list scrolls away from it. In Firefox the keys stop
-// scrolling when the focused row is gone (Chromium goes on), so playwright.config.ts runs this file there too.
+// scrolling when the focused row is gone (Chromium goes on), so these tests run there too (@firefox).
 test.skip(real, 'needs the mocked 450 matches')
 
 const content = (page: Page) => page.locator('.content')
@@ -31,7 +31,7 @@ for (const { type, row, focused } of [
   { type: 'Albums', row: '.cards.wrap .card', focused: 'Reef Album 003' },
   { type: 'Artists', row: '.cards.wrap .card', focused: 'Reef Artist 003' },
 ]) {
-  test(`${type}: the keys go on scrolling after a row takes the focus`, async ({ page, isMobile, errors }) => {
+  test(`${type}: the keys go on scrolling after a row takes the focus`, { tag: '@firefox' }, async ({ page, isMobile, errors }) => {
     test.skip(isMobile, 'keys')
     await page.goto(`/search?q=reef&type=${type}`)
     await expect(page.locator(row).first()).toBeVisible()
@@ -55,7 +55,7 @@ for (const { type, row, focused } of [
     expect(errors).toEqual([])
   })
 
-  test(`${type}: Tab never moves the list, and goes on where it is`, async ({ page, isMobile, errors }) => {
+  test(`${type}: Tab never moves the list, and goes on where it is`, { tag: '@firefox' }, async ({ page, isMobile, errors }) => {
     test.skip(isMobile, 'keys')
     await page.goto(`/search?q=reef&type=${type}`)
     await expect(page.locator(row).first()).toBeVisible()

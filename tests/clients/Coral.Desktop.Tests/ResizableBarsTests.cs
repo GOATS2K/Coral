@@ -458,7 +458,7 @@ public class ResizableBarsTests(ITestOutputHelper output)
     /// </summary>
     [AvaloniaTheory]
     [InlineData("Albums", 3000)]
-    [InlineData("Discography", 300)]
+    [InlineData("Artist", 300)]
     public async Task DragTimes(string page, int count)
     {
         if (Environment.GetEnvironmentVariable("CORAL_DRAG_TIMES") is null || RealServer.Url is null) return;
@@ -474,7 +474,11 @@ public class ResizableBarsTests(ITestOutputHelper output)
         using var ui = await Open(1908, api: api);
         ui.Window.Height = 1000;
         if (page == "Albums") await OpenAlbums(ui);
-        else ui.Shell.OpenDiscography(Guid.NewGuid(), "Artist");
+        else
+        {
+            ui.Shell.OpenArtist(Guid.NewGuid(), "Artist");
+            ui.Shell.CurrentPage!.ListView = false;
+        }
         for (var i = 0; i < 150; i++)
         {
             Pump();

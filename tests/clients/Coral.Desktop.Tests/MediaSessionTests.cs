@@ -45,6 +45,34 @@ public class MediaSessionTests
         _player.Handle(new EngineEvent.TimePos(1));
     }
 
+    /// <summary>A mix alone in the queue: its tracklist comes after the sound, when the search ends while it plays.</summary>
+    [Fact]
+    public void Next_FollowsTheTunesOfAMix()
+    {
+        PlayTwo();
+        _player.Play([new QueueItem(Make.Track("Night Ferry Mix", seconds: 3600), null)]);
+        _player.Handle(new EngineEvent.FileLoaded());
+        _player.Handle(new EngineEvent.Pause(false));
+        _player.Handle(new EngineEvent.TimePos(1));
+        Assert.False(_session.States[^1].CanNext);
+
+        var t = _player.Current!.Track;
+        MixTuneDto Tune(int start) => new() { Id = Guid.NewGuid(), Start = start, End = start + 600, Title = "Slow Harbour", Maybe = false, Over = false, ByUser = false, Matches = [] };
+        _player.Mix = new MixDto
+        {
+            Track = new TrackDto
+            {
+                Id = t.Id, Title = t.Title, DurationInSeconds = 3600, TrackNumber = 1, DiscNumber = 1, SortIndex = 0, Artists = t.Artists, Genres = [], Favorited = false, Format = t.Format,
+                Album = new SimpleAlbumDto { Id = t.Album.Id, Name = "Night Ferry", Artists = [], Type = AlbumType.Album, ReleaseYear = 2025, CreatedAt = DateTimeOffset.UnixEpoch, Favorited = false },
+            },
+            State = MixState.Ready, Revision = 1, Edited = false, Tunes = [Tune(0), Tune(600)],
+        };
+        Assert.True(_session.States[^1].CanNext);
+
+        _player.Handle(new EngineEvent.TimePos(601)); // the last tune
+        Assert.False(_session.States[^1].CanNext);
+    }
+
     [Fact]
     public void TheTrackIsShownThenItsArtworkWhenItArrives()
     {

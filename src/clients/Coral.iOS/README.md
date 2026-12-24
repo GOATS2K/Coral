@@ -74,7 +74,13 @@ scripts/testflight.sh --no-upload  # archive and export build/testflight/export/
 
 Upload from main: the build number is main's first-parent commit count, and App Store Connect takes each number once.
 It signs in with the Apple ID in Xcode (Settings → Accounts), or with an App Store Connect API key (`ASC_KEY_PATH`,
-`ASC_KEY_ID`, `ASC_ISSUER_ID`). The owner's Mac runs it after each iOS merge, from a Kiruna post-merge hook that is not
+`ASC_KEY_ID`, `ASC_ISSUER_ID`).
+
+With a key, each build also gets release notes ("What to Test" in TestFlight): the titles of the pull requests that
+changed `src/clients/Coral.iOS` since the last build, under Features and Bug fixes, without the `internal` ones
+(`docs/pr-titles.md`). To change a build's notes, run `scripts/testflight-notes.py set <build> <file>`.
+
+The owner's Mac runs it after each iOS merge, from a Kiruna post-merge hook that is not
 in this repo.
 
 ## API client

@@ -264,6 +264,17 @@ final class SignOutTests: XCTestCase {
         XCTAssertEqual(Double(state.positionMs), 5250, accuracy: 300)
     }
 
+    func testThePausedReportIsSentWithNothingToPlayToo() async throws {
+        try signIn()
+        let hub = FakeHub(url: { nil })
+        remote.connectedForTesting(hub)
+        app.signOut()
+        await eventually("the hub stayed open") { hub.stopped > 0 }
+        let state = try XCTUnwrap(hub.calls.last?.args.first as? HubStateReport)
+        XCTAssertFalse(state.isPlaying)
+        XCTAssertNil(state.currentItemId)
+    }
+
     func testAHubThatNeverAnswersClosesAfterTheLimit() async throws {
         try signIn()
         play()

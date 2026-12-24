@@ -232,7 +232,7 @@ C# sorts them. Failed means ffmpeg couldn't read the file. Any other fault is Se
 - **Speed:** one track at a time was the limit: 1.7 tracks a second, while the disk gave 27 and 8 at once made 7.5 (20 threads, a
   busy PC). So while a mix waits it makes as many at once as sound analysis does ("Songs at once", half the threads by
   default), and one at a time while somebody plays music. One reader takes the files from the disk one after another. The
-  hourly work stays at one.
+  hourly work stays at one, and ends when a mix waits, so the fast work takes over.
 - The time left is worked out as for sound analysis, from the last 10 minutes. It shows after 2 minutes.
 - **Computers without sound analysis** (`SoundAnalysisSupport.Unavailable`, for example an Intel Mac): there `EmbeddingWorker`
   drops every track and records nothing. A fingerprint needs only ffmpeg and no ONNX Runtime, so `FingerprintWorker` makes

@@ -11,7 +11,7 @@ namespace Coral.Api.Workers;
 /// Makes the chroma fingerprint (for finding tracks in a mix) of tracks analysed before Coral made them, or with an
 /// older version of it. New tracks get theirs from <see cref="EmbeddingWorker"/>, in the same decode. One track at a
 /// time, and only while sound analysis is idle, so it never slows new tracks' analysis. Looks again every hour, for
-/// tracks whose fingerprint couldn't be stored. While a mix waits for the library, it starts at once and takes every
+/// tracks whose fingerprint couldn't be stored. This pass ends when a mix waits for the library. While a mix waits for the library, it starts at once and takes every
 /// track without one: a fingerprint needs no analysis model, so this works on a computer that can't analyse. It then makes
 /// as many at once as sound analysis does ("Songs at once"), and one at a time while somebody plays music.
 /// </summary>
@@ -136,6 +136,8 @@ public class FingerprintWorker(
         foreach (var id in ids)
         {
             await IdleAsync(stoppingToken);
+            // LearnAllAsync takes over: it makes the rest, a few at once
+            if (learning.Wanted) break;
             // A deleted track's embedding goes with the next scan
             if ((await FilesAsync([id], stoppingToken)).FirstOrDefault() is not { } file) learning.GiveUp(id);
             else if (await FingerprintAsync(file, stoppingToken)) made++;

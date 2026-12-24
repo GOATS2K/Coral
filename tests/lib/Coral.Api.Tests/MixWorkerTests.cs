@@ -13,6 +13,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Xunit;
 
@@ -58,11 +59,11 @@ public class MixWorkerTests(DatabaseFixture fixture) : TransactionTestBase(fixtu
             TimeProvider.System, NullLogger<MixWorker>.Instance);
     }
 
-    private FingerprintWorker Fingerprints() => new(_store, _reader, new EmbeddingWorker(Substitute.For<IEmbeddingChannel>(),
+    private FingerprintWorker Fingerprints(TimeProvider? time = null) => new(_store, _reader, new EmbeddingWorker(Substitute.For<IEmbeddingChannel>(),
             NullLogger<EmbeddingWorker>.Instance, _services.GetRequiredService<IServiceScopeFactory>(), Substitute.For<ITrackAnalyser>(), _store,
             Substitute.For<IEmbeddingModelDownloader>(), TimeProvider.System, Substitute.For<IHostApplicationLifetime>(), _learning,
             Options.Create(new ServerConfiguration { Inference = new InferenceSettings { MaxConcurrentInstances = 3 } })),
-        _services.GetRequiredService<IServiceScopeFactory>(), _learning, _queue, null!, TimeProvider.System, NullLogger<FingerprintWorker>.Instance) { Playing = () => _playing };
+        _services.GetRequiredService<IServiceScopeFactory>(), _learning, _queue, null!, time ?? TimeProvider.System, NullLogger<FingerprintWorker>.Instance) { Playing = () => _playing };
 
     private async Task KnowEveryTrack()
     {
@@ -117,6 +118,39 @@ public class MixWorkerTests(DatabaseFixture fixture) : TransactionTestBase(fixtu
         await Fingerprints().LearnAllAsync(default);
         Assert.Equal(atOnce, most);
         Assert.True((await _learning.ReadAsync()).Complete);
+    }
+
+    [Fact]
+    public async Task AMixThatWaitsDuringTheHourlyPass_EndsIt_AndTheRestIsMadeAFewAtOnce()
+    {
+        await Start();
+        var ids = await TestDatabase.Context.Tracks.Where(t => t.DurationInSeconds >= 60 && t.DurationInSeconds <= 900).Select(t => t.Id).ToListAsync();
+        _store.GetTrackIdsWithoutFingerprintAsync(Chroma.Version).Returns(ids);
+        var (running, calls, most) = (0, 0, 0);
+        _reader.FingerprintAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            most = Math.Max(most, Interlocked.Increment(ref running));
+            // The user makes a tracklist while the pass is at its second track
+            if (Interlocked.Increment(ref calls) == 2)
+            {
+                Assert.Equal(1, most);
+                _learning.Hurry();
+            }
+            await Task.Delay(50);
+            Interlocked.Decrement(ref running);
+            return new ChromaFingerprint(new byte[120], Chroma.Version);
+        });
+
+        var time = new FakeTimeProvider();
+        var worker = Fingerprints(time);
+        await worker.StartAsync(default);
+        // No hour passes: only the first minute
+        for (var i = 0; i < 200 && calls == 0; i++, await Task.Delay(10)) time.Advance(TimeSpan.FromSeconds(10));
+        for (var i = 0; i < 500 && _fingerprints.Count < ids.Count; i++) await Task.Delay(10);
+        await worker.StopAsync(default);
+
+        Assert.Equal((ids.Count, 3), (_fingerprints.Count, most));
+        Assert.Equal(ids.Count, calls);
     }
 
     [Fact]

@@ -104,4 +104,20 @@ final class AnalysisNoticeTests: XCTestCase {
         later.apply(status(analysed: 200, total: 27_000), server: "http://pluto:5031")
         XCTAssertNotNil(later.notice)
     }
+
+    func testSignOutForgetsTheCard() {
+        let m = model()
+        m.apply(status(analysed: 100, total: 27_000), server: server)
+        m.reset()
+        XCTAssertNil(m.notice)
+    }
+
+    func testWatchWithoutAnAdminClearsTheCard() async {
+        let m = model()
+        m.apply(status(analysed: 100, total: 27_000), server: server)
+        let app = AppModel(store: nil)   // signed out, no role; `app` is weak, so keep it here
+        m.app = app
+        await m.watch()
+        XCTAssertNil(m.notice)
+    }
 }

@@ -246,6 +246,7 @@ final class AppModel {
         AuthLog.add("sign out")
         favourites.reset()
         recommendations.reset()
+        analysisNotice.reset()
         library.reset()
         Task { _ = try? await api.run { try await $0.logout() } }
         Keychain.set(nil, for: "token")

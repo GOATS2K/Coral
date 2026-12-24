@@ -61,8 +61,27 @@ Outside kiruna, use `xcodebuild` with `TEST_RUNNER_CORAL_SHOTS` and `TEST_RUNNER
 
 Settings › About shows the version, the build number, the commit and the commit's date: "1.2.19 (805) · 3b2913b ·
 21 Dec 2026". The build step "Coral build info" (`scripts/build-info.sh`) works them out from the repo's `VERSION` and
-git (see `docs/versioning.md`) and writes them into the built app's Info.plist; `CORAL_COMMIT` and `CORAL_COMMIT_DATE`
-override git. `MARKETING_VERSION` in `project.yml` is the App Store number and is not shown.
+git (`scripts/version.sh`, see `docs/versioning.md`) and writes them into the built app's Info.plist; `CORAL_COMMIT` and
+`CORAL_COMMIT_DATE` override git. `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml` are placeholders:
+`scripts/testflight.sh` sets the same version and build number for TestFlight.
+
+## TestFlight
+
+```bash
+scripts/testflight.sh              # archive and upload
+scripts/testflight.sh --no-upload  # archive and export build/testflight/export/Coral.ipa only
+```
+
+Upload from main: the build number is main's first-parent commit count, and App Store Connect takes each number once.
+It signs in with the Apple ID in Xcode (Settings → Accounts), or with an App Store Connect API key (`ASC_KEY_PATH`,
+`ASC_KEY_ID`, `ASC_ISSUER_ID`).
+
+With a key, each build also gets release notes ("What to Test" in TestFlight): the titles of the pull requests that
+changed `src/clients/Coral.iOS` since the last build, under Features and Bug fixes, without the `internal` ones
+(`docs/pr-titles.md`). To change a build's notes, run `scripts/testflight-notes.py set <build> <file>`.
+
+The owner's Mac runs it after each iOS merge, from a Kiruna post-merge hook that is not
+in this repo.
 
 ## API client
 

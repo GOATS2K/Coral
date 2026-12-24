@@ -113,8 +113,8 @@ public class ArtistPageTests
             Assert.True(mini.IsVisible);
             Assert.True(pills.IsVisible);
             Assert.Equal(Solo.Id, Assert.IsType<ReleaseTracksViewModel>(mini.DataContext).Id);
-            Assert.Equal(64, pills.TranslatePoint(new Point(0, 0), scroller)!.Value.Y, 0.5);
-            Assert.Equal(64 + 56, mini.TranslatePoint(new Point(0, 0), scroller)!.Value.Y, 0.5);
+            Assert.Equal(TopBar(window), pills.TranslatePoint(new Point(0, 0), scroller)!.Value.Y, 0.5);
+            Assert.Equal(TopBar(window) + 56, mini.TranslatePoint(new Point(0, 0), scroller)!.Value.Y, 0.5);
 
             var cover = window.GetVisualDescendants().OfType<ReleaseTracksView>().First(v => v.DataContext == Blocks(page).First())
                 .GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("coverLink"));
@@ -184,6 +184,8 @@ public class ArtistPageTests
     private static ScrollViewer Scroller(Window window) => window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "Scroller");
     private static Border Bar(Window window, string name) => window.GetVisualDescendants().OfType<Border>().First(b => b.Name == name);
     private static double TopIn(Visual v, Visual of) => v.TranslatePoint(default, of)!.Value.Y;
+    /// <summary>The top bar's height: 64, more on Windows, where the window's title buttons sit in it.</summary>
+    private static double TopBar(Window window) => window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "TopBar").Bounds.Height;
 
     [AvaloniaFact]
     public async Task ThePillBarStaysInReachAndAPickKeepsItWhereItIs()
@@ -198,7 +200,10 @@ public class ArtistPageTests
             Assert.False(pillBar.IsVisible);
             scroller.Offset = new Vector(0, 700);
             await ServerModeViewTests.Pump(() => pillBar.IsVisible, TimeSpan.FromSeconds(2));
-            Assert.Equal(64, TopIn(pillBar, scroller), 0.5);
+            Assert.Equal(TopBar(window), TopIn(pillBar, scroller), 0.5);
+            // The ground goes on under each bar's hairline, so no track shows through it.
+            foreach (var name in new[] { "TopBar", "PillBar", "MiniBar" })
+                Assert.Equal(Avalonia.Media.BackgroundSizing.OuterBorderEdge, window.GetVisualDescendants().OfType<Border>().First(b => b.Name == name).BackgroundSizing);
 
             // A pick in the pill bar: the type changes, and the page scrolls so the pills stay under the top bar.
             var albums = pillBar.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Albums");
@@ -206,7 +211,7 @@ public class ArtistPageTests
             Assert.Equal("Albums", page.Filters.Single(f => f.IsSelected).Title);
             await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(300));
             var pills = window.GetVisualDescendants().OfType<ItemsControl>().First(c => c.Name == "Pills");
-            Assert.Equal(64, TopIn(pills, scroller), 0.5);
+            Assert.Equal(TopBar(window), TopIn(pills, scroller), 0.5);
             Assert.True(pillBar.IsVisible);
             Assert.Equal([Solo.Id], window.GetVisualDescendants().OfType<ReleaseTracksView>()
                 .Select(v => Assert.IsType<ReleaseTracksViewModel>(v.DataContext).Id));
@@ -234,8 +239,8 @@ public class ArtistPageTests
             await ServerModeViewTests.Pump(() => Heading() is not null, TimeSpan.FromSeconds(5));
             var heading = Heading()!;
             var scroller = Scroller(window);
-            await ServerModeViewTests.Pump(() => Math.Abs(TopIn(heading, scroller) - 88) < 1, TimeSpan.FromSeconds(2));
-            Assert.Equal(64 + 24, TopIn(heading, scroller), 1);
+            await ServerModeViewTests.Pump(() => Math.Abs(TopIn(heading, scroller) - TopBar(window) - 24) < 1, TimeSpan.FromSeconds(2));
+            Assert.Equal(TopBar(window) + 24, TopIn(heading, scroller), 1);
         }
         finally
         {

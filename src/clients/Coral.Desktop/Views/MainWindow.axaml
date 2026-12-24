@@ -224,7 +224,7 @@
             </Panel>
           </StackPanel>
         </ScrollViewer>
-        <Border Name="TopBar" Height="64" VerticalAlignment="Top" Padding="24,0,32,0" Background="Transparent" BorderBrush="{DynamicResource Hairline}">
+        <Border Name="TopBar" BackgroundSizing="OuterBorderEdge" Height="64" VerticalAlignment="Top" Padding="24,0,32,0" Background="Transparent" BorderBrush="{DynamicResource Hairline}">
           <DockPanel>
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <Button AutomationProperties.Name="Back" Classes="plain ib glass" Command="{Binding GoBackCommand}" IsEnabled="{Binding CanGoBack}" ToolTip.Tip="Back">

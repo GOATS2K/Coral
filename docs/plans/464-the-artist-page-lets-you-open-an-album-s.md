@@ -102,8 +102,8 @@ pills gone under the top bar. A picture of the desktop pill bar is added before 
 
 ## Built
 
-- Server: the discography endpoint and `trackCount` (below). VERSION is 2.4.0, one minor above main's 2.3.0 at the
-  last merge of main.
+- Server: the discography endpoint, `trackCount` and `discCount` (below). VERSION is 2.5.0, one minor above main's
+  2.4.0 at the last merge of main.
 - Web and desktop: the Discography page is gone. Its address and the album page's See discography open the artist page
   (See discography at its Discography heading). The artist menu has no Discography item. Releases load 20 at a time.
 - Web: a `discography` playback context (from another app) opens the artist page and reads "Playing from <artist>".
@@ -113,9 +113,8 @@ pills gone under the top bar. A picture of the desktop pill bar is added before 
 - Main's #475 (dates: releases sort by the full date within a year), #486 and #494 are merged in. With #494's bars the
   content can be 420 wide: the grid then has one column (covers 180 wide at least, as the web's auto-fill), and the
   desktop grid takes the new columns while a bar is dragged (`WidthChanged`).
-- The place on Back uses #471's way: `src/lib/keepPlace.ts` (`useKeepPlace`, `placeOf`) is copied as it is on #471's
-  branch, because #471 isn't merged yet. When it is, main's file takes its place with no change. Desktop already had
-  the same `KeepsPlace` and `ScrollY` as #471.
+- The place on Back uses #471's way, now from main: `src/lib/keepPlace.ts` (`useKeepPlace`, `placeOf`), and on desktop
+  `KeepsPlace`, `ScrollY` and one `ShowPlace`.
 
 ## Speed with 300 releases
 
@@ -126,8 +125,7 @@ pills gone under the top bar. A picture of the desktop pill bar is added before 
   release from a server without the endpoint (older than 2.4). Desktop reads `trackCount` as optional for those
   servers (`OPTIONAL` in generate-models.py). `SimpleAlbumDto` gets `trackCount`, so a block that has
   not loaded keeps its real height. A new endpoint and field: a minor version (`VERSION`, `docs/versioning.md`).
-  `VERSION` is set to one minor above main's at merge time (main is 2.2.0 now; #466 also adds endpoints and plans
-  2.3.0). After each merge of main into this branch, it is checked again: if main has moved on, this branch takes the
+  `VERSION` is set to one minor above main's at merge time (main is 2.4.0 now, so this branch is 2.5.0). After each merge of main into this branch, it is checked again: if main has moved on, this branch takes the
   next minor above it, so two branches never claim the same version. Regenerate `openapi.json`, `schema.d.ts` and
   `Models.g.cs`.
 - **Known heights.** `SimpleAlbumDto` also gets `discCount` (the discs its tracks are on), with `trackCount` a
@@ -138,12 +136,15 @@ pills gone under the top bar. A picture of the desktop pill bar is added before 
   and Back from an album finds the same release at the same place, also deep in 470 releases.
 - **Only what is near is drawn.** A release out of reach is one box of its height. Releases load their tracks 2,400
   ahead of the window and are drawn 1,200 ahead (web: two observers for the whole list, on the scrolling column;
-  desktop: `ReleaseSlot` in a plain stack). The first page of 20 is asked for beside the artist, so the first screen
+  desktop: `ReleaseSlot` in a plain stack). The bars under the top bar paint the ground under their hairline too, so
+  no track shows through it (desktop, `BackgroundSizing="OuterBorderEdge"`). The first page of 20 is asked for beside the artist, so the first screen
   comes with one wait.
 - **Failures.** A release that fails to load says why, with Try again, in its tracks' space. Play and Shuffle load the
   tracks themselves. Only a 404 (a server older than 2.4) turns the paged requests off; any other failure asks again.
 - **Keys.** Rows have a scroll margin of the bars' height (184; phones 112), so a row Up or Down moves to is never
-  behind them.
+  behind them. The release with the focus stays drawn wherever the page scrolls (web and desktop), so Page Down, the
+  arrows and Page Up go on from it, and Tab from a release that has scrolled away goes on where the page is: main's
+  way from Search (#471), with its tests for this page (`e2e/artist-keys.spec.ts`, also in Firefox where it is there).
 - The grid renders covers in windows of 200, as the Albums page does (web).
 - **Measured** on a library of real size (coral-lib copied 95 times: 28,500 tracks, 3,230 albums; Ad-Apt with 190
   releases, Hybrid Minds with 380), main and the branch on the same box, one server at a time, medians. The box was

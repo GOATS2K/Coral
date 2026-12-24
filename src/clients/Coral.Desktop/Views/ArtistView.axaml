@@ -109,7 +109,7 @@
 
   <!-- The pill bar: once the pills have scrolled up under the top bar, the same pills stay in reach just under it, 56
        tall on the ground with a hairline. ArtistView.axaml.cs places it, as the small bar. -->
-  <Border Name="PillBar" VerticalAlignment="Top" Height="56" Padding="32,0" IsVisible="False" Background="{DynamicResource Ground}"
+  <Border Name="PillBar" BackgroundSizing="OuterBorderEdge" VerticalAlignment="Top" Height="56" Padding="32,0" IsVisible="False" Background="{DynamicResource Ground}"
           BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1">
     <ItemsControl ItemsSource="{Binding Filters}" VerticalAlignment="Center">
       <ItemsControl.ItemsPanel>
@@ -126,7 +126,7 @@
   <!-- The small bar: while a release's tracks scroll under the top bar, its cover (44), title (17/22 SemiBold) and Play
        (a glass circle, 40) stay at the top, 64 tall on the ground with a hairline. ArtistView.axaml.cs places it. It
        lies inside the scroller, so the scroll bar stays above it and keeps its clicks. -->
-  <Border Name="MiniBar" VerticalAlignment="Top" Height="64" Padding="32,0" IsVisible="False" Background="{DynamicResource Ground}"
+  <Border Name="MiniBar" BackgroundSizing="OuterBorderEdge" VerticalAlignment="Top" Height="64" Padding="32,0" IsVisible="False" Background="{DynamicResource Ground}"
           BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" x:DataType="vm:ReleaseTracksViewModel">
     <!-- Play right after the title, as on the web. -->
     <StackPanel Orientation="Horizontal" Spacing="12">

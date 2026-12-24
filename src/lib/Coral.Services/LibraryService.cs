@@ -57,12 +57,30 @@ namespace Coral.Services
         public Task<List<SimpleTrackDto>> GetRadioForTrack(Guid trackId, int limit = 50);
         public Task<List<AlbumRecommendationDto>> GetRecommendationsForAlbum(Guid albumId);
         public Task<List<MusicLibraryDto>> GetMusicLibraries();
-        /// <param name="holdScan">Add it without scanning: the scan waits for the GPU offer's answer (MusicLibrary.ScanHeld).</param>
-        public Task<MusicLibrary?> AddMusicLibrary(string path, bool holdScan = false);
+
+        /// <summary>
+        /// Adds these folders and queues their scans: all of them, or none and a problem for each one that can't be added.
+        /// </summary>
+        /// <param name="holdScans">
+        /// Asked once with the paths, before they are added. True: the scans wait for the GPU offer's answer
+        /// (MusicLibrary.ScanHeld).
+        /// </param>
+        public Task<AddFoldersResult> AddMusicFolders(IReadOnlyList<NewMusicFolder> folders,
+            Func<IReadOnlyList<string>, bool>? holdScans = null, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Sets how the folder's files without an album name are grouped, and queues the regroup when that changed.
+        /// False: no such folder.
+        /// </summary>
+        public Task<bool> SetAlbumsWithoutName(Guid libraryId, AlbumsWithoutName choice);
         public Task RemoveMusicLibrary(Guid libraryId);
         public Task<MusicLibrary?> GetMusicLibrary(Guid libraryId);
         Task<List<SimpleAlbumDto>> GetRecentlyAddedAlbums();
     }
+
+    /// <param name="Problems">Empty when the folders were added.</param>
+    /// <param name="ScansHeld">The scans wait for the GPU offer's answer.</param>
+    public record AddFoldersResult(IReadOnlyList<MusicLibrary> Libraries, IReadOnlyList<FolderProblem> Problems, bool ScansHeld);
 
     public class LibraryService : ILibraryService
     {
@@ -797,55 +815,66 @@ namespace Coral.Services
                 .ToListAsync();
         }
 
-        public async Task<MusicLibrary?> AddMusicLibrary(string path, bool holdScan = false)
+        public async Task<AddFoldersResult> AddMusicFolders(IReadOnlyList<NewMusicFolder> folders,
+            Func<IReadOnlyList<string>, bool>? holdScans = null, CancellationToken cancellationToken = default)
         {
-            try
+            // The disk first: it can take long, and nothing else of Coral waits for it
+            var onDisk = await SlowDisk.Read(() => folders.Select(f => MusicFolderChecks.OpenProblem(f.Path)).ToList(), cancellationToken);
+            var problems = MusicFolderChecks.Check(folders, onDisk, await StoredPaths());
+            if (problems.Count > 0)
+                return new AddFoldersResult([], problems, false);
+            var hold = holdScans != null
+                       && await SlowDisk.Read(() => holdScans(folders.Select(f => LibraryPaths.Normalize(f.Path)).ToList()), cancellationToken);
+
+            List<MusicLibrary> libraries;
+            // Takes SQLite's write lock at its start, so of two equal calls the second sees the folders of the first
+            await using (var transaction = _context.Database.CurrentTransaction == null   // a test's own does the same
+                             ? await _context.Database.BeginTransactionAsync(CancellationToken.None)
+                             : null)
             {
-                var contentDirectory = new DirectoryInfo(path);
-                if (!contentDirectory.Exists)
+                problems = MusicFolderChecks.Check(folders, onDisk, await StoredPaths());
+                if (problems.Count > 0)
+                    return new AddFoldersResult([], problems, false);
+                libraries = folders.Select(f => new MusicLibrary
                 {
-                    throw new ApplicationException("Content directory does not exist.");
-                }
+                    LibraryPath = LibraryPaths.Normalize(f.Path),
+                    AlbumsWithoutName = f.AlbumsWithoutName,
+                    ScanHeld = hold,
+                    AudioFiles = [],
+                }).ToList();
+                _context.MusicLibraries.AddRange(libraries);
+                await _context.SaveChangesAsync(CancellationToken.None);
+                if (transaction != null) await transaction.CommitAsync(CancellationToken.None);
+            }
 
-                path = LibraryPaths.Normalize(path);
-                var library = await _context.FindLibrary(path);
-                if (library == null)
+            foreach (var library in libraries)
+            {
+                if (hold)
                 {
-                    library = new MusicLibrary
-                    {
-                        LibraryPath = path,
-                        AudioFiles = new List<AudioFile>()
-                    };
-                    _context.MusicLibraries.Add(library);
+                    _logger.LogInformation("Library added. Its scan waits for the GPU answer: {Path}", library.LibraryPath);
+                    continue;
                 }
-
-                library.ScanHeld = holdScan;
-                await _context.SaveChangesAsync();
-                if (holdScan)
-                {
-                    _logger.LogInformation("Library added. Its scan waits for the GPU answer: {Path}", path);
-                    return library;
-                }
-
-                // Queue initial scan after adding library
                 var requestId = Guid.NewGuid();
-                await _scanChannel.Queue(new ScanJob(
-                    Library: library,
-                    SpecificDirectory: null,
-                    Incremental: false,
-                    RequestId: requestId,
-                    Trigger: ScanTrigger.LibraryAdded
-                ));
-
-                _logger.LogInformation("Library added and scan queued: {Path} (RequestId: {RequestId})", path, requestId);
-
-                return library;
+                await _scanChannel.Queue(new ScanJob(library, RequestId: requestId, Trigger: ScanTrigger.LibraryAdded), CancellationToken.None);
+                _logger.LogInformation("Library added and scan queued: {Path} (RequestId: {RequestId})", library.LibraryPath, requestId);
             }
-            catch (Exception e)
-            {
-                _logger.LogError(e, "Failed to add music library {Path}", path);
-                return null;
-            }
+            return new AddFoldersResult(libraries, [], hold);
+
+            Task<List<string>> StoredPaths() => _context.MusicLibraries.Select(l => l.LibraryPath).ToListAsync(cancellationToken);
+        }
+
+        public async Task<bool> SetAlbumsWithoutName(Guid libraryId, AlbumsWithoutName choice)
+        {
+            // In one step: of two equal requests, one changes it
+            var changed = await _context.MusicLibraries
+                .Where(l => l.Id == libraryId && l.AlbumsWithoutName != choice)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(l => l.AlbumsWithoutName, choice)
+                    .SetProperty(l => l.AlbumNamesPending, true));
+            var library = await _context.MusicLibraries.AsNoTracking().SingleOrDefaultAsync(l => l.Id == libraryId);
+            if (library != null && changed > 0)
+                await _scanChannel.Queue(new ScanJob(library, ScanType.Regroup, RequestId: Guid.NewGuid()));
+            return library != null;
         }
 
         public async Task RemoveMusicLibrary(Guid libraryId)

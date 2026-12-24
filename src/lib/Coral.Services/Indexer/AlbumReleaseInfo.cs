@@ -8,7 +8,8 @@ namespace Coral.Services.Indexer;
 /// each, the value most tracks have wins, and a tie goes to the smallest (ordinal). So it follows the files: a tag
 /// changed or removed in a file changes the album at the next scan, and the order a scan reads the files in never
 /// decides. Only albums with a name have them: a folder album (no file has an album tag) gets no label, catalog number,
-/// UPC or full date, so one file never decides for a folder of loose files. Run after every scan, as
+/// UPC or full date, so one file never decides for a folder of loose files. An
+/// <see cref="UnknownAlbum"/> gets none of these either, and has no year. Run after every scan, as
 /// <see cref="AlbumTypes"/>.
 /// </summary>
 public static class AlbumReleaseInfo
@@ -20,7 +21,7 @@ public static class AlbumReleaseInfo
     private record TrackValues(Guid AlbumId, Guid? LabelId, string? LabelName, string? CatalogNumber, string? Upc,
         string? ReleaseDate, bool? AlbumTagged, string FilePath);
 
-    private record AlbumValues(Guid Id, string Name, int? ReleaseYear, Values Current);
+    private record AlbumValues(Guid Id, string Name, string? GroupKey, int? ReleaseYear, Values Current);
 
     private record Change(Guid Id, Values Values);
 
@@ -31,7 +32,7 @@ public static class AlbumReleaseInfo
     {
         var albums = await context.Albums.AsNoTracking()
             .Where(a => albumIds == null || albumIds.Contains(a.Id))
-            .Select(a => new AlbumValues(a.Id, a.Name, a.ReleaseYear, new Values(a.LabelId, a.CatalogNumber, a.Upc, a.ReleaseDate)))
+            .Select(a => new AlbumValues(a.Id, a.Name, a.GroupKey, a.ReleaseYear, new Values(a.LabelId, a.CatalogNumber, a.Upc, a.ReleaseDate)))
             .ToListAsync(cancellationToken);
         var tracks = (await context.Tracks.AsNoTracking()
                 .Where(t => albumIds == null || albumIds.Contains(t.AlbumId))
@@ -48,7 +49,7 @@ public static class AlbumReleaseInfo
             // An album without tracks is deleted after the scan
             if (own.Count == 0)
                 continue;
-            var values = Of(own, album.ReleaseYear, FolderAlbum(own, album.Name));
+            var values = Of(own, album.ReleaseYear, UnknownAlbum.Is(album.GroupKey) || FolderAlbum(own, album.Name));
             if (values != album.Current)
                 changed.Add(new Change(album.Id, values));
         }
@@ -78,9 +79,9 @@ public static class AlbumReleaseInfo
     private static bool FolderAlbum(List<TrackValues> tracks, string albumName) => tracks.All(t =>
         !(t.AlbumTagged ?? albumName != Path.GetFileName(Path.GetDirectoryName(t.FilePath))));
 
-    private static Values Of(List<TrackValues> tracks, int? releaseYear, bool folderAlbum)
+    private static Values Of(List<TrackValues> tracks, int? releaseYear, bool withoutName)
     {
-        if (folderAlbum)
+        if (withoutName)
             return new Values(null, null, null, Year(releaseYear));
         // A label by its name, so two labels of one name can't split the vote
         var label = MostCommon(tracks.Select(t => t.LabelName));

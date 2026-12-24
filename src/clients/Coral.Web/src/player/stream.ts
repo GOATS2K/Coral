@@ -40,16 +40,23 @@ export interface Stream {
   link: string
   codec: string
   container: string
+  /** Where the audio begins, in seconds of the track. */
+  start: number
 }
 
-export async function streamLink(track: Track): Promise<Stream> {
+/** From here on a stream the server converts starts at the time asked for. Before it, waiting for the audio is as fast. */
+const startsThereFrom = 60
+
+/** `at`: where it will play, in seconds. A converted stream may begin there: converting an hour takes minutes. */
+export async function streamLink(track: Track, at = 0): Promise<Stream> {
+  const start = qualityFor(track) && at >= startsThereFrom ? Math.floor(at) : undefined
   const mp3 = track.format.codec?.toLowerCase() === 'mp3'
   const res = await get(api.GET('/api/stream/tracks/{trackId}', {
-    params: { path: { trackId: track.id }, query: { delivery: mp3 && mse ? 'hls:ts' : 'hls:fmp4', codecs, quality: qualityFor(track) } },
+    params: { path: { trackId: track.id }, query: { delivery: mp3 && mse ? 'hls:ts' : 'hls:fmp4', codecs, quality: qualityFor(track), start } },
   }))
   // The server builds links from the host it was reached on; keep them on this origin (the /api proxy).
   const u = new URL(res.link, location.href)
-  return { link: u.pathname + u.search, codec: res.codec.toLowerCase(), container: res.container.toLowerCase() }
+  return { link: u.pathname + u.search, codec: res.codec.toLowerCase(), container: res.container.toLowerCase(), start: res.start ?? 0 }
 }
 
 const mimes: Record<string, string> = { flac: 'audio/mp4; codecs="flac"', alac: 'audio/mp4; codecs="alac"' }

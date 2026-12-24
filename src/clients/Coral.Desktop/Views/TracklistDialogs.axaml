@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:v="using:Coral.Desktop.Views"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.TracklistDialogs"
+             x:DataType="x:Object">
+  <!-- Choose track, Import and Export: 720 wide, at most 760 tall, 32 clear of the window's edges (TracklistHeight). -->
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:PickTuneDialog">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="h2" Text="{Binding Title}" Margin="0,0,0,4" />
+        <TextBlock DockPanel.Dock="Top" Classes="t13 dim" Text="{Binding Lead}" Margin="0,0,0,16" />
+        <TextBox DockPanel.Dock="Top" Classes="field" Text="{Binding Text}" Watermark="Artist - Title" AutomationProperties.Name="Track" />
+        <c:DialogButtons DockPanel.Dock="Bottom" Margin="0,16,0,0">
+          <Button Classes="plain dlgButton cancel" Content="Cancel" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+          <Button Classes="plain dlgButton primary" Content="Use this name" Command="{Binding UseNameCommand}" />
+        </c:DialogButtons>
+        <TextBlock DockPanel.Dock="Top" Classes="num t13 dim" FontWeight="SemiBold" Text="{Binding MatchCount}" Margin="0,16,0,4" IsVisible="{Binding ShowsMatches}" />
+        <ScrollViewer Margin="-12,8,-12,0" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:PickRow">
+                <Button Classes="plain tr" Command="{Binding PickCommand}" AutomationProperties.Name="{Binding Row.Title}" AutomationProperties.HelpText="{Binding Row.Subtitle}">
+                  <Grid ColumnDefinitions="40,*,Auto,Auto" ColumnSpacing="16">
+                    <c:Cover Width="40" Height="40" Radius="4" Source="{Binding Row.Cover}" Edge="{DynamicResource ArtEdge}" EmptyIsNoCover="True" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock Classes="t15 title" Text="{Binding Row.Title}" />
+                      <TextBlock Classes="t13 dim" Text="{Binding Row.Subtitle}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <v:TrackCells Grid.Column="2" DataContext="{Binding Row}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).TrackInfo.Any, FallbackValue=False}" />
+                    <c:Icon Grid.Column="3" Data="{x:Static t:Icons.Check}" Size="18" Foreground="{DynamicResource Now.AccentText}" IsVisible="{Binding Chosen}" AutomationProperties.Name="Chosen" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </DataTemplate>
+    <DataTemplate DataType="vm:TracklistTextDialog">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="h2" Text="{Binding Title}" Margin="0,0,0,4" />
+        <TextBlock DockPanel.Dock="Top" Classes="t13 dim" IsVisible="{Binding IsImport}" Margin="0,0,0,8" TextWrapping="Wrap"
+                   Text="Paste it here, for example from a YouTube comment. It replaces this tracklist." />
+        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,16,0,0">
+          <Panel VerticalAlignment="Center" HorizontalAlignment="Left">
+            <Button Name="Copy" Classes="plain pill text" Content="{Binding CopyLabel}" IsVisible="{Binding IsExport}" />
+            <TextBlock Classes="num t13 dim" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNull}}" />
+            <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Problem}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+          </Panel>
+          <c:DialogButtons Grid.Column="1">
+            <Button Classes="plain dlgButton cancel" Content="{Binding CloseLabel}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+            <Button Classes="plain dlgButton primary" Content="Import" Command="{Binding ImportCommand}" IsVisible="{Binding IsImport}" />
+            <Button Name="SaveFile" Classes="plain dlgButton primary" Content="Save as .txt" IsVisible="{Binding IsExport}" />
+          </c:DialogButtons>
+        </Grid>
+        <TextBox Classes="field" Height="NaN" Padding="16,12" FontSize="15" LineHeight="24" FontFeatures="tnum" AcceptsReturn="True" VerticalContentAlignment="Top" Margin="0,8,0,0"
+                 Text="{Binding Text}" Watermark="{Binding Example}" IsReadOnly="{Binding IsExport}" AutomationProperties.Name="{Binding FieldName}" />
+      </DockPanel>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+  <ContentControl Content="{Binding}" />
+</UserControl>

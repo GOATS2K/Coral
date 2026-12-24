@@ -19,6 +19,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         _shell = shell;
         SeekBarTime = shell.Prefs.SeekBarTime;
         shell.Player.PropertyChanged += OnPlayer;
+        Tracklist = new TracklistViewModel(shell, follow: true);
     }
 
     private void OnPlayer(object? sender, PropertyChangedEventArgs e)
@@ -37,6 +38,10 @@ public sealed partial class NowPlayingViewModel : ObservableObject
                 OnPropertyChanged(nameof(Elapsed));
                 OnPropertyChanged(nameof(EndTime));
                 OnPropertyChanged(nameof(TimeWidth));
+                RefreshTune();
+                break;
+            case nameof(Player.Mix):
+                RefreshTune();
                 break;
             case nameof(Player.Shuffle):
                 OnPropertyChanged(nameof(Shuffle));
@@ -76,21 +81,83 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     public SimpleTrackDto? Track => Player.Current?.Track;
     /// <summary>The playing queue entry: a new one is a track change (animated).</summary>
     public Guid? Entry => Player.Current?.Id;
-    public string Title => Track?.Title ?? "";
-    public string Artist => Track?.ArtistLine() ?? "";
+    /// <summary>While a mix plays, the tune of the moment; the mix stays in the artist line.</summary>
+    public string Title => Tune?.Name() ?? Track?.Title ?? "";
+    public string Artist => Tune is { } tune ? string.Join(" · ", new[] { tune.By(), Track!.Title }.Where(s => s.Length > 0)) : Track?.ArtistLine() ?? "";
+
+    /// <summary>Coral isn't sure of the tune of the moment.</summary>
+    public bool Maybe => Tune is { Maybe: true };
+
+    // MARK: The tune of the moment
+
+    private MixTuneDto? _tune;
+    private MixTuneDto? Tune => _tune;
+
+    /// <summary>The playing mix's tracklist, in the place of Up next.</summary>
+    public TracklistViewModel Tracklist { get; }
+    public bool ShowsTracklist => Player.ShownMix is not null;
+    public bool ShowsUpNext => !ShowsTracklist;
+
+    /// <summary>The gaps in the seek bar where tunes begin, 0...1; null outside a mix.</summary>
+    public IReadOnlyList<double>? Marks { get; private set; }
+
+    /// <summary>What the seek bar shows under the mouse: "36:37  Quiet Engine".</summary>
+    public string? TuneAt(double fraction)
+    {
+        if (Player.ShownMix is not { } mix) return null;
+        var tune = mix.TuneAt(fraction * Player.Duration);
+        return $"{ModelExtensions.Clock(fraction * Player.Duration)}  {tune?.Name() ?? "ID - ID"}{(tune is { Maybe: true } ? " · Maybe" : "")}";
+    }
+
+    private MixDto? _shown;
+
+    private void RefreshTune()
+    {
+        if (!ReferenceEquals(_shown, Player.ShownMix))
+        {
+            _shown = Player.ShownMix;
+            Tracklist.Show(_shown);
+            Marks = _shown is { } mix && Player.Duration > 0 ? mix.Starts().Where(s => s > 0).Select(s => s / Player.Duration).ToList() : null;
+            OnPropertyChanged(nameof(Marks));
+            OnPropertyChanged(nameof(ShowsTracklist));
+            OnPropertyChanged(nameof(ShowsUpNext));
+        }
+        Tracklist.Follow();
+        var now = Player.TuneNow;
+        if (ReferenceEquals(now, _tune)) return;
+        _tune = now;
+        RefreshNames();
+    }
+
+    private void RefreshNames()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Artist));
+        OnPropertyChanged(nameof(Maybe));
+        ArtistLinks = Links();
+        OnPropertyChanged(nameof(ArtistLinks));
+        OnPropertyChanged(nameof(PlayingFromTip));
+        OnPropertyChanged(nameof(MoreLabel));
+        OnPropertyChanged(nameof(CoverLabel));
+        OnPropertyChanged(nameof(Cover));
+    }
 
     // MARK: Player bar links
 
     /// <summary>"Playing from Late night rollers"; null (no tooltip) when the title falls back to the album.</summary>
-    public string? PlayingFromTip => Track is not null && _shell.PlayingFromPlace() is { Name: { } name } ? $"Playing from {name}" : null;
-    public string MoreLabel => $"More options for {Title}";
-    public string CoverLabel => Track is { } t ? $"Go to album {t.Album.Name}" : "";
+    public string? PlayingFromTip => Track is not null && Tune is null && _shell.PlayingFromPlace() is { Name: { } name } ? $"Playing from {name}" : null;
+    public string MoreLabel => $"More options for {Track?.Title}";
+    public string CoverLabel => Tune?.Track is { } tune ? $"Go to album {tune.Album.Name}" : Track is { } t ? $"Go to album {t.Album.Name}" : "";
 
     /// <summary>The artist line's names (the main artists, as <see cref="Artist"/>), each its own link.</summary>
     public IReadOnlyList<ArtistLink> ArtistLinks { get; private set; } = [];
 
-    [RelayCommand] private void OpenAlbum() { if (Track is { } t) _shell.OpenAlbum(t.Album.Id); }
-    [RelayCommand] private void OpenPlayingFrom() => _shell.OpenPlayingFrom();
+    [RelayCommand] private void OpenAlbum() { if ((Tune?.Track?.Album.Id ?? Track?.Album.Id) is { } id) _shell.OpenAlbum(id); }
+    [RelayCommand] private void OpenPlayingFrom()
+    {
+        if (Tune is not null) _shell.OpenMix(Track!.Id);
+        else _shell.OpenPlayingFrom();
+    }
 
     /// <summary>The playlists loaded or changed: a playlist context may now have (or have lost) its name.</summary>
     public void RefreshPlayingFrom() => OnPropertyChanged(nameof(PlayingFromTip));
@@ -98,11 +165,12 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     private IReadOnlyList<ArtistLink> Links()
     {
         if (Track is not { } t) return [];
+        if (Tune is not null) return [new ArtistLink(Artist, "", () => _shell.OpenMix(t.Id))];
         var main = t.Artists.Where(a => a.Role == ArtistRole.Main).ToList();
         var list = main.Count > 0 ? main : t.Artists.ToList();
         return list.Select((a, i) => new ArtistLink(a.Name, i == 0 ? "" : i == list.Count - 1 ? " & " : ", ", () => _shell.OpenArtist(a.Id, a.Name))).ToList();
     }
-    public Uri? Cover => Track is { } t ? _shell.AlbumArt(t.Album.Id, "Medium") : null;
+    public Uri? Cover => Tune is { } tune ? tune.Track is { } own ? _shell.AlbumArt(own.Album.Id, "Medium") : null : Track is { } t ? _shell.AlbumArt(t.Album.Id, "Medium") : null;
     public Uri? LargeCover => Track is { } t ? _shell.AlbumArt(t.Album.Id, "Original") : null;
     public bool IsPlaying => !Player.Paused;
     /// <summary>Replaces the artist line, in the error colour, until the player skips on.</summary>
@@ -253,14 +321,9 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             OnPropertyChanged(nameof(ShowsBar));
         }
         OnPropertyChanged(nameof(Track));
-        OnPropertyChanged(nameof(Title));
-        OnPropertyChanged(nameof(Artist));
-        ArtistLinks = Links();
-        OnPropertyChanged(nameof(ArtistLinks));
-        OnPropertyChanged(nameof(PlayingFromTip));
-        OnPropertyChanged(nameof(MoreLabel));
-        OnPropertyChanged(nameof(CoverLabel));
-        OnPropertyChanged(nameof(Cover));
+        _tune = Player.TuneNow;
+        RefreshNames();
+        RefreshTune();
         OnPropertyChanged(nameof(LargeCover));
         OnPropertyChanged(nameof(IsPlaying));
         OnPropertyChanged(nameof(Progress));

@@ -3,7 +3,7 @@ import { Fragment, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, art, get, type Album as AlbumDto } from '../api/client'
 import { remember, rememberAlbums } from '../lib/albums'
-import { isCompilation, plural, totalLength } from '../lib/format'
+import { andList, isCompilation, plural, totalLength } from '../lib/format'
 import { albumOrder, byDisc } from '../lib/tracks'
 import { useCoverStyle, useServer } from '../lib/hooks'
 import { keys, loadArtist } from '../api/queries'
@@ -32,9 +32,6 @@ function details(a: AlbumDto) {
   const length = a.tracks.reduce((s, t) => s + t.durationInSeconds, 0)
   return [genre, a.releaseYear || null, plural(a.tracks.length, 'track'), length ? totalLength(length) : null].filter(Boolean).join(' · ')
 }
-
-/** "Lenzman & Children of Zeus", "A, B & C": the album's artist line. */
-const andList = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`
 
 export function Album() {
   const { id = '' } = useParams()
@@ -115,7 +112,7 @@ export function Album() {
       {!compilation && mainArtist && more.length > 0 && <>
         {/* A rule between Sonically similar and More by. */}
         {!!similar.data?.length && <hr className="section-rule" aria-hidden="true" />}
-        <Section title={`More by ${mainArtist.name}`} more={{ to: `/artists/${mainArtist.id}/discography`, label: 'See discography' }}>
+        <Section title={`More by ${mainArtist.name}`} more={{ to: `/artists/${mainArtist.id}#discography`, label: 'See discography' }}>
           <div className="cards one-row">{more.map((s) => <AlbumCard key={s.id} album={s} subtitle="type" />)}</div>
         </Section>
       </>}

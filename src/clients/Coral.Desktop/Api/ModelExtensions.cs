@@ -94,7 +94,7 @@ public static class ModelExtensions
     public static SimpleAlbumDto Simple(this AlbumDto a) => new()
     {
         Id = a.Id, Name = a.Name, Artists = a.Artists, Type = a.Type, ReleaseYear = a.ReleaseYear,
-        Artworks = a.Artworks, CreatedAt = a.CreatedAt, Favorited = a.Favorited,
+        Artworks = a.Artworks, CreatedAt = a.CreatedAt, Favorited = a.Favorited, TrackCount = a.TrackCount,
     };
 
     /// <summary>Search returns full TrackDtos; the lists show every track as a SimpleTrackDto.</summary>

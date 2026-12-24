@@ -29,7 +29,7 @@ async function signedOut(page: Page, server: MockServer) {
   await signOut(page).click()
 }
 
-test('after Sign out the card shows, and Sign in works without a password', async ({ page, server }) => {
+test('after Sign out the card shows, and Sign in works without a password', { tag: '@firefox' }, async ({ page, server }) => {
   await signedOut(page, server)
   await expect(card(page)).toHaveText('Sign in available No password needed on this network.')
   await expect(username(page)).toBeHidden()
@@ -43,7 +43,7 @@ test('after Sign out the card shows, and Sign in works without a password', asyn
   expect(server.localCalls).toBe(1)
 })
 
-test('the fields and the card take turns', async ({ page, server }) => {
+test('the fields and the card take turns', { tag: '@firefox' }, async ({ page, server }) => {
   await signedOut(page, server)
   await usePassword(page).click()
   await expect(username(page)).toBeFocused()
@@ -94,7 +94,7 @@ test('a slow status shows the fields, then the card', async ({ page, server }) =
   await expect(card(page)).toBeVisible()
 })
 
-test('someone typing when the answer comes keeps the fields', async ({ page, server }) => {
+test('someone typing when the answer comes keeps the fields', { tag: '@firefox' }, async ({ page, server }) => {
   await openSettings(page, server)
   const held = server.hold(status)
   await signOut(page).click()
@@ -108,7 +108,7 @@ test('someone typing when the answer comes keeps the fields', async ({ page, ser
 // How browsers and password managers fill a field: the value, then an input event with no inputType (some after a
 // key event), or with insertReplacementText.
 for (const [name, inputType] of [['a plain event', null], ['an input event with no type', ''], ['a replacement', 'insertReplacementText']] as const) {
-  test(`a username and password filled in by the browser give way to the card (${name})`, async ({ page, server }) => {
+  test(`a username and password filled in by the browser give way to the card (${name})`, { tag: '@firefox' }, async ({ page, server }) => {
     await openSettings(page, server)
     const held = server.hold(status)
     await signOut(page).click()
@@ -130,7 +130,7 @@ for (const [name, inputType] of [['a plain event', null], ['an input event with 
   })
 }
 
-test('Enter held down on Sign out signs nothing in', async ({ page, server }) => {
+test('Enter held down on Sign out signs nothing in', { tag: '@firefox' }, async ({ page, server }) => {
   await openSettings(page, server)
   await signOut(page).focus()
   await page.keyboard.down('Enter')

@@ -46,12 +46,18 @@ public partial class ModalLayer : UserControl
     /// <summary>Quick search's list: at most 560, and 24 clear of the window's bottom under the 120 top and the 57 field row.</summary>
     public double QuickListHeight { get => GetValue(QuickListHeightProperty); set => SetValue(QuickListHeightProperty, value); }
 
+    public static readonly StyledProperty<double> TracklistHeightProperty = AvaloniaProperty.Register<ModalLayer, double>(nameof(TracklistHeight), 760);
+
+    /// <summary>A tracklist's dialogs: 760 tall, at most the window less 64.</summary>
+    public double TracklistHeight { get => GetValue(TracklistHeightProperty); set => SetValue(TracklistHeightProperty, value); }
+
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
         var height = e.NewSize.Height;
         QuickWidth = Math.Min(640, e.NewSize.Width - 64);
         QuickListHeight = Math.Clamp(height - 120 - 57 - 24, 104, 560);
+        TracklistHeight = Math.Min(760, height - 64);
         Classes.Set("short", height < 768);
         // Top, title, lead, buttons and padding take about 260 plus the top margin (120, or 24 in a short window).
         ListHeight = Math.Max(120, height - (height < 768 ? 24 : 120) - 24 - 260);
@@ -91,6 +97,7 @@ public partial class ModalLayer : UserControl
             switch (modal)
             {
                 case PlaylistNameDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
+                case PickTuneDialog d when d.UseNameCommand.CanExecute(null): d.UseNameCommand.Execute(null); break;
                 case ConfirmDialog d: d.ConfirmCommand.Execute(null); break;
                 case RenameDeviceDialog d: d.SaveCommand.Execute(null); break;
                 case AudioEngineDialog: Shell.CloseModalCommand.Execute(null); break;

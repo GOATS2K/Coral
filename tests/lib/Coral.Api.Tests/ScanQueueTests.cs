@@ -44,6 +44,8 @@ public sealed class ScanQueueTests : IAsyncDisposable
             return Task.CompletedTask;
         }
 
+        public Task MixChanged(Guid trackId) => Task.CompletedTask;
+
         public Task LibraryScanFailed(ScanFailedDto scanFailed)
         {
             Failed.Enqueue(scanFailed);

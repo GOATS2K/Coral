@@ -102,7 +102,7 @@ public class Qaac : IEncoder
     [
         "-hide_banner", "-loglevel", "error",
         .. FfmpegInput.AudioFilesOnly,
-        "-i", request.SourceTrack.AudioFile.FilePath,
+        .. CommonEncoderMethods.Source(request),
         "-map", "0:a:0", // audio only: drop embedded artwork
         "-f", "wav", "-c:a", "pcm_f32le", "-",
     ]);

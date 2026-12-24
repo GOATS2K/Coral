@@ -154,7 +154,9 @@ final class RemoteControl {
     /// Without the report the other devices saw this iPhone play on until the server's 20 s were over. `disconnect()`
     /// after this finds no hub, and a new sign-in makes its own.
     func leave() {
-        let leaving = hub, wasPlayer = connected && !player.isRemote && player.current != nil
+        // The server ignores the report from a device that isn't the player. With nothing to play it is sent too: mpv
+        // starts unpaused, so the hub can hold this iPhone as playing from its launch.
+        let leaving = hub, wasPlayer = connected && !player.isRemote
         let queue = wasPlayer && queueDirty ? player.queue.map(HubItemReport.init) : nil
         let state = wasPlayer ? stateReport(playing: false) : nil
         hub = nil

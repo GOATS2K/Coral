@@ -1921,6 +1921,7 @@ export interface components {
             type?: components["schemas"]["AlbumType"];
             /** Format: int32 */
             releaseYear: number;
+            releaseDate?: string | null;
             artworks?: components["schemas"]["ArtworkDto"];
             /** Format: date-time */
             createdAt: string;
@@ -2775,6 +2776,7 @@ export interface components {
             type?: components["schemas"]["AlbumType"];
             /** Format: int32 */
             releaseYear: number;
+            releaseDate?: string | null;
             artworks?: components["schemas"]["ArtworkDto"];
             /** Format: date-time */
             createdAt: string;

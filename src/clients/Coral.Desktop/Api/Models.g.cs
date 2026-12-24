@@ -32,6 +32,8 @@ public sealed record AlbumDto
     public AlbumType? Type { get; init; }
     [JsonPropertyName("releaseYear")]
     public required int ReleaseYear { get; init; }
+    [JsonPropertyName("releaseDate")]
+    public string? ReleaseDate { get; init; }
     [JsonPropertyName("artworks")]
     public ArtworkDto? Artworks { get; init; }
     [JsonPropertyName("createdAt")]
@@ -1167,6 +1169,8 @@ public sealed record SimpleAlbumDto
     public AlbumType? Type { get; init; }
     [JsonPropertyName("releaseYear")]
     public required int ReleaseYear { get; init; }
+    [JsonPropertyName("releaseDate")]
+    public string? ReleaseDate { get; init; }
     [JsonPropertyName("artworks")]
     public ArtworkDto? Artworks { get; init; }
     [JsonPropertyName("createdAt")]

@@ -58,6 +58,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("TEXT");
 
+                b.Property<string>("ReleaseDate")
+                    .HasColumnType("TEXT");
+
                 b.Property<int?>("ReleaseYear")
                     .HasColumnType("INTEGER");
 
@@ -943,6 +946,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool?>("OwnAlbumTagged")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("OwnCatalogNumber")
+                    .HasColumnType("TEXT");
+
                 b.Property<int?>("OwnDiscTotal")
                     .HasColumnType("INTEGER");
 
@@ -952,11 +958,20 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("OwnIsCompilation")
                     .HasColumnType("INTEGER");
 
+                b.Property<Guid?>("OwnLabelId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("OwnReleaseDate")
+                    .HasColumnType("TEXT");
+
                 b.Property<int?>("OwnReleaseYear")
                     .HasColumnType("INTEGER");
 
                 b.Property<int?>("OwnTrackTotal")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("OwnUpc")
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("SearchText")
                     .IsRequired()

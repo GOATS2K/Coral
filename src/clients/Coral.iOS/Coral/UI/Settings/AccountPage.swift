@@ -43,13 +43,29 @@ struct Avatar: View {
 struct SignOutCard: View {
     @Environment(AppModel.self) private var app
     @Environment(Accent.self) private var accent
+    @State private var asks: Bool
+    /// The size in the question. Kept, so it doesn't drop to zero while the sheet closes.
+    @State private var bytes: Int64
+
+    /// `asking`: previews and shots start with the question open, with this size.
+    init(asking: Int64? = nil) {
+        _asks = State(initialValue: asking != nil)
+        _bytes = State(initialValue: asking ?? 0)
+    }
+
     var body: some View {
         SettingsCard {
-            Button { app.signOut() } label: {
+            // Sign out deletes the downloads, so it asks first when there are any on the phone.
+            Button {
+                bytes = app.downloads.bytesOnDisk
+                if bytes > 0 { asks = true } else { app.signOut() }
+            } label: {
                 Text("Sign out").font(.body).foregroundStyle(accent.coral)
                     .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
             }
             .buttonStyle(RowStyle())
         }
+        .bottomActionSheet(isPresented: $asks, title: "Sign out?", message: "This also removes \(byteSize(bytes)) of downloads from this iPhone.",
+                           action: "Sign out") { app.signOut() }
     }
 }

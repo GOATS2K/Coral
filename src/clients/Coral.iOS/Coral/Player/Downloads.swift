@@ -111,6 +111,12 @@ final class Downloads {
     @ObservationIgnored let folder: URL
     /// The first load from the database. Actions that need the list wait for it.
     @ObservationIgnored private var loading: Task<Void, Never>?
+    /// The last `deleteAll`, until the last file is gone. New transfers wait for it.
+    @ObservationIgnored private var deleting: Task<Void, Never>?
+    @ObservationIgnored private var deletes = 0
+    @ObservationIgnored private let defaults: UserDefaults
+    /// Saved while everything is being deleted: a launch that finds it finishes the delete first.
+    static let deleteMark = "deleteDownloads"
 
     nonisolated static let dir: URL = {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -124,13 +130,17 @@ final class Downloads {
     static let log = Log.downloads
 
     /// `store` nil keeps nothing (tests that only set a design state). `transport` nil fetches nothing.
-    init(store: DownloadStore? = .app, folder: URL = Downloads.dir, transport: DownloadTransport? = nil) {
+    init(store: DownloadStore? = .app, folder: URL = Downloads.dir, transport: DownloadTransport? = nil, defaults: UserDefaults = .standard) {
         self.store = store
+        self.defaults = defaults
         self.folder = folder
         self.transport = transport
         if let link = transport as? DownloadLink { awake = DownloadsAwake(link: link, downloads: self) }
+        // Coral closed in the middle of deleting everything: the rest goes before anything is listed or picked up.
+        if transport != nil, defaults.bool(forKey: Self.deleteMark) { deleteEverything() }
         if store != nil || transport != nil {
             loading = Task { [weak self] in
+                await self?.deleting?.value
                 let loaded = await store?.load()
                 // The session's tasks: from before a relaunch, they are picked up, not started again.
                 let running = await transport?.running() ?? []
@@ -171,7 +181,10 @@ final class Downloads {
     }
 
     /// Waits for the first load (the saved list and the session's tasks).
-    func ready() async { await loading?.value }
+    func ready() async {
+        await deleting?.value
+        await loading?.value
+    }
 
     // MARK: Files
 
@@ -374,7 +387,11 @@ final class Downloads {
     }
 
     private func cancelJob(_ i: Item) {
-        if let job = i.jobId, let api = app?.api {
+        if let job = i.jobId { cancelJob(job) }
+    }
+
+    private func cancelJob(_ job: String) {
+        if let api = app?.api {
             Task { _ = try? await api.run { try await $0.cancelSyncJob(path: .init(syncJobId: job)) } }
         }
     }
@@ -394,22 +411,47 @@ final class Downloads {
         store?.send(.removeTrack(trackId))
     }
 
+    /// Remove all downloads.
     func removeAll() {
+        for job in deleteAll() { cancelJob(job) }
+    }
+
+    /// Every download goes: the list at once, the files off the main thread. Returns the server's jobs, for the caller
+    /// to cancel (Sign out does before its session ends).
+    func deleteAll() -> [String] {
+        let jobs = items.compactMap(\.jobId)
         // Before the first load ended (UI tests reset at launch): the saved list must not come back after this.
         loading?.cancel()
         loading = nil
-        for i in items { cancelJob(i) }
-        // Every task, also one nothing lists.
-        transport?.cancelAll()
         flights = [:]
         flightsChanged()
         items = []
         failed.removeAll()
-        // The store's task empties the folder and the tables, off the main thread.
         files = [:]
         bytesOnDisk = 0
         onDisk += 1
+        deleteEverything()
+        return jobs
+    }
+
+    /// Cancels the transfers and deletes the rows and Coral's files. The mark stays until the last file is gone.
+    private func deleteEverything() {
+        defaults.set(true, forKey: Self.deleteMark)
+        // Every task, also one nothing lists.
+        transport?.cancelAll()
+        // The store's task empties the tables and the folder, off the main thread.
         store?.send(.clear)
+        deletes += 1
+        let (this, before) = (deletes, deleting)
+        deleting = Task { [weak self, store, transport, defaults] in
+            await self?.live.endNow()
+            await before?.value
+            await transport?.ended()
+            store?.send(.clearFiles)
+            _ = await store?.flush()
+            // A later delete has its own files to wait for.
+            if self.map({ $0.deletes == this }) ?? true { defaults.removeObject(forKey: Self.deleteMark) }
+        }
     }
 
     /// Plans the item on the server and takes the tracks' links and sizes from the job.

@@ -30,8 +30,11 @@ final class DownloadStore: Sendable {
         case landed(File)
         /// Files taken off the phone: deleted from the folder, with their rows.
         case deleted([File])
-        /// Remove all: every row, and every file in the folder.
+        /// Remove all and Sign out: every row, and every file of Coral's in the folder.
         case clear
+        /// The second look after `clear`, once the cancelled transfers have ended: files that still landed. The
+        /// downloads listed since stay.
+        case clearFiles
     }
 
     struct Loaded: Sendable {
@@ -224,13 +227,13 @@ private final class Owner {
     /// With no database, the old list (left in place) and the folder.
     private func fallback() -> DownloadStore.Loaded {
         let items = (try? Data(contentsOf: index)).flatMap { SavedJSON.decode([Item].self, from: $0) } ?? []
-        return .init(items: items, files: Self.listFolder(folder))
+        return .init(items: items, files: Self.coralFiles(folder, listed: Set(items.flatMap(\.entries).map(\.track.id))))
     }
 
     /// The files in the folder, once per launch: a row for each file, and none for a file that's gone (a phone
     /// restored from a backup keeps the database, but the music folder isn't backed up).
     private func reconcile(_ db: Database) throws -> [File] {
-        let found = Self.listFolder(folder)
+        let found = Self.coralFiles(folder, listed: try listedTracks(db))
         let rows = Set(try db.query("SELECT track_id, container, size FROM download_file") { s in
             File(track: s.text(0) ?? "", container: s.text(1) ?? "", size: s.int64(2) ?? 0)
         })
@@ -244,7 +247,17 @@ private final class Owner {
         return found
     }
 
-    static func listFolder(_ folder: URL) -> [File] {
+    private func listedTracks(_ db: Database) throws -> Set<String> {
+        Set(try db.query("SELECT DISTINCT track_id FROM download_entry") { $0.text(0) ?? "" })
+    }
+
+    /// Coral's own files in the folder, "<track id>.<container>": the server's ids are Guids. A listed track counts
+    /// too, whatever its id looks like. Anything else is never counted or deleted.
+    private static func coralFiles(_ folder: URL, listed: Set<String>) -> [File] {
+        listFolder(folder).filter { UUID(uuidString: $0.track) != nil || listed.contains($0.track) }
+    }
+
+    private static func listFolder(_ folder: URL) -> [File] {
         let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey],
                                                                  options: [.skipsHiddenFiles])) ?? []
         return urls.compactMap { u in
@@ -292,6 +305,8 @@ private final class Owner {
             try db.transaction {
                 try db.exec("DELETE FROM download_entry; DELETE FROM download_item; DELETE FROM download_file")
             }
+        case .clearFiles:
+            try db.run("DELETE FROM download_file")
         }
     }
 
@@ -301,9 +316,11 @@ private final class Owner {
         switch c {
         case .deleted(let files):
             for f in files { try? fm.removeItem(at: folder.appending(path: "\(f.track).\(f.container)")) }
-        case .clear:
-            for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where name != "index.json" {
-                try? fm.removeItem(at: folder.appending(path: name))
+        case .clear, .clearFiles:
+            // With no database, the Guids alone.
+            let listed = open().flatMap { try? listedTracks($0) } ?? []
+            for f in Self.coralFiles(folder, listed: listed) {
+                try? fm.removeItem(at: folder.appending(path: "\(f.track).\(f.container)"))
             }
         default: break
         }

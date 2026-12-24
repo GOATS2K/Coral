@@ -17,7 +17,7 @@ namespace Coral.Desktop.Tests;
 /// meanwhile. With CORAL_VIEW_OUT set, each state is saved as a PNG.
 /// </summary>
 /// <remarks>
-/// Runs with no other test: it changes static wait times (FolderScans.OlderServerWait, WatchEvery, ScanPoll) that the
+/// Runs with no other test: it changes static wait times (WatchEvery, ScanPoll) that the
 /// pages of other tests read too, like SetupTests.
 /// </remarks>
 [Collection(nameof(FolderScanViewTests))]

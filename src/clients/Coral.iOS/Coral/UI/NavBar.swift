@@ -78,9 +78,9 @@ private struct BottomActionSheet: View {
                             if let title { Text(title).font(.headline).foregroundStyle(Theme.fg).accessibilityAddTraits(.isHeader) }
                             Text(message).font(.subheadline).lineSpacing(2).foregroundStyle(SheetInk.message)
                         }
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity)
-                            .overlay(alignment: .bottom) { SheetInk.hairline.frame(height: 0.5) }
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity)
+                        .overlay(alignment: .bottom) { SheetInk.hairline.frame(height: 0.5) }
                         Button { dismiss(); perform() } label: {
                             Text(action).font(.title3).foregroundStyle(SheetInk.destructive)
                                 .frame(maxWidth: .infinity).padding(.vertical, 6).frame(minHeight: 56).contentShape(Rectangle())

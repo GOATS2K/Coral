@@ -1,9 +1,10 @@
 #if DEBUG
 import UIKit
 
-/// What the UI tests can't see on screen: the number of covers still loading, and whether music plays. Only with CORAL_UITEST=1 in the
-/// launch environment (the UI tests set it). The count sits on a 1 pt clear view in a window of its own, so a sheet
-/// over the app doesn't hide it from the tests' accessibility tree. Nothing on screen changes.
+/// What the UI tests can't see on screen: the number of covers still loading (they wait on it before a screenshot), and
+/// whether music plays. Only with CORAL_UITEST=1 in the launch environment (the UI tests set it). Both sit on 1 pt clear
+/// views in a window of their own, so a sheet over the app doesn't hide them from the tests' accessibility tree. Nothing
+/// on screen changes.
 @MainActor
 enum UITestProbe {
     static let enabled = ProcessInfo.processInfo.environment["CORAL_UITEST"] == "1"

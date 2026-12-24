@@ -347,15 +347,16 @@ test('a seek back into audio that was removed loads it again', { tag: '@firefox'
   const refs = await Promise.all((['t2', 't3'] as const).map((n) => reference(page, n)))
   await play(page, ['t1', 't2', 't3'])
   // 2 s into t2, 1.5 s behind is 0.5 s into t2's first segment. Seek to t2's start (as Previous does), checked on
-  // every frame so it happens before t3.
+  // every frame so it happens before t3. From the element's own time: the position shown moves about 4 times a second.
   await page.evaluate(async () => {
-    const atoms = await import('/src/state/atoms.ts') as unknown as Record<string, unknown>
     const engine = await import('/src/player/engine.ts') as unknown as { seek: (s: number) => void }
-    const store = (window as unknown as { __coral: { store: { get: (a: unknown) => unknown } } }).__coral.store
+    const { audio, gapless } = (window as unknown as {
+      __coral: { audio: HTMLAudioElement; gapless: () => { entries: { title: string; offset: number }[] } | null }
+    }).__coral
     await new Promise<void>((done) => {
       const check = () => {
-        const title = (store.get(atoms.currentAtom) as { track: { title: string } } | null)?.track.title
-        if (title === 'Gapless t2' && (store.get(atoms.positionAtom) as number) > 2) {
+        const playing = gapless()?.entries[0]
+        if (playing?.title === 'Gapless t2' && audio.currentTime - playing.offset > 2) {
           engine.seek(0)
           done()
         } else requestAnimationFrame(check)
@@ -363,8 +364,12 @@ test('a seek back into audio that was removed loads it again', { tag: '@firefox'
       check()
     })
   })
-  // All of t2 again from its start, then t3, sample for sample.
-  const around = compareAround(await finishCapture(page), refs, 1)
+  // All of t2 again from its start, then t3, sample for sample. Only from t2's second start on: until the seek lands,
+  // Firefox plays what it has decoded, which can reach into t3.
+  const cap = await finishCapture(page)
+  const again = find(cap, refs[0], find(cap, refs[0]) + 1)
+  expect(again, 't2 plays again').toBeGreaterThan(0)
+  const around = compareAround(cap.subarray(again), refs, 1)
   console.info('[gapless] seek back to t2’s start, t2→t3:', JSON.stringify(around))
   expect(around.before).toBe(refs[0].length)
   expect(around.after).toBe(around.expectedAfter)

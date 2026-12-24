@@ -258,6 +258,9 @@ i.split .yr { flex: none; white-space: pre; }
 .hero h1 { font-size: 48px; line-height: 56px; font-weight: 700; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .hero .by { font-size: 17px; line-height: 24px; font-weight: 600; }
 .hero .details { font-size: 13px; line-height: 18px; color: var(--wash-secondary); }
+.hero .details .whole { white-space: nowrap; }
+/* Text for screen readers alone. */
+.spoken-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; user-select: none; }
 .hero .buttons { margin-top: 24px; display: flex; gap: 12px; flex-wrap: wrap; }
 
 /* MARK: player bar */

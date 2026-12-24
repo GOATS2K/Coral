@@ -44,6 +44,25 @@ public static class ModelExtensions
 
     public static string ArtistLine(this TrackDto t) => TrackArtists(t.Artists);
 
+    // MARK: A mix's tunes
+
+    public static bool HasName(this MixTuneDto t) => !string.IsNullOrEmpty(t.Title);
+    public static string Name(this MixTuneDto t) => t.Track?.Title ?? (t.HasName() ? t.Title! : "ID - ID");
+    public static string By(this MixTuneDto t) => t.Track?.ArtistLine() ?? t.Artist ?? "";
+
+    /// <summary>The tune at a position. One played over it ("w/") doesn't take its place.</summary>
+    public static MixTuneDto? TuneAt(this MixDto mix, double position) => mix.Tunes.LastOrDefault(t => !t.Over && t.Start <= position);
+
+    /// <summary>Where the tunes begin. One played over another ("w/") is no step of its own.</summary>
+    public static List<int> Starts(this MixDto mix) => mix.Tunes.Where(t => !t.Over).Select(t => t.Start).ToList();
+
+    /// <summary>A time in a tracklist: 04:15, and 1:04:15 past the hour.</summary>
+    public static string Clock(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, Math.Floor(seconds)));
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes:00}:{t.Seconds:00}";
+    }
+
     private static string TrackArtists(IReadOnlyList<ArtistWithRoleDto> artists)
     {
         var main = artists.Where(a => a.Role == ArtistRole.Main).ToList();

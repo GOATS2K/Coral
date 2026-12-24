@@ -26,6 +26,9 @@ public record StreamDto
     /// <summary>Whether the server re-encodes the audio (PCM to FLAC, lossless to AAC…).</summary>
     public required bool Transcoded { get; init; }
 
+    /// <summary>Where the stream begins, in seconds of the track: the start asked for, or 0 when it has the whole track.</summary>
+    public int Start { get; init; }
+
     /// <summary>The server job producing the HLS stream or file, when there is one. See /api/transcodes/{id}.</summary>
     public Guid? TranscodeId { get; init; }
 }

@@ -27,6 +27,7 @@ public partial class PlayerBar : UserControl
                 s.PlayOn.RowPicked += flyout.Hide;
             };
         }
+        this.FindControl<Controls.Bar>("SeekBar")!.NameAt = at => Shell()?.NowPlaying.TuneAt(at);
         this.FindControl<Button>("UpNextButton")!.Click += (_, _) => Shell()?.ToggleNowPlayingCommand.Execute(null);
         // The title's tooltip shows at once on keyboard focus and goes on blur or click.
         var title = this.FindControl<Button>("TitleButton")!;

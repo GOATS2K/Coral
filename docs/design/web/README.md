@@ -61,11 +61,11 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 | Sidebar | 200 | 420 | 240 | under 138 it snaps to the 76px rail |
 | Up next | 300 | 560 | 360 | stays at 300 |
 
-- **Edges:** the sidebar's right edge and Up next's left edge can be dragged. The area is 9px wide with the column-resize cursor. A 2px line in the accent text colour shows at half opacity after 150 ms of hover, and in full while dragged or with keyboard focus.
+- **Edges:** the sidebar's right edge and Up next's left edge can be dragged. The area is 9px wide with the column-resize cursor. A 2px line in the accent text colour shows at half opacity after 150 ms of hover, and in full while dragged or with keyboard focus. It fades over 120 ms. The same in both apps.
 - A double-click puts the normal width back. Left and Right move a focused edge by 16. From 200 the next step in is the rail.
 - The names for screen readers are "Width of the sidebar" and "Width of Up next".
 - The web keeps the widths per browser, the desktop in its preferences. A broken value gives the normal width, and one outside the limits the nearest allowed.
-- **The content keeps at least 420.** When both bars don't fit, Up next gives way first, down to 300, then the sidebar. In a window of 1100 with both at their widest: sidebar 380, content 420, Up next 300. The chosen widths stay saved and come back when there is room. A drag stops at the room there is.
+- **The content keeps at least 420.** When both bars don't fit, Up next gives way first, down to 300, then the sidebar. In a window of 1100 with both at their widest: sidebar 380, content 420, Up next 300. The chosen widths stay saved and come back when there is room. A drag stops at the room there is and saves only the bar that is dragged. While the sidebar is dragged, Up next holds the width it shows, and takes its chosen width again when the mouse is let go. Only a sidebar pulled out of the rail can make it give way.
 - From 1024 to 1099 Up next is 360 with no edge. Under 1024 there are no edges, and the tablet and narrow layouts are as described below.
 - **With the rail in a wide window:** the Search page shows its own field and Playlists shows its Tracks tile, as at tablet width. The player bar and the page headers keep their wide form.
 - **While dragging** only the widths change, once per frame. The web leaves out blur, hover buttons and cards outside the window. The desktop has tiles only for the cards near the window.

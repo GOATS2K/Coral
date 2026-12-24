@@ -31,7 +31,8 @@ public sealed class BarEdge : Border
         Focusable = true;
         Background = Avalonia.Media.Brushes.Transparent;
         Cursor = new Cursor(StandardCursorType.SizeWestEast);
-        Child = new Border { Width = 2, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center };
+        // On the bar's own edge: 1px at each side of it, as on the web.
+        Child = new Border { Width = 2, Margin = new Thickness(3, 0, 0, 0), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
         DoubleTapped += (_, _) =>
         {
             Stop();

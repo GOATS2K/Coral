@@ -49,8 +49,10 @@ menu with Favourites, Recently played and Settings, so Desktop already has a way
   window of 1100: sidebar 380, Up next 300, content 420.** At 1024: 244, 360 and 420.
 - Giving way changes only what shows. The chosen widths stay saved and come back in a larger window or when Up next closes.
 - From 1024 to 1099 Up next stays at 360 with no edge, as in the design. There only the sidebar gives way.
-- A drag stops where the content would go under 420. Pulling a bar in gives room back to one that had given way. The
-  narrow sidebar can always be pulled out to 200, and Up next then gives way.
+- A drag stops where the content would go under 420. It saves only the bar that is dragged.
+- While the sidebar is dragged, Up next holds the width it shows. It takes its chosen width again when the mouse is let
+  go. The narrow sidebar can always be pulled out to 200, and Up next then gives way.
+- The edge's line looks the same in both apps on hover, focus and drag.
 - Arrow keys move a focused edge by 16. From 200 the next step in gives 76, and one step out gives 200 again.
 - A saved width that is not a number becomes the normal one. One outside the limits becomes the nearest allowed.
 - Under 1024 there are no edges and the layout is as today. The player bar does not change.
@@ -165,7 +167,17 @@ All at 1908x1000, in a box with no graphics card that other work shares (load 6 
 | Albums, 3,000 albums | 8.8 / 291 | 7.2 / 24 (18.5 in another run) | 47 / 92 |
 | Discography, 300 covers | 62 / 2,507 | 6.1 / 13.6 | 53 / 73 |
 
-- The web build is as fast as the design in both browsers.
+Style and layout of one drag step, forced 200 times in the page, 125 covers, ms per step (fastest / quarter / median).
+Two runs of the same build differ by up to 1.6 ms in the median, so only a gap larger than that counts.
+
+| | Build | Design |
+|---|---|---|
+| Firefox | 5.25 / 5.53 / 6.00 | 5.17 / 5.53 / 5.83 |
+| Firefox, Up next open | 5.83 / 6.55 / 7.78 and 5.92 / 6.53 / 9.40 | 6.10 / 6.95 / 8.47 and 5.78 / 6.45 / 7.63 |
+| Chromium | 1.70 / 2.28 / 2.82 | 1.92 / 2.36 / 2.58 |
+
+- The web build is as fast as the design in both browsers, also in Firefox with Up next open, where the build's
+  columns differ from the design's.
 - Desktop's whole frame is mostly drawing without a graphics card, so it is over 14 ms here.
 - Desktop's layout is within 14 ms for 95 % of the frames on Discography. On Albums the frames where the number of columns
   changes are over it.

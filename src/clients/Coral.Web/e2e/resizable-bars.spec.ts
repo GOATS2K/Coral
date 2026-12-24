@@ -145,6 +145,23 @@ test.describe('on a desktop', () => {
     expect(await at(1500)).toEqual([420, 520, 560])
   })
 
+  test('Up next holds its width while the sidebar is dragged, and only the sidebar is saved', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('coral.sideWidth', '420')
+      localStorage.setItem('coral.panelWidth', '560')
+    })
+    await openUpNext(page)
+    expect(await widths(page)).toEqual([420, 420, 440])
+    const box = (await left(page).boundingBox())!
+    await page.mouse.move(box.x + 4, 300)
+    await page.mouse.down()
+    await page.mouse.move(box.x - 96, 300, { steps: 5 })
+    await expect.poll(() => widths(page)).toEqual([320, 520, 440])
+    await page.mouse.up()
+    await expect.poll(() => widths(page)).toEqual([320, 420, 540])
+    expect(await saved(page)).toEqual(['320', '560'])
+  })
+
   test('the narrow sidebar comes out also when Up next is wide', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('coral.sideWidth', '76')

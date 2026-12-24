@@ -40,6 +40,14 @@ export function Edge({ side, atom, limits, label }: Props) {
     resizing(false)
   }, [])
 
+  /** While the sidebar is dragged, Up next holds the width it shows. It takes its chosen one again at the end. */
+  const holdUpNext = (on: boolean) => {
+    const app = edge.current?.parentElement
+    const upNext = app?.querySelector<HTMLElement>('.np')
+    if (on && side === 'left' && upNext) app?.style.setProperty('--np-held', `${upNext.offsetWidth}px`)
+    else app?.style.removeProperty('--np-held')
+  }
+
   /** The width that shows, which is under the saved one where the window has no room, and the most it can take. */
   const measure = () => {
     const app = edge.current?.parentElement
@@ -55,6 +63,7 @@ export function Edge({ side, atom, limits, label }: Props) {
     e.currentTarget.setPointerCapture(e.pointerId)
     const { shown, room } = measure()
     drag.current = { x: e.clientX, from: shown, to: width, room, frame: 0 }
+    holdUpNext(true)
     resizing(true)
   }
 
@@ -75,6 +84,7 @@ export function Edge({ side, atom, limits, label }: Props) {
     if (!d) return
     cancelAnimationFrame(d.frame)
     drag.current = null
+    holdUpNext(false)
     resizing(false)
     show(d.to)
     if (d.to !== width) setSaved(d.to)

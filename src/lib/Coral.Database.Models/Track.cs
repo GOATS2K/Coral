@@ -32,6 +32,18 @@ public class Track : BaseTable
     public bool OwnIsCompilation { get; set; }
     /// <summary>The file has an album tag (else OwnAlbumName is its folder's name). Null: scanned before it was kept.</summary>
     public bool? OwnAlbumTagged { get; set; }
+
+    // The label, catalog number, UPC and release date this track's own tags give (ReleaseTags). Its album's are the
+    // ones most of its tracks have (AlbumReleaseInfo), so they don't depend on which file a scan reads first.
+    /// <summary>
+    /// A RecordLabels id, kept without a foreign key: SQLite adds one by building Tracks again, which drops its search
+    /// triggers. A scan deletes a label only when no album and no track has it (UnusedLabels).
+    /// </summary>
+    public Guid? OwnLabelId { get; set; }
+    public string? OwnCatalogNumber { get; set; }
+    public string? OwnUpc { get; set; }
+    /// <summary>"2021", "2021-05" or "2021-05-14": as much of the date as the tag has. Null without a date or year.</summary>
+    public string? OwnReleaseDate { get; set; }
     /// <summary>The first genre the genre tag lists.</summary>
     public Guid? GenreId { get; set; }
     public Genre? Genre { get; set; }

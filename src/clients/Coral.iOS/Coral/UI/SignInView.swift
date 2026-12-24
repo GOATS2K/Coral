@@ -5,6 +5,7 @@ import SwiftUI
 struct SignInView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var server: String
     @State private var username: String
     @State private var password = ""
@@ -14,8 +15,11 @@ struct SignInView: View {
     /// The server lets this device in without a password (local network or Tailscale): Sign in works with only
     /// the server address, like the web and desktop clients.
     @State private var local: Bool
-    /// "Use a username and password" was picked: the fields show although the server lets this device in without them.
+    /// The fields show although the server lets this device in without them: "Use a username and password" was picked,
+    /// or the user had typed in them before the server answered.
     @State private var withPassword: Bool
+    /// The username filled in at the start, from the last sign-in.
+    private let savedUsername: String
     /// False in previews and shots: they keep their starting state.
     private let asksServer: Bool
     @FocusState private var field: Field?
@@ -36,6 +40,7 @@ struct SignInView: View {
     init(server: String, username: String = "", local: Bool = false, withPassword: Bool = false,
          error: SignInError? = nil, asksServer: Bool = false) {
         self.asksServer = asksServer
+        savedUsername = username
         _server = State(initialValue: server)
         _username = State(initialValue: username)
         _local = State(initialValue: local)
@@ -45,6 +50,12 @@ struct SignInView: View {
 
     /// Sign in without a password: the server allows it and the card is in place of the fields.
     private var localSignIn: Bool { local && !withPassword }
+
+    /// Whether the user has typed in Username or Password: then the card leaves the fields alone when the server answers.
+    /// A saved username is not typed.
+    nonisolated static func typed(username: String, savedUsername: String, password: String) -> Bool {
+        !password.isEmpty || !username.isEmpty && username != savedUsername
+    }
 
     // Sign in colours.
     static let coral = Color(uiColor: UIColor(hex: 0xFF6B5E))
@@ -89,22 +100,41 @@ struct SignInView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background { Background() }
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: compact)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: localSignIn)
         .environment(\.colorScheme, .dark)
         .modifier(StatusBarScheme(scheme: .dark))
         .onChange(of: error?.message) { _, message in
             if let message { AccessibilityNotification.Announcement(message).post() }
         }
+        .onChange(of: server) {
+            // Another server: the fields are back until it has answered.
+            local = false
+            withPassword = false
+        }
+        .onChange(of: localSignIn) { _, card in
+            guard card else { return }
+            // The card is in place of the fields: what belongs to them goes.
+            if error?.field == .username || error?.field == .password { error = nil }
+            if field != .server { field = nil }
+        }
         .task(id: server) {
             // Ask once typing pauses. Until the answer, Sign in needs a username and password.
             guard asksServer else { return }
-            local = false
             guard let url = CoralAPI.normalize(server) else { return }
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             let available = await CoralAPI.localSignInAvailable(server: url)
-            if !Task.isCancelled { local = available }
+            guard !Task.isCancelled else { return }
+            if available, Self.typed(username: username, savedUsername: savedUsername, password: password) { withPassword = true }
+            local = available
+            if localSignIn {
+                AccessibilityNotification.Announcement("Sign in available. No password needed on this network.").post()
+            }
         }
     }
+
+    /// The card and the fields crossfade. With Reduce Motion nothing else moves.
+    private static let crossfade = AnyTransition.opacity.animation(.easeInOut(duration: 0.2))
 
     private var mark: some View {
         Image("coral-mark").resizable().scaledToFit()
@@ -125,34 +155,37 @@ struct SignInView: View {
                 row(.server, icon: "field-server", divider: !localSignIn) {
                     TextField("", text: $server, prompt: prompt("Server"))
                         .keyboardType(.URL).textContentType(.URL).submitLabel(.next).accessibilityIdentifier("server")
-                        .onSubmit { field = .username }
+                        .onSubmit { field = localSignIn ? nil : .username }
                 }
                 if !localSignIn {
-                    row(.username, icon: "field-user", divider: true) {
-                        TextField("", text: $username, prompt: prompt("Username"))
-                            .textContentType(.username).submitLabel(.next).accessibilityIdentifier("username")
-                            .onSubmit { field = .password }
-                    }
-                    row(.password, icon: "field-lock", divider: false) {
-                        // One field throughout: swapping a SecureField out makes iOS offer to save the password.
-                        // Shown, the field's own dots go clear and the text is drawn over it.
-                        SecureField("", text: $password, prompt: prompt("Password"))
-                            .foregroundStyle(showPassword ? Color.clear : Self.text)
-                            .overlay(alignment: .leading) {
-                                if showPassword { Text(password).foregroundStyle(Self.text).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true) }
-                            }
-                            .accessibilityValue(showPassword ? password : "")
-                            .textContentType(.password).submitLabel(.go).accessibilityIdentifier("password")
-                            .onSubmit { Task { await signIn() } }
-                    } trailing: {
-                        Button { showPassword.toggle() } label: {
-                            Image(showPassword ? "field-eye-off" : "field-eye").resizable().frame(width: 22, height: 22)
-                                .foregroundStyle(Self.label).frame(width: 44, height: 44)
+                    Group {
+                        row(.username, icon: "field-user", divider: true) {
+                            TextField("", text: $username, prompt: prompt("Username"))
+                                .textContentType(.username).submitLabel(.next).accessibilityIdentifier("username")
+                                .onSubmit { field = .password }
                         }
-                        .buttonStyle(.plain)
-                        .padding(.trailing, -6)
-                        .accessibilityLabel(showPassword ? "Hide password" : "Show password")
+                        row(.password, icon: "field-lock", divider: false) {
+                            // One field throughout: swapping a SecureField out makes iOS offer to save the password.
+                            // Shown, the field's own dots go clear and the text is drawn over it.
+                            SecureField("", text: $password, prompt: prompt("Password"))
+                                .foregroundStyle(showPassword ? Color.clear : Self.text)
+                                .overlay(alignment: .leading) {
+                                    if showPassword { Text(password).foregroundStyle(Self.text).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true) }
+                                }
+                                .accessibilityValue(showPassword ? password : "")
+                                .textContentType(.password).submitLabel(.go).accessibilityIdentifier("password")
+                                .onSubmit { Task { await signIn() } }
+                        } trailing: {
+                            Button { showPassword.toggle() } label: {
+                                Image(showPassword ? "field-eye-off" : "field-eye").resizable().frame(width: 22, height: 22)
+                                    .foregroundStyle(Self.label).frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.trailing, -6)
+                            .accessibilityLabel(showPassword ? "Hide password" : "Show password")
+                        }
                     }
+                    .transition(Self.crossfade)
                 }
             }
             .textInputAutocapitalization(.never)
@@ -160,7 +193,7 @@ struct SignInView: View {
             .tint(Self.coral)
             .modifier(GlassGroup())
 
-            if localSignIn { availableCard.padding(.top, 12) }
+            if localSignIn { availableCard.padding(.top, 12).transition(Self.crossfade) }
 
             if let error {
                 // 15/20: SF sets 15pt lines about 18pt apart, so 2pt between lines and half of it above and below.
@@ -183,11 +216,10 @@ struct SignInView: View {
             }
             .buttonStyle(PressStyle())
             .disabled(busy || !filled)
-            .accessibilityHint(localSignIn ? "Signs in without a password on this network" : "")
             .padding(.top, 16)
 
             if local {
-                Button { withPassword.toggle() } label: {
+                Button { switchFields() } label: {
                     Text(withPassword ? "Sign in without a password" : "Use a username and password")
                         .font(.subheadline).foregroundStyle(Self.accentText).multilineTextAlignment(.center)
                         .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
@@ -262,6 +294,18 @@ struct SignInView: View {
         }
     }
 
+    /// The button under Sign in: from the card to the fields, or back.
+    private func switchFields() {
+        if withPassword {
+            password = ""
+            field = nil
+            withPassword = false
+        } else {
+            withPassword = true
+            field = .username
+        }
+    }
+
     private func signIn() async {
         guard !busy, filled else { return }
         busy = true
@@ -274,7 +318,8 @@ struct SignInView: View {
         }
         let wasLocal = localSignIn
         do {
-            try await app.signIn(server: server, username: username, password: password)
+            // With the card showing, a username saved from before stays out of it.
+            try await app.signIn(server: server, username: wasLocal ? "" : username, password: wasLocal ? "" : password)
         } catch APIError.unreachable {
             error = SignInError(field: .server, message: "Can’t reach this server")
         } catch APIError.forbidden(let message) where wasLocal {

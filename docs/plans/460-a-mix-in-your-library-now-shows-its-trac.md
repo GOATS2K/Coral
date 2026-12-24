@@ -40,7 +40,7 @@ Added on this branch for the points left open, with existing components only:
 | Where | Built from |
 |---|---|
 | Album page: the offer for long tracks | the "Can’t reach the server" card, with the waveform glyph and a × |
-| Mix page while Coral works, or waits for another mix | the spinner and line of a loading page |
+| Mix page while Coral works, waits for another mix, or still learns the library | the spinner and line of a loading page |
 | Mix page when the file can't be read | the page error with Try again |
 | Mix page when Coral looks again, or that fails, and the list has lines | the same line or error above the rows, which stay |
 | Mix page when nothing was found | one "ID - ID" row and the empty line |
@@ -63,6 +63,7 @@ and logs.
 | Mix page details | — → "Mix · 59:47 · 15 of 17 tracks known" |
 | Mix page buttons | — → "Import", "Export", "More options" |
 | Working | — → "Finding the tracks in this mix. This can take a few minutes." |
+| Learning | — → "Coral is still learning your library: 12,400 of 28,000 tracks." (the user's words) |
 | Waiting | — → "Waiting for another mix to finish." |
 | Failed | — → "Coral can’t read this file." "Try again" |
 | Nothing found | — → "Coral found no tracks from your library. Import a tracklist, or name the tracks yourself." |
@@ -76,7 +77,7 @@ and logs.
 | Export dialog | — → "Export the tracklist", "Copy", "Copied", "Save as .txt" |
 | Toasts, with Undo | — → "Saved", "Added", "Removed", "Imported", "Moved to 04:15", "Changed to ID - ID", "Tracklist removed", "Hidden" |
 | "Make tracklists" for more than one, toast | — → "Finding the tracks in 2 mixes" |
-| Someone else changed it first, toast | — → "The tracklist changed. Try again." |
+| Someone else changed it first, toast; for an import, in the dialog | — → "The tracklist changed. Try again." |
 | Saving failed, toast | — → "Couldn’t save the tracklist. Try again." |
 
 | Screen readers | — → after |
@@ -93,6 +94,7 @@ and logs.
 | 400, a time outside the mix | — → "A start time is outside the mix." |
 | 400, a library track that is gone | — → "A track in the list is not in the library." |
 | 409, an old revision | — → "The tracklist changed. Try again." |
+| Log, the library is not learned yet | — → "Finding the tracks in {Title} waits: {Done} of {Total} tracks have a fingerprint" |
 | Log, start | — → "Finding the tracks in {Title}" |
 | Log, done | — → "Found {Known} of {Total} tracks in {Title} in {Seconds} s" |
 | Log, file missing or unreadable (warning) | — → "Couldn't find the tracks in {Path}: {Error}" |
@@ -103,19 +105,29 @@ and logs.
 
 ### 1. Server: from the engine's result to a tracklist
 
-`Coral.Services/Mixes/MixTracklist.cs`, a pure function from `MixResult` to lines. In this order:
+`Coral.Services/Mixes/TracklistBuilder.cs`, a pure function from `MixResult` to lines. (`MixTracklist` is the database entity.)
+
+**Same recording** means both of these:
+
+- The same artist and the same title key.
+- A score within 0.005 of the first, or the same position moving on with the mix.
+
+The title key here is a new one, `RecordingKey`: lower case, and only "(Mixed)" or "[Mixed]" is left out. Every other bracket
+stays, so a remix, VIP or version is its own tune and is never replaced by the original. `MixNamer.TitleKey` drops all brackets.
+The engine keeps it for its own rules.
+
+In this order:
 
 1. **Extend** a named part over the unknown steps beside it while its title stays in the group (within 0.005 of the first).
-2. **One line** for the same recording twice in a row: the same `TitleKey`, or the second track was in the first one's group
-   at a position that moves on with the mix.
-3. **The original:** among candidates with the first one's title, one without "(Mixed)" or "[Mixed]". Only the first
-   candidate's title is shown.
+2. **The original:** a "(Mixed)" track gives way to one without it only when both are the same recording. Else the first
+   candidate stays. Only one title is shown.
+3. **One line** for two parts in a row only when they are the same recording and the position in the tune moves on with the mix
+   (the engine's `MovesOn`: 4 s of tolerance). A tune that starts again stays two lines.
 4. **Maybe:** in an unknown part, a title within 0.005 of the first in at least 3 steps with a best score of 0.96. A title
-   that is already its neighbour is left out. Both numbers stand together as constants, with where they were measured.
-5. **Everything else unknown is "ID - ID"**, with its times. The one exception is a transition: an unknown part under 30 s
-   is no line of its own and counts to the tune before (at the very start, to the first tune). At most two windows touch it, and
-   both also hear a neighbour, so the engine can't tell a tune there from a blend. **This is a change to the user's rule "the
-   rest stays ID - ID"**, see question 1.
+   that is already its neighbour is left out, by `TitleKey` as in the measurement. Both numbers stand together as constants,
+   with where they were measured.
+5. **Everything else unknown is "ID - ID"** from 30 s, with its times. A gap of under 30 s gets no line of its own: the tune
+   before it simply runs on. At the very start there is no tune before, so the first tune starts at 00:00.
 
 3 steps is the user's rule: it finds all 8 missing tunes and 3 wrong ones, and those 3 say "Maybe". The engine's own naming
 rules don't change. Coral never makes a "w/" line: it comes from an import.
@@ -124,12 +136,18 @@ rules don't change. Coral never makes a "w/" line: it comes from an import.
 
 Two SQLite tables and one migration:
 
-- `MixTracklist`: `TrackId` (unique, deleted with the track), `State` (Hidden, Waiting, Searching, Ready, Failed), `Edited`,
-  `Revision` (concurrency token).
+- `MixTracklist`: `TrackId` (unique, set to null when the track goes), `FileSizeInBytes`, `DurationInSeconds`, `FileName`,
+  `State` (Hidden, Learning, Waiting, Searching, Ready, Failed), `Edited`, `Revision` (concurrency token).
 - `MixTune`: `StartSeconds`, `Order`, `TrackId` (set to null when that track goes), `Artist`, `Title`, `Maybe`, `Over`,
   `ByUser`. Artist and title are also kept for a library tune, so the line keeps its name when the file goes.
 
 The end of a tune is the next start. The API gives both. An index on `MixTune.TrackId` answers in which mixes a tune plays.
+
+**The tracklist stays with the file.** Today a moved file becomes a new track and the old one is deleted. So a tracklist is
+never deleted with its track. After each scan, one without a track looks for a track with the same file size and length that
+has no tracklist. With several, the one with the same file name wins; with none or still several, it waits for a later scan.
+Coral shows it only when it has a track. × on the offer is kept the same way. When a tune's file moved, its line finds the
+track again by the same artist and exact title, also after a scan.
 
 **One tracklist per mix for everyone on the server**, as the library is shared. Every signed-in user can edit it.
 
@@ -149,20 +167,37 @@ never when it starts:
 - It reads the list again in the save's transaction, with `Edited`, each line's `ByUser` and `Revision`, and applies the rules
   above to that. So a list imported during the search counts as edited and only its free lines get names.
 - The save asks for the `Revision` it read. If the user saved in between, it reads and applies again.
-- A restart queues the search again, with the same rules at its end. The queue holds only the track id.
+- A save while the mix is Learning or Waiting ends the wait: the state becomes Ready. An edited list is never searched by
+  itself.
+- A restart queues a stopped search again only when nobody edited the list. An edited one becomes Ready. The queue holds only
+  the track id.
 - A list hidden during the search stays hidden, and the result is dropped.
 - `State` changes don't raise `Revision`, so a search never makes the user's save fail with 409 by starting. When its result
   changed the lines, `Revision` goes up.
 
-**State and lines are separate.** Waiting, Searching and Failed never touch the lines. The page, the side panel and the player
+**State and lines are separate.** Learning, Waiting, Searching and Failed never touch the lines. The page, the side panel and the player
 show the lines whenever there are some. The working line or the error with Try again stands above them on the page. Only a
 list with no lines shows the state alone.
 
 ### 3. Server: finding the tunes
 
 `MixWorker` (hosted service) reads track ids from a channel and does one mix at a time. No locks. It loads the fingerprints
-once for mixes that wait together, and lets them go after. At the start it queues what was Waiting or Searching. A mix uses
+once for mixes that wait together, and lets them go after. At the start it queues what was Waiting or Searching, by the rules above. A mix uses
 half the cores, at the below-normal priority the search already has.
+
+**Learning:** without all fingerprints the search waits.
+
+- All means every track from 1 to 15 minutes, the ones sound analysis takes. A track is done when it has a fingerprint of the
+  current version, or when Coral gave up on it (its analysis failed, or its file can't be read). So a broken or missing file
+  never holds the search.
+- `EmbeddingWorker` and `FingerprintWorker` make them, as today. `FingerprintWorker` tells which tracks it gave up on, and starts
+  its pass at once when a mix waits, where it now looks once an hour.
+- When the last one is done, the waiting mixes are queued by themselves. `MixWorker` checks after each finished track, at most
+  every 5 s, and at the start.
+- "Find tracks again" on an edited list waits too, and then runs: the user asked for it after the edit. A later edit ends the
+  wait.
+- When the fingerprint store can't open (`EmbeddingService.Unavailable`), "Make a tracklist" answers with that reason. It
+  doesn't wait.
 
 **Which tracks:** "Make a tracklist" is in the menu of tracks over 15 minutes, the limit of sound analysis. The offer shows
 from 30 minutes, and not for the genres Audiobook, Speech, Spoken Word or Comedy. Coral starts nothing by itself, so an
@@ -175,7 +210,7 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 | Call | Does |
 |---|---|
 | `GET /api/mixes` | the mixes with their state, and the suggested track ids. Small, loaded once, like the excluded tracks |
-| `GET /api/mixes/{trackId}` | the mix with state, revision and tunes (start, end, track or name, maybe, over) |
+| `GET /api/mixes/{trackId}` | the mix with state, revision and tunes (start, end, track or name, maybe, over); while Learning also how many tracks are done and the total |
 | `POST /api/mixes` | makes tracklists for these track ids |
 | `POST /api/mixes/{trackId}/find` | finds the tracks again, also after Failed |
 | `PUT /api/mixes/{trackId}/tunes` | saves the whole list with its revision; 409 when it changed since |
@@ -187,6 +222,7 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 - One write call covers every edit, the import and Undo. The server compares it with what it has to set `ByUser`.
 - The parser and the text format move from `Tracklist.tsx` to C# (`TracklistText.cs`), so both apps share one.
 - `/hubs/library` gets `MixChanged(trackId)`: the page fills in when the search is done or another device edits.
+  While Learning the page asks again every 5 s for the numbers.
 - `GET /api/tracks/{trackId}/mixes` has no screen in the design, so no app shows it yet.
 - `VERSION` is 2.2.0 and the last tag is 2.1.0-beta.2, so the new API needs no higher version.
 
@@ -199,6 +235,8 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
   engine as well (`mediaSession.ts` sends the command directly today).
 - "Play the mix from here" starts the mix at that time. Today's design code starts it at 0 and then jumps.
 - The cover and the name in the player bar show the tune. The cover opens the tune's album, the title the mix's page.
+- An import that meets a 409 keeps its text: the dialog stays open with the pasted text and says "The tracklist changed. Try
+  again." The app loads the new revision, so Import works again. The same on Desktop.
 - An edit shows at once and goes back when saving fails. Esc closes the panel, as Up next does.
 
 ### 6. Coral.Desktop
@@ -214,12 +252,12 @@ The mix page, the panel, the player and the offer go into `docs/design/web/READM
 
 ## Files
 
-New: `Coral.Database.Models/MixTracklist.cs`, `MixTune.cs`, a migration; `Coral.Services/Mixes/MixTracklist.cs`,
+New: `Coral.Database.Models/MixTracklist.cs`, `MixTune.cs`, a migration; `Coral.Services/Mixes/TracklistBuilder.cs`,
 `TracklistText.cs`, `MixService.cs`, `ChannelWrappers/MixChannel.cs`; `Coral.Dto/Models/MixDtos.cs`;
 `Coral.Api/Controllers/MixesController.cs`, `Workers/MixWorker.cs`; Desktop `Views/MixView.axaml`, `MixPanel.axaml`,
 `ViewModels/Mixes.cs`; `e2e/mixes.spec.ts`.
 
-Changed: `CoralDbContext.cs`, `TracksController.cs`, `LibraryHub.cs`, `CoralServer.cs`, `ServiceCollectionExtensions.cs`,
+Changed: `CoralDbContext.cs`, `IndexerService.cs`, `ScanWorker.cs`, `FingerprintWorker.cs`, `TracksController.cs`, `LibraryHub.cs`, `CoralServer.cs`, `ServiceCollectionExtensions.cs`,
 `openapi.json`, `schema.d.ts`, `Models.g.cs`; web `App.tsx`, `engine.ts`, `mediaSession.ts`, `libraryHub.ts`, `queries.ts`,
 `menus.tsx`, `tracklist.ts`, `Tracklist.tsx`, `mock-api.ts`; Desktop `Player.cs`, `Bar.cs`, `PlayerBar.axaml`,
 `MainWindow.axaml`, `Menus.cs`, `CoralApi.cs`, `LibraryHub.cs`.
@@ -230,15 +268,23 @@ Built in this order, each its own commits: server, web, desktop.
 
 - **Tracklist rules** (Coral.Services.Tests): every rule in part 1 with made-up scores, next to `MixNamerTests`. One test per
   number: 2 and 3 steps, 0.959 and 0.96, 29 and 30 s.
+- **Same recording:** the same artist and title at a close score is one; another artist is not; a remix, a VIP and a version
+  beside the original each stay their own tune; "(Mixed)" gives way to the original, and stays when only a remix or another
+  artist's track is there; two parts whose position moves on are one line, and a tune that starts again is two.
+- **Learning** (Coral.Api.Tests): the search waits and gives both numbers; it starts by itself at the last fingerprint; a track
+  that can't be read doesn't hold it; a list edited while it waits is not searched; after a restart it still waits.
+- **A moved mix:** move the file, scan: the tracklist and the user's edits are there. The same with a rename, with the drive away
+  for one scan, and with two files of the same size.
 - **What the user set:** find again on an edited list changes only free "ID - ID" lines; removed lines stay away; a removed
   tracklist comes back whole; an old revision gets 409; a deleted track leaves its name.
 - **A save during a search:** import while Searching, then the result comes: every imported name and time is still there and
-  only free "ID - ID" lines got names. The same with a restart in between, with a save between the worker's read and its save,
-  and with "Remove tracklist" during the search.
+  only free "ID - ID" lines got names. The same with a save between the worker's read and its save,
+  and with "Remove tracklist" during the search. After a restart in between, the imported list is Ready and not
+  searched.
 - **Text:** times in brackets, past the hour, numbered lines, "w/", "ID - ID", lines without a time; export then import gives
   the same list.
 - **Worker** (Coral.Api.Tests): one at a time, goes on after a restart, a missing file gives Failed.
-- **Web e2e**, phone and desktop: the rows stay while Coral looks again and when that fails, offer to finished page, edit and Undo, "This is right", import, the tune changes while
+- **Web e2e**, phone and desktop: the Learning line and its numbers, an import that meets a 409 keeps its text and then works, the rows stay while Coral looks again and when that fails, offer to finished page, edit and Undo, "This is right", import, the tune changes while
   playing and after a jump, Next and Previous at the edges, the last tune moves the queue on.
 - **Desktop:** `Player` stepping, view tests, and the API client against the built-in server.
 - **Real mixes:** both mixes above through the whole app. Expected: 34 tunes and one "ID - ID" of 40 s, and 19 tunes and one
@@ -247,13 +293,9 @@ Built in this order, each its own commits: server, web, desktop.
 
 ## Assumptions and open questions
 
-1. **For the user:** the rule says that what is neither named nor "Maybe" stays "ID - ID". The plan makes one exception:
-   unknown parts under 30 s, the transitions, are no line of their own. Without it, these two mixes get about 46 more
-   "ID - ID" lines of 7 to 25 s, and the player shows "ID - ID" at almost every change of tune. Approving the plan approves
-   this.
-2. Every signed-in user can make and edit a tracklist, and all users see the same one. The other choice is admins only, as for
+1. Every signed-in user can make and edit a tracklist, and all users see the same one. The other choice is admins only, as for
    "Analyse again".
-3. The offer shows on the album page only. A mix found by search gets its tracklist from the menu.
-4. New music does not start a new search by itself. "Find tracks again" does it.
-5. The mix page keeps "59:47" from the approved design, where the rules write total lengths as "59 min".
-6. `.cue` files, "w/" found by Coral, and a screen for "in which mixes does this play" are not in this task.
+2. The offer shows on the album page only. A mix found by search gets its tracklist from the menu.
+3. New music does not start a new search of a finished list by itself. "Find tracks again" does it.
+4. The mix page keeps "59:47" from the approved design, where the rules write total lengths as "59 min".
+5. `.cue` files, "w/" found by Coral, and a screen for "in which mixes does this play" are not in this task.

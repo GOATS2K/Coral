@@ -835,7 +835,7 @@
           "Auth"
         ],
         "summary": "Sign in without a password, from this machine or the local network.",
-        "description": "For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must name the server by IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). 403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.",
+        "description": "For clients connecting from this machine, a private network (10/8, 172.16/12, 192.168/16, link-local, IPv6 unique local) or Tailscale (100.64/10): signs in as the server's owner (its first admin) and answers like login. GET /api/auth/status says whether it's available (localSignInAvailable). The request must name the server by its local IP address, localhost or a trusted host name (Auth:TrustedHostNames), and a browser page must be on this machine, on the server's own address or a trusted origin (Auth:TrustedOrigins). 403 when any of that fails or the server turned it off (Auth:LocalNetworkSignIn); 409 before setup.",
         "operationId": "LocalLogin",
         "requestBody": {
           "content": {
@@ -4686,6 +4686,103 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/TrackDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/page": {
+      "get": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "One page of the Tracks list, sorted and found on the server, with the total for this Find.",
+        "operationId": "TrackPage",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TrackSort"
+            }
+          },
+          {
+            "name": "find",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/shuffle": {
+      "get": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.",
+        "operationId": "Shuffle",
+        "parameters": [
+          {
+            "name": "find",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SimpleTrackDto"
                   }
                 }
               }
@@ -8710,6 +8807,33 @@
             "format": "float"
           }
         }
+      },
+      "TrackPageDto": {
+        "required": [
+          "total",
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimpleTrackDto"
+            }
+          }
+        }
+      },
+      "TrackSort": {
+        "enum": [
+          "Title",
+          "Artist",
+          "Album"
+        ],
+        "type": "string"
       },
       "TranscodeJobDto": {
         "required": [

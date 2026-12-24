@@ -256,7 +256,7 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 - `/hubs/library` gets `MixChanged(trackId)`: the page fills in when the search is done or another device edits.
   While Learning the page asks again every 5 s for the numbers.
 - `GET /api/tracks/{trackId}/mixes` has no screen in the design, so no app shows it yet.
-- `VERSION` is 2.2.0 and the last tag is 2.1.0-beta.2, so the new API needs no higher version.
+- `VERSION` is 2.3.0 and the last tag is 2.1.0-beta.2, so the new API needs no higher version.
 
 ### 5. Coral.Web
 

@@ -61,6 +61,7 @@ public class ButtonNameTests
         api.Artists(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(
             new ArtistListItemDtoPaginatedQuery { AvailableRecords = 1, TotalRecords = 1, ResultCount = 1, Data = artists });
         api.AllTracks(Arg.Any<CancellationToken>()).Returns(tracks);
+        Make.ServeTracks(api, tracks.Select(t => t.Simple()).ToList());
         api.Playlists(Arg.Any<CancellationToken>()).Returns(
         [
             new PlaylistSummaryDto

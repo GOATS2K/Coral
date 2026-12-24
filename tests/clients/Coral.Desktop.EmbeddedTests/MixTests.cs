@@ -32,8 +32,8 @@ public class MixTests(FirstStart first)
             var page = Assert.IsType<MixPageViewModel>(shell.CurrentPage);
             await AppShell.Until(() => page.Mix is not null, "the mix's page");
 
-            var tune = first.Albums[0];
-            var track = (await api.Album(tune.Id)).Tracks[0];
+            // The test music has some tracks twice: one that is there once, so there is one right answer
+            var track = (await api.AllTracks()).GroupBy(t => (t.ArtistLine() + t.Title).ToLowerInvariant()).First(g => g.Count() == 1).First();
             var read = await api.ReadTracklist(id, $"00:00 {track.ArtistLine()} - {track.Title}\n05:00 ID - ID\n10:00 Mira Holt - Two Rivers");
             Assert.Equal(track.Id, read.Tunes[0].Track?.Id);
             Assert.Equal(SaveResult.Saved, await shell.EditTunes(id, _ => read.Tunes.Select(t => t with { Id = Guid.NewGuid() }), "Imported"));

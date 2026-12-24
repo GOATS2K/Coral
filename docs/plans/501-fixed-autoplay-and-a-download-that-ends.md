@@ -68,6 +68,8 @@ It fails with "no download card on the Lock Screen", before it closes Coral:
    then handed to iOS too. A track that only loads still counts as playing, so a track change never moves them.
 3. **`testAutoplay`**: `-uitest-reset` also clears the saved Autoplay switch, before `Player` reads it
    (`CoralApp.init`, inside `#if DEBUG`). Every UI test then starts with Autoplay on, as a new install does.
+   With Autoplay always on, `testPreviousFromAutoplayGoesToQueue` fails on a short album, on main too: after one swipe
+   Next lies under the header, and the tap hits the header. It now goes up with the header's "Back to the top".
 4. **The two background download tests** (`testAlbumFinishesAfterCoralIsClosed`, `testAlbumFinishesInTheBackground`):
    - They move to a class of their own, `BackgroundDownloadsUITests`, because Coral starts with another server address.
    - A small server in the UI test runner (`HeldDownloads`, Network.framework) stands between Coral and the test server.

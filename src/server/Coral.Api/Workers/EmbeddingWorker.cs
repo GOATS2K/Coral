@@ -344,6 +344,7 @@ public class EmbeddingWorker : BackgroundService
             // From here on a stop waits: with the embedding stored and the rest not, the track would never get its key and BPM.
             stoppingToken.ThrowIfCancellationRequested();
             await _embeddingService.InsertEmbeddingAsync(track.Id, analysis.Embedding);
+            await StoreFingerprintAsync(track, analysis.Fingerprint);
             await using (var scope = _scopeFactory.CreateAsyncScope())
             {
                 var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
@@ -379,6 +380,23 @@ public class EmbeddingWorker : BackgroundService
             if (!stoppingToken.IsCancellationRequested)
                 await ReportCompletedAsync(job.RequestId);
             Interlocked.Decrement(ref _inFlight);
+        }
+    }
+
+    /// <summary>
+    /// Stores the chroma fingerprint. A failure is only logged: the track still has its embedding, and
+    /// <see cref="FingerprintWorker"/> makes the fingerprint again later.
+    /// </summary>
+    private async Task StoreFingerprintAsync(Coral.Database.Models.Track track, ChromaFingerprint? fingerprint)
+    {
+        if (fingerprint == null) return;
+        try
+        {
+            await _embeddingService.InsertFingerprintAsync(track.Id, fingerprint);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Couldn't store the fingerprint of {Path}", track.AudioFile.FilePath);
         }
     }
 

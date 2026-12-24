@@ -12,7 +12,7 @@ final class SignedInSession {
     init(app: AppModel) { self.app = app }
 
     /// The session's client.
-    func api(_ url: URL, token: String, refreshToken: String?, transport: any ClientTransport) -> CoralAPI {
+    func api(_ url: URL, token: String, refreshToken: String?, transport: (any ClientTransport)?) -> CoralAPI {
         CoralAPI(base: url, token: token, refreshToken: refreshToken,
                  onTokens: { access, refresh in
                      self.ifCurrent { _ in Keychain.set(access, for: "token"); Keychain.set(refresh, for: "refreshToken") }

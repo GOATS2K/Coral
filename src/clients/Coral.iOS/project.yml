@@ -19,6 +19,10 @@ settings:
     # Swift 6 language mode: complete concurrency checking, data races are errors.
     SWIFT_VERSION: "6.0"
     CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: X569A9YSYF
+    # One version for every target. scripts/testflight.sh sets both from VERSION and git (scripts/version.sh).
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "2"
 targets:
   Coral:
     type: application
@@ -38,9 +42,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.coral.ios
-        DEVELOPMENT_TEAM: R4VYPXZC7T
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "2"
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: Coral/Resources/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -68,9 +69,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.coral.ios.widgets
-        DEVELOPMENT_TEAM: R4VYPXZC7T
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "2"
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: CoralWidgets/Info.plist
         SKIP_INSTALL: YES
@@ -83,9 +81,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.coral.ios.intents
-        DEVELOPMENT_TEAM: R4VYPXZC7T
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "2"
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
   # Unit tests (the player's queue), hosted in the app.

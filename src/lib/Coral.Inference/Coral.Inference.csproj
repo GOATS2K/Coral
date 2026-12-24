@@ -17,6 +17,9 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<ProjectReference Include="..\Coral.Configuration\Coral.Configuration.csproj" />
+	</ItemGroup>
+	<ItemGroup>
 		<!-- The GPU files Coral downloads, pinned (src/tools/gpu-runtime/pin.py writes it). -->
 		<EmbeddedResource Include="GpuRuntime\gpu-runtime.json" LogicalName="Coral.Inference.gpu-runtime.json" />
 	</ItemGroup>

@@ -136,8 +136,11 @@ internal static class TagFixtures
 
         if (repeated && version != 2)
         {
-            // One label under two names with two values, two comments in two languages, a second front cover
+            // One label under two names with two values, two comments in two languages, a second front cover, an ISRC twice
             frames.Add(Frame("TXXX", [0, .. "LABEL"u8, 0, .. "Other Org"u8], version));
+            // One tag as a frame and as a TXXX of the same name, as some programs write it
+            frames.Add(Frame("TSRC", Text("XX-AAA-21-00001"), version));
+            frames.Add(Frame("TXXX", [0, .. "ISRC"u8, 0, .. "XX-AAA-21-00002"u8], version));
             frames.Add(Frame("COMM", [0, .. "deu"u8, 0, .. "Ein Kommentar"u8], version));
             frames.Add(Frame("APIC", [0, .. "image/png"u8, 0, 3, .. "second"u8, 0, .. await Picture(directory, "green")], version));
         }

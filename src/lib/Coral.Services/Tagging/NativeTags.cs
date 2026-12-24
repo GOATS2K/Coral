@@ -152,7 +152,9 @@ internal static class NativeTags
                 names.Add(naming.NameForNew(key));
         }
 
-        var present = entries.Where(e => names.Contains(e.Name, naming.Comparer)).ToList();
+        // Every tag the editor shows under the key, also one stored under a name the format has no field for (TSRC and
+        // TXXX:ISRC): what View joins, Set changes or removes as one
+        var present = entries.Where(e => names.Contains(e.Name, naming.Comparer) || naming.KeyOf(e.Name) == key).ToList();
         if (value == null)
         {
             entries.RemoveAll(present.Contains);

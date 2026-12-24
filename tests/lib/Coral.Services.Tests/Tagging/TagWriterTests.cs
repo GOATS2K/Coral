@@ -217,6 +217,23 @@ public class TagWriterTests : IDisposable
         Assert.Equal("A comment", TagWriter.Read(path)!["comment"]);
     }
 
+    /// <summary>A tag stored as a frame and as a TXXX of the same name (TSRC and TXXX:ISRC) is changed and removed as one.</summary>
+    [SkippableTheory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task Write_Mp3_ATagInTwoPlaces_ChangesAndGoesAsOne(int version)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var path = await TagFixtures.Mp3(_directory, version, repeated: true);
+        Assert.Equal("XX-AAA-21-00001; XX-AAA-21-00002", TagWriter.Read(path)!["isrc"]);
+
+        Assert.True((await Write(path, Changes(("isrc", "XX-AAA-21-00003")))).Ok);
+        Assert.Equal("XX-AAA-21-00003", TagWriter.Read(path)!["isrc"]);
+
+        Assert.True((await Write(path, Changes(("isrc", null)))).Ok);
+        Assert.Null(TagWriter.Read(path)!.Tags.FirstOrDefault(t => t.Key == "isrc"));
+    }
+
     [SkippableFact]
     public async Task Write_Mp3_Label_SetsTpub()
     {

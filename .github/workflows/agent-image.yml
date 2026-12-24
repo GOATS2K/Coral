@@ -1,7 +1,7 @@
 name: agent-image
 
 # Builds Coral's kiruna box (.kiruna/Dockerfile.agent: the public .NET SDK image plus Bun, Node, Playwright's headless
-# shell and CLI, actionlint, ffmpeg, the desktop tests' native libs and the embedding model) and pushes it as
+# shell, Firefox and CLI, actionlint, ffmpeg, the desktop tests' native libs and the embedding model) and pushes it as
 # ghcr.io/goats2k/coral-agent:latest for amd64 and arm64. Each platform is built and smoke-tested on its own machine
 # (no emulation, so the browser really runs on arm64), as uid 1000 with a fresh HOME, the way kiruna runs it. The push
 # (main only) reuses those builds' cache, which lives in ghcr.io as :cache-amd64 and :cache-arm64. The image no longer derives from kiruna's, so kiruna's runner updates need no

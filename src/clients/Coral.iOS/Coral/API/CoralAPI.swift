@@ -49,16 +49,19 @@ final class CoralAPI: Sendable {
     /// `refreshToken` keeps a native session alive: when the 1-hour access token lapses, the next request's 401 is
     /// answered by one call to /api/auth/refresh and a retry. Only a failed refresh (the session was signed out)
     /// signs the app out. `onTokens` stores each new pair; `onUnauthorized` gets the name of the call that got the 401.
+    /// A `transport` (tests give a fake) sends everything, the refresh too. Without one, requests use `Self.transport`
+    /// and the refresh uses `signInTransport`.
     init(base: URL, token: String, refreshToken: String?, onTokens: @escaping @Sendable (String, String) -> Void,
          onUnauthorized: @escaping @Sendable (String) -> Void, onReachable: @escaping @Sendable () -> Void = {},
-         onUnreachable: @escaping @Sendable () -> Void = {}, transport: any ClientTransport = CoralAPI.transport) {
+         onUnreachable: @escaping @Sendable () -> Void = {}, transport: (any ClientTransport)? = nil) {
         self.base = base
         self.onReachable = onReachable
         self.onUnreachable = onUnreachable
         let tokens = Tokens(access: token, refresh: refreshToken)
         self.tokens = tokens
-        let refresher = Refresher(base: base, tokens: tokens, onTokens: onTokens)
-        client = Self.client(base, Session(tokens: tokens, refresher: refresher, onUnauthorized: onUnauthorized), transport: transport)
+        let refresher = Refresher(base: base, tokens: tokens, transport: transport ?? Self.signInTransport, onTokens: onTokens)
+        client = Self.client(base, Session(tokens: tokens, refresher: refresher, onUnauthorized: onUnauthorized),
+                             transport: transport ?? Self.transport)
     }
 
     /// A server address as typed: "saturn", "100.80.166.36:5031", "https://coral.example.com", "[::1]:5031".
@@ -366,11 +369,12 @@ final class Tokens: Sendable {
 actor Refresher {
     private let base: URL
     private let tokens: Tokens
+    private let transport: any ClientTransport
     private let onTokens: @Sendable (String, String) -> Void
     private var running: Task<String?, Never>?
 
-    init(base: URL, tokens: Tokens, onTokens: @escaping @Sendable (String, String) -> Void) {
-        self.base = base; self.tokens = tokens; self.onTokens = onTokens
+    init(base: URL, tokens: Tokens, transport: any ClientTransport, onTokens: @escaping @Sendable (String, String) -> Void) {
+        self.base = base; self.tokens = tokens; self.transport = transport; self.onTokens = onTokens
     }
 
     /// A working access token, or nil when the session has ended. `sent` is the token the failed request carried:
@@ -379,8 +383,8 @@ actor Refresher {
         if let sent, tokens.access != sent { return tokens.access }
         if let running { return await running.value }
         guard let refreshToken = tokens.refresh else { return nil }
-        let task = Task<String?, Never> { [base, tokens, onTokens] in
-            let client = CoralAPI.client(base, Session(tokens: nil, refresher: nil, onUnauthorized: nil), transport: CoralAPI.signInTransport)
+        let task = Task<String?, Never> { [base, tokens, transport, onTokens] in
+            let client = CoralAPI.client(base, Session(tokens: nil, refresher: nil, onUnauthorized: nil), transport: transport)
             guard let r = try? await CoralAPI.run(client, { try await $0.refresh(body: .json(.init(refreshToken: refreshToken))).ok.body.json })
             else {
                 AuthLog.add("refresh failed")

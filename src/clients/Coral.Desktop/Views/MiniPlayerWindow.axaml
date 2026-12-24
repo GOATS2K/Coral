@@ -40,9 +40,10 @@
         </Button>
         <StackPanel Margin="0,0,8,0">
           <TextBlock Classes="t15 b" Text="{Binding Title}" />
-          <Panel IsVisible="{Binding !HasError}">
+          <DockPanel IsVisible="{Binding !HasError}">
+            <Border DockPanel.Dock="Left" Classes="maybe" IsVisible="{Binding Maybe}"><TextBlock Text="Maybe" /></Border>
             <TextBlock Classes="t13" Text="{Binding Artist}" Foreground="{DynamicResource Now.Secondary}" />
-          </Panel>
+          </DockPanel>
           <TextBlock Classes="t13" Text="{Binding Error}" Foreground="{DynamicResource Error}" IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </DockPanel>

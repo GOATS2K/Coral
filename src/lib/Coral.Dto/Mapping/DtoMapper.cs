@@ -27,15 +27,23 @@ public static partial class DtoMapper
 
     // ---- albums ----
 
-    // Artworks are mapped after the query (JSON column); main artists in credit order
+    // Artworks, label, catalogue number and genres are mapped after the query (AlbumMappingHelper): artworks are a
+    // JSON column, and labels and genres go by their merged names. Main artists in credit order.
     [MapPropertyFromSource(nameof(SimpleAlbumDto.Artists), Use = nameof(MainArtists))]
     [MapPropertyFromSource(nameof(SimpleAlbumDto.Favorited), Use = nameof(IsFavorite))]
+    [MapPropertyFromSource(nameof(SimpleAlbumDto.TrackCount), Use = nameof(AlbumTrackCount))]
+    [MapPropertyFromSource(nameof(SimpleAlbumDto.DiscCount), Use = nameof(AlbumDiscCount))]
     [MapperIgnoreTarget(nameof(SimpleAlbumDto.Artworks))]
+    [MapperIgnoreTarget(nameof(SimpleAlbumDto.Label))]
+    [MapperIgnoreTarget(nameof(SimpleAlbumDto.CatalogNumber))]
+    [MapperIgnoreTarget(nameof(SimpleAlbumDto.Genres))]
     public static partial SimpleAlbumDto ToSimpleAlbumDto(Album album);
 
-    // Genres are collected from the tracks after the query
+    // In a query a COUNT: a null test here made EF load every column of every track beside it
+    private static int AlbumTrackCount(Album album) => album.Tracks.Count;
+    private static int AlbumDiscCount(Album album) => album.Tracks.Select(t => t.DiscNumber > 1 ? t.DiscNumber : 1).Distinct().Count();
+
     [IncludeMappingConfiguration(nameof(ToSimpleAlbumDto))]
-    [MapperIgnoreTarget(nameof(AlbumDto.Genres))]
     public static partial AlbumDto ToAlbumDto(Album album);
 
     public static partial SimpleTrackAlbumDto ToSimpleTrackAlbumDto(Album album);

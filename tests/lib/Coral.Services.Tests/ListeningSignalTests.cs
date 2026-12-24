@@ -182,7 +182,7 @@ public class ListeningSignalTests(DatabaseFixture fixture) : TransactionTestBase
 
     private LibraryService Library() => new(TestDatabase.Context, new ScanChannel(),
         Substitute.For<ILogger<LibraryService>>(), _embeddings,
-        new ArtworkMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
+        new AlbumMappingHelper(TestDatabase.Context), new FavoritedMappingHelper(TestDatabase.Context));
 
     /// <summary>Believe's neighbours, each from its own album: LilSouljah, GimmeASec, Zusterliefde.</summary>
     private void SimilarToBelieve()

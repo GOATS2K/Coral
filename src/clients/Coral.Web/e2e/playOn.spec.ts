@@ -217,6 +217,40 @@ test.describe('the player went away', () => {
   })
 })
 
+// Another device sends PlayTracks to this browser. The server leaves the tracks it doesn't have out of `tracks`.
+test.describe('PlayTracks from another device starts the chosen track', () => {
+  const [a, b, c] = albums[1].tracks
+  const missing = '00000000-0000-4000-8000-0000000000ff'
+  const cases = [
+    { name: 'a missing track before it', trackIds: [missing, a.id, b.id, c.id], startIndex: 2, tracks: [a, b, c], plays: 1 },
+    { name: 'it is missing: the first', trackIds: [a.id, b.id, missing, c.id], startIndex: 2, tracks: [a, b, c], plays: 0 },
+    { name: 'a missing track after it', trackIds: [a.id, b.id, missing, c.id], startIndex: 1, tracks: [a, b, c], plays: 1 },
+    { name: 'the same track twice', trackIds: [a.id, missing, b.id, a.id, c.id], startIndex: 3, tracks: [a, b, a, c], plays: 2 },
+    { name: 'an index outside the list: the first', trackIds: [a.id, b.id, c.id], startIndex: 3, tracks: [a, b, c], plays: 0 },
+  ]
+  for (const t of cases) {
+    test(t.name, async ({ page }) => {
+      const hub = await fakeHub(page, (n) => playing(n, 30_000))
+      await page.goto('/albums')
+      const player = page.getByRole('region', { name: 'Player' }).filter({ visible: true })
+      await expect(player).toContainText(track.title)
+      // This browser becomes the player, paused, and then gets the command.
+      hub.send('TakeOver', { state: { ...playing(2, 2000), isPlaying: false }, queue, play: false, transferId: '00000000-0000-4000-8000-0000000000e9' })
+      await expect(player.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+      hub.send('ExecuteCommand', { kind: 'PlayTracks', trackIds: t.trackIds, startIndex: t.startIndex, tracks: t.tracks, context: null })
+
+      await expect(player).toContainText(t.tracks[t.plays].title)
+      // What this browser reports: the queue, and which of its items plays.
+      const last = (target: string) => hub.invoked.findLast((i) => i.target === target)?.args[0]
+      await expect.poll(() => {
+        const items = last('ReportQueue') as S['QueueItemReportDto'][] | undefined
+        const state = last('ReportState') as S['PlaybackStateReportDto'] | undefined
+        return { queue: items?.map((i) => i.trackId), plays: items?.findIndex((i) => i.itemId === state?.currentItemId) }
+      }).toEqual({ queue: t.tracks.map((x) => x.id), plays: t.plays })
+    })
+  }
+})
+
 test.describe('the volume of the playing device', () => {
   test('a report from before the change doesn’t move the slider back', async ({ page }) => {
     await page.clock.install()
@@ -299,7 +333,7 @@ test.describe('the volume of the playing device', () => {
   })
 
   for (const where of ['player bar', 'Play on menu'] as const) {
-    test(`a drag on the ${where} sends the volume during the drag, at most every 150 ms`, async ({ page, isMobile }) => {
+    test(`a drag on the ${where} sends the volume during the drag, at most every 150 ms`, { tag: '@firefox' }, async ({ page, isMobile }) => {
       test.skip(isMobile, 'the big-screen player bar and its menu')
       await page.clock.install()
       const hub = await fakeHub(page, () => withVolume(1, 0.2), withSlider)
@@ -331,9 +365,11 @@ test.describe('the volume of the playing device', () => {
       expect(sentAfter.at(-1), hub.volumesSent.join(", ")).toBeGreaterThanOrEqual(3)
       await page.mouse.up()
       await page.clock.runFor(200)
-      await expect.poll(() => hub.volumesSent.at(-1)).toBeCloseTo(0.8, 2)
+      // Firefox gives whole pixels, so a volume can be one pixel off.
+      const off = (volume: number | undefined, share: number) => Math.abs((volume ?? NaN) - share)
+      await expect.poll(() => off(hub.volumesSent.at(-1), 0.8)).toBeLessThanOrEqual(1 / box.width)
       const sent = hub.volumesSent
-      expect(sent[0]).toBeCloseTo(0.3, 2)
+      expect(off(sent[0], 0.3)).toBeLessThanOrEqual(1 / box.width)
       // 11 moves in 550 ms: the first at once, then one per 150 ms at most.
       expect(sent.length, sent.join(", ")).toBeLessThanOrEqual(5)
     })

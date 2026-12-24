@@ -33,7 +33,7 @@ for (const { type, noun, rows, name } of [
   { type: 'Albums', noun: 'albums', rows: '.cards.wrap .card', name: 'Reef Album' },
   { type: 'Artists', noun: 'artists', rows: '.cards.wrap .card', name: 'Reef Artist' },
 ]) {
-  test(`${type} goes on to the last match, 200 at a time`, async ({ page, errors }) => {
+  test(`${type} goes on to the last match, 200 at a time`, { tag: '@firefox' }, async ({ page, errors }) => {
     const asked = offsets(page, type)
     await page.goto(`/search?q=reef&type=${type}`)
     const list = page.locator(rows)
@@ -98,7 +98,7 @@ test('an answer for old text never gets into the new list', async ({ page, serve
   await expect(page.locator('.count')).toHaveText('1 album')
 })
 
-test('Back shows the same place at once, and loads only the old pages on screen', async ({ page, errors }) => {
+test('Back shows the same place at once, and loads only the old pages on screen', { tag: '@firefox' }, async ({ page, errors }) => {
   await page.goto('/search?q=reef&type=Artists')
   const cards = page.locator('.cards.wrap .card')
   await expect(cards.first()).toBeVisible()

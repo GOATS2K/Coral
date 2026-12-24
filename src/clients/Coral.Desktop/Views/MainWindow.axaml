@@ -15,6 +15,7 @@
   <Window.DataTemplates>
     <DataTemplate DataType="vm:HomePageViewModel"><v:HomeView /></DataTemplate>
     <DataTemplate DataType="vm:AlbumPageViewModel"><v:AlbumView /></DataTemplate>
+    <DataTemplate DataType="vm:MixPageViewModel"><v:MixView /></DataTemplate>
     <DataTemplate DataType="vm:ArtistPageViewModel"><v:ArtistView /></DataTemplate>
     <DataTemplate DataType="vm:PlaylistsPageViewModel"><v:PlaylistsView /></DataTemplate>
     <DataTemplate DataType="vm:DownloadsPageViewModel"><v:DownloadsView /></DataTemplate>
@@ -26,7 +27,6 @@
     <DataTemplate DataType="vm:TracksPageViewModel"><v:TracksView /></DataTemplate>
     <DataTemplate DataType="vm:ArtistsPageViewModel"><v:ArtistsView /></DataTemplate>
     <DataTemplate DataType="vm:AlbumsPageViewModel"><v:AlbumsView /></DataTemplate>
-    <DataTemplate DataType="vm:DiscographyPageViewModel"><v:DiscographyView /></DataTemplate>
     <DataTemplate DataType="vm:SettingsPageViewModel"><v:SettingsView /></DataTemplate>
     <DataTemplate DataType="vm:AccountPageViewModel"><v:AccountView /></DataTemplate>
     <DataTemplate DataType="vm:SessionsPageViewModel"><v:SessionsView /></DataTemplate>
@@ -195,7 +195,8 @@
       <!-- Content: ground, Wash, dot grid, the page, the top bar. -->
       <Panel Name="ContentArea" Grid.Row="0" Grid.Column="1" Background="{DynamicResource Ground}" ClipToBounds="True">
         <Panel Name="WashLayer" VerticalAlignment="Top" IsVisible="{Binding CurrentPage.HasWash, FallbackValue=False}">
-          <c:Wash Height="{Binding CurrentPage.WashHeight, FallbackValue=640}" Brush="{DynamicResource Page.Wash}" />
+          <c:Wash Height="{Binding CurrentPage.WashHeight, FallbackValue=640}" Brush="{DynamicResource Page.Wash}" IsVisible="{Binding !CurrentPage.EvenWash, FallbackValue=True}" />
+          <c:Wash Height="{Binding CurrentPage.WashHeight, FallbackValue=640}" Brush="{DynamicResource Page.EvenWash}" IsVisible="{Binding CurrentPage.EvenWash, FallbackValue=False}" />
         </Panel>
         <c:DotGrid DotA="{DynamicResource DotA}" DotB="{DynamicResource DotB}" Opacity="{DynamicResource DotOpacity}" />
         <ScrollViewer Name="Scroller" Classes="page edge" HorizontalScrollBarVisibility="Disabled">
@@ -224,7 +225,7 @@
             </Panel>
           </StackPanel>
         </ScrollViewer>
-        <Border Name="TopBar" Height="64" VerticalAlignment="Top" Padding="24,0,32,0" Background="Transparent" BorderBrush="{DynamicResource Hairline}">
+        <Border Name="TopBar" BackgroundSizing="OuterBorderEdge" Height="64" VerticalAlignment="Top" Padding="24,0,32,0" Background="Transparent" BorderBrush="{DynamicResource Hairline}">
           <DockPanel>
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <Button AutomationProperties.Name="Back" Classes="plain ib glass" Command="{Binding GoBackCommand}" IsEnabled="{Binding CanGoBack}" ToolTip.Tip="Back">
@@ -294,7 +295,10 @@
       <!-- Now playing panel (360px until it is dragged; its width is set in code), opened by Up next. -->
       <!-- Tablet: it lies over the content at the right, with the panel shadow (code). -->
       <Border Name="UpNextHost" Grid.Row="0" Grid.Column="2" HorizontalAlignment="Right" IsVisible="{Binding NowPlayingOpen}">
-        <v:NowPlayingPanel DataContext="{Binding NowPlaying}" />
+        <Panel DataContext="{Binding NowPlaying}">
+          <v:NowPlayingPanel IsVisible="{Binding ShowsUpNext}" />
+          <v:MixPanel IsVisible="{Binding ShowsTracklist}" />
+        </Panel>
       </Border>
 
       <!-- The edges that can be dragged, half over each side. -->

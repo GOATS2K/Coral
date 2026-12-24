@@ -28,6 +28,11 @@ namespace Coral.Services
         /// </summary>
         public Task<List<SimpleTrackDto>> GetShuffle(string? find, int limit);
         public Task<ArtistDto?> GetArtist(Guid artistId);
+        /// <summary>
+        /// The artist's releases with their tracks, as the artist page lists them: Albums, EPs, Singles, then Featured
+        /// in, Remixer in and Appears in, each newest first. Each release is listed once. Null: no such artist.
+        /// </summary>
+        public Task<PaginatedQuery<AlbumDto>?> GetDiscography(Guid artistId, int offset, int limit);
         public IAsyncEnumerable<SimpleAlbumDto> GetAlbums();
         public Task<string?> GetArtworkForTrack(Guid trackId);
         public Task<string?> GetArtworkForAlbum(Guid albumId);
@@ -88,13 +93,13 @@ namespace Coral.Services
         private readonly IScanChannel _scanChannel;
         private readonly ILogger<LibraryService> _logger;
         private readonly IEmbeddingService _embeddingService;
-        private readonly IArtworkMappingHelper _artworkMappingHelper;
+        private readonly IAlbumMappingHelper _albumMappingHelper;
         private readonly IFavoritedMappingHelper _favoritedMappingHelper;
 
         private readonly TrackListCache? _trackList;
 
         /// <param name="trackList">The server's one cache of the Tracks list (a singleton); null: none.</param>
-        public LibraryService(CoralDbContext context, IScanChannel scanChannel, ILogger<LibraryService> logger, IEmbeddingService embeddingService, IArtworkMappingHelper artworkMappingHelper, IFavoritedMappingHelper favoritedMappingHelper,
+        public LibraryService(CoralDbContext context, IScanChannel scanChannel, ILogger<LibraryService> logger, IEmbeddingService embeddingService, IAlbumMappingHelper albumMappingHelper, IFavoritedMappingHelper favoritedMappingHelper,
             TrackListCache? trackList = null)
         {
             _trackList = trackList;
@@ -102,7 +107,7 @@ namespace Coral.Services
             _scanChannel = scanChannel;
             _logger = logger;
             _embeddingService = embeddingService;
-            _artworkMappingHelper = artworkMappingHelper;
+            _albumMappingHelper = albumMappingHelper;
             _favoritedMappingHelper = favoritedMappingHelper;
         }
 
@@ -114,7 +119,7 @@ namespace Coral.Services
                 .Take(20)
                 .ProjectToSimpleAlbumDto()
                 .ToListAsync();
-            await _artworkMappingHelper.MapArtworksToAlbums(albums);
+            await _albumMappingHelper.MapAlbums(albums);
             return albums;
         }
 
@@ -175,7 +180,7 @@ namespace Coral.Services
                 .ProjectToSimpleAlbumDto()
                 .ToListAsync();
 
-            await _artworkMappingHelper.MapArtworksToAlbums(albums);
+            await _albumMappingHelper.MapAlbums(albums);
 
             foreach (var album in albums)
             {
@@ -282,7 +287,7 @@ namespace Coral.Services
                 .OrderBy(a => a.Id)
                 .ProjectToSimpleAlbumDto()
                 .ToListAsync();
-            await _artworkMappingHelper.MapArtworksToAlbums(albums);
+            await _albumMappingHelper.MapAlbums(albums);
 
             // An album is in every list one of its credits puts it in
             List<SimpleAlbumDto> In(Func<ArtistAlbumCredit, bool> belongs) =>
@@ -299,6 +304,61 @@ namespace Coral.Services
                 // "Appears on": compilations crediting the artist on any track (or by it, for Various Artists)
                 InCompilation = In(c => c.Role != ArtistRole.Remixer && c.Compilation),
             };
+        }
+
+        public async Task<PaginatedQuery<AlbumDto>?> GetDiscography(Guid artistId, int offset, int limit)
+        {
+            var artist = await GetArtist(artistId);
+            if (artist == null) return null;
+            var order = DiscographyOrder(artist);
+            var ids = order.Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 0, 100)).Select(a => a.Id).ToList();
+            var albums = await _context.Albums
+                .Where(a => ids.Contains(a.Id))
+                .ProjectToAlbumDto()
+                .AsSplitQuery()
+                .ToListAsync();
+            await _albumMappingHelper.MapAlbums(albums);
+            await _favoritedMappingHelper.MapFavoritedToTracks(albums.SelectMany(a => a.Tracks));
+            foreach (var album in albums)
+                album.Tracks = album.Tracks.OrderBy(t => t.SortIndex).ToList();
+            var byId = albums.ToDictionary(a => a.Id);
+            var data = ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+            return new PaginatedQuery<AlbumDto>
+            {
+                TotalRecords = order.Count,
+                ResultCount = data.Count,
+                AvailableRecords = Math.Max(0, order.Count - (Math.Max(0, offset) + ids.Count)),
+                Data = data,
+            };
+        }
+
+        /// <summary>The artist page's order of releases (see <see cref="GetDiscography"/>).</summary>
+        internal static List<SimpleAlbumDto> DiscographyOrder(ArtistDto artist)
+        {
+            static int Kind(SimpleAlbumDto a) => a.Type switch
+            {
+                AlbumType.EP or AlbumType.MiniAlbum => 1,
+                AlbumType.Single => 2,
+                _ => 0,
+            };
+            static int Year(SimpleAlbumDto a) =>
+                a.ReleaseYear > 0 ? a.ReleaseYear : a.ReleaseDate is { Length: >= 4 } d && int.TryParse(d[..4], out var y) ? y : 0;
+            // Newest year first; in a year the full dates first, newest first; then the name
+            static IEnumerable<SimpleAlbumDto> Newest(IEnumerable<SimpleAlbumDto> list) => list
+                .OrderByDescending(Year)
+                .ThenByDescending(a => a.ReleaseDate?.Length ?? 0)
+                .ThenByDescending(a => a.ReleaseDate, StringComparer.Ordinal)
+                .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase);
+            var own = artist.Releases.ToList();
+            var seen = own.Select(a => a.Id).ToHashSet();
+            IEnumerable<SimpleAlbumDto> Fresh(IEnumerable<SimpleAlbumDto> list) => Newest(list.Where(a => seen.Add(a.Id)));
+            return Newest(own.Where(a => Kind(a) == 0))
+                .Concat(Newest(own.Where(a => Kind(a) == 1)))
+                .Concat(Newest(own.Where(a => Kind(a) == 2)))
+                .Concat(Fresh(artist.FeaturedIn.ToList()))
+                .Concat(Fresh(artist.RemixerIn.ToList()))
+                .Concat(Fresh(artist.InCompilation.ToList()))
+                .ToList();
         }
 
         private record ArtistAlbumCredit(Guid AlbumId, ArtistRole Role, bool Compilation);
@@ -359,14 +419,10 @@ namespace Coral.Services
                 return null;
             }
 
-            await _artworkMappingHelper.MapArtworksToAlbums(album);
+            await _albumMappingHelper.MapAlbums(album);
             await _favoritedMappingHelper.MapFavoritedToTracks(album.Tracks);
 
             album.Tracks = album.Tracks.OrderBy(t => t.SortIndex).ToList();
-            album.Genres = album.Tracks
-                .SelectMany(t => t.Genres)
-                .DistinctBy(g => g.Id)
-                .ToList();
             return album;
         }
 
@@ -801,7 +857,7 @@ namespace Coral.Services
 
             // Populate artwork for all recommended albums
             var albumDtos = recommendations.Select(r => r.Album).ToList();
-            await _artworkMappingHelper.MapArtworksToAlbums(albumDtos);
+            await _albumMappingHelper.MapAlbums(albumDtos);
 
             _logger.LogInformation("Found {Count} similar albums for album {AlbumId}", recommendations.Count, albumId);
             return recommendations;

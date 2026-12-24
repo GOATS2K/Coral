@@ -18,20 +18,20 @@ public class AlbumsController : ControllerBase
 {
     private readonly ILibraryService _libraryService;
     private readonly IPaginationService _paginationService;
-    private readonly IArtworkMappingHelper _artworkMappingHelper;
+    private readonly IAlbumMappingHelper _albumMappingHelper;
     private readonly IMemoryCache _memoryCache;
     private readonly IAnalysisRequests _analysisRequests;
 
     public AlbumsController(
         ILibraryService libraryService,
         IPaginationService paginationService,
-        IArtworkMappingHelper artworkMappingHelper,
+        IAlbumMappingHelper albumMappingHelper,
         IMemoryCache memoryCache,
         IAnalysisRequests analysisRequests)
     {
         _libraryService = libraryService;
         _paginationService = paginationService;
-        _artworkMappingHelper = artworkMappingHelper;
+        _albumMappingHelper = albumMappingHelper;
         _memoryCache = memoryCache;
         _analysisRequests = analysisRequests;
     }
@@ -42,7 +42,7 @@ public class AlbumsController : ControllerBase
         [FromQuery] int offset = 0)
     {
         var result = await _paginationService.PaginateQuery<Album, SimpleAlbumDto>(DtoMapper.ProjectToSimpleAlbumDto, offset, limit);
-        await _artworkMappingHelper.MapArtworksToAlbums(result.Data);
+        await _albumMappingHelper.MapAlbums(result.Data);
         return Ok(result);
     }
 

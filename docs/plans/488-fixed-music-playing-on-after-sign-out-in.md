@@ -80,12 +80,21 @@ still the same. Else music could start after Sign out.
 
 ### 4. Downloads
 
-- Same user back, on any address of the server: as today. Running downloads go on while signed out, and the files stay.
-- **Another user signs in: the earlier user's downloads are removed, running and finished.** Today they are left to the
-  next user, which the task rules out. See the open question.
-- Users are compared by the server's user id, saved in `UserDefaults` at sign-in (it is not a secret). An app updated
-  from an older version has no saved id: it is saved at the next library load. With no id saved, nothing is removed.
-- `Downloads.removeAll()` runs before the new session starts, so nothing of it is resumed.
+- Same account back, on any address of the server: as today. Running downloads go on while signed out, and the files
+  stay.
+- **Another account signs in: finished downloads stay, as today. Only what is still running stops.** Tracks already on
+  the phone stay in the list. A download with no finished track leaves the list. This is what Stop does in the Live
+  Activity today (`Downloads.stopQueue()`), so there is no new code path. So no new files of the earlier account land
+  for the next one.
+- No finished file is ever deleted by signing in. Accounts are compared by the server's user id, a Guid that each
+  server makes itself. A different id can be another person, but also the same person on a second server, on a rebuilt
+  server, or with their own second account. The app can't tell these apart.
+- Stopping is right in those cases too: the running links belong to the earlier server, and `enqueue` would put them on
+  the new server's address.
+- The user id is saved in `UserDefaults` at sign-in (it is not a secret). An app updated from an older version has no
+  saved id: it is saved at the next library load. With no id saved, nothing stops.
+- The stop waits for the saved list (`ready()`) and runs before `resume()`, so nothing of the earlier account starts
+  again.
 
 Listening history and saved covers stay on the phone at Sign out. That is today's choice and stays.
 
@@ -116,7 +125,8 @@ Unit tests (`SignOutTests`, no server: a fake transport, a fake `PlaySink`, a fa
 - A late 401 of an old session leaves the new session, its queue and its tokens. Also with no music.
 - A late token refresh and a late network failure of an old session change nothing.
 - Another device plays: Sign out sends it no command. This iPhone plays: the last report says "paused".
-- Downloads: same user keeps them, another user doesn't, no saved id keeps them.
+- Downloads: the same id keeps running downloads. Another id stops them and keeps every finished track, its file and its
+  row. No saved id changes nothing.
 
 UI test (`SignOutUITests/testSignOutStopsTheMusic`): play, sign out, sign in, no mini player, play another album, the
 position moves, still signed in. A UI test can't hear, so silence is checked through a DEBUG value in `UITestProbe`:
@@ -129,9 +139,10 @@ new test runs three times. It is not added to CI's smoke tests; the unit tests r
 
 ## Open questions
 
-1. **Another user signs in on this iPhone. What happens to the earlier user's downloads?** The plan removes all of them,
-   running and finished. The earlier user then downloads again when they come back. The other way: only stop and remove
-   what is still running, and leave finished albums on the phone for everyone, as today.
+1. **Should another person on this iPhone see the earlier account's finished downloads?** The plan leaves them, as today:
+   the next account sees them in Downloads and can remove them with "Remove all downloads". To keep them apart, the app
+   would have to ask at sign-in ("Keep" or "Remove"), because a different account can be the same person. That is a new
+   dialog with new copy, so it needs a design and is best a task of its own.
 
 ## Found, not part of this task
 

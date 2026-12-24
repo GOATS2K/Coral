@@ -1,0 +1,202 @@
+import type { Page } from '@playwright/test'
+import { expect, pickFolders, real, scanOf, test } from './mock-api.ts'
+
+// The wizard that adds music, as the dialog in Settings › Music folders and on Home. setup.spec.ts has the first setup.
+test.skip(real, 'adds music folders')
+
+const wizard = (page: Page) => page.getByRole('dialog', { name: 'Add your music' })
+const field = (page: Page) => wizard(page).getByRole('textbox', { name: 'Folder' })
+const list = (page: Page) => wizard(page).getByRole('list', { name: 'Your folders' }).getByRole('listitem')
+const button = (page: Page, name: string) => wizard(page).getByRole('button', { name, exact: true })
+const folder = (page: Page, name: string) => wizard(page).getByRole('option', { name, exact: true })
+const inCoral = (path: string, i = 1) => ({
+  id: `00000000-0000-4000-8000-0000000000f${i}`, path, trackCount: 300, lastScan: '2026-12-10T12:00:00Z', albumsWithoutName: 'FolderName' as const, scanHeld: false,
+})
+
+test('the folder list goes down and up to the drives', async ({ page }) => {
+  await pickFolders(page)
+  await expect(wizard(page).getByRole('button', { name: 'Up one folder' })).toHaveCount(0)
+  await folder(page, '/').click()
+  await folder(page, 'music').click()
+  await expect(field(page)).toHaveValue('/music')
+  await folder(page, 'new').click()
+  await expect(wizard(page)).toContainText('No folders in here.')
+  for (const path of ['/music', '/', '']) {
+    await button(page, 'Up one folder').click()
+    await expect(field(page)).toHaveValue(path)
+  }
+  await expect(folder(page, '/')).toBeVisible()
+})
+
+test('a Windows server’s drives and folders', async ({ page, server }) => {
+  server.os = 'Windows'
+  server.disk = { '': ['C:', 'D:'], 'C:': ['C:\\Music'], 'C:\\Music': [] }
+  server.folders = [inCoral('C:\\Music')]
+  await pickFolders(page)
+  await folder(page, 'C:').click()
+  await folder(page, 'Music').click()
+  await expect(field(page)).toHaveValue('C:\\Music')
+  await expect(button(page, 'In Coral')).toBeDisabled()
+  await field(page).fill('c:/music/')
+  await expect(button(page, 'In Coral')).toBeDisabled()
+  await field(page).fill('C:\\Music')
+  await button(page, 'Up one folder').click()
+  await expect(field(page)).toHaveValue('C:')
+  await button(page, 'Up one folder').click()
+  await expect(folder(page, 'D:')).toBeVisible()
+})
+
+test('a typed folder is listed once after the typing; a closed or missing one says why', async ({ page, server }) => {
+  await pickFolders(page)
+  const asked = server.count(/list-directories$/)
+  await field(page).pressSequentially('/music', { delay: 20 })
+  await expect(folder(page, 'big')).toBeVisible()
+  expect(asked()).toBe(1)
+  await field(page).fill('/root')
+  await expect(wizard(page)).toContainText('Coral can’t open this folder.')
+  await expect(button(page, 'Up one folder')).toBeVisible()
+  await field(page).fill('/nope')
+  await expect(wizard(page)).toContainText('That folder doesn\'t exist on the server.')
+})
+
+test('Enter adds the folder to the list, and does nothing for one that is there or in Coral', async ({ page, server }) => {
+  server.folders = [inCoral('/srv/Music')]
+  await pickFolders(page)
+  await expect(button(page, 'Done')).toBeDisabled()
+  await field(page).fill('/music')
+  await field(page).press('Enter')
+  await expect(field(page)).toHaveValue('')
+  await expect(list(page)).toHaveCount(1)
+  for (const [path, label] of [['/music/', 'Added'], ['/srv/Music', 'In Coral']]) {
+    await field(page).fill(path)
+    await expect(button(page, label)).toBeDisabled()
+    await field(page).press('Enter')
+    await expect(field(page)).toHaveValue(path)
+  }
+  // Linux: another case is another folder
+  await field(page).fill('/Music')
+  await expect(button(page, 'Add')).toBeEnabled()
+  await expect(list(page)).toHaveCount(1)
+  expect(server.batches).toEqual([])
+})
+
+test('counts, then Done adds every folder with its choice in one call, and the rows show the scan', async ({ page, server }) => {
+  await pickFolders(page, '/music')
+  await expect(list(page)).toContainText('Counting · 3,165')
+  await expect(list(page)).toContainText('4,009 tracks')
+  const asked = server.counted.length
+  server.counting = true
+  await field(page).fill('/srv')
+  await wizard(page).getByRole('radio', { name: 'Unknown Album' }).check()
+  await button(page, 'Add').click()
+  await expect(list(page).nth(1)).toContainText('Counting · 3,165')
+  expect(server.counted.filter((p) => p === '/music')).toHaveLength(asked)
+  // Done doesn't wait for the count. A double click sends one call.
+  await button(page, 'Done').dblclick()
+  await expect(wizard(page)).toHaveCount(0)
+  expect(server.batches).toEqual([[{ path: '/music', albumsWithoutName: 'FolderName' }, { path: '/srv', albumsWithoutName: 'UnknownAlbum' }]])
+  for (const path of ['/music', '/srv']) await expect(page.getByRole('button', { name: `${path} Waiting to scan` })).toBeVisible()
+  const counts = server.counted.length
+  await page.waitForResponse((r) => r.url().endsWith('/api/music-folders'))
+  expect(server.counted).toHaveLength(counts)
+})
+
+test('Cancel and Esc add nothing, and ✕ takes a folder off the list', async ({ page, server }) => {
+  await pickFolders(page, '/music', '/srv')
+  await button(page, 'Remove /music').click()
+  await expect(list(page)).toHaveCount(1)
+  await expect(list(page)).toContainText('/srv')
+  await button(page, 'Cancel').click()
+  await expect(wizard(page)).toHaveCount(0)
+  await pickFolders(page, '/music')
+  await page.keyboard.press('Escape')
+  await expect(wizard(page)).toHaveCount(0)
+  await expect(page.locator('.set-card.folders')).not.toContainText('/music')
+  expect(server.batches).toEqual([])
+})
+
+test('problems show at their folders, and the list stays', async ({ page, server }) => {
+  await pickFolders(page, '/srv', '/srv/Music', '/mnt', '/gone')
+  server.countErrors['/gone'] = 'That folder doesn\'t exist on the server.'
+  await expect(list(page).nth(3)).toContainText('That folder doesn\'t exist on the server.')
+  server.problems = [
+    { path: '/srv/Music', reason: 'InsideMusicFolder', message: 'This folder is inside /srv, which is also in the list.' },
+    { path: '/mnt', reason: 'CantOpen', message: 'Coral can’t open this folder.' },
+  ]
+  await button(page, 'Done').click()
+  await expect(list(page).nth(1)).toContainText('This folder is inside /srv')
+  await expect(list(page).nth(2)).toContainText('Coral can’t open this folder.')
+  await expect(list(page).nth(0)).toContainText('4,009 tracks')
+  await expect(list(page)).toHaveCount(4)
+  // One of the two is gone: that problem too. The folder that can't be opened keeps its line.
+  await button(page, 'Remove /srv').click()
+  await expect(list(page).nth(0)).toContainText('4,009 tracks')
+  await expect(list(page).nth(1)).toContainText('Coral can’t open this folder.')
+  // Any other failure shows above the buttons
+  await page.route((u) => u.pathname === '/api/music-folders/batch', (r) => r.fulfill({ status: 500, json: { error: 'Something went wrong.' } }))
+  await button(page, 'Done').click()
+  await expect(wizard(page).getByRole('alert')).toHaveText('Something went wrong.')
+  await expect(list(page)).toHaveCount(3)
+})
+
+for (const added of [true, false]) {
+  test(`Done gets no answer and the folders are ${added ? '' : 'not '}in Coral`, async ({ page, server }) => {
+    await pickFolders(page, '/music')
+    await page.route((u) => u.pathname === '/api/music-folders/batch', (r) => {
+      if (added) server.folders = [{ ...inCoral('/music'), trackCount: 0, pendingScan: scanOf('00000000-0000-4000-8000-0000000000f1', {}) }]
+      return r.fulfill({ status: 502 })
+    })
+    await button(page, 'Done').click()
+    if (added) {
+      await expect(wizard(page)).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '/music Waiting to scan' })).toBeVisible()
+    } else {
+      await expect(wizard(page).getByRole('alert')).toHaveText('Couldn’t reach the server.')
+      await expect(list(page)).toContainText('/music')
+    }
+  })
+}
+
+test('a click on a folder changes its albums without a name', async ({ page, server }) => {
+  server.folders = [inCoral('/music')]
+  await page.goto('/settings/folders')
+  await page.getByRole('button', { name: '/music 300 tracks' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Music folder' })
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await dialog.getByRole('radio', { name: 'Unknown Album' }).check()
+  server.folders = []
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('Coral doesn’t have this music folder.')
+  server.folders = [inCoral('/music')]
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '/music Waiting to scan' })).toBeVisible()
+  expect(server.changes.at(-1)).toEqual({ albumsWithoutName: 'UnknownAlbum' })
+})
+
+test('in a low window the folder list gives way and the buttons stay in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 })
+  await pickFolders(page, '/music', '/srv')
+  await field(page).fill('/srv/Music')
+  await expect(wizard(page).getByRole('radio', { name: 'Unknown Album' })).toBeInViewport({ ratio: 1 })
+  await expect(button(page, 'Done')).toBeInViewport({ ratio: 1 })
+  const box = await wizard(page).boundingBox()
+  expect(box?.y).toBeGreaterThanOrEqual(0)
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(560)
+  expect((await wizard(page).locator('.af-browse').boundingBox())?.height).toBeLessThan(216)
+})
+
+test('Home’s button opens the wizard over Home, and Done shows the scan', async ({ page, server }) => {
+  server.empty = true
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Add a music folder' }).click()
+  await button(page, 'Cancel').click()
+  await expect(page.locator('.no-music')).toBeVisible()
+  await page.getByRole('button', { name: 'Add a music folder' }).click()
+  await field(page).fill('/music')
+  await field(page).press('Enter')
+  await field(page).press('Enter')
+  await expect(page.locator('.scan-card')).toContainText('Waiting to scan')
+  await expect(page.locator('.no-music')).toHaveCount(0)
+})

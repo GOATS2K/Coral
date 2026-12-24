@@ -77,7 +77,7 @@ public sealed class FolderCounter : IDisposable
                 count.End(MusicFolderChecks.NotFound);
                 return;
             }
-            foreach (var file in FolderFiles.All(folder, stop.Token, Rest))
+            foreach (var file in FolderFiles.AllForACount(folder, Rest, stop.Token))
             {
                 if (DirectoryScanner.IsAudioPath(file.Name))
                     count.Add();

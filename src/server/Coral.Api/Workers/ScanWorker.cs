@@ -77,11 +77,19 @@ public class ScanWorker : BackgroundService
     /// <summary>Regroups that were waiting or running when Coral stopped.</summary>
     private async Task QueuePendingRegroups(CancellationToken cancellationToken)
     {
-        await using var scope = _scopeFactory.CreateAsyncScope();
-        var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
-        var pending = await context.MusicLibraries.AsNoTracking().Where(l => l.AlbumNamesPending).ToListAsync(cancellationToken);
-        foreach (var library in pending)
-            await _scanChannel.Queue(new ScanJob(library, ScanType.Regroup, RequestId: Guid.NewGuid()), cancellationToken);
+        try
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var context = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
+            var pending = await context.MusicLibraries.AsNoTracking().Where(l => l.AlbumNamesPending).ToListAsync(cancellationToken);
+            foreach (var library in pending)
+                await _scanChannel.Queue(new ScanJob(library, ScanType.Regroup, RequestId: Guid.NewGuid()), cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Never the end of the worker: the folder's next scan does the regroup
+            _logger.LogError(e, "Failed to queue the pending regroups");
+        }
     }
 
     private async Task ProcessScan(ScanJob job, CancellationToken cancellationToken)

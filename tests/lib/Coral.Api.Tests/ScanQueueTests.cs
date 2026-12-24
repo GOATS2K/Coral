@@ -370,7 +370,9 @@ public sealed class ScanQueueTests : IAsyncDisposable
         }
 
         StartWorker();
-        await Until(async () => (await Folder(library)).Scan is { ExpectedTracks: 2, TracksUpdated: 1 }, "one of two files");
+        // Not over the API yet: the worker still uses the test's one database connection
+        await Until(() => Reporter.GetActiveScans() is [{ ExpectedTracks: 2, TracksUpdated: 1 }], "one of two files");
+        Assert.Equal(ScanPhase.Reading, (await Folder(library)).Scan?.Phase);
         held.SetResult();
         await Until(() => _client.Completed.Count == 1, "the regroup to end");
 

@@ -77,9 +77,22 @@ public sealed class FolderFilesTests : IDisposable
     }
 
     [Fact]
+    public void ACount_FindsTheFirstAlbum_BeforeItOpenedEveryArtist()
+    {
+        for (var artist = 0; artist < 20; artist++)
+            Music($"Artist {artist}/Album", 2);
+        var opened = 0;
+
+        var files = FolderFiles.AllForACount(_root, () => opened++, CancellationToken.None).Select(f => new { f.FullName, opened }).ToList();
+
+        Assert.Equal(2, files[0].opened);   // the root and one artist
+        Assert.Equal(All().Order(StringComparer.Ordinal), files.Select(f => f.FullName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task AClosedFolder_EndsTheListingAndTheCount_AndIsNamed()
     {
-        Music("Open", 4);
+        Music(".", 4);
         var closed = Music("Zz/Closed", 1);
         if (!Close(closed)) return;
 

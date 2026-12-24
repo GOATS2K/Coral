@@ -3,12 +3,12 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
 
 public partial class SignInView : UserControl
 {
-    private readonly TextBox _server;
     /// <summary>Enter went down and has not come up: further presses are the key's repeats.</summary>
     private bool _enterHeld;
 
@@ -16,7 +16,10 @@ public partial class SignInView : UserControl
     {
         AvaloniaXamlLoader.Load(this);
         WindowDrag.Attach(this.FindControl<Panel>("DragArea")!);
-        _server = this.FindControl<TextBox>("ServerBox")!;
+        // Typing and pasting, told apart from text that code puts in the fields.
+        var fields = this.FindControl<Border>("Fields")!;
+        fields.AddHandler(TextInputEvent, (_, _) => Typed(), RoutingStrategies.Tunnel);
+        fields.AddHandler(TextBox.PastingFromClipboardEvent, (_, _) => Typed());
         var card = this.FindControl<Border>("LocalCard")!;
         card.PropertyChanged += (_, e) =>
         {
@@ -25,7 +28,7 @@ public partial class SignInView : UserControl
         };
         AttachedToVisualTree += (_, _) =>
         {
-            _server.Focus();
+            this.FindControl<TextBox>("ServerBox")?.Focus();
             if (TopLevel.GetTopLevel(this) is not { } window) return;
             window.AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
             window.AddHandler(KeyUpEvent, OnWindowKeyUp, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -33,10 +36,18 @@ public partial class SignInView : UserControl
         };
     }
 
-    /// <summary>The card and the fields change places: the focus goes to what took the place, unless it is on Server.</summary>
+    private void Typed() => (DataContext as SignInViewModel)?.Typed();
+
+    /// <summary>
+    /// The card and the fields change places. When what had the focus went away, the focus goes to what took its place.
+    /// The button that brings the fields back hands it to Username too.
+    /// </summary>
     private void MoveFocus(bool toSignIn)
     {
-        if (!IsEffectivelyVisible || _server.IsFocused) return;
+        if (!IsEffectivelyVisible) return;
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
+        var kept = focused is not (null or TopLevel) && focused is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true };
+        if (kept && (toSignIn || focused!.Name != "OtherWayButton")) return;
         if (toSignIn) this.FindControl<Button>("SubmitButton")!.Focus();
         else this.FindControl<TextBox>("SignInUsernameBox")!.Focus();
     }

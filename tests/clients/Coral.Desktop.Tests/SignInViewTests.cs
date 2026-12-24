@@ -121,6 +121,7 @@ public class SignInViewTests
 
             page.OtherWayCommand.Execute(null);
             await Pump(() => submit.IsFocused, TimeSpan.FromSeconds(5));
+            Assert.True(submit.IsFocused);
             await page.SubmitCommand.ExecuteAsync(null);
             await Pump(() => username.IsFocused, TimeSpan.FromSeconds(5));
             Assert.True(username.IsFocused);
@@ -134,6 +135,40 @@ public class SignInViewTests
             await Pump(() => false, TimeSpan.FromMilliseconds(100));
             Assert.True(page.IsLocalSignIn);
             Assert.True(server.IsFocused);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Typing or pasting in a field before the server answers keeps the fields.</summary>
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TypingKeepsTheFields(bool paste)
+    {
+        var ui = await ViewShell.Create(name: "signin-typing");
+        var page = ui.Shell.SignIn;
+        ui.Shell.SignOut();
+        page.Handler = new Refuses();
+        var window = ui.Window(1040, 720);
+        try
+        {
+            var username = window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "SignInUsernameBox");
+            username.Focus();
+            page.Server = "127.0.0.1:1";
+            if (paste)
+            {
+                await window.Clipboard!.SetTextAsync("jp");
+                username.Paste();
+            }
+            else window.KeyTextInput("jp");
+            await Pump(() => page.LocalAvailable, TimeSpan.FromSeconds(5));
+            Assert.True(page.LocalAvailable);
+            Assert.False(page.IsLocalSignIn);
+            Assert.Equal("jp", page.Username);
+            Assert.True(username.IsFocused);
         }
         finally
         {

@@ -24,7 +24,8 @@ The design is built as it is. The server does not change, so the same devices ma
 - **The text button** under Sign in switches between the card and the fields. It shows only while the server allows
   signing in without a password. Switching clears the error line and ring. To the fields: focus goes to Username.
 - **Someone already typing** a username or password when the answer comes keeps the fields. The text button then reads
-  "Sign in without a password". Text the browser fills in by itself does not count as typing.
+  "Sign in without a password". Text that the browser, a password manager or Coral's own
+  code fills in does not count as typing.
 - **Refused after all** (403): the fields come back with the ring on Password and "Enter your username and password".
   The text button goes away.
 - **Sign in** is the coral pill for both ways, with the spinner in its text colour while busy.
@@ -71,7 +72,12 @@ The design is built as it is. The server does not change, so the same devices ma
 - `ViewModels/SignInViewModel.cs`:
   - New `WithPassword`. `IsLocalSignIn` becomes `LocalAvailable && !WithPassword`; empty fields no longer decide.
     This matters after Sign out, where the username of before is still filled in.
-  - `CheckLocal` resets it. Typing in Username or Password sets it. A command switches it.
+  - A failed sign-in to an address the user has since changed changes nothing on the page. A sign-in that works keeps
+    the address it was sent to.
+  - A refusal stands until the address changes, also when the server on this computer refuses the app
+    (`ThisComputerShell.cs`): a status that answers later does not bring the card back.
+  - `CheckLocal` resets it. The view sets it when the user types or pastes in
+    Username or Password; text that code fills in does not. A command switches it.
   - `OnServerChanged` also clears the message and the ring on Password.
   - The existing guard against late answers (`_asked`) stays. No locks.
 - `Views/SignInView.axaml`: Server in its own `authGroup`; 12 under it the card or the second group; 20 to the button;

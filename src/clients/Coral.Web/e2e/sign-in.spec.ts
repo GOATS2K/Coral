@@ -105,19 +105,30 @@ test('someone typing when the answer comes keeps the fields', async ({ page, ser
   await expect(username(page)).toBeFocused()
 })
 
-test('a username the browser fills in gives way to the card', async ({ page, server }) => {
-  await openSettings(page, server)
-  const held = server.hold(status)
-  await signOut(page).click()
-  // As autofill does it: the value and an input event, with no key and no beforeinput.
-  await username(page).evaluate((el) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, 'jp')
-    el.dispatchEvent(new Event('input', { bubbles: true }))
+// How browsers and password managers fill a field: the value, then an input event with no inputType (some after a
+// key event), or with insertReplacementText.
+for (const [name, inputType] of [['a plain event', null], ['an input event with no type', ''], ['a replacement', 'insertReplacementText']] as const) {
+  test(`a username and password filled in by the browser give way to the card (${name})`, async ({ page, server }) => {
+    await openSettings(page, server)
+    const held = server.hold(status)
+    await signOut(page).click()
+    for (const [field, value] of [[username(page), 'jp'], [password(page), 'password']] as const) {
+      await field.evaluate((el, [text, type]) => {
+        el.focus()
+        el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Unidentified' }))
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, text)
+        el.dispatchEvent(type === null ? new Event('input', { bubbles: true }) : new InputEvent('input', { bubbles: true, inputType: type }))
+        el.dispatchEvent(new Event('change', { bubbles: true }))
+      }, [value, inputType] as const)
+      await expect(field).toHaveValue(value)
+    }
+    held.release()
+    await expect(card(page)).toBeVisible()
+    await signIn(page).click()
+    await expect(signOut(page)).toBeVisible()
+    expect(server.localCalls).toBe(1)
   })
-  await expect(username(page)).toHaveValue('jp')
-  held.release()
-  await expect(card(page)).toBeVisible()
-})
+}
 
 test('Enter held down on Sign out signs nothing in', async ({ page, server }) => {
   await openSettings(page, server)

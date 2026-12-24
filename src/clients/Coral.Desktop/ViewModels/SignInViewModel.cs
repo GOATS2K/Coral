@@ -111,15 +111,22 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
     }
 
-    partial void OnUsernameChanged(string value)
-    {
-        if (value.Length > 0) WithPassword = true;
-    }
+    partial void OnPasswordChanged(string value) => PasswordProblem = false;
 
-    partial void OnPasswordChanged(string value)
+    /// <summary>The user typed or pasted in Username or Password (the view says so). Text that code fills in doesn't count.</summary>
+    internal void Typed() => WithPassword = true;
+
+    /// <summary>
+    /// The server refused to sign in without a password (it turned that off, or this address isn't trusted). The
+    /// refusal stands until the address changes, so a running ask is dropped.
+    /// </summary>
+    internal void RefusedLocal()
     {
-        PasswordProblem = false;
-        if (value.Length > 0) WithPassword = true;
+        _ask?.Cancel();
+        Interlocked.Increment(ref _asked);
+        LocalAvailable = false;
+        PasswordProblem = true;
+        Message = "Enter your username and password";
     }
 
     /// <summary>The button under Sign in: from the card to the fields, and back.</summary>
@@ -151,13 +158,20 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
         Note = null;
         var local = IsLocalSignIn;
+        // Server can change while this runs: the answer is about the address it was sent to.
+        var typed = Server.Trim();
+        var asked = Volatile.Read(ref _asked);
         try
         {
             var login = local
                 ? await CoralApi.LocalLogin(server, deviceId: null, Handler)
                 : await CoralApi.Login(server, Username.Trim(), Password, deviceId: null, Handler);
             Password = "";
-            shell.SignedIn(server, Server.Trim(), login);
+            shell.SignedIn(server, typed, login);
+        }
+        catch (CoralApiException e) when (Volatile.Read(ref _asked) != asked)
+        {
+            Console.Error.WriteLine($"[Coral] sign in to {typed}, an address since changed: {e.Message}");
         }
         catch (CoralApiException e) when (e.Unreachable)
         {
@@ -166,11 +180,8 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
         catch (CoralApiException e) when (local && e.Status is HttpStatusCode.Forbidden)
         {
-            // The server refused it after all (it turned local sign-in off, or this address isn't trusted).
             Console.Error.WriteLine($"[Coral] local sign in refused: {e.Message}");
-            LocalAvailable = false;
-            PasswordProblem = true;
-            Message = "Enter your username and password";
+            RefusedLocal();
         }
         catch (CoralApiException e) when (e.Status is HttpStatusCode.Unauthorized)
         {

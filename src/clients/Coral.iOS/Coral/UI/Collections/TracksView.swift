@@ -3,13 +3,34 @@ import SwiftUI
 // MARK: Tracks
 
 struct TracksView: View {
+    var query = ""
+
+    var body: some View {
+        CollectionPage(route: .tracks, title: "Tracks", trailing: { TracksSortButton() }) { TracksContent(query: query) }
+    }
+}
+
+struct TracksSortButton: View {
+    @AppStorage("tracksSort") private var sort = "title"
+    @State private var sorting = false
+
+    var body: some View {
+        Button { sorting = true } label: {
+            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
+        }
+        .buttonStyle(IconButtonStyle()).accessibilityLabel("Sort tracks")
+        .sortMenu("Sort by", isPresented: $sorting, selection: $sort, options: [("title", "Title"), ("artist", "Artist")])
+    }
+}
+
+/// Find in tracks, the count, Play and Shuffle, and the rows.
+struct TracksContent: View {
     @Environment(AppModel.self) private var app
     @Environment(Player.self) private var player
     @Environment(Accent.self) private var accent
     @Environment(\.colorScheme) private var scheme
     @AppStorage("tracksSort") private var sort = "title"
     @State private var query = ""
-    @State private var sorting = false
     /// The last search's result, made off the main thread after a short pause in typing.
     @State private var found: Found?
 
@@ -43,13 +64,7 @@ struct TracksView: View {
         } else {
             all
         }
-        CollectionPage(route: .tracks, title: "Tracks", trailing: {
-            Button { sorting = true } label: {
-                Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.fg).frame(width: 44, height: 44)
-            }
-            .buttonStyle(IconButtonStyle()).accessibilityLabel("Sort tracks")
-            .sortMenu("Sort by", isPresented: $sorting, selection: $sort, options: [("title", "Title"), ("artist", "Artist")])
-        }) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(accent.secondary)
                 TextField("", text: $query, prompt: Text("Find in tracks").foregroundStyle(Theme.fg.opacity(0.7)))

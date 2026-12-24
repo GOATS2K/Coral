@@ -47,10 +47,13 @@ public partial class TagEditService
     /// </summary>
     public async Task<TagsSaveResultDto> Rename(Guid userId, RenameRequestDto request, CancellationToken cancellationToken)
     {
-        await RememberTemplate(userId, request.Template, rename: true, cancellationToken);
         try
         {
-            var result = await queue.Run(ct => Guarded(userId, () => RenameFiles(userId, request, ct), ct));
+            var result = await queue.Run(ct => Guarded(userId, async () =>
+            {
+                await RememberTemplate(userId, request.Template, rename: true, ct);
+                return await RenameFiles(userId, request, ct);
+            }, ct));
             await refresh.Refresh(result.Results.Where(r => r.Outcome == FileOutcome.Saved).Select(r => r.TrackId).ToList(), CancellationToken.None);
             return result;
         }

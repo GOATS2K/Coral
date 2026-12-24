@@ -326,6 +326,31 @@ loses ids, an image or the file's Undo.
 5. **Nothing old is deleted** while the operation or its Undo may need it: old covers wait in the store folder until
    Undo is done, or the save is pruned (7 days, 2 GB).
 
+**After QA of d3ad3e2: four causes, four rules.**
+1. **One owner.** Two things changed the library at once: a scan listed the disk while a rename moved files, so moved
+   files looked deleted. All of the tag editor's work (saves, renames, covers, Undo, waiting writes and the recovery)
+   now runs as jobs in the scan worker's queue (`ScanType.Tagging`, `TagWriteQueue.Owner`), like #489's regroup. No
+   scan and no file event ever runs beside it, and no lock is needed. Saves go there too, so the operation records have
+   one owner; a save can wait behind a scan that is running. The start's recovery runs there before the first scan,
+   and again before any scan while an operation is unfinished.
+2. **Recovery while Coral runs.** Every operation runs in a guard. First the user's unfinished operation goes on or
+   back, so nothing new starts on its files. A step that fails while Coral runs (the journal can't be written, a
+   cover can't be saved, a file is locked) gets the same recovery at once: the operation goes back completely, or
+   stays unfinished and is tried again before the next scan and every 5 minutes. The user sees which: "The change
+   could not be saved." or "The last change is not done yet. Coral tries again." An unfinished operation is never
+   overwritten or cleared, and nothing of it is deleted.
+3. **"Not there" is not "finished".** A folder that is away (a drive, a NAS) stops the operation, and the recovery
+   leaves it unfinished until the folder is back; a move never makes an away folder anew (a folder the operation
+   removed itself is written down first). The journal is flushed to disk before the step it describes. A record that
+   can't be read is kept, logged, and stops that user's saves and Undo ("Coral cannot read its record of the last
+   change."); it never counts as empty.
+4. **A cover only in Coral** goes through the same journal and steps: the old cover is written down before the database
+   changes, and its Undo saves through the same step.
+
+The step test makes every step of every operation (tag save, file cover, folder cover Save and Remove, cover only in
+Coral, rename) and of its Undo stop, fail, break the journal, or lose its music folder, before and after the step. A
+scan test asks for scans before, during and after a rename of 200 files and its Undo, 20 times.
+
 **Smaller code? Not in lines.** The three Undo paths, `Recover`'s special cases, `TagWriter`'s own journal and the four
 record types are gone (the edit service and its rename and cover parts went from 1,540 to 1,219 lines). The runner
 and the step interface are 528 new lines, so the tag editor's code grew by about 220 lines (10 %). It is one way to
@@ -499,6 +524,7 @@ All new ("— →"), as the finished design code has them. No contractions, and 
 | Not saved | — → "1 file not saved", "12 files saved.", "Save in Coral", reasons "This file is read-only.", "Coral cannot reach this file's drive.", "Coral cannot write this type of file.", "This file changed since you opened it.", "Another file has this name.", "The check failed. The file is not changed." |
 | Not saved | — → "Coral may not change files in this folder." (a folder where Coral may not make files: an error at once, never a wait) |
 | Not saved | — → "Coral may not read this file." (permissions: an error for that file, the others are saved) |
+| Not done | — → "The change could not be saved.", "The last change is not done yet. Coral tries again.", "Coral cannot read its record of the last change." |
 | E | — → "Windows cannot use CON as a name.", "This picture is too large.", "Coral does not change .cue files.", "M4A files can only be saved in Coral." (WAV, AIFF) |
 | Toasts | — → "Saved 13 files.", "Renamed 13 files.", "Saved the cover." with "Undo"; "This file changed since." |
 | Closing | — → "Discard your changes?", "Keep editing", "Discard" |

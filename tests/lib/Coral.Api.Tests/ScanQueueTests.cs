@@ -238,6 +238,34 @@ public sealed class ScanQueueTests : IAsyncDisposable
         Assert.Equal(2, _client.Completed.Count);
     }
 
+    /// <summary>
+    /// The tag editor's work runs in the scan worker's queue: queued behind a scan, it waits until the scan has ended,
+    /// so no scan ever runs beside a rename or its Undo; and it never shows as a scan.
+    /// </summary>
+    [Fact]
+    public async Task TagEditorWork_WaitsForTheScanBeforeIt_AndShowsNoScan()
+    {
+        var library = await AddLibrary("/music/tagging");
+        var id = await Queue(library);
+        var ran = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Channel.Queue(new ScanJob(new MusicLibrary { LibraryPath = "" }, ScanType.Tagging, Work: _ =>
+        {
+            ran.SetResult();
+            return Task.CompletedTask;
+        }));
+
+        StartWorker();
+        var listing = _listing.For(library.LibraryPath);
+        await listing.Started.Task.WaitAsync(Timeout);
+        Assert.False(ran.Task.IsCompleted);
+
+        listing.End.SetResult(null);
+        await Ended(id);
+        await ran.Task.WaitAsync(Timeout);
+        Assert.Empty(Reporter.GetActiveScans());
+        Assert.Single(_client.Completed);
+    }
+
     [Fact]
     public async Task WhileReading_TheScanIsInScanAsBefore()
     {

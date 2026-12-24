@@ -100,6 +100,8 @@ public partial class ModalLayer : UserControl
                 case MergeWizardDialog d when d.MergeCommand.CanExecute(null): d.MergeCommand.Execute(null); break;
                 case GpuFilesDialog d when d.DownloadCommand.CanExecute(null): d.DownloadCommand.Execute(null); break;
                 case GpuOfferDialog d: d.Confirm(); break;
+                case TagEditorDialog d when d.ConfirmCommand.CanExecute(null): d.ConfirmCommand.Execute(null); break;
+                case NotSavedDialog: Shell.CloseModalCommand.Execute(null); break;
             }
             e.Handled = true;
         }

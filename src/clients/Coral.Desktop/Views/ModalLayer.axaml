@@ -543,6 +543,43 @@
             </Panel>
           </Border>
         </DataTemplate>
+        <!-- The tag editor (admins): its own view, in the middle of the window. -->
+        <DataTemplate DataType="vm:TagEditorDialog">
+          <v:TagEditorView />
+        </DataTemplate>
+        <!-- After a save, N files not saved: "M files saved.", each file with its reason and Save in Coral, then Done. -->
+        <DataTemplate DataType="vm:NotSavedDialog">
+          <Border Classes="dialog" Width="520" Margin="0,120,0,24" Padding="24">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="{Binding Title}" Margin="0,0,0,16" TextWrapping="Wrap" />
+              <TextBlock Classes="dlgBody" Text="{Binding Body}" IsVisible="{Binding HasBody}" Margin="0,0,0,16" />
+              <Border Classes="gpuList">
+                <ScrollViewer MaxHeight="{Binding $parent[v:ModalLayer].ListHeight}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding Files}" Margin="16,0">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:NotSavedFile">
+                        <Border Classes="gpuFile">
+                          <DockPanel>
+                            <Button DockPanel.Dock="Right" Classes="plain smallPill" Content="Save in Coral" Margin="12,0,0,0" IsVisible="{Binding CanSaveInCoral}"
+                                    Command="{Binding SaveInCoralCommand}" AutomationProperties.Name="Save in Coral" AutomationProperties.HelpText="{Binding FileName}" />
+                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                              <TextBlock Text="{Binding FileName}" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="t13 dim" Text="{Binding Reason}" LineHeight="18" TextWrapping="Wrap" />
+                            </StackPanel>
+                          </DockPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Border>
+              <c:DialogButtons Margin="0,24,0,0">
+                <Button Classes="plain dlgButton primary continue" Content="Done"
+                        Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+              </c:DialogButtons>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
   </Panel>

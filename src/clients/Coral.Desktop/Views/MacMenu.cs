@@ -237,9 +237,10 @@ internal sealed class MacMenu
         view.Add(new NativeMenuItemSeparator());
         // Zoom, as Safari has it. ⌘= without Shift reaches the window, which zooms in too (ShellViewModel.ZoomKey).
         // ⌘0 is Actual Size while the main window shows, and Window › Coral (bring it back) while it doesn't.
-        Add(view, "Actual Size", () => AnyWindow, _shell.ResetZoom, Key.D0, keyed: () => _main.IsVisible);
-        Add(view, "Zoom In", () => AnyWindow, _shell.ZoomIn, Key.OemPlus);
-        Add(view, "Zoom Out", () => AnyWindow, _shell.ZoomOut, Key.OemMinus);
+        // Only with the main window shown: its toast says the new step (the mini player has none).
+        Add(view, "Actual Size", () => _main.IsVisible, _shell.ResetZoom, Key.D0, keyed: () => _main.IsVisible);
+        Add(view, "Zoom In", () => _main.IsVisible, _shell.ZoomIn, Key.OemPlus);
+        Add(view, "Zoom Out", () => _main.IsVisible, _shell.ZoomOut, Key.OemMinus);
         view.Add(new NativeMenuItemSeparator());
         Add(view, "Enter Full Screen", () => _main.IsVisible, () => MacApp.ToggleFullScreen(_main), Key.F, KeyModifiers.Meta | KeyModifiers.Control,
             update: i => i.Header = _main.WindowState == WindowState.FullScreen ? "Exit Full Screen" : "Enter Full Screen");

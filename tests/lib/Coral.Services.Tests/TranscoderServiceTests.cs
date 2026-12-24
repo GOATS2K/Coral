@@ -48,6 +48,13 @@ public class TranscoderServiceTests : IDisposable
         Directory.CreateDirectory(ApplicationConfiguration.TranscodeDirectory);
     }
 
+    /// <summary>For the tests with a <see cref="SleepEncoder"/>, which runs a shell script.</summary>
+    private static void SkipUnlessScratchDataAndShell()
+    {
+        SkipUnlessScratchData();
+        Skip.IfNot(CommonEncoderMethods.CheckEncoderExists("sh"), "sh must be on PATH to run this test. Windows has none of its own.");
+    }
+
     private TranscoderService CreateService(IEncoderFactory? factory = null, int workers = 2, int abandonedStreamSeconds = 60)
     {
         var config = new ServerConfiguration
@@ -338,7 +345,7 @@ public class TranscoderServiceTests : IDisposable
     [SkippableFact]
     public async Task Queue_RunsPlaybackBeforeBackground_FirstInFirstOutWithinEach()
     {
-        SkipUnlessScratchData();
+        SkipUnlessScratchDataAndShell();
         var service = CreateService(FactoryFor(new SleepEncoder(0.3)), workers: 1);
         var finished = new List<string>();
 
@@ -368,7 +375,7 @@ public class TranscoderServiceTests : IDisposable
     [SkippableFact]
     public async Task Queue_NeverRunsMoreJobsThanWorkers()
     {
-        SkipUnlessScratchData();
+        SkipUnlessScratchDataAndShell();
         var service = CreateService(FactoryFor(new SleepEncoder(0.3)), workers: 2);
 
         var jobs = new List<TranscodingJob>();
@@ -391,7 +398,7 @@ public class TranscoderServiceTests : IDisposable
     [SkippableFact]
     public async Task Queue_BackgroundJobRequestedForPlayback_MovesToThePlaybackLane()
     {
-        SkipUnlessScratchData();
+        SkipUnlessScratchDataAndShell();
         var service = CreateService(FactoryFor(new SleepEncoder(0.3)), workers: 1);
         var blocker = await service.StartJob(FileRequest(), TranscodePriority.Background, Guid.NewGuid());
         await WaitUntil(() => blocker.Status == TranscodeStatus.Running);
@@ -411,7 +418,7 @@ public class TranscoderServiceTests : IDisposable
     [SkippableFact]
     public async Task Release_LastOwnerOfAQueuedJob_CancelsItAndLeavesSharedJobsAlone()
     {
-        SkipUnlessScratchData();
+        SkipUnlessScratchDataAndShell();
         var service = CreateService(FactoryFor(new SleepEncoder(0.3)), workers: 1);
         var blocker = await service.StartJob(FileRequest(), TranscodePriority.Background, Guid.NewGuid());
         await WaitUntil(() => blocker.Status == TranscodeStatus.Running);
@@ -436,7 +443,7 @@ public class TranscoderServiceTests : IDisposable
     [SkippableFact]
     public async Task Release_LastOwnerOfARunningJob_StopsTheEncoder()
     {
-        SkipUnlessScratchData();
+        SkipUnlessScratchDataAndShell();
         var service = CreateService(FactoryFor(new SleepEncoder(30)), workers: 1);
         var owner = Guid.NewGuid();
         var job = await service.StartJob(FileRequest(), TranscodePriority.Background, owner);
@@ -452,7 +459,7 @@ public class TranscoderServiceTests : IDisposable
     [SkippableFact]
     public async Task Release_PinnedJob_KeepsRunning()
     {
-        SkipUnlessScratchData();
+        SkipUnlessScratchDataAndShell();
         var service = CreateService(FactoryFor(new SleepEncoder(0.2)), workers: 1);
         var owner = Guid.NewGuid();
         var request = FileRequest();
@@ -469,7 +476,7 @@ public class TranscoderServiceTests : IDisposable
     [SkippableFact]
     public async Task AbandonedStream_IsStoppedAndItsFilesRemoved()
     {
-        SkipUnlessScratchData();
+        SkipUnlessScratchDataAndShell();
         // writes the playlist at once, then keeps "encoding"
         var service = CreateService(FactoryFor(new SleepEncoder(30, writeFirst: true)), workers: 1, abandonedStreamSeconds: 1);
         var job = await service.StartJob(
@@ -485,7 +492,7 @@ public class TranscoderServiceTests : IDisposable
     [SkippableFact]
     public async Task ListenedStream_KeepsEncoding()
     {
-        SkipUnlessScratchData();
+        SkipUnlessScratchDataAndShell();
         var service = CreateService(FactoryFor(new SleepEncoder(2.5, writeFirst: true)), workers: 1, abandonedStreamSeconds: 1);
         var job = await service.StartJob(
             new TranscodingJobRequest(TrackFor(_flacSource), "flac", OutputFormat.FLAC, TranscodeOutput.Hls), TranscodePriority.Playback);

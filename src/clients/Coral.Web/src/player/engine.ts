@@ -179,6 +179,8 @@ export function playTracks(tracks: Track[], start = 0, context: PlaybackContext 
   store.set(indexAtom, index)
   store.set(interludeAtom, null)
   void load(true, at)
+  // From a tune of a mix it is a play of the mix like any other
+  if (at) startsPlay = store.get(currentAtom)?.key ?? null
 }
 
 /** More like this: plays now, never joins the queue. */

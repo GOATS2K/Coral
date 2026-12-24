@@ -344,11 +344,16 @@ public sealed partial class Player : ObservableObject
     private IReadOnlyList<QueueItem> Playable(IReadOnlyList<QueueItem> items) =>
         IsOffline?.Invoke() == true ? items.Where(i => LocalFile?.Invoke(i.Track.Id) is not null).ToList() : items;
 
-    public void Play(IReadOnlyList<QueueItem> items, int start = 0, PlaybackContext? context = null)
+    /// <param name="at">Where the first track starts, in seconds (a tune of a mix).</param>
+    public void Play(IReadOnlyList<QueueItem> items, int start = 0, PlaybackContext? context = null, double at = 0)
     {
         if (items.Count == 0) return;
         if (Send(new(Coral.Desktop.Api.PlaybackCommandKind.PlayTracks, TrackIds: items.Select(i => i.Track.Id).ToList(),
-                StartIndex: Math.Clamp(start, 0, items.Count - 1), Context: Hub(context)))) return;
+                StartIndex: Math.Clamp(start, 0, items.Count - 1), Context: Hub(context))))
+        {
+            if (at > 0) Send(new(Coral.Desktop.Api.PlaybackCommandKind.Seek, PositionMs: (int)(at * 1000)));
+            return;
+        }
         if (Blocked(new(Coral.Desktop.Api.PlaybackCommandKind.SetShuffle, On: Shuffle), PlayTracks(items, start, context))) return;
         if (Playable(items) is var playable && playable.Count < items.Count)
         {
@@ -373,7 +378,10 @@ public sealed partial class Player : ObservableObject
             _queue.AddRange(items);
         }
         Context = context;
-        Load(Shuffle ? 0 : start);
+        var begin = Shuffle ? 0 : start;
+        Load(begin, at);
+        // From a tune of a mix it is a play of the mix like any other
+        if (at > 0) _plays.Start(_queue[begin]);
         Reseed();
     }
 
@@ -573,7 +581,47 @@ public sealed partial class Player : ObservableObject
         _engine.SetPause(paused);
     }
 
+    // MARK: A mix's tunes
+
+    private MixDto? _mix;
+
+    /// <summary>The playing track's tracklist, when it is a mix. The shell sets it once when the mix starts.</summary>
+    public MixDto? Mix
+    {
+        get => _mix;
+        set
+        {
+            if (SetProperty(ref _mix, value)) OnPropertyChanged(nameof(HasNext));
+        }
+    }
+
+    /// <summary>The playing mix with its lines; null for any other track, and until the mix has lines.</summary>
+    public MixDto? ShownMix => Mix is { Tunes.Count: > 0 } mix && mix.Track.Id == Current?.Track.Id ? mix : null;
+
+    /// <summary>The tune of the moment, while a mix plays.</summary>
+    public MixTuneDto? TuneNow => ShownMix is { } mix ? mix.TuneAt(Position + 0.5) : null;
+
+    /// <summary>
+    /// Skipping in a mix goes from tune to tune. Next: the next tune's start. Previous: this tune's start, or the one
+    /// before in its first 3 seconds. Null outside a mix, and past its first or last tune: then the queue moves.
+    /// </summary>
+    private int? TuneStart(int step)
+    {
+        if (ShownMix is not { } mix) return null;
+        var starts = mix.Starts();
+        if (step > 0) return starts.Cast<int?>().FirstOrDefault(s => s > Position + 0.5);
+        var now = starts.FindLastIndex(s => s <= Position);
+        if (now >= 0 && Position - starts[now] >= 3) return starts[now];
+        return now > 0 ? starts[now - 1] : null;
+    }
+
     public void Next()
+    {
+        if (TuneStart(1) is { } at) Seek(at);
+        else NextTrack();
+    }
+
+    private void NextTrack()
     {
         if (Send(Command(Coral.Desktop.Api.PlaybackCommandKind.Next))) return;
         if (Index is { } i && NextIndex(i) is { } n) Load(n);
@@ -583,6 +631,11 @@ public sealed partial class Player : ObservableObject
     public void Previous()
     {
         if (Index is not { } i) return;
+        if (TuneStart(-1) is { } at)
+        {
+            Seek(at);
+            return;
+        }
         if (Send(Command(Coral.Desktop.Api.PlaybackCommandKind.Previous))) return;
         if (!_awaitingFile && Position > 3) Seek(0);
         else if (i > 0) Load(i - 1);
@@ -653,8 +706,8 @@ public sealed partial class Player : ObservableObject
 
     // MARK: Queue → engine
 
-    /// <summary>Whether Next has a track to go to (the end of the queue, unless repeating all).</summary>
-    public bool HasNext => Index is { } i && NextIndex(i) is not null;
+    /// <summary>Whether Next has a tune or a track to go to (the end of the queue, unless repeating all).</summary>
+    public bool HasNext => TuneStart(1) is not null || Index is { } i && NextIndex(i) is not null;
 
     private int? NextIndex(int i) => i + 1 < _queue.Count ? i + 1 : Repeat == RepeatMode.All && _queue.Count > 0 ? 0 : null;
 
@@ -912,7 +965,7 @@ public sealed partial class Player : ObservableObject
                 async Task SkipLater()
                 {
                     await Task.Delay(TimeSpan.FromSeconds(2));
-                    if (gen == _generation && Error is not null) Next();
+                    if (gen == _generation && Error is not null) NextTrack();
                 }
                 break;
             case EngineEvent.PlaylistPos pos:

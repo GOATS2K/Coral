@@ -95,7 +95,7 @@
         <!-- Wider for an hour or more ("1:02:03", "-0:58:01"), so long mixes aren't cut off (the user). -->
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
           <TextBlock Grid.Column="0" Classes="num dim" FontSize="12" Text="{Binding Elapsed}" TextAlignment="Right" Width="{Binding TimeWidth}" />
-          <c:Bar Grid.Column="1" Height="12" Value="{Binding Progress}" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Now.AccentFill}" />
+          <c:Bar Name="SeekBar" Grid.Column="1" Height="12" Marks="{Binding Marks}" Value="{Binding Progress}" Track="{DynamicResource SliderTrack}" Fill="{DynamicResource Now.AccentFill}" />
           <!-- A click switches between the time left and the total time (Settings › Now playing › Time). -->
           <Button Name="EndTimeButton" Grid.Column="2" Classes="plain" Width="{Binding TimeWidth}" HorizontalContentAlignment="Left" Command="{Binding SwitchSeekBarTimeCommand}"
                   ToolTip.Tip="{Binding EndTimeTip}" AutomationProperties.Name="{Binding EndTimeTip}">

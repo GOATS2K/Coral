@@ -42,15 +42,20 @@ public sealed class MergedNames
         _labelIds = labels.Select(l => l.Id).ToHashSet();
         var genreGroups = Group(genres, GenreKey);
         var labelGroups = Group(labels.Where(l => !string.IsNullOrWhiteSpace(l.Name)), LabelKey);
-        Genres = genreGroups.SelectMany(g => g.Spellings.Select(id => (id, g)))
-            .ToDictionary(x => x.id, x => new GenreDto { Id = x.g.Id, Name = x.g.Name });
-        Labels = labelGroups.SelectMany(g => g.Spellings.Select(id => (id, g)))
-            .ToDictionary(x => x.id, x => new LabelDto { Id = x.g.Id, Name = x.g.Name });
+        Genres = BySpelling(genreGroups)
+            .ToDictionary(m => m.SpellingId, m => new GenreDto { Id = m.Merged.Id, Name = m.Merged.Name });
+        Labels = BySpelling(labelGroups)
+            .ToDictionary(m => m.SpellingId, m => new LabelDto { Id = m.Merged.Id, Name = m.Merged.Name });
         GenreSpellings = genreGroups.ToDictionary(g => g.Id, g => g.Spellings);
         LabelSpellings = labelGroups.ToDictionary(g => g.Id, g => g.Spellings);
     }
 
     private sealed record Merged(Guid Id, string Name, IReadOnlyList<Guid> Spellings);
+
+    private sealed record MergedSpelling(Guid SpellingId, Merged Merged);
+
+    private static IEnumerable<MergedSpelling> BySpelling(IEnumerable<Merged> groups) =>
+        groups.SelectMany(g => g.Spellings.Select(id => new MergedSpelling(id, g)));
 
     /// <summary>
     /// The name most tracks have, a tie to the first in ordinal order. The id of the oldest spelling (then the

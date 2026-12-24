@@ -26,6 +26,9 @@ public class AlbumMappingHelper(CoralDbContext context, MergedNamesCache? names 
 
     private sealed record AlbumGenre(Guid AlbumId, Guid TrackId, Guid GenreId);
 
+    /// <summary>A track and one of its merged genres.</summary>
+    private sealed record TrackMergedGenre(Guid TrackId, Guid GenreId);
+
     public async Task MapAlbums<T>(IEnumerable<T> albums) where T : SimpleAlbumDto
     {
         var albumList = albums.ToList();
@@ -74,11 +77,12 @@ public class AlbumMappingHelper(CoralDbContext context, MergedNamesCache? names 
     /// once for each merged genre, also when its tag lists two of its spellings.
     /// </summary>
     private static List<GenreDto> AlbumGenres(IEnumerable<AlbumGenre> rows, MergedNames merged) => rows
-        .Select(r => (r.TrackId, Genre: merged.Genres.GetValueOrDefault(r.GenreId)))
-        .Where(r => r.Genre != null)
-        .DistinctBy(r => (r.TrackId, r.Genre!.Id))
-        .GroupBy(r => r.Genre!.Id)
-        .Select(g => new { Genre = g.First().Genre!, Tracks = g.Count() })
+        .Where(r => merged.Genres.ContainsKey(r.GenreId))
+        .Select(r => new TrackMergedGenre(r.TrackId, merged.Genres[r.GenreId].Id))
+        .Distinct()
+        .GroupBy(r => r.GenreId)
+        // A merged genre's id is one of its spellings' ids
+        .Select(g => new { Genre = merged.Genres[g.Key], Tracks = g.Count() })
         .OrderByDescending(g => g.Tracks)
         .ThenBy(g => g.Genre.Name, StringComparer.OrdinalIgnoreCase)
         .ThenBy(g => g.Genre.Name, StringComparer.Ordinal)

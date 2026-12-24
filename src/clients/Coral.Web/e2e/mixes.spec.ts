@@ -197,6 +197,21 @@ test('the player shows the tune of the moment, and Next and Previous go from tun
   if (wide) await expect(page.getByRole('complementary', { name: 'Up next' })).toBeVisible()
 })
 
+test('a mix that can’t play is skipped, past its tunes', async ({ page, server }, info) => {
+  server.mix = mixOf([tune(0, { track: low1 }), tune(2, { track: low2 })])
+  server.fail(new RegExp(`/api/stream/tracks/${mixTrack.id}$`), 404, 99)
+  await page.goto(page1)
+  await expect(rows(page)).toHaveCount(2)
+  await page.evaluate(async (tracks) => {
+    const engine = (await import('/src/player/engine.ts')) as unknown as Record<string, (...x: unknown[]) => unknown>
+    engine.playTracks(tracks)
+  }, [mixTrack, low3])
+  const now = player(page, info.project.name === 'desktop')
+  await expect(now).toContainText('Can’t play this track · skipping')
+  await expect(now).toContainText('Low Tide 3')
+  await expect(now).not.toContainText('Can’t play')
+})
+
 test('a click on a tune plays the mix from there', async ({ page, server }, info) => {
   server.mix = mixOf([tune(0, { track: low1 }), tune(2, { track: low2 })])
   await page.goto(page1)

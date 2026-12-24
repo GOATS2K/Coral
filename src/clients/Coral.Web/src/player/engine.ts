@@ -232,9 +232,11 @@ export function toggle() {
   else pause()
 }
 
+/** In a mix, Next and Previous go from tune to tune. Not in one that can't play: there the queue moves on. */
+const tuneStart = (step: 1 | -1) => store.get(cantPlayAtom) ? null : skipTo(store.get(positionAtom), step)
+
 export function next(auto = false) {
-  // In a mix, skip goes from tune to tune.
-  const tune = auto ? null : skipTo(store.get(positionAtom), 1)
+  const tune = auto ? null : tuneStart(1)
   if (tune !== null) return seek(tune)
   if (isRemote()) return sendCommand({ kind: 'Next' })
   const queue = store.get(queueAtom)
@@ -267,7 +269,7 @@ let lastTime: number | null = null
 function resetPlayed() { played = 0; lastTime = null }
 
 export function previous() {
-  const tune = skipTo(store.get(positionAtom), -1)
+  const tune = tuneStart(-1)
   if (tune !== null) return seek(tune)
   if (isRemote()) return sendCommand({ kind: 'Previous' })
   if (played >= 3 || store.get(indexAtom) <= 0) {

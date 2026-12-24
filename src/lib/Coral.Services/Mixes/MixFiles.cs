@@ -55,7 +55,7 @@ public class MixFiles(CoralDbContext context, IMixEvents events)
         if (lines.Count == 0) return;
         var titles = lines.Select(l => l.Title!).Distinct().ToList();
         var tracks = await context.Tracks.Where(t => titles.Contains(t.Title)).OrderBy(t => t.CreatedAt).ReadTunesAsync(cancellationToken);
-        foreach (var mix in lines.GroupBy(l => (l.MixTracklistId, l.Mix)))
+        foreach (var mix in lines.GroupBy(l => new { l.MixTracklistId, l.Mix }))
         {
             var found = 0;
             foreach (var line in mix)

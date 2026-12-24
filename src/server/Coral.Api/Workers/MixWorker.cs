@@ -59,10 +59,10 @@ public class MixWorker(
         {
             while (true)
             {
-                var (released, stillWaiting) = await With(s => s.ReleaseAsync(_told, stoppingToken));
-                foreach (var trackId in released) await events.Changed(trackId);
-                if (stillWaiting) learning.Hurry();
-                if (await With(s => s.NextAsync(stoppingToken)) is not { } mix) return stillWaiting;
+                var mixes = await With(s => s.ReleaseAsync(_told, stoppingToken));
+                foreach (var trackId in mixes.Released) await events.Changed(trackId);
+                if (mixes.StillWaiting) learning.Hurry();
+                if (await With(s => s.NextAsync(stoppingToken)) is not { } mix) return mixes.StillWaiting;
                 await SearchAsync(mix, stoppingToken);
             }
         }

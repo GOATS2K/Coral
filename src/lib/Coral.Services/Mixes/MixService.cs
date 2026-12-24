@@ -171,8 +171,8 @@ public partial class MixService(
             var tune = old ?? new MixTune();
             // A track that is gone leaves its name
             var info = sent.TrackId is { } track ? known.GetValueOrDefault(track) : null;
-            var (artist, title) = info != null ? (info.Artist, info.Title) : (Name(sent.Artist), Name(sent.Title));
-            if (title == null) artist = null;
+            var title = info?.Title ?? Name(sent.Title);
+            var artist = title == null ? null : info?.Artist ?? Name(sent.Artist);
             var sameTune = tune.TrackId is { } was && was == info?.Id || tune.TrackId == info?.Id && tune.Artist == artist && tune.Title == title;
             var changed = !sameTune || tune.StartSeconds != sent.Start || tune.Maybe != sent.Maybe || tune.Over != sent.Over;
             tune.ByUser = update.Undo ? sent.ByUser
@@ -276,7 +276,7 @@ public partial class MixService(
         return mixes.SelectMany(m =>
         {
             var tunes = m.Tunes.OrderBy(t => t.Order).ToList();
-            return tunes.Select((t, i) => (Tune: t, Index: i)).Where(t => t.Tune.TrackId == trackId).Select(t => new MixAppearanceDto
+            return tunes.Select((t, i) => new { Tune = t, Index = i }).Where(t => t.Tune.TrackId == trackId).Select(t => new MixAppearanceDto
             {
                 Mix = tracks[m.TrackId!.Value], Start = t.Tune.StartSeconds, End = tunes.End(t.Index, m.DurationInSeconds),
             });

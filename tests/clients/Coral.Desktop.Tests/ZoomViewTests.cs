@@ -381,4 +381,31 @@ public class ZoomViewTests
             window.Close();
         }
     }
+
+    [AvaloniaFact]
+    public async Task AWindowNearTheBottomRightGrowsAndStaysOnItsScreen()
+    {
+        // The headless screen is 1920×1280 at (0, 0). 800×660 with its bottom right 20 px inside the corner.
+        var (ui, window) = await Open(800, 660);
+        try
+        {
+            window.Position = new PixelPoint(1920 - 820, 1280 - 680);
+            Pump();
+            ui.Shell.ZoomIn();
+            ui.Shell.ZoomIn();
+            ui.Shell.ZoomIn();
+            Pump();
+            Assert.Equal(1.5, ui.Shell.ShownZoom);
+            Assert.Equal(new Size(1152, 960), window.ClientSize);
+            // Headless windows take a new size at once; a real one later, which the second check after the resize covers.
+            Assert.Equal(new PixelPoint(1920 - 1152, 1280 - 960), window.Position);
+            var frame = window.FrameSize ?? window.ClientSize;
+            Assert.True(window.Position.X >= 0 && window.Position.X + frame.Width <= 1920, $"x {window.Position.X}, {frame}");
+            Assert.True(window.Position.Y >= 0 && window.Position.Y + frame.Height <= 1280, $"y {window.Position.Y}, {frame}");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
 }

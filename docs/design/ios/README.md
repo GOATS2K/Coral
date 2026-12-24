@@ -329,6 +329,15 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - Pull to search: pulling down grows a glass circle with "Pull to search". Past the threshold it turns into the
   accent circle with "Release to search". Releasing opens Search.
 - Offline: each section shows only downloaded items and empty sections drop out. No Downloaded only toggle.
+- **Analysis card** (admins): while the first sound analysis runs, a glass card (radius 16, at least 64pt) under the
+  large title, 28pt above Recently added. A 22pt ring (analysed of all tracks, the text colour over the track token),
+  "Your music is ready to play." (subheadline semibold), then "Coral is finding music that sounds alike · About 2 h 45
+  min left" (subheadline, dim, monospaced digits; the time never breaks across lines). Until the server knows the time,
+  the count shows ("· 6,200 of 27,000"). A 44pt ✕, VoiceOver "Hide".
+  - It appears when analysis runs, at least 100 tracks wait, and fewer tracks are analysed than wait. A few new tracks,
+    or a new folder on a big library, don't bring it up.
+  - Once it appeared it stays until no track waits, also after a relaunch. It goes after a minute without analysis,
+    and comes back when analysis does. ✕ closes it for good on this phone, per server. Not offline.
 
 ### Artists, Albums, Playlists tabs
 - Same header as Home. Trailing controls: Artists has sort; Albums has sort and the grid/list switch (a neutral glass
@@ -480,9 +489,11 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   Empty: "To hide a track, open its menu and choose “Don’t recommend this track”." Failed: "Couldn’t load your hidden
   tracks." and Try again.
 - **Music folders**: each folder with "Checked 2 h ago" or its scan and a bar: "Waiting to scan" (queued or held for
-  the GPU), "Scanning" then "Scanning · 12,400 files found" (listing), and "Scanning · 840 of 1,350" (reading). The bar
-  is empty until there is a total. Add folder in the accent.
-- **Sound analysis**: progress or "Up to date", then "Tracks at once" with a stepper.
+  the GPU), "Scanning" then "Scanning · 12,400 files found" (listing), and "Scanning · 840 of 1,350" (reading). A scan
+  with no total yet reads "Scanning". The bar is empty until there is a total. Add folder in the accent.
+- **Sound analysis**: progress or "Up to date", then "Tracks at once" with a stepper. While tracks are analysed, a
+  footnote under the bar: "About 2 h 45 min left" (the length format: "About 39 min left", "About 2 h left"). The
+  server sends it from the speed of the last 10 minutes. No line until it knows.
 - **Appearance**: Light and Dark as two previews, and Match iPhone. Then Now playing: Scroll (the default) and Two lines
   as two previews like the theme ones (a small Now playing in the theme in use, the long title scrolling or on two
   lines), "For track titles too long for one line."

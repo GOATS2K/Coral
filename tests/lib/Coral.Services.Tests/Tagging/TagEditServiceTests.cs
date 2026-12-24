@@ -530,6 +530,40 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         Assert.Equal(jpg, await File.ReadAllBytesAsync(Path.Combine(folder, "cover.jpg")));
     }
 
+    /// <summary>
+    /// A move between drives copies, then deletes: cut off, both ends are there. The end the library has stays; an
+    /// equal copy goes, and a part copy is set aside under a hidden name the scan skips. No hash is needed.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AMoveBetweenDrivesCutOff_KeepsTheLibrarysEnd(bool wholeCopy)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var track = await Track("Gallileo");
+        var from = track.AudioFile.FilePath;
+        var to = Path.Combine(_root, "Elsewhere", "01 Gallileo.flac");
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        var bytes = await File.ReadAllBytesAsync(from);
+        await File.WriteAllBytesAsync(to, wholeCopy ? bytes : bytes[..(bytes.Length / 2)]);
+        var record = _undo.Begin(_user, "rename");
+        record.Moves.Add(new UndoMove(track.Id, from, to));
+        _undo.Save(_user, record);
+
+        await service.Recover(CancellationToken.None);
+        await Scan();
+
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(from));
+        Assert.False(File.Exists(to));
+        var setAside = Directory.EnumerateFiles(Path.GetDirectoryName(to)!, "*", new EnumerationOptions { AttributesToSkip = 0 }).ToList();
+        Assert.Equal(wholeCopy ? 0 : 1, setAside.Count);
+        Assert.All(setAside, f => Assert.True(TagWriter.IsTempFile(f)));
+        var after = await TrackById(track.Id);
+        Assert.Equal(from, after.AudioFile.FilePath);
+        Assert.Equal(1, await TestDatabase.Context.Tracks.CountAsync(t => t.AudioFile.LibraryId == _library.Id && t.Title.StartsWith("Gallileo")));
+    }
+
     [SkippableFact]
     public async Task ARenameKilled_AtEveryStep_100Times_KeepsEveryTrackAndPlaylistRow()
     {

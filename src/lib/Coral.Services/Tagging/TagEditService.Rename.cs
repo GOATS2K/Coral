@@ -248,8 +248,10 @@ public partial class TagEditService
             var changed = false;
             foreach (var move in record.Moves)
             {
-                var atTo = File.Exists(move.To);
-                var atFrom = File.Exists(move.From);
+                var libraryPath = move.TrackId is { } id
+                    ? await context.Tracks.Where(t => t.Id == id).Select(t => t.AudioFile.FilePath).FirstOrDefaultAsync(cancellationToken)
+                    : null;
+                var (atFrom, atTo) = WhereIs(move, libraryPath);
                 if (atTo && !atFrom && !move.Done)
                 {
                     move.Done = true;
@@ -275,6 +277,56 @@ public partial class TagEditService
                 undo.Save(userId, record);
         }
         undo.Prune();
+    }
+
+    /// <summary>
+    /// Where a moved file is after a crash. The place is enough, with no hash: a move never overwrites, and a move in
+    /// one drive is one rename, so the file is at one end. A name that only changes its case is told by the name on
+    /// disk. A move between drives (a folder on another mount) copies, then deletes, so both ends can be there: the end
+    /// the library has is whole (its path is saved only after a move), and the other end is a copy. An equal copy is
+    /// removed; one that differs was cut off and is set aside under a hidden name the scan skips, never deleted.
+    /// </summary>
+    private (bool AtFrom, bool AtTo) WhereIs(UndoMove move, string? libraryPath)
+    {
+        if (RenamePlanner.PathComparer.Equals(move.From, move.To) && !string.Equals(move.From, move.To, StringComparison.Ordinal))
+        {
+            var folder = Path.GetDirectoryName(move.To)!;
+            var name = Directory.Exists(folder)
+                ? new DirectoryInfo(folder).EnumerateFiles().FirstOrDefault(f => RenamePlanner.PathComparer.Equals(f.Name, Path.GetFileName(move.To)))?.Name
+                : null;
+            if (name == null)
+                return (false, false);
+            var atTo = name == Path.GetFileName(move.To);
+            return (!atTo, atTo);
+        }
+        var to = File.Exists(move.To);
+        var from = File.Exists(move.From);
+        if (!(to && from))
+            return (from, to);
+        // Both ends: keep the one the library has (for a cover image, which has no track, the old one)
+        var keepTo = libraryPath == move.To;
+        var copy = keepTo ? move.From : move.To;
+        try
+        {
+            if (SameBytes(move.From, move.To))
+                File.Delete(copy);
+            else
+                File.Move(copy, Path.Combine(Path.GetDirectoryName(copy)!, $".{Path.GetFileName(copy)}.{Guid.NewGuid().ToString("N")[..8]}.cut-off{TagWriter.TempSuffix}"));
+            logger.LogWarning("A move between drives was cut off; {Path} stays, its copy {Copy} is gone or set aside", keepTo ? move.To : move.From, copy);
+            return (!keepTo, keepTo);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(e, "Coral could not set aside the copy {Path} of a move that was cut off", copy);
+            return (true, true);
+        }
+    }
+
+    private static bool SameBytes(string a, string b)
+    {
+        using var x = new FileStream(a, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var y = new FileStream(b, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return x.Length == y.Length && StreamCompare.SameRange(x, 0, x.Length, y, 0, y.Length);
     }
 
     /// <summary>Undo of a rename: every file back to its old name and folder, then the folders the rename made go.</summary>

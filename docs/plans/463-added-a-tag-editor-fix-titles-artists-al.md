@@ -272,7 +272,9 @@ any other date is written into TYER as typed.
 files." / "Saved the cover."). There is no undo control in the editor (the coordinating agent's answer). Coral stores the old
 values, Coral-only rows, paths and the old cover under the data folder and undoes through the same safe write and
 rename steps. A file changed since is skipped ("This file changed since."). Undo of a rename brings the old names and
-folders back.
+folders back, and drops a rename that still waits. A cover saved only in Coral, or a Coral-only cover a later save
+replaced, comes back on Undo. A cover that waits for its file is kept in `tag-pending/` in the data folder, outside the
+undo folder.
 
 ## Library at once
 
@@ -353,8 +355,9 @@ Clients:
   playlist menu, the 500-track cap), `src/pages/Album.tsx` (the cover), `src/lib/picking.ts` and `src/ui/TrackRow.tsx`
   with the track lists (picking). `tagPattern.ts` and `tagCleanup.ts` stay only where the dialog draws without waiting (the
   live preview of what the user types); every saved result comes from the server.
-- Coral.Desktop: the same dialog with native controls (`Views/TagEditorView.axaml`, a view model), Edit tags in
-  `ViewModels/Menus.cs`, picking on the track lists.
+- Coral.Desktop: the same dialog with native controls (`Views/TagEditorView.axaml`, `ViewModels/TagEditor.cs`), Edit
+  tags in `ViewModels/Menus.cs`, picking on the track lists (`ViewModels/Picking.cs`: album, playlist, artist, search,
+  favourites and library tracks; a page change clears the pick).
 - `docs/design/web/README.md`: the editor's rules, from the design code.
 
 ## Copy (before → after)

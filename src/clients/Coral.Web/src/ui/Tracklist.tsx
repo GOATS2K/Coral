@@ -25,6 +25,9 @@ import { TrackRow, TrackSubtitle } from './TrackRow'
 const store = getDefaultStore()
 let next = 1000
 
+const matchCount = (t: Tune) => `${t.matches?.length ?? 0} matches`
+const hasMatches = (t: Tune) => (t.matches?.length ?? 0) > 1
+
 /** 04:15, and 1:04:15 past the hour. */
 export function clock(s: number) {
   const [h, m, x] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), Math.floor(s % 60)].map((n) => String(n).padStart(2, '0'))
@@ -102,7 +105,7 @@ function Rows({ mix, show, close = () => undefined, follow }: { mix: Track; show
       ],
       ...(t.maybe ? [[{ label: 'This is right', icon: <I.Check />, onSelect: () => change(tunes.map((x) => (x.key === t.key ? { ...x, maybe: undefined } : x)), 'Saved') }]] : []),
       [
-        { label: t.track || t.name ? 'Change track' : 'Name this track', icon: <I.Pencil />, onSelect: () => show({ kind: 'pick', tune: t }) },
+        { label: hasMatches(t) ? 'Choose track' : t.track || t.name ? 'Change track' : 'Name this track', icon: <I.Pencil />, detail: hasMatches(t) ? matchCount(t) : undefined, onSelect: () => show({ kind: 'pick', tune: t }) },
         ...(t.track || t.name ? [{ label: 'Change to ID - ID', icon: <I.Search />, onSelect: () => change(tunes.map((x) => (x.key === t.key ? { key: x.key, at: x.at } : x)), 'Changed to ID - ID') }] : []),
         { label: 'Add a track after this', icon: <I.Plus />, onSelect: () => {
           const after = tunes[tunes.findIndex((x) => x.key === t.key) + 1]?.at ?? mix.durationInSeconds
@@ -116,7 +119,9 @@ function Rows({ mix, show, close = () => undefined, follow }: { mix: Track; show
     const by = t.track ? <TrackSubtitle track={t.track} /> : t.name?.artist
     const next = follow && nowIndex >= 0 && i === nowIndex + 1
     if (!t.maybe && !next) return by
-    return <>{t.maybe && <span className="tl-maybe">Maybe</span>}{by}{next && <span className="num">{by ? ' · ' : ''}in {clock(Math.max(0, t.at - at))}</span>}</>
+    return <>{t.maybe && (hasMatches(t)
+      ? <button type="button" className="tl-maybe num" aria-haspopup="dialog" aria-label={`Maybe. ${matchCount(t)}. Choose track`} onDoubleClick={(e) => e.stopPropagation()} onClick={() => show({ kind: 'pick', tune: t })}>Maybe · {follow ? t.matches?.length : matchCount(t)}</button>
+      : <span className="tl-maybe">Maybe</span>)}{by}{next && <span className="num">{by ? ' · ' : ''}in {clock(Math.max(0, t.at - at))}</span>}</>
   }
   return (
     <div className={`tl-rows${follow ? ' follow' : ''}`} role="list" ref={box}>
@@ -250,20 +255,25 @@ const split = (s: string) => {
 
 function Pick({ tune, done }: { tune: Tune; done: () => void }) {
   const was = tuneText(tune)
-  const [text, setText] = useState(was ? [was.artist, was.title].filter(Boolean).join(' - ') : '')
+  // With matches the field starts empty, and they show until something is typed.
+  const matches = hasMatches(tune) ? tune.matches! : []
+  const [text, setText] = useState(was && !matches.length ? [was.artist, was.title].filter(Boolean).join(' - ') : '')
+  const shown = matches.length && !text.trim() ? matches : null
   const [found, setFound] = useState<Track[]>([])
   useEffect(() => {
     let live = true
     const timer = setTimeout(() => { if (text.trim()) void findTracks(text).then((t) => live && setFound(t)); else setFound([]) }, 150)
     return () => { live = false; clearTimeout(timer) }
   }, [text])
-  const put = (to: Partial<Tune>) => { change(store.get(tunesAtom).map((t) => (t.key === tune.key ? { key: t.key, at: t.at, ...to } : t)), 'Saved'); done() }
+  const put = (to: Partial<Tune>) => { change(store.get(tunesAtom).map((t) => (t.key === tune.key ? { key: t.key, at: t.at, over: t.over, matches: t.matches, ...to } : t)), 'Saved'); done() }
   return (
-    <Dialog title={was ? 'Change track' : 'Name this track'} className="tracklist" onCancel={done} confirm="Use this name" confirmDisabled={!text.trim()} onConfirm={() => put({ name: split(text) })}>
-      <p className="tl-sum">At {clock(tune.at)}. Choose it from your library, or write its name.</p>
+    <Dialog title={matches.length ? 'Choose track' : was ? 'Change track' : 'Name this track'} className="tracklist" onCancel={done} confirm="Use this name" confirmDisabled={!text.trim()} onConfirm={() => put({ name: split(text) })}>
+      <p className="tl-sum">At {clock(tune.at)}. {matches.length ? 'Choose a match, search your library, or write its name.' : 'Choose it from your library, or write its name.'}</p>
       <input className="field" placeholder="Artist - Title" aria-label="Track" value={text} onChange={(e) => setText(e.target.value)} />
       <div className="tl-rows" role="list">
-        {found.map((t) => <TrackRow key={t.id} track={t} playing={false} clickToPlay onPlay={() => put({ track: t })} subtitle={`${tuneText({ key: 0, at: 0, track: t })!.artist} · ${t.album.name}`} />)}
+        {shown && <h3 className="tl-group">{matchCount(tune)}</h3>}
+        {(shown ?? found).map((t) => <TrackRow key={t.id} track={t} playing={false} clickToPlay onPlay={() => put({ track: t })}
+          trail={shown && !tune.maybe && <span className="tl-check">{t.id === tune.track?.id && <span role="img" aria-label="Chosen"><I.Check size={18} /></span>}</span>} subtitle={`${tuneText({ key: 0, at: 0, track: t })!.artist} · ${t.album.name}`} />)}
       </div>
     </Dialog>
   )

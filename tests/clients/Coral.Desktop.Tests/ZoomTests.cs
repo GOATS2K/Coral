@@ -114,6 +114,34 @@ public class ZoomTests
         Assert.Equal(zoom, ShellViewModel.LargestZoom(new Size(width, height)));
 
     [Theory]
+    [InlineData(1366, 728, 1.5)]  // 456 × 1.75 is too tall
+    [InlineData(1920, 1040, 2)]
+    [InlineData(300, 400, 1)]
+    public void LargestZoomForTheMiniPlayer(double width, double height, double zoom) =>
+        Assert.Equal(zoom, ShellViewModel.LargestZoom(new Size(width, height), Views.MiniPlayerWindow.Layout));
+
+    [Fact]
+    public void KeysAnInputMethodTakesAreLeftAlone() =>
+        Assert.Null(ShellViewModel.ZoomKey(Key.ImeProcessed, "+", ShellViewModel.QuickSearchModifier));
+
+    [Theory]
+    [InlineData(Key.OemPlus, "=", KeyModifiers.Meta | KeyModifiers.Alt)] // macOS Zoom (⌥⌘ =)
+    [InlineData(Key.OemPlus, "=", KeyModifiers.Control | KeyModifiers.Alt)]
+    [InlineData(Key.OemPlus, "=", KeyModifiers.Control | KeyModifiers.Meta)]
+    [InlineData(Key.OemMinus, "-", KeyModifiers.Meta | KeyModifiers.Control | KeyModifiers.Shift)]
+    public void MagnifierKeysStayWithTheSystem(Key key, string symbol, KeyModifiers modifiers) =>
+        Assert.Null(ShellViewModel.ZoomKey(key, symbol, modifiers));
+
+    [Fact]
+    public void WindowsMagnifierKeysStayWithTheSystem()
+    {
+        // Win + and Win − on Windows, Super with + in GNOME: Meta is the Windows key there.
+        if (Views.Chrome.Mac) return;
+        Assert.Null(ShellViewModel.ZoomKey(Key.OemPlus, "=", KeyModifiers.Meta));
+        Assert.Null(ShellViewModel.ZoomKey(Key.OemMinus, "-", KeyModifiers.Meta));
+    }
+
+    [Theory]
     [InlineData(Key.OemPlus, "=", KeyModifiers.Control, ZoomAction.In)]
     [InlineData(Key.OemPlus, "+", KeyModifiers.Control | KeyModifiers.Shift, ZoomAction.In)]
     [InlineData(Key.Add, "+", KeyModifiers.Control, ZoomAction.In)]

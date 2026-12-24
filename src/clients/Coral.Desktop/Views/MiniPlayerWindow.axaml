@@ -4,7 +4,6 @@
         xmlns:c="using:Coral.Desktop.Views.Controls"
         xmlns:t="using:Coral.Desktop.Theme"
         xmlns:pb="using:Coral.Desktop.Playback"
-        xmlns:v="using:Coral.Desktop.Views"
         x:Class="Coral.Desktop.Views.MiniPlayerWindow"
         x:DataType="vm:NowPlayingViewModel"
         Title="Coral"
@@ -12,7 +11,8 @@
         Background="{DynamicResource Ground}"
         Icon="avares://Coral.Desktop/Assets/logo.png">
   <!-- 320×456: 320px art with the expand glass circle; title, artist, heart, seek bar and the five controls. -->
-  <LayoutTransformControl LayoutTransform="{Binding Transform, Source={x:Static v:Zoom.Shared}}">
+  <!-- Zoom: the app's, or less when this window's screen can't hold it (MiniPlayerWindow.ApplyZoom). -->
+  <LayoutTransformControl Name="ZoomHost">
   <Panel>
     <c:Wash Brush="{DynamicResource Now.Wash}" />
     <c:Cover Width="320" Height="320" VerticalAlignment="Top" Radius="0" Source="{Binding LargeCover}" DecodeWidth="640" EmptyIsNoCover="{Binding HasTrack}" />

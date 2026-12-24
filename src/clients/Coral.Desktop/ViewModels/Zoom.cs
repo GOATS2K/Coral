@@ -42,8 +42,11 @@ public sealed partial class ShellViewModel
     /// The largest step whose smallest layout fits <paramref name="room"/> (the screen's work area less the window's
     /// frame, in the app's units at 100 %); 1 when not even 100 % fits.
     /// </summary>
-    public static double LargestZoom(Size room) =>
-        ZoomSteps.Where(z => z >= 1 && SmallestLayout.Width * z <= room.Width && SmallestLayout.Height * z <= room.Height).DefaultIfEmpty(1).Max();
+    public static double LargestZoom(Size room) => LargestZoom(room, SmallestLayout);
+
+    /// <summary>The same for a window whose layout is <paramref name="layout"/> at 100 % (the mini player's 320×456).</summary>
+    public static double LargestZoom(Size room, Size layout) =>
+        ZoomSteps.Where(z => z >= 1 && layout.Width * z <= room.Width && layout.Height * z <= room.Height).DefaultIfEmpty(1).Max();
 
     public void ZoomIn()
     {
@@ -78,11 +81,13 @@ public sealed partial class ShellViewModel
 
     /// <summary>
     /// The zoom keys: Ctrl (⌘ on the Mac), with or without Shift, and +, − or 0, from the main keys or the number pad.
-    /// The symbol covers keyboards where + needs Shift or has a key of its own. No text field uses these keys.
+    /// The symbol covers keyboards where + needs Shift or has a key of its own. No text field uses these keys. With Alt
+    /// or the Windows key they stay with the system's magnifiers (Win +, ⌥⌘ = on the Mac, Super Alt = in GNOME).
     /// </summary>
     public static ZoomAction? ZoomKey(Key key, string? symbol, KeyModifiers modifiers)
     {
-        if ((modifiers & ~KeyModifiers.Shift) != QuickSearchModifier) return null;
+        // A key an input method takes (Windows: VK_PROCESSKEY) belongs to the text being composed.
+        if (key == Key.ImeProcessed || (modifiers & ~KeyModifiers.Shift) != QuickSearchModifier) return null;
         if (key is Key.OemPlus or Key.Add || symbol is "+" or "=") return ZoomAction.In;
         if (key is Key.OemMinus or Key.Subtract || symbol is "-") return ZoomAction.Out;
         if (key is Key.D0 or Key.NumPad0 || symbol is "0") return ZoomAction.Reset;

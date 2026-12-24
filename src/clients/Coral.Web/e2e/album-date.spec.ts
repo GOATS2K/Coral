@@ -43,3 +43,15 @@ test('a long line wraps between its parts on a small phone', async ({ page }) =>
   }))
   expect(lines).toEqual({ height: 36, whole: [true, true, true], fits: true })
 })
+
+test('cards and the artist page keep the year', async ({ page }) => {
+  const releases = albums.map((a) => ({ ...a, releaseDate: `${a.releaseYear}-09-14` }))
+  const artist = { ...albums[0].artists[0], releases, featuredIn: [], remixerIn: [], inCompilation: [] }
+  await page.route((u) => u.pathname === `/api/artists/${artist.id}`, (r) => r.fulfill({ json: artist }))
+  await open(page, '2021-09-14')
+  // "More by" on the album page
+  await expect(page.getByRole('link', { name: /Harbour Lights .*2023$/ })).toBeVisible()
+  await page.goto(`/artists/${artist.id}`)
+  await expect(page.getByText('2023 · 3 tracks')).toBeVisible()
+  await expect(page.getByText(/Sep/)).toHaveCount(0)
+})

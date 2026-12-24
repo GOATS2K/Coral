@@ -103,7 +103,7 @@ public partial class TagEditService
             var name = Path.GetFileName(track.Path);
             if (playing.IsPlaying(track.Track.Id))
             {
-                WaitCover(track, picture, folder, record);
+                WaitCover(track, picture, record);
                 results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
                 continue;
             }
@@ -116,7 +116,7 @@ public partial class TagEditService
             }
             else if (written.Outcome == TagWriteOutcome.InUse)
             {
-                WaitCover(track, picture, folder, record);
+                WaitCover(track, picture, record);
                 results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
             }
             else
@@ -142,12 +142,12 @@ public partial class TagEditService
         return target;
     }
 
-    private void WaitCover(EditedTrack track, NewPicture? picture, string folder, UndoRecord record)
+    private void WaitCover(EditedTrack track, NewPicture? picture, UndoRecord record)
     {
         var stored = "";
         if (picture != null)
         {
-            stored = Path.Combine(folder, $"{track.Track.Id}.new");
+            stored = undo.NewPendingPicture(track.Track.Id);
             File.WriteAllBytes(stored, picture.Data);
             File.WriteAllText(stored + ".mime", picture.Mime);
         }
@@ -201,11 +201,12 @@ public partial class TagEditService
                 // Remove: the Coral-only cover goes, and the next scan shows the files' own
                 if (album.Artwork is { CoralOnly: true } artwork)
                 {
+                    record.Artworks.Add(new UndoArtwork(albumId, Snapshot(artwork), null));
                     context.Artworks.Remove(artwork);
-                    record = record with { CoverAlbumId = albumId };
                 }
                 continue;
             }
+            var old = album.Artwork == null ? null : Snapshot(album.Artwork);
             var copy = Path.Combine(Configuration.ApplicationConfiguration.ExtractedArtwork, $"{Guid.NewGuid()}{(picture.Mime == "image/png" ? ".png" : ".jpg")}");
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
             await File.WriteAllBytesAsync(copy, picture.Data, cancellationToken);
@@ -213,12 +214,37 @@ public partial class TagEditService
                 context.Artworks.Remove(album.Artwork);
             await context.SaveChangesAsync(cancellationToken);
             await ArtworkFor(album, copy);
-            record = record with { CoverAlbumId = albumId };
+            record.Artworks.Add(new UndoArtwork(albumId, old, album.Artwork?.Id));
         }
         await context.SaveChangesAsync(cancellationToken);
         undo.Save(userId, record);
         var results = trackIds.Select(id => new FileResultDto(id, "", FileOutcome.Saved, null, false)).ToList();
-        return new TagsSaveResultDto(results, results.Count, false);
+        return new TagsSaveResultDto(results, results.Count, true);
+    }
+
+    private static ArtworkSnapshot Snapshot(Artwork artwork) =>
+        new(artwork.Paths.Select(p => new ArtworkPath { Size = p.Size, Width = p.Width, Height = p.Height, Path = p.Path }).ToList(),
+            artwork.Colors, artwork.CoralOnly);
+
+    /// <summary>Undo of a cover in Coral: the cover the save made goes, the one before comes back.</summary>
+    private async Task UndoArtworks(UndoRecord record, CancellationToken cancellationToken)
+    {
+        foreach (var change in Enumerable.Reverse(record.Artworks))
+        {
+            // What the album shows now (the save's cover, or one a scan picked since) makes room for the old one
+            var now = await context.Artworks.Where(a => a.AlbumId == change.AlbumId).ToListAsync(cancellationToken);
+            if (change.NewArtworkId != null || change.Old != null)
+                context.Artworks.RemoveRange(change.Old != null ? now : now.Where(a => a.Id == change.NewArtworkId));
+            if (change.Old is { } old)
+            {
+                context.Artworks.Add(new Artwork
+                {
+                    Id = Guid.NewGuid(), AlbumId = change.AlbumId, Paths = old.Paths, Colors = old.Colors, CoralOnly = old.CoralOnly,
+                    CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+                });
+            }
+            await context.SaveChangesAsync(cancellationToken);
+        }
     }
 
     private async Task ArtworkFor(Album album, string picture)
@@ -234,12 +260,14 @@ public partial class TagEditService
     {
         var albums = await context.Tracks.Where(t => trackIds.Contains(t.Id)).Select(t => t.AlbumId).Distinct().ToListAsync(cancellationToken);
         var artworks = await context.Artworks.Where(a => albums.Contains(a.AlbumId) && a.CoralOnly).ToListAsync(cancellationToken);
+        record.Artworks.AddRange(artworks.Select(a => new UndoArtwork(a.AlbumId, Snapshot(a), null)));
         context.Artworks.RemoveRange(artworks);
     }
 
     /// <summary>Undo of a cover: each file's old pictures back, the folder's old image back.</summary>
     private async Task<List<FileResultDto>> UndoCover(UndoRecord record, CancellationToken cancellationToken)
     {
+        await UndoArtworks(record, cancellationToken);
         var results = new List<FileResultDto>();
         foreach (var file in record.Pictures)
         {

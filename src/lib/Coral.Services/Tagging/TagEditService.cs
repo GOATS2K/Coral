@@ -414,6 +414,11 @@ public partial class TagEditService(
             if (!written.Ok)
                 logger.LogWarning("Coral could not write the waiting cover of {Path} ({Outcome})", track.Path, written.Outcome);
             context.TagOverrides.Remove(cover);
+            if (!string.IsNullOrEmpty(cover.Value))
+            {
+                File.Delete(cover.Value);
+                File.Delete(cover.Value + ".mime");
+            }
         }
         return true;
     }

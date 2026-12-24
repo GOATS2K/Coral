@@ -1,5 +1,5 @@
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode, type CSSProperties } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api, APIError, get, setUnauthorizedHandler, type User } from './api/client'
@@ -19,9 +19,10 @@ import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
 import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
-import { currentAtom, isLightAtom, nowPlayingOpenAtom, systemDarkAtom, userAtom } from './state/atoms'
+import { currentAtom, isLightAtom, nowPlayingOpenAtom, panelWidthAtom, sideWidthAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
+import { Edge, panelLimits, railWidth, sideLimits } from './ui/Edge'
 import { MenuHost } from './ui/MenuHost'
 import { HeldScanOffer } from './ui/GpuOffer'
 import { ToastHost } from './ui/Toast'
@@ -54,6 +55,8 @@ function Pending({ title }: { title: string }) {
 
 function Shell() {
   const style = usePlayingStyle()
+  const side = useAtomValue(sideWidthAtom)
+  const panel = useAtomValue(panelWidthAtom)
   const open = useAtomValue(nowPlayingOpenAtom)
   const playing = useAtomValue(currentAtom) !== null
   const navigate = useNavigate()
@@ -66,7 +69,7 @@ function Shell() {
   // down, a scan may have finished unheard: the same refresh, once. While a scan runs, its saved tracks show on Home.
   useEffect(() => onLibrary({ progress: scanMoved, complete: () => void scanFinished(), reconnected: () => void scanFinished() }), [])
   return (
-    <div id="shell" style={style} className={playing ? undefined : 'no-player'}>
+    <div id="shell" style={{ ...style, '--side-user': `${side}px`, '--np-user': `${panel}px` } as CSSProperties} className={[playing ? '' : 'no-player', side === railWidth ? 'side-rail' : ''].filter(Boolean).join(' ') || undefined}>
       <div className="app">
         <Sidebar />
         <Rail />
@@ -98,6 +101,8 @@ function Shell() {
           </Routes>
         </div>
         {open && playing && <NowPlayingPanel style={style} />}
+        <Edge side="left" atom={sideWidthAtom} limits={sideLimits} label="Width of the sidebar" />
+        {open && playing && <Edge side="right" atom={panelWidthAtom} limits={panelLimits} label="Width of the panel" />}
       </div>
       <PlayerBar />
       <NarrowChrome />

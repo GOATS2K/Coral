@@ -8,7 +8,8 @@ looks; index.css is tidied to one line per rule with no leftovers (pixel-for-pix
 desktop app draws the same page. After the "Now" pictures the user changed the grid: a click on a cover opens the
 album's own page, as in the old discography grid, and the column beside the covers and the phone sheet go. The phone
 header stands at the left, and the desktop name line is tall enough for its descenders. The design below is what is
-there now. "Still to build" lists the rest.
+there now. The rest is built too (see "Built"): the user took the defaults for the three questions, and the review's
+points are in.
 
 ## Goal
 
@@ -86,8 +87,8 @@ coral server, with a wrapped API for the 300 releases. The older pictures (rows 
 kiruna can remove them (#479). The pictures of the column and the sheet, and every picture whose title doesn't start
 with "Now", are removed.
 
-The desktop app can't show yet: the pill bar that stays in reach while scrolling (not built, so the 300-release grid
-scrolled shows the pills gone under the top bar) and a type's See all picked from the grid.
+The "Now" pictures were taken before the desktop pill bar was built: there, the 300-release grid scrolled shows the
+pills gone under the top bar. A picture of the desktop pill bar is added before QA (the review asked for it).
 
 ## Done in the design run
 
@@ -99,30 +100,48 @@ scrolled shows the pills gone under the top bar) and a type's See all picked fro
   forward keep the view, type, sort and scroll offset, the 80 name line, the rows' hover. `ArtistPageTests` checks the counts, the names and links, the small bar, and the hover in a scrolled
   list (12 past the cover's edge, no parent cutting it). A refresh with nothing new keeps every section.
 
-## Still to build
+## Built
 
-The server's discography endpoint and paged loading, the Discography page's removal and its redirect, the artist menu
-and player bar changes, the keyboard, the desktop pill bar that stays in reach while scrolling, and the tests for those, as listed below.
+- Server: the discography endpoint and `trackCount` (below). VERSION is 2.4.0, one minor above main's 2.3.0 at the
+  last merge of main.
+- Web and desktop: the Discography page is gone. Its address and the album page's See discography open the artist page
+  (See discography at its Discography heading). The artist menu has no Discography item. Releases load 20 at a time.
+- Web: a `discography` playback context (from another app) opens the artist page and reads "Playing from <artist>".
+  The desktop app has no such context kind, so its player bar has nothing to change.
+- Desktop: the pill bar that stays in reach, only the near releases built, the remembered view.
+- Up and Down between the tracks (web), and a pick that keeps the bar in place (web and desktop).
+- The place on Back uses #471's way: `src/lib/keepPlace.ts` (`useKeepPlace`, `placeOf`) is copied as it is on #471's
+  branch, because #471 isn't merged yet. When it is, main's file takes its place with no change. Desktop already had
+  the same `KeepsPlace` and `ScrollY` as #471.
 
 ## Speed with 300 releases
 
-- Server: `GET /api/artists/{id}/discography?offset=&limit=` returns releases in the page's order with their tracks,
-  20 at a time, so the list doesn't make 300 album requests. `SimpleAlbumDto` gets `trackCount`, so a block that has
+- Server: `GET /api/artists/{id}/discography?offset=&limit=` returns releases with their tracks, 20 at a time (100 at
+  most), so the list doesn't make 300 album requests. The order is the page's types (Albums, EPs, Singles, Featured
+  in, Remixer in, Appears in), each newest first, whatever the sort on screen: a client works out which page a release
+  is on from that order. A release that isn't on its page (the library changed) loads on its own, and so does every
+  release from a server without the endpoint (older than 2.4). Desktop reads `trackCount` as optional for those
+  servers (`OPTIONAL` in generate-models.py). `SimpleAlbumDto` gets `trackCount`, so a block that has
   not loaded keeps its real height. A new endpoint and field: a minor version (`VERSION`, `docs/versioning.md`).
   `VERSION` is set to one minor above main's at merge time (main is 2.2.0 now; #466 also adds endpoints and plans
   2.3.0). After each merge of main into this branch, it is checked again: if main has moved on, this branch takes the
   next minor above it, so two branches never claim the same version. Regenerate `openapi.json`, `schema.d.ts` and
   `Models.g.cs`.
-- Web: blocks load their tracks when they come within 1,200px of the window. Blocks off screen use
-  `content-visibility: auto` with their height from `trackCount`, so 3,000 rows cost little to lay out and paint.
-- Desktop: the list is one virtualized list of heads and rows (a `VirtualizingStackPanel`), so only what shows is
-  built. Pages of 20 load as the list nears them.
-- The grid renders covers in windows of 200, as the Albums page does.
+- Web: blocks load their page of 20 when they come within 1,200px of the window, and each album of the page goes in the
+  cache. Blocks off screen use `content-visibility: auto` with their height from `trackCount` (52 a track), so 3,000
+  rows cost little to lay out and paint.
+- Desktop: each type's releases are a `VirtualizingStackPanel`, so only the releases near the window are built, and a
+  built release loads its page of 20. Before that, its rows keep their height from `trackCount`. (A single list of
+  heads and rows was planned. Releases as the items keep the approved release view, the small bar and the hover as
+  they are, and 300 releases scroll the same.)
+- The grid renders covers in windows of 200, as the Albums page does (web). On desktop the rows of covers are items of
+  the same virtualized panel.
 
 ## Keeping the place
 
-- **Sort, pills, See all, view switch:** the bar stays at the same place on screen. The page scrolls so the bar's top
-  stays where it was.
+- **Sort, pills, See all, view switch:** while the bar is stuck (desktop: while the pill bar shows), the page scrolls
+  so the bar stays where it is, 1px past its place so it stays stuck, over the start of the new list. A list too short
+  to scroll that far ends where it ends.
 - **Back from an album, forward again** (done): the same view (list or grid), the picked type, the sort and the
   scroll position.
   - Web: per history entry. The picked type and the page's scroll position are kept for each entry (`location.key`);
@@ -134,7 +153,8 @@ and player bar changes, the keyboard, the desktop pill bar that stays in reach w
 
 ## Keyboard and touch
 
-- Tab reaches the bar, then each release's row link and Play, then its rows. Up and Down move between rows.
+- Tab reaches the bar, then each release's row link and Play, then its rows. Up and Down move between the rows of all
+  releases (web; desktop's rows keep their own keys).
 - Grid: a cover is a link to the album (a tab stop; Enter, a click, middle-click and Ctrl/⌘-click work as on any
   link). Shift+F10 and the Menu key open its menu. There is no sheet or column to open or close.
 - Touch: a tap on a release's row in the list opens the album, and a tap on a cover in the grid opens the album. No
@@ -176,10 +196,10 @@ Desktop (`src/clients/Coral.Desktop`):
   (the page scrolls so the pills' top stays put). No pill bar under 2 types.
 - `Views/CardTile.axaml`, `Views/Styles.axaml`, `ViewModels/Rows.cs`: the open cover's ring is removed (done).
 - `ViewModels/ShellViewModel.cs`: `OpenDiscography` goes; its callers open the artist.
-- `ViewModels/LibraryPages.cs`, `Views/DiscographyView.axaml(.cs)`: the Discography page goes. `Groups` and `Newest`
-  move to a small static class.
+- `ViewModels/LibraryPages.cs`, `Views/DiscographyView.axaml(.cs)`: the Discography page goes. `Groups`, `Newest` and
+  `Ordered` move to the static class `Discography` in `ArtistDiscography.cs`.
 - `ViewModels/Menus.cs`: the artist menu loses "Discography". `Views/MainWindow.axaml`: its DataTemplate goes.
-- The player bar title: a Discography context opens the artist page.
+- The player bar title: nothing to change (the desktop app has no Discography context).
 - `Api/CoralApi.cs`: the discography call; `Models.g.cs` regenerated.
 
 Docs: `docs/design/web/README.md`: Cards, Artist page, Discography (folded into the artist page), Menus (Artist),
@@ -192,6 +212,8 @@ fake data.
 
 - Artist page section "Releases" → "Discography"
 - Artist page section "Appears on" → — (its releases go under "Featured in", "Remixer in" and "Appears in")
+- Discography page pills and headings "Albums", "EPs", "Singles", "Featured in", "Remixer in", "Appears in" → the same
+  words on the artist page (pills, and the type headings in All)
 - Artist page link "See discography" → "See all" (grid view, one per type)
 - Card subtitle under own types "Album · 2017" → "2017"
 - — → artist header line "2 albums · 26 EPs · 27 singles"
@@ -222,24 +244,29 @@ Web (Playwright, `e2e/artist.spec.ts`, phone and desktop):
 - Phone: the header (name, count line, buttons) starts at the left edge.
 - See all picks the type. The view choice is remembered after a reload.
 - `/artists/:id/discography` lands on the artist page.
-- Keyboard: Tab to a cover and Enter opens the album page.
+- Keyboard: Tab to a cover and Enter opens the album page. Up and Down move between the tracks of all releases.
+- One discography request for the first releases, no album requests; a server without it loads each album.
+- The album page's See discography opens the artist page at Discography. The artist menu has no Discography item.
+- 300 releases: a pill picked while the bar is stuck keeps the bar where it is.
 
 Desktop (`tests/clients/Coral.Desktop.Tests`):
-- `ArtistPageViewModel`: groups, list and grid sections, the two-row cap and See all, the pills, sort, a cover
-  opening the album, the remembered view, a refresh keeping the scroll offset, paged loading.
-- Back and forward keep the view, type, sort and scroll offset (headless window; done in `ArtistPageTests`).
+- `LibraryPageTests`: the types and their orders, the pills from All, list and grid sections, the two-row cap and See
+  all, paged loading (one request for the first 20, the next page for the 25th, no album requests), and each album
+  alone from a server without the endpoint.
+- `ArtistPageTests` (headless window, fake data): the counts, names and links, the small bar, the hover in a scrolled
+  list (12 past the cover's edge, no parent cutting it); back keeps the view, type and scroll offset; scrolled past
+  the pills, the pill bar shows under the top bar and the small bar under it, a pick in the pill bar changes the type
+  and keeps the pills where they are, and the scroll bar keeps its clicks at the bars' height; See discography opens
+  the page at its heading; with 60 releases only the near ones are built and only their page loads; the remembered
+  view.
+- `MenuTests`, `ArtistNamesTests`: the artist menu without Discography.
+- `ArtistDiscographyViewTests` draws the renders on the coral server (CORAL_VIEW_OUT), with the pill bar.
 - The name line: checked in the desktop renders (the y in "Hybrid Minds" shows).
-- With 2+ types, scrolled past the pills: the pill bar shows under the top bar, a pick changes the type, and the small
-  bar sits under the pill bar (headless window).
-- With the small bar showing, a press on the scroll bar's thumb at the height of the bar drags the page (headless
-  window).
-- Done: `ArtistPageTests` (counts, names and links, the small bar, the hover in a scrolled list).
-- The menus and the player bar title open the artist page.
-- View tests with fake data, list and grid, dark and light; `LibraryUpdateTests` updated.
 - `dotnet test`, `bun run e2e`, `bunx eslint .`.
 
-## Open questions
+## Decided
 
-1. Your most played before the discography (as drawn) or after it? Default: before, as drawn.
-2. In the grid on big screens, two rows per type and See all (as drawn), or every cover? Default: as drawn.
-3. The artist menu's "Discography" item goes (as planned), or becomes something else? Default: it goes.
+1. Your most played comes before the discography, as drawn.
+2. In the grid on big screens, two rows per type and See all, as drawn.
+3. The artist menu's "Discography" item goes.
+

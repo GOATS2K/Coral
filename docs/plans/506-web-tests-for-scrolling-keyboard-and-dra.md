@@ -25,6 +25,11 @@ Then I ran every web test in Firefox, not only the six that run there today (221
 4. **Two volume drags** (`volume.spec.ts`, `playOn.spec.ts`) expect exactly 30% and 0.8. The slider is 96 px wide and
    Firefox gives whole pixels, so it lands on 29% and 0.79. The tests must allow one pixel.
 
+5. **"a seek back into audio that was removed"** passed at first and then failed in some runs (found while building).
+   It waited for the shown position to pass 2 s in a 2.27 s track, but that moves about 4 times a second and can miss
+   it. It now reads the audio element's own time. It also compares from the track's second start, because Firefox plays
+   what it has decoded until the seek lands, which can reach into the next track. The player itself never stopped.
+
 **One real difference, listed and not fixed here:** when the next track has another sample rate (44.1 to 48 kHz),
 Firefox plays about 187 ms of silence before it. Chromium plays none (0.02 ms). I measured it once in each browser,
 with the 3 s test files, and did not look for the cause. The test allows it.
@@ -114,8 +119,8 @@ No app code changes, and no copy changes.
 - The Firefox set three times in a row in the box with 2 workers: no failure, and the time.
 - The whole suite on the phone and desktop projects, so the recorder and the wider limits still hold in Chromium. The
   limits stay tight enough to fail when the volume is off by more than a pixel.
-- Proof that the set catches the #471 fault: take the focused row out of the page again in a scratch copy, and see
-  `search-keys` fail in Firefox and pass in Chromium.
+- Proof that the set catches the #471 fault: take the focused row out of the page again, and see `search-keys` fail in
+  Firefox. (It fails in Chromium too: the test also checks that the row stays.)
 - `check-playwright.ts` passes, and fails after changing one version or taking Firefox out of the Dockerfile.
 - `smoke-playwright.mjs` in the box, with and without the sound device. `actionlint` and `eslint`.
 - The image can't be built in the box (no Docker). The pull request's `agent-image` run builds and smoke-tests it.

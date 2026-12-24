@@ -305,6 +305,13 @@ changed since."), never "remove the cover".
   the first one; at the next start, before any scan, each is finished or taken back by where the file is
   (`TagEditService.Recover`, `TagStartup`), so a killed rename keeps ids, plays and playlists. Tested with 100 kills
   (after a move, and after its path is saved).
+- **The journal holds no hashes** (the user asked whether the start needs them): the place is enough. A move never
+  overwrites, and a move in one drive is one rename, so the file is at one end. A name that only changes its case is
+  told by the name on disk. A move between drives (a folder on another mount) copies, then deletes, so both ends can
+  be there: the end the library has is whole, because its path is saved only after the move. An equal copy at the
+  other end is removed; one that differs was cut off and is set aside under a hidden `.coral-tmp` name, never deleted.
+  A tag save needs none either: its swap is one rename in the same folder, and its Undo has the kept tag and the
+  audio's digest.
 - **Folder images are never overwritten**: the folder's cover, and whatever has the new image's name, are moved into
   the save's folder first; Undo deletes only the image the save wrote, checked by its SHA-256, and moves them back.
 - Values only in Coral (rows, Coral-only covers) are undone in the database as before.

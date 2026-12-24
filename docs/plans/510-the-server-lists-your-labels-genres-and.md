@@ -110,7 +110,8 @@ becomes a task of its own. This is what that task builds:
 genre of speech. The last part is #460's rule for its offer (`SuggestFromSeconds`, `SpokenWord`). It moves to one query,
 `MixRule`, that both the list and the offer use.
 
-`PUT /api/mixes/marks` with `{ trackIds, isMix: true | false | null }` sets it for everyone on the server. It takes several tracks,
+`PUT /api/mixes/marks` with `{ trackIds, isMix: true | false | null }` sets it for everyone on the server. The apps
+name it "Remove from Mixes" and "Add to Mixes" (— → "Remove from Mixes", — → "Add to Mixes"). It takes several tracks,
 so a whole podcast album goes at once. Either all change or none.
 
 - Only tracks over 15 minutes can be marked. For "no" and "not set", shorter ones are left out. For "yes", a shorter one

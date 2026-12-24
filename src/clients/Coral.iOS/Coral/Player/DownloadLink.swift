@@ -99,6 +99,11 @@ final class DownloadLink: DownloadTransport, @unchecked Sendable {
         background.cancelAll()
     }
 
+    func ended() async {
+        await inApp.ended()
+        await background.ended()
+    }
+
     /// iOS may suspend Coral now: new transfers start in the background session, and the ones in Coral's own session
     /// start again there (with the same ids), so they go on without Coral.
     func handOver() {

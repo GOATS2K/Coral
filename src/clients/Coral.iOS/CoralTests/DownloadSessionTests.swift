@@ -31,7 +31,10 @@ final class FakeTransport: DownloadTransport, @unchecked Sendable {
     }
 
     func cancel(_ id: Int) { cancelled.append(id) }
-    func cancelAll() { cancelledAll = true }
+    func cancelAll() { cancelledAll = true; tasks = [] }
+    /// Runs while the cancelled tasks end (a file that still lands).
+    var ending: (@MainActor () async -> Void)?
+    func ended() async { await ending?() }
 
     /// Sends an event (kept until Downloads subscribes, as the real session keeps them).
     func emit(_ e: DownloadEvent) {

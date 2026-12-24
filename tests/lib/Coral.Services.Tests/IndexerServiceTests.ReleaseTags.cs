@@ -138,8 +138,53 @@ public partial class IndexerServiceTests
         Assert.Equal("2021", AlbumReleaseInfo.Date(["2019-05-14"], 2021));
         Assert.Equal("2021", AlbumReleaseInfo.Date([null], 2021));
         Assert.Null(AlbumReleaseInfo.Date([null], null));
-        // ATL read no year (a date that can't exist): the date's year
+        // ATL read no year (a date that can't exist): the date's year, when most tracks have a date of it
         Assert.Equal("2021", AlbumReleaseInfo.Date(["2021"], null));
+        Assert.Equal("2021-05-14", AlbumReleaseInfo.Date(["2021-05-14", "2021", null], null));
+        Assert.Null(AlbumReleaseInfo.Date(["2021-05-14", null], null));
+        Assert.Null(AlbumReleaseInfo.Date(["2021-05-14", "2019", null], null));
+        // A folder album: the date most tracks have, else its year
+        Assert.Equal("2021", AlbumReleaseInfo.Date(["2021-05-14", "2021", "2021"], 2021, folderAlbum: true));
+        Assert.Equal("2021-05-14", AlbumReleaseInfo.Date(["2021-05-14", "2021-05-14", "2021"], 2021, folderAlbum: true));
+    }
+
+    [SkippableFact]
+    public async Task ScanLibrary_AFolderAlbum_TakesNoValueFromOneFile()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var services = CreateServices();
+        var testFolder = Directory.CreateDirectory(TestDataRepository.GetTestFolder(Guid.NewGuid().ToString())).FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(testFolder, "Loose")).FullName;
+        var source = Directory.GetFiles(TestDataRepository.NeptuneDiscovery.LibraryPath, "*.flac").Order().First();
+        var files = new List<string>();
+        for (var i = 0; i < 4; i++)
+        {
+            var path = Path.Combine(folder, $"{i + 1:D2}.flac");
+            // No album tag. The first file has a label, a catalogue number, a UPC and a date ATL reads no year of,
+            // as of an ID3v2.3 TYER with a whole date in it
+            string[] tags = i == 0
+                ? ["-metadata", "date=2021-02-30", "-metadata", "LABEL=Alpha Records", "-metadata", "CATALOGNUMBER=ALPHA-1",
+                    "-metadata", "UPC=11111111"]
+                : [];
+            await CliWrap.Cli.Wrap("ffmpeg")
+                .WithArguments(["-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:a:0", "-map_metadata", "-1",
+                    "-t", "1", "-metadata", "artist=Neptune", "-metadata", $"title=Moon {i}", ..tags,
+                    "-c:a", "flac", "-y", path])
+                .ExecuteAsync();
+            files.Add(path);
+        }
+        var library = new MusicLibrary { LibraryPath = testFolder, AudioFiles = new List<AudioFile>() };
+
+        await ScanLibrary(services, library);
+        TestDatabase.Context.ChangeTracker.Clear();
+
+        var albumId = await AlbumIdOf(files[0]);
+        Assert.All(files, f => Assert.Equal(albumId, AlbumIdOfSync(f)));
+        var track = await TestDatabase.Context.Tracks.AsNoTracking().SingleAsync(t => t.AudioFile.FilePath == files[0]);
+        Assert.Equal("ALPHA-1", track.OwnCatalogNumber);
+        Assert.Equal(new ReleaseValues(null, null, null, null), await ReleaseValuesOf(albumId));
+        var album = await TestDatabase.Context.Albums.AsNoTracking().SingleAsync(a => a.Id == albumId);
+        Assert.DoesNotContain("alpha", album.SearchText);
     }
 
     [Fact]
@@ -249,7 +294,8 @@ public partial class IndexerServiceTests
         await context.Tracks.Where(t => t.AlbumId == albumId).ExecuteUpdateAsync(set => set
             .SetProperty(t => t.OwnLabelId, (Guid?)null).SetProperty(t => t.OwnUpc, (string?)null)
             .SetProperty(t => t.OwnCatalogNumber, "MOON-001").SetProperty(t => t.OwnReleaseDate, "2021")
-            .SetProperty(t => t.TrackNumber, t => t.Title == "Moon 2" ? 6357024 : t.TrackNumber));
+            .SetProperty(t => t.TrackNumber, t => t.Title == "Moon 2" ? 6357024 : t.TrackNumber)
+            .SetProperty(t => t.SearchText, t => t.Title));
         await context.Albums.Where(a => a.Id == albumId).ExecuteUpdateAsync(set => set
             .SetProperty(a => a.LabelId, (Guid?)null).SetProperty(a => a.Upc, (string?)null)
             .SetProperty(a => a.ReleaseDate, "2021"));
@@ -278,6 +324,17 @@ public partial class IndexerServiceTests
         Assert.Equal("2021", missing.OwnReleaseDate);
         Assert.Equal(6357024, missing.TrackNumber);
         Assert.Equal(hashes, files.Take(2).Select(f => new { Hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f))), Written = File.GetLastWriteTimeUtc(f) }).ToList());
+        // TrackSearch was filled once, and its update trigger is back
+        Assert.Equal(await context.Tracks.CountAsync(),
+            await context.Database.SqlQueryRaw<int>("SELECT count(*) AS Value FROM TrackSearch").SingleAsync());
+        var byLabel = await context.Database
+            .SqlQueryRaw<string>("SELECT id AS Value FROM TrackSearch WHERE TrackSearch MATCH '\"moon records\"'").ToListAsync();
+        Assert.Equal(2, byLabel.Count);
+        await context.Tracks.Where(t => t.Title == "Moon 0")
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.SearchText, "saturn"));
+        Assert.Single(await context.Database
+            .SqlQueryRaw<string>("SELECT id AS Value FROM TrackSearch WHERE TrackSearch MATCH 'saturn'").ToListAsync());
+        await TrackSearchText.Refresh(context, trackIds, CancellationToken.None);
 
         // Back, and run again: its number goes, and a second run changes nothing else
         File.Move(hidden, files[2]);

@@ -114,7 +114,13 @@ its saved tracks. It follows the pattern of `AlbumTypes.Refresh`:
 - For each value: the one most tracks have. Tracks without one don't vote. A tie goes to the smallest value
   (ordinal), and for labels to the smallest name. No value on any track: null. So a removed tag clears it.
 - The date: the most precise dates of the album's year win. Among those, the most common one, and on a tie the
-  earliest. With no date in that year: the year alone, or null when the album has no year.
+  earliest. With no date in that year: the year alone.
+- An album without a year takes the year most of its tracks have a date of. When fewer than half of its tracks have
+  a date of one year, its date is null. (QA: a folder of 347 loose tracks took a full date from 1 track.)
+- A folder album (no track has an album tag) takes a label, catalogue number, UPC or date only when more than half
+  of its tracks have it. Else the date is its year alone, and the others are null. So one file never decides for a
+  folder of loose files. Albums with a name keep the rule above: a label on a few tracks of a release still counts.
+  A track stored before `OwnAlbumTagged` was kept counts as untagged when its album is named after its folder.
 - It writes only the albums that change, with `ExecuteUpdateAsync` in chunks, and returns their ids.
 
 `RefreshAlbums` in `IndexerService` calls it after `AlbumTypes`, with each batch and after the scan. Joined albums
@@ -173,7 +179,11 @@ also the width of the art on the other track rows. The design rules say 40.
    it reads the tags with `AtlFile.Read`. That reads tags only, no audio. It sets the four `Own…` values, and the
    track number to null when it is above 9999. It saves in batches of 500. Then it runs `AlbumReleaseInfo.Refresh`
    for all albums, `AlbumSearchText.Refresh` for those that changed, and rebuilds the search text of the tracks it
-   read. A missing or unreadable file is skipped with a warning. It never moves a track between albums. Album and
+   read. Through the trigger `Tracks_fts_au` each track costs about 12 to 30 ms in a big library (its DELETE reads
+   all of `TrackSearch`, since `id` is UNINDEXED): 6 to 7 minutes for 28,752 tracks. So
+   `TrackSearchText.RefreshMany` does it in one transaction: it drops the trigger, writes the texts, fills
+   `TrackSearch` once from `Tracks`, and creates the trigger again. That takes under 4 s for 28,752 tracks.
+   Stopped in the middle, the transaction is rolled back and the trigger stays. A missing or unreadable file is skipped with a warning. It never moves a track between albums. Album and
    track ids, added dates, plays, playlists and favourites stay. Stopped half way, it runs again from the start, and
    the result is the same.
    The migration never changes `ReleaseYear`, `OwnReleaseYear` or any other grouping field. An album with a date
@@ -195,10 +205,12 @@ The log is copy too. New lines only. No existing line changes.
   written. Albums keep their year only."
 - At the start of the migration (the user asked for a line at the start and the end, with the count and the time):
   — → "Reading labels, catalogue numbers, UPCs and dates of {Count} tracks"
+- About every 30 s while it reads files: — → "Read the tags of {Done} of {Count} tracks"
 
-**How long for 30,000 tracks:** in the trial run the migration read the test library's 596 tracks in 2.6 s, about
-4.4 ms a track with the database work. That is about 2 to 3 minutes for 30,000 tracks on a local disk. On a network
-drive each file costs a few round trips, so it can take several times longer. It runs once, in the background,
+**How long for 30,000 tracks:** QA measured 1,133 s for 28,752 tracks on a hard disk, and 6 to 7 minutes of that was
+the search text through the trigger. Without the trigger that part takes seconds, so about 12 minutes are left for
+reading the files on that disk. On a local SSD with cached files it is about 2 to 3 minutes. On a network drive each
+file costs a few round trips, so it can take longer. It runs once, in the background,
 after an update. The app works while it runs, and only scans wait. Stopping Coral in the middle is harmless: each
 batch of 500 is saved whole, and the next start runs it again from the start. After it, #462's correction reads the
 loose files again in the first scan.
@@ -258,17 +270,18 @@ server. The data migration runs at start. Then a small query in `/job/work` (the
 with a label, a catalogue number, a UPC and a full date, per format, before and after. That list goes in the PR, with
 the time the migration took. It is not merged before the user has seen it.
 
-Result (main's database of the test library, then this branch's server; albums per their files' type):
+Result (main's database of the test library, then this branch's server; albums per their files' type). The test
+library of this run: 34 albums, 300 tracks.
 
 | Format | Albums | Label before → after | Catalogue number | UPC | Full date |
 |---|---|---|---|---|---|
-| FLAC | 4 | 4 → 4 | 1 → 1 | 0 → 3 | 0 → 0 |
-| M4A | 26 | 0 → 14 | 0 → 7 | 0 → 12 | 0 → 0 |
-| MP3 | 1 | 0 → 1 | 0 → 0 | 0 → 0 | 0 → 0 |
-| All | 31 | 4 → 19 | 1 → 8 | 0 → 15 | 0 → 0 |
+| FLAC | 26 | 21 → 21 | 12 → 12 | 0 → 17 | 0 → 2 |
+| MP3 | 7 | 0 → 0 | 0 → 1 | 0 → 0 | 0 → 0 |
+| WAV | 1 | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| All | 34 | 21 → 21 | 12 → 13 | 0 → 17 | 0 → 2 |
 
-The test library has no WAV, AIFF or OGG files and no full dates: tests cover those. The same 31 albums and 596
-tracks, with the same ids.
+The migration took 5.1 s. The same 34 albums and 300 tracks, with the same ids, names and years. The test library
+has no AIFF, M4A or OGG files: tests cover those.
 
 ## Open questions
 

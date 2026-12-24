@@ -39,6 +39,10 @@ public static class CommonEncoderMethods
     public static int RequireBitrate(TranscodingJobRequest request) =>
         request.Bitrate ?? throw new ArgumentException($"{request.Format} needs a bitrate.");
 
+    /// <summary>FFmpeg arguments that read the source from the request's start. It jumps there: an hour in takes no longer.</summary>
+    public static string[] Source(TranscodingJobRequest request) =>
+        [.. request.Start > 0 ? ["-ss", $"{request.Start}"] : Array.Empty<string>(), "-i", request.SourceTrack.AudioFile.FilePath];
+
     /// <summary>FFmpeg arguments that write an HLS playlist with the given segment type.</summary>
     public static string[] HlsArguments(HlsSegmentType segmentType)
     {

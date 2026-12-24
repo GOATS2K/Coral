@@ -49,20 +49,21 @@ struct LabelPage: View {
     let name: String
     @AppStorage("libraryLayout") private var layout = "list"
     @State private var oldestFirst = false
+    @State private var titleInBar = false
 
     var body: some View {
         let label = app.facets.label(name)
         let groups = LibraryFacets.byYear(label?.albums ?? [], oldestFirst: oldestFirst)
         LibraryShell(route: .label(name), title: name, trailing: {
             HStack(spacing: 4) {
-                Button { oldestFirst.toggle() } label: {
+                if !titleInBar { Button { oldestFirst.toggle() } label: {
                     Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).frame(width: 44, height: 44)
                 }
                 .buttonStyle(IconButtonStyle())
-                .accessibilityLabel(oldestFirst ? "Sort: oldest first" : "Sort: newest first")
+                .accessibilityLabel(oldestFirst ? "Sort: oldest first" : "Sort: newest first") }
                 LayoutSwitch()
             }
-        }) {
+        }, titleInBar: $titleInBar) {
             if let label {
                 Text(line(label)).font(.subheadline).foregroundStyle(Theme.accessoryDim).monospacedDigit().padding(.top, -14)
                 PlayShuffle(name: name, play: { play(label, shuffled: false) }, shuffle: { play(label, shuffled: true) }, fill: true)

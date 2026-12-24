@@ -10,7 +10,7 @@ import { proxyLine } from '../ui/States'
 import { GpuOffer } from '../ui/GpuOffer'
 
 /** Sign in: a centred column on the coral Wash with one glass field group and a 50px button. */
-function Column({ wide, children }: { wide?: boolean; children: ReactNode }) {
+export function Column({ wide, children }: { wide?: boolean; children: ReactNode }) {
   // A cover-tinted surface in Coral's own hue: placeholders and icons use its hue-tinted secondary.
   const light = useAtomValue(isLightAtom)
   const style = { '--wash-secondary': coverVars(coral, light)['--wash-secondary'] } as CSSProperties
@@ -80,15 +80,15 @@ const PlusIcon = () => (
 )
 
 
-function Credentials({ username, password, setUsername, setPassword, error }: {
-  username: string; password: string; setUsername: (s: string) => void; setPassword: (s: string) => void; error?: boolean
+export function Credentials({ username, password, setUsername, setPassword, error, noFocus }: {
+  username: string; password: string; setUsername: (s: string) => void; setPassword: (s: string) => void; error?: boolean; noFocus?: boolean
 }) {
   const [show, setShow] = useState(false)
   return (
     <div className="auth-group">
       <label className="auth-row">
         <span className="ico"><UserIcon /></span>
-        <input autoComplete="username" placeholder="Username" aria-label="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
+        <input autoComplete="username" placeholder="Username" aria-label="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus={!noFocus} />
       </label>
       {!error && <div className="auth-sep" />}
       <label className={`auth-row${error ? ' bad' : ''}`}>

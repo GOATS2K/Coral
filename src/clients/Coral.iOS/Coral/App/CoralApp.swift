@@ -123,6 +123,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             QueueNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.queueNotice)
         }
+        .overlay(alignment: .bottom) { MixNoticeView().padding(.bottom, 146).animation(Theme.ease, value: app.facets.notice) }
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 146).animation(Theme.ease, value: app.nav.toast) }
         .overlay(alignment: .bottom) { RemoteBannerView().padding(.bottom, 146) }
         .overlay { OfflineInfo() }
@@ -276,14 +277,16 @@ struct AppBackground: View {
     @Environment(AppModel.self) private var app
     private let section: Section?
     private let active: Bool
-    init(active: Bool) { section = nil; self.active = active }
+    /// The Library tab has no cover glow: its pages are full of covers of their own.
+    private let glow: Bool
+    init(active: Bool, glow: Bool = true) { section = nil; self.active = active; self.glow = glow }
     /// Behind a tab: it animates while the tab is selected and at its root (a page covers it with its own Wash).
-    init(section: Section) { self.section = section; active = false }
+    init(section: Section) { self.section = section; active = false; glow = section != .library }
     var body: some View {
         ZStack {
             Theme.ground
             DotGrid(paused: !(section.map { app.nav.tab == $0 && app.nav.stacks[$0]!.routes.isEmpty } ?? active) || app.nav.nowPlayingOpen)
-            CoverGlow()
+            if glow { CoverGlow() }
         }
         .ignoresSafeArea()
     }

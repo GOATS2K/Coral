@@ -131,11 +131,14 @@ struct MixesPage: View {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(mixes.enumerated()), id: \.element.id) { i, t in
                         MixRow(track: t) { if !app.explainGreyed(t) { player.shuffle = false; player.play(tracks: mixes, at: i, from: "Mixes") } }
+                            .modifier(SwipeToRemove(enabled: true, title: "Remove", actionName: "Remove from Mixes") {
+                                withAnimation(Theme.ease) { app.facets.removeFromMixes(t) }
+                            })
                     }
                 }
                 .padding(.top, -8)
             } else if mixes != nil {
-                Text("Tracks of 20 minutes or more appear here.").font(.subheadline).foregroundStyle(Theme.accessoryDim)
+                Text("Tracks of 30 minutes or more appear here.").font(.subheadline).foregroundStyle(Theme.accessoryDim)
             } else {
                 Spinner().frame(maxWidth: .infinity).padding(.top, 30)
             }

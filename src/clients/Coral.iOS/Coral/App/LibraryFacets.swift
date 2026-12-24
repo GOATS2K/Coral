@@ -46,11 +46,16 @@ final class LibraryFacets {
     }
 
     private(set) var lists = Lists()
-    /// The tracks of 20 minutes or more, longest first (nil until the track list loaded).
+    /// The tracks of 30 minutes or more, longest first (nil until the track list loaded), without the removed ones.
     private(set) var mixes: [Track]?
+    /// Every track of 30 minutes or more.
+    @ObservationIgnored private var long: [Track]?
+    /// The tracks the user took off Mixes. (Design branch: kept on this phone; the server will keep it.)
+    private(set) var notMixes = Set(UserDefaults.standard.stringArray(forKey: "designNotMixes") ?? [])
+    var notice: MixNotice?
     @ObservationIgnored private var built: [Album]?
 
-    nonisolated static let mixSeconds = 20 * 60
+    nonisolated static let mixSeconds = 30 * 60
 
     func update(albums: [Album]) async {
         guard built != albums else { return }
@@ -62,10 +67,38 @@ final class LibraryFacets {
 
     func update(tracks: [Track]?) async {
         guard let tracks else { return }
-        mixes = await Task.detached(priority: .userInitiated) {
+        long = await Task.detached(priority: .userInitiated) {
             tracks.filter { Int($0.durationInSeconds) >= Self.mixSeconds }.sorted { $0.durationInSeconds > $1.durationInSeconds }
         }.value
+        showMixes()
     }
+
+    /// Takes `track` off the list, and offers the other mixes of its album.
+    func removeFromMixes(_ track: Track) {
+        let more = (mixes ?? []).filter { $0.album.id == track.album.id && $0.id != track.id }.map(\.id)
+        set(notMixes.union([track.id]))
+        notice = MixNotice(removed: [track.id], more: more)
+    }
+
+    func removeMore(_ n: MixNotice) {
+        set(notMixes.union(n.more))
+        notice = MixNotice(removed: n.removed + n.more)
+    }
+
+    func undo(_ n: MixNotice) {
+        set(notMixes.subtracting(n.removed))
+        notice = nil
+    }
+
+    func addToMixes(_ track: Track) { set(notMixes.subtracting([track.id])) }
+
+    private func set(_ ids: Set<String>) {
+        notMixes = ids
+        UserDefaults.standard.set(Array(ids), forKey: "designNotMixes")
+        showMixes()
+    }
+
+    private func showMixes() { mixes = long.map { l in l.filter { !notMixes.contains($0.id) } } }
 
     func label(_ name: String) -> AlbumGroup? { lists.labels.first { $0.name == name } }
     func genre(_ name: String) -> AlbumGroup? { lists.genres.first { $0.name == name } }

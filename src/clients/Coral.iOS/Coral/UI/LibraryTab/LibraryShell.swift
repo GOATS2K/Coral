@@ -26,7 +26,7 @@ struct LibraryShell<Content: View, Trailing: View>: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             PageBar(back: app.backTitle(route, in: section), title: scrolled ? title : nil, frosted: scrolled, trailing: trailing)
         }
-        .background { AppBackground(active: app.nav.tab == section && app.nav.stacks[section]!.routes.last == route) }
+        .background { AppBackground(active: app.nav.tab == section && app.nav.stacks[section]!.routes.last == route, glow: false) }
         .overlay(alignment: .bottom) { BottomScrim() }
         .toolbar(.hidden, for: .navigationBar)
         // A launch can open this page before the overview.

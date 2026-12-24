@@ -105,7 +105,7 @@ public class FavoritesPerUserTests(DatabaseFixture fixture) : TransactionTestBas
         db.Context.FavoriteArtists.Add(new FavoriteArtist { Id = Guid.NewGuid(), ArtistId = db.Slay.Id, UserId = bob });
         await db.Context.SaveChangesAsync();
         db.Context.ChangeTracker.Clear();
-        var names = new ArtistNamesService(db.Context, new ArtistListService(db.Context),
+        var names = new ArtistNamesService(db.Context, new ArtistListService(db.Context), new ScanChannel(),
             Substitute.For<ILogger<ArtistNamesService>>());
 
         var merge = await names.Merge(db.Lenzman.Id, [db.Slay.Id]);

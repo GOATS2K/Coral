@@ -24,6 +24,9 @@ namespace Coral.Services
     ///   then the albums of matching tracks, in the order of their best track.
     /// - Artists: direct name matches by bm25, then the artists of matching tracks, in the order of their best track.
     ///
+    /// Matches with the same bm25 keep one order (the search row, then a track's artists in their order), so each match
+    /// is on exactly one page.
+    ///
     /// Paging (offset/limit):
     /// - type All: tracks are paged; artists, albums and the top result come once, on offset 0
     ///   (the first `limit` of each). Later pages carry tracks only. AvailableRecords/TotalRecords count tracks.
@@ -101,17 +104,18 @@ namespace Coral.Services
                 .SqlQueryRaw<RankedTrack>(
                     "SELECT t.Id AS Id, t.AlbumId AS AlbumId FROM TrackSearch "
                     + "JOIN Tracks t ON t.Id = TrackSearch.id "
-                    + "WHERE TrackSearch MATCH {0} ORDER BY bm25(TrackSearch)", ftsQuery)
+                    + "WHERE TrackSearch MATCH {0} ORDER BY bm25(TrackSearch), TrackSearch.rowid", ftsQuery)
                 .ToListAsync();
             var directAlbumIds = await RankedIds(
-                "SELECT id AS Value FROM AlbumSearch WHERE AlbumSearch MATCH {0} ORDER BY bm25(AlbumSearch)", ftsQuery);
+                "SELECT id AS Value FROM AlbumSearch WHERE AlbumSearch MATCH {0} ORDER BY bm25(AlbumSearch), rowid", ftsQuery);
             var directArtistIds = await RankedIds(
-                "SELECT id AS Value FROM ArtistSearch WHERE ArtistSearch MATCH {0} ORDER BY bm25(ArtistSearch)", ftsQuery);
+                "SELECT id AS Value FROM ArtistSearch WHERE ArtistSearch MATCH {0} ORDER BY bm25(ArtistSearch), rowid", ftsQuery);
             var trackArtistIds = await RankedIds(
                 "SELECT awr.ArtistId AS Value FROM TrackSearch "
                 + "JOIN ArtistWithRoleTrack x ON x.TracksId = TrackSearch.id "
                 + "JOIN ArtistsWithRoles awr ON awr.Id = x.ArtistsId "
-                + "WHERE TrackSearch MATCH {0} ORDER BY bm25(TrackSearch)", ftsQuery);
+                + "WHERE TrackSearch MATCH {0} "
+                + "ORDER BY bm25(TrackSearch), TrackSearch.rowid, x.AppearanceOrder, awr.Id", ftsQuery);
 
             rankedTracks = await ArtistMatchesFirst(rankedTracks.DistinctBy(t => t.Id).ToList(), directArtistIds);
             var trackIds = rankedTracks.Select(t => t.Id).ToList();

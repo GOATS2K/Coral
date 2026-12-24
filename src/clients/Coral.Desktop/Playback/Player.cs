@@ -457,6 +457,44 @@ public sealed partial class Player : ObservableObject
         return items.Select(x => x.Id).ToList();
     }
 
+    /// <summary>
+    /// The rest of a long list joins the queue that has started: before and after it, or among the tracks to come with
+    /// shuffle on. The playing track goes on.
+    /// </summary>
+    public void FillAround(IReadOnlyList<SimpleTrackDto> before, IReadOnlyList<SimpleTrackDto> after)
+    {
+        if (Remote is not null || Index is not { } i) return;
+        var first = Playable(before.Select(t => new QueueItem(t, null)).ToList());
+        var last = Playable(after.Select(t => new QueueItem(t, null)).ToList());
+        if (first.Count + last.Count == 0) return;
+        DropPendingAuto();
+        if (Shuffle)
+        {
+            _unshuffled = [.. first.Select(q => q.Id), .. _unshuffled, .. last.Select(q => q.Id)];
+            EditQueue(q =>
+            {
+                var rest = q.Skip(i + 1).Concat(first).Concat(last).OrderBy(_ => Random.Shared.Next()).ToList();
+                q.RemoveRange(i + 1, q.Count - i - 1);
+                q.AddRange(rest);
+            });
+        }
+        else if (first.Count == 0 && i < _queue.Count - 1)
+        {
+            // The next track stays the next: the audio engine has it already.
+            _queue.AddRange(last);
+            Changed();
+        }
+        else
+        {
+            EditQueue(q =>
+            {
+                q.InsertRange(0, first);
+                q.AddRange(last);
+            });
+        }
+        Reseed();
+    }
+
     /// <summary>Play next: right after the playing track, in order. Nothing playing yet starts the first one.</summary>
     public IReadOnlyList<Guid> PlayNext(IReadOnlyList<QueueItem> items)
     {

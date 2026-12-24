@@ -159,7 +159,7 @@ The play call uses the same rule, so such albums come last in order.
   `/api/albums/all`), and the schema filter, which writes the fields' descriptions
 - `src/clients/Coral.Desktop/Api/generate-models.py` and `src/clients/Coral.iOS/scripts/generate-client.sh`: `genres` optional
 - Made by the build and scripts: `openapi.json`, Coral.Web's `schema.d.ts`, Desktop's `Models.g.cs`
-- `VERSION`: one minor above main when this is merged (now 2.4.0, which #489 takes too)
+- `VERSION`: 2.5.0, one minor above main (#489 took 2.4.0)
 
 Only additions, so older apps go on working. #489 changes the same `LibraryService` and gives Unknown Albums no year
 and no label. They then have no label or year here either. Whichever merges second merges main and runs all tests.

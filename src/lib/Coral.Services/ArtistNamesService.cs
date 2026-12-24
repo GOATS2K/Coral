@@ -2,6 +2,7 @@ using System.Text;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto.Models;
+using Coral.Services.ChannelWrappers;
 using Coral.Services.Indexer;
 using Diacritics.Extensions;
 using Microsoft.EntityFrameworkCore;
@@ -80,12 +81,15 @@ public class ArtistNamesService : IArtistNamesService
 
     private readonly CoralDbContext _context;
     private readonly IArtistListService _artistList;
+    private readonly IScanChannel _scanChannel;
     private readonly ILogger<ArtistNamesService> _logger;
 
-    public ArtistNamesService(CoralDbContext context, IArtistListService artistList, ILogger<ArtistNamesService> logger)
+    public ArtistNamesService(CoralDbContext context, IArtistListService artistList, IScanChannel scanChannel,
+        ILogger<ArtistNamesService> logger)
     {
         _context = context;
         _artistList = artistList;
+        _scanChannel = scanChannel;
         _logger = logger;
     }
 
@@ -368,7 +372,9 @@ public class ArtistNamesService : IArtistNamesService
         await Recredit(tracks);
         await MoveFavorites(ids, kept.Id);
         await Finish([kept.Name]);
+        var regroup = await UnknownAlbumsToRegroup();
         await transaction.CommitAsync();
+        await QueueRegroups(regroup);
 
         _logger.LogInformation("Merged {Merged} into {Artist} ({Tracks} tracks)",
             string.Join(", ", rule.Entries.Select(e => e.Name)), kept.Name, tracks.Count);
@@ -446,7 +452,9 @@ public class ArtistNamesService : IArtistNamesService
         var mergedIds = merged.Where(a => a.Name != name).Select(a => a.Id).ToList();
         await MoveFavorites(mergedIds, rule.ArtistId);
         await Finish([name]);
+        var regroup = await UnknownAlbumsToRegroup();
         await transaction.CommitAsync();
+        await QueueRegroups(regroup);
 
         _logger.LogInformation("{Name} is one artist from now on ({Tracks} tracks)", name, inTags.Count);
         return new ArtistNamesResult(ArtistNamesOutcome.Done, rule.Id, await ListItem(rule.ArtistId));
@@ -534,7 +542,9 @@ public class ArtistNamesService : IArtistNamesService
         await _context.SaveChangesAsync();
         await Recredit(tracks);
         await Finish([rule.Name]);
+        var regroup = await UnknownAlbumsToRegroup();
         await transaction.CommitAsync();
+        await QueueRegroups(regroup);
 
         _logger.LogInformation("Undid the {Kind} rule for {Name} ({Tracks} tracks)", rule.Kind, rule.Name, tracks.Count);
         return true;
@@ -636,6 +646,37 @@ public class ArtistNamesService : IArtistNamesService
             await _context.Artists.Where(a => a.Name == name)
                 .ExecuteUpdateAsync(set => set.SetProperty(a => a.SearchText, searchText));
         }
+    }
+
+    /// <summary>
+    /// The music folders where a track's Unknown Album (one for each artist) has another artist by the rules as they are
+    /// now. Marked in the rule's transaction, so a stop before the regroup ran leaves it for the next start.
+    /// </summary>
+    private async Task<List<MusicLibrary>> UnknownAlbumsToRegroup()
+    {
+        var rules = await ArtistNameRules.Load(_context);
+        var tracks = await _context.Tracks
+            .Where(t => t.OwnGroupKey != null && t.OwnGroupKey.StartsWith(UnknownAlbum.KeyPrefix))
+            .Select(t => new { t.AudioFile.LibraryId, t.OwnGroupKey, t.OwnAlbumArtistTag, t.ArtistTag })
+            .Distinct()
+            .ToListAsync();
+        var changed = tracks
+            .Where(t => UnknownAlbum.GroupKey(UnknownAlbum.Artist(t.OwnAlbumArtistTag, t.ArtistTag, rules)) != t.OwnGroupKey)
+            .ToList();
+        var libraryIds = changed.Select(t => t.LibraryId).Distinct().ToList();
+        // Only the folders of these files are read again
+        var keys = changed.Select(t => t.OwnGroupKey).Distinct().ToList();
+        await _context.Tracks.Where(t => keys.Contains(t.OwnGroupKey))
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.GroupedBy, (AlbumsWithoutName?)null));
+        await _context.MusicLibraries.Where(l => libraryIds.Contains(l.Id))
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumNamesPending, true));
+        return await _context.MusicLibraries.AsNoTracking().Where(l => libraryIds.Contains(l.Id)).ToListAsync();
+    }
+
+    private async Task QueueRegroups(List<MusicLibrary> libraries)
+    {
+        foreach (var library in libraries)
+            await _scanChannel.Queue(new ScanJob(library, ScanType.Regroup, RequestId: Guid.NewGuid()));
     }
 
     private static string SearchText(IEnumerable<string> names)

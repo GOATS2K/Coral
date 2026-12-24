@@ -72,6 +72,8 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     public bool Sticky { get; init; }
     /// <summary>The can't-play banner: the pill opens the Play on menu (a quiet pill), and the banner stays while it's open.</summary>
     public bool OpensMenu { get; init; }
+    /// <summary>The pill in the Pill fill: it opens a menu, or it is "Show log".</summary>
+    public bool QuietPill { get => field || OpensMenu; init; }
 }
 
 /// <summary>A name in the album artist chooser (60px row: person tile, name 17, chevron).</summary>

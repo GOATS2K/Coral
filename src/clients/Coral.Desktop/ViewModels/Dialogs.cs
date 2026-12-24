@@ -246,3 +246,13 @@ public sealed partial class ShellViewModel
             GoPlaylists();
         });
 }
+
+/// <summary>Design option B for the start after a crash: a dialog. Show log keeps it open; Continue, Enter and Esc close it.</summary>
+public sealed partial class ClosedUnexpectedlyDialog(Action showLog)
+{
+    public string Title => Problems.Closed;
+    public string Body => "The log has the details.";
+
+    [RelayCommand]
+    private void ShowLog() => showLog();
+}

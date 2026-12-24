@@ -79,7 +79,8 @@ No server or API change.
 - `testWrongPasswordShowsError` and the shared `signIn()`: wait for the server's answer, press "Use a username and
   password" when it is there, then type. Without this they fail, since the card replaces the fields.
 - New `testUsernameAndPasswordInstead`: the button brings the fields back, "Sign in without a password" brings the
-  card back, and the password is empty when the fields show again. A changed address brings the fields back at once.
+  card back, and the password is empty when the fields show again.
+- New `testNewAddressBringsTheFieldsBack`: with the card showing, a changed address brings the fields back at once.
 - `testWrongPasswordShowsError` then presses "Sign in without a password" and checks that the error is gone.
 - New `testSignOutStaysSignedOut`: sign in without a password, sign out, wait for the card, and check that the sign-in
   screen is still there and Home is not.

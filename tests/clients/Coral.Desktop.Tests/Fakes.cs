@@ -82,6 +82,33 @@ internal static class Make
     /// Task comes back null and throws past the shell's catch: <c>Me()</c> is "tester" (an admin with
     /// <paramref name="admin"/>), and playlists, hidden tracks and devices are empty. Tests stub over these when they need other data.
     /// </summary>
+    /// <summary>
+    /// The Tracks page's list (page and shuffle) over these tracks, as the server answers: sorted by title, Find in the
+    /// title, artists and album, and random tracks with no tracks over 20 minutes (empty Find).
+    /// </summary>
+    public static void ServeTracks(ICoralApi api, IReadOnlyList<SimpleTrackDto> tracks)
+    {
+        IReadOnlyList<SimpleTrackDto> Found(string find) => tracks
+            .Where(t => find.Length == 0 || t.Title.Contains(find, StringComparison.OrdinalIgnoreCase)
+                        || t.Album.Name.Contains(find, StringComparison.OrdinalIgnoreCase)
+                        || t.Artists.Any(a => a.Name.Contains(find, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ToList();
+        api.TrackPage(Arg.Any<TrackSort>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var list = Found(ci.ArgAt<string>(1));
+                return Task.FromResult(new TrackPageDto { Total = list.Count, Tracks = list.Skip(ci.ArgAt<int>(2)).Take(ci.ArgAt<int>(3)).ToList() });
+            });
+        api.Shuffle(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var find = ci.ArgAt<string>(0);
+                IReadOnlyList<SimpleTrackDto> picked = Found(find).Where(t => find.Length > 0 || t.DurationInSeconds <= 1200)
+                    .OrderBy(_ => Random.Shared.Next()).Take(ci.ArgAt<int>(1)).ToList();
+                return Task.FromResult(picked);
+            });
+    }
+
     public static ICoralApi Api() => Api(admin: false);
 
     /// <inheritdoc cref="Api()"/>
@@ -104,6 +131,7 @@ internal static class Make
             .Returns(Task.FromResult(new UserDto { Id = Guid.NewGuid(), Username = "tester", Role = admin ? UserRole.Admin : UserRole.User, HasPassword = true }));
         api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
         api.ExcludedTracks(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ExcludedTrackDto>>([]));
+        ServeTracks(api, []);
         api.Devices(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DeviceDto>>([]));
         api.LogPlay(Arg.Any<LogPlayRequest>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         api.UpdatePlay(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);

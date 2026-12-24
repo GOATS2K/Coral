@@ -29,6 +29,7 @@ namespace Coral.Api
             services.AddScoped<Coral.Database.ICurrentUser, HttpCurrentUser>();
             services.AddScoped<IFavoritedMappingHelper, FavoritedMappingHelper>();
             services.AddScoped<ILibraryService, LibraryService>();
+            services.AddSingleton<TrackListCache>();
             services.AddScoped<IIndexerService, IndexerService>();
             // A factory: the constructor's optional migration list is for tests, and DI would hand it an empty one
             services.AddSingleton<Coral.Services.DataMigrations.DataMigrationStatus>();

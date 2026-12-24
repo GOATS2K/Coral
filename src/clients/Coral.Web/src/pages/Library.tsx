@@ -1,20 +1,22 @@
-import { useAtom, useAtomValue } from 'jotai'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { getDefaultStore, useAtom, useAtomValue } from 'jotai'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { api, art, get, type Playlist, type SimpleAlbum, type Track } from '../api/client'
-import { remember, trackArtists } from '../lib/albums'
+import { api, art, get, type Playlist, type Schemas, type SimpleAlbum, type Track } from '../api/client'
+import { remember } from '../lib/albums'
 import { plural, totalLength } from '../lib/format'
 import { offlineAtom } from '../state/net'
 import { useCoverStyle, useServer } from '../lib/hooks'
 import { keys, loadArtist, loadExcluded } from '../api/queries'
-import { useWindowed } from '../lib/windowed'
+import { useMore, useWindowed } from '../lib/windowed'
 import * as engine from '../player/engine'
 import {
   albumsAtom, albumsSortAtom, albumsViewAtom, artistsSortAtom, contextAtom, currentAtom, discographySortAtom, discographyViewAtom,
-  pausedAtom, tracksSortAtom,
+  pausedAtom, queueAtom, tracksSortAtom,
 } from '../state/atoms'
 import { addTracksToPlaylist, playlistMenu, trackMenu } from '../lib/menus'
 import { openMenuAt, type MenuSpec } from '../state/menu'
+import { showToast } from '../state/toast'
 import { go } from '../lib/nav'
 import { AlbumCard, PlaylistCard } from '../ui/Cards'
 import { Mosaic } from '../ui/Cover'
@@ -30,8 +32,9 @@ const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensiti
 const newest = (x: SimpleAlbum, y: SimpleAlbum) => (y.releaseYear || 0) - (x.releaseYear || 0) || y.createdAt.localeCompare(x.createdAt)
 
 /** Rows with 40px art, title, artist and duration (Playlist, Favourites, Tracks). */
-function TrackList({ tracks, context, all, menuFor }: {
+function TrackList({ tracks, context, all, menuFor, onPlay }: {
   tracks: Track[]; context: { kind: 'playlist' | 'favourites' | 'tracks'; id: string }; all?: Track[]; menuFor?: (t: Track, i: number) => MenuSpec
+  onPlay?: (i: number) => void
 }) {
   const current = useAtomValue(currentAtom)
   const playing = useAtomValue(contextAtom)
@@ -42,7 +45,7 @@ function TrackList({ tracks, context, all, menuFor }: {
     <div role="list" className="tracks">
       {tracks.map((t, i) => (
         <TrackRow key={`${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
-          onPlay={() => engine.playTracks(queue, i, context)} menu={() => menuFor ? menuFor(t, i) : trackMenu(t)} />
+          onPlay={() => onPlay ? onPlay(i) : engine.playTracks(queue, i, context)} menu={() => menuFor ? menuFor(t, i) : trackMenu(t)} />
       ))}
     </div>
     </PickList.Provider>
@@ -288,31 +291,90 @@ export function Recent() {
 
 const trackSorts = [{ value: 'title', label: 'Title' }, { value: 'artist', label: 'Artist' }, { value: 'album', label: 'Album' }]
 
+const serverSort = { title: 'Title', artist: 'Artist', album: 'Album' } as const satisfies Record<string, Schemas['TrackSort']>
+const tracksContext = { kind: 'tracks', id: 'tracks' } as const
+/** The queue holds at most this many tracks from Tracks on, loaded in one request. */
+const queueMax = 500
+/** And up to this many before the clicked row, for Previous. */
+const queueBefore = 100
+
+let tracksPlays = 0
+/**
+ * Plays what the server answers from `start` (`shuffle` as playTracks). Another play started while it loads wins: a
+ * later Tracks click counts up, and any other play replaces the queue's first entry. Then this answer is dropped.
+ */
+async function playFromServer(load: () => Promise<Track[]>, start: number, shuffle: boolean | undefined, failed: string) {
+  const n = ++tracksPlays
+  const store = getDefaultStore()
+  const first = () => store.get(queueAtom)[0]?.key
+  const before = first()
+  const latest = () => n === tracksPlays && first() === before
+  try {
+    const tracks = await load()
+    if (latest()) engine.playTracks(tracks, start, tracksContext, shuffle)
+  } catch (e) {
+    console.warn('[tracks] play', e)
+    if (latest()) showToast({ text: failed })
+  }
+}
+
+/** The server sorts and finds, 200 rows at a time: a big library opens as fast as a small one. */
 export function Tracks() {
-  const all = useServer(keys.tracks, () => get(api.GET('/api/tracks')))
   const [sort, setSort] = useAtom(tracksSortAtom)
   const [find, setFind] = useState('')
-  const tracks = useMemo(() => {
-    const q = find.trim().toLowerCase()
-    const list = (all.data ?? []).filter((t) => !q || t.title.toLowerCase().includes(q) || t.album.name.toLowerCase().includes(q) || t.artists.some((a) => a.name.toLowerCase().includes(q)))
-    const key = (t: Track) => sort === 'artist' ? trackArtists(t) : sort === 'album' ? t.album.name : t.title
-    return list.sort((a, b) => byName(key(a), key(b)) || byName(a.title, b.title))
-  }, [all.data, find, sort])
-  const { shown, sentinel } = useWindowed(tracks, `${find}|${sort}`)
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(find.trim()), 250)
+    return () => clearTimeout(t)
+  }, [find])
+  const by = serverSort[sort as keyof typeof serverSort] ?? 'Title'
+  const pages = useInfiniteQuery({
+    queryKey: [...keys.tracks, by, query],
+    queryFn: ({ pageParam }) => get(api.GET('/api/tracks/page', { params: { query: { sort: by, find: query || undefined, offset: pageParam, limit: 200 } } })),
+    initialPageParam: 0,
+    getNextPageParam: (last, all) => {
+      const loaded = all.reduce((n, p) => n + p.tracks.length, 0)
+      return last.tracks.length && loaded < last.total ? loaded : undefined
+    },
+    placeholderData: keepPreviousData,
+  })
+  const tracks = useMemo(() => pages.data?.pages.flatMap((p) => p.tracks) ?? [], [pages.data])
+  const total = pages.data?.pages[0]?.total ?? 0
+  // The count line is the library's, as before: kept from the last load with no Find text.
+  const [libraryTotal, setLibraryTotal] = useState<number | null>(null)
+  if (pages.data && !query && !pages.isPlaceholderData && libraryTotal !== total) setLibraryTotal(total)
+  const { fetchNextPage, hasNextPage, isFetchingNextPage } = pages
+  const more = useCallback(() => void fetchNextPage(), [fetchNextPage])
+  const sentinel = useMore(hasNextPage && !isFetchingNextPage, more, `${by}|${query}|${tracks.length}`)
+  const error = pages.error ? (pages.error instanceof Error ? pages.error.message : 'Something went wrong.') : undefined
+  // The clicked row and the next 500 of the list in its sort and Find, and up to 100 rows before it for Previous.
+  // While a new sort or Find loads, the rows shown are the old list's, so a click waits for the new one.
+  const play = (i: number, shuffle?: boolean) => {
+    if (pages.isPlaceholderData) return
+    const from = Math.max(0, i - queueBefore)
+    void playFromServer(async () => (await get(api.GET('/api/tracks/page', {
+      params: { query: { sort: by, find: query || undefined, offset: from, limit: i - from + queueMax } },
+    }))).tracks, i - from, shuffle, 'Can’t play. Try again.')
+  }
+  // Random tracks: the library without long and hidden tracks, or exactly what Find shows.
+  const shuffle = () => void playFromServer(
+    () => get(api.GET('/api/tracks/shuffle', { params: { query: { find: query || undefined, limit: queueMax } } })), 0, false,
+    'Can’t shuffle. Try again.')
   return (
     <Page title="Tracks" actions={<SortMenu options={trackSorts} value={sort} onChange={setSort} />}>
       <h1 className="page-title" style={{ marginBottom: 4 }}>Tracks</h1>
-      {all.data && <p className="count num">{plural(all.data.length, 'track')}</p>}
+      {libraryTotal !== null && <p className="count num">{plural(libraryTotal, 'track')}</p>}
       <div className="tab-row">
         <label className="search-field find">
           <I.Search />
           <input type="search" placeholder="Find in tracks" aria-label="Find in tracks" value={find} onChange={(e) => setFind(e.target.value)} />
         </label>
-        <PlayShuffle tracks={tracks} context={{ kind: 'tracks', id: 'tracks' }} />
+        <PlayShuffle tracks={tracks} context={tracksContext} onPlay={() => play(0, false)}
+          onShuffle={shuffle} />
       </div>
-      {all.error && <LoadError message={all.error} retrying={all.loading} onRetry={all.reload} />}
-      <RowsSkeleton active={!all.data && !all.error} label="Loading tracks" />
-      <TrackList tracks={shown} all={tracks} context={{ kind: 'tracks', id: 'tracks' }} />
+      {error && !pages.data && <LoadError message={error} retrying={pages.isFetching} onRetry={() => void pages.refetch()} />}
+      <RowsSkeleton active={!pages.data && !error} label="Loading tracks" />
+      <TrackList tracks={tracks} context={tracksContext} onPlay={(i) => play(i)} />
       {sentinel}
     </Page>
   )

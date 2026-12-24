@@ -77,7 +77,8 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
     public bool HasSubtitle => !string.IsNullOrEmpty(Subtitle);
     public Uri? Cover { get; private set; }
     public bool HasCover => Cover is not null;
-    public string Duration => ModelExtensions.Time(Track.DurationInSeconds);
+    /// <summary>Empty for a Tracks row whose page hasn't loaded.</summary>
+    public string Duration => Track.Id == Guid.Empty ? "" : ModelExtensions.Time(Track.DurationInSeconds);
     /// <summary>The queue entry this row stands for (Queue page and Up next only).</summary>
     public Guid? QueueId { get; set; }
     /// <summary>Playlist page rows: the playlist and the entry (for Remove from playlist).</summary>

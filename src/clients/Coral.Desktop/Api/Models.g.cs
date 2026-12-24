@@ -1491,6 +1491,22 @@ public sealed record TrackMoodDto
     public required double Happy { get; init; }
 }
 
+public sealed record TrackPageDto
+{
+    [JsonPropertyName("total")]
+    public required int Total { get; init; }
+    [JsonPropertyName("tracks")]
+    public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<TrackSort>))]
+public enum TrackSort
+{
+    Title,
+    Artist,
+    Album,
+}
+
 public sealed record TrackTagsChangeDto
 {
     [JsonPropertyName("trackId")]

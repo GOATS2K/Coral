@@ -1,44 +1,47 @@
 import { atom, getDefaultStore } from 'jotai'
 import type { Artwork } from '../api/client'
-import { plural } from '../lib/format'
+import type { FileResult } from '../lib/tagEditing'
 import type { TagFile } from '../ui/tagPattern'
 
-/** DESIGN ONLY (task 463): what the tag editor shows. */
+/** What the tag editor opens with (admins). */
 export type TagTab = 'tags' | 'rename' | 'names' | 'cover'
 export type TagEditorRequest = {
   title: string
   artwork?: Artwork | null
   files: TagFile[]
   tab?: TagTab
-  /** The pattern the Tag to filename or Filename to tag tab starts with. */
+  /** The template the Tag to filename or Filename to tag tab starts with. */
   pattern?: string
-  /** The patterns menu is open. */
+  /** The templates menu is open. */
   patternsOpen?: boolean
-  /** A tag added in the Tags list (the design shows one). */
-  added?: { key: string; value: string }
-  /** Values typed in the Tags list (the design shows some). */
+  /** Values typed in the Tags list, for a test or a screenshot. */
   edits?: Record<string, string>
-  /** Tags whose value is only in Coral: tag → the file's own value. */
-  coralOnly?: Record<string, string>
-  /** Where changes go: into the files, or only in Coral. Remembered per user. */
+  /** Where changes go: into the files, or only in Coral. Remembered per user on the server. */
   saveTo?: 'files' | 'coral'
-  /** Files Coral can't write (read-only, a format it can't write safely). */
-  unwritable?: number
   /** The tracks are one album, alone in their folder: the cover can be saved as an image there. */
   folderCover?: boolean
-  /** After saving: the files that failed and why. */
-  failed?: { name: string; reason: string; busy?: boolean }[]
+  /** The user's own recent templates, newest first. */
+  recentRename?: string[]
+  recentNames?: string[]
+}
+
+/**
+ * After a save, the files that could not be saved (read-only, a type Coral can't write, a drive that is gone), each
+ * with "Save in Coral". A file that is playing or in use is never among them: it counts as saved.
+ */
+export type NotSaved = {
+  results: FileResult[]
+  saved: number
+  /** Saves the change of these tracks only in Coral. */
+  saveInCoral: (trackIds: string[]) => Promise<void>
 }
 
 export const tagEditorAtom = atom<TagEditorRequest | null>(null)
 export function openTagEditor(r: TagEditorRequest | null) { getDefaultStore().set(tagEditorAtom, r) }
 
+export const notSavedAtom = atom<NotSaved | null>(null)
+export function showNotSaved(n: NotSaved | null) { getDefaultStore().set(notSavedAtom, n) }
 
-/** DESIGN ONLY (task 463): the track rows picked with Ctrl/⌘-click and Shift-click, by track id. */
+/** The track rows picked with Ctrl/⌘-click and Shift-click, by track id. */
 export const selectedTracksAtom = atom<string[]>([])
 export function selectTracks(ids: string[]) { getDefaultStore().set(selectedTracksAtom, ids) }
-
-/** The toast after a save: files in use count as saved (Coral writes them when they are free). "Saved 13 files." */
-export function savedToast(saved: number) {
-  return `Saved ${plural(saved, 'file')}.`
-}

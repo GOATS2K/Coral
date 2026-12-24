@@ -89,7 +89,7 @@ struct RootView: View {
                 // Signed in, the tabs wait for the saved library (a few ms after launch), so an empty Home never
                 // shows first. Until then only the ground is drawn, the launch screen's colour.
                 TabView(selection: $nav.tab) {
-                    ForEach(Section.library, id: \.self) { s in
+                    ForEach(Section.bar, id: \.self) { s in
                         // Outline icons, a touch heavier when selected.
                         Tab(s.title, image: s.tabImage + (app.nav.tab == s ? "-on" : ""), value: s) { TabStackView(section: s) }
                     }
@@ -197,6 +197,17 @@ struct TabStackView: View {
                         case .recentlyPlayed: RecentlyPlayedView()
                         case .recentlyAdded: RecentlyAddedView()
                         case .userPlaylist(let id): UserPlaylistView(id: id)
+                        case .albums: AlbumsLibraryPage()
+                        case .artists: ArtistsLibraryPage()
+                        case .mixes: MixesPage()
+                        case .labels: LabelsPage()
+                        case .label(let name): LabelPage(name: name)
+                        case .genres: GenresPage()
+                        case .genre(let name): AlbumGroupPage(route: r, name: name)
+                        case .years: YearsPage()
+                        case .year(let name): AlbumGroupPage(route: r, name: name)
+                        case .compilations: AlbumGroupPage(route: r, name: "Compilations")
+                        case .downloaded: DownloadedPage()
                         }
                     }
                     .containerBackground(.clear, for: .navigation)

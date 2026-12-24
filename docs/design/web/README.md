@@ -551,7 +551,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
   - The card: the field group's fill and edge, padding 14 16, gap 16. A 22px open lock in the text colour, "Sign in available" 17/22 600, and "No password needed on this network." 15/20 in the wash's secondary colour.
   - Under Sign in, 16 below, a plain text button (15/20, the wash's secondary colour, padding 4 8): "Use a username and password" with the card, "Sign in without a password" with the fields. It shows only while the server allows signing in without a password. Switching clears the error line and ring.
   - Until the server answers, and when it is slow, can't be reached, isn't set up or doesn't allow it: the fields.
-  - Someone who types in Username or Password before the answer keeps the fields. Text the browser fills in does not count.
+  - Someone who types in Username or Password before the answer keeps the fields. Text that the browser or Coral fills in does not count.
   - The server refuses it after all: the fields come back, Password gets the ring, "Enter your username and password" shows under the group, and the text button goes away.
   - Focus moves to what took the place: Sign in with the card (no ring), Username with the fields. On desktop it stays on Server when it is there. An Enter still held down from Sign out does nothing.
   - Screen readers hear "Sign in available" and the line when the card appears.

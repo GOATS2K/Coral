@@ -109,6 +109,12 @@ function Credentials({ username, password, setUsername, setPassword, error }: {
 }
 
 /**
+ * Typing, pasting and deleting name an inputType. Text the browser or a password manager fills in has none, or
+ * "insertReplacementText" (Firefox).
+ */
+const isTyped = (e: Event) => e instanceof InputEvent && e.inputType !== '' && e.inputType !== 'insertReplacementText'
+
+/**
  * Username and password, or the "Sign in available" card when the server lets this device in without a password.
  * `local`: that answer, when the caller already has it. Without it (after Sign out or a 401) the page asks. The answer
  * only changes what the page shows: nothing signs in until the user presses Sign in.
@@ -170,9 +176,8 @@ export function SignIn({ local: known, onSignedIn }: { local?: boolean; onSigned
   if (down) return <Column><CantReach onBack={() => { setDown(false); setPassword(''); setLocal(undefined) }} /></Column>
   return (
     <Column>
-      {/* Typing before the server answers keeps the fields (onBeforeInput: the browser's autofill doesn't count).
-          A held Enter that pressed Sign out must not press Sign in here. */}
-      <form onSubmit={(e) => void submit(e)} onBeforeInput={() => setWithPassword(true)}
+      {/* Typing before the server answers keeps the fields. A held Enter that pressed Sign out must not press Sign in here. */}
+      <form onSubmit={(e) => void submit(e)} onInput={(e) => { if (isTyped(e.nativeEvent)) setWithPassword(true) }}
         onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }}>
         {/* Always on the page: screen readers read out what appears in a status they already know. */}
         <div role="status">

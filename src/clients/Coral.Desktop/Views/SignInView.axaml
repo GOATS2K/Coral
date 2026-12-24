@@ -42,7 +42,7 @@
             </StackPanel>
           </DockPanel>
         </Border>
-        <Border Classes="authGroup" IsVisible="{Binding !IsLocalSignIn}">
+        <Border Name="Fields" Classes="authGroup" IsVisible="{Binding !IsLocalSignIn}">
           <StackPanel>
             <Border Classes="field">
               <DockPanel>

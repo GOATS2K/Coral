@@ -29,6 +29,10 @@ enum ShotCases {
         Case("download-progress-last-track") { DownloadProgressDesign.Board(c: DownloadProgressDesign.cases[2]) },
         Case("sign-in-empty") { SignInView(server: "") },
         Case("sign-in-local") { SignInView(server: "http://192.168.1.20:5031", local: true) },
+        Case("sign-in-local-password") { SignInView(server: "http://192.168.1.20:5031", local: true, withPassword: true) },
+        Case("sign-in-local-large-text") {
+            SignInView(server: "http://192.168.1.20:5031", local: true).dynamicTypeSize(.accessibility3)
+        },
         Case("sign-in-local-refused") {
             SignInView(server: "http://192.168.1.20:5031",
                        error: .init(field: .password, message: "Enter your username and password"))
@@ -63,6 +67,12 @@ enum ShotCases {
         Case("analysis-home") { AnalysisNoticeDesign.Board(c: .homeTime) },
         Case("analysis-home-count") { AnalysisNoticeDesign.Board(c: .homeCount) },
         Case("analysis-settings") { AnalysisNoticeDesign.Board(c: .settings) },
+        Case("album-day") { AlbumPageDesign.Board(c: .day) },
+        Case("album-month") { AlbumPageDesign.Board(c: .month) },
+        Case("album-year") { AlbumPageDesign.Board(c: .year) },
+        Case("album-long-genre") { AlbumPageDesign.Board(c: .longGenre) },
+        Case("album-large") { AlbumPageDesign.Board(c: .large) },
+        Case("album-largest") { AlbumPageDesign.Board(c: .largest) },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

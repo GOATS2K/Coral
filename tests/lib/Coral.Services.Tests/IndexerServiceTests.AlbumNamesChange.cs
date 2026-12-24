@@ -205,6 +205,79 @@ public partial class IndexerServiceTests
         await AssertNoOrphans();
     }
 
+    [Fact]
+    public async Task AFileThatStaysClosed_TheFavouriteGoesBackOnce()
+    {
+        var me = TestDatabase.SignIn();
+        var friend = TestDatabase.SignIn("friend", UserRole.User);
+        var root = NewLibraryFolder();
+        var one = await Loose(Path.Combine(root, "Downloads"), "1.flac", "Ana", "One");
+        var closed = await Loose(Path.Combine(root, "More"), "2.flac", "Ana", "Two");
+        // Most of the artist's tracks: where a favourite on the Unknown Album would go
+        for (var i = 0; i < 4; i++)
+            await Loose(Path.Combine(root, "Big"), $"{i}.flac", "Ana", $"Big {i}");
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        var downloads = await AlbumIdOf(one);
+        await Favorite(downloads, me);
+        await Favorite(downloads, friend);
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+        var unknown = await AlbumIdOf(one);
+
+        await using (new FileStream(closed, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await Choose(library, AlbumsWithoutName.FolderName);
+            await Regroup(library);
+            Assert.True(await Pending(library));
+            Assert.Equal(unknown, await AlbumIdOf(closed));
+            Assert.Equal(new[] { downloads, unknown }.Order(), (await FavoritesOf(me)).Order());
+
+            await TestDatabase.Context.FavoriteAlbums.IgnoreQueryFilters()
+                .Where(f => f.UserId == me && f.AlbumId == downloads).ExecuteDeleteAsync();
+            for (var i = 0; i < 2; i++)
+            {
+                await Scan(library);
+                Assert.Equal([unknown], await FavoritesOf(me));
+                Assert.Equal(new[] { downloads, unknown }.Order(), (await FavoritesOf(friend)).Order());
+            }
+        }
+
+        // It opens: the Unknown Album goes, and its favourite doesn't move on to the biggest folder
+        await Scan(library);
+        Assert.False(await Pending(library));
+        Assert.Empty(await FavoritesOf(me));
+        Assert.Equal([downloads], await FavoritesOf(friend));
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task AnUnknownAlbumThatStays_ReturnsTheFavouriteAfterEachChange()
+    {
+        var me = TestDatabase.SignIn();
+        var root = NewLibraryFolder();
+        var one = await Loose(Path.Combine(root, "Downloads"), "1.flac", "Ana", "One");
+        var otherRoot = NewLibraryFolder();
+        var two = await Loose(Path.Combine(otherRoot, "Loose"), "2.flac", "Ana", "Two");
+        var library = LibraryAt(root);
+        var other = LibraryAt(otherRoot, AlbumsWithoutName.UnknownAlbum);
+        await ScanLibrary(CreateServices(), library);
+        await ScanLibrary(CreateServices(), other);
+        var downloads = await AlbumIdOf(one);
+        var shared = await AlbumIdOf(two);
+        await Favorite(downloads, me);
+
+        for (var round = 0; round < 2; round++)
+        {
+            await Change(library, AlbumsWithoutName.UnknownAlbum);
+            Assert.Equal([shared], await FavoritesOf(me));
+            // It stands for Downloads again, so it moves on with the tracks
+            Assert.False(await TestDatabase.Context.FavoriteAlbums.IgnoreQueryFilters()
+                .Where(f => f.UserId == me && f.AlbumId == shared).Select(f => f.WentBack).SingleAsync());
+            await Change(library, AlbumsWithoutName.FolderName);
+            Assert.Equal(new[] { downloads, shared }.Order(), (await FavoritesOf(me)).Order());
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]   // a kill after the moves, then a scan

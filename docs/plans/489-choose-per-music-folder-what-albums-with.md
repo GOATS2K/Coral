@@ -120,6 +120,10 @@ the same code, so it is fixed too.
 the last file is grouped or deleted, by a job or at the start of a scan, the old id and the favourites follow most of
 the album's tracks. This happens before the empty album is deleted.
 
+**A favourite goes back once,** also while a change waits for a closed file. A favourite the user removes after that stays
+removed. The favourite that stays on the Unknown Album is marked (`FavoriteAlbums.WentBack`): it ends with that album and
+never moves on to a third one.
+
 **A folder deleted while a scan or a count lists** is skipped, as before this change. Only a folder that is there and can't
 be opened stops the scan.
 

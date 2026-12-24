@@ -67,7 +67,7 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
       {lead}
       {number !== undefined ? (
         <span className="n num">
-          {playing ? <Bars paused={paused} /> : <span className="idx">{number || ''}</span>}
+          {playing ? <Bars paused={paused} /> : <span className={number > 999 ? 'idx wide' : 'idx'}>{number || ''}</span>}
           {!playing && <button className="play" aria-label={`Play ${track.title}`} onClick={onPlay}><Play size={14} /></button>}
         </span>
       ) : (

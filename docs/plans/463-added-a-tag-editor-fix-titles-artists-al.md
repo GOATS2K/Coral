@@ -319,9 +319,10 @@ All admins only (`[AdminOnly]`), except `GET /api/tracks/ids`. Errors as APIErro
 
 - **#475** makes the scan read label, catalogue number and UPC from every format and follow changed tags. It was in
   QA when the build started, so the build began with what doesn't need it (the safe write, the templates, the API),
-  as the user asked, and **merges #475's branch when it has passed**. The editor's own reading doesn't wait for it:
-  Coral's writers name these tags themselves (Vorbis LABEL, CATALOGNUMBER, UPC; ID3 TPUB, TXXX:CATALOGNUMBER,
-  TXXX:UPC). What waits is the scan showing them on album pages, and #475's `AtlFile.DateText` for full dates.
+  as the user asked, and merged #475 from main once it had landed. The editor's own reading never needed it: Coral's
+  writers name these tags themselves (Vorbis LABEL, CATALOGNUMBER, UPC; ID3 TPUB, TXXX:CATALOGNUMBER, TXXX:UPC). With
+  #475 the scan shows them on album pages, and a Coral-only value reaches its readings: `AtlOverrides` sets the ATL
+  fields #475 reads, and a Coral-only date is what `AtlFile.DateText` gives, so a full date stays whole.
 - **#466** (Tracks page, `/api/tracks/page`) is not merged yet: `GET /api/tracks/ids` and Shift ranges over rows not
   loaded wait for it. Until then a pick covers the rows a list has loaded.
 - #455 (Own… fields), #462 (one album per picture), #466 (Tracks page, `/api/tracks/page`), #470 (`AtlFile.Read`,

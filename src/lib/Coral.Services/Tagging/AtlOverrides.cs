@@ -87,6 +87,8 @@ public static class AtlOverrides
     private static void SetDate(ATL.Track track, string? value)
     {
         var text = value?.Trim() ?? "";
+        // The whole date as typed, for the scan's full-date reading
+        Indexer.AtlFile.DateOverrides.AddOrUpdate(track, text);
         if (DateTime.TryParseExact(text, ["yyyy-MM-dd", "yyyy-MM"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) && text.Length > 4)
             track.Date = date;
         else if (text.Length >= 4 && int.TryParse(text[..4], NumberStyles.None, CultureInfo.InvariantCulture, out var year))

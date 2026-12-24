@@ -123,6 +123,8 @@ each model for one input shape, so its sessions fix the batch dimension ("batch"
 call is padded to it (`ExecutionProvider.FixedShapes`). It needed two model changes, made by `build_model.py` and
 output-neutral on the CPU: EffNet coral-1 kept the similarity head's Gemm, whose result nothing reads (CoreML then
 returns no output), and ML Program rejects Conv and MaxPool nodes that leave `pads` to its default.
+Where Metal finds no GPU (an agent's sandbox on a Mac), CoreML's first call ends the process, so Coral asks Metal first
+(`AppleGpu.HasMetalGpu`) and uses the CPU there.
 
 ### Storage and re-embedding
 

@@ -698,7 +698,7 @@ public sealed partial class LibraryCard(string title, string? detail, string ico
     [ObservableProperty] private bool _dimmed;
     public Action? Blocked { get; init; }
 
-    /// <summary>Tracks: the sidebar has its row, so the card shows only in the tablet window (the rail has no Tracks).</summary>
+    /// <summary>Tracks: the sidebar has its row, so the card shows only with the rail (which has no Tracks).</summary>
     public bool SidebarRow { get; init; }
 
     [RelayCommand]
@@ -871,7 +871,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     public bool ShowArtists => Filter is SearchFilter.Artists && Artists.Count > 0;
     /// <summary>All shows 4 tracks beside the Top result and one row of albums, each with See all; the pills show everything.</summary>
     public IEnumerable<TrackRowViewModel> ShownTracks => Filter == SearchFilter.All ? Tracks.Take(4) : Tracks;
-    public IEnumerable<CardViewModel> ShownAlbums => Filter == SearchFilter.All ? Albums.Take(Shell.CardColumns) : Albums;
+    public IReadOnlyList<CardViewModel> ShownAlbums => Filter == SearchFilter.All ? Albums.Take(Shell.CardColumns).ToList() : Albums;
     public bool MoreTracks => Filter == SearchFilter.All && Tracks.Count > 4;
     public bool MoreAlbums => Filter == SearchFilter.All && Albums.Count > Shell.CardColumns;
     public string TopTitle => Top?.Artist?.Name ?? Top?.Album?.Name ?? Top?.Track?.Title ?? "";

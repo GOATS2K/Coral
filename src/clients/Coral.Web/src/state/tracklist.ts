@@ -7,6 +7,11 @@ export interface Tune { key: number; at: number; track?: Track; name?: { artist:
 
 export const mixAtom = atom<Track | null>(null)
 export const tunesAtom = atom<Tune[]>([])
+/** What Coral does with the mix: it waits for another mix, looks for the tunes, has finished, or can't read the file. */
+export type MixState = 'waiting' | 'searching' | 'ready' | 'failed'
+export const mixStateAtom = atom<MixState>('ready')
+/** Long tracks Coral takes for a mix, until the user decides. */
+export const suggestedMixesAtom = atom<ReadonlySet<string>>(new Set<string>())
 
 /** The tune of the moment, while the mix plays. */
 export const tuneNowAtom = atom((get) => {

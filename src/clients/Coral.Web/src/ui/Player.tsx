@@ -129,15 +129,17 @@ export function MiniPlayer() {
   const paused = useAtomValue(pausedAtom)
   const position = useAtomValue(positionAtom)
   const length = useAtomValue(durationAtom)
+  const tune = useAtomValue(tuneNowAtom)
   if (!current) return null
   const t = current.track
   return (
     <div className="mini" role="region" aria-label="Player">
       <div className="progress" aria-hidden="true" style={{ width: `${length ? (position / length) * 100 : 0}%` }} />
-      <Cover artwork={trackArtwork(t, albums)} alt={`Cover of ${t.album.name}`} size="small" className="mini-art" />
+      <Cover artwork={tune ? (tune.track ? trackArtwork(tune.track, albums) : null) : trackArtwork(t, albums)} alt={`Cover of ${(tune?.track ?? t).album.name}`} size="small" className="mini-art" />
       <Link to="/now-playing" className="t" style={{ textDecoration: 'none' }}>
-        <b className="ell">{t.title}</b>
+        <b className="ell">{tune ? tuneText(tune)?.title ?? 'ID - ID' : t.title}</b>
         <i className="ell">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
+          : tune ? [tuneText(tune)?.artist, t.title].filter(Boolean).join(' · ')
           : t.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ') || t.artists[0]?.name}</i>
       </Link>
       <button className="ib lg" aria-label={paused ? 'Play' : 'Pause'} onClick={engine.toggle}>{paused ? <I.Play size={20} /> : <I.Pause size={20} />}</button>

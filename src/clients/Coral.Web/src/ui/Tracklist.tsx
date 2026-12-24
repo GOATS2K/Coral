@@ -10,14 +10,16 @@ import { trackArtwork } from '../lib/albums'
 import { andList } from '../lib/format'
 import { useCoverStyle } from '../lib/hooks'
 import { albumsAtom, currentAtom, nowPlayingOpenAtom, pausedAtom, positionAtom } from '../state/atoms'
-import type { MenuSpec } from '../state/menu'
 import { showToast } from '../state/toast'
-import { mixAtom, tuneNowAtom, tunesAtom, tuneStarts, tuneText, type Tune } from '../state/tracklist'
+import { mixAtom, mixStateAtom, suggestedMixesAtom, tuneNowAtom, tunesAtom, tuneStarts, tuneText, type Tune } from '../state/tracklist'
+import { trackMenu } from '../lib/menus'
 import { go } from '../lib/nav'
+import { openMenuAt, type MenuSpec } from '../state/menu'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
 import * as I from './icons'
 import { Page } from './Shell'
+import { EmptyLine, Spinner } from './States'
 import { TrackRow, TrackSubtitle } from './TrackRow'
 
 const store = getDefaultStore()
@@ -167,27 +169,49 @@ function Mix({ mix }: { mix: Track }) {
   const [view, setView] = useState<View>({ kind: 'list' })
   const cover = trackArtwork(mix, useAtomValue(albumsAtom))
   const facts = useFacts(mix)
+  const state = useAtomValue(mixStateAtom)
+  const found = useAtomValue(tunesAtom).some((t) => t.track || t.name)
   const here = useAtomValue(currentAtom)?.track.id === mix.id
   const paused = useAtomValue(pausedAtom)
   const style = useCoverStyle(art(cover, 'small'))
   return (
     <Page title={mix.title} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(cover, 'small')} style={style}>
-      <div className="hero top">
+      <div className="hero top tl-hero">
         <Cover artwork={cover} alt={`Cover of ${mix.title}`} className="art" />
         <div className="meta">
           <h1>{mix.title}</h1>
           <span className="by">{andList(mix.artists.map((a) => a.name))}</span>
-          <span className="details num">Mix · {facts.length} · {facts.known}</span>
+          <span className="details num">{['Mix', facts.length, state === 'ready' && found && facts.known].filter(Boolean).join(' · ')}</span>
           <div className="buttons">
             <button type="button" className="pill accent" onClick={() => here ? engine.toggle() : playFrom(mix, 0)}>{here && !paused ? <I.Pause /> : <I.Play />}{here && !paused ? 'Pause' : 'Play'}</button>
             <button type="button" className="pill" onClick={() => setView({ kind: 'import' })}>Import</button>
-            <button type="button" className="pill" onClick={() => setView({ kind: 'export' })}>Export</button>
+            {state === 'ready' && <button type="button" className="pill" onClick={() => setView({ kind: 'export' })}>Export</button>}
+            <button type="button" className="ib lg glass" aria-label="More options" aria-haspopup="menu" onClick={(e) => openMenuAt(trackMenu(mix, { mixPage: true }), e.currentTarget, null, e.detail === 0)}><I.More /></button>
           </div>
         </div>
       </div>
-      <div className="tracks tl-page"><Rows mix={mix} show={setView} /></div>
+      {state === 'ready' && <div className="tracks tl-page"><Rows mix={mix} show={setView} /></div>}
+      {state === 'ready' && !found && <EmptyLine>Coral found no tracks from your library. Import a tracklist, or name the tracks yourself.</EmptyLine>}
+      {state === 'searching' && <div className="state-loading" role="status"><Spinner />Finding the tracks in this mix. This can take a few minutes.</div>}
+      {state === 'waiting' && <div className="state-loading" role="status"><Spinner />Waiting for another mix to finish.</div>}
+      {state === 'failed' && <div className="state-error" role="alert"><p>Coral can’t read this file.</p><button type="button" className="pill text">Try again</button></div>}
       <Views mix={mix} view={view} setView={setView} />
     </Page>
+  )
+}
+
+/** On an album's page: Coral takes long tracks for mixes, and the user decides. */
+export function MixOffer({ tracks }: { tracks: Track[] }) {
+  const suggested = useAtomValue(suggestedMixesAtom)
+  const n = tracks.filter((t) => suggested.has(t.id)).length
+  if (!n) return null
+  return (
+    <div className="offline-card mix-offer" role="status">
+      <I.Waveform size={22} />
+      <span className="msg"><b>{n === 1 ? 'This looks like a mix.' : `${n} tracks look like mixes.`}</b> <span>Coral can find the tracks in {n === 1 ? 'it' : 'them'}.</span></span>
+      <button type="button" className="pill text">{n === 1 ? 'Make a tracklist' : 'Make tracklists'}</button>
+      <button type="button" className="ib" aria-label="Hide this"><I.Close size={18} /></button>
+    </div>
   )
 }
 

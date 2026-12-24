@@ -205,6 +205,8 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
 
     private record JournalEntry(string Temp);
 
+    private sealed record AtlSeen(int Format, double DurationMs, string Title);
+
     /// <summary>Removes the copies of writes a power cut or crash stopped. At startup, before any write.</summary>
     public void CleanUpLeftovers()
     {
@@ -370,9 +372,10 @@ public class TagWriter(string journalDirectory, ILogger<TagWriter> logger)
     private static Task<string?> OtherReaders(string path, string temp, string? title, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var atlBefore = AtlFile.Read(path);
-        var atlAfter = AtlFile.Read(temp);
-        if (atlAfter.AudioFormat.MainID != atlBefore.AudioFormat.MainID || Math.Abs(atlAfter.DurationMs - atlBefore.DurationMs) > 1)
+        // Each read closes its file again before the swap: Windows can't move a file that is open
+        var atlBefore = AtlFile.Read(path, t => new AtlSeen(t.AudioFormat.MainID, t.DurationMs, t.Title));
+        var atlAfter = AtlFile.Read(temp, t => new AtlSeen(t.AudioFormat.MainID, t.DurationMs, t.Title));
+        if (atlAfter.Format != atlBefore.Format || Math.Abs(atlAfter.DurationMs - atlBefore.DurationMs) > 1)
             return Task.FromResult<string?>("ATL reads the copy as other audio");
         // ATL trims a title's spaces at its ends
         if (title != null && !title.Contains(';') && atlAfter.Title.Trim() != title.Trim())

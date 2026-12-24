@@ -23,7 +23,7 @@ final class CoralAPITests: XCTestCase {
     func testARunFromTheMainActorSendsAndDecodesOffIt() async throws {
         let transport = FakeTransport()
         let api = CoralAPI(base: URL(string: "http://127.0.0.1:1")!, token: "t", refreshToken: nil, onTokens: { _, _ in },
-                           onUnauthorized: {}, transport: transport)
+                           onUnauthorized: { _ in }, transport: transport)
         var called = false
         let version = try await api.run { client in
             called = true   // The closure runs here, on the main actor: it can touch main actor state.

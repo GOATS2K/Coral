@@ -1050,3 +1050,4 @@ input.tl-time { background: var(--field-bg); color: var(--text); outline: 0; box
   .mix-offer > .ib { order: 1; }
   .mix-offer > .pill { order: 2; margin-left: 34px; }
 }
+.state-loading + .tl-page, .state-error + .tl-page { margin-top: 24px; }

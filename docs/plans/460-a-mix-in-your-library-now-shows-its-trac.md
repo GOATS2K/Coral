@@ -16,7 +16,9 @@ What the engine of #459 gives (`identify-mix`, 585 tracks, 4 threads, both runs 
 | 1 h 00 | 54 s | 34 | 33: 28 under 30 s, then 40, 40, 40, 55 and 115 s |
 | 1 h 13 | 62 s | 19 | 19: 18 under 30 s, then 235 s |
 
-- Shown as it is, almost every second row would be "ID - ID". Those short parts are transitions.
+- Shown as it is, almost every second row would be "ID - ID". 46 of the 52 unknown parts are under 30 s: one or two 20 s
+  windows that hold the end of one tune and the start of the next.
+- Three of the other parts (40, 40 and 55 s) shrink to a transition when the named tunes are extended. One of 40 s stays unknown.
 - In the 115 s part the next tune is already first in 7 steps: it was named late. Extending the named part fixes its start.
 - In the 235 s part one title is first or close to it in 14 steps (best 0.988) and is no neighbour. That is a real "Maybe".
 
@@ -40,6 +42,7 @@ Added on this branch for the points left open, with existing components only:
 | Album page: the offer for long tracks | the "Can’t reach the server" card, with the waveform glyph and a × |
 | Mix page while Coral works, or waits for another mix | the spinner and line of a loading page |
 | Mix page when the file can't be read | the page error with Try again |
+| Mix page when Coral looks again, or that fails, and the list has lines | the same line or error above the rows, which stay |
 | Mix page when nothing was found | one "ID - ID" row and the empty line |
 | ··· on the mix page and "Make a tracklist" in track menus | the track menu |
 | Below 768 px: mini player and Now playing show the tune | the same two lines as the player bar |
@@ -48,7 +51,8 @@ These parts do nothing yet. Rendering shows them only when their atoms are fille
 
 ### Copy
 
-All lines are new.
+All lines are new. The first table is what people see, the second what screen readers say, the third what the server answers
+and logs.
 
 | Place | — → after |
 |---|---|
@@ -66,11 +70,34 @@ All lines are new.
 | Tune menu | — → "Play the mix from here", "Play this track", "Go to album", "This is right", "Change track", "Name this track", "Change to ID - ID", "Add a track after this", "Remove" |
 | Row | — → "Maybe", "w/", "ID - ID", "in 03:10" |
 | Side panel | — → "Tracklist", "Close the tracklist" |
-| Name dialog | — → "At 14:18. Choose it from your library, or write its name." "Use this name" |
-| Import dialog | — → "Import a tracklist", "Paste it here, for example from a YouTube comment. It replaces this tracklist.", "26 tracks, 24 in your library. Without a time: 1" |
+| Name dialog | — → title "Change track" or "Name this track", field "Artist - Title", "At 14:18. Choose it from your library, or write its name." "Use this name" |
+| Import dialog | — → "Import a tracklist", "Paste it here, for example from a YouTube comment. It replaces this tracklist.", "Import", "26 tracks, 24 in your library. Without a time: 1" |
+| Import field, example | — → "00:00 Artist - Title", "01:28 ID - ID", "04:15 Artist - Title" |
 | Export dialog | — → "Export the tracklist", "Copy", "Copied", "Save as .txt" |
 | Toasts, with Undo | — → "Saved", "Added", "Removed", "Imported", "Moved to 04:15", "Changed to ID - ID", "Tracklist removed", "Hidden" |
-| Someone else changed it first | — → "The tracklist changed. Try again." |
+| "Make tracklists" for more than one, toast | — → "Finding the tracks in 2 mixes" |
+| Someone else changed it first, toast | — → "The tracklist changed. Try again." |
+| Saving failed, toast | — → "Couldn’t save the tracklist. Try again." |
+
+| Screen readers | — → after |
+|---|---|
+| A tune's time | — → "Start time 04:15", and "Start time" for its field |
+| A tune's menu | — → "Options for this tune" |
+| Name field, import field, export field | — → "Track", "Tracklist", "Tracklist as text" |
+
+| Server | — → after |
+|---|---|
+| 404, unknown track | — → "Track not found." |
+| 404, no tracklist | — → "This track has no tracklist." |
+| 400, 15 minutes or less | — → "Only tracks over 15 minutes can have a tracklist." |
+| 400, a time outside the mix | — → "A start time is outside the mix." |
+| 400, a library track that is gone | — → "A track in the list is not in the library." |
+| 409, an old revision | — → "The tracklist changed. Try again." |
+| Log, start | — → "Finding the tracks in {Title}" |
+| Log, done | — → "Found {Known} of {Total} tracks in {Title} in {Seconds} s" |
+| Log, file missing or unreadable (warning) | — → "Couldn't find the tracks in {Path}: {Error}" |
+| Log, after a restart | — → "{Count} mixes still wait for their tracklist" |
+| Log, the list changed while saving | — → "The tracklist of {Title} changed. Saving again." |
 
 ## What changes
 
@@ -85,8 +112,10 @@ All lines are new.
    candidate's title is shown.
 4. **Maybe:** in an unknown part, a title within 0.005 of the first in at least 3 steps with a best score of 0.96. A title
    that is already its neighbour is left out. Both numbers stand together as constants, with where they were measured.
-5. **Short unknown parts** (under 60 s) belong to the tune before. Longer ones are "ID - ID". An unknown part at the very
-   start under 60 s goes to the first tune, so the list starts at 00:00.
+5. **Everything else unknown is "ID - ID"**, with its times. The one exception is a transition: an unknown part under 30 s
+   is no line of its own and counts to the tune before (at the very start, to the first tune). At most two windows touch it, and
+   both also hear a neighbour, so the engine can't tell a tune there from a blend. **This is a change to the user's rule "the
+   rest stays ID - ID"**, see question 1.
 
 3 steps is the user's rule: it finds all 8 missing tunes and 3 wrong ones, and those 3 say "Maybe". The engine's own naming
 rules don't change. Coral never makes a "w/" line: it comes from an import.
@@ -107,9 +136,27 @@ The end of a tune is the next start. The API gives both. An index on `MixTune.Tr
 **What the user set stays:**
 
 - A change marks its line `ByUser` and the list `Edited`.
+- A new line with no name (from an import, or "Add a track after this") stays free: Coral may name it later. "Change to
+  ID - ID" on a named line is the user's choice and stays.
 - "Find tracks again" on a list nobody edited replaces it.
-- On an edited list it only names "ID - ID" lines that are not `ByUser`. It never adds, moves or removes a line there.
+- On an edited list it only names "ID - ID" lines that are not `ByUser`. It never adds, moves or removes a line there. A
+  line gets the found tune that fills at least half of it, never a neighbour's title, and "Maybe" stays "Maybe".
 - "Remove tracklist" hides it and keeps the lines, so Undo and a later "Make a tracklist" bring the user's work back.
+
+**The user saves while a search runs.** Import and edits work in every state. The worker decides what to do when it saves,
+never when it starts:
+
+- It reads the list again in the save's transaction, with `Edited`, each line's `ByUser` and `Revision`, and applies the rules
+  above to that. So a list imported during the search counts as edited and only its free lines get names.
+- The save asks for the `Revision` it read. If the user saved in between, it reads and applies again.
+- A restart queues the search again, with the same rules at its end. The queue holds only the track id.
+- A list hidden during the search stays hidden, and the result is dropped.
+- `State` changes don't raise `Revision`, so a search never makes the user's save fail with 409 by starting. When its result
+  changed the lines, `Revision` goes up.
+
+**State and lines are separate.** Waiting, Searching and Failed never touch the lines. The page, the side panel and the player
+show the lines whenever there are some. The working line or the error with Try again stands above them on the page. Only a
+list with no lines shows the state alone.
 
 ### 3. Server: finding the tunes
 
@@ -182,23 +229,31 @@ Built in this order, each its own commits: server, web, desktop.
 ## How it is tested
 
 - **Tracklist rules** (Coral.Services.Tests): every rule in part 1 with made-up scores, next to `MixNamerTests`. One test per
-  number: 2 and 3 steps, 0.959 and 0.96, 59 and 60 s.
+  number: 2 and 3 steps, 0.959 and 0.96, 29 and 30 s.
 - **What the user set:** find again on an edited list changes only free "ID - ID" lines; removed lines stay away; a removed
   tracklist comes back whole; an old revision gets 409; a deleted track leaves its name.
+- **A save during a search:** import while Searching, then the result comes: every imported name and time is still there and
+  only free "ID - ID" lines got names. The same with a restart in between, with a save between the worker's read and its save,
+  and with "Remove tracklist" during the search.
 - **Text:** times in brackets, past the hour, numbered lines, "w/", "ID - ID", lines without a time; export then import gives
   the same list.
 - **Worker** (Coral.Api.Tests): one at a time, goes on after a restart, a missing file gives Failed.
-- **Web e2e**, phone and desktop: offer to finished page, edit and Undo, "This is right", import, the tune changes while
+- **Web e2e**, phone and desktop: the rows stay while Coral looks again and when that fails, offer to finished page, edit and Undo, "This is right", import, the tune changes while
   playing and after a jump, Next and Previous at the edges, the last tune moves the queue on.
 - **Desktop:** `Player` stepping, view tests, and the API client against the built-in server.
-- **Real mixes:** both mixes above through the whole app. Expected: 34 lines with no "ID - ID", and 20 lines with one "Maybe".
+- **Real mixes:** both mixes above through the whole app. Expected: 34 tunes and one "ID - ID" of 40 s, and 19 tunes and one
+  "Maybe". This is worked out from the best 3 scores of each step, so the build checks it with all of them.
   All six for time and memory. Their real names stay out of the repo and the pull request.
 
 ## Assumptions and open questions
 
-1. Every signed-in user can make and edit a tracklist, and all users see the same one. The other choice is admins only, as for
+1. **For the user:** the rule says that what is neither named nor "Maybe" stays "ID - ID". The plan makes one exception:
+   unknown parts under 30 s, the transitions, are no line of their own. Without it, these two mixes get about 46 more
+   "ID - ID" lines of 7 to 25 s, and the player shows "ID - ID" at almost every change of tune. Approving the plan approves
+   this.
+2. Every signed-in user can make and edit a tracklist, and all users see the same one. The other choice is admins only, as for
    "Analyse again".
-2. The offer shows on the album page only. A mix found by search gets its tracklist from the menu.
-3. New music does not start a new search by itself. "Find tracks again" does it.
-4. The mix page keeps "59:47" from the approved design, where the rules write total lengths as "59 min".
-5. `.cue` files, "w/" found by Coral, and a screen for "in which mixes does this play" are not in this task.
+3. The offer shows on the album page only. A mix found by search gets its tracklist from the menu.
+4. New music does not start a new search by itself. "Find tracks again" does it.
+5. The mix page keeps "59:47" from the approved design, where the rules write total lengths as "59 min".
+6. `.cue` files, "w/" found by Coral, and a screen for "in which mixes does this play" are not in this task.

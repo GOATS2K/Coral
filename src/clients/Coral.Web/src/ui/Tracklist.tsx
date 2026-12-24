@@ -170,7 +170,8 @@ function Mix({ mix }: { mix: Track }) {
   const cover = trackArtwork(mix, useAtomValue(albumsAtom))
   const facts = useFacts(mix)
   const state = useAtomValue(mixStateAtom)
-  const found = useAtomValue(tunesAtom).some((t) => t.track || t.name)
+  const tunes = useAtomValue(tunesAtom)
+  const found = tunes.some((t) => t.track || t.name)
   const here = useAtomValue(currentAtom)?.track.id === mix.id
   const paused = useAtomValue(pausedAtom)
   const style = useCoverStyle(art(cover, 'small'))
@@ -181,20 +182,21 @@ function Mix({ mix }: { mix: Track }) {
         <div className="meta">
           <h1>{mix.title}</h1>
           <span className="by">{andList(mix.artists.map((a) => a.name))}</span>
-          <span className="details num">{['Mix', facts.length, state === 'ready' && found && facts.known].filter(Boolean).join(' · ')}</span>
+          <span className="details num">{['Mix', facts.length, found && facts.known].filter(Boolean).join(' · ')}</span>
           <div className="buttons">
             <button type="button" className="pill accent" onClick={() => here ? engine.toggle() : playFrom(mix, 0)}>{here && !paused ? <I.Pause /> : <I.Play />}{here && !paused ? 'Pause' : 'Play'}</button>
             <button type="button" className="pill" onClick={() => setView({ kind: 'import' })}>Import</button>
-            {state === 'ready' && <button type="button" className="pill" onClick={() => setView({ kind: 'export' })}>Export</button>}
+            {tunes.length > 0 && <button type="button" className="pill" onClick={() => setView({ kind: 'export' })}>Export</button>}
             <button type="button" className="ib lg glass" aria-label="More options" aria-haspopup="menu" onClick={(e) => openMenuAt(trackMenu(mix, { mixPage: true }), e.currentTarget, null, e.detail === 0)}><I.More /></button>
           </div>
         </div>
       </div>
-      {state === 'ready' && <div className="tracks tl-page"><Rows mix={mix} show={setView} /></div>}
-      {state === 'ready' && !found && <EmptyLine>Coral found no tracks from your library. Import a tracklist, or name the tracks yourself.</EmptyLine>}
       {state === 'searching' && <div className="state-loading" role="status"><Spinner />Finding the tracks in this mix. This can take a few minutes.</div>}
       {state === 'waiting' && <div className="state-loading" role="status"><Spinner />Waiting for another mix to finish.</div>}
       {state === 'failed' && <div className="state-error" role="alert"><p>Coral can’t read this file.</p><button type="button" className="pill text">Try again</button></div>}
+      {/* A list that has tunes stays, also while Coral looks again or when that fails. */}
+      {tunes.length > 0 && <div className="tracks tl-page"><Rows mix={mix} show={setView} /></div>}
+      {state === 'ready' && !found && <EmptyLine>Coral found no tracks from your library. Import a tracklist, or name the tracks yourself.</EmptyLine>}
       <Views mix={mix} view={view} setView={setView} />
     </Page>
   )

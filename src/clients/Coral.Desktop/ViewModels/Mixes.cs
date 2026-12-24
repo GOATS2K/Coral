@@ -625,7 +625,8 @@ public sealed partial class TracklistTextDialog : ObservableObject
     {
         if (IsExport) return;
         _read = null;
-        Status = null;
+        Status = string.IsNullOrWhiteSpace(value) ? null : "Reading…";
+        Problem = null;
         ImportCommand.NotifyCanExecuteChanged();
         _ = Read(++_reading);
     }
@@ -648,7 +649,9 @@ public sealed partial class TracklistTextDialog : ObservableObject
         }
         catch (CoralApiException e)
         {
-            if (reading == _reading) Problem = e.Message;
+            if (reading != _reading) return;
+            Problem = e.Message;
+            Status = null;
         }
         ImportCommand.NotifyCanExecuteChanged();
     }

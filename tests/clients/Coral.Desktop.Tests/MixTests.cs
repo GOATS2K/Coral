@@ -255,7 +255,8 @@ public class MixTests
         _api.ReadTracklist(_mix.Track.Id, Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(new MixImportDto { Tunes = Enumerable.Repeat(Tune(0, _rain), tunes).ToList(), WithoutTime = withoutTime });
         var dialog = new TracklistTextDialog(ui.Shell, _mix.Track.Id) { Text = "Vesper Loop - Tin Roof Rain" };
-        await Until(() => dialog.Status is { Length: > 0 });
+        Assert.Equal("Reading…", dialog.Status);
+        await Until(() => dialog.Status != "Reading…");
         Assert.Equal((status, tunes > 0), (dialog.Status, dialog.ImportCommand.CanExecute(null)));
     }
 

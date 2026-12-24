@@ -50,7 +50,7 @@ public partial class TagEditService
         await RememberTemplate(userId, request.Template, rename: true, cancellationToken);
         try
         {
-            var result = await queue.Run(ct => RenameFiles(userId, request, ct));
+            var result = await queue.Run(ct => Guarded(userId, () => RenameFiles(userId, request, ct), ct));
             await refresh.Refresh(result.Results.Where(r => r.Outcome == FileOutcome.Saved).Select(r => r.TrackId).ToList(), CancellationToken.None);
             return result;
         }
@@ -94,7 +94,7 @@ public partial class TagEditService
             if (moved.Outcome == TagWriteOutcome.InUse)
             {
                 // Windows can't rename a file that is open: it waits, and its move stays planned in this save
-                await WaitRename(track.Track.Id, step.Target, record, cancellationToken);
+                await WaitRename(userId, track.Track.Id, step.Target, record, cancellationToken);
                 steps.Journal(userId, record);
                 results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
                 continue;
@@ -118,22 +118,27 @@ public partial class TagEditService
             await RunMove(userId, record, step, cancellationToken);
         }
         foreach (var folder in record.Steps.Where(s => s.State == TagStepState.Done).Select(s => Path.GetDirectoryName(s.Path)!).Distinct())
-            RemoveIfEmpty(folder);
+            RemoveIfEmpty(folder, userId, record);
 
         Finish(userId, record);
         var saved = results.Count(r => r.Outcome != FileOutcome.NotSaved);
         return new TagsSaveResultDto(results, saved, saved > 0);
     }
 
-    private void RemoveIfEmpty(string folder)
+    /// <summary>Removes a folder the operation emptied, written down first in the operation (when there is one).</summary>
+    private void RemoveIfEmpty(string folder, Guid userId = default, TagOperation? operation = null)
     {
         try
         {
-            if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+            if (!Directory.Exists(folder) || Directory.EnumerateFileSystemEntries(folder).Any())
+                return;
+            if (operation != null)
             {
-                own.Add(folder);
-                Directory.Delete(folder);
+                operation.RemovedFolders.Add(folder);
+                steps.Journal(userId, operation);
             }
+            own.Add(folder);
+            Directory.Delete(folder);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -141,9 +146,11 @@ public partial class TagEditService
         }
     }
 
-    private async Task WaitRename(Guid trackId, string target, TagOperation record, CancellationToken cancellationToken)
+    private async Task WaitRename(Guid userId, Guid trackId, string target, TagOperation record, CancellationToken cancellationToken)
     {
+        // Written down before the waiting row is saved: a rename taken back never runs later
         record.PendingRenames.Add(trackId);
+        steps.Journal(userId, record);
         var row = await context.PendingRenames.FirstOrDefaultAsync(r => r.TrackId == trackId, cancellationToken);
         if (row == null)
             context.PendingRenames.Add(new Database.Models.PendingRename { TrackId = trackId, TargetPath = target });

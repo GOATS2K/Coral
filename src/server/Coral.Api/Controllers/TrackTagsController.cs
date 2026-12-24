@@ -71,6 +71,11 @@ public class TrackTagsController(TagEditService tags) : ControllerBase
         {
             return BadRequest(new ApiError(e.Message));
         }
+        catch (TagEditException e)
+        {
+            // Taken back, or not done yet and tried again: the user sees which
+            return Conflict(new ApiError(e.Message));
+        }
     }
 
     [HttpPost("rename/preview")]
@@ -83,6 +88,7 @@ public class TrackTagsController(TagEditService tags) : ControllerBase
     [EndpointSummary("Renames (and moves) files after a template. Never over another file, never out of the music folder.")]
     [ProducesResponseType<TagsSaveResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<TagsSaveResultDto>> Rename(RenameRequestDto request, CancellationToken cancellationToken)
     {
         try
@@ -92,6 +98,11 @@ public class TrackTagsController(TagEditService tags) : ControllerBase
         catch (ArgumentException e)
         {
             return BadRequest(new ApiError(e.Message));
+        }
+        catch (TagEditException e)
+        {
+            // Taken back, or not done yet and tried again: the user sees which
+            return Conflict(new ApiError(e.Message));
         }
     }
 
@@ -144,6 +155,11 @@ public class TrackTagsController(TagEditService tags) : ControllerBase
         {
             return BadRequest(new ApiError(e.Message));
         }
+        catch (TagEditException e)
+        {
+            // Taken back, or not done yet and tried again: the user sees which
+            return Conflict(new ApiError(e.Message));
+        }
         catch (InvalidOperationException e)
         {
             return BadRequest(new ApiError(e.Message));
@@ -154,10 +170,19 @@ public class TrackTagsController(TagEditService tags) : ControllerBase
     [EndpointSummary("Takes back the user's last save of tags, names or cover. A file changed since is left as it is.")]
     [ProducesResponseType<TagsSaveResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<TagsSaveResultDto>> UndoTags(CancellationToken cancellationToken)
     {
-        var result = await tags.Undo(UserId, cancellationToken);
-        return result == null ? NotFound(new ApiError("There is nothing to undo.")) : Ok(result);
+        try
+        {
+            var result = await tags.Undo(UserId, cancellationToken);
+            return result == null ? NotFound(new ApiError("There is nothing to undo.")) : Ok(result);
+        }
+        catch (TagEditException e)
+        {
+            // Its record can't be read, or the last change isn't done yet: never "nothing to undo"
+            return Conflict(new ApiError(e.Message));
+        }
     }
 
     [HttpGet("tags/progress")]

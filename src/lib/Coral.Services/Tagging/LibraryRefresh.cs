@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Coral.Database;
 using Coral.Services.ChannelWrappers;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +15,7 @@ public interface ILibraryRefresh
     Task Refresh(IReadOnlyCollection<Guid> trackIds, CancellationToken cancellationToken, bool wait = true);
 }
 
-public class LibraryRefresh(CoralDbContext context, IScanChannel scans) : ILibraryRefresh
+public class LibraryRefresh(CoralDbContext context, IScanChannel scans, ILogger<LibraryRefresh> logger) : ILibraryRefresh
 {
     /// <summary>How long a save waits for the scan; a long scan already running finishes the job later.</summary>
     public static TimeSpan Wait { get; set; } = TimeSpan.FromSeconds(20);
@@ -48,6 +49,11 @@ public class LibraryRefresh(CoralDbContext context, IScanChannel scans) : ILibra
         catch (TimeoutException)
         {
             // The scan runs on; the library shows the change when it is done
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // The save is done; a scan that fails (a file nobody may read) is the scan's to report, never the save's
+            logger.LogWarning(e, "The scan after a tag editor change failed");
         }
     }
 }

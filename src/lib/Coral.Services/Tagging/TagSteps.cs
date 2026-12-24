@@ -7,13 +7,16 @@ public sealed class StepStopped(string step) : OperationCanceledException($"Stop
 
 /// <summary>
 /// The only way the tag editor changes files, its journal and the paths in the library. The rule: write down first,
-/// then do. Each method is one step; a test can stop an operation before and after every one of them
-/// (<see cref="StopAt"/>), and a start then goes on or goes back by what is on the disk (TagEditService.Recover).
+/// then do. Each method is one step; a test can stop or break an operation before and after every one of them
+/// (<see cref="At"/>), and the recovery then goes on or goes back by what is on the disk (TagEditService.Recover).
 /// </summary>
 public class TagSteps(TagUndoStore store, OwnChanges own)
 {
-    /// <summary>Tests: called before and after each step with its name and number; true stops the operation there.</summary>
-    internal Func<string, int, bool>? StopAt { get; set; }
+    /// <summary>
+    /// Tests: called before and after each step with its name and number. It may stop the operation there
+    /// (<see cref="StepStopped"/>), make the step fail, or change the disk (a folder that goes away).
+    /// </summary>
+    internal Action<string, int>? At { get; set; }
 
     /// <summary>The steps taken so far, each counted before and after.</summary>
     public int Count { get; private set; }
@@ -21,8 +24,7 @@ public class TagSteps(TagUndoStore store, OwnChanges own)
     private void Point(string step)
     {
         Count++;
-        if (StopAt?.Invoke(step, Count) == true)
-            throw new StepStopped($"{step} ({Count})");
+        At?.Invoke(step, Count);
     }
 
     private void Do(string step, Action action)

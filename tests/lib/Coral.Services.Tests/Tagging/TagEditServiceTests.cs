@@ -511,6 +511,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         await TestDatabase.Context.SaveChangesAsync();
         var record = _undo.Begin(_user, "rename");
         record.PendingRenames.Add(track.Id);
+        record.Finished = true;
         _undo.Save(_user, record);
 
         await service.Undo(_user, CancellationToken.None);
@@ -536,6 +537,8 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         var record = _undo.Begin(_user, "rename");
         record.Steps.Add(new TagStep { Kind = TagStepKind.Move, Path = from, Target = to, TrackId = track.Id, Old = FileProof.Of(from), New = FileProof.Of(from) });
         record.PendingRenames.Add(track.Id);
+        // As a rename leaves it: finished, with the move planned for when the file is free
+        record.Finished = true;
         _undo.Save(_user, record);
 
         await service.WriteWaiting(null, CancellationToken.None);
@@ -891,7 +894,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     /// <summary>Runs an operation with a stop at step <paramref name="at"/>; false when it ran to its end first.</summary>
     private async Task<bool> StoppedAt(int at, Func<TagEditService, Task> operation)
     {
-        var steps = new TagSteps(_undo, new OwnChanges(TimeProvider.System)) { StopAt = (_, n) => n == at };
+        var steps = new TagSteps(_undo, new OwnChanges(TimeProvider.System)) { At = (step, n) => { if (n == at) throw new StepStopped(step); } };
         try
         {
             await operation(Service(steps));
@@ -918,7 +921,60 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     /// Stops an operation (or its Undo) before and after every single step, then starts again. After each: every file
     /// is the old or the new version, byte for byte; ids, playlists and plays are there; and Undo works.
     /// </summary>
-    private async Task EveryStep(Func<TagEditService, Task> save, bool stopTheUndo)
+    /// <summary>What happens at a step: a power cut, the step fails, the journal can't be written from then on, or the
+    /// music folder goes away (a drive, a NAS).</summary>
+    public enum Fault
+    {
+        Stop,
+        Fail,
+        JournalBroken,
+        FolderAway,
+    }
+
+    private string Away => _root + "-away";
+
+    /// <summary>Everything in the music folder but Coral's store goes away, as a drive that is unplugged.</summary>
+    private void MusicAway()
+    {
+        Directory.CreateDirectory(Away);
+        foreach (var dir in Directory.EnumerateDirectories(_root).Where(d => Path.GetFileName(d) != ".undo"))
+            Directory.Move(dir, Path.Combine(Away, Path.GetFileName(dir)));
+    }
+
+    private void MusicBack()
+    {
+        if (!Directory.Exists(Away))
+            return;
+        foreach (var dir in Directory.EnumerateDirectories(Away))
+            Directory.Move(dir, Path.Combine(_root, Path.GetFileName(dir)));
+        Directory.Delete(Away);
+    }
+
+    /// <summary>Every track and every other file is its old or its new version, byte for byte; ids, playlists, plays are there.</summary>
+    private static void OldOrNew(LibraryState now, LibraryState before, LibraryState after, string at)
+    {
+        Assert.Equal(before.PlaylistRows, now.PlaylistRows);
+        Assert.Equal(before.Plays, now.Plays);
+        Assert.Equal(before.Tracks.Keys.Order(), now.Tracks.Keys.Order());
+        foreach (var (id, track) in now.Tracks)
+        {
+            bool Same(TrackFile f) => f.Path == track.Path && f.Bytes.AsSpan().SequenceEqual(track.Bytes);
+            Assert.True(Same(before.Tracks[id]) || Same(after.Tracks[id]), $"{at}: {track.Path} ({track.Bytes.Length})");
+        }
+        foreach (var path in before.Others.Keys.Union(after.Others.Keys).Union(now.Others.Keys))
+        {
+            var ok = now.Others.TryGetValue(path, out var bytes)
+                ? (before.Others.TryGetValue(path, out var b) && b.AsSpan().SequenceEqual(bytes)) || (after.Others.TryGetValue(path, out var a) && a.AsSpan().SequenceEqual(bytes))
+                : !before.Others.ContainsKey(path) || !after.Others.ContainsKey(path);
+            Assert.True(ok, $"{at}: {path}");
+        }
+    }
+
+    /// <summary>
+    /// Every step of an operation (or of its Undo) gets the fault, before and after it. After each: every file is the
+    /// old or the new version, byte for byte; ids, playlists and plays are there; and Undo works.
+    /// </summary>
+    private async Task EveryStep(Func<TagEditService, Task> save, bool stopTheUndo, Fault fault)
     {
         var before = await Capture();
         await save(Service());
@@ -927,29 +983,81 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         await Service().Undo(_user, CancellationToken.None);
         Assert.True(before.SameAs(await Capture()), $"Undo: {(await Capture()).Describe()}");
 
-        var stops = 0;
+        var hits = 0;
         for (var at = 1; at < 5000; at++)
         {
             if (stopTheUndo)
                 await save(Service());
-            var stopped = await StoppedAt(at, s => stopTheUndo ? s.Undo(_user, CancellationToken.None) : save(s));
-            if (stopped)
+            var hit = false;
+            var journalBroken = false;
+            var steps = new TagSteps(_undo, new OwnChanges(TimeProvider.System))
             {
-                stops++;
-                await Restart();
+                At = (step, n) =>
+                {
+                    if (n == at)
+                    {
+                        hit = true;
+                        switch (fault)
+                        {
+                            case Fault.Stop:
+                                throw new StepStopped(step);
+                            case Fault.Fail:
+                                throw new IOException("This step fails");
+                            case Fault.JournalBroken:
+                                journalBroken = true;
+                                break;
+                            case Fault.FolderAway:
+                                MusicAway();
+                                break;
+                        }
+                    }
+                    if (journalBroken && step == "journal")
+                        throw new IOException("The journal can't be written");
+                },
+            };
+            try
+            {
+                var service = Service(steps);
+                await (stopTheUndo ? service.Undo(_user, CancellationToken.None) : save(service));
             }
-            var now = await Capture();
-            Assert.True(now.SameAs(before) || now.SameAs(after), $"Stopped at {at}: {now.Describe()}");
+            catch (Exception e) when (e is StepStopped or TagEditException)
+            {
+                TestDatabase.Context.ChangeTracker.Clear();
+            }
+            if (hit)
+                hits++;
+            var where = $"{fault} at {at}";
+            switch (fault)
+            {
+                case Fault.Stop when hit:
+                    await Restart();
+                    break;
+                case Fault.JournalBroken when hit:
+                    // The journal works again: the next change of the user first finishes the one that wasn't done
+                    journalBroken = false;
+                    await Service().Undo(_user, CancellationToken.None);
+                    break;
+                case Fault.FolderAway when hit:
+                    // While it is away a start leaves the operation unfinished, and no track loses its id
+                    await Restart();
+                    var away = await Capture();
+                    Assert.Equal(before.Tracks.Keys.Order(), away.Tracks.Keys.Order());
+                    Assert.Equal(before.PlaylistRows, away.PlaylistRows);
+                    MusicBack();
+                    await Restart();
+                    break;
+            }
+            OldOrNew(await Capture(), before, after, where);
             Assert.Empty(Directory.EnumerateFiles(_root, "*" + TagWriter.TempSuffix, new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }));
 
             // Undo works
-            if (!now.SameAs(before))
+            if (!(await Capture()).SameAs(before))
                 await Service().Undo(_user, CancellationToken.None);
-            Assert.True(before.SameAs(await Capture()), $"Undo after a stop at {at}: {(await Capture()).Describe()}");
-            if (!stopped)
+            Assert.True(before.SameAs(await Capture()), $"Undo after {where}: {(await Capture()).Describe()}");
+            if (!hit)
                 break;
         }
-        Assert.True(stops > 5, $"Only {stops} stops");
+        Assert.True(hits > 5, $"Only {hits} steps");
     }
 
     /// <summary>The album, a playlist of its tracks and a play of each, and a cover image in its folder.</summary>
@@ -1025,61 +1133,67 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         Assert.True(stops > 5, $"Only {stops} stops");
     }
 
+    public static TheoryData<bool, Fault> Faults()
+    {
+        var data = new TheoryData<bool, Fault>();
+        foreach (var fault in Enum.GetValues<Fault>())
+        {
+            data.Add(false, fault);
+            data.Add(true, fault);
+        }
+        return data;
+    }
+
     [SkippableTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EveryStep_TagSave(bool stopTheUndo)
+    [MemberData(nameof(Faults))]
+    public async Task EveryStep_TagSave(bool stopTheUndo, Fault fault)
     {
         Ffmpeg.SkipUnlessInstalled();
         var (_, ids) = await AlbumWithPlaylist();
         await EveryStep(s => s.Save(_user, ids.Select(id => Change(id, ("title", "Stopped"), ("genre", "Dub"))).ToList(), SaveTarget.Files, CancellationToken.None),
-            stopTheUndo);
+            stopTheUndo, fault);
     }
 
     [SkippableTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EveryStep_FileCover(bool stopTheUndo)
+    [MemberData(nameof(Faults))]
+    public async Task EveryStep_FileCover(bool stopTheUndo, Fault fault)
     {
         Ffmpeg.SkipUnlessInstalled();
         Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
         var (_, ids) = await AlbumWithPlaylist();
         var blue = await TagFixtures.Picture(_root, "blue");
-        await EveryStep(s => s.SaveCover(_user, ids, blue, SaveTarget.Files, CancellationToken.None), stopTheUndo);
+        await EveryStep(s => s.SaveCover(_user, ids, blue, SaveTarget.Files, CancellationToken.None), stopTheUndo, fault);
     }
 
     [SkippableTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EveryStep_FolderCoverSave(bool stopTheUndo)
+    [MemberData(nameof(Faults))]
+    public async Task EveryStep_FolderCoverSave(bool stopTheUndo, Fault fault)
     {
         Ffmpeg.SkipUnlessInstalled();
         Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
         var (_, ids) = await AlbumWithPlaylist();
         var blue = await TagFixtures.Picture(_root, "blue");
-        await EveryStep(s => s.SaveCover(_user, ids, blue, SaveTarget.Folder, CancellationToken.None), stopTheUndo);
+        await EveryStep(s => s.SaveCover(_user, ids, blue, SaveTarget.Folder, CancellationToken.None), stopTheUndo, fault);
     }
 
     [SkippableTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EveryStep_FolderCoverRemove(bool stopTheUndo)
+    [MemberData(nameof(Faults))]
+    public async Task EveryStep_FolderCoverRemove(bool stopTheUndo, Fault fault)
     {
         Ffmpeg.SkipUnlessInstalled();
         Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
         var (_, ids) = await AlbumWithPlaylist();
-        await EveryStep(s => s.SaveCover(_user, ids, null, SaveTarget.Folder, CancellationToken.None), stopTheUndo);
+        await EveryStep(s => s.SaveCover(_user, ids, null, SaveTarget.Folder, CancellationToken.None), stopTheUndo, fault);
     }
 
     [SkippableTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EveryStep_Rename(bool stopTheUndo)
+    [MemberData(nameof(Faults))]
+    public async Task EveryStep_Rename(bool stopTheUndo, Fault fault)
     {
         Ffmpeg.SkipUnlessInstalled();
         var (_, ids) = await AlbumWithPlaylist();
         await EveryStep(s => s.Rename(_user, new RenameRequestDto(ids, "{albumartist} - {album} ({year})/{track} {title}"), CancellationToken.None),
-            stopTheUndo);
+            stopTheUndo, fault);
     }
 
     [SkippableFact]

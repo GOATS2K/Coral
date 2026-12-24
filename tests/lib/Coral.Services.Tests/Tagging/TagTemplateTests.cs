@@ -164,6 +164,17 @@ public class RenamePlannerTests : IDisposable
     }
 
     [Fact]
+    public void Plan_CharactersANameCannotHave_InTheTemplatesOwnText_BecomeDashes()
+    {
+        var plan = RenamePlanner.Plan("C:/{title}?", [Source("a.flac", "Tide")]);
+
+        var result = Assert.Single(plan.Results);
+        Assert.Equal("Tide-.flac", result.Name);
+        Assert.Equal("C-", result.Folder);
+        Assert.True(RenamePlanner.IsInside(result.Target, _root));
+    }
+
+    [Fact]
     public void Plan_TrailingDotsAndSpaces_Go()
     {
         var plan = RenamePlanner.Plan("{title}", [Source("a.flac", "Tide. ")]);

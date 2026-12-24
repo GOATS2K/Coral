@@ -1608,6 +1608,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The ids of a range of the Tracks list, in the same sort and Find as its pages: a Shift range over rows that have not loaded. Ids only. Every signed-in user. */
+        get: operations["TrackIds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks/shuffle": {
         parameters: {
             query?: never;
@@ -6617,6 +6634,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrackPageDto"];
+                };
+            };
+        };
+    };
+    TrackIds: {
+        parameters: {
+            query?: {
+                sort?: components["schemas"]["TrackSort"];
+                find?: string;
+                offset?: number;
+                count?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
                 };
             };
         };

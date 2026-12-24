@@ -72,6 +72,19 @@ public class TrackListingTests(DatabaseFixture fixture) : TransactionTestBase(fi
     }
 
     [Fact]
+    public async Task Ids_AreTheRangeOfThePagesInTheirOrder()
+    {
+        await OnlyTheseTracks();
+        foreach (var title in WebOrder.Reverse()) Add(title);
+        await Save();
+
+        var page = await Library().GetTrackPage(TrackSort.Title, null, 0, 200);
+        var ids = await Library().GetTrackIds(TrackSort.Title, null, 1, 3);
+
+        Assert.Equal(page.Tracks.Skip(1).Take(3).Select(t => t.Id), ids);
+    }
+
+    [Fact]
     public async Task Page_SortsByArtistAndAlbum_TiesByTitle()
     {
         await OnlyTheseTracks();

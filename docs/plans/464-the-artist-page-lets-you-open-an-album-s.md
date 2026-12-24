@@ -130,15 +130,37 @@ pills gone under the top bar. A picture of the desktop pill bar is added before 
   2.3.0). After each merge of main into this branch, it is checked again: if main has moved on, this branch takes the
   next minor above it, so two branches never claim the same version. Regenerate `openapi.json`, `schema.d.ts` and
   `Models.g.cs`.
-- Web: blocks load their page of 20 when they come within 1,200px of the window, and each album of the page goes in the
-  cache. Blocks off screen use `content-visibility: auto` with their height from `trackCount` (52 a track), so 3,000
-  rows cost little to lay out and paint.
-- Desktop: each type's releases are a `VirtualizingStackPanel`, so only the releases near the window are built, and a
-  built release loads its page of 20. Before that, its rows keep their height from `trackCount`. (A single list of
-  heads and rows was planned. Releases as the items keep the approved release view, the small bar and the hover as
-  they are, and 300 releases scroll the same.)
-- The grid renders covers in windows of 200, as the Albums page does (web). On desktop the rows of covers are items of
-  the same virtualized panel.
+- **Known heights.** `SimpleAlbumDto` also gets `discCount` (the discs its tracks are on), with `trackCount` a
+  COUNT(*) and a count of the distinct disc numbers: no track column is read for an album list (a test reads the SQL).
+  A release's height is known before it is drawn: its line (web 160, phones 112; desktop 161), 52 a track, and disc
+  headings of 32 with 8 above the first and 24 above the next (the album page's, now fixed margins). Once drawn, the
+  release keeps its drawn height (a title on two lines). So the page has its real length, the scroll bar doesn't jump,
+  and Back from an album finds the same release at the same place, also deep in 470 releases.
+- **Only what is near is drawn.** A release out of reach is one box of its height. Releases load their tracks 2,400
+  ahead of the window and are drawn 1,200 ahead (web: two observers for the whole list, on the scrolling column;
+  desktop: `ReleaseSlot` in a plain stack). The first page of 20 is asked for beside the artist, so the first screen
+  comes with one wait.
+- **Failures.** A release that fails to load says why, with Try again, in its tracks' space. Play and Shuffle load the
+  tracks themselves. Only a 404 (a server older than 2.4) turns the paged requests off; any other failure asks again.
+- **Keys.** Rows have a scroll margin of the bars' height (184; phones 112), so a row Up or Down moves to is never
+  behind them.
+- The grid renders covers in windows of 200, as the Albums page does (web).
+- **Measured** on a library of real size (coral-lib copied 95 times: 28,500 tracks, 3,230 albums; Ad-Apt with 190
+  releases, Hybrid Minds with 380), main and the branch on the same box, one server at a time, medians. The box was
+  analysing the copies' sound at the same time, so the numbers move by tens of ms between runs.
+
+  | | main | branch |
+  |---|---|---|
+  | GET /api/albums/all (41 runs, two blocks) | 160, 287 ms | 225, 326 ms |
+  | GET /api/artists/{id}, 190 releases | 11, 23 ms | 13, 37 ms |
+  | GET /api/artists/{id}, 380 releases | 28, 62 ms | 32, 87 ms |
+  | GET /api/artists/{id}/discography, first 20 (190, 380) | — | 35, 48 ms |
+  | Web (built), link to the name, 190 releases | 167, 333 ms | 124, 146 ms |
+  | Web (built), link to the first tracks (main: the first card), 190 | 191, 356 ms | 135, 162 ms |
+  | Web (built), link to the name, 380 releases | 571, 579 ms | 171, 181 ms |
+  | Web (built), link to the first tracks (main: the first card), 380 | 661, 678 ms | 201, 207 ms |
+
+  Chromium (headless shell), 1440×900, 9 opens each. Firefox and Edge aren't in the box.
 
 ## Keeping the place
 
@@ -212,6 +234,9 @@ Sort menus, Wash heights, and the phone header at the left.
 fake data.
 
 ## Copy (before → after)
+
+- — → a release whose tracks fail: the server's message (as on every page, "Couldn’t reach the server." and the like)
+  and "Try again"
 
 - Artist page section "Releases" → "Discography"
 - Artist page section "Appears on" → — (its releases go under "Featured in", "Remixer in" and "Appears in")

@@ -693,8 +693,9 @@ The Discography page is gone: its old address opens the artist page.
   - **Small bar:** while a release's tracks scroll under the top bar, a 64px bar on the ground with a hairline shows its 44px cover (r4), the title (17/22 600) and a 40px glass Play. The next release's bar takes its place.
 - **Grid (the compact view):** covers, 180px minimum, rows 40 apart, types 48 apart. Own releases show the year under the title; other artists' releases their artist line, compilations "Compilation". In All, a type with more than two rows shows two rows and See all, which picks its pill (phones: one row that scrolls sideways, then See all). A click on a cover opens the album page, as on the Albums page. Right-click and ··· open the album's menu. A long type draws 200 covers at a time.
 - **The view** opens as the list. The choice is remembered (web: in this browser; desktop: with the other display settings).
-- **300 releases:** releases load their tracks, 20 releases a request, when they come within reach of the window (web 1,200px; desktop: when the list builds them). Before that, a release keeps the height of its tracks. Off-screen releases cost little to draw (web: `content-visibility`; desktop: only the near releases are built).
-- **Keys:** Tab reaches the bar, each release's links and Play, and its rows. Up and Down move between the tracks of all releases. In the grid a cover is a link.
+- **300 releases:** releases load their tracks, 20 releases a request, 2,400px before they come on screen, and are drawn 1,200px before. The first 20 come with the artist. A release out of reach is one box of its real height: its line, 52 a track, 32 a disc heading (8 above the first, 24 above the next), or the height it had when drawn. So nothing jumps, the scroll bar is right, and Back finds the same release at the same place.
+- **A release that fails** says why, with Try again, in its tracks' space. Play and Shuffle load the tracks themselves.
+- **Keys:** Tab reaches the bar, each release's links and Play, and its rows. Up and Down move between the tracks of all releases, and a row they reach is never behind the bars. In the grid a cover is a link.
 - **Back from an album** returns to the same view, type, sort and scroll position (web: per history entry; desktop: back and forward).
 
 ### Playlist page

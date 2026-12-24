@@ -5,7 +5,7 @@ import { discographyPageSize } from '../lib/discography'
 import { favouritesAtom } from '../lib/favourite'
 import { albumsAtom } from '../state/atoms'
 import type { ScanMoved } from '../lib/libraryHub'
-import { api, APIError, get, type PlaylistSummary } from './client'
+import { api, APIError, get, type Album, type PlaylistSummary } from './client'
 
 /**
  * The cache of server data. A page opened again shows its data at once and refreshes in the background after 30 s.
@@ -104,8 +104,8 @@ export function prefetchDiscography(artistId: string) {
  * releases near it come with the same request, and keeps each as its album. A page that fails (other than a 404) is
  * asked for again the next time; the release then loads on its own.
  */
-export async function loadRelease(artistId: string, albumId: string, page: number) {
-  const releases = !discographyPages ? [] : await discographyPage(artistId, page).catch((e: unknown) => {
+export async function loadRelease(artistId: string, albumId: string, page: number): Promise<Album> {
+  const releases: Album[] = !discographyPages ? [] : await discographyPage(artistId, page).catch((e: unknown) => {
     if (e instanceof APIError && e.status === 404) discographyPages = false
     return []
   })

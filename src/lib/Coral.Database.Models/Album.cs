@@ -33,7 +33,7 @@ public class Album : BaseTable
 
     /// <summary>A compilation by its tags (album artist "Various Artists" or the compilation flag).</summary>
     public bool IsCompilation { get; set; }
-    public List<Track> Tracks { get; set; } = null!;
+    public List<Track> Tracks { get; set; } = new();
     public AlbumType? Type { get; set; }
 
     public int? ReleaseYear { get; set; }

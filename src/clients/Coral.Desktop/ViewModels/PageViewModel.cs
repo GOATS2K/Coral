@@ -40,7 +40,10 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>Whether the page draws the Wash behind its top.</summary>
     public virtual bool HasWash => true;
 
-    /// <summary>Whether back and forward return to where the page was scrolled (Search).</summary>
+    /// <summary>The Wash as one colour fading evenly to the ground (the artist page), in place of the usual three steps.</summary>
+    public virtual bool EvenWash => false;
+
+    /// <summary>Whether back and forward return to where the page was scrolled (Search, the artist page).</summary>
     public virtual bool KeepsPlace => false;
 
     /// <summary>Where the page was scrolled when it was last shown (<see cref="KeepsPlace"/>).</summary>
@@ -152,6 +155,11 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
 
     /// <summary>The card columns changed (the window, the sidebar or the Up next panel). The grids lay themselves out.</summary>
     public virtual void ColumnsChanged()
+    {
+    }
+
+    /// <summary>The content column's width changed (a dragged bar, the window), whether or not the card columns did.</summary>
+    public virtual void WidthChanged()
     {
     }
 

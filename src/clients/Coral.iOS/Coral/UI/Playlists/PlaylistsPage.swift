@@ -19,18 +19,11 @@ struct PlaylistsPage: View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if !downloadedOnly {
-                // Favourites (the heart tile, and what's in it), Recently played, Tracks.
+                // Favourites: the heart tile, and what's in it. (Tracks and Recently played are in Library.)
                 libraryRow(.playlist, symbol: "heart", title: "Favourites", detail: store.favourites.map { f in
                     [(f.tracks, "track"), (f.albums, "album"), (f.artists, "artist")].filter { $0.0 > 0 }
                         .map { plural(Int($0.0), $0.1) }.joined(separator: " · ")
                 }, coral: true)
-                // Offline, a row is greyed only when none of its tracks is on the phone. (Favourites'
-                // tracks load on its page, so offline it can't tell: it stays as it is.)
-                libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil,
-                           greyed: app.reachability.offline && !app.listening.history.songInfo.keys.contains { app.downloads.local($0) != nil })
-                libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") },
-                           greyed: app.reachability.offline && !app.downloads.items.contains { $0.entries.contains { app.downloads.local($0.track.id) != nil } })
-
                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
                     .padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
                 }
@@ -69,7 +62,6 @@ struct PlaylistsPage: View {
             }
         }
         .task { await store.load() }
-        .task { await app.library.loadTracks() }
         .bottomActionSheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                            message: "Deletes \(deleting?.name ?? "this playlist") on every device. The tracks stay in your library.",
                            action: "Delete playlist") {

@@ -666,6 +666,17 @@ public sealed partial class ShellViewModel
     private void CloseModal()
     {
         if (Modal is GpuOfferDialog) return;
+        // The tag editor with typed values asks first; the question's Keep editing goes back to it as it was
+        if (Modal is TagEditorDialog { HasChanges: true } editor)
+        {
+            Modal = new ConfirmDialog("Discard your changes?", "", "Discard", () => { Modal = null; return Task.CompletedTask; }, "Keep editing", editor);
+            return;
+        }
+        if (Modal is ConfirmDialog { Back: { } back })
+        {
+            Modal = back;
+            return;
+        }
         // Quick search also drops its search in flight and a waiting Enter.
         if (Modal is QuickSearchViewModel quick) quick.Close();
         Modal = null;

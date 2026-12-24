@@ -154,3 +154,41 @@ test('filename to tag saves the values the server read', async ({ page }) => {
   await expect.poll(() => server.saved.length).toBe(1)
   expect(server.saved[0].tracks.map((t) => t.tags)).toEqual([{ title: 'Read 1' }, { title: 'Read 2' }, { title: 'Read 3' }])
 })
+
+test('typed values stay across tabs, and closing with changes asks first', async ({ page }) => {
+  await editor(page, all)
+  await open(page)
+  const genre = page.getByRole('textbox', { name: 'Genre', exact: true })
+  await genre.fill('Dub')
+  await page.getByRole('button', { name: 'Tag to filename' }).click()
+  // Esc closes the templates menu first, and the editor stays
+  await page.getByRole('button', { name: 'Templates' }).click()
+  await expect(page.getByRole('menu', { name: 'Templates' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu', { name: 'Templates' })).toBeHidden()
+  await expect(page.getByRole('dialog', { name: 'Low Tide' })).toBeVisible()
+  await page.getByRole('button', { name: 'Tags', exact: true }).click()
+  await expect(genre).toHaveValue('Dub')
+
+  // Then Esc asks; Keep editing goes back to the field with the value
+  await genre.focus()
+  await page.keyboard.press('Escape')
+  const ask = page.getByRole('dialog', { name: 'Discard your changes?' })
+  await expect(ask).toBeVisible()
+  await ask.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(ask).toBeHidden()
+  await expect(genre).toHaveValue('Dub')
+  await expect(genre).toBeFocused()
+
+  // Cancel asks too, and Discard closes the editor
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('dialog', { name: 'Discard your changes?' }).getByRole('button', { name: 'Discard' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('closing without changes asks nothing', async ({ page }) => {
+  await editor(page, all)
+  await open(page)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})

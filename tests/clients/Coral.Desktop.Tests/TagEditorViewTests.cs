@@ -415,6 +415,51 @@ public class TagEditorViewTests
         return stream.ToArray();
     }
 
+    /// <summary>Typed values stay across tabs; closing with changes asks first, and Keep editing goes back as it was.</summary>
+    [AvaloniaFact]
+    public async Task ClosingWithChangesAsksFirst()
+    {
+        var view = await ViewShell.Create(Api(), name: "tag-editor-discard");
+        var window = view.Window();
+        try
+        {
+            var editor = await OpenFromAlbumMenu(view.Shell, window);
+            // No change: Cancel closes at once
+            editor.CancelCommand.Execute(null);
+            Assert.Null(view.Shell.Modal);
+
+            editor = await OpenFromAlbumMenu(view.Shell, window);
+            Box(window, "Album").Text = "Made Up Album (Deluxe)";
+            editor.Tab = TagTab.Rename;
+            editor.Tab = TagTab.Tags;
+            await Pump(() => Boxes(window, "Album").Count == 1);
+            Assert.Equal("Made Up Album (Deluxe)", Box(window, "Album").Text);
+
+            view.Shell.CloseModalCommand.Execute(null);
+            var ask = Assert.IsType<ConfirmDialog>(view.Shell.Modal);
+            Assert.Equal("Discard your changes?", ask.Title);
+            Assert.Equal("Keep editing", ask.CancelLabel);
+            Assert.Equal("Discard", ask.ConfirmLabel);
+            await Pump(() => Texts(window).Contains("Keep editing"));
+            Snap(window, "tag-editor-discard");
+
+            // Keep editing (Esc or its button): the same editor with the typed value
+            view.Shell.CloseModalCommand.Execute(null);
+            Assert.Same(editor, view.Shell.Modal);
+            await Pump(() => Boxes(window, "Album").Count == 1);
+            Assert.Equal("Made Up Album (Deluxe)", Box(window, "Album").Text);
+
+            editor.CancelCommand.Execute(null);
+            ask = Assert.IsType<ConfirmDialog>(view.Shell.Modal);
+            await ask.ConfirmCommand.ExecuteAsync(null);
+            Assert.Null(view.Shell.Modal);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static Button Confirm(Window w) => w.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ConfirmButton");
 
     private static List<TextBox> Boxes(Window w, string name) =>

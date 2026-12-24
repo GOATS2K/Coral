@@ -199,10 +199,9 @@ export function SaveTo({ value, onChange: setV, folder }: { value: Target; onCha
 }
 
 /** The pattern field with its patterns menu (recent and ready-made) and a live example from the first file. */
-function PatternField({ kind, value, onChange, open, example }: {
-  kind: 'rename' | 'names'; value: string; onChange: (v: string) => void; open?: boolean; example: React.ReactNode
+function PatternField({ kind, value, onChange, menu, setMenu, example }: {
+  kind: 'rename' | 'names'; value: string; onChange: (v: string) => void; menu: boolean; setMenu: (open: boolean) => void; example: React.ReactNode
 }) {
-  const [menu, setMenu] = useState(!!open)
   const list = patterns[kind]
   const pick = (p: string) => { onChange(p); setMenu(false) }
   return (
@@ -301,7 +300,9 @@ function needsLine(names: string[]) {
   return `${text[0].toUpperCase()}${text.slice(1)} ${names.length === 1 ? 'is' : 'are'} empty`
 }
 
-function RenamePane({ files, pattern, setPattern, open, server }: { files: TagFile[]; pattern: string; setPattern: (p: string) => void; open?: boolean; server: RenamePreview | null }) {
+function RenamePane({ files, pattern, setPattern, menu, setMenu, server }: {
+  files: TagFile[]; pattern: string; setPattern: (p: string) => void; menu: boolean; setMenu: (open: boolean) => void; server: RenamePreview | null
+}) {
   const { results, error } = renames(pattern, files, server)
   const moves = results.filter((x) => x.moves).length
   // No file has what the template needs: one error under the template. Only some: a note on their rows.
@@ -309,7 +310,7 @@ function RenamePane({ files, pattern, setPattern, open, server }: { files: TagFi
   const problem = error ?? (stuck ? `${needsLine([...new Set(results.flatMap((x) => x.needs))])}. Fill in the tag first, or change the template.` : null)
   return (
     <>
-      <PatternField kind="rename" value={pattern} onChange={setPattern} open={open}
+      <PatternField kind="rename" value={pattern} onChange={setPattern} menu={menu} setMenu={setMenu}
         example={problem ? <span className="error" role="alert"><I.Warning size={16} />{problem}</span> : null} />
       {!error && (
         <>
@@ -363,8 +364,8 @@ function CleanupRow({ value, onChange }: { value: Cleanup; onChange: (c: Cleanup
   )
 }
 
-function NamesPane({ files, pattern, setPattern, open, cleanup, setCleanup, server }: {
-  files: TagFile[]; pattern: string; setPattern: (p: string) => void; open?: boolean; cleanup: Cleanup; setCleanup: (c: Cleanup) => void
+function NamesPane({ files, pattern, setPattern, menu, setMenu, cleanup, setCleanup, server }: {
+  files: TagFile[]; pattern: string; setPattern: (p: string) => void; menu: boolean; setMenu: (open: boolean) => void; cleanup: Cleanup; setCleanup: (c: Cleanup) => void
   server: NamesPreview | null
 }) {
   const read = files.map((f) => {
@@ -376,7 +377,7 @@ function NamesPane({ files, pattern, setPattern, open, cleanup, setCleanup, serv
   const misses = server?.misses ?? read.filter((x) => !x.values).length
   return (
     <>
-      <PatternField kind="names" value={pattern} onChange={setPattern} open={open}
+      <PatternField kind="names" value={pattern} onChange={setPattern} menu={menu} setMenu={setMenu}
         example={null} />
       <CleanupRow value={cleanup} onChange={setCleanup} />
       {misses > 0 && <ul className="tag-notes"><li className="warn"><I.Warning size={16} />{misses === 1 ? 'Template cannot be applied to 1 file, it does not match' : `Template cannot be applied to ${misses} files, they do not match`}</li></ul>}
@@ -440,6 +441,11 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   const [pattern, setPattern] = useState(() => r.pattern ?? bestRename(r.files))
   const [namesPattern, setNamesPattern] = useState(() => r.pattern ?? bestPattern(r.files))
   const [cleanup, setCleanup] = useState(noCleanup)
+  // The templates menu, one for both template tabs: Esc closes it first, and a tab change too
+  const [menu, setMenu] = useState(!!r.patternsOpen)
+  // The question before closing with changes, and the field to go back to after "Keep editing"
+  const [asking, setAsking] = useState<Element | null>(null)
+  const [first] = useState(() => ({ pattern, namesPattern }))
   const ids = files.map((f) => f.id!).filter(Boolean)
   // Rename and Filename to tag go by the server's previews: Save waits for the one of what is typed now
   const renamePreview = usePreview(tab === 'rename', `${ids.join()}|${pattern}`, () => previewRename(ids, pattern))
@@ -465,6 +471,15 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
     }
   }
 
+  // What the user typed or picked: closing the dialog then asks first
+  const changed = tagSave.length > 0 || added.some((n) => n.name.trim() || n.value) || cover !== undefined
+    || pattern !== first.pattern || namesPattern !== first.namesPattern || JSON.stringify(cleanup) !== JSON.stringify(noCleanup)
+  const dismiss = () => {
+    if (menu) setMenu(false)
+    else if (changed) setAsking(document.activeElement ?? document.body)
+    else close()
+  }
+
   const confirm = async () => {
     setBusy(true)
     try {
@@ -488,31 +503,35 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   }
 
   return (
-    <Dialog step="Edit tags" title={r.title} onCancel={close} onConfirm={() => void confirm()} confirm={confirmLabel(tab, count)} className={`tag-editor${files.length > 1 ? ' many' : ''}`}
-      confirmDisabled={busy || (tab === 'tags' && !tagSave.length) || (tab === 'cover' && cover === undefined) || (tab === 'rename' && !count) || (tab === 'names' && !namesSave.length)}
-      aside={tab !== 'rename' && <SaveTo value={to} onChange={setSaveTo} folder={tab === 'cover' && r.folderCover} />}>
-      <p className="te-sub ell">{[artist.size === 1 ? [...artist][0] : null, plural(files.length, 'file')].filter(Boolean).join(' · ')}</p>
-      <button type="button" className="te-cover" aria-label="Cover" onClick={() => setTab('cover')}>
-        {cover ? <img src={cover.url} alt="" className="te-cover-art" /> : <Cover artwork={cover === null ? null : r.artwork} alt="" size="small" className="te-cover-art" />}
-      </button>
-      {over && tab !== 'cover' && <div className="te-drop"><I.Pencil size={22} />Drop it to make it the cover</div>}
-      <div className="segmented tag-tabs" role="group" aria-label="Edit">
-        {tabs.map(([t, label]) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>{label}</button>)}
-      </div>
-      <div className="tag-body">
-        {/* Always there, unseen on the other tabs: the dialog keeps the size its tags need, so the buttons never move. */}
-        <div className="te-pane" inert={tab !== 'tags'} data-hidden={tab !== 'tags' || undefined}>
-          <TagsPane files={files} edits={edits} set={(k, v) => setEdits({ ...edits, [k]: v })} added={added} setAdded={setAdded} />
+    <>
+      <Dialog step="Edit tags" title={r.title} onCancel={dismiss} onConfirm={() => void confirm()} confirm={confirmLabel(tab, count)} className={`tag-editor${files.length > 1 ? ' many' : ''}`}
+        confirmDisabled={busy || (tab === 'tags' && !tagSave.length) || (tab === 'cover' && cover === undefined) || (tab === 'rename' && !count) || (tab === 'names' && !namesSave.length)}
+        aside={tab !== 'rename' && <SaveTo value={to} onChange={setSaveTo} folder={tab === 'cover' && r.folderCover} />}>
+        <p className="te-sub ell">{[artist.size === 1 ? [...artist][0] : null, plural(files.length, 'file')].filter(Boolean).join(' · ')}</p>
+        <button type="button" className="te-cover" aria-label="Cover" onClick={() => setTab('cover')}>
+          {cover ? <img src={cover.url} alt="" className="te-cover-art" /> : <Cover artwork={cover === null ? null : r.artwork} alt="" size="small" className="te-cover-art" />}
+        </button>
+        {over && tab !== 'cover' && <div className="te-drop"><I.Pencil size={22} />Drop it to make it the cover</div>}
+        <div className="segmented tag-tabs" role="group" aria-label="Edit">
+          {tabs.map(([t, label]) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => { setTab(t); setMenu(false) }}>{label}</button>)}
         </div>
-        {tab !== 'tags' && (
-          <div className="te-pane">
-            {tab === 'rename' && <RenamePane files={files} pattern={pattern} setPattern={setPattern} open={r.patternsOpen} server={renamePreview} />}
-            {tab === 'names' && <NamesPane files={files} pattern={namesPattern} setPattern={setNamesPattern} open={r.patternsOpen} cleanup={cleanup} setCleanup={setCleanup} server={namesPreview} />}
-            {tab === 'cover' && <CoverPicker artwork={r.artwork} change={cover} set={setCover} over={over} />}
+        <div className="tag-body">
+          {/* Always there, unseen on the other tabs: the dialog keeps the size its tags need, so the buttons never move. */}
+          <div className="te-pane" inert={tab !== 'tags'} data-hidden={tab !== 'tags' || undefined}>
+            <TagsPane files={files} edits={edits} set={(k, v) => setEdits({ ...edits, [k]: v })} added={added} setAdded={setAdded} />
           </div>
-        )}
-      </div>
-    </Dialog>
+          {tab !== 'tags' && (
+            <div className="te-pane">
+              {tab === 'rename' && <RenamePane files={files} pattern={pattern} setPattern={setPattern} menu={menu} setMenu={setMenu} server={renamePreview} />}
+              {tab === 'names' && <NamesPane files={files} pattern={namesPattern} setPattern={setNamesPattern} menu={menu} setMenu={setMenu} cleanup={cleanup} setCleanup={setCleanup} server={namesPreview} />}
+              {tab === 'cover' && <CoverPicker artwork={r.artwork} change={cover} set={setCover} over={over} />}
+            </div>
+          )}
+        </div>
+      </Dialog>
+      {/* Outside the editor in React's tree: its Esc must not reach the editor's own */}
+      {asking && <Dialog title="Discard your changes?" confirm="Discard" destructive cancelLabel="Keep editing" onConfirm={close} onCancel={() => { const field = asking as HTMLElement; setAsking(null); setTimeout(() => field.focus?.()) }} />}
+    </>
   )
 }
 

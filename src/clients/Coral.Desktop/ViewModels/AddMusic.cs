@@ -75,6 +75,8 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
     /// <summary>For tests: how long after the last key a folder is listed, and how often a count is asked for.</summary>
     internal static TimeSpan TypingPause { get; set; } = TimeSpan.FromMilliseconds(250);
     internal static TimeSpan CountEvery { get; set; } = TimeSpan.FromSeconds(1);
+    /// <summary>For tests: how often the folder list is asked for again while the server is away.</summary>
+    internal static TimeSpan RetryAway { get; set; } = TimeSpan.FromSeconds(3);
     /// <summary>For tests: the first load.</summary>
     internal Task Opening { get; }
 
@@ -225,7 +227,12 @@ public sealed partial class AddMusicWizard : ObservableObject, IAlbumsWithoutNam
             var folders = path.Length == 0 ? await _api.RootDirectories(ct) : await _api.ListDirectories(path, ct);
             ct.ThrowIfCancellationRequested();
             Show(folders, folders.Count == 0 ? "No folders in here." : null);
-        }, e => Show([], e.Message), listing.Token);
+        }, e =>
+        {
+            Show([], e.Message);
+            // The server was away: the list comes when it is back.
+            if (e.Unreachable) _ = List(RetryAway);
+        }, listing.Token);
 
         void Show(IReadOnlyList<string> folders, string? note)
         {

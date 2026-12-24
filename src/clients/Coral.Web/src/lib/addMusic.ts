@@ -39,6 +39,9 @@ const aboutTwo: Problem['reason'][] = ['InsideMusicFolder', 'ContainsMusicFolder
 /** How long after the last key the folder in the field is listed. */
 const typingPause = 250
 
+/** How often the folder list is asked for again while the server is away. */
+const retryAway = 3000
+
 const isUnreachable = (e: unknown) => e instanceof APIError && e.status === 0
 const text = (e: unknown) => (e ? (e instanceof Error ? e.message : 'Something went wrong.') : undefined)
 
@@ -67,6 +70,8 @@ export function useAddMusic(onAdded: () => void, { setup = false } = {}) {
       ? api.GET('/api/Onboarding/list-directories', { params: { query: { path: listed } }, signal })
       : api.GET('/api/Onboarding/root-directories', { signal })),
     placeholderData: keepPreviousData,
+    // The server was away: the list comes when it is back.
+    refetchInterval: (q) => isUnreachable(q.state.error) ? retryAway : false,
     staleTime: 0,
     gcTime: 0,
   })

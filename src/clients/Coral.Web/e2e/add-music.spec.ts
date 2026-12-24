@@ -59,6 +59,13 @@ test('a typed folder is listed once after the typing; a closed or missing one sa
   await expect(wizard(page)).toContainText('That folder doesn\'t exist on the server.')
 })
 
+test('the folder list comes when the server is back', async ({ page, server }) => {
+  server.fail(/root-directories$/, 502)
+  await pickFolders(page)
+  await expect(wizard(page)).toContainText('Couldn’t reach the server.')
+  await expect(folder(page, '/')).toBeVisible()
+})
+
 test('Enter adds the folder to the list, and does nothing for one that is there or in Coral', async ({ page, server }) => {
   server.folders = [inCoral('/srv/Music')]
   await pickFolders(page)

@@ -1150,6 +1150,7 @@ public sealed partial class SearchPageViewModel : PageViewModel
         {
             m.Failed(page);
             if (m == _matches) Shell.Failed(e);
+            else Guard.Log("a page of an older search", e);
         }
     }
 

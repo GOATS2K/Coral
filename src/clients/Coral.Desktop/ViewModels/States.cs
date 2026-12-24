@@ -46,8 +46,8 @@ public sealed partial class ShellViewModel
     /// </summary>
     public void Failed(Exception e)
     {
+        Guard.Log("in the background", e);
         if (e is CoralApiException { Unreachable: true }) GoOffline();
-        else Guard.Log("in the background", e);
     }
 
     public void GoOffline()

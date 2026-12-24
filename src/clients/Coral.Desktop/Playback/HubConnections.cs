@@ -26,7 +26,7 @@ internal static class HubConnections
                 o.WebSocketFactory = local.ConnectWebSocket;
             })
             .AddJsonProtocol(SignalRPlaybackHub.Json)
-            .ConfigureLogging(l => l.SetMinimumLevel(LogLevel.Error).AddProvider(new ErrorLog()))
+            .ConfigureLogging(l => l.SetMinimumLevel(LogLevel.Warning).AddProvider(new ProblemLog()))
             .WithAutomaticReconnect(new Forever())
             .Build();
 
@@ -52,11 +52,11 @@ internal static class HubConnections
     }
 
     /// <summary>SignalR drops a message it can't read, and says so only here.</summary>
-    private sealed class ErrorLog : ILoggerProvider, ILogger
+    private sealed class ProblemLog : ILoggerProvider, ILogger
     {
         public ILogger CreateLogger(string categoryName) => this;
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {

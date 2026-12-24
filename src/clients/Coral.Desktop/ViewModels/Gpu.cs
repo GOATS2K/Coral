@@ -457,7 +457,7 @@ public sealed partial class GpuOfferDialog : ObservableObject
         }
         catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] gpu offer: probe: {e.Message}");
+            Console.Error.WriteLine($"[Coral] gpu offer: probe: {(e is CoralApiException ? e.Message : e)}");
             return null;
         }
     }

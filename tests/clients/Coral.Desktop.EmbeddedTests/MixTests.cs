@@ -39,6 +39,9 @@ public class MixTests(FirstStart first)
             Assert.Equal(SaveResult.Saved, await shell.EditTunes(id, _ => read.Tunes.Select(t => t with { Id = Guid.NewGuid() }), "Imported"));
             Assert.Equal(3, page.Tracklist.Rows.Count);
 
+            // The search reads the file, and Windows deletes no file that is open
+            await Until(async () => (await api.Mix(id)).State is MixState.Ready or MixState.Failed or MixState.SearchFailed, "the search to let the file go");
+
             // Another device changes it: the open page follows over the hub
             var now = await api.Mix(id);
             await api.SaveTunes(id, new MixTunesUpdateDto { Revision = now.Revision, Undo = false, Edited = true, Tunes = now.Tunes.Take(2).Select(t => new MixTuneUpdateDto

@@ -905,10 +905,9 @@ public class IndexerService : IIndexerService
         var tags = ReleaseTags.Read(atlTrack);
         var label = await GetRecordLabelBulk(tags.Label);
 
-        // If album, genre, artists, format or label changed, we need to persist the bulk cache first
+        // If album, genre, artists or format changed, we need to persist the bulk cache first
         // because the new entities might only exist in the bulk cache, not in the database
-        if (existingTrack.AlbumId != newAlbum.Id || genresChanged || existingTrack.GenreId != newGenre?.Id || artistsChanged || formatChanged
-            || existingTrack.OwnLabelId != label?.Id)
+        if (existingTrack.AlbumId != newAlbum.Id || genresChanged || existingTrack.GenreId != newGenre?.Id || artistsChanged || formatChanged)
         {
             await _context.SaveBulkChangesAsync();
         }
@@ -1199,7 +1198,10 @@ public class IndexerService : IIndexerService
         return album;
     }
     
-    /// <summary>The label, catalog number, UPC and date of the track's own tags. The label by key only (see UpdateTrackBulk).</summary>
+    /// <summary>
+    /// The label, catalog number, UPC and date of the track's own tags. The label by its id only: a new one is saved
+    /// with the batch, and Tracks has no foreign key to it.
+    /// </summary>
     private static void SetOwnTags(Track track, ReleaseTags tags, RecordLabel? label)
     {
         track.OwnLabelId = label?.Id;

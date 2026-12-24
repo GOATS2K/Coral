@@ -1,0 +1,146 @@
+/// <reference lib="dom" />
+import type { Page } from '@playwright/test'
+import { expect, real, test, type MockServer } from './mock-api.ts'
+
+// The sign-in page when the server lets this device in without a password: the card in the fields' place, both ways
+// to sign in, a refusal, and that nothing signs in until the user presses Sign in.
+
+test.beforeEach(() => test.skip(real, 'mocked server answers'))
+
+const signOut = (page: Page) => page.locator('.card-button', { hasText: 'Sign out' })
+const username = (page: Page) => page.getByRole('textbox', { name: 'Username' })
+const password = (page: Page) => page.getByRole('textbox', { name: 'Password' })
+const signIn = (page: Page) => page.getByRole('button', { name: 'Sign in', exact: true })
+const card = (page: Page) => page.getByRole('status').filter({ hasText: 'Sign in available' })
+const usePassword = (page: Page) => page.getByRole('button', { name: 'Use a username and password' })
+const noPassword = (page: Page) => page.getByRole('button', { name: 'Sign in without a password' })
+const status = /^\/api\/Auth\/status$/
+
+/** Signed in and on Settings, on a server that lets this device in without a password. */
+async function openSettings(page: Page, server: MockServer) {
+  server.local = true
+  await page.goto('/settings')
+  await expect(signOut(page)).toBeVisible()
+}
+
+/** Signed in, then Sign out. */
+async function signedOut(page: Page, server: MockServer) {
+  await openSettings(page, server)
+  await signOut(page).click()
+}
+
+test('after Sign out the card shows, and Sign in works without a password', async ({ page, server }) => {
+  await signedOut(page, server)
+  await expect(card(page)).toHaveText('Sign in available No password needed on this network.')
+  await expect(username(page)).toBeHidden()
+  await expect(signIn(page)).toBeEnabled()
+  await expect(signIn(page)).toBeFocused()
+  await page.reload()
+  await expect(card(page)).toBeVisible()
+  expect(server.localCalls).toBe(0)
+  await signIn(page).click()
+  await expect(signOut(page)).toBeVisible()
+  expect(server.localCalls).toBe(1)
+})
+
+test('the fields and the card take turns', async ({ page, server }) => {
+  await signedOut(page, server)
+  await usePassword(page).click()
+  await expect(username(page)).toBeFocused()
+  await expect(card(page)).toBeHidden()
+  await expect(signIn(page)).toBeDisabled()
+  await noPassword(page).click()
+  await expect(card(page)).toBeVisible()
+  await usePassword(page).click()
+  await username(page).fill('jp')
+  await password(page).fill('password')
+  await signIn(page).click()
+  await expect(signOut(page)).toBeVisible()
+  expect(server.localCalls).toBe(0)
+})
+
+test('refused after all: the fields come back with the ring', async ({ page, server }) => {
+  server.localRefusal = 403
+  await signedOut(page, server)
+  await signIn(page).click()
+  await expect(page.getByRole('alert')).toHaveText('Enter your username and password')
+  await expect(password(page)).toHaveAttribute('aria-invalid', 'true')
+  await expect(username(page)).toBeFocused()
+  await expect(noPassword(page)).toBeHidden()
+  await expect(usePassword(page)).toBeHidden()
+  await expect(signIn(page)).toBeDisabled()
+})
+
+test('a first visit the server refuses shows the fields', async ({ page, server }) => {
+  server.local = true
+  server.localRefusal = 403
+  await page.route((u) => u.pathname === '/api/Auth/status', (r) => r.fulfill({
+    json: { requiresSetup: false, isAuthenticated: false, localSignInAvailable: true, instanceId: 'e2e' },
+  }))
+  await page.goto('/')
+  await expect(username(page)).toBeVisible()
+  await expect(card(page)).toBeHidden()
+  expect(server.localCalls).toBeGreaterThan(0)
+})
+
+test('a slow status shows the fields, then the card', async ({ page, server }) => {
+  await openSettings(page, server)
+  const held = server.hold(status)
+  await signOut(page).click()
+  await expect(username(page)).toBeFocused()
+  await expect(signIn(page)).toBeDisabled()
+  await expect.poll(held.requests).toBeGreaterThan(0)
+  held.release()
+  await expect(card(page)).toBeVisible()
+})
+
+test('someone typing when the answer comes keeps the fields', async ({ page, server }) => {
+  await openSettings(page, server)
+  const held = server.hold(status)
+  await signOut(page).click()
+  await username(page).pressSequentially('jp')
+  held.release()
+  await expect(noPassword(page)).toBeVisible()
+  await expect(username(page)).toHaveValue('jp')
+  await expect(username(page)).toBeFocused()
+})
+
+test('a username the browser fills in gives way to the card', async ({ page, server }) => {
+  await openSettings(page, server)
+  const held = server.hold(status)
+  await signOut(page).click()
+  // As autofill does it: the value and an input event, with no key and no beforeinput.
+  await username(page).evaluate((el) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, 'jp')
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await expect(username(page)).toHaveValue('jp')
+  held.release()
+  await expect(card(page)).toBeVisible()
+})
+
+test('Enter held down on Sign out signs nothing in', async ({ page, server }) => {
+  await openSettings(page, server)
+  await signOut(page).focus()
+  await page.keyboard.down('Enter')
+  await expect(signIn(page)).toBeFocused()
+  // Each further down of a held key is a repeat.
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+  await expect(card(page)).toBeVisible()
+  expect(server.localCalls).toBe(0)
+  await page.keyboard.press('Enter')
+  await expect(signOut(page)).toBeVisible()
+  expect(server.localCalls).toBe(1)
+})
+
+test('not allowed: the page has the fields only', async ({ page }) => {
+  await page.goto('/settings')
+  await expect(signOut(page)).toBeVisible()
+  const answered = page.waitForResponse((r) => status.test(new URL(r.url()).pathname))
+  await signOut(page).click()
+  await answered
+  await expect(username(page)).toBeVisible()
+  await expect(card(page)).toBeHidden()
+  await expect(noPassword(page)).toBeHidden()
+})

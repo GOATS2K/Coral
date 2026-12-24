@@ -577,6 +577,12 @@ dialog.chooser::backdrop { background: var(--scrim); }
 .auth-error { margin: 12px 4px 0; font-size: 15px; color: var(--error); }
 .auth-button { width: 100%; height: 50px; border-radius: 999px; font-size: 17px; font-weight: 600; background: hsl(5 85% 66%); color: #10141A; box-shadow: 0 8px 24px hsla(5, 70%, 55%, .3); }
 :root[data-theme='light'] .auth-button { background: #7C403C; color: #fff; box-shadow: 0 8px 24px hsla(5, 50%, 40%, .2); }
+.auth-button .spin { display: block; margin: 0 auto; }
+.auth-free { display: flex; gap: 16px; padding: 14px 16px; font-size: 15px; line-height: 20px; color: var(--wash-secondary); }
+.auth-free .ico { flex: none; display: flex; margin-top: 1px; color: var(--text); }
+.auth-free b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; color: var(--text); }
+.auth-other { display: block; margin: 16px auto 0; padding: 4px 8px; font-size: 15px; line-height: 20px; color: var(--wash-secondary); }
+.auth-other:hover { color: var(--text); }
 .auth-add { font-size: 17px; font-weight: 600; padding: 0 12px; height: 40px; color: var(--brand-text); }
 .auth-cant { text-align: center; }
 .auth-cant h2 { margin: 0 0 8px; font-size: 22px; line-height: 28px; font-weight: 700; }
@@ -894,7 +900,6 @@ div.art-tile { container-type: inline-size; }
 .card-button:disabled { cursor: default; }
 .card-button:disabled > .label { opacity: .4; }
 .card-button:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 2px; }
-form .card-button { margin: 0; }
 .spin { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* Card keyboard focus (shared with desktop): a 2px ring around the artwork only, offset 2,

@@ -406,6 +406,15 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         }
     }
 
+    /// <summary>"This looks like a mix.": long tracks that have no tracklist yet; null without any.</summary>
+    [ObservableProperty] private MixOfferViewModel? _offer;
+
+    private void RefreshOffer()
+    {
+        var ids = Tracks.Select(t => t.Track.Id).Where(Shell.IsOffered).ToList();
+        if (!ids.SequenceEqual(Offer?.TrackIds ?? [])) Offer = ids.Count > 0 ? new MixOfferViewModel(Shell, ids) : null;
+    }
+
     private bool _hooked;
     private CardSection? _similar, _moreBy;
 
@@ -446,6 +455,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(ArtistLine));
         OnPropertyChanged(nameof(ArtistLinks));
+        RefreshOffer();
         // The tracks are in: Play/Shuffle and the offline details line count what's on this computer.
         Download?.Refresh();
         OnPropertyChanged(nameof(Details));
@@ -453,6 +463,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         if (!_hooked)
         {
             _hooked = true;
+            Shell.MixesChanged += RefreshOffer;
             Shell.Player.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName is nameof(Player.Paused) or nameof(Player.Context)) OnPropertyChanged(nameof(ShowsPause));

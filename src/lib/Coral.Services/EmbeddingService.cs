@@ -50,7 +50,10 @@ public interface IEmbeddingService
     /// <summary>Tracks with an embedding and no fingerprint of <paramref name="version"/>: analysed before fingerprints.</summary>
     Task<List<Guid>> GetTrackIdsWithoutFingerprintAsync(int version);
 
-    /// <summary>Every fingerprint of <paramref name="version"/>.</summary>
+    /// <summary>Every track with a fingerprint of <paramref name="version"/>.</summary>
+    Task<HashSet<Guid>> GetFingerprintedTrackIdsAsync(int version);
+
+    /// <summary>Every fingerprint of <paramref name="version"/>, by track id.</summary>
     Task<List<Coral.Services.Mixes.StoredFingerprint>> GetFingerprintsAsync(int version);
 }
 
@@ -708,12 +711,28 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         return ids;
     });
 
+    public Task<HashSet<Guid>> GetFingerprintedTrackIdsAsync(int version) => OnOwnThread(() =>
+    {
+        using var connection = Connection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT track_id FROM track_fingerprints WHERE version = $1";
+        command.Parameters.Add(new DuckDBParameter(version));
+        using var reader = command.ExecuteReader();
+        var ids = new HashSet<Guid>();
+        while (reader.Read()) ids.Add(reader.GetGuid(0));
+        return ids;
+    });
+
     public Task<List<Coral.Services.Mixes.StoredFingerprint>> GetFingerprintsAsync(int version) => OnOwnThread(() =>
     {
         using var connection = Connection();
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT track_id, frames FROM track_fingerprints WHERE version = $1 ORDER BY track_id";
+        // Sorted below: with ORDER BY, DuckDB sorts the frames too, and from about 6,000 tracks on that is over its memory
+        // limit. Streaming, so the result never has to fit in it either.
+        command.UseStreamingMode = true;
+        command.CommandText = "SELECT track_id, frames FROM track_fingerprints WHERE version = $1";
         command.Parameters.Add(new DuckDBParameter(version));
         using var reader = command.ExecuteReader();
         var fingerprints = new List<Coral.Services.Mixes.StoredFingerprint>();
@@ -724,6 +743,7 @@ public class EmbeddingService : IEmbeddingService, IDisposable
             blob.CopyTo(bytes);
             fingerprints.Add(new Coral.Services.Mixes.StoredFingerprint(reader.GetGuid(0), bytes.ToArray()));
         }
+        fingerprints.Sort((a, b) => a.TrackId.CompareTo(b.TrackId));
         return fingerprints;
     });
 

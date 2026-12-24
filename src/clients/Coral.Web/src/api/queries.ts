@@ -58,6 +58,8 @@ export const keys = {
   /** Outside 'playlist': an add from the list keeps the list (its ✓ stays) until New recommendations. */
   playlistRecs: (id: string) => ['playlist-recs', id] as const,
   excluded: ['excluded-tracks'] as const,
+  mixes: ['mixes'] as const,
+  mix: (id: string) => ['mix', id] as const,
   artistNames: ['artist-names'] as const,
   mergePreview: (keep: string, merge: string[]) => ['merge-preview', keep, ...merge] as const,
   devices: ['devices'] as const,
@@ -137,6 +139,9 @@ export const favouritesChanged = () => invalidate(keys.favourites)
 /** Music folders and the GPU files' status (its held scans) after a folder was added or a GPU answer given. */
 export const foldersChanged = () => Promise.all([invalidate(keys.musicFolders), invalidate(keys.gpu)])
 
+/** A tracklist was made, changed or removed. No id: every mix (the hub was down). */
+export const mixesChanged = (id?: string) => Promise.all([invalidate(keys.mixes), invalidate(id ? keys.mix(id) : ['mix'])])
+
 /** A playlist changed (add, Undo, remove, rename, new, delete): the sidebar and the open playlist page. */
 export const playlistChanged = (id?: string) => Promise.all([invalidate(keys.playlists), invalidate(keys.playlist(id)), invalidate(keys.recent)])
 
@@ -170,7 +175,7 @@ export async function libraryChanged(goneArtistIds: string[] = []) {
 }
 
 /** A scan finished: the library, the folders' counts and sound analysis. */
-export const scanFinished = () => Promise.all([libraryChanged(), invalidate(keys.musicFolders), invalidate(keys.soundAnalysis)])
+export const scanFinished = () => Promise.all([libraryChanged(), mixesChanged(), invalidate(keys.musicFolders), invalidate(keys.soundAnalysis)])
 
 const batchRefresh = 3000
 const savedScans = new Set<string>()

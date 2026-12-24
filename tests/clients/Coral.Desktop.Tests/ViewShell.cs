@@ -18,12 +18,12 @@ namespace Coral.Desktop.Tests;
 internal sealed record ViewShell(ShellViewModel Shell, Player Player, ICoralApi Api, Lighting Lighting)
 {
     public static async Task<ViewShell> Create(ICoralApi? api = null, IAudioEngine? engine = null, string name = "view",
-        PreferencesStore? preferences = null, DownloadStore? downloads = null)
+        PreferencesStore? preferences = null, DownloadStore? downloads = null, TimeProvider? time = null)
     {
         api ??= Make.Api();
         var lighting = new Lighting(Application.Current!);
         ShellViewModel? shell = null;
-        var player = new Player(engine ?? new FakeEngine(), () => shell?.Api) { Autoplay = false };
+        var player = new Player(engine ?? new FakeEngine(), () => shell?.Api, time) { Autoplay = false };
         shell = new ShellViewModel(player, new SessionStore(Path.Combine(TestTemp.Root, $"coral-{name}", Guid.NewGuid().ToString("N"))),
             lighting, preferences, downloads) { Api = api };
         // As App does: the views grey out what isn't downloaded from this store.

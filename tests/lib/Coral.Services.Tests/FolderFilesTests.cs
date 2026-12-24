@@ -77,6 +77,49 @@ public sealed class FolderFilesTests : IDisposable
     }
 
     [Fact]
+    public void AFolderDeletedWhileItLists_IsSkipped_AsDotNetDoes()
+    {
+        List<string> ListAndDelete(Func<IEnumerable<FileInfo>> list)
+        {
+            Music(".", 1);
+            Music("Kept", 2);
+            var deleted = Music("Zz/Deleted", 3);
+            var files = new List<string>();
+            foreach (var file in list())
+            {
+                // Found already, and not opened yet
+                if (file.DirectoryName == Path.Combine(_root, "Kept") && Directory.Exists(deleted))
+                    Directory.Delete(Path.GetDirectoryName(deleted)!, recursive: true);
+                files.Add(file.FullName);
+            }
+            return files;
+        }
+
+        // The listing before this one
+        var expected = ListAndDelete(() => new DirectoryInfo(_root).EnumerateFiles("*", SearchOption.AllDirectories));
+        Assert.Equal(5, expected.Count);
+        Assert.Equal(expected, ListAndDelete(() => FolderFiles.All(_root, CancellationToken.None)));
+    }
+
+    [Fact]
+    public void AFolderDeletedWhileACountRuns_IsSkipped()
+    {
+        Music("A", 2);
+        Music("B", 3);
+
+        var found = FolderFiles.AllForACount(_root, () =>
+        {
+            if (Directory.Exists(Path.Combine(_root, "A"))) Directory.Delete(Path.Combine(_root, "A"), recursive: true);
+        }, CancellationToken.None).ToList();
+
+        Assert.Equal(4, found.Count);
+    }
+
+    [Fact]
+    public void TheMusicFolderItselfGone_EndsTheListing() =>
+        Assert.Throws<FolderClosedException>(() => FolderFiles.All(Path.Combine(_root, "nothing"), CancellationToken.None).ToList());
+
+    [Fact]
     public void ACount_FindsTheFirstAlbum_BeforeItOpenedEveryArtist()
     {
         for (var artist = 0; artist < 20; artist++)

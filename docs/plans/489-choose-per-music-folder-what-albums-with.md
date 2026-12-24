@@ -78,10 +78,11 @@ picture (last row above).
 | | Folder's name → Unknown Album | And back |
 |---|---|---|
 | Track ids, plays, playlists, favourite tracks | Stay | Stay |
-| Album ids | Folder albums go. Their old id opens the album most of their tracks went to (`AlbumRedirects`) | Folder albums get their old ids back. An empty Unknown Album's id opens a folder album |
+| Album ids | Folder albums go. Their old id opens the album most of their tracks went to (`AlbumRedirects`) | Folder albums get their old ids back. An empty Unknown Album's id opens a folder album. An old id always opens an album that holds some of its own tracks, else none |
 | Added date | An Unknown Album gets the oldest date of the albums its tracks came from | Folder albums get their old date back. New ones take the date of the album their tracks were in |
 | Favourite albums | Follow most of the album's tracks, for every user (today's rule) | Return to the folder album, for users who still have the favourite. An Unknown Album that still has tracks keeps its favourite too |
-| Covers | Covers of folder albums go | Picked again from the files, as in a first scan |
+| Covers | Covers of folder albums go | Picked again from the files, as in a first scan. A folder album of several folders (one name, one album artist) keeps the cover one of them has |
+| Artists | Keep their ids and favourites, also one known only as the album artist of loose files | The same |
 
 Nothing jumps to the top of Recently added.
 
@@ -91,14 +92,24 @@ had it as a favourite (`FavoritedBy`, JSON). `GetAlbumBulk` uses the date when i
 Unknown Album would become one. Older redirects have neither: then the oldest date of the tracks counts, and favourites
 follow today's rule.
 
+A redirect also keeps the ids of the tracks that left its album (`TrackIds`). When none of them is on the album the old id
+opens, it opens the album most of them are on now. When that album comes back as a new one (stored by an older Coral with
+another year, say), the old id, its added date and its favourite go there. They never follow an Unknown Album to the
+biggest folder album of that artist. An old id whose tracks are all gone opens nothing once its album goes.
+
 **Stops and missing drives:** `MusicLibrary.AlbumNamesPending` is set with the choice and cleared at the end, only when
 the choice is still the one the job used. A stop takes effect between folders or while files are read, never between
 two writes. A folder moves whole or not at all. Then the moves so far are saved with their redirects. The next scan, or the job after a restart, does the
 rest. When the music folder can't be reached, nothing moves and the next scan does it.
 `LastScan` is not touched, so files changed meanwhile are still found.
 
-**A file that can't be read** (closed to Coral, in use, or an I/O error) keeps its album, and the choice stays pending. The
-other files are grouped. The next scan reads all loose files again and groups the rest.
+**Each loose file remembers the choice its folder was grouped by** (`Track.GroupedBy`). A job reads only the folders with
+a file that has another one. So a change that ended reads nothing at the next scan or start.
+
+**A file that can't be opened now** (missing, closed to Coral, in use, its drive is gone) keeps its album, and the choice
+stays pending for its folder only. The next scan or start tries that file first and reads its folder only when it opens.
+**A file that opens but holds no audio** (0 bytes, broken) is grouped by the tags its track has in the database. It never
+keeps a change open. It doesn't count for the pictures of its folder, and an album of its own stays one.
 
 **A kill in the middle:** each move is saved with its track, in the new table `AlbumMoves`. The next job or scan starts with
 the moves it finds there. So the emptied albums get their redirects and favourites, and the dates are saved before the
@@ -109,6 +120,12 @@ the same code, so it is fixed too.
 be opened stops the scan.
 
 Apps show the job as they show a scan, "Scanning · n of m", with m the number of loose files.
+
+**Speed:** the job reads the stored tracks once, never with a query per folder that reads a whole table. The search
+rows of the moved tracks and albums are written once at the end: the search triggers read the whole search table for
+each row. On a made-up library of the user's size (28,752 tracks, 5,052 albums, 1,948 loose files in 180 folders, 40,000
+labels and genres) a switch takes about 7 s, and a scan's end with nothing new takes as long as before (`AlbumNamesSpeedTests`,
+which checks the query plans).
 
 ## API
 
@@ -138,6 +155,11 @@ All under `[AdminOnly]`. `VERSION` 2.3.0 → 2.4.0 (additions only).
     skipped, in the scan as in the count.
   - It goes into a folder before the ones beside it, so the number grows from the start.
   - **Playback first:** one thread per count, and it rests after each short piece of work. I measure this (below).
+- `GET /api/music-folders/{id}/album-counts` → `{ albumsWithoutName, albums, albumsWithOtherChoice }`: the albums of
+  a folder in Coral now, and with the other choice. Changes nothing. From the database. Only folders of loose files that
+  share one cover are read, to know if they share one picture. `albumsWithOtherChoice` is null when such a file can't
+  be opened now. 404 for a folder that is not in Coral or was never scanned to the end. For the wizard (#490).
+- `albumsWithoutName` with a value that is not a choice (`7`, `"Other"`) answers 400.
 - `GET Onboarding/list-directories`: 404 for a missing folder, 400 when Coral can't open it. The list is sorted by
   name. It runs off the request thread, since a network drive can hang.
 - `list-directories`, `root-directories`, `music-libraries` and `register` become admin only, in a commit of their own. No app calls them today. The iOS script `ci-server.sh` calls `register` as the first user, who is an admin.
@@ -158,12 +180,14 @@ write transaction, so a double click can't add a folder twice.
 - — → "No folder was added." (the batch's own error, above the reasons)
 - — → "Choose a folder." (an empty batch)
 - — → "Coral doesn’t have this music folder." (unknown id)
+- — → "Coral hasn’t scanned this folder yet." (album counts)
+- — → "Choose FolderName or UnknownAlbum." (an unknown choice)
 - "That folder doesn't exist on the server." and "That folder has already been added." stay, and the batch uses them.
 - Album name: — → "Unknown Album"
 - Log: — → "Grouping the tracks without an album name in {Folder}: {Choice}", with "the folder's name" or "Unknown Album"
 - Log: — → "Grouped {Count} tracks without an album name in {Seconds} s"
-- Log: — → "Coral can’t read {File}. It keeps its album until the next scan. {Reason}"
-- Log: — → "Coral can’t read some files in {Folder} now. The next scan groups them."
+- Log: — → "Coral can’t open {File} now. It keeps its album until the next scan."
+- Log: — → "Coral can’t open some files in {Folder} now. The next scan groups them."
 
 ## Files
 
@@ -197,6 +221,12 @@ write transaction, so a double click can't add a folder twice.
 - Batch: each reason, two bad folders give two reasons, and nothing is added. Two equal calls at once add one set.
 - A folder deleted while it lists gives the same files as .NET's own listing, which the scan used before.
 - Labels, numbers, UPCs and dates with both choices, after a scan, after a change and after the next scan.
+- A file without audio, alone or in a folder with one picture. A file in use is the only one tried again.
+- An artist known only from loose files keeps their id and favourite, also after a kill.
+- One album in two folders, one with the cover. An album an older Coral stored with another year: its old id, date and
+  favourite. An old album whose files are gone opens nothing.
+- Random libraries there and back, with the album counts before each switch.
+- A library of the user's size: under a minute, no query per folder reads a whole table, a scan's end as fast as before.
 - Count: grows, ends, equals the scan's own count, stops 10 s after the last request, a closed subfolder.
 - Every endpoint answers 403 to a user who is not an admin.
 
@@ -223,6 +253,26 @@ The test library copy (34 albums) plus 12 loose files. 23 files of the library w
   restart no old album id was lost and no album was empty. Back was the same as the start each time.
 - 1,000 loose files: 4 s there, 7 s back.
 - A track starts in 143 ms (median of 25) while a count runs, and in 141 ms without one. The disk was an SSD.
+
+## Trial after the QA fixes
+
+The test library copy (34 albums) plus 15 loose files in `/job/work/loose`: Downloads, Mixes (two with their own
+pictures), a tape with one picture, a lone file with a picture, one album in two folders where one has the cover, and
+`Broken/2.mp3` made 0 bytes after the first scan. Both folders switched, twice there and back.
+
+| Step | Albums | Unknown Albums | Covers | Redirects | Favourite albums | Artists | Tracks moved | Time |
+|---|---|---|---|---|---|---|---|---|
+| Folder's name | 42 | 0 | 30 | 0 | 8 | 250 | | |
+| Unknown Album | 42 | 6 | 29 | 7 | 8 | 250 | 20 | 1.5 s |
+| Back | 42 | 0 | 30 | 7 | 8 | 250 | 20 | 1.5 s |
+| Unknown Album again | 42 | 6 | 29 | 7 | 8 | 250 | 20 | 1.5 s |
+| Back again | 42 | 0 | 30 | 7 | 8 | 250 | 20 | 1.5 s |
+
+- `album-counts` before each switch: test library 34 → 33, loose folder 8 → 10. After it: 33 and 10.
+- Back is the start for all 315 tracks: album id, added date and cover. Xio (only an album artist) kept the id and the
+  favourite. All 7 old ids open an album with their own tracks.
+- The 0-byte file went to Xio's Unknown Album and back. No change stayed pending, and two scans after it regrouped nothing.
+- `albumsWithoutName: 7` and `"Other"` answer 400.
 
 ## Decisions
 

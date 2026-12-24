@@ -68,6 +68,7 @@ public class EmbeddingWorkerStopTests
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddDbContext<CoralDbContext>(o => o.UseSqlite("Data Source=:memory:"));
         builder.Services.AddScoped(_ => Substitute.For<IScanReporter>());
+        builder.Services.AddSingleton<Coral.Services.Mixes.LibraryLearning>();
         builder.Services.AddSingleton<EmbeddingWorker>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<EmbeddingWorker>());
         var host = builder.Build();

@@ -65,6 +65,8 @@ public sealed partial class ShellViewModel
             shell.ScanHeard();
         });
 
+        public void MixChanged(Guid trackId) => OnUi(() => _ = shell.MixChanged(trackId));
+
         private void OnUi(Action action)
         {
             if (ui is null) Run();
@@ -85,6 +87,8 @@ public sealed partial class ShellViewModel
         if (Offline) return;
         _ = CurrentPage?.EnsureLoaded();
         _ = LoadSidebar();
+        // New long tracks to offer, or a tracklist changed while the hub was down
+        _ = LoadMixes();
     }
 
     /// <summary>How often Home asks again while a large scan saves its tracks in batches.</summary>

@@ -46,6 +46,10 @@ public class CoralDbContext : DbContext
     public DbSet<AlbumRedirect> AlbumRedirects { get; set; } = null!;
     public DbSet<AlbumMove> AlbumMoves { get; set; } = null!;
 
+    // The tunes of the library's mixes
+    public DbSet<MixTracklist> MixTracklists { get; set; } = null!;
+    public DbSet<MixTune> MixTunes { get; set; } = null!;
+
     private readonly ICurrentUser? _currentUser;
     private Guid? _userId;
 
@@ -133,6 +137,16 @@ public class CoralDbContext : DbContext
         // Performance: Index on AlbumId for artwork queries (no longer need Size since it's in JSON)
         modelBuilder.Entity<Models.Artwork>()
             .HasIndex(a => a.AlbumId);
+
+        // A mix's tracklist outlives its track (a moved file is a new track), and a line outlives its tune's track
+        modelBuilder.Entity<MixTracklist>().HasIndex(m => m.TrackId).IsUnique();
+        modelBuilder.Entity<MixTracklist>().Property(m => m.Revision).IsConcurrencyToken();
+        modelBuilder.Entity<MixTracklist>().HasOne(m => m.Track).WithMany().HasForeignKey(m => m.TrackId).OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity<MixTracklist>().HasMany(m => m.Tunes).WithOne(t => t.MixTracklist).HasForeignKey(t => t.MixTracklistId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<MixTune>().HasOne(t => t.Track).WithMany().HasForeignKey(t => t.TrackId).OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity<MixTune>().HasMany(t => t.Matches).WithOne().HasForeignKey(m => m.MixTuneId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<MixTuneMatch>().ToTable("MixTuneMatches").HasKey(m => new { m.MixTuneId, m.Position });
+        modelBuilder.Entity<MixTuneMatch>().HasOne(m => m.Track).WithMany().HasForeignKey(m => m.TrackId).OnDelete(DeleteBehavior.Cascade);
 
         // Performance: Composite indexes for join tables to improve join performance
         modelBuilder.Entity<Models.Track>()

@@ -131,6 +131,14 @@
           </Border>
         </DataTemplate>
 
+        <!-- A mix's Choose track, Import and Export. -->
+        <DataTemplate DataType="vm:PickTuneDialog">
+          <Border Classes="dialog" Width="720" Height="{Binding $parent[v:ModalLayer].TracklistHeight}" Margin="0,32,0,0" Padding="24"><v:TracklistDialogs /></Border>
+        </DataTemplate>
+        <DataTemplate DataType="vm:TracklistTextDialog">
+          <Border Classes="dialog" Width="720" Height="{Binding $parent[v:ModalLayer].TracklistHeight}" Margin="0,32,0,0" Padding="24"><v:TracklistDialogs /></Border>
+        </DataTemplate>
+
         <!-- New playlist / Rename: 420px, padding 24, title 22/700, a 72px tile next to the 44px field. -->
         <DataTemplate DataType="vm:PlaylistNameDialog">
           <Border Classes="dialog" Width="420" Margin="0,260,0,0" Padding="24">

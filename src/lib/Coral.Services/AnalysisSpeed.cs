@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 
-namespace Coral.Api.Workers;
+namespace Coral.Services;
 
 /// <summary>
-/// How fast sound analysis goes: the times the analyser finished a track over the last 10 minutes, and the time left
+/// How fast sound analysis, or learning the library for mixes, goes: the times a track was finished over the last 10 minutes, and the time left
 /// for the tracks that still wait. The times are an immutable queue swapped in one step, so the analysis jobs that run
 /// at once can add to it without a lock.
 /// </summary>

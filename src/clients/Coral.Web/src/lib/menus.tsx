@@ -7,6 +7,7 @@ import { albumsAtom, indexAtom, queueAtom, userAtom, type QueueItem } from '../s
 import type { MenuItem, MenuSpec } from '../state/menu'
 import { openDialog, openTrackDetails } from '../state/dialog'
 import { showToast } from '../state/toast'
+import { canHaveTracklist, findAgain, hasTracklist, makeTracklists, removeTracklist } from './mixes'
 import { Mosaic } from '../ui/Cover'
 import * as I from '../ui/icons'
 import { trackArtwork } from './albums'
@@ -126,6 +127,8 @@ export interface TrackMenuOptions {
   albumId?: string
   /** In a playlist: a last group with Remove from playlist. */
   playlist?: { id: string; entryId: string }
+  /** On the mix's own page: what to do with its tracklist. */
+  mixPage?: boolean
 }
 
 export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
@@ -140,10 +143,17 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
     compact([
       opts.albumId !== t.album.id && { label: 'Go to album', icon: <I.Albums />, onSelect: () => go(`/albums/${t.album.id}`) },
       artistItem(mainArtists(t)),
+      !opts.mixPage && tracklistItem(t),
     ]),
   ]
   groups.push(compact([trackDetailsItem(t), analyseTrackItem(t)]))
   groups.push([recommendItem(t)])
+  if (opts.mixPage) {
+    groups.push([
+      { label: 'Find tracks again', icon: <I.Search />, onSelect: () => void findAgain(t) },
+      { label: 'Remove tracklist', icon: <I.Trash />, destructive: true, onSelect: () => void removeTracklist(t) },
+    ])
+  }
   if (opts.playlist) {
     const { id, entryId } = opts.playlist
     groups.push([{
@@ -154,6 +164,12 @@ export function trackMenu(t: Track, opts: TrackMenuOptions = {}): MenuSpec {
   }
   // 272 wide so 'Don’t recommend this track' fits
   return { label: `Options for ${t.title}`, width: 272, groups }
+}
+
+/** A mix opens its tracklist. Another track too long to be one tune can get one. */
+function tracklistItem(t: Track): MenuItem | false {
+  if (hasTracklist(t)) return { label: 'Go to tracklist', icon: <I.Playlists />, onSelect: () => go(`/mixes/${t.id}`) }
+  return canHaveTracklist(t) && { label: 'Make a tracklist', icon: <I.Playlists />, onSelect: () => void makeTracklists([t]) }
 }
 
 /** Hide the track from recommendations, or recommend it again when it is hidden. */

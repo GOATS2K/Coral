@@ -141,9 +141,12 @@ struct PlayShuffle: View {
     let shuffle: () -> Void
     /// Two equal pills across the page.
     var fill = false
+    /// Shuffle under Play, where large text leaves no room beside it.
+    var stacked = false
     var body: some View {
         let light = scheme == .light
-        HStack(spacing: fill ? 12 : 8) {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: fill ? 12 : 8))
+        layout {
             // A More like this pick or autoplay isn't this page's playback any more.
             let here = context != nil && player.context == context && player.current != nil && player.current?.auto != true
             let pause = here && !player.paused

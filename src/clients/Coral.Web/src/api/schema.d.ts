@@ -1128,6 +1128,23 @@ export interface paths {
         patch: operations["ChangeMusicFolder"];
         trace?: never;
     };
+    "/api/music-folders/{id}/album-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many albums a music folder has now, and how many it would have with the other albumsWithoutName. Changes nothing. */
+        get: operations["CountAlbums"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/music-folders/count": {
         parameters: {
             query?: never;
@@ -1830,6 +1847,13 @@ export interface components {
             trackIds: string[];
             /** Format: int32 */
             position?: number | null;
+        };
+        AlbumCounts: {
+            albumsWithoutName: components["schemas"]["AlbumsWithoutName"];
+            /** Format: int32 */
+            albums: number;
+            /** Format: int32 */
+            albumsWithOtherChoice?: number | null;
         };
         AlbumDto: {
             /** Format: uuid */
@@ -5308,6 +5332,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    CountAlbums: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumCounts"];
                 };
             };
             /** @description Unauthorized */

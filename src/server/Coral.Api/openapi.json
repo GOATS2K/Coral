@@ -2977,6 +2977,68 @@
         }
       }
     },
+    "/api/music-folders/{id}/album-counts": {
+      "get": {
+        "tags": [
+          "MusicFolders"
+        ],
+        "summary": "How many albums a music folder has now, and how many it would have with the other albumsWithoutName. Changes nothing.",
+        "operationId": "CountAlbums",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumCounts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/music-folders/count": {
       "get": {
         "tags": [
@@ -5168,6 +5230,27 @@
             }
           },
           "position": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        }
+      },
+      "AlbumCounts": {
+        "required": [
+          "albums",
+          "albumsWithoutName"
+        ],
+        "type": "object",
+        "properties": {
+          "albumsWithoutName": {
+            "$ref": "#/components/schemas/AlbumsWithoutName"
+          },
+          "albums": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "albumsWithOtherChoice": {
             "type": "integer",
             "format": "int32",
             "nullable": true

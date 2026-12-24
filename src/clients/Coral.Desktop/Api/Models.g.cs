@@ -28,6 +28,16 @@ public sealed record AddPlaylistTracksRequest
     public int? Position { get; init; }
 }
 
+public sealed record AlbumCounts
+{
+    [JsonPropertyName("albumsWithoutName")]
+    public required AlbumsWithoutName AlbumsWithoutName { get; init; }
+    [JsonPropertyName("albums")]
+    public required int Albums { get; init; }
+    [JsonPropertyName("albumsWithOtherChoice")]
+    public int? AlbumsWithOtherChoice { get; init; }
+}
+
 public sealed record AlbumDto
 {
     [JsonPropertyName("id")]

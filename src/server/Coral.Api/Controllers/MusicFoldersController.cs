@@ -1,7 +1,9 @@
+using System.ComponentModel.DataAnnotations;
 using Coral.Database;
 using Coral.Database.Models;
 using Coral.Dto;
 using Coral.Services;
+using Coral.Services.Indexer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -46,7 +48,8 @@ public record MusicFolderDto
 public record GpuOfferDto(long DownloadBytes);
 
 /// <param name="AlbumsWithoutName">How files without an album name are grouped. FolderName when left out.</param>
-public record AddMusicFolderRequest(string Path, AlbumsWithoutName? AlbumsWithoutName = null)
+public record AddMusicFolderRequest(string Path,
+    [EnumDataType(typeof(AlbumsWithoutName), ErrorMessage = UnknownChoice.Message)] AlbumsWithoutName? AlbumsWithoutName = null)
 {
     internal NewMusicFolder ToAdd() => new(Path, AlbumsWithoutName ?? Database.Models.AlbumsWithoutName.FolderName);
 }
@@ -58,7 +61,14 @@ public record AddMusicFoldersRequest(List<AddMusicFolderRequest> Folders);
 public record MusicFoldersAddedDto(List<MusicFolderDto> Folders, GpuOfferDto? GpuOffer);
 
 /// <param name="AlbumsWithoutName">Left out, it stays as it is.</param>
-public record ChangeMusicFolderRequest(AlbumsWithoutName? AlbumsWithoutName);
+public record ChangeMusicFolderRequest(
+    [EnumDataType(typeof(AlbumsWithoutName), ErrorMessage = UnknownChoice.Message)] AlbumsWithoutName? AlbumsWithoutName);
+
+/// <summary>The JSON reader also takes a number for a choice, and any number.</summary>
+internal static class UnknownChoice
+{
+    public const string Message = "Choose FolderName or UnknownAlbum.";
+}
 
 /// <summary>
 /// The music folders (libraries). Admins only. To scan every folder now use POST /api/scan; folders also
@@ -80,10 +90,12 @@ public class MusicFoldersController : ControllerBase
 
     private readonly GpuRuntimeService _gpu;
     private readonly FolderCounter _counter;
+    private readonly IIndexerService _indexer;
 
     public MusicFoldersController(CoralDbContext context, ILibraryService libraryService, IScanReporter scanReporter,
-        GpuRuntimeService gpu, FolderCounter counter)
+        GpuRuntimeService gpu, FolderCounter counter, IIndexerService indexer)
     {
+        _indexer = indexer;
         _counter = counter;
         _gpu = gpu;
         _context = context;
@@ -149,6 +161,15 @@ public class MusicFoldersController : ControllerBase
             ? Ok(folder)
             : NotFound(new ApiError("Coral doesn’t have this music folder."));
     }
+
+    [HttpGet("{id:guid}/album-counts")]
+    [EndpointSummary("How many albums a music folder has now, and how many it would have with the other albumsWithoutName. Changes nothing.")]
+    [ProducesResponseType<AlbumCounts>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AlbumCounts>> CountAlbums(Guid id, CancellationToken cancellationToken) =>
+        await _indexer.CountAlbums(id, cancellationToken) is { } counts
+            ? Ok(counts)
+            : NotFound(new ApiError("Coral hasn’t scanned this folder yet."));
 
     [HttpGet("count")]
     [EndpointSummary("Counts the music in a folder that isn't added yet. The first request starts the count. Ask again about once a second until done.")]

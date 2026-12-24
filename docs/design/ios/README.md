@@ -364,12 +364,13 @@ or discography page it is that page's cover. On Home and the tabs it is the play
 - The panel slides up over the art as you scroll. On dark the art darkens as it is covered (brightness .15); on light
   it fades into the ground (.25).
 - Title (title, bold) with a ♡ on the right, the album artist (a link in the accent, plain text on a compilation),
-  then the details line: majority genre first (it truncates first), year, track count, length.
+  then the details line: majority genre first (it truncates first), release date, track count, length. The date has the
+  parts Coral knows, in the phone's language: "14 May 2021", "May 2021" or "2021". The line wraps when it doesn't fit.
 - Play / Shuffle and a 44pt download circle on the right. The circle shows progress while it downloads and a check
-  when done.
+  when done. With large text the three stack when one row has no room.
 - Tracks, with disc headers only when the album has more than one disc. An untagged disc (0) counts as disc 1.
 - More like this: similar albums as a rail. Empty: the line above.
-- Offline: "2021 · 3 of 8 tracks downloaded", downloaded rows carry ↓, the rest are greyed and a tap shows the banner.
+- Offline: "14 May 2021 · 3 of 8 tracks downloaded", downloaded rows carry ↓, the rest are greyed and a tap shows the banner.
   The download circle is dimmed. Not downloaded at all: "This album isn't downloaded. It opens when Coral can reach
   saturn again." with Downloads and Try again pills.
 
@@ -538,7 +539,14 @@ or discography page it is that page's cover. On Home and the tabs it is the play
   button. Copy in 15/20.
 - With the keyboard up the mark shrinks into a header. Signing in: an 18pt ring inside the button.
 - The disabled Sign in text is at 58% opacity.
-- When the server allows local sign-in, Sign in works with only the server address.
+- When the server lets the phone in without a password, a second glass group takes the place of username and password,
+  12pt under the server: `lock.open`, "Sign in available" (headline) and "No password needed on this network."
+  (subheadline). Sign in is ready.
+  - Under Sign in, a text button (subheadline, accent text, 44pt target) reads "Use a username and password". With the
+    fields showing it reads "Sign in without a password".
+  - A new address brings the fields back until that server has answered. Fields the user has typed in stay.
+  - The app never signs in by itself.
+- At the accessibility text sizes the mark is always the small header, and the screen scrolls when it has to.
 - An error outlines its field and shows one line under the group:
   - "Username or password is incorrect"
   - "Enter your username and password"

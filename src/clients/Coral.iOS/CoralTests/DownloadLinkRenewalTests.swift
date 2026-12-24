@@ -1,3 +1,6 @@
+import HTTPTypes
+import OpenAPIRuntime
+import Synchronization
 import XCTest
 @testable import Coral
 
@@ -5,6 +8,16 @@ import XCTest
 /// next sign-in when nobody is. No server: fakes answer the API and the transfers.
 @MainActor
 final class DownloadLinkRenewalTests: XCTestCase {
+    /// Sends each request to the server set at that moment.
+    private final class Route: ClientTransport {
+        private let server: Mutex<SignOutTests.FakeServer>
+        init(_ s: SignOutTests.FakeServer) { server = Mutex(s) }
+        func change(to s: SignOutTests.FakeServer) { server.withLock { $0 = s } }
+        func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+            try await server.withLock { $0 }.send(request, body: body, baseURL: baseURL, operationID: operationID)
+        }
+    }
+
     private static let keys = ["server", "username", "deviceId", "localSignIn", "authLog"]
     private static let userA = "0a000000-0000-0000-0000-00000000000a", userB = "0b000000-0000-0000-0000-00000000000b"
     private static let album = "00000000-0000-0000-0000-0000000000a1"
@@ -15,9 +28,11 @@ final class DownloadLinkRenewalTests: XCTestCase {
     private var root: URL!
     private var folder: URL { root.appending(path: "Downloads", directoryHint: .isDirectory) }
     private var server: SignOutTests.FakeServer!
+    private var route: Route!
     private var transfers: FakeTransport!
     private var store: DownloadStore!
     private var app: AppModel!
+    private var clock = Date.now
     private var downloads: Downloads { app.downloads }
 
     /// Signed in, with an album of 3 tracks: track 1 is on the phone, tracks 2 and 3 download from old links.
@@ -27,16 +42,18 @@ final class DownloadLinkRenewalTests: XCTestCase {
         root = FileManager.default.temporaryDirectory.appending(path: "DownloadLinkRenewalTests-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         server = .init()
+        route = Route(server)
         transfers = FakeTransport()
         store = DownloadStore(database: root.appending(path: "Coral.sqlite"), folder: folder)
-        app = AppModel(store: nil, downloads: Downloads(store: store, folder: folder, transport: transfers, defaults: UserDefaults(suiteName: root.lastPathComponent)!))
-        app.transport = server
+        app = AppModel(store: nil, downloads: Downloads(store: store, folder: folder, transport: transfers, defaults: UserDefaults(suiteName: root.lastPathComponent)!),
+                       transport: route)
+        downloads.date = { [unowned self] in clock }
         await downloads.ready()
         try signIn()
         // The sign-in's resume() has run: later it would ask for the album's job a second time.
         try await Task.sleep(for: .milliseconds(50))
 
-        server.answer("SyncAlbum", 201, body: Self.job("old"))
+        server.answer("SyncAlbum", 201, body: Self.job("old", id: Self.oldJob))
         let album = Album(id: Self.album, name: "Album", artists: [], releaseYear: 1991, createdAt: .now, favorited: false)
         downloads.download(album: album, tracks: (1...3).map(Self.track), quality: "original")
         await eventually("nothing started") { transfers.started.count == 3 }
@@ -66,16 +83,18 @@ final class DownloadLinkRenewalTests: XCTestCase {
               album: .init(id: album, name: "Album"), artists: [], genres: [], favorited: false, format: .init(sampleRate: 44100, bitrate: 1000))
     }
 
+    private static let oldJob = "0c000000-0000-0000-0000-0000000000c1", newJob = "0c000000-0000-0000-0000-0000000000c2"
+
     /// The server's job for the album, with links that end in `link`.
-    private static func job(_ link: String) -> String {
-        let tracks = (1...3).map { n in """
+    private static func job(_ link: String, id job: String = newJob, tracks count: Int = 3) -> String {
+        let tracks = (1...count).map { n in """
             {"track":{"id":"\(id(n))","title":"Track \(n)","durationInSeconds":200,"trackNumber":\(n),"discNumber":1,"sortIndex":\(n),
               "artists":[],"album":{"id":"\(album)","name":"Album","artists":[],"releaseYear":1991,"createdAt":"2026-12-24T10:00:00Z","favorited":false},
               "genres":[],"favorited":false,"format":{"sampleRate":44100,"bitrate":1000}},
              "searchText":"","status":"Ready","codec":"flac","container":"flac","transcoded":false,"fileSizeInBytes":10,"link":"http://one.test/l/\(n)/\(link)"}
             """ }
         return """
-            {"id":"0c000000-0000-0000-0000-0000000000cc","scope":"Album","scopeId":"\(album)","delivery":"original","quality":"original",
+            {"id":"\(job)","scope":"Album","scopeId":"\(album)","delivery":"original","quality":"original",
              "status":"Ready","createdAt":"2026-12-24T10:00:00Z","tracks":[\(tracks.joined(separator: ","))]}
             """
     }
@@ -129,6 +148,53 @@ final class DownloadLinkRenewalTests: XCTestCase {
         XCTAssertEqual(startedAgain, ["/l/2/new", "/l/3/new"])
         XCTAssertNil(entries[1].error)
         assertTheFinishedFileStays()
+        // The replaced job goes, after the new one is made.
+        await eventually("the old job stays on the server") { server.calls.contains("CancelSyncJob") }
+        XCTAssertEqual(server.paths("CancelSyncJob").map { ($0 as NSString).lastPathComponent.lowercased() }, [Self.oldJob])
+        XCTAssertEqual(server.calls.filter { ["SyncAlbum", "CancelSyncJob"].contains($0) }, ["SyncAlbum", "SyncAlbum", "CancelSyncJob"])
+    }
+
+    /// The new link worked, and ends after its own 24 h: it gets a new one, as the first did.
+    func testALinkThatExpiresAgainADayLaterGetsANewOne() async throws {
+        for round in 1...3 {
+            try await answer(2, 401)
+            XCTAssertEqual(jobs, 1 + round)
+            XCTAssertEqual(startedAgain.count, 2 * round)
+            XCTAssertNil(entries[1].error)
+            clock += 24 * 3600
+        }
+    }
+
+    func testTwoAndThreeRefusedTracksEndAfterOneRound() async throws {
+        for count in [2, 3] {
+            // The server's new job also lists a fourth track in the second round.
+            if count == 3 {
+                server.answer("SyncAlbum", 201, body: Self.job("new", tracks: 4))
+                downloads.retry(downloads.items[0])
+                await eventually("Retry did nothing") { downloads.flights.count == 3 }
+            }
+            let (asked, started) = (jobs, transfers.started.count)
+            let refused = Array(2...(count + 1))
+            try await answer(2, 404)
+            for n in refused { try await answer(n, 404) }
+            XCTAssertEqual(jobs, asked + 1, "\(count) tracks: one new job")
+            XCTAssertEqual(transfers.started.count, started + count, "\(count) tracks: each started once more")
+            XCTAssertEqual(refused.map { entries[$0 - 1].error }, Array(repeating: "HTTP 404", count: count))
+            XCTAssertTrue(downloads.flights.isEmpty)
+            assertTheFinishedFileStays()
+        }
+    }
+
+    /// Track 2 failed. Hours later track 3's link expires: its new job doesn't start track 2 again.
+    func testAnotherTracksNewJobDoesNotStartAFailedTrack() async throws {
+        try await answer(2, 404)
+        try await answer(2, 404)
+        clock += 24 * 3600
+        try await answer(3, 401)
+        XCTAssertEqual(jobs, 3)
+        XCTAssertEqual(startedAgain, ["/l/2/new", "/l/3/new", "/l/3/new"])
+        XCTAssertEqual(entries[1].error, "HTTP 404")
+        XCTAssertNil(entries[2].error)
     }
 
     func testANewLinkThatIsRefusedTooFailsTheTrack() async throws {
@@ -204,6 +270,24 @@ final class DownloadLinkRenewalTests: XCTestCase {
         XCTAssertTrue(startedAgain.allSatisfy { $0.hasSuffix("/new") }, "an old link was used again: \(startedAgain)")
     }
 
+    /// Refused twice, the second time after a 401 ended the session: the sign-in starts over, so its links count as
+    /// the first ones.
+    func testTheSignInForgetsEarlierRefusals() async throws {
+        try await answer(2, 401)
+        app.sessionEnded()
+        try await answer(2, 401)
+        XCTAssertNil(entries[1].error, "it waits")
+        try signIn(token: "t2")
+        await eventually("no new links") { startedAgain.count == 4 }
+        XCTAssertTrue(downloads.renewed.isEmpty, "the mark was there when the new links started")
+        try await answer(2, 401)
+        XCTAssertNil(entries[1].error)
+        XCTAssertEqual(startedAgain.count, 6, "one more round")
+        try await answer(2, 401)
+        XCTAssertEqual(entries[1].error, "HTTP 401")
+        XCTAssertEqual(startedAgain.count, 6)
+    }
+
     func testAnotherAccountDeletesAWaitingDownload() async throws {
         app.sessionEnded()
         try await answer(2, 401)
@@ -234,14 +318,14 @@ final class DownloadLinkRenewalTests: XCTestCase {
         late.answer("SyncAlbum", 500)
         late.hold("SyncAlbum")
         app.sessionEnded()
-        app.transport = late
+        route.change(to: late)
         try signIn(token: "t2")
         await downloads.ready()
         transfers.emit(.finished(id: try XCTUnwrap(transfers.id(of: Self.id(2))), tag: tag(2), status: 401, size: 0))
         await eventually("no job asked for") { late.calls.contains("SyncAlbum") }
 
         app.sessionEnded()
-        app.transport = server
+        route.change(to: server)
         try signIn(token: "t3")
         await eventually("no new links") { startedAgain == ["/l/2/new", "/l/3/new"] }
         late.release("SyncAlbum")

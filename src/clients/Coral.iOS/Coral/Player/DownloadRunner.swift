@@ -23,6 +23,8 @@ extension Downloads {
     /// A transfer with no byte for this long fails, as with today's default session (the server holds a request
     /// while it transcodes). A background session doesn't apply it, so Downloads does while Coral runs.
     static let idleLimit: TimeInterval = 90
+    /// A new link refused within this time has not expired (links last 24 h): the server refuses the track.
+    static let newLinkAge: TimeInterval = 3600
 
     /// Ends the item's file transfers (else they would finish and leave files nothing lists).
     func cancelTransfer(of i: Item) {
@@ -237,12 +239,11 @@ extension Downloads {
             PlayLog.add("download \(tag.track) “\(title)”: HTTP \(status)")
             guard current else { return }
             guard entry != nil else { return }
-            // An expired link (401), or a job or track the server forgot: new links. A new link that is refused too
-            // fails the track, or it would be asked for again and again. Signed out, it waits for the sign-in.
+            // An expired link (401), or a job or track the server forgot: new links. A new link that is refused soon
+            // fails the track, or it would be asked for again and again. Signed out, the item waits for the sign-in.
             let refused = [401, 403, 404, 410].contains(status)
-            let again = app?.api != nil && refusedLinks[tag.item]?.contains(tag.track) == true
-            guard refused, !again else { return mark(tag.item, tag.track, error: "HTTP \(status)") }
-            refusedLinks[tag.item, default: []].insert(tag.track)
+            let isNew = renewed[tag.item].map { date().timeIntervalSince($0) < Self.newLinkAge } ?? false
+            guard refused, !isNew || app?.api == nil else { return mark(tag.item, tag.track, error: "HTTP \(status)") }
             await replan(tag.item)
             return
         }
@@ -252,7 +253,6 @@ extension Downloads {
             return
         }
         landed(tag.track, tag.container, size: size)
-        refusedLinks[tag.item]?.remove(tag.track)
         Self.log.notice("saved \(tag.fileName, privacy: .public)")
         // An older task brought the file (its link expired, then it finished after all): the track's current task
         // would fetch the same file again.
@@ -269,13 +269,14 @@ extension Downloads {
             failed.insert(id)
             return
         }
+        renewed[id] = date()
         await createJob(id)
     }
 
     /// The item starts over (added again, stopped or removed): earlier refusals don't count.
     func forgetRefusals(_ id: String) {
         needsLinks.remove(id)
-        refusedLinks[id] = nil
+        renewed[id] = nil
     }
 
     /// The requests may use mobile data and Low Data Mode ("Download on mobile data"). On mobile data with it off,

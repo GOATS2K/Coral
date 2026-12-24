@@ -290,7 +290,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 
 - Lists have −12 side margins so row text lines up with the page edge. 48 below the list when another section follows.
 - Row: 52 tall, padding 0 12, gap 16, r8.
-- Number column 24 wide, centred, 15px in the secondary colour.
+- Number column 40 wide (four digits fit), centred, 15px in the secondary colour. A track number above 9999 counts as none.
 - Title 15/20 400 in the text colour, one line with "…". A second line, when the row has one, is 13/18 secondary.
 - Duration 13, tabular, secondary, at the right end.
 - Rows with art (playlist, search, Queue, artist, Up next): a 40px cover, r4, with the art inner edge, in place of the number.

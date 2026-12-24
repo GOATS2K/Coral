@@ -68,6 +68,25 @@ final class TracksUITests: CoralUITestCase {
         XCTAssertTrue(played[1].hasPrefix(titles[1]), "\(played[1]) follows, not \(titles[1])")
     }
 
+    /// Offline the page lists the downloaded tracks, and Shuffle plays them.
+    func testOfflineShufflePlaysTheDownloadedTracks() throws {
+        signIn()
+        let album = try albumToPlay()
+        let tracks = try TestLibrary.album(env).tracks.map(\.title)
+        try downloadAlbums([album])
+        try debugLaunch(offline: true)
+        XCTAssertTrue(app.buttons["Offline"].firstMatch.appears(within: 20), "no Offline pill")
+        // Offline, Playlists starts on Downloaded only, which leaves out the Tracks row.
+        tapButton("Playlists")
+        tapWhenReady(app.buttons["Show all playlists"].firstMatch, "Show all playlists")
+        openTracks()
+        XCTAssertTrue(app.staticTexts["\(tracks.count) tracks"].firstMatch.appears(within: 15), "not the album's \(tracks.count) tracks")
+        settledShot("tracks-offline")
+        tapWhenReady(shuffle, "Shuffle")
+        let played = queue()
+        XCTAssertTrue(played.allSatisfy { row in tracks.contains { row == $0 || row.hasPrefix($0 + ", ") } }, "\(played) isn't from \(album)")
+    }
+
     /// A server with no music: CORAL_TEST_EMPTY_SERVER and CORAL_TEST_EMPTY_TOKEN.
     func testAnEmptyLibrarySaysNoTracks() throws {
         guard let server = env["CORAL_TEST_EMPTY_SERVER"], let token = env["CORAL_TEST_EMPTY_TOKEN"] else {

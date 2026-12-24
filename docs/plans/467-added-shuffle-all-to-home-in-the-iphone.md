@@ -113,7 +113,8 @@ The two error lines are #466's. The last line is the user's.
   request that fails on the way does the same; a Shuffle, Play or row answer after Sign out, and after a new sign-in,
   starts nothing and shows no notice. `TrackListTests` changes with the list.
 - **UI** (`TracksUITests`, coral service): Playlists > Tracks opens the page; Shuffle plays; two Shuffles give two queues;
-  Find then Shuffle plays only matches; an empty library shows "No tracks", with no "0 tracks", Play or Shuffle.
+  Find then Shuffle plays only matches; an empty library shows "No tracks", with no "0 tracks", Play or Shuffle;
+  offline with a downloaded album, the page lists its tracks and Shuffle plays them.
   Then `LibraryUITests`, `PlaylistsUITests`, `OfflineUITests` and the smoke tests.
 - **By hand, for the report:** Release build with 30,000 tracks, before and after: time to Home's first frame, time to
   the first row of Tracks, time from Shuffle to sound, and main-thread time while scrolling. The library is a scratch
@@ -121,10 +122,10 @@ The two error lines are #466's. The last line is the user's.
 
 ## Designs
 
-Only the Tracks page: Shuffle fails (dark and light) and the empty library ("No tracks", dark
-and light). They are the real page with the coral
-service's music. Repeated rows come from the repeated test tracks. The empty library is a real server with no music.
-The failed Shuffle is the real notice, triggered by hand.
+Only the Tracks page: "#" first and Shuffle fails (both with 29,800 tracks), the empty library ("No tracks") and offline
+with a downloaded album. They are the finished app with the coral service's music. The large library is a scratch
+Coral.Api with that music repeated 50 times. Shuffle failed through a proxy that answers 500. The empty library is a
+real server with no music.
 
 ## Settled by the user
 

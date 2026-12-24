@@ -151,8 +151,12 @@
     </StackPanel>
 
     <StackPanel IsVisible="{Binding ShowArtists}">
-      <TextBlock Classes="h2" Text="Artists" Margin="0,0,0,16" />
-      <ItemsControl ItemsSource="{Binding Artists}" Margin="0,0,-24,0">
+      <DockPanel Margin="0,0,0,16">
+        <Button DockPanel.Dock="Right" Classes="plain seeAll" IsVisible="{Binding MoreArtists}"
+                Command="{Binding SetFilterCommand}" CommandParameter="{x:Static vm:SearchFilter.Artists}">See all</Button>
+        <TextBlock Classes="h2" Text="Artists" />
+      </DockPanel>
+      <ItemsControl ItemsSource="{Binding ShownArtists}" Margin="0,0,-24,0">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <UniformGrid Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" />
@@ -175,6 +179,23 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </StackPanel>
+    <!-- A filter: the count, then a row for every match. Its page of 200 loads when a row shows. -->
+    <StackPanel Margin="0,0,0,24" IsVisible="{Binding CountLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <TextBlock Name="CountLine" Classes="num t13 pageDim" Text="{Binding CountLine}" />
+      <TextBlock Classes="t13 pageDim" Text="Offline. These are the saved results." IsVisible="{Binding ShowSaved}" />
+    </StackPanel>
+    <ItemsControl Name="MatchRows" ItemsSource="{Binding MatchRows}" Margin="-12,0">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:TrackRowViewModel"><v:TrackCoverRow /></DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <ItemsControl Name="MatchCards" ItemsSource="{Binding MatchCards}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="vm:CardGridRow"><v:CardGridRowView /></DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
     <!-- Downloaded only hid everything. -->
     <v:FilterEmptyView />
   </StackPanel>

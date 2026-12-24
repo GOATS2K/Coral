@@ -25,6 +25,57 @@ public partial class SearchView : UserControl
             FocusFirstRow(this);
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
+        // A row that scrolls into view loads its page of the matches.
+        foreach (var list in Lists()) list.ContainerPrepared += (_, e) => (DataContext as SearchPageViewModel)?.Shown(e.Index);
+    }
+
+    private IEnumerable<ItemsControl> Lists() => [this.FindControl<ItemsControl>("MatchRows")!, this.FindControl<ItemsControl>("MatchCards")!];
+
+    private SearchPageViewModel? _page;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        Follow(DataContext as SearchPageViewModel);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        Follow(null);
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (this.IsAttachedToVisualTree()) Follow(DataContext as SearchPageViewModel);
+    }
+
+    /// <summary>The page on screen: another list starts at the top, and rows that changed in place load again.</summary>
+    private void Follow(SearchPageViewModel? page)
+    {
+        if (_page == page) return;
+        if (_page is not null)
+        {
+            _page.ToTop -= ToTop;
+            _page.RowsReplaced -= LoadShown;
+        }
+        _page = page;
+        if (page is null) return;
+        page.ToTop += ToTop;
+        page.RowsReplaced += LoadShown;
+    }
+
+    private void ToTop()
+    {
+        if (this.FindAncestorOfType<ScrollViewer>() is { } scroller) scroller.Offset = default;
+    }
+
+    private void LoadShown()
+    {
+        foreach (var list in Lists())
+            foreach (var row in list.GetRealizedContainers().ToList())
+                if (list.IndexFromContainer(row) is >= 0 and var i) _page?.Shown(i);
     }
 
     private List<Button> Rows() =>

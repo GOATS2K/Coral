@@ -508,10 +508,12 @@ public sealed partial class ShellViewModel : ObservableObject
         OnPropertyChanged(nameof(CanGoBack));
         OnPropertyChanged(nameof(CanGoForward));
         Lighting?.SetPage(page.LightingCover);
-        if (page is not SearchPageViewModel && SearchText.Length > 0)
+        // The field shows the page's text again on the way back to Search, and is empty elsewhere.
+        var text = page is SearchPageViewModel { Query: var query } ? query : "";
+        if (SearchText != text)
         {
-#pragma warning disable MVVMTK0034 // set the field so the setter doesn't navigate back to Search
-            _searchText = "";
+#pragma warning disable MVVMTK0034 // set the field so the setter doesn't navigate or search again
+            _searchText = text;
 #pragma warning restore MVVMTK0034
             OnPropertyChanged(nameof(SearchText));
         }
@@ -642,4 +644,33 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Plays tracks with each one's album cover.</summary>
     public void Play(IReadOnlyList<SimpleTrackDto> tracks, int start, PlaybackContext? context, Guid? playlist = null) =>
         Player.Play(tracks, t => null, start, context, playlist);
+
+    /// <summary>The queue holds at most this many tracks of a long list (Tracks, Search) from the clicked row on.</summary>
+    public const int QueueMax = 500;
+
+    /// <summary>And up to this many before the clicked row, for Previous.</summary>
+    public const int QueueBefore = 100;
+
+    private int _plays;
+
+    /// <summary>
+    /// Plays what the server answers from start. Another play started while it loads wins: a later click here counts up, and any
+    /// other play replaces the queue's first entry. Then this answer is dropped.
+    /// </summary>
+    public async Task PlayFromServer(Func<Task<IReadOnlyList<SimpleTrackDto>>> load, int start, PlaybackContext context, bool shuffleOff)
+    {
+        var n = ++_plays;
+        var before = Player.Queue.FirstOrDefault()?.Id;
+        try
+        {
+            var tracks = await load();
+            if (tracks.Count == 0 || n != _plays || Player.Queue.FirstOrDefault()?.Id != before) return;
+            if (shuffleOff) Player.Shuffle = false;
+            Play(tracks, start, context);
+        }
+        catch (CoralApiException e)
+        {
+            Failed(e);
+        }
+    }
 }

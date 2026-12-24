@@ -40,6 +40,12 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     /// <summary>Whether the page draws the Wash behind its top.</summary>
     public virtual bool HasWash => true;
 
+    /// <summary>Whether back and forward return to where the page was scrolled (Search).</summary>
+    public virtual bool KeepsPlace => false;
+
+    /// <summary>Where the page was scrolled when it was last shown (<see cref="KeepsPlace"/>).</summary>
+    public double ScrollY { get; set; }
+
     /// <summary>How tall the Wash is: 640 (album, playlist), Home 520, artist 560, Queue and Discography 600.</summary>
     public virtual double WashHeight => 640;
 

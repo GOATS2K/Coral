@@ -153,9 +153,9 @@ makes both main. After this task (`ArtistCredits`, `RegexPatterns.FeaturingArtis
 **Tracks already in a library**: a data migration (`DataMigrations/ReadFeaturedArtists`, once, at the first start
 after the update, before any scan) parses every track again from its stored `ArtistTag` and `Title` (no file is read),
 updates its artist links, refreshes album credits and removes artists left with nothing. It is idempotent. **Albums
-don't split or join**: grouping never uses track credits. Counted on the test library (596 tracks, 31 albums): 3
-tracks change, on 1 album whose album artist is Various Artists, so 0 albums change their artists, split or join; 4
-artists keep only guest credits.
+don't split or join**: grouping never uses track credits. Counted on the test library with the built migration: **1 track changes, on 1 album; 34 albums before and
+after**, so none split or join; no artist is removed. Artists that only guest credits are left with stay, and **an
+artist that is someone's favourite is never removed**, also when no credit is left.
 
 ## Where a change goes: files or only Coral
 

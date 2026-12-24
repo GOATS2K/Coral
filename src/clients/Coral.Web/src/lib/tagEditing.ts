@@ -154,7 +154,9 @@ export async function undoLast() {
   const result = await get(api.POST('/api/tracks/tags/undo'))
   void invalidateLibrary()
   followAlbums(result)
-  if (result.results.some((r) => r.outcome === 'NotSaved')) showToast({ text: 'This file changed since.' })
+  // A file that couldn't be put back says why (in use, no access, changed since); Undo can be tried again
+  const failed = result.results.find((r) => r.outcome === 'NotSaved')
+  if (failed) showToast({ text: failed.reason ?? 'This file changed since.' })
 }
 
 /** The files a save could not write and why; files that wait are not among them. */

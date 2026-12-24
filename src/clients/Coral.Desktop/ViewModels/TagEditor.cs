@@ -1118,7 +1118,9 @@ public sealed partial class ShellViewModel
             var result = await Api!.UndoTags();
             FollowAlbums(result);
             LibraryChanged();
-            if (result.Results.Any(r => r.Outcome == FileOutcome.NotSaved)) ShowToast(new ToastViewModel(cover, "This file changed since.", null));
+            // A file that couldn't be put back says why (in use, no access, changed since); Undo can be tried again
+            if (result.Results.FirstOrDefault(r => r.Outcome == FileOutcome.NotSaved) is { } failed)
+                ShowToast(new ToastViewModel(cover, failed.Reason ?? "This file changed since.", null));
         }
         catch (CoralApiException e)
         {

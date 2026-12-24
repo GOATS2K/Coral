@@ -35,8 +35,21 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
     public void Dispose()
     {
         _stop.Cancel();
-        if (Directory.Exists(_root))
-            Directory.Delete(_root, recursive: true);
+        // On Windows a file a finished read left to the garbage collector (an image a scan decoded) is still open
+        // for a moment: the folder goes once the finalizers have run
+        for (var attempt = 0; Directory.Exists(_root); attempt++)
+        {
+            try
+            {
+                Directory.Delete(_root, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 10)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                Thread.Sleep(100);
+            }
+        }
     }
 
     /// <summary>Re-reads the changed files as the server's scan would, at once.</summary>
@@ -49,7 +62,15 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
             var files = await context.Tracks.Where(t => trackIds.Contains(t.Id)).Select(t => t.AudioFileId).ToListAsync(cancellationToken);
             await context.AudioFiles.Where(f => files.Contains(f.Id))
                 .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, DateTime.MinValue), cancellationToken);
-            await tests.Scan();
+            try
+            {
+                await tests.Scan();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // A file nobody may read stops this scan; the server's scan worker logs it and goes on
+                tests.TestDatabase.Context.ChangeTracker.Clear();
+            }
         }
     }
 
@@ -369,6 +390,8 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         var tags = (await service.GetTags(wav.Id, CancellationToken.None))!;
         Assert.False(tags.Writable);
         Assert.Equal("WAV files can only be saved in Coral.", tags.NotWritable);
+        // A number the file doesn't have is empty, never 0
+        Assert.DoesNotContain(tags.Tags, t => t.Key is "track" or "tracktotal" or "disc" or "disctotal" && t.Value == "0");
 
         var result = await service.Save(_user, [Change(wav.Id, ("genre", "Dub"))], SaveTarget.Files, CancellationToken.None);
         var file = Assert.Single(result.Results);
@@ -760,6 +783,72 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         Assert.Equal(FileOutcome.Saved, Assert.Single(second.Results, r => r.TrackId == ids[0]).Outcome);
         Assert.True(File.Exists(before[0].AudioFile.FilePath));
         Assert.Equal(changed, await File.ReadAllBytesAsync(moved[1].AudioFile.FilePath));
+    }
+
+    /// <summary>A file Coral may not read: that file says so, and the others are saved.</summary>
+    [SkippableFact]
+    public async Task AFileCoralMayNotRead_SaysSo_AndTheOthersAreSaved()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(System.OperatingSystem.IsWindows(), "The test takes the right to read with a Unix file mode");
+        var service = await Start();
+        var tracks = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).Where(t => t.AudioFile.LibraryId == _library.Id).ToListAsync();
+        var locked = tracks[0].AudioFile.FilePath;
+        File.SetUnixFileMode(locked, UnixFileMode.None);
+        try
+        {
+            Skip.If(CanRead(locked), "Runs as a user who may read anything");
+            var result = await service.Save(_user, tracks.Select(t => Change(t.Id, ("genre", "Dub"))).ToList(), SaveTarget.Files, CancellationToken.None);
+
+            Assert.Equal(TagEditService.CannotReadReason, result.Results.Single(r => r.TrackId == tracks[0].Id).Reason);
+            Assert.All(result.Results.Where(r => r.TrackId != tracks[0].Id), r => Assert.Equal(FileOutcome.Saved, r.Outcome));
+        }
+        finally
+        {
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+
+    private static bool CanRead(string path)
+    {
+        try
+        {
+            using var _ = File.OpenRead(path);
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>A folder cover where Coral may not make files: every track says why, and nothing is lost.</summary>
+    [SkippableFact]
+    public async Task AFolderCoverWhereCoralMayNotWrite_SaysSo()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(System.OperatingSystem.IsWindows(), "The test locks the folder with a Unix file mode");
+        Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
+        string folder = "";
+        var service = await Start(async f =>
+        {
+            folder = f;
+            await File.WriteAllBytesAsync(Path.Combine(f, "cover.jpg"), await TagFixtures.Picture(_root, "yellow"));
+        });
+        var ids = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.LibraryId == _library.Id).Select(t => t.Id).ToListAsync();
+        var old = await File.ReadAllBytesAsync(Path.Combine(folder, "cover.jpg"));
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var result = await service.SaveCover(_user, ids, await TagFixtures.Picture(_root, "blue"), SaveTarget.Folder, CancellationToken.None);
+
+            Assert.All(result.Results, r => Assert.Equal(TagEditService.NoAccessReason, r.Reason));
+            Assert.Equal(old, await File.ReadAllBytesAsync(Path.Combine(folder, "cover.jpg")));
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
     }
 
     // MARK: Every step stopped (the user's test after QA of 04299b3)

@@ -128,7 +128,8 @@ public partial class TagEditService(
     {
         try
         {
-            return File.Exists(path) && AtlFile.Read(path).EmbeddedPictures.Count > 0;
+            // Read and closed again: ATL reads pictures late, and a file left open can't be moved on Windows
+            return File.Exists(path) && AtlFile.Read(path, t => t.EmbeddedPictures.Count > 0);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -155,7 +156,12 @@ public partial class TagEditService(
             // A form Coral doesn't write: shown as ATL reads it
             return (SafeAtlView(path), false, FormReason);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (UnauthorizedAccessException)
+        {
+            // Coral may not read it (permissions): an error for this file, never a wait
+            return ([], false, CannotReadReason);
+        }
+        catch (IOException)
         {
             // Held by another program: it waits, and the others go on
             return ([], false, InUseReason);
@@ -214,10 +220,12 @@ public partial class TagEditService(
         Add(TagKeys.Genre, t.Genre);
         Add(TagKeys.Label, t.Publisher);
         Add(TagKeys.CatalogNumber, t.CatalogNumber);
-        Add(TagKeys.Track, t.TrackNumberStr);
-        Add(TagKeys.TrackTotal, t.TrackTotal?.ToString(CultureInfo.InvariantCulture));
-        Add(TagKeys.Disc, t.DiscNumber?.ToString(CultureInfo.InvariantCulture));
-        Add(TagKeys.DiscTotal, t.DiscTotal?.ToString(CultureInfo.InvariantCulture));
+        // ATL gives 0 for a number the file doesn't have: shown empty
+        string? Number(int? n) => n is > 0 ? n.Value.ToString(CultureInfo.InvariantCulture) : null;
+        Add(TagKeys.Track, t.TrackNumberStr is "0" ? null : t.TrackNumberStr);
+        Add(TagKeys.TrackTotal, Number(t.TrackTotal));
+        Add(TagKeys.Disc, Number(t.DiscNumber));
+        Add(TagKeys.DiscTotal, Number(t.DiscTotal));
         Add(TagKeys.Bpm, t.BPM is > 0 ? t.BPM.Value.ToString(CultureInfo.InvariantCulture) : null);
         Add(TagKeys.Isrc, t.ISRC);
         Add(TagKeys.Comment, t.Comment);
@@ -365,57 +373,16 @@ public partial class TagEditService(
         foreach (var track in tracks)
         {
             _progress.Set(userId, SaveKind.Tags, results.Count, tracks.Count);
-            var change = changes.First(c => c.TrackId == track.Track.Id);
-            var tags = Normalize(change.Tags);
-            var name = Path.GetFileName(track.Path);
-            if (track.NotWritable == InUseReason)
+            try
             {
-                // Held by another program, so its tags can't be read now: it waits, and the user's values are
-                // written whatever the file holds when it is free
-                Wait(track, tags, record);
-                foreach (var key in tags.Keys)
-                {
-                    if (track.Overrides.TryGetValue(key, out var row))
-                        row.FileValue = UnknownFileValue;
-                }
-                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
-                continue;
+                await SaveOneFile(userId, record, track, changes.First(c => c.TrackId == track.Track.Id), results, cancellationToken);
             }
-            if (!track.Writable)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, track.NotWritable ?? FormatReason, true));
-                continue;
-            }
-            // A file a device has open, or that waits already, is written when it is free: it counts as saved
-            if (playing.IsPlaying(track.Track.Id) || track.Overrides.Values.Any(o => o.WritePending))
-            {
-                Wait(track, tags, record);
-                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
-                continue;
-            }
-
-            var written = await SwapIn(userId, record, track, new TagChanges(tags), ParseStamp(change.Stamp), cancellationToken);
-            switch (written.Outcome)
-            {
-                case TagWriteOutcome.Written:
-                    // The file holds the value now: a Coral-only value of the same tag goes
-                    foreach (var key in tags.Keys)
-                    {
-                        if (track.Overrides.Remove(key, out var row))
-                        {
-                            record.Overrides.Add(new UndoOverride(track.Track.Id, key, true, row.Value, row.FileValue, row.WritePending));
-                            context.TagOverrides.Remove(row);
-                        }
-                    }
-                    results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Saved, null, false));
-                    break;
-                case TagWriteOutcome.InUse:
-                    Wait(track, tags, record);
-                    results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
-                    break;
-                default:
-                    results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, Reason(written), true));
-                    break;
+                // One file that fails never fails the others
+                logger.LogWarning(e, "Coral could not save the tags of {Path}", track.Path);
+                results.Add(new FileResultDto(track.Track.Id, Path.GetFileName(track.Path), FileOutcome.NotSaved,
+                    e is UnauthorizedAccessException ? CannotReadReason : CheckReason, true));
             }
         }
         _progress.Set(userId, SaveKind.Tags, results.Count, tracks.Count);
@@ -424,6 +391,62 @@ public partial class TagEditService(
         Finish(userId, record);
         var saved = results.Count(r => r.Outcome != FileOutcome.NotSaved);
         return new TagsSaveResultDto(results, saved, saved > 0);
+    }
+
+    private async Task SaveOneFile(Guid userId, TagOperation record, EditedTrack track, TrackTagsChangeDto change, List<FileResultDto> results,
+        CancellationToken cancellationToken)
+    {
+        var tags = Normalize(change.Tags);
+        var name = Path.GetFileName(track.Path);
+        if (track.NotWritable == InUseReason)
+        {
+            // Held by another program, so its tags can't be read now: it waits, and the user's values are
+            // written whatever the file holds when it is free
+            Wait(track, tags, record);
+            foreach (var key in tags.Keys)
+            {
+                if (track.Overrides.TryGetValue(key, out var row))
+                    row.FileValue = UnknownFileValue;
+            }
+            results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
+            return;
+        }
+        if (!track.Writable)
+        {
+            results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, track.NotWritable ?? FormatReason, true));
+            return;
+        }
+        // A file a device has open, or that waits already, is written when it is free: it counts as saved
+        if (playing.IsPlaying(track.Track.Id) || track.Overrides.Values.Any(o => o.WritePending))
+        {
+            Wait(track, tags, record);
+            results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
+            return;
+        }
+
+        var written = await SwapIn(userId, record, track, new TagChanges(tags), ParseStamp(change.Stamp), cancellationToken);
+        switch (written.Outcome)
+        {
+            case TagWriteOutcome.Written:
+                // The file holds the value now: a Coral-only value of the same tag goes
+                foreach (var key in tags.Keys)
+                {
+                    if (track.Overrides.Remove(key, out var row))
+                    {
+                        record.Overrides.Add(new UndoOverride(track.Track.Id, key, true, row.Value, row.FileValue, row.WritePending));
+                        context.TagOverrides.Remove(row);
+                    }
+                }
+                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Saved, null, false));
+                break;
+            case TagWriteOutcome.InUse:
+                Wait(track, tags, record);
+                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
+                break;
+            default:
+                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, Reason(written), true));
+                break;
+        }
     }
 
     private void Wait(EditedTrack track, Dictionary<string, string?> tags, TagOperation record)

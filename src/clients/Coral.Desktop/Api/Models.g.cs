@@ -42,6 +42,8 @@ public sealed record AlbumDto
     public required bool Favorited { get; init; }
     [JsonPropertyName("trackCount")]
     public int? TrackCount { get; init; }
+    [JsonPropertyName("discCount")]
+    public int? DiscCount { get; init; }
     [JsonPropertyName("tracks")]
     public required IReadOnlyList<SimpleTrackDto> Tracks { get; init; }
     [JsonPropertyName("genres")]
@@ -1058,6 +1060,8 @@ public sealed record SimpleAlbumDto
     public required bool Favorited { get; init; }
     [JsonPropertyName("trackCount")]
     public int? TrackCount { get; init; }
+    [JsonPropertyName("discCount")]
+    public int? DiscCount { get; init; }
 }
 
 public sealed record SimpleAlbumDtoPaginatedQuery

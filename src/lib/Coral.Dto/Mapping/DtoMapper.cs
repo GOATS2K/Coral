@@ -31,11 +31,13 @@ public static partial class DtoMapper
     [MapPropertyFromSource(nameof(SimpleAlbumDto.Artists), Use = nameof(MainArtists))]
     [MapPropertyFromSource(nameof(SimpleAlbumDto.Favorited), Use = nameof(IsFavorite))]
     [MapPropertyFromSource(nameof(SimpleAlbumDto.TrackCount), Use = nameof(AlbumTrackCount))]
+    [MapPropertyFromSource(nameof(SimpleAlbumDto.DiscCount), Use = nameof(AlbumDiscCount))]
     [MapperIgnoreTarget(nameof(SimpleAlbumDto.Artworks))]
     public static partial SimpleAlbumDto ToSimpleAlbumDto(Album album);
 
     // In a query a COUNT: a null test here made EF load every column of every track beside it
     private static int AlbumTrackCount(Album album) => album.Tracks.Count;
+    private static int AlbumDiscCount(Album album) => album.Tracks.Select(t => t.DiscNumber > 1 ? t.DiscNumber : 1).Distinct().Count();
 
     // Genres are collected from the tracks after the query
     [IncludeMappingConfiguration(nameof(ToSimpleAlbumDto))]

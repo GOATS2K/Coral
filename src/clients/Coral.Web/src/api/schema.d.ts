@@ -1806,6 +1806,8 @@ export interface components {
             favorited: boolean;
             /** Format: int32 */
             trackCount: number;
+            /** Format: int32 */
+            discCount: number;
             tracks: components["schemas"]["SimpleTrackDto"][];
             genres: components["schemas"]["GenreDto"][];
         };
@@ -2594,6 +2596,8 @@ export interface components {
             favorited: boolean;
             /** Format: int32 */
             trackCount: number;
+            /** Format: int32 */
+            discCount: number;
         };
         SimpleAlbumDtoPaginatedQuery: {
             /** Format: int32 */

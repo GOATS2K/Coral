@@ -16,5 +16,7 @@ namespace Coral.Dto.Models
         public bool Favorited { get; set; }
         /// <summary>The album's tracks: a list can keep a release's height before its tracks load.</summary>
         public int TrackCount { get; set; }
+        /// <summary>The discs its tracks are on (no disc number counts as disc 1): a list can keep the disc headings' height too.</summary>
+        public int DiscCount { get; set; }
     }
 }

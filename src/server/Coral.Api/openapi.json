@@ -4946,6 +4946,7 @@
         "required": [
           "artists",
           "createdAt",
+          "discCount",
           "favorited",
           "genres",
           "id",
@@ -4991,6 +4992,10 @@
             "type": "boolean"
           },
           "trackCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discCount": {
             "type": "integer",
             "format": "int32"
           },
@@ -7654,6 +7659,7 @@
         "required": [
           "artists",
           "createdAt",
+          "discCount",
           "favorited",
           "id",
           "name",
@@ -7697,6 +7703,10 @@
             "type": "boolean"
           },
           "trackCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discCount": {
             "type": "integer",
             "format": "int32"
           }

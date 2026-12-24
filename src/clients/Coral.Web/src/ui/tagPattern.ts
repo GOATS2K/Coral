@@ -14,7 +14,7 @@ export type Piece = { text: string; kind?: 'replaced' | 'empty'; tag?: string }
 export type Formatted = { pieces: Piece[]; empty: string[]; replaced: boolean; error?: string }
 
 /** Names people use for the fields a file stores under another key. */
-const aliases: Record<string, string> = { albumartist: 'album_artist', year: 'date', tracknumber: 'track', discnumber: 'disc' }
+const aliases: Record<string, string> = { albumartist: 'album_artist', year: 'date', tracknumber: 'track', discnumber: 'disc', key: 'initialkey' }
 
 /** What may follow a tag after a colon: {title:upper}, {track:3}. */
 const modifiers = ['upper', 'lower', 'caps']
@@ -43,6 +43,8 @@ function tagValue(f: TagFile, name: string, width?: number) {
 
 /** A file's new name from a pattern: the pieces to draw, the tags outside brackets that are empty (such a file can't be renamed), and an error for what Coral can't do. */
 export function formatPattern(pattern: string, f: TagFile): Formatted {
+  // "\\" starts a folder too, on every system
+  pattern = pattern.replaceAll('\\', '/')
   const empty: string[] = []
   const state = { replaced: false }
   const out: Piece[] = []

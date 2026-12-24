@@ -1,0 +1,121 @@
+using System.Text;
+
+namespace Coral.Services.Tagging;
+
+/// <summary>One file to rename: where it is, the music folder it is in, and its tags as Coral shows them.</summary>
+public record RenameSource(Guid TrackId, string Path, string LibraryRoot, IReadOnlyDictionary<string, string> Tags);
+
+/// <summary>What a template makes of one file.</summary>
+/// <param name="Name">The new file name, with the old extension.</param>
+/// <param name="Folder">The template's folder part ("Artist - Album (2020)"), empty without "/".</param>
+/// <param name="Target">The new full path; the old one when the file keeps its name.</param>
+/// <param name="Blocked">A tag outside brackets is empty: the file keeps its name.</param>
+/// <param name="Needs">Those tags, in capitals.</param>
+public record RenameResult(Guid TrackId, string Now, string Name, string Folder, string Target, bool Blocked,
+    IReadOnlyList<string> Needs, bool Moves, bool Changes);
+
+/// <param name="Error">The one line that refuses the whole rename, or null.</param>
+public record RenamePlan(IReadOnlyList<RenameResult> Results, string? Error)
+{
+    public int Count => Error == null ? Results.Count(r => r.Changes) : 0;
+}
+
+/// <summary>
+/// File names (and folders) from a template, for a preview and for the rename. Never overwrites: a blank name, two
+/// files with one name, or a name a file already in the folder has, refuses the whole rename. A "/" in the template
+/// gives folders: they take the place of the file's last folders (one level renames the album's folder in its place),
+/// and never reach above the music folder.
+/// </summary>
+public static class RenamePlanner
+{
+    public const string NoName = "The template gives no file name.";
+    public const string SameName = "Some files would get the same name.";
+
+    /// <summary>Windows and macOS ignore case in names; Linux doesn't.</summary>
+    public static StringComparer PathComparer { get; } =
+        OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
+    private const int MaxNameBytes = 255;
+
+    public static RenamePlan Plan(string template, IReadOnlyList<RenameSource> files)
+    {
+        var results = new List<RenameResult>();
+        string? error = null;
+        var blank = false;
+        foreach (var file in files)
+        {
+            var now = Path.GetFileName(file.Path);
+            var result = TagTemplate.Format(template, new TemplateFile(file.Tags, now));
+            error ??= result.Error;
+            if (result.Error != null)
+            {
+                results.Add(new RenameResult(file.TrackId, now, now, "", file.Path, true, [], false, false));
+                continue;
+            }
+
+            var text = result.Text;
+            var cut = text.LastIndexOf('/');
+            var folderParts = cut < 0 ? [] : text[..cut].Split('/').Select(Clean).ToArray();
+            var extension = Path.GetExtension(now);
+            var stem = Clean(cut < 0 ? text : text[(cut + 1)..]);
+            var blocked = result.Empty.Count > 0;
+            if (!blocked && (stem.Length == 0 || folderParts.Any(p => p.Length == 0)))
+                blank = true;
+
+            var name = Fit(stem, extension);
+            var currentFolder = Path.GetDirectoryName(file.Path)!;
+            var target = blocked ? file.Path : Path.Combine(NewFolder(currentFolder, file.LibraryRoot, folderParts), name);
+            var moves = !blocked && !PathComparer.Equals(Path.GetDirectoryName(target), currentFolder);
+            var changes = !blocked && target != file.Path;
+            results.Add(new RenameResult(file.TrackId, now, name, string.Join('/', folderParts), target, blocked, result.Empty, moves, changes));
+        }
+
+        error ??= blank ? NoName : null;
+        if (error == null)
+        {
+            var targets = results.Select(r => r.Target).ToList();
+            var sources = new HashSet<string>(files.Select(f => f.Path), PathComparer);
+            // Two files of the rename on one name, or a name a file outside it already has
+            if (targets.Distinct(PathComparer).Count() < targets.Count
+                || results.Any(r => r.Changes && !PathComparer.Equals(r.Target, Source(files, r)) && File.Exists(r.Target) && !sources.Contains(r.Target)))
+                error = SameName;
+            // A rename that swaps names within the batch (a → b, b → a) would need a step between; refused too
+            else if (results.Any(r => r.Changes && sources.Contains(r.Target) && !PathComparer.Equals(r.Target, Source(files, r))))
+                error = SameName;
+        }
+        return new RenamePlan(results, error);
+    }
+
+    private static string Source(IReadOnlyList<RenameSource> files, RenameResult result) => files.First(f => f.TrackId == result.TrackId).Path;
+
+    /// <summary>The folders the template names, in place of the file's last ones, never above the music folder.</summary>
+    private static string NewFolder(string current, string root, string[] parts)
+    {
+        if (parts.Length == 0)
+            return current;
+        var relative = Path.GetRelativePath(root, current);
+        var levels = relative == "." ? [] : relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        var keep = Math.Max(0, levels.Length - parts.Length);
+        return Path.Combine([root, .. levels.Take(keep), .. parts]);
+    }
+
+    /// <summary>A name part without spaces at its ends or dots at its end (Windows drops those).</summary>
+    private static string Clean(string part) => part.Trim().TrimEnd('.', ' ');
+
+    /// <summary>The name, cut so that it and its extension fit in 255 bytes.</summary>
+    private static string Fit(string stem, string extension)
+    {
+        var room = MaxNameBytes - Encoding.UTF8.GetByteCount(extension);
+        while (Encoding.UTF8.GetByteCount(stem) > room)
+            stem = stem[..^1];
+        return Clean(stem) + extension;
+    }
+
+    /// <summary>Whether a path is inside the folder (after resolving "..").</summary>
+    public static bool IsInside(string path, string root)
+    {
+        var full = Path.GetFullPath(path);
+        var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
+        return full.StartsWith(folder, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+    }
+}

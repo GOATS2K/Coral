@@ -1,0 +1,42 @@
+{
+  "format": [
+    { "template": "{track} - {artist} - {title}", "file": "a.flac", "tags": { "track": "3", "artist": "Moon Band", "title": "Tide" }, "text": "03 - Moon Band - Tide", "empty": [] },
+    { "template": "{track:3} {title:upper}", "file": "a.flac", "tags": { "track": "3/12", "title": "Tide" }, "text": "003 TIDE", "empty": [] },
+    { "template": "{title:lower} {title:caps}", "file": "a.flac", "tags": { "title": "the TIDE song" }, "text": "the tide song The Tide Song", "empty": [] },
+    { "template": "{disc}-{track}", "file": "a.flac", "tags": { "disc": "1/2", "track": "7" }, "text": "1-07", "empty": [] },
+    { "template": "{albumartist} - {album} ({year})/{track} - {title}", "file": "a.flac", "tags": { "album_artist": "Moon Band", "album": "Orbits", "date": "2021-05-14", "track": "1", "title": "Tide" }, "text": "Moon Band - Orbits (2021)/01 - Tide", "empty": [] },
+    { "template": "{year} {date}", "file": "a.flac", "tags": { "date": "2021-05" }, "text": "2021 2021-05", "empty": [] },
+    { "template": "{title} [{label} {format}]", "file": "a.flac", "tags": { "title": "Tide" }, "text": "Tide [FLAC]", "empty": [] },
+    { "template": "{title} [{catalognumber}]", "file": "a.flac", "tags": { "title": "Tide" }, "text": "Tide", "empty": [] },
+    { "template": "{title} ({mood})", "file": "a.mp3", "tags": { "title": "Tide", "mood": "calm" }, "text": "Tide (calm)", "empty": [] },
+    { "template": "{albumartist} - {title}", "file": "a.flac", "tags": { "title": "Tide" }, "text": " - Tide", "empty": ["ALBUMARTIST"] },
+    { "template": "{title}", "file": "a.flac", "tags": { "title": "A/B: C?" }, "text": "A-B- C-", "empty": [], "replaced": true },
+    { "template": "{{{title}}}", "file": "a.flac", "tags": { "title": "Tide" }, "text": "{Tide}", "empty": [] },
+    { "template": "{filename} {format}", "file": "old name.opus", "tags": {}, "text": "old name OPUS", "empty": [] },
+    { "template": "{title:foo}", "file": "a.flac", "tags": { "title": "Tide" }, "error": "Coral does not know {title:foo}." },
+    { "template": "{title", "file": "a.flac", "tags": { "title": "Tide" }, "error": "A { has no }." },
+    { "template": "title}", "file": "a.flac", "tags": { "title": "Tide" }, "error": "A } has no {." },
+    { "template": "{} x", "file": "a.flac", "tags": {}, "error": "A {} has no tag name." },
+    { "template": "{artist}\\{title}", "file": "a.flac", "tags": { "artist": "Moon Band", "title": "Tide" }, "text": "Moon Band/Tide", "empty": [] }
+  ],
+  "read": [
+    { "template": "{track} - {artist} - {title}", "file": "03 - Moon Band - Tide.flac", "tags": {}, "names": ["TRACK", "ARTIST", "TITLE"], "values": ["03", "Moon Band", "Tide"] },
+    { "template": "{artist} - {title}", "file": "no dash here.flac", "tags": {}, "names": ["ARTIST", "TITLE"], "values": null },
+    { "template": "{artist} - {title} [{edition}]", "file": "moon band - tide song [vip mix].flac", "tags": {}, "case": "title", "names": ["ARTIST", "TITLE", "EDITION"], "values": ["Moon Band", "Tide Song", "VIP Mix"] },
+    { "template": "{artist} - {title}", "file": "Moon_Band - Tide_Song.flac", "tags": {}, "swaps": [{ "find": "_", "replace": " " }], "names": ["ARTIST", "TITLE"], "values": ["Moon Band", "Tide Song"] },
+    { "template": "{artist} - {title}", "file": "Moon Band - Tide (OFFICIAL AUDIO).flac", "tags": {}, "swaps": [{ "find": "(official audio)", "replace": "" }], "names": ["ARTIST", "TITLE"], "values": ["Moon Band", "Tide"] },
+    { "template": "{title} {year}", "file": "Tide 2021.flac", "tags": { "date": "2021-05-14" }, "names": ["TITLE", "YEAR"], "values": ["Tide", "2021-05-14"] },
+    { "template": "{title} {year}", "file": "Tide 2020.flac", "tags": { "date": "2021-05-14" }, "names": ["TITLE", "YEAR"], "values": ["Tide", "2020"] },
+    { "template": "{catalognumber} {title}", "file": "wave001 the tide.flac", "tags": {}, "case": "title", "names": ["CATALOGNUMBER", "TITLE"], "values": ["wave001", "The Tide"] }
+  ],
+  "case": [
+    { "text": "the tide feat. star", "case": "title", "out": "The Tide feat. Star" },
+    { "text": "tide x moon (dbridge remix) v2", "case": "title", "out": "Tide x Moon (Dbridge Remix) v2" },
+    { "text": "tide (dBridge remix)", "case": "title", "out": "Tide (dBridge Remix)" },
+    { "text": "THE TIDE SONG", "case": "sentence", "out": "The tide song" },
+    { "text": "dj tide vip", "case": "sentence", "out": "DJ tide VIP" },
+    { "text": "Tide Song", "case": "lower", "out": "tide song" },
+    { "text": "Tide Song", "case": "upper", "out": "TIDE SONG" },
+    { "text": "McTide's song", "case": "title", "out": "McTide's Song" }
+  ]
+}

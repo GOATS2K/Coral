@@ -95,9 +95,9 @@ These are the British forms. Other languages use iOS's own text. No other copy c
 
 - `Coral/API/Generated/*` (by the script), `Coral/API/Models.swift`
 - `Coral/App/ReleaseDate.swift` (new), `AlbumOrder.swift`, `ReleaseGroup.swift`, `Catalog.swift`, `OfflineLibrary.swift`
-- `Coral/UI/Library/AlbumView.swift`, `DiscographyView.swift`
-- `CoralTests/ReleaseDateTests.swift` (new), `AlbumOrderTests.swift`, `OfflineFirstTests.swift`,
-  `LibraryStoreTests.swift`, `Shots/ShotCases.swift`
+- `Coral/UI/Library/AlbumView.swift`, `AlbumDetailsLine.swift` (new), `AlbumPageDesign.swift` (new, fake data for the shots),
+  `PageParts.swift` (Play and Shuffle can stack), `ArtistView.swift`, `DiscographyView.swift`
+- `CoralTests/ReleaseDateTests.swift` (new), `OfflineFirstTests.swift`, `Shots/ShotCases.swift`
 - `docs/design/ios/README.md`: the details line shows the full date, and wraps when it doesn't fit
 
 ## How I will test it
@@ -114,10 +114,6 @@ These are the British forms. Other languages use iOS's own text. No other copy c
   (the longest I measured: 248pt for the whole line at the default size).
 - The UI test classes for the library and offline, the smoke tests, and `scripts/lint.sh`.
 
-## Open questions
+## Answered by the user
 
-None block the work. I assumed:
-
-1. **Short month names** ("14 Sep 2021"). They leave room for the genre on a small iPhone. VoiceOver reads the full name.
-2. **The date is in the phone's language** while the rest of Coral is in English: "2021年5月14日 · 12 tracks".
-3. **Stacked buttons at very large text** are part of this task, because the date can't fit without them.
+Short month names, the phone's language and the stacked buttons are right. The web and desktop get the full date in #498.

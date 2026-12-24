@@ -63,6 +63,12 @@ enum ShotCases {
         Case("analysis-home") { AnalysisNoticeDesign.Board(c: .homeTime) },
         Case("analysis-home-count") { AnalysisNoticeDesign.Board(c: .homeCount) },
         Case("analysis-settings") { AnalysisNoticeDesign.Board(c: .settings) },
+        Case("album-day") { AlbumPageDesign.Board(c: .day) },
+        Case("album-month") { AlbumPageDesign.Board(c: .month) },
+        Case("album-year") { AlbumPageDesign.Board(c: .year) },
+        Case("album-long-genre") { AlbumPageDesign.Board(c: .longGenre) },
+        Case("album-large") { AlbumPageDesign.Board(c: .large) },
+        Case("album-largest") { AlbumPageDesign.Board(c: .largest) },
     ]
 
     /// Shows `content` as a sheet over the app's ground colour.

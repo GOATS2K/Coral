@@ -726,9 +726,11 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>
     /// Plays what the server answers from start. Another play started while it loads wins: a later click here counts up, and any
-    /// other play replaces the queue's first entry. Then this answer is dropped.
+    /// other play replaces the queue's first entry. Then this answer is dropped. A failed answer shows its toast and leaves
+    /// the queue as it was. <paramref name="shuffle"/>: shuffle on, from a random track (Shuffle buttons).
     /// </summary>
-    public async Task PlayFromServer(Func<Task<IReadOnlyList<SimpleTrackDto>>> load, int start, PlaybackContext context, bool shuffleOff)
+    public async Task PlayFromServer(Func<Task<IReadOnlyList<SimpleTrackDto>>> load, int start, PlaybackContext context, bool shuffleOff,
+        bool shuffle = false)
     {
         var n = ++_plays;
         var before = Player.Queue.FirstOrDefault()?.Id;
@@ -736,6 +738,11 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             var tracks = await load();
             if (tracks.Count == 0 || n != _plays || Player.Queue.FirstOrDefault()?.Id != before) return;
+            if (shuffle)
+            {
+                Player.ShufflePlay(tracks.Select(t => new QueueItem(t, null)).ToList(), context);
+                return;
+            }
             if (shuffleOff) Player.Shuffle = false;
             Play(tracks, start, context);
         }

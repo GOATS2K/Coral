@@ -166,7 +166,7 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
             var main = track.Artists.Where(a => a.Role == ArtistRole.Main).ToList();
             var same = main.Count == implied.Count && main.All(a => implied.Contains(a.Id));
             var named = compilation || !same ? (main.Count > 0 ? main : track.Artists.ToList()) : [];
-            rows.Add(new TrackRowViewModel(track, i, null, null, () => _shell.Play(_tracks, index, Ctx))
+            rows.Add(new TrackRowViewModel(track, i, null, null, () => _ = _shell.PlayFromServer(Tracks, index, Ctx, shuffleOff: false))
             {
                 Number = track.TrackNumber > 0 ? track.TrackNumber.ToString() : "",
                 DiscHeader = newDisc ? $"Disc {Disc(track)}" : null,
@@ -186,17 +186,18 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
             _shell.Player.Toggle();
             return;
         }
-        if (!await Loaded()) return;
-        _shell.Player.Shuffle = false;
-        _shell.Play(_tracks, 0, Ctx);
+        await _shell.PlayFromServer(Tracks, 0, Ctx, shuffleOff: true);
+    }
+
+    /// <summary>The tracks, loaded first when they aren't there: a failure shows on the release and as a toast.</summary>
+    private async Task<IReadOnlyList<SimpleTrackDto>> Tracks()
+    {
+        await Load();
+        return _tracks;
     }
 
     [RelayCommand]
-    private async Task ShufflePlay()
-    {
-        if (!await Loaded()) return;
-        _shell.Player.ShufflePlay(_tracks.Select(t => new QueueItem(t, null)).ToList(), Ctx);
-    }
+    private Task ShufflePlay() => _shell.PlayFromServer(Tracks, 0, Ctx, shuffleOff: false, shuffle: true);
 
     [RelayCommand]
     private async Task ToggleFavorite()

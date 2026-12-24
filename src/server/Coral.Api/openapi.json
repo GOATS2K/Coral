@@ -4281,6 +4281,103 @@
         }
       }
     },
+    "/api/tracks/page": {
+      "get": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "One page of the Tracks list, sorted and found on the server, with the total for this Find.",
+        "operationId": "TrackPage",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TrackSort"
+            }
+          },
+          {
+            "name": "find",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tracks/shuffle": {
+      "get": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.",
+        "operationId": "Shuffle",
+        "parameters": [
+          {
+            "name": "find",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SimpleTrackDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracks/{trackId}/recommendations": {
       "get": {
         "tags": [
@@ -8013,6 +8110,33 @@
             "format": "float"
           }
         }
+      },
+      "TrackPageDto": {
+        "required": [
+          "total",
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimpleTrackDto"
+            }
+          }
+        }
+      },
+      "TrackSort": {
+        "enum": [
+          "Title",
+          "Artist",
+          "Album"
+        ],
+        "type": "string"
       },
       "TranscodeJobDto": {
         "required": [

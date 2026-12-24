@@ -32,7 +32,7 @@ test('the keys do nothing at phone width', async ({ page, isMobile }) => {
 test.describe('desktop', () => {
   test.skip(({ isMobile }) => isMobile, 'phones have no keyboard: nothing changes there')
 
-  test('the keys open and close it, and Esc closes it; the page and its scroll stay', async ({ page, errors }) => {
+  test('the keys open and close it, and Esc closes it; the page and its scroll stay', { tag: '@firefox' }, async ({ page, errors }) => {
     await page.goto('/albums')
     await expect(page.locator('.cards .card').first()).toBeVisible()
     const scrollTop = () => page.locator('.content').evaluate((el) => el.scrollTop)
@@ -54,7 +54,7 @@ test.describe('desktop', () => {
     expect(errors).toEqual([])
   })
 
-  test('opens from the sidebar field; its text and the URL stay, and focus goes back to it', async ({ page }) => {
+  test('opens from the sidebar field; its text and the URL stay, and focus goes back to it', { tag: '@firefox' }, async ({ page }) => {
     await page.goto('/')
     const sidebar = page.getByRole('searchbox', { name: 'Search' })
     await sidebar.focus()
@@ -70,7 +70,7 @@ test.describe('desktop', () => {
     await expect(page).toHaveURL(/\/$/)
   })
 
-  test('focus goes back to a card', async ({ page }) => {
+  test('focus goes back to a card', { tag: '@firefox' }, async ({ page }) => {
     await page.goto('/albums')
     const card = page.locator('.cards .card').first()
     await card.focus()
@@ -174,7 +174,7 @@ test.describe('desktop', () => {
     await expect(panel(page)).toBeVisible()
   })
 
-  test('an error shows Try again, and Tab stays inside', async ({ page, server }) => {
+  test('an error shows Try again, and Tab stays inside', { tag: '@firefox' }, async ({ page, server }) => {
     server.fail(/^\/api\/search$/)
     await page.goto('/')
     await open(page)

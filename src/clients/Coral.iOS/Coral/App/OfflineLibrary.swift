@@ -99,7 +99,8 @@ final class OfflineLibrary {
         Self.detail(saved: details[id], album: app?.catalog.albumsById[id], local: details[id] == nil ? tracks(album: id) : [])
     }
 
-    /// The saved details (with the library's date when they were saved without one), or details built from the library's album and its downloaded tracks; nil with neither.
+    /// The saved details (with the library's date when they were saved without one), or details built from the library's
+    /// album and its downloaded tracks; nil with neither.
     nonisolated static func detail(saved: AlbumDetail?, album a: Album?, local: [Track]) -> AlbumDetail? {
         if var saved {
             if saved.releaseDate == nil { saved.releaseDate = a?.releaseDate }

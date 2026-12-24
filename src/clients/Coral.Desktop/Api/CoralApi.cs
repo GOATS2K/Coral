@@ -50,6 +50,8 @@ public interface ICoralApi
     Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default);
     /// <summary>One page of the Tracks list, sorted and found on the server, with the total for this Find.</summary>
     Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default);
+    /// <summary>The ids of a range of the Tracks list, in its sort and Find: a pick over rows not loaded.</summary>
+    Task<IReadOnlyList<Guid>> TrackIds(TrackSort sort, string find, int offset, int count, CancellationToken ct = default);
     /// <summary>
     /// Up to <paramref name="limit"/> tracks in random order. Empty Find: the library without tracks over 20 minutes
     /// and hidden tracks; else exactly the Tracks list's matches.
@@ -422,6 +424,9 @@ public sealed class CoralApi : ICoralApi
 
     public Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default) =>
         Get<TrackPageDto>($"api/tracks/page?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&limit={limit}", ct);
+
+    public Task<IReadOnlyList<Guid>> TrackIds(TrackSort sort, string find, int offset, int count, CancellationToken ct = default) =>
+        Get<IReadOnlyList<Guid>>($"api/tracks/ids?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&count={count}", ct);
 
     public Task<IReadOnlyList<SimpleTrackDto>> Shuffle(string find, int limit, CancellationToken ct = default) =>
         Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/shuffle?find={Uri.EscapeDataString(find)}&limit={limit}", ct);

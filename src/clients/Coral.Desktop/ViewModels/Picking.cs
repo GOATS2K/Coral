@@ -58,6 +58,8 @@ public sealed partial class ShellViewModel
             for (var i = 0; i < rows.Count; i++) rows[i].Picked = i >= low && i <= high;
             return true;
         }
+        // A row whose page hasn't loaded has no track to add or remove: only a Shift range takes it in
+        if (row.Track.Id == Guid.Empty) return true;
         row.Picked = !row.Picked;
         _pickAnchor = row;
         return true;
@@ -80,30 +82,51 @@ public sealed partial class ShellViewModel
     /// <summary>A row's menu: the pick's when the row is one of two or more picked rows; otherwise the pick clears.</summary>
     private IReadOnlyList<MenuEntry> RowMenu(TrackRowViewModel row)
     {
-        if (row.Picked && PickedRows is { Count: > 1 } picked) return PickMenu(picked.Select(r => r.Track).ToList());
+        if (row.Picked && PickedRows is { Count: > 1 } picked)
+        {
+            // The Tracks page has a row for every track; rows not loaded yet count too, by their place in the list
+            if (picked.Any(r => r.Track.Id == Guid.Empty) && CurrentPage is TracksPageViewModel tracks && ReferenceEquals(_pickSource, tracks.Tracks))
+            {
+                var indexes = picked.Select(r => r.Index).ToList();
+                return PickMenu(indexes.Count, all => tracks.PickedTracks(indexes, all ? null : MaxQueued), AlbumArt(row.Track.Album.Id));
+            }
+            return PickMenu(picked.Select(r => r.Track).ToList());
+        }
         ClearPick();
         return TrackMenu(row.Target);
     }
 
     /// <summary>The pick's menu: an "N tracks" header, Play next, Add to queue, Add to playlist ›, then for admins Edit tags.</summary>
-    public IReadOnlyList<MenuEntry> PickMenu(IReadOnlyList<SimpleTrackDto> tracks)
+    public IReadOnlyList<MenuEntry> PickMenu(IReadOnlyList<SimpleTrackDto> tracks) =>
+        PickMenu(tracks.Count, _ => Task.FromResult(tracks), AlbumArt(tracks[0].Album.Id));
+
+    /// <param name="count">How many tracks the pick has, also rows not loaded.</param>
+    /// <param name="load">The picked tracks: all of them (true), or the first 500 for the queue (false).</param>
+    private IReadOnlyList<MenuEntry> PickMenu(int count, Func<bool, Task<IReadOnlyList<SimpleTrackDto>>> load, Uri? cover)
     {
-        var cover = AlbumArt(tracks[0].Album.Id);
         List<MenuEntry> menu =
         [
-            MenuEntry.Header($"{tracks.Count} tracks"),
-            new("Play next", Icons.PlayNext, () => QueuePick(tracks, next: true, cover)),
-            new("Add to queue", Icons.AddToQueue, () => QueuePick(tracks, next: false, cover)),
-            AddToPlaylistEntry(tracks),
+            MenuEntry.Header($"{count} tracks"),
+            new("Play next", Icons.PlayNext, () => _ = QueuePick(count, load, next: true, cover)),
+            new("Add to queue", Icons.AddToQueue, () => _ = QueuePick(count, load, next: false, cover)),
+            new("Add to playlist", Icons.AddToPlaylist) { Children = PlaylistChoices(() => load(true)) },
         ];
-        if (EditTagsEntry(() => Task.FromResult(tracks), null, null) is { } edit) menu.AddRange([MenuEntry.Separator, edit]);
+        if (EditTagsEntry(() => load(true), null, null) is { } edit) menu.AddRange([MenuEntry.Separator, edit]);
         return menu;
     }
 
     /// <summary>Play next / Add to queue for a pick: the first 500 tracks, and the toast says so when there were more.</summary>
-    private void QueuePick(IReadOnlyList<SimpleTrackDto> tracks, bool next, Uri? cover)
+    private async Task QueuePick(int count, Func<bool, Task<IReadOnlyList<SimpleTrackDto>>> load, bool next, Uri? cover)
     {
-        var queued = tracks.Take(MaxQueued).ToList();
-        QueueTracks(queued, next, cover, text: queued.Count < tracks.Count ? $"Added the first {MaxQueued} tracks." : null);
+        try
+        {
+            var queued = (await load(false)).Take(MaxQueued).ToList();
+            if (queued.Count == 0) return;
+            QueueTracks(queued, next, cover, text: count > queued.Count ? $"Added the first {MaxQueued} tracks." : null);
+        }
+        catch (CoralApiException e)
+        {
+            Failed(e);
+        }
     }
 }

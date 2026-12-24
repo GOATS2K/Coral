@@ -96,7 +96,8 @@ public sealed partial class TrackRowViewModel : ObservableObject, IInPlace<Track
     /// <summary>IsPlaying stays as it is: the page sets it for its rows (PlayerChanged). Picked stays while it is the same track.</summary>
     public bool Become(TrackRowViewModel next)
     {
-        if (next.Track.Id != Track.Id) Picked = false;
+        // A row whose page loads keeps its pick (a Shift range over rows not loaded); another track's row loses it
+        if (Track.Id != Guid.Empty && next.Track.Id != Track.Id) Picked = false;
         _play = next._play;
         Track = next.Track;
         Index = next.Index;

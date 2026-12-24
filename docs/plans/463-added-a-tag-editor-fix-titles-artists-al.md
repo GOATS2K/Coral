@@ -323,8 +323,12 @@ All admins only (`[AdminOnly]`), except `GET /api/tracks/ids`. Errors as APIErro
   writers name these tags themselves (Vorbis LABEL, CATALOGNUMBER, UPC; ID3 TPUB, TXXX:CATALOGNUMBER, TXXX:UPC). With
   #475 the scan shows them on album pages, and a Coral-only value reaches its readings: `AtlOverrides` sets the ATL
   fields #475 reads, and a Coral-only date is what `AtlFile.DateText` gives, so a full date stays whole.
-- **#466** (Tracks page, `/api/tracks/page`) is not merged yet: `GET /api/tracks/ids` and Shift ranges over rows not
-  loaded wait for it. Until then a pick covers the rows a list has loaded.
+- **#466** (Tracks page, `/api/tracks/page`) landed in main and is merged. `GET /api/tracks/ids` is built on its sort
+  and Find. Desktop's Tracks page has a row for every track: a Shift range takes in rows not loaded (they can't be
+  Ctrl/⌘-picked alone), a row keeps its pick when its page loads, and the pick's actions get those tracks by their
+  place: the queue's first 500 as whole tracks by page, Add to playlist and Edit tags by id from `/api/tracks/ids`.
+  The web's Tracks page shows only loaded rows, so a range there never crosses one. On both, another sort or Find
+  clears the pick.
 - #455 (Own… fields), #462 (one album per picture), #466 (Tracks page, `/api/tracks/page`), #470 (`AtlFile.Read`,
   `PickArtwork`, `ArtworkImage`): this task builds on each, as above.
 - VERSION: one minor above main's at merge time, checked again after every merge of main (#466 took 2.3.0, so this is 2.4.0).

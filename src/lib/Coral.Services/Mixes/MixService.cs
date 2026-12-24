@@ -246,9 +246,11 @@ public partial class MixService(
         var name = Plain(title);
         var by = Plain(artist);
         if (name.Length == 0 || by.Length == 0) return null;
-        // The longest word finds few rows. The names are compared here, where accents and signs don't count.
+        // The longest word finds few rows. The names are compared here, where accents and signs don't count. Of a track
+        // that is there twice, the one added first.
         var word = $"%{name.Split(' ').MaxBy(w => w.Length)}%";
-        var found = await context.Tracks.Where(t => EF.Functions.Like(t.SearchText, word)).ReadTunesAsync();
+        var found = await context.Tracks.Where(t => EF.Functions.Like(t.SearchText, word))
+            .OrderBy(t => t.CreatedAt).ThenBy(t => t.Id).ReadTunesAsync();
         return found.FirstOrDefault(t => Plain(t.Title) == name &&
             t.Artist.Split(", ").Select(Plain).Any(a => a.Length > 0 && $" {by} ".Contains($" {a} ")));
     }

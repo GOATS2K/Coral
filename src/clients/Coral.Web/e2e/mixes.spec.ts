@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test'
-import { expect, libraryTracks, mixOf, mixTrack, real, test, tune } from './mock-api.ts'
+import { expect, mixOf, mixTrack, real, test, tune, tuneTracks } from './mock-api.ts'
 
 // A mix's tracklist: the offer, the page, edits with Undo, the import, and the player going from tune to tune.
 test.skip(real, 'needs the fake mix')
 
-const [low1, low2, low3, salt1, salt2] = libraryTracks
+const [low1, low2, low3, salt1, salt2] = tuneTracks
 const page1 = `/mixes/${mixTrack.id}`
 const rows = (page: Page) => page.locator('.tl-page .tr')
 const lines = async (page: Page) => (await rows(page).locator('.t b').allInnerTexts()).join('; ')

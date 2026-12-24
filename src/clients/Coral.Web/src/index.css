@@ -329,6 +329,8 @@ i.split .yr { flex: none; white-space: pre; }
 .lib-tile b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; }
 .lib-tile i { display: block; font-style: normal; font-size: 13px; color: var(--wash-secondary); }
 .lib-tile .chev { margin-left: auto; color: var(--secondary); }
+/* With the sidebar (1024 and wider) Tracks is a sidebar row, so its card goes. */
+@media (min-width: 1024px) { .lib-tile.tracks-tile { display: none; } }
 
 /* MARK: states */
 .status { padding: 24px 0; color: var(--secondary); font-size: 15px; }

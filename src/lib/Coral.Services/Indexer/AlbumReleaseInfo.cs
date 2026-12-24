@@ -7,8 +7,9 @@ namespace Coral.Services.Indexer;
 /// Sets each album's label, catalog number, UPC and release date from its saved tracks' own tags (ReleaseTags). For
 /// each, the value most tracks have wins, and a tie goes to the smallest (ordinal). So it follows the files: a tag
 /// changed or removed in a file changes the album at the next scan, and the order a scan reads the files in never
-/// decides. A folder album (no file has an album tag) takes a value only when most of its tracks have it, so one file
-/// never decides for a folder of loose files. Run after every scan, as <see cref="AlbumTypes"/>.
+/// decides. Only albums with a name have them: a folder album (no file has an album tag) gets no label, catalog number,
+/// UPC or full date, so one file never decides for a folder of loose files. Run after every scan, as
+/// <see cref="AlbumTypes"/>.
 /// </summary>
 public static class AlbumReleaseInfo
 {
@@ -79,16 +80,18 @@ public static class AlbumReleaseInfo
 
     private static Values Of(List<TrackValues> tracks, int? releaseYear, bool folderAlbum)
     {
-        // A folder album takes a value only when most of its tracks have it
-        var most = folderAlbum ? tracks.Count : (int?)null;
+        if (folderAlbum)
+            return new Values(null, null, null, Year(releaseYear));
         // A label by its name, so two labels of one name can't split the vote
-        var label = MostCommon(tracks.Select(t => t.LabelName), most);
+        var label = MostCommon(tracks.Select(t => t.LabelName));
         return new Values(
             label == null ? null : tracks.Where(t => t.LabelName == label).Select(t => t.LabelId).Min(),
-            MostCommon(tracks.Select(t => t.CatalogNumber), most),
-            MostCommon(tracks.Select(t => t.Upc), most),
-            Date(tracks.Select(t => t.ReleaseDate).ToList(), releaseYear, folderAlbum));
+            MostCommon(tracks.Select(t => t.CatalogNumber)),
+            MostCommon(tracks.Select(t => t.Upc)),
+            Date(tracks.Select(t => t.ReleaseDate).ToList(), releaseYear));
     }
+
+    private static string? Year(int? releaseYear) => releaseYear is > 0 ? releaseYear.Value.ToString("D4") : null;
 
     /// <summary>
     /// The value most of them have; on a tie the smallest; null when none has one. With <paramref name="mostOf"/>,
@@ -106,21 +109,17 @@ public static class AlbumReleaseInfo
     /// <summary>
     /// The album's date: of the tracks' dates in its year, the most precise ones win ("2021-05-14", then "2021-05",
     /// then "2021"), then the most common of those, then the earliest. With none in its year: the year alone. An album
-    /// without a year (ATL read none, for a date that can't exist) takes the year most of its tracks have a date of,
-    /// and none when fewer than half have one. A folder album takes the date most of its tracks have, else the year.
+    /// without a year (ATL read none, for a date that can't exist) takes the year that more than half of its tracks
+    /// have a date of, else none.
     /// </summary>
-    internal static string? Date(IReadOnlyCollection<string?> trackDates, int? releaseYear, bool folderAlbum = false)
+    internal static string? Date(IReadOnlyCollection<string?> trackDates, int? releaseYear)
     {
-        var year = releaseYear is > 0
-            ? releaseYear.Value.ToString("D4")
-            : MostCommon(trackDates.Select(d => d?[..4]), trackDates.Count);
+        var year = Year(releaseYear) ?? MostCommon(trackDates.Select(d => d?[..4]), trackDates.Count);
         if (year == null)
             return null;
         var dates = trackDates.Where(d => d != null && d.StartsWith(year, StringComparison.Ordinal)).ToList();
         if (dates.Count == 0)
             return year;
-        if (folderAlbum)
-            return MostCommon(dates, trackDates.Count) ?? year;
         var longest = dates.Max(d => d!.Length);
         return MostCommon(dates.Where(d => d!.Length == longest));
     }

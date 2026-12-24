@@ -20,7 +20,29 @@ public class ReadReleaseTags : IDataMigration
 {
     private const int BatchSize = 500;
 
+    private const int ParallelReads = 4;
+
     private static readonly TimeSpan ProgressEvery = TimeSpan.FromSeconds(30);
+
+    /// <summary>A file's tags; null when the file is missing. Error: why it couldn't be read.</summary>
+    private record FileTags(ReleaseTags? Tags, int? Number, bool AlbumTagged, string? Error);
+
+    private static FileTags? ReadFile(string path, int? groupYear)
+    {
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            var atl = AtlFile.Read(path);
+            // The year a scan grouped its album by, which can come from the folder's other files
+            return new FileTags(ReleaseTags.Read(atl, groupYear ?? atl.Year), ReleaseTags.TrackNumber(atl.TrackNumber),
+                !string.IsNullOrWhiteSpace(atl.Album), null);
+        }
+        catch (Exception ex)
+        {
+            return new FileTags(null, null, false, ex.Message);
+        }
+    }
 
     public string Id => "2026_12_24_01_ReadReleaseTags";
 
@@ -32,7 +54,8 @@ public class ReadReleaseTags : IDataMigration
         var logger = services.GetRequiredService<ILogger<ReadReleaseTags>>();
         var started = Stopwatch.StartNew();
 
-        var ids = await context.Tracks.OrderBy(t => t.Id).Select(t => t.Id).ToListAsync(cancellationToken);
+        // In the order of their paths: a folder's files are read one after the other, as they often lie on the disk
+        var ids = await context.Tracks.OrderBy(t => t.AudioFile.FilePath).Select(t => t.Id).ToListAsync(cancellationToken);
         logger.LogInformation("Reading labels, catalogue numbers, UPCs and dates of {Count} tracks", ids.Count);
         if (!AtlFile.DateTextReadable)
             logger.LogWarning("Couldn't read dates as written. Albums keep their year only.");
@@ -55,32 +78,31 @@ public class ReadReleaseTags : IDataMigration
             var tracks = await context.Tracks
                 .Include(t => t.AudioFile)
                 .Where(t => batch.Contains(t.Id))
+                .OrderBy(t => t.AudioFile.FilePath)
                 .ToListAsync(cancellationToken);
 
-            foreach (var track in tracks)
-            {
-                var path = track.AudioFile.FilePath;
-                if (!File.Exists(path))
+            // Reads only, a few files at a time: a disk or a network drive answers several reads faster than one
+            // after the other. The database waits until the batch is read.
+            var files = new FileTags?[tracks.Count];
+            await Parallel.ForEachAsync(Enumerable.Range(0, tracks.Count),
+                new ParallelOptions { MaxDegreeOfParallelism = ParallelReads, CancellationToken = cancellationToken },
+                (i, _) =>
                 {
-                    skipped++;
-                    continue;
-                }
+                    files[i] = ReadFile(tracks[i].AudioFile.FilePath, tracks[i].OwnReleaseYear);
+                    return ValueTask.CompletedTask;
+                });
 
-                ReleaseTags tags;
-                int? number;
-                try
-                {
-                    var atl = AtlFile.Read(path);
-                    // The year a scan grouped its album by, which can come from the folder's other files
-                    tags = ReleaseTags.Read(atl, track.OwnReleaseYear ?? atl.Year);
-                    number = ReleaseTags.TrackNumber(atl.TrackNumber);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+            for (var i = 0; i < tracks.Count; i++)
+            {
+                var track = tracks[i];
+                if (files[i] is not { Error: null } file)
                 {
                     skipped++;
-                    logger.LogWarning("Couldn't read the tags of {File}: {Error}", path, ex.Message);
+                    if (files[i]?.Error is { } error)
+                        logger.LogWarning("Couldn't read the tags of {File}: {Error}", track.AudioFile.FilePath, error);
                     continue;
                 }
+                var tags = file.Tags!;
 
                 if (tags.Label != null && !labels.ContainsKey(tags.Label))
                 {
@@ -92,8 +114,11 @@ public class ReadReleaseTags : IDataMigration
                 track.OwnCatalogNumber = tags.CatalogNumber;
                 track.OwnUpc = tags.Upc;
                 track.OwnReleaseDate = tags.Date;
+                // Whether the file has an album tag, as a scan keeps it, for a track an older scan stored without it:
+                // only albums with a tag get these values (AlbumReleaseInfo)
+                track.OwnAlbumTagged ??= file.AlbumTagged;
                 // Only a number that is too big changes: one a scan took from the file name stays
-                if (track.TrackNumber > ReleaseTags.MaxTrackNumber && number == null)
+                if (track.TrackNumber > ReleaseTags.MaxTrackNumber && file.Number == null)
                 {
                     track.TrackNumber = null;
                     numbersDropped = true;

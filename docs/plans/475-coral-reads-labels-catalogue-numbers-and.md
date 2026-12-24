@@ -32,7 +32,7 @@ What this means for the plan:
 - `IndexDirectory` now calls `ReadTracksInDirectory` twice: for the folder's files, and again for loose files stored
   before (`StoredLooseFiles`). The track number rule sits in `ReadTracksInDirectory`, so it covers both.
 - `GetAlbumBulk` gives a loose file with its own picture its own album (`LooseFiles.AlbumName`, key `file:<path>`).
-  Its label, catalogue number, UPC and date come from its one track, with the same rule as every album.
+  It has no album tag, so it gets no label, catalogue number, UPC or full date (see the folder album rule below).
 - #462's correction runs on the first scan after the update (`MusicLibrary.LooseFilesPending`) and reads loose files
   again. This task's data migration runs at start, before any scan (scans wait for data migrations). So the order is
   always: data migration, then #462's correction. Both write the same `Own…` values from the same files.
@@ -90,7 +90,8 @@ string? Date)`:
   its album's `releaseDate` is "2021". `releaseYear` stays null, as ATL gives it.
 - **Sorting** uses the year of `releaseDate` when `releaseYear` is null. So an album with "2021-02-30" sorts with
   2021.
-- Each value is trimmed and goes through `TextSanitizer`. When a tag has more than one value, the first one is used.
+- Each value is trimmed and goes through `TextSanitizer`. When a tag has more than one value, the first one is used:
+  a tag written twice (ATL joins the values with U+02F5), or two values in one tag ("One;Two" gives "One").
 
 `ReadTracksInDirectory` also sets `TrackNumber` to null when it is above 9999, right after `AtlFile.Read`. Then every
 later step (sorting, the file name rule for untagged files) sees no number.
@@ -117,10 +118,11 @@ its saved tracks. It follows the pattern of `AlbumTypes.Refresh`:
   earliest. With no date in that year: the year alone.
 - An album without a year takes the year most of its tracks have a date of. When fewer than half of its tracks have
   a date of one year, its date is null. (QA: a folder of 347 loose tracks took a full date from 1 track.)
-- A folder album (no track has an album tag) takes a label, catalogue number, UPC or date only when more than half
-  of its tracks have it. Else the date is its year alone, and the others are null. So one file never decides for a
-  folder of loose files. Albums with a name keep the rule above: a label on a few tracks of a release still counts.
-  A track stored before `OwnAlbumTagged` was kept counts as untagged when its album is named after its folder.
+- Only albums with a name have them. A folder album (no track has an album tag) gets no label, catalogue number,
+  UPC or full date at all: its date is its year alone, or null without a year. So one file never decides for a
+  folder of loose files. The same goes for a loose file's own album (#462). Albums with a name keep the rule above:
+  a label on a few tracks of a release still counts. A track stored before `OwnAlbumTagged` was kept counts as
+  untagged when its album is named after its folder. `GetAlbumBulk` also starts such a new album with none.
 - It writes only the albums that change, with `ExecuteUpdateAsync` in chunks, and returns their ids.
 
 `RefreshAlbums` in `IndexerService` calls it after `AlbumTypes`, with each batch and after the scan. Joined albums
@@ -165,10 +167,17 @@ is `releaseYear`, else the year of `releaseDate`.
 
 ### Four-digit track numbers
 
-The number column was 24 px in the web (`.tr .n` in `index.css`) and in Desktop (`AlbumView.axaml`). Four digits at
-15 px are about 40 px wide, so 32 px is not enough (measured in the browser). The column is now 40 px for every
-album, as the user asked for a fixed width when it looks the same for everybody. Titles move 8 px right. 40 px is
-also the width of the art on the other track rows. The design rules say 40.
+The number column stays 24 px in the web (`.tr .n` in `index.css`) and in Desktop (`AlbumView.axaml`), so titles
+stay where they are on every album. Four digits at today's size are about 40 px wide. A number above 999 is a little
+smaller (web: 13 px in place of 16; Desktop: a `Viewbox` that shrinks it to 32 px, about 12 px). It keeps its right
+edge at the column's edge and grows into the row's 12 px padding on its left. One to three digits stay centred as
+now.
+
+- Web: `.tr .n` is `flex-direction: row-reverse` with `margin: 0 auto` on its child. A child that fits is centred.
+  A wider one keeps its right edge. `TrackRow` gives a number above 999 the class `wide`.
+- Desktop: Avalonia doesn't arrange a control past a negative margin, so the album's rows get padding 4 on the left
+  and a 32 px column. The title starts where 12 + 24 put it. The number, ▶ and the bars are centred in the
+  column's right 24 px.
 
 ### Libraries that exist: once, with no change to the files
 
@@ -177,7 +186,11 @@ also the width of the art on the other track rows. The design rules say 40.
    track whose file can't be read keeps its album's values. The same pattern as `TrackOwnReleaseFields`.
 2. **Data migration `2026_12_24_01_ReadReleaseTags`** (like `ReadKeyAndBpmTags`): for every track whose file exists,
    it reads the tags with `AtlFile.Read`. That reads tags only, no audio. It sets the four `Own…` values, and the
-   track number to null when it is above 9999. It saves in batches of 500. Then it runs `AlbumReleaseInfo.Refresh`
+   track number to null when it is above 9999. It reads the tracks in the order of their paths, so a folder's
+   files are read one after the other, and reads 4 files at a time (`Parallel.ForEachAsync`, reads only, no
+   database). It saves in batches of 500. A track an older scan stored without `OwnAlbumTagged` gets it from its
+   file, as a scan sets it. Without it, a real album named after its folder ("Artist/Album/") would count as a
+   folder album and lose its label, and a scan never reads its unchanged files again. Then it runs `AlbumReleaseInfo.Refresh`
    for all albums, `AlbumSearchText.Refresh` for those that changed, and rebuilds the search text of the tracks it
    read. Through the trigger `Tracks_fts_au` each track costs about 12 to 30 ms in a big library (its DELETE reads
    all of `TrackSearch`, since `id` is UNINDEXED): 6 to 7 minutes for 28,752 tracks. So
@@ -208,9 +221,11 @@ The log is copy too. New lines only. No existing line changes.
 - About every 30 s while it reads files: — → "Read the tags of {Done} of {Count} tracks"
 
 **How long for 30,000 tracks:** QA measured 1,133 s for 28,752 tracks on a hard disk, and 6 to 7 minutes of that was
-the search text through the trigger. Without the trigger that part takes seconds, so about 12 minutes are left for
-reading the files on that disk. On a local SSD with cached files it is about 2 to 3 minutes. On a network drive each
-file costs a few round trips, so it can take longer. It runs once, in the background,
+the search text through the trigger. Without the trigger that part takes seconds. About 12 minutes were left for
+reading the files in the order of their ids, which jumps across the disk. Read in the order of their paths, 4 at a
+time, a hard disk seeks much less, and a network drive answers 4 reads in about the time of one. The box has no hard
+disk, so QA measures it again. With the files in the cache, the test library's 300 tracks take 0.9 s in all and
+their files 0.12 s (0.4 ms a file). That is 12 s of reading for 30,000 tracks on a fast disk. It runs once, in the background,
 after an update. The app works while it runs, and only scans wait. Stopping Coral in the middle is harmless: each
 batch of 500 is saved whole, and the next start runs it again from the start. After it, #462's correction reads the
 loose files again in the first scan.
@@ -258,12 +273,15 @@ library names never go in the tests.
   An album with no year from "2021-02-30" files gets `releaseDate` "2021" and keeps its id and `releaseYear`.
 - Impossible dates in a scan, in every format: "2021-02-30" files group as they do now and get `releaseDate`
   "2021". One such file changed and scanned again stays on its album. Its album sorts with 2021.
-- With #462: a folder of loose files with labels, scanned as #462 splits it. Each loose file's own album has its own
-  label. After the data migration, #462's first-scan correction keeps the values. #462's tests keep passing.
+- With #462: #462's tests keep passing. A folder album gets no label, catalogue number, UPC or full date, also when
+  three of its four files have them (`ScanLibrary_AFolderAlbum_HasNoLabelCatalogNumberUpcOrDate_EvenWhenMostFilesHaveThem`).
+- Two labels: "One;Two" in one FLAC tag, two LABEL tags, and a Publisher "One; Two" all give "One".
 - Sorting: the server sorts (unit tests), the web compare (`lib/releaseOrder.ts`, a Bun test in
   `tests/clients/Coral.Web.Tests`), and a Desktop view model test.
-- Four-digit numbers: a web e2e check at both sizes with a mocked album numbered 1001 (`e2e/track-numbers.spec.ts`),
-  and screenshots of 24, 32 and 40 px for the user.
+- Four-digit numbers: a web e2e check at both sizes with a mocked album numbered 1001 (`e2e/track-numbers.spec.ts`):
+  the column is 24 px, the number ends at its right edge and stays inside the row. A Desktop view test
+  (`TrackNumberViewTests`): the titles of albums 1 to 12 and 1001 to 1012 start at the same x. Before and after
+  pictures of a real album, as it is and numbered from 1001, side by side, on the task.
 
 **Trial run:** `.kiruna/scratch-api.sh` on a copy of the test library's data (main's database), with the branch's
 server. The data migration runs at start. Then a small query in `/job/work` (the box has no sqlite3) counts albums
@@ -280,7 +298,7 @@ library of this run: 34 albums, 300 tracks.
 | WAV | 1 | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
 | All | 34 | 21 → 21 | 12 → 13 | 0 → 17 | 0 → 2 |
 
-The migration took 5.1 s. The same 34 albums and 300 tracks, with the same ids, names and years. The test library
+The migration took 0.8 s. The same 34 albums and 300 tracks, with the same ids, names and years. The test library
 has no AIFF, M4A or OGG files: tests cover those.
 
 ## Open questions

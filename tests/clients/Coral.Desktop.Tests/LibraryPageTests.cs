@@ -229,8 +229,9 @@ public class LibraryPageTests
         await page.EnsureLoaded();
         var blocks = page.Releases.SelectMany(s => s.Rows.OfType<ReleaseTracksViewModel>()).ToList();
         Assert.Equal(45, blocks.Count);
-        // Nothing loads until a block comes near the window.
-        await api.DidNotReceiveWithAnyArgs().Discography(default, default, default, default);
+        // The first page comes with the artist; nothing else loads until a block comes near the window.
+        await api.Received(1).Discography(artist.Id, 0, 20, Arg.Any<CancellationToken>());
+        await api.DidNotReceive().Discography(artist.Id, 20, 20, Arg.Any<CancellationToken>());
 
         // The first and the fifth block share one request; the 25th asks for the next page.
         await Task.WhenAll(page.LoadBlock(blocks[0]), page.LoadBlock(blocks[4]), page.LoadBlock(blocks[24]));
@@ -255,6 +256,59 @@ public class LibraryPageTests
         var block = page.Releases.SelectMany(s => s.Rows.OfType<ReleaseTracksViewModel>()).Single();
         await page.LoadBlock(block);
         Assert.Single(block.Rows);
+    }
+
+    [Fact]
+    public async Task AFailedReleaseSaysSoAndTryAgainLoadsIt()
+    {
+        var lp = Album("LP", 2018);
+        var artist = new ArtistDto { Id = Guid.NewGuid(), Name = "X", Favorited = false, Releases = [lp], FeaturedIn = [], RemixerIn = [], InCompilation = [] };
+        var api = ArtistApi(artist);
+        var fail = true;
+        api.Discography(artist.Id, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(_ => fail
+            ? Task.FromException<AlbumDtoPaginatedQuery>(new CoralApiException(new ApiError { Error = "The server answered with an error (500)." }, System.Net.HttpStatusCode.InternalServerError))
+            : Task.FromResult(new AlbumDtoPaginatedQuery { Data = [WithTracks(lp)], TotalRecords = 1, ResultCount = 1, AvailableRecords = 0 }));
+        api.Album(lp.Id, Arg.Any<CancellationToken>()).Returns(_ => fail
+            ? Task.FromException<AlbumDto>(new CoralApiException(new ApiError { Error = "The server answered with an error (500)." }, System.Net.HttpStatusCode.InternalServerError))
+            : Task.FromResult(WithTracks(lp)));
+        var page = new ArtistPageViewModel(Shell(api), artist.Id, "X");
+        await page.EnsureLoaded();
+        var block = page.Releases.SelectMany(s => s.Rows.OfType<ReleaseTracksViewModel>()).Single();
+        await page.LoadBlock(block);
+        Assert.True(block.HasFailed);
+        Assert.Equal("The server answered with an error (500).", block.Failed);
+        Assert.Empty(block.Rows);
+
+        // The server works again: Try again loads it, with the paged request (one failure keeps the pages on).
+        fail = false;
+        api.ClearReceivedCalls();
+        await block.TryAgainCommand.ExecuteAsync(null);
+        Assert.False(block.HasFailed);
+        Assert.Single(block.Rows);
+        await api.Received(1).Discography(artist.Id, 0, 20, Arg.Any<CancellationToken>());
+        await api.DidNotReceiveWithAnyArgs().Album(default, default);
+    }
+
+    [Fact]
+    public async Task PlayLoadsTheTracksItself_AndAnArtistWithNoOwnReleasesPlaysThePage()
+    {
+        var feat = Album("Feat", 2021);
+        var comp = Album("Comp", 2020, AlbumType.Compilation, artists: [Artist("Various")]);
+        var artist = new ArtistDto { Id = Guid.NewGuid(), Name = "X", Favorited = false, Releases = [], FeaturedIn = [feat], RemixerIn = [], InCompilation = [comp] };
+        var api = ArtistApi(artist);
+        api.Album(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(c => WithTracks(c.ArgAt<Guid>(0) == feat.Id ? feat : comp));
+        var shell = Shell(api);
+        var page = new ArtistPageViewModel(shell, artist.Id, "X");
+        await page.EnsureLoaded();
+
+        await page.PlayCommand.ExecuteAsync(null);
+        Assert.Equal(["Feat 1", "Comp 1"], shell.Player.Queue.Select(q => q.Track.Title));
+
+        // A release's Play before its tracks came: it loads them and plays.
+        var block = page.Releases.SelectMany(s => s.Rows.OfType<ReleaseTracksViewModel>()).Single(b => b.Id == comp.Id);
+        Assert.Empty(block.Rows);
+        await block.PlayCommand.ExecuteAsync(null);
+        Assert.Equal("Comp 1", shell.Player.Current!.Track.Title);
     }
 
     [Fact]

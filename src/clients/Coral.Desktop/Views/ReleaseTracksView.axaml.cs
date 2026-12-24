@@ -11,8 +11,8 @@ namespace Coral.Desktop.Views;
 
 /// <summary>
 /// A release and its tracks on the artist page. Its line is one wrapping text: "with ", each other artist as a link,
-/// then " · 2015 · 26 tracks · 2 h 12 min", so a long line wraps where the words are. The list builds a block only near
-/// the window, and a built block loads its tracks.
+/// then " · 2015 · 26 tracks · 2 h 12 min", so a long line wraps where the words are. <see cref="ReleaseSlot"/> draws it
+/// near the window and loads its tracks.
 /// </summary>
 public partial class ReleaseTracksView : UserControl
 {
@@ -27,18 +27,6 @@ public partial class ReleaseTracksView : UserControl
         _release = DataContext as ReleaseTracksViewModel;
         if (_release is not null) _release.PropertyChanged += OnChanged;
         FillLine();
-        Load();
-    }
-
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnAttachedToVisualTree(e);
-        Load();
-    }
-
-    private void Load()
-    {
-        if (_release is not null && this.FindAncestorOfType<ArtistView>()?.DataContext is ArtistPageViewModel page) _ = page.LoadBlock(_release);
     }
 
     private void OnChanged(object? sender, PropertyChangedEventArgs e)

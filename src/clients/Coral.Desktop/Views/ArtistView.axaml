@@ -80,10 +80,8 @@
                 <TextBlock Text="{Binding Title}" FontSize="22" LineHeight="28" FontWeight="Bold" VerticalAlignment="Bottom" AutomationProperties.HeadingLevel="3" />
               </DockPanel>
               <ItemsControl ItemsSource="{Binding Rows}" ClipToBounds="False">
-                <!-- Only the releases near the window are built, so 300 releases (3,000 tracks) scroll smoothly. -->
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
+                <!-- Every release has its real height; only those near the window are drawn (ReleaseSlot), so 300
+                     releases (3,000 tracks) scroll smoothly and Back finds the same place. -->
                 <ItemsControl.DataTemplates>
                   <!-- A card row. -->
                   <DataTemplate DataType="vm:ArtistCardRow">
@@ -99,7 +97,7 @@
                     </ItemsControl>
                   </DataTemplate>
                   <!-- Releases 72 apart; the last one's 72 is the type's gap. -->
-                  <DataTemplate DataType="vm:ReleaseTracksViewModel"><v:ReleaseTracksView Margin="0,0,0,72" /></DataTemplate>
+                  <DataTemplate DataType="vm:ReleaseTracksViewModel"><v:ReleaseSlot Margin="0,0,0,72" /></DataTemplate>
                 </ItemsControl.DataTemplates>
               </ItemsControl>
             </StackPanel>

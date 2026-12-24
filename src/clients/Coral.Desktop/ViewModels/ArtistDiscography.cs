@@ -67,8 +67,22 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
     public string LineRest => HasLinks && Details.Length > 0 ? $" · {Details}" : Details;
     [ObservableProperty] private bool _favorited;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(PendingHeight))] private IReadOnlyList<TrackRowViewModel> _rows = [];
-    /// <summary>Before the tracks load: the height of their rows (52 each), so the page keeps its length.</summary>
-    public double PendingHeight => Rows.Count > 0 ? 0 : 52 * (_release.TrackCount ?? 0);
+    /// <summary>Before the tracks load: the height of their rows and disc headings, so the page keeps its length.</summary>
+    public double PendingHeight => Rows.Count > 0 ? 0 : TracksHeight(_release.TrackCount ?? 0, _release.DiscCount ?? 1);
+    /// <summary>Why the tracks didn't load, with Try again; null while they load or once they are there.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasFailed))] private string? _failed;
+    public bool HasFailed => Failed is not null;
+
+    /// <summary>52 a track; a disc heading 32, 8 above the first and 24 above the next (TrackNumberRow.DiscHeaderMargin).</summary>
+    public static double TracksHeight(int tracks, int discs) => 52 * tracks + (discs > 1 ? 32 * discs + 8 + 24 * (discs - 1) : 0);
+
+    /// <summary>
+    /// The release's height before it is drawn: the line (the 128 cover, 16 and the hairline), 16, then the tracks. A
+    /// title on two lines makes the drawn one taller; the list then keeps the drawn height (<see cref="Drawn"/>).
+    /// </summary>
+    public double Estimated => 128 + 16 + 1 + 16 + TracksHeight(_release.TrackCount ?? 0, _release.DiscCount ?? 1);
+    /// <summary>The height it had when it was last drawn, and the width it was drawn at.</summary>
+    public DrawnSize? Drawn { get; set; }
     /// <summary>For the ··· menu (the album's menu).</summary>
     public AlbumTarget Target => new(_release.Id, _release.Name, _release.Artists, _release.Artworks, Favorited, _release.Type);
 
@@ -97,12 +111,45 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
         length is { } l ? ModelExtensions.Length(l) : "",
     }.Where(x => x.Length > 0));
 
-    /// <summary>Loads the tracks once (the list loads a block when it comes near the window).</summary>
-    public Task Load() => _load ??= LoadNow();
+    /// <summary>Loads the tracks once (the list loads a block well before it comes on screen). A failed load says so,
+    /// and the next call (Try again, Play) asks again.</summary>
+    public Task Load()
+    {
+        if (_load is { IsFaulted: true }) _load = null;
+        return _load ??= LoadNow();
+    }
+
+    [RelayCommand]
+    private Task TryAgain() => Loaded();
+
+    /// <summary>The tracks, loaded now if they aren't there (Play, Shuffle, Try again). False when they didn't load:
+    /// the release says so.</summary>
+    private async Task<bool> Loaded()
+    {
+        try
+        {
+            await Load();
+            return true;
+        }
+        catch (CoralApiException)
+        {
+            return false;
+        }
+    }
 
     private async Task LoadNow()
     {
-        var album = await _album(_release.Id);
+        AlbumDto album;
+        try
+        {
+            Failed = null;
+            album = await _album(_release.Id);
+        }
+        catch (CoralApiException e)
+        {
+            Failed = e.Message;
+            throw;
+        }
         _tracks = album.Tracks.AlbumOrder().ToList();
         static int Disc(SimpleTrackDto t) => Math.Max(t.DiscNumber, 1);
         var discs = _tracks.Select(Disc).Distinct().Count() > 1;
@@ -139,7 +186,7 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
             _shell.Player.Toggle();
             return;
         }
-        await Load();
+        if (!await Loaded()) return;
         _shell.Player.Shuffle = false;
         _shell.Play(_tracks, 0, Ctx);
     }
@@ -147,7 +194,7 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
     [RelayCommand]
     private async Task ShufflePlay()
     {
-        await Load();
+        if (!await Loaded()) return;
         _shell.Player.ShufflePlay(_tracks.Select(t => new QueueItem(t, null)).ToList(), Ctx);
     }
 
@@ -164,6 +211,9 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
     [RelayCommand]
     private void GoToAlbum() => _shell.OpenAlbum(_release.Id);
 }
+
+/// <summary>A release's height on screen, at the list's width.</summary>
+public sealed record DrawnSize(double Height, double Width);
 
 /// <summary>An artist's releases of one kind ("EPs", "Featured in"...).</summary>
 public sealed record ReleaseGroup(string Title, IReadOnlyList<SimpleAlbumDto> Albums);

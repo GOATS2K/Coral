@@ -642,7 +642,9 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     /// <summary>The request page each release is on: the server lists them by type, each type newest first.</summary>
     private Dictionary<Guid, int> _pageOf = [];
     /// <summary>The pages asked for, by number. Only the UI thread reads and writes it.</summary>
-    private readonly Dictionary<int, Task<IReadOnlyList<AlbumDto>>> _pages = [];
+    private readonly Dictionary<int, Task<IReadOnlyList<AlbumDto>?>> _pages = [];
+    /// <summary>The server has no discography request (older than 2.4).</summary>
+    private bool _noPages;
 
     public override bool ShowsLibrary => true;
     public override IReadOnlyList<string> SortOrders => ["Newest", "Oldest", "Title"];
@@ -664,6 +666,9 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
                 if (e.PropertyName is nameof(Player.Paused) or nameof(Player.Context)) PlayerChanged();
             };
         }
+        // The first releases' tracks come with the artist, in one wait. A refresh asks again.
+        _pages.Clear();
+        if (!_noPages) _pages[0] = LoadPage(0);
         var artist = await Api.Artist(Id);
         _artist = artist;
         Name = artist.Name;
@@ -672,7 +677,6 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         var types = groups.Select(g => g.Title).ToList();
         _pageOf = [];
         foreach (var release in groups.SelectMany(g => Discography.Newest(g.Albums))) _pageOf.TryAdd(release.Id, _pageOf.Count / DiscographyPageSize);
-        _pages.Clear();
         int Count(string title) => groups.FirstOrDefault(g => g.Title == title)?.Albums.Count ?? 0;
         Counts = string.Join(" · ", new[] { ModelExtensions.Count(Count("Albums"), "album"), ModelExtensions.Count(Count("EPs"), "EP"),
             ModelExtensions.Count(Count("Singles"), "single") }.Where(x => !x.StartsWith("0 ")));
@@ -718,29 +722,35 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     /// </summary>
     internal async Task<AlbumDto> Release(Guid id)
     {
-        if (_pageOf.TryGetValue(id, out var number))
+        if (!_noPages && _pageOf.TryGetValue(id, out var number))
         {
             if (!_pages.TryGetValue(number, out var page)) _pages[number] = page = LoadPage(number);
-            if ((await page).FirstOrDefault(a => a.Id == id) is { } found) return found;
+            var albums = await page;
+            // A page that failed is asked for again the next time.
+            if (albums is null && _pages.TryGetValue(number, out var now) && now == page) _pages.Remove(number);
+            if (albums?.FirstOrDefault(a => a.Id == id) is { } found) return found;
         }
         return await Api.Album(id);
     }
 
-    private async Task<IReadOnlyList<AlbumDto>> LoadPage(int number)
+    /// <summary>A page of releases with their tracks; null when it failed.</summary>
+    private async Task<IReadOnlyList<AlbumDto>?> LoadPage(int number)
     {
         try { return (await Api.Discography(Id, number * DiscographyPageSize, DiscographyPageSize))?.Data ?? []; }
         catch (CoralApiException e)
         {
             Console.Error.WriteLine($"[Coral] discography page {number}: {e.Message}");
-            return [];
+            // An older server has no such request (404): each release loads on its own from now on.
+            if (e.Status == System.Net.HttpStatusCode.NotFound) _noPages = true;
+            return null;
         }
     }
 
-    /// <summary>A block came near the window: its tracks load once.</summary>
+    /// <summary>A block came near the window: its tracks load once. A failure shows on the block, with Try again.</summary>
     internal async Task LoadBlock(ReleaseTracksViewModel block)
     {
         try { await block.Load(); PlayerChanged(); }
-        catch (CoralApiException e) { Shell.Failed(e); }
+        catch (CoralApiException e) { Console.Error.WriteLine($"[Coral] release {block.Title}: {e.Message}"); }
     }
 
     public override void Resort()
@@ -803,11 +813,17 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         if (!ListView && GridColumnsFor(Shell.ContentWidth) != GridColumns) Resort();
     }
 
-    /// <summary>Every track of the artist's releases, newest release first.</summary>
+    /// <summary>
+    /// Every track of the artist's releases, newest release first. An artist with no releases of their own plays what
+    /// the page shows (Featured in, Appears in…), in its order, at most 30 releases.
+    /// </summary>
     private async Task<List<SimpleTrackDto>> AllTracks()
     {
         if (_artist is null) return [];
-        var albums = await Task.WhenAll(_artist.Releases.NewestFirst().ThenBy(r => r.Name, Grid.Text).Select(r => Api.Album(r.Id)));
+        IEnumerable<SimpleAlbumDto> list = _artist.Releases.Count > 0
+            ? _artist.Releases.NewestFirst().ThenBy(r => r.Name, Grid.Text)
+            : Discography.Groups(_artist).Where(g => _filter is null || g.Title == _filter).SelectMany(g => Ordered(g.Albums)).Take(30);
+        var albums = await Task.WhenAll(list.Select(r => Release(r.Id)));
         return albums.SelectMany(a => a.Tracks.AlbumOrder()).ToList();
     }
 

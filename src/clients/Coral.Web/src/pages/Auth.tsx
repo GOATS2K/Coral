@@ -1,5 +1,5 @@
 import { useAtomValue } from 'jotai'
-import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from '../lib/device'
 import { api, APIError, get, unreachableMessage } from '../api/client'
 import { signingIn } from '../lib/signOut'
@@ -67,6 +67,9 @@ const UserIcon = () => (
 const LockIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" /></svg>
 )
+const OpenLockIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8 10.5V8a4 4 0 0 1 7.6-1.7" /></svg>
+)
 const EyeIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></svg>
 )
@@ -105,46 +108,96 @@ function Credentials({ username, password, setUsername, setPassword, error }: {
   )
 }
 
-export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
+/**
+ * Username and password, or the "Sign in available" card when the server lets this device in without a password.
+ * `local`: that answer, when the caller already has it. Without it (after Sign out or a 401) the page asks. The answer
+ * only changes what the page shows: nothing signs in until the user presses Sign in.
+ */
+export function SignIn({ local: known, onSignedIn }: { local?: boolean; onSignedIn: () => void }) {
+  const [local, setLocal] = useState(known)
+  const [withPassword, setWithPassword] = useState(false)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [wrong, setWrong] = useState(false)
   const [busy, setBusy] = useState(false)
   const [down, setDown] = useState(false)
-  const ready = username.trim() !== '' && password !== '' && !busy
+  const button = useRef<HTMLButtonElement>(null)
+  const free = !!local && !withPassword
+  const filled = free || (username.trim() !== '' && password !== '')
+
+  useEffect(() => {
+    if (local !== undefined || down) return
+    let live = true
+    get(api.GET('/api/Auth/status')).then(
+      (s) => { if (live) setLocal(!s.requiresSetup && s.localSignInAvailable) },
+      (e: unknown) => console.info('[sign in] status', e))
+    return () => { live = false }
+  }, [local, down])
+
+  // The card took the place of the field that had the focus. No ring: the user didn't move the focus.
+  useEffect(() => {
+    if (free && document.activeElement === document.body) button.current?.focus({ focusVisible: false })
+  }, [free])
+
+  const problem = (message: string | null, onPassword = false) => { setError(message); setWrong(onPassword) }
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!ready) return
+    if (!filled || busy) return
     setBusy(true)
     signingIn()
     try {
-      saveDeviceId((await get(api.POST('/api/Auth/login', { body: { username: username.trim(), password, device, deviceId: savedDeviceId() } }))).deviceId)
+      const login = free
+        ? api.POST('/api/Auth/local', { body: { device, deviceId: savedDeviceId() } })
+        : api.POST('/api/Auth/login', { body: { username: username.trim(), password, device, deviceId: savedDeviceId() } })
+      saveDeviceId((await get(login)).deviceId)
       localStorage.removeItem(signedOutKey)
       onSignedIn()
     } catch (err) {
       if (isUnreachable(err)) { setDown(true); return }
-      const unauthorised = err instanceof APIError && err.status === 401
-      setWrong(unauthorised)
-      setError(unauthorised ? 'Username or password is incorrect' : err instanceof Error ? err.message : String(err))
+      const status = err instanceof APIError ? err.status : undefined
+      if (free && status === 403) {
+        setLocal(false)
+        problem('Enter your username and password', true)
+      } else if (free && status === 409) onSignedIn() // not set up any more: the new check opens setup
+      else if (status === 401) problem('Username or password is incorrect', true)
+      else problem(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
     }
   }
-  // Back from the can't-reach state: the username stays, the password is cleared.
-  if (down) return <Column><CantReach onBack={() => { setDown(false); setPassword('') }} /></Column>
+  // Back from the can't-reach state: the username stays, the password is cleared, and the server is asked again.
+  if (down) return <Column><CantReach onBack={() => { setDown(false); setPassword(''); setLocal(undefined) }} /></Column>
   return (
     <Column>
-      <form onSubmit={(e) => void submit(e)}>
-        <Credentials username={username} password={password} error={wrong}
-          setUsername={(s) => { setUsername(s); setWrong(false); setError(null) }}
-          setPassword={(s) => { setPassword(s); setWrong(false); setError(null) }} />
+      {/* Typing before the server answers keeps the fields (onBeforeInput: the browser's autofill doesn't count).
+          A held Enter that pressed Sign out must not press Sign in here. */}
+      <form onSubmit={(e) => void submit(e)} onBeforeInput={() => setWithPassword(true)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }}>
+        {/* Always on the page: screen readers read out what appears in a status they already know. */}
+        <div role="status">
+          {free && (
+            <div className="auth-group auth-free">
+              <span className="ico"><OpenLockIcon /></span>
+              <span><b>Sign in available</b> No password needed on this network.</span>
+            </div>
+          )}
+        </div>
+        {!free && (
+          <Credentials username={username} password={password} error={wrong}
+            setUsername={(s) => { setUsername(s); problem(null) }}
+            setPassword={(s) => { setPassword(s); problem(null) }} />
+        )}
         {error && <p role="alert" className="auth-error">{error}</p>}
         <div style={{ height: 20 }} />
-        {/* Sign in and Sign out share one button. */}
-        <button className="card-button" disabled={!ready} aria-busy={busy}>
-          {busy ? <span className="spin" role="status" aria-label="Signing in" /> : <span className="label">Sign in</span>}
+        <button ref={button} className="auth-button" disabled={!filled} aria-busy={busy}>
+          {busy ? <span className="spin" role="status" aria-label="Signing in" /> : 'Sign in'}
         </button>
+        {local && (
+          <button type="button" className="auth-other" disabled={busy} onClick={() => { setWithPassword(!withPassword); problem(null) }}>
+            {withPassword ? 'Sign in without a password' : 'Use a username and password'}
+          </button>
+        )}
       </form>
     </Column>
   )

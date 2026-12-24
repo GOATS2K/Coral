@@ -315,6 +315,41 @@ test('a seek past what the server has made waits for its audio too', async ({ pa
   expect(Math.min(...(await heard(page)).slice(before))).toBeGreaterThanOrEqual(2.99)
 })
 
+test('a tune picked in a paused mix goes on with the same play', async ({ page, server }) => {
+  const plays: { method: string; id: string; seconds?: number }[] = []
+  await page.route((u) => u.pathname.startsWith('/api/history/plays'), (r) => r.fulfill({ json: {} }))
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname
+    if (!path.startsWith('/api/history/plays')) return
+    const body = r.postDataJSON() as { id?: string; listenedSeconds?: number }
+    plays.push({ method: r.method(), id: body.id ?? path.split('/').pop()!, seconds: body.listenedSeconds })
+  })
+  server.streamGrows = 1
+  await page.goto('/albums')
+  await listen(page, 0)
+  /** Pauses once the stream is at `s`. Plays count whole seconds. */
+  const pauseAt = (s: number) => page.evaluate(async (s) => {
+    const { engine, __coral: { audio } } = window as unknown as { engine: { pause(): void }; __coral: { audio: HTMLAudioElement } }
+    while (audio.currentTime < s) await new Promise(requestAnimationFrame)
+    engine.pause()
+  }, s)
+  const reported = () => plays.filter((p) => p.method === 'PUT').at(-1)?.seconds
+  await pauseAt(1.2)
+  await expect.poll(reported).toBe(1)
+  // As a click on a tune does it: Seek, then Play
+  await page.evaluate(() => {
+    const { engine } = window as unknown as { engine: Record<string, (s?: number) => void> }
+    engine.seek(2.1)
+    engine.play()
+  })
+  server.streamGrows = 0
+  await pauseAt(3.6)
+  // One play, with what was heard after the click
+  await expect.poll(reported).toBe(2)
+  expect(plays.filter((p) => p.method === 'POST')).toHaveLength(1)
+  expect(new Set(plays.map((p) => p.id)).size).toBe(1)
+})
+
 test('a converted stream begins at the time asked for, and a seek back gets the start again', async ({ page }) => {
   const starts: (string | null)[] = []
   page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === `/api/stream/tracks/${mixTrack.id}`) starts.push(u.searchParams.get('start')) })

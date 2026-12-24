@@ -233,7 +233,9 @@ export function play() {
     return void load(true, store.get(positionAtom))
   }
   if (!audio.paused) return
-  if (!audio.src && !hls) void load(true, startsAt ?? 0)
+  // Its stream is on the way: the same play, and now it starts when it's there (a tune picked in a paused mix)
+  if (linking) void load(true, startsAt ?? 0, true)
+  else if (!audio.src && !hls) void load(true, startsAt ?? 0)
   else void audio.play().catch(onPlayError)
 }
 

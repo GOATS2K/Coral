@@ -38,13 +38,16 @@ for (const { type, noun, rows, name } of [
     await page.goto(`/search?q=reef&type=${type}`)
     const list = page.locator(rows)
     await expect(page.locator('.count')).toHaveText(`450 ${noun}`)
-    await expect(list).toHaveCount(200)
+    await expect(list.first()).toContainText(`${name} 001`)
     expect(new Set(asked)).toEqual(new Set([0]))
-    await toEnd(page)
-    await expect(list).toHaveCount(400)
-    await toEnd(page)
-    await expect(list).toHaveCount(450)
-    await expect(list.last()).toContainText(`${name} 450`)
+    for (const n of [400, 450]) {
+      await expect(async () => {
+        await toEnd(page)
+        await expect(list.last()).toContainText(`${name} ${n}`, { timeout: 500 })
+      }).toPass()
+    }
+    // Only the rows near the screen are in the page.
+    expect(await list.count()).toBeLessThan(400)
     expect([...new Set(asked)]).toEqual([0, 200, 400])
     expect(errors).toEqual([])
   })
@@ -71,10 +74,9 @@ test('See all is left out where the section shows every match', async ({ page })
 
 test('new text and another filter start at the top', async ({ page }) => {
   await page.goto('/search?q=reef&type=Tracks')
-  await expect(page.locator('.tracks .tr')).toHaveCount(200)
+  await expect(page.locator('.tracks .tr').first()).toBeVisible()
   await content(page).evaluate((el) => { el.scrollTop = 3000 })
   await page.getByRole('searchbox', { name: 'Search' }).filter({ visible: true }).fill('reef track')
-  await expect(page.locator('.tracks .tr')).toHaveCount(200)
   await expect.poll(() => scrollTop(page)).toBe(0)
   await content(page).evaluate((el) => { el.scrollTop = 3000 })
   await chip(page, 'All').evaluate((el: HTMLElement) => el.click())
@@ -83,7 +85,7 @@ test('new text and another filter start at the top', async ({ page }) => {
 
 test('an answer for old text never gets into the new list', async ({ page, server }) => {
   await page.goto('/search?q=reef&type=Albums')
-  await expect(page.locator('.cards.wrap .card')).toHaveCount(200)
+  await expect(page.locator('.cards.wrap .card').first()).toBeVisible()
   const old = server.hold(searchPath, 'reef')
   await toEnd(page)
   await expect.poll(() => old.requests()).toBe(1)
@@ -99,11 +101,11 @@ test('an answer for old text never gets into the new list', async ({ page, serve
 test('Back shows the same place at once, and loads only the old pages on screen', async ({ page, errors }) => {
   await page.goto('/search?q=reef&type=Artists')
   const cards = page.locator('.cards.wrap .card')
-  await expect(cards).toHaveCount(200)
-  await toEnd(page)
-  await expect(cards).toHaveCount(400)
-  await toEnd(page)
-  await expect(cards).toHaveCount(450)
+  await expect(cards.first()).toBeVisible()
+  await expect(async () => {
+    await toEnd(page)
+    await expect(cards.last()).toContainText('Reef Artist 450', { timeout: 500 })
+  }).toPass()
   await toEnd(page)
   const before = await scrollTop(page)
   await cards.last().click()
@@ -112,8 +114,8 @@ test('Back shows the same place at once, and loads only the old pages on screen'
   await page.evaluate(async () => (await import('/src/api/queries.ts') as unknown as { libraryChanged: () => Promise<void> }).libraryChanged())
   const asked = offsets(page, 'Artists')
   await page.goBack()
-  await expect(cards).toHaveCount(450)
   await expect.poll(() => scrollTop(page)).toBe(before)
+  await expect(cards.last()).toContainText('Reef Artist 450')
   await expect.poll(() => [...asked]).toEqual([400])
   // The first page is old too, and loads when it shows.
   await content(page).evaluate((el) => { el.scrollTop = 0 })
@@ -125,8 +127,9 @@ test('Back shows the same place at once, and loads only the old pages on screen'
 test('a track plays the matches from there, past the loaded ones, with 100 before it', async ({ page, errors }) => {
   await page.goto('/search?q=reef&type=Tracks')
   const rows = page.locator('.tracks .tr')
-  await expect(rows).toHaveCount(200)
-  await rows.nth(150).getByRole('button', { name: 'Play Reef Track 151' }).click()
+  await expect(rows.first()).toHaveAttribute('aria-setsize', '450')
+  await content(page).evaluate((el) => { el.scrollTop = 150 * 52 })
+  await page.getByRole('button', { name: 'Play Reef Track 151' }).click()
   await expect.poll(async () => (await queue(page)).ids.length).toBe(400)
   expect(await queue(page)).toEqual({ ids: reef.slice(50).map((r) => r.track.id), index: 100 })
   expect(errors).toEqual([])
@@ -141,7 +144,7 @@ test('a track under All plays on past the overview', async ({ page }) => {
 
 test('an album started while a match’s tracks load keeps its own queue', async ({ page, server }) => {
   await page.goto('/search?q=reef&type=Tracks')
-  await expect(page.locator('.tracks .tr')).toHaveCount(200)
+  await expect(page.locator('.tracks .tr').first()).toBeVisible()
   const next = server.hold(searchPath)
   await page.getByRole('button', { name: 'Play Reef Track 001' }).click()
   await expect.poll(() => next.requests()).toBe(3)
@@ -159,16 +162,16 @@ test('an album started while a match’s tracks load keeps its own queue', async
 test('a page that fails keeps the list and offers Try again once', async ({ page, server }) => {
   await page.goto('/search?q=reef&type=Tracks')
   const rows = page.locator('.tracks .tr')
-  await expect(rows).toHaveCount(200)
+  await expect(rows.first()).toBeVisible()
   const asked = offsets(page, 'Tracks')
   server.fail(searchPath)
   await toEnd(page)
   const again = page.getByRole('button', { name: 'Try again' })
   await expect(again).toBeVisible()
   await toEnd(page)
-  await expect(rows).toHaveCount(200)
+  await expect(rows.last()).toHaveAttribute('aria-posinset', '200')
   expect(asked).toEqual([200])
   await again.click()
-  await expect(rows).toHaveCount(400)
+  await expect(rows.last()).not.toHaveAttribute('aria-posinset', '200')
   expect(asked.slice(0, 2)).toEqual([200, 200])
 })

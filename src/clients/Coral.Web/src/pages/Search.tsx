@@ -1,5 +1,5 @@
 import { useAtomValue } from 'jotai'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { api, get, type Schemas, type SimpleAlbum, type Track } from '../api/client'
 import { rememberAlbums } from '../lib/albums'
@@ -8,6 +8,7 @@ import { keys } from '../api/queries'
 import { useServer } from '../lib/hooks'
 import { contentScroller, placeOf, useKeepPlace } from '../lib/keepPlace'
 import { trackMenu } from '../lib/menus'
+import { useRowWindow, type RowMetrics } from '../lib/rowWindow'
 import { playMatches, useMatches, type MatchFilter } from '../lib/searchMatches'
 import * as engine from '../player/engine'
 import { currentAtom } from '../state/atoms'
@@ -31,8 +32,8 @@ function useDebounced<T>(value: T, ms: number) {
   return v
 }
 
-/** What Search keeps of a visit: the list it was on and how many pages of it were loaded. */
-type Visit = { list: string; pages: number }
+/** What Search keeps of a visit: the list it was on, how many pages of it were loaded and how its rows lay out. */
+type Visit = { list: string; pages: number; rows?: RowMetrics }
 
 export function Search() {
   const [params, setParams] = useSearchParams()
@@ -60,9 +61,8 @@ export function Search() {
     first.current = ''
     contentScroller()?.scrollTo({ top: 0 })
   }, [list])
-  const [pages, setPages] = useState({ list, pages: back?.state.pages ?? 1 })
-  useKeepPlace<Visit>(entry, { list, pages: pages.list === list ? pages.pages : 1 })
-  const onPages = useCallback((n: number) => setPages({ list, pages: n }), [list])
+  const [visit, setVisit] = useState<Visit>(back?.state ?? { list, pages: 1 })
+  useKeepPlace<Visit>(entry, visit.list === list ? visit : { list, pages: 1 })
 
   const tracks = r?.tracks ?? []
   // Nothing at all for the term: no chips, just the centred message. A filter with nothing keeps its chips.
@@ -115,7 +115,7 @@ export function Search() {
           )}
         </>
       )}
-      {q && filter !== 'All' && <Matches key={list} q={q} type={filter} open={back?.state.pages ?? 1} onPages={onPages} />}
+      {q && filter !== 'All' && <Matches key={list} list={list} q={q} type={filter} back={back?.state.list === list ? back.state : undefined} onVisit={setVisit} />}
     </Page>
   )
 }
@@ -159,31 +159,49 @@ function CardRow({ title, total, onAll, children }: { title: string; total: numb
 
 const noun = { Tracks: 'track', Albums: 'album', Artists: 'artist' } as const
 
-/** A filter: the count, then every match, more as it scrolls. */
-function Matches({ q, type, open, onPages }: { q: string; type: MatchFilter; open: number; onPages: (n: number) => void }) {
-  const list = useRef<HTMLDivElement>(null)
-  const { rows, total, pages, sentinel, last } = useMatches<MatchItem>(q, type, list, open)
+/** A filter: the count, then every match, more as it scrolls. Only the rows near the screen are in the page. */
+function Matches({ list, q, type, back, onVisit }: { list: string; q: string; type: MatchFilter; back?: Visit; onVisit: (v: Visit) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<{ first: number; last: number } | null>(null)
+  const { rows, total, pages, sentinel, last } = useMatches<MatchItem>(q, type, view, back?.pages ?? 1)
+  const near = useRowWindow(box, rows.length, back?.rows)
+  if (near.view !== view) setView(near.view)
+  const drawn = rows.slice(near.from, near.to)
   const current = useAtomValue(currentAtom)
-  useEffect(() => onPages(pages), [pages, onPages])
+  const { metrics } = near
+  useEffect(() => onVisit({ list, pages, rows: metrics }), [list, pages, metrics, onVisit])
   const error = last.data ? undefined : last.error?.message
   const retry = () => void last.refetch()
+  // One function for every row, so a new page or a scroll draws none of the old rows again.
+  const now = useRef({ rows, total })
+  useEffect(() => { now.current = { rows, total } }, [rows, total])
+  const play = useCallback((index: number) => playMatches(q, index, inOrder(now.current.rows as Row<Track>[]), now.current.total ?? 0), [q])
   if (total === 0) return <NoResults q={q} />
   return (
     <>
       {total !== undefined && <p className="count num">{plural(total, noun[type])}</p>}
-      <div ref={list} {...(type === 'Tracks' ? { role: 'list', className: 'tracks' } : { className: 'cards wrap' })}>
-        {type === 'Tracks' && (rows as Row<Schemas['TrackDto']>[]).map(({ item: t, index }) => (
-          <TrackRow key={t.id} track={t} playing={current?.track.id === t.id} subtitle={<TrackSubtitle track={t} album />} menu={() => trackMenu(t)}
-            onPlay={() => playMatches(q, index, inOrder(rows as Row<Track>[]), total ?? 0)} />
+      <div ref={box} style={near.style} {...(type === 'Tracks' ? { role: 'list', className: 'tracks' } : { className: 'cards wrap' })}>
+        {type === 'Tracks' && (drawn as Row<Schemas['TrackDto']>[]).map(({ item: t, index }) => (
+          <TrackMatch key={t.id} track={t} index={index} of={total ?? 0} playing={current?.track.id === t.id} onPlay={play} />
         ))}
-        {type === 'Albums' && (rows as Row<SimpleAlbum>[]).map(({ item }) => <AlbumCard key={item.id} album={item} />)}
-        {type === 'Artists' && (rows as Row<Schemas['SimpleArtistDto']>[]).map(({ item }) => <ArtistCard key={item.id} artist={item} />)}
+        {type === 'Albums' && (drawn as Row<SimpleAlbum>[]).map(({ item }) => <AlbumMatch key={item.id} album={item} />)}
+        {type === 'Artists' && (drawn as Row<Schemas['SimpleArtistDto']>[]).map(({ item }) => <ArtistMatch key={item.id} artist={item} />)}
       </div>
       {error && <LoadError message={error} retrying={last.isFetching} onRetry={retry} />}
       {sentinel}
     </>
   )
 }
+
+// A list can have thousands of rows: each draws once, and again only when it changes.
+const TrackMatch = memo(function TrackMatch({ track, index, of, playing, onPlay }: { track: Track; index: number; of: number; playing: boolean; onPlay: (index: number) => void }) {
+  return (
+    <TrackRow track={track} playing={playing} subtitle={<TrackSubtitle track={track} album />} menu={() => trackMenu(track)} onPlay={() => onPlay(index)}
+      rowProps={{ 'aria-setsize': of, 'aria-posinset': index + 1 }} />
+  )
+})
+const AlbumMatch = memo(AlbumCard)
+const ArtistMatch = memo(ArtistCard)
 
 type MatchItem = Schemas['TrackDto'] | SimpleAlbum | Schemas['SimpleArtistDto']
 type Row<T> = { item: T; index: number }

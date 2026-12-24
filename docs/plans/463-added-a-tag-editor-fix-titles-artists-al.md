@@ -315,16 +315,21 @@ loses ids, an image or the file's Undo.
    move back), in the same folder, run by the same code. A step whose file is no longer what the save wrote is not
    run ("This file changed since."); it stays, so Undo can be tried again. When every step is back, the store folder
    goes. Remove (cover) is a save with Move steps.
-4. **One recovery at start** for every unfinished operation, also an Undo: a swap whose file has the copy's proof is
-   done, else its copy is deleted (it is Coral's own, named in the journal before it was made); a move points the track
-   at the end that holds the moved file (size and time), and with no proof, or both ends taken, leaves the track and
-   both files. A copy of a new cover that never moved is deleted. Recovery itself only goes through the same steps, so
-   a kill during it is recovered the next time.
+4. **One recovery at start** for every unfinished operation, also an Undo. First each step is matched with the
+   disk: a swap whose file has the copy's proof is done, else its copy is deleted (Coral's own, named in the journal
+   before it was made); a move points the track at the end that holds the moved file (size and time), and with no
+   proof, or both ends taken, leaves the track and both files; a new cover's copy that never moved is deleted. Then
+   **a save that was cut off goes back, through its Undo, and an Undo that was cut off goes on**, so after every start
+   each file is the old or the new version. Recovery only uses the same steps, so a kill during it is recovered the
+   next time. A waiting write or rename runs as an operation of Coral's own (its cut-off goes back without touching
+   the user's save) and joins the user's save once done, so the save's Undo takes it back.
 5. **Nothing old is deleted** while the operation or its Undo may need it: old covers wait in the store folder until
    Undo is done, or the save is pruned (7 days, 2 GB).
 
-**Smaller code.** The three Undo paths, `Recover`'s special cases, `TagWriter`'s own journal and the four record types
-go. One runner and one recovery take their place. The tag editor's file code should end up smaller.
+**Smaller code? Not in lines.** The three Undo paths, `Recover`'s special cases, `TagWriter`'s own journal and the four
+record types are gone (the edit service and its rename and cover parts went from 1,540 to 1,219 lines). The runner
+and the step interface are 528 new lines, so the tag editor's code grew by about 220 lines (10 %). It is one way to
+change a file in place of five, and the start now also takes a cut-off save back, which it did not do before.
 
 **The test that ends this.** `TagSteps` counts the steps of an operation. A test stops it before and after every
 single step, then starts again: tag save, file cover, folder cover (Save and Remove), rename, and the Undo of each, and
@@ -493,6 +498,7 @@ All new ("— →"), as the finished design code has them. No contractions, and 
 | Cover | — → "Replace", "Remove", "Add cover", "Drop it here", "Drop it to make it the cover", "The cover will be removed.", "Undo", "This file is not a picture." |
 | Not saved | — → "1 file not saved", "12 files saved.", "Save in Coral", reasons "This file is read-only.", "Coral cannot reach this file's drive.", "Coral cannot write this type of file.", "This file changed since you opened it.", "Another file has this name.", "The check failed. The file is not changed." |
 | Not saved | — → "Coral may not change files in this folder." (a folder where Coral may not make files: an error at once, never a wait) |
+| Not saved | — → "Coral may not read this file." (permissions: an error for that file, the others are saved) |
 | E | — → "Windows cannot use CON as a name.", "This picture is too large.", "Coral does not change .cue files.", "M4A files can only be saved in Coral." (WAV, AIFF) |
 | Toasts | — → "Saved 13 files.", "Renamed 13 files.", "Saved the cover." with "Undo"; "This file changed since." |
 | Closing | — → "Discard your changes?", "Keep editing", "Discard" |

@@ -331,6 +331,33 @@ public class TagWriterTests : IDisposable
         Assert.Equal(mode, File.GetUnixFileMode(path));
     }
 
+    /// <summary>
+    /// Windows: the file's own access rules stay, also a DENY rule and switched-off inheritance, so a file is never
+    /// open to more people after a save than before.
+    /// </summary>
+    [SkippableFact]
+    public async Task Write_KeepsTheFilesOwnAccessRules()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.IfNot(OperatingSystem.IsWindows(), "Access rules are Windows'");
+        if (!OperatingSystem.IsWindows())
+            return;
+        var path = await Make("flac");
+        var rules = new FileInfo(path).GetAccessControl();
+        var everyone = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null);
+        rules.SetAccessRuleProtection(isProtected: true, preserveInheritance: true);
+        rules.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(everyone,
+            System.Security.AccessControl.FileSystemRights.WriteExtendedAttributes, System.Security.AccessControl.AccessControlType.Deny));
+        new FileInfo(path).SetAccessControl(rules);
+        var before = new FileInfo(path).GetAccessControl().GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Access);
+
+        Assert.True((await Write(path, Changes(("title", "Sun Song")))).Ok);
+
+        var after = new FileInfo(path).GetAccessControl();
+        Assert.True(after.AreAccessRulesProtected);
+        Assert.Equal(before, after.GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Access));
+    }
+
     /// <summary>Windows and macOS: the date the file was made stays; Windows: an alternate data stream stays.</summary>
     [SkippableFact]
     public async Task Write_KeepsTheCreationDateAndOtherStreams()

@@ -2343,7 +2343,7 @@ export interface components {
             suggested: string[];
         };
         /** @enum {string} */
-        MixState: "Hidden" | "Learning" | "Waiting" | "Searching" | "Ready" | "Failed" | "SearchFailed";
+        MixState: "NotAMix" | "Learning" | "Waiting" | "Searching" | "Ready" | "Failed" | "SearchFailed" | "Removed";
         MixSummaryDto: {
             /** Format: uuid */
             trackId: string;
@@ -2858,6 +2858,8 @@ export interface components {
             /** Format: int32 */
             bitrate?: number | null;
             transcoded: boolean;
+            /** Format: int32 */
+            start: number;
             /** Format: uuid */
             transcodeId?: string | null;
         };
@@ -6642,6 +6644,7 @@ export interface operations {
                 delivery?: string;
                 codecs?: string;
                 quality?: string;
+                start?: number;
             };
             header?: never;
             path: {

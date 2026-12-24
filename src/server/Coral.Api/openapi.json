@@ -4473,6 +4473,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
           }
         ],
         "responses": {
@@ -6793,13 +6802,14 @@
       },
       "MixState": {
         "enum": [
-          "Hidden",
+          "NotAMix",
           "Learning",
           "Waiting",
           "Searching",
           "Ready",
           "Failed",
-          "SearchFailed"
+          "SearchFailed",
+          "Removed"
         ],
         "type": "string"
       },
@@ -8514,6 +8524,7 @@
           "delivery",
           "link",
           "sourceCodec",
+          "start",
           "transcoded"
         ],
         "type": "object",
@@ -8540,6 +8551,10 @@
           },
           "transcoded": {
             "type": "boolean"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32"
           },
           "transcodeId": {
             "type": "string",

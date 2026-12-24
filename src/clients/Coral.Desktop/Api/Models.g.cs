@@ -666,13 +666,14 @@ public sealed record MixListDto
 [JsonConverter(typeof(JsonStringEnumConverter<MixState>))]
 public enum MixState
 {
-    Hidden,
+    NotAMix,
     Learning,
     Waiting,
     Searching,
     Ready,
     Failed,
     SearchFailed,
+    Removed,
 }
 
 public sealed record MixSummaryDto
@@ -1288,6 +1289,8 @@ public sealed record StreamDto
     public int? Bitrate { get; init; }
     [JsonPropertyName("transcoded")]
     public required bool Transcoded { get; init; }
+    [JsonPropertyName("start")]
+    public required int Start { get; init; }
     [JsonPropertyName("transcodeId")]
     public Guid? TranscodeId { get; init; }
 }

@@ -27,7 +27,8 @@ public interface ITrackDeliveryService
     Task<string?> GetSourceCodec(Track track);
 
     /// <summary>Starts the stream a plan describes and returns where to play it.</summary>
-    Task<StreamDto> CreateStream(Track track, DeliveryPlan plan, DeliveryOptions options, DeliveryLinkContext links);
+    /// <param name="start">Where a converted HLS stream begins, in seconds of the track. A copied one always has the whole track.</param>
+    Task<StreamDto> CreateStream(Track track, DeliveryPlan plan, DeliveryOptions options, DeliveryLinkContext links, int start = 0);
 
     /// <summary>The file for an original-delivery plan: the stored file, or a transcode of it once it's done.</summary>
     Task<DeliveredFile> GetFile(Track track, DeliveryPlan plan);
@@ -120,9 +121,11 @@ public class TrackDeliveryService : ITrackDeliveryService
             plan.Bitrate);
     }
 
-    public async Task<StreamDto> CreateStream(Track track, DeliveryPlan plan, DeliveryOptions options, DeliveryLinkContext links)
+    public async Task<StreamDto> CreateStream(Track track, DeliveryPlan plan, DeliveryOptions options, DeliveryLinkContext links, int start = 0)
     {
         var request = TranscodeRequest(track, plan);
+        if (request is { Output: TranscodeOutput.Hls } && plan.Transcoded && start > 0 && start < track.DurationInSeconds)
+            request = request with { Start = start };
         // A file transcode is queued now, at playback priority, so it's under way when the client fetches the link.
         var job = request != null ? await _transcoderService.StartJob(request, TranscodePriority.Playback) : null;
 
@@ -140,6 +143,7 @@ public class TrackDeliveryService : ITrackDeliveryService
             SourceCodec = plan.SourceCodec,
             Bitrate = plan.Bitrate,
             Transcoded = plan.Transcoded,
+            Start = job?.Request.Start ?? 0,
             TranscodeId = job?.Id,
         };
     }

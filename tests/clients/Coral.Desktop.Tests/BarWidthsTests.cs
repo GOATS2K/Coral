@@ -24,6 +24,8 @@ public class BarWidthsTests
     {
         Assert.Equal(380, BarWidths.Sidebar.Fit(420, 380));
         Assert.Equal(200, BarWidths.Sidebar.Fit(250, 120));
+        Assert.Equal(380, BarWidths.Sidebar.Fit(420, 380.9));
+        Assert.Equal(380, BarWidths.Sidebar.Step(380, 16, 380.9));
         Assert.Equal(76, BarWidths.Sidebar.Fit(80, 120));
     }
 
@@ -43,6 +45,9 @@ public class BarWidthsTests
     [InlineData(1099, 420, 560, 319, 360)]
     [InlineData(1024, 420, 560, 244, 360)]
     [InlineData(1100, 76, 560, 76, 560)]
+    [InlineData(1211 / 1.1, 420, 560, 380, 300)]
+    [InlineData(1280 / 1.1, 240, 560, 240, 503)]
+    [InlineData(1200 / 1.1, 420, 560, 310, 360)]
     public void UpNextGivesWayFirstAndTheContentKeepsItsMinimum(double window, double sidebar, double upNext, double shownSidebar, double shownUpNext)
     {
         var shown = BarWidths.Show(window, sidebar, upNext, upNextOpen: true);

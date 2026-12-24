@@ -342,6 +342,8 @@ public partial class IndexerService
             await InheritDate(track.Id, track.AlbumId, target.Album, target.File);
             moves.Add(new AlbumMove { Id = Guid.NewGuid(), FromAlbumId = track.AlbumId, ToAlbumId = target.Album.Id, TrackId = track.Id });
             track.AlbumId = target.Album.Id;
+            // Until the end marks it: after a kill, its folder is done again with any choice, also the one it had before
+            track.GroupedBy = null;
         }
         // The dates before the moves: a crash in between leaves albums without tracks, and those go
         await WriteAlbumDates();

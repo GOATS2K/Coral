@@ -46,6 +46,7 @@ public class SetupEnterTests
             box.Focus();
             await Settle();
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
             await Settle();
 
             Assert.Same(setup, shell.Setup);

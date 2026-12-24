@@ -5038,6 +5038,13 @@ internal struct Client: APIProtocol {
                     name: "quality",
                     value: input.query.quality
                 )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "start",
+                    value: input.query.start
+                )
                 converter.setAcceptHeader(
                     in: &request.headerFields,
                     contentTypes: input.headers.accept

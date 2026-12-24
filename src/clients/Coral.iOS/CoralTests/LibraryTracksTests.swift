@@ -101,8 +101,7 @@ final class LibraryTracksTests: TracksTestCase {
         XCTAssertEqual(library.list?.source, .downloaded)
         XCTAssertEqual(library.list?.tracks.map(\.id), ["t12"])
         XCTAssertEqual(server.tracksCalls.count, calls, "offline asked the server")
-        server.fail("TrackPage", false)
-        app.reachable()
+        await goOnline()
         await library.resume()
         XCTAssertEqual(library.list?.source, .server)
         XCTAssertEqual(library.list?.total, 1)
@@ -112,8 +111,7 @@ final class LibraryTracksTests: TracksTestCase {
         await library.show(.init())
         await goOffline()
         library.more()
-        server.fail("TrackPage", false)
-        app.reachable()
+        await goOnline()
         await library.resume()
         await eventually("no more rows") { [self] in library.list?.tracks.count == 400 }
     }

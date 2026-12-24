@@ -63,7 +63,7 @@ then clears both the downloads and the history.
 - **Sign out when it doesn't answer:** the app tries once in the background and stops at the first failure. Those plays are
   then lost, because they belong to an account that has left the phone.
 - **A 401:** they stay for the same account and are sent when it signs in again.
-- Each session has its own list. A late failure of an old session never lands in the new user's list.
+- Each account has its own list. A late failure after Sign out never lands in the new user's list.
 
 ### 4. Signing in brings the history back
 
@@ -108,6 +108,17 @@ It is a small change, so it is in.
 With Reduce Motion the large header goes at once, and the small one still fades in where nothing is under it. Without
 Reduce Motion nothing changes. The way back (small to large) stays as it is: the small header doesn't reach the form.
 
+### 8. Found while building
+
+- **A new database could fail to open.** The downloads and the library open it at the same moment. On a new phone the second
+  one could get "database is locked" and then save nothing until the next launch. The new tests ran into it. It now tries
+  again for up to 5 s.
+- **Newer server fields.** Making the client again also brings the fields the server got since the last time (an album's
+  track and disc count, its label, how a music folder names albums, a stream's start). Those that the server always sends
+  are on the script's list of optional fields. Else the albums saved on the phone and the answers of an older server
+  couldn't be read. The app doesn't use them yet.
+- `APIError.refused` (400 and 409) is new, so a play that is refused for good can be told from a server error.
+
 ### Copy
 
 No change. The question at Sign out stays as #488 made it.
@@ -128,7 +139,10 @@ No change. The question at Sign out stays as #488 made it.
 | `Coral/Player/Downloads.swift`, `DownloadStore.swift` | rows first, then files, and the two steps of the mark |
 | `Coral/UI/SignInView.swift` | the header's transition |
 | `Coral/UI/HubView.swift` | "Not played yet" is picked again when the history comes back |
-| `openapi/openapi-generator-config.yaml`, `Coral/API/Generated` | the two operations, by `scripts/generate-client.sh` |
+| `Coral/App/Database.swift` | a new database that both stores open at once |
+| `Coral/API/CoralAPI.swift` | `APIError.refused` |
+| `openapi/openapi-generator-config.yaml`, `scripts/generate-client.sh`, `Coral/API/Generated` | the two operations, and the optional fields |
+| `CoralTests/SignOutTestCase.swift`, `SignOutHistoryTests.swift`, `SignInHeaderTests.swift` | new: the shared fake server and app, and the tests |
 
 ## Tests
 
@@ -144,8 +158,8 @@ Unit tests with the fake server of `SignOutTests`. The first ones of each group 
 - **Live Activity:** Sign out while a cover loads leaves none, for `wake()` and for `refresh()`.
 - **Queue:** the new user's download is there after a close during the delete, and the old files are gone. Closed before
   the rows were gone: the old rows go.
-- **Sign-in header:** with Reduce Motion, the form's part of the screen 0.1 s after the switch has no logo over it. If a
-  unit test can't draw this moment, a UI test turns Reduce Motion on, as the one for this plan did, and turns it off again.
+- **Sign-in header:** with Reduce Motion, no picture taken after the form has moved has the logo over it.
+- **Database:** two stores open a new database at the same moment, 25 times, and both save.
 
 UI test in `SignOutUITests`: play, sign out, sign in as a second user, and Favourites and Search's Recent are empty. Sign in
 as the first user again and the artist is back. The test makes the second user through the API and skips when it can't.

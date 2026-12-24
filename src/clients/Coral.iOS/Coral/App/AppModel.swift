@@ -398,6 +398,8 @@ final class AppModel {
         Task { await offlineLibrary.sync() }
         Task { await recommendations.load() }
         Task {
+            // Signed out meanwhile: the list is another account's.
+            guard self.api === api else { return }
             // First, so the server's history has them.
             await unsent.send(api)
             listeningRestore.run()

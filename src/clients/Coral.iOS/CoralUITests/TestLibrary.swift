@@ -138,7 +138,8 @@ enum TestLibrary {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["username": user, "password": password, "role": "User"])
-        guard (try? send(request)) != nil else { throw XCTSkip("Couldn't add a second user to this server.") }
+        // 201: made.
+        guard (TestHTTP.send(request).response as? HTTPURLResponse)?.statusCode == 201 else { throw XCTSkip("Couldn't add a second user to this server.") }
         return (user, password)
     }
 

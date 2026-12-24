@@ -1,0 +1,313 @@
+using Coral.Database.Models;
+using Coral.Services.Indexer;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace Coral.Services.Tests;
+
+/// <summary>
+/// A change of the choice for albums without a name on data as real libraries have it: files that broke, artists known
+/// only from loose files, folders that share an album, albums an older Coral stored.
+/// </summary>
+public partial class IndexerServiceTests
+{
+    private async Task<List<IndexEvent>> RegroupEvents(MusicLibrary library)
+    {
+        var events = new List<IndexEvent>();
+        await foreach (var indexEvent in CreateServices().IndexerService.RegroupLooseFiles(library))
+            events.Add(indexEvent);
+        TestDatabase.Context.ChangeTracker.Clear();
+        return events;
+    }
+
+    private async Task<AlbumCounts> CountsOf(MusicLibrary library)
+    {
+        var counts = await CreateServices().IndexerService.CountAlbums(library.Id);
+        TestDatabase.Context.ChangeTracker.Clear();
+        return counts!;
+    }
+
+    private async Task<Guid> ArtistIdOf(string name) =>
+        await TestDatabase.Context.Artists.Where(a => a.Name == name).Select(a => a.Id).SingleAsync();
+
+    /// <summary>The file has 0 bytes from now on, with the write time it had, so no scan reads it again.</summary>
+    private static void Empty(string file)
+    {
+        var writtenAt = File.GetLastWriteTimeUtc(file);
+        File.WriteAllBytes(file, []);
+        File.SetLastWriteTimeUtc(file, writtenAt);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // every file of the folder
+    public async Task AFileWithoutAudio_IsGroupedByItsStoredTags_AndTheChangeEnds(bool all)
+    {
+        var root = NewLibraryFolder();
+        var one = await Loose(Path.Combine(root, "Downloads"), "1.flac", "Ana", "One", year: 1999);
+        var two = await Loose(Path.Combine(root, "Downloads"), "2.flac", "Bo", "Two", year: 1999);
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        Empty(two);
+        if (all) Empty(one);
+        var before = await StateOf(root);
+
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+
+        Assert.Equal(UnknownName, await AlbumNameOf(one));
+        Assert.Equal("unknown:Bo", (await AlbumOf(two)).GroupKey);
+        Assert.Empty(await RegroupEvents(library));   // nothing is left to read
+
+        await Change(library, AlbumsWithoutName.FolderName);
+
+        Assert.Equal(before, await StateOf(root));
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task AFileWithoutAudio_DoesNotSplitAFolderWithOnePicture()
+    {
+        var root = NewLibraryFolder();
+        var files = new List<string>();
+        for (var i = 0; i < 3; i++)
+            files.Add(await Loose(Path.Combine(root, "Tape"), $"{i}.flac", $"Artist {i}", $"Side {i}", SolidPng(SkiaSharp.SKColors.Lime)));
+        // And one that is an album of its own
+        var night = await Loose(Path.Combine(root, "Mixes"), "night.flac", "Ana", "Night", SolidPng(SkiaSharp.SKColors.Blue));
+        await Loose(Path.Combine(root, "Mixes"), "plain.flac", "Ana", "Plain");
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        Empty(files[1]);
+        Empty(night);
+        var before = await StateOf(root);
+
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+
+        Assert.All(files, f => Assert.Equal(before.Single(t => t.Path == f), StateOf(root).Result.Single(t => t.Path == f)));
+        Assert.Equal("Night", await AlbumNameOf(night));
+        await Change(library, AlbumsWithoutName.FolderName);
+        Assert.Equal(before, await StateOf(root));
+    }
+
+    [Fact]
+    public async Task AFileInUse_IsTheOnlyOneTriedAgain()
+    {
+        var root = NewLibraryFolder();
+        var busy = await Loose(Path.Combine(root, "Downloads"), "1.flac", "Ana", "One");
+        await Loose(Path.Combine(root, "Downloads"), "2.flac", "Ana", "Two");
+        await Loose(Path.Combine(root, "More"), "3.flac", "Ana", "Three");
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        await Choose(library, AlbumsWithoutName.UnknownAlbum);
+
+        await using (new FileStream(busy, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal(2, (await RegroupEvents(library)).Count);
+            Assert.Empty(await RegroupEvents(library));
+            Assert.True(await Pending(library));
+        }
+
+        // Its folder is read whole: what one file gives depends on the others
+        Assert.Equal(2, (await RegroupEvents(library)).Count);
+        Assert.Equal(UnknownName, await AlbumNameOf(busy));
+        Assert.False(await Pending(library));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // a kill after the moves, then a scan
+    public async Task AnArtistKnownOnlyFromLooseFiles_KeepsTheirIdAndFavourite(bool killed)
+    {
+        var me = TestDatabase.SignIn();
+        var root = NewLibraryFolder();
+        await Loose(Path.Combine(root, "Downloads"), "1.flac", "Yan", "One", albumArtist: "Xio");
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        var xio = await ArtistIdOf("Xio");
+        var yan = await ArtistIdOf("Yan");
+        TestDatabase.Context.FavoriteArtists.Add(new FavoriteArtist { ArtistId = xio, UserId = me, CreatedAt = Day(2025, 1) });
+        await TestDatabase.Context.SaveChangesAsync();
+
+        foreach (var choice in new[] { AlbumsWithoutName.UnknownAlbum, AlbumsWithoutName.FolderName })
+        {
+            await Choose(library, choice);
+            if (killed)
+            {
+                await Kill(CreateServices().IndexerService.RegroupLooseFiles(library), 1);
+                await ScanLibrary(CreateServices(), await TestDatabase.Context.MusicLibraries.AsNoTracking().SingleAsync(l => l.Id == library.Id));
+                TestDatabase.Context.ChangeTracker.Clear();
+            }
+            else
+            {
+                await Regroup(library);
+            }
+            Assert.Equal(xio, await ArtistIdOf("Xio"));
+            Assert.Equal(yan, await ArtistIdOf("Yan"));
+            Assert.Equal(xio, await TestDatabase.Context.FavoriteArtists.IgnoreQueryFilters().Where(f => f.UserId == me).Select(f => f.ArtistId).SingleAsync());
+            await AssertNoOrphans();
+        }
+    }
+
+    [Theory]
+    [InlineData("A", "B", false)]
+    [InlineData("B", "A", false)]
+    [InlineData("A", "B", true)]
+    [InlineData("B", "A", true)]
+    public async Task TwoFoldersOfOneAlbum_OneWithTheCover_KeepItThereAndBack(string withCover, string without, bool folderImage)
+    {
+        // The same folder name and album artist: one album. Only one of the folders has a picture for it
+        var root = NewLibraryFolder();
+        var picture = folderImage ? null : SolidPng(SkiaSharp.SKColors.Lime);
+        await Loose(Path.Combine(root, withCover, "Singles"), "1.flac", "Ana", "One", picture, albumArtist: "Ana");
+        await Loose(Path.Combine(root, withCover, "Singles"), "2.flac", "Ana", "Two", picture, albumArtist: "Ana");
+        if (folderImage)
+            await File.WriteAllBytesAsync(Path.Combine(root, withCover, "Singles", "cover.jpg"), SolidPng(SkiaSharp.SKColors.Lime));
+        await Loose(Path.Combine(root, without, "Singles"), "3.flac", "Ana", "Three", albumArtist: "Ana");
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        var before = await StateOf(root);
+        Assert.Single(before.Select(t => t.AlbumId).Distinct());
+        Assert.NotNull(before[0].Cover);
+
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+        await Change(library, AlbumsWithoutName.FolderName);
+
+        Assert.Equal(before, await StateOf(root));
+    }
+
+    [Fact]
+    public async Task AnAlbumAnOlderCoralStored_ItsOldIdFavouriteAndDateGoToTheAlbumItsTracksAreOn()
+    {
+        var me = TestDatabase.SignIn();
+        var root = NewLibraryFolder();
+        // The artist's Unknown Album gets most of its tracks from another folder
+        for (var i = 0; i < 5; i++)
+            await Loose(Path.Combine(root, "Big"), $"{i}.flac", "Ana", $"Big {i}", year: 2001);
+        var small = await Loose(Path.Combine(root, "Small"), "1.flac", "Ana", "Small", year: 2005);
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        var old = await AlbumIdOf(small);
+        var big = await AlbumIdOf(Path.Combine(root, "Big", "0.flac"));
+        await Date(old, Day(2020, 5));
+        await Date(big, Day(2019, 5));
+        // Stored with another year than its file gives now: the way back makes a new album
+        await TestDatabase.Context.Albums.Where(a => a.Id == old).ExecuteUpdateAsync(set => set.SetProperty(a => a.ReleaseYear, 1990));
+        await Favorite(old, me);
+
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+        var unknown = await AlbumIdOf(small);
+        Assert.Equal([unknown], await FavoritesOf(me));
+        await Change(library, AlbumsWithoutName.FolderName);
+
+        var now = await AlbumOf(small);
+        Assert.NotEqual(old, now.Id);
+        Assert.Equal(Day(2020, 5), now.CreatedAt);
+        Assert.Equal(now.Id, await AlbumRedirects.Resolve(TestDatabase.Context, old));
+        Assert.Equal(big, await AlbumRedirects.Resolve(TestDatabase.Context, unknown));
+        Assert.Equal([now.Id], await FavoritesOf(me));
+
+        // From then on it is stable
+        var before = await StateOf(root);
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+        await Change(library, AlbumsWithoutName.FolderName);
+        Assert.Equal(before, await StateOf(root));
+        Assert.Equal(now.Id, await AlbumRedirects.Resolve(TestDatabase.Context, old));
+        Assert.Equal([now.Id], await FavoritesOf(me));
+
+        // A favourite removed since then never comes back
+        await TestDatabase.Context.FavoriteAlbums.IgnoreQueryFilters().Where(f => f.UserId == me).ExecuteDeleteAsync();
+        await Favorite(big, me);
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+        await Change(library, AlbumsWithoutName.FolderName);
+        Assert.Equal([big], await FavoritesOf(me));
+    }
+
+    [Fact]
+    public async Task AnOldAlbumWhoseFilesAreGone_OpensNoOtherAlbum()
+    {
+        var root = NewLibraryFolder();
+        for (var i = 0; i < 5; i++)
+            await Loose(Path.Combine(root, "Big"), $"{i}.flac", "Ana", $"Big {i}");
+        var small = await Loose(Path.Combine(root, "Small"), "1.flac", "Ana", "Small");
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        var old = await AlbumIdOf(small);
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+        File.Delete(small);
+        await ScanLibrary(CreateServices(), await TestDatabase.Context.MusicLibraries.AsNoTracking().SingleAsync(l => l.Id == library.Id));
+
+        await Change(library, AlbumsWithoutName.FolderName);
+
+        Assert.Null(await AlbumRedirects.Resolve(TestDatabase.Context, old));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task ThereAndBack_OfARandomLibrary_IsAsItWas_AndTheCountsAreRight(int seed)
+    {
+        var random = new Random(seed);
+        var root = NewLibraryFolder();
+        byte[]?[] pictures = [null, null, SolidPng(SkiaSharp.SKColors.Lime), SolidPng(SkiaSharp.SKColors.Blue)];
+        string[] artists = ["Ana", "Bo", "Ana feat. Bo", ""];
+        for (var folder = 0; folder < 14; folder++)
+        {
+            // Few folder names, so folders share albums
+            var path = Path.Combine(root, $"{folder:D2}", $"Name {random.Next(3)}");
+            var onePicture = random.Next(3) == 0 ? pictures[2 + random.Next(2)] : null;
+            var albumArtist = random.Next(2) == 0 ? "Ana" : "";
+            for (var i = 0; i < 1 + random.Next(3); i++)
+            {
+                await Loose(path, $"{i}.flac", artists[random.Next(4)], $"Tune {folder}-{i}", onePicture ?? pictures[random.Next(4)],
+                    albumArtist, random.Next(2) == 0 ? 0 : 1999 + random.Next(2));
+            }
+            if (random.Next(3) == 0)
+                await Tag(CopyTestFile(path, 1, "9.flac"), "Named", "Cy", "Cy", $"Named {folder}");
+            if (random.Next(3) == 0)
+                await File.WriteAllBytesAsync(Path.Combine(path, "cover.jpg"), SolidPng(SkiaSharp.SKColors.Yellow));
+        }
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        var day = 1;
+        foreach (var album in (await StateOf(root)).Select(t => t.AlbumId).Distinct())
+            await Date(album, Day(2024, day++));
+        var before = await StateOf(root);
+        static int Albums(List<TrackState> tracks) => tracks.Select(t => t.AlbumId).Distinct().Count();
+
+        for (var round = 0; round < 2; round++)
+        {
+            var counted = await CountsOf(library);
+            await Change(library, AlbumsWithoutName.UnknownAlbum);
+            var there = await StateOf(root);
+            Assert.Equal(new AlbumCounts(AlbumsWithoutName.FolderName, Albums(before), Albums(there)), counted);
+            Assert.Equal(new AlbumCounts(AlbumsWithoutName.UnknownAlbum, Albums(there), Albums(before)), await CountsOf(library));
+            await Change(library, AlbumsWithoutName.FolderName);
+            Assert.Equal(before, await StateOf(root));
+        }
+        await AssertNoOrphans();
+    }
+
+    [Fact]
+    public async Task AlbumCounts_AreTheOnesAfterTheChange_AndChangeNothing()
+    {
+        var root = await EveryKindOfFolder();
+        var library = LibraryAt(root);
+        await ScanLibrary(CreateServices(), library);
+        var before = await StateOf(root);
+
+        var counts = await CountsOf(library);
+
+        Assert.Equal(before, await StateOf(root));
+        Assert.False(await Pending(library));
+        await Change(library, AlbumsWithoutName.UnknownAlbum);
+        var there = await StateOf(root);
+        Assert.Equal(before.Select(t => t.AlbumId).Distinct().Count(), counts.Albums);
+        Assert.Equal(there.Select(t => t.AlbumId).Distinct().Count(), counts.AlbumsWithOtherChoice);
+
+        // Not scanned to the end yet, or not in Coral: not known
+        await TestDatabase.Context.MusicLibraries.Where(l => l.Id == library.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.LastScan, default(DateTime)));
+        Assert.Null(await CreateServices().IndexerService.CountAlbums(library.Id));
+        Assert.Null(await CreateServices().IndexerService.CountAlbums(Guid.NewGuid()));
+    }
+}

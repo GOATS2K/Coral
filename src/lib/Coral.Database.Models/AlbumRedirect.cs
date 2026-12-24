@@ -27,4 +27,10 @@ public class AlbumRedirect
     /// was kept.
     /// </summary>
     public List<Guid>? FavoritedBy { get; set; }
+
+    /// <summary>
+    /// The tracks that left the album when it was emptied. The old id only opens an album that has some of them. Null in
+    /// redirects of joined albums, and in those made before this was kept.
+    /// </summary>
+    public List<Guid>? TrackIds { get; set; }
 }

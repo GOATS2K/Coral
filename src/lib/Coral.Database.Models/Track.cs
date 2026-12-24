@@ -22,6 +22,7 @@ public class Track : BaseTable
     // The album this track's own tags make (see GetAlbumBulk): its name, year, totals and group key, and the album
     // artist tag and compilation flag. Usually the same as Album's. A joined album (AlbumJoins) holds one value for
     // all its tracks, and these let a track go back to its own album when the join no longer holds.
+    // On an Unknown Album, which has no year and totals, the year and totals are the file's own.
     // Null OwnAlbumName: not written yet.
     public string? OwnAlbumName { get; set; }
     public int? OwnReleaseYear { get; set; }
@@ -32,6 +33,11 @@ public class Track : BaseTable
     public bool OwnIsCompilation { get; set; }
     /// <summary>The file has an album tag (else OwnAlbumName is its folder's name). Null: scanned before it was kept.</summary>
     public bool? OwnAlbumTagged { get; set; }
+    /// <summary>
+    /// For a file without an album tag: the choice (<see cref="MusicLibrary.AlbumsWithoutName"/>) its folder was last
+    /// grouped by. After a change of the choice, only files that have another one are left to do. Null: not known.
+    /// </summary>
+    public AlbumsWithoutName? GroupedBy { get; set; }
 
     // The label, catalog number, UPC and release date this track's own tags give (ReleaseTags). Its album's are the
     // ones most of its tracks have (AlbumReleaseInfo), so they don't depend on which file a scan reads first.

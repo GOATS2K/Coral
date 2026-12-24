@@ -636,12 +636,17 @@ public partial class IndexerServiceTests
         };
         TestDatabase.Context.ArtistNameRules.Add(rule);
         await TestDatabase.Context.SaveChangesAsync();
+        // The service also marks the tracks whose album has another artist now
+        Task ToGroupAgain() => TestDatabase.Context.Tracks.Where(t => t.AudioFile.FilePath == two)
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.GroupedBy, (AlbumsWithoutName?)null));
+        await ToGroupAgain();
 
         await Regroup(library);
         Assert.Equal(before[0].AlbumId, await AlbumIdOf(two));
         Assert.Equal(await AlbumIdOf(one), await AlbumIdOf(two));
 
         await TestDatabase.Context.ArtistNameRules.Where(r => r.Id == rule.Id).ExecuteDeleteAsync();
+        await ToGroupAgain();
         await Regroup(library);
         Assert.Equal(before.Select(t => t.AlbumId), (await StateOf(root)).Select(t => t.AlbumId));
     }

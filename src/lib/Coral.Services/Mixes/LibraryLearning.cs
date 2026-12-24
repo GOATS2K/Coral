@@ -38,6 +38,9 @@ public class LibraryLearning(IEmbeddingService store, IServiceScopeFactory scope
     /// <summary>A mix waits: the missing fingerprints are made now.</summary>
     public void Hurry() => _wanted.Writer.TryWrite(true);
 
+    /// <summary>A mix waits, and <see cref="WantedAsync"/> hasn't told of it yet.</summary>
+    public bool Wanted => _wanted.Reader.Count > 0;
+
     /// <summary>Until a mix waits.</summary>
     public async Task WantedAsync(CancellationToken cancellationToken) => await _wanted.Reader.ReadAsync(cancellationToken);
 

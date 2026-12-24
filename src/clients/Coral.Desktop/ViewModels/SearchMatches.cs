@@ -26,6 +26,12 @@ public sealed record SearchMatch(Guid Id, SimpleTrackDto? Track = null, SimpleAl
     };
 }
 
+/// <summary>Loaded tracks that follow each other in the matches, from the first one's place.</summary>
+public sealed record SearchRun(int First, IReadOnlyList<SimpleTrackDto> Tracks);
+
+/// <summary>What joins a queue that has started: the tracks before it and after it.</summary>
+public sealed record QueueRest(IReadOnlyList<SimpleTrackDto> Before, IReadOnlyList<SimpleTrackDto> After);
+
 /// <summary>
 /// The matches of one search text and type: a place for each from the start, so the scroll bar is the whole list's, and
 /// 200 at a time from the server as their rows show. A new search makes a new one, so an answer for an older text has
@@ -89,13 +95,20 @@ public sealed class SearchMatches
     /// <summary>A page that failed: shown again, it is asked for again.</summary>
     public void Failed(int page) => _asked.Remove(page);
 
-    /// <summary>The tracks from one row to another (not included), or null when one of them hasn't loaded.</summary>
-    public IReadOnlyList<SimpleTrackDto>? Tracks(int from, int to)
+    /// <summary>
+    /// The loaded tracks around a row, within from and to (not included). Null when the row itself hasn't loaded. A row
+    /// from before the library changed is alone: its neighbours can be others now.
+    /// </summary>
+    public SearchRun? Loaded(int row, int from, int to)
     {
-        if (!Local)
-            for (var page = from / PageSize; page * PageSize < to; page++)
-                if (!_loaded.Contains(page)) return null;
-        var tracks = _items[from..to].Select(m => m?.Track).OfType<SimpleTrackDto>().ToList();
-        return tracks.Count == to - from ? tracks : null;
+        if (_items[row]?.Track is not { } track) return null;
+        if (!Here(row)) return new SearchRun(row, [track]);
+        var first = row;
+        var end = row + 1;
+        while (first > from && Here(first - 1)) first--;
+        while (end < to && Here(end)) end++;
+        return new SearchRun(first, _items[first..end].Select(m => m!.Track!).ToList());
+
+        bool Here(int i) => (Local || _loaded.Contains(i / PageSize)) && _items[i]?.Track is not null;
     }
 }

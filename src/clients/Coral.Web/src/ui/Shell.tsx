@@ -65,7 +65,7 @@ export function Rail() {
           {({ isActive }) => <><Icon size={22} active={isActive} /><span>{label}</span></>}
         </NavLink>
       ))}
-      <span className="avatar" aria-hidden="true">{user?.username[0]?.toUpperCase()}</span>
+      <Link to="/settings" className="avatar" aria-label="Settings" title="Settings">{user?.username[0]?.toUpperCase()}</Link>
     </nav>
   )
 }

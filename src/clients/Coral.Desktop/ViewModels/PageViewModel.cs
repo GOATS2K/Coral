@@ -145,13 +145,15 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
     protected bool Shows(MenuTarget? target) =>
         !DownloadedOnly || DownloadMarks.Of(target) is { } r && Shell.Downloads.HasLocal(r.Scope, r.Id);
 
-    /// <summary>The sort order, the view or the card columns changed: rebuild what's shown.</summary>
+    /// <summary>The sort order or the view changed: rebuild what's shown.</summary>
     public virtual void Resort()
     {
     }
 
-    /// <summary>The card columns changed (the window or the Up next panel): lay the cards out again.</summary>
-    public virtual void ColumnsChanged() => Resort();
+    /// <summary>The card columns changed (the window, the sidebar or the Up next panel). The grids lay themselves out.</summary>
+    public virtual void ColumnsChanged()
+    {
+    }
 
     // MARK: Loading and errors
 

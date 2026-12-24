@@ -252,7 +252,7 @@ function userRoutes(server: MockServer): Routes {
       const count = albums.find((a) => a.id === m[1])?.tracks?.filter((t) => t.durationInSeconds >= 60).length ?? 0
       return { json: { tracks: count } satisfies S['AnalysisQueuedDto'] }
     }],
-    ['GET', /^\/api\/Auth\/status$/, () => ({ json: { ...status, isAuthenticated: signedIn && !server.setup, requiresSetup: server.setup } })],
+    ['GET', /^\/api\/Auth\/status$/, () => ({ json: { ...status, isAuthenticated: signedIn && !server.setup, requiresSetup: server.setup, localSignInAvailable: server.local } })],
     ['POST', /^\/api\/Auth\/register$/, () => ({ json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] })],
     ['GET', /^\/api\/Onboarding\/system-info$/, () => ({ json: {} })],
     ['GET', /^\/api\/music-folders$/, () => ({ json: server.folders })],
@@ -281,6 +281,12 @@ function userRoutes(server: MockServer): Routes {
     ['DELETE', /^\/api\/gpu$/, () => { server.gpuCalls.push('remove'); server.gpu = { ...server.gpu, state: 'Available', heldScans: 0 }; return { status: 204 } }],
     ['POST', /^\/api\/Auth\/logout$/, () => { signedIn = false; return { status: 204 } }],
     ['POST', /^\/api\/Auth\/login$/, () => { signedIn = true; return { json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] } }],
+    ['POST', /^\/api\/Auth\/local$/, () => {
+      server.localCalls++
+      if (server.localRefusal) return { status: server.localRefusal }
+      signedIn = true
+      return { json: { deviceId: '00000000-0000-4000-8000-0000000000d1', user } satisfies S['LoginResponse'] }
+    }],
     ['GET', /^\/api\/albums\/([0-9a-f-]{36})$/, (m) => {
       const a = albums.find((x) => x.id === m[1])
       return a ? { json: favourite(a) } : { status: 404 }
@@ -330,6 +336,11 @@ type Hold = { re: RegExp; query?: string; count: number; release: () => void; he
 export class MockServer {
   holds: Hold[] = []
   setup = false
+  /** The server lets this device in without a password. */
+  local = false
+  /** How POST /api/Auth/local fails (403: refused), or 0. localCalls counts them all. */
+  localRefusal = 0
+  localCalls = 0
   folders: S['MusicFolderDto'][] = []
   role: S['UserRole'] = 'Admin'
   analysed: string[] = []

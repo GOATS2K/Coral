@@ -502,7 +502,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         try
         {
             var a = await Api.Artist(artist.Id);
-            var others = a.Releases.Where(r => r.Id != album.Id).OrderByDescending(r => r.ReleaseYear).Take(4)
+            var others = a.Releases.Where(r => r.Id != album.Id).NewestFirst().ThenBy(r => r.Name, Grid.Text).Take(4)
                 .Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
             _moreBy = others.Count > 0
                 ? new CardSection($"More by {artist.Name}", others, "See discography", () => Shell.OpenDiscography(artist.Id, artist.Name))
@@ -623,7 +623,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         _artist = artist;
         Name = artist.Name;
         Favorited = Shell.IsFavourite(Id, artist.Favorited);
-        var releases = artist.Releases.OrderByDescending(r => r.ReleaseYear).Take(6).Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
+        var releases = artist.Releases.NewestFirst().ThenBy(r => r.Name, Grid.Text).Take(6).Select(r => Shell.AlbumCard(r, r.TypeAndYear())).ToList();
         Releases.ShowInstead(releases.Count > 0 ? [new CardSection("Releases", releases, "See discography", () => Shell.OpenDiscography(Id, Name))] : []);
         var appears = artist.FeaturedIn.Concat(artist.RemixerIn).Concat(artist.InCompilation)
             .DistinctBy(a => a.Id).Take(6).Select(a => Shell.AlbumCard(a)).ToList();
@@ -649,7 +649,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     private async Task<List<SimpleTrackDto>> AllTracks()
     {
         if (_artist is null) return [];
-        var albums = await Task.WhenAll(_artist.Releases.OrderByDescending(r => r.ReleaseYear).Select(r => Api.Album(r.Id)));
+        var albums = await Task.WhenAll(_artist.Releases.NewestFirst().ThenBy(r => r.Name, Grid.Text).Select(r => Api.Album(r.Id)));
         return albums.SelectMany(a => a.Tracks.AlbumOrder()).ToList();
     }
 
@@ -698,7 +698,7 @@ public sealed partial class LibraryCard(string title, string? detail, string ico
     [ObservableProperty] private bool _dimmed;
     public Action? Blocked { get; init; }
 
-    /// <summary>Tracks: the sidebar has its row, so the card shows only in the tablet window (the rail has no Tracks).</summary>
+    /// <summary>Tracks: the sidebar has its row, so the card shows only with the rail (which has no Tracks).</summary>
     public bool SidebarRow { get; init; }
 
     [RelayCommand]
@@ -858,14 +858,13 @@ public sealed partial class SearchPageViewModel : PageViewModel
         _ = Run();
     }
 
-    /// <summary>The rows of cards and See all follow the columns, with no new search.</summary>
+    /// <summary>All's rows of cards and See all follow the columns, with no new search.</summary>
     public override void ColumnsChanged()
     {
         OnPropertyChanged(nameof(ShownAlbums));
         OnPropertyChanged(nameof(MoreAlbums));
         OnPropertyChanged(nameof(ShownArtists));
         OnPropertyChanged(nameof(MoreArtists));
-        if (_matches is { Type: not SearchType.Tracks }) ShowRows();
     }
     [ObservableProperty] private string _query = "";
     [ObservableProperty] private SearchFilter _filter = SearchFilter.All;
@@ -892,8 +891,8 @@ public sealed partial class SearchPageViewModel : PageViewModel
     public bool ShowArtists => All && Artists.Count > 0;
     /// <summary>All shows 4 tracks beside the Top result, one row of albums and one of artists. See all shows when there are more.</summary>
     public IEnumerable<TrackRowViewModel> ShownTracks => Tracks.Take(4);
-    public IEnumerable<CardViewModel> ShownAlbums => Albums.Take(Shell.CardColumns);
-    public IEnumerable<CardViewModel> ShownArtists => Artists.Take(Shell.CardColumns);
+    public IReadOnlyList<CardViewModel> ShownAlbums => Albums.Take(Shell.CardColumns).ToList();
+    public IReadOnlyList<CardViewModel> ShownArtists => Artists.Take(Shell.CardColumns).ToList();
     public bool MoreTracks => _totals.Tracks > 4;
     public bool MoreAlbums => _totals.Albums > Shell.CardColumns;
     public bool MoreArtists => _totals.Artists > Shell.CardColumns;
@@ -902,18 +901,10 @@ public sealed partial class SearchPageViewModel : PageViewModel
 
     // MARK: A filter's list
 
-    /// <summary>A filter's rows, one for every match: tracks, or cards in rows.</summary>
+    /// <summary>A filter's matches: a track row or a card for every one.</summary>
     public ObservableCollection<TrackRowViewModel> MatchRows { get; } = [];
-    public ObservableCollection<CardGridRow> MatchCards { get; } = [];
+    public ObservableCollection<CardViewModel> MatchCards { get; } = [];
     private SearchMatches? _matches;
-    /// <summary>The columns <see cref="MatchCards"/> is laid out in. The window can change while another page shows.</summary>
-    private int _columns = 1;
-
-    /// <summary>The page shows again: its cards are laid out for the width it has now.</summary>
-    public void ShownAgain()
-    {
-        if (_columns != Shell.CardColumns) ColumnsChanged();
-    }
 
     /// <summary>"8,910 tracks" under the pills; empty without a list.</summary>
     public string CountLine => All || _matches is not { Count: > 0 } m ? ""
@@ -934,13 +925,10 @@ public sealed partial class SearchPageViewModel : PageViewModel
         _ => SearchType.All,
     };
 
-    /// <summary>A row of the list was shown (a row of cards holds several matches): load its page if it isn't here.</summary>
-    public void Shown(int row)
+    /// <summary>A row or card of the list was shown: load its page if it isn't here.</summary>
+    public void Shown(int i)
     {
-        if (_matches is not { } m) return;
-        var n = m.Type == SearchType.Tracks ? 1 : _columns;
-        for (var i = row * n; i < (row + 1) * n; i++)
-            if (m.PageFor(i) is { } page) _ = LoadPage(m, page);
+        if (_matches is { } m && m.PageFor(i) is { } page) _ = LoadPage(m, page);
     }
 
     private async Task LoadPage(SearchMatches m, int page)
@@ -966,7 +954,8 @@ public sealed partial class SearchPageViewModel : PageViewModel
     {
         if (_matches is not { } m) return;
         if (m.Type == SearchType.Tracks) MatchRows[i].Become(Row(m, i));
-        else MatchCards[i / _columns].Cards[i % _columns].Become(Card(m, i));
+        // Another kind of card (a person's) is another tile.
+        else if (Card(m, i) is var card && !MatchCards[i].Become(card)) MatchCards[i] = card;
     }
 
     private TrackRowViewModel Row(SearchMatches m, int i) => m[i]?.Track is { } t
@@ -1009,49 +998,57 @@ public sealed partial class SearchPageViewModel : PageViewModel
     private void ShowRows()
     {
         var m = _matches;
-        _columns = Shell.CardColumns;
         var rows = Enumerable.Range(0, m?.Count ?? 0);
         MatchRows.ShowInstead(m is { Type: SearchType.Tracks } ? rows.Select(i => Row(m, i)).ToList() : []);
-        MatchCards.ShowInstead(m is { Type: not SearchType.Tracks } ? Grid.Rows(rows.Select(i => Card(m, i)), _columns) : []);
+        MatchCards.ShowInstead(m is { Type: not SearchType.Tracks } ? rows.Select(i => Card(m, i)).ToList() : []);
         PlayerChanged();
         RowsReplaced?.Invoke();
     }
 
     /// <summary>
-    /// The row's track, up to 100 matches before it for Previous and 500 from it on. At once when they are here (always
-    /// for a list on this computer), else the server's answers, 200 matches each.
+    /// The row's track, up to 100 matches before it for Previous and 500 from it on. It starts at once with the loaded
+    /// matches around it, and the server's answers fill the queue.
     /// </summary>
     private void PlayFrom(SearchMatches m, int index)
     {
         var from = Math.Max(0, index - ShellViewModel.QueueBefore);
         var to = Math.Min(m.Count, index + ShellViewModel.QueueMax);
-        Play(m.Query, m.Tracks(from, to), from, to, index);
+        Play(m.Query, m.Loaded(index, from, to), from, to, index);
     }
 
-    private void Play(string query, IReadOnlyList<SimpleTrackDto>? here, int from, int to, int index)
+    private void Play(string query, SearchRun? here, int from, int to, int index)
     {
         var context = new PlaybackContext(PlaybackContextKind.Search, Guid.Empty, query);
-        if (here is not null)
-        {
-            Shell.Play(here, index - from, context);
-            return;
-        }
-        _ = Shell.PlayFromServer(async () =>
-        {
-            var pages = Enumerable.Range(0, (to - from + SearchMatches.PageSize - 1) / SearchMatches.PageSize)
-                .Select(p => from + p * SearchMatches.PageSize)
-                .Select(at => Api.SearchPage(query, SearchType.Tracks, at, Math.Min(SearchMatches.PageSize, to - at)));
-            return (await Task.WhenAll(pages)).SelectMany(r => r.Tracks).Select(t => t.Simple()).ToList();
-        }, index - from, context, shuffleOff: false);
+        // Another device takes its queue in one command, and an unloaded row has nothing to start with: the whole answer first.
+        if (here is null || (Shell.Player.Remote is not null || !Shell.Player.CanPlayHere) && here.Tracks.Count < to - from)
+            _ = Shell.PlayFromServer(() => TracksFrom(query, from, to), index - from, context, shuffleOff: false);
+        else if (here.Tracks.Count == to - from)
+            Shell.Play(here.Tracks, index - from, context);
+        else
+            _ = Shell.PlayThenFill(here.Tracks, index - here.First, context, async () =>
+            {
+                var before = TracksFrom(query, from, here.First);
+                var after = TracksFrom(query, here.First + here.Tracks.Count, to);
+                return new QueueRest(await before, await after);
+            });
+    }
+
+    /// <summary>The server's tracks from one place to another (not included), 200 an answer.</summary>
+    private async Task<IReadOnlyList<SimpleTrackDto>> TracksFrom(string query, int from, int to)
+    {
+        var pages = Enumerable.Range(0, (to - from + SearchMatches.PageSize - 1) / SearchMatches.PageSize)
+            .Select(p => from + p * SearchMatches.PageSize)
+            .Select(at => Api.SearchPage(query, SearchType.Tracks, at, Math.Min(SearchMatches.PageSize, to - at)));
+        return (await Task.WhenAll(pages)).SelectMany(r => r.Tracks).Select(t => t.Simple()).ToList();
     }
 
     /// <summary>A track under All: on through all the matches, or the shown list when it is on this computer.</summary>
     private void PlayFromOverview(string query, int index)
     {
-        var local = DownloadedOnly || Shell.Offline || _totals.Tracks <= _tracks.Count;
+        var total = DownloadedOnly || Shell.Offline ? _tracks.Count : Math.Max(_totals.Tracks, _tracks.Count);
         var from = Math.Max(0, index - ShellViewModel.QueueBefore);
-        var to = Math.Min(local ? _tracks.Count : _totals.Tracks, index + ShellViewModel.QueueMax);
-        Play(query, local ? _tracks[from..to] : null, from, to, index);
+        var to = Math.Min(total, index + ShellViewModel.QueueMax);
+        Play(query, new SearchRun(from, _tracks[from..Math.Min(to, _tracks.Count)]), from, to, index);
     }
 
     /// <summary>The server went away: the list keeps the rows that have loaded. It is back: the whole list again.</summary>

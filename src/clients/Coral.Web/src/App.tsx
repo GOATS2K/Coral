@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-route
 import { useQuery } from '@tanstack/react-query'
 import { api, APIError, get, setUnauthorizedHandler, type User } from './api/client'
 import { clearUserData, keys, loadExcluded, scanFinished, scanMoved, usePlaylists } from './api/queries'
+import { panelLimits, sideLimits } from './lib/barWidths'
 import { onLibrary } from './lib/libraryHub'
 import { loadAlbums } from './lib/albums'
 import { startHub, stopHub } from './remote/hub'
@@ -19,9 +20,10 @@ import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
 import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
-import { currentAtom, isLightAtom, nowPlayingOpenAtom, systemDarkAtom, userAtom } from './state/atoms'
+import { currentAtom, isLightAtom, nowPlayingOpenAtom, panelWidthAtom, sideWidthAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
+import { Edge } from './ui/Edge'
 import { MenuHost } from './ui/MenuHost'
 import { HeldScanOffer } from './ui/GpuOffer'
 import { ToastHost } from './ui/Toast'
@@ -98,6 +100,8 @@ function Shell() {
           </Routes>
         </div>
         {open && playing && <NowPlayingPanel style={style} />}
+        <Edge side="left" atom={sideWidthAtom} limits={sideLimits} label="Width of the sidebar" />
+        {open && playing && <Edge side="right" atom={panelWidthAtom} limits={panelLimits} label="Width of Up next" />}
       </div>
       <PlayerBar />
       <NarrowChrome />
@@ -112,7 +116,8 @@ function Shell() {
   )
 }
 
-type Session = { setup: boolean; user: User | null; unreachable?: boolean }
+/** `local`: with no user, whether the server lets this device in without a password. Unset: not known, SignIn asks. */
+type Session = { setup: boolean; user: User | null; local?: boolean; unreachable?: boolean }
 
 async function loadSession(): Promise<Session> {
   try {
@@ -122,7 +127,7 @@ async function loadSession(): Promise<Session> {
     // cookie still works: ask it again.
     if (localStorage.getItem(signedOutKey)) {
       if (status.isAuthenticated) void endSession()
-      return { setup: false, user: null }
+      return { setup: false, user: null, local: status.localSignInAvailable }
     }
     // Local network: sign in as the owner without a password.
     if (!status.isAuthenticated && status.localSignInAvailable) {
@@ -131,9 +136,12 @@ async function loadSession(): Promise<Session> {
         return { setup: false, user: await get(api.GET('/api/Auth/me')) }
       } catch (e) {
         console.info('[app] local sign-in unavailable', e)
+        // The status said yes and the server refused: Sign in would be refused too.
+        return { setup: false, user: null, local: e instanceof APIError && e.status === 403 ? false : undefined }
       }
     }
-    return { setup: false, user: status.isAuthenticated ? await get(api.GET('/api/Auth/me')) : null }
+    if (!status.isAuthenticated) return { setup: false, user: null, local: false }
+    return { setup: false, user: await get(api.GET('/api/Auth/me')) }
   } catch (e) {
     console.warn('[app] status', e)
     // No server behind /api: the can't-reach state until it answers.
@@ -154,6 +162,7 @@ export default function App() {
   useTheme()
   const [user, setUser] = useAtom(userAtom)
   const [setup, setSetup] = useState(false)
+  const [local, setLocal] = useState<boolean>()
   const [down, setDown] = useState(false)
   const [tick, setTick] = useState(0)
   const recheck = () => setTick((t) => t + 1)
@@ -163,6 +172,7 @@ export default function App() {
     void loadSession().then((s) => {
       if (!live) return
       setSetup(s.setup)
+      setLocal(s.local)
       setDown(!!s.unreachable)
       setUser(s.user)
     })
@@ -184,6 +194,6 @@ export default function App() {
   if (user === undefined) return null
   if (down) return <CantReachPage onBack={recheck} />
   if (setup) return <Setup onDone={recheck} />
-  if (!user) return <SignIn onSignedIn={recheck} />
+  if (!user) return <SignIn local={local} onSignedIn={recheck} />
   return <BrowserRouter><Shell /></BrowserRouter>
 }

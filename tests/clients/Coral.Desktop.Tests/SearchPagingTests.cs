@@ -125,7 +125,7 @@ public class SearchPagingTests : IDisposable
             var scroller = Scroller(window);
             await Until(() => scroller.Extent.Height > 5000);
             scroller.Offset = new Vector(0, scroller.Extent.Height);
-            await Reached(() => page.MatchCards[^1].Cards[^1].Title == last);
+            await Reached(() => page.MatchCards[^1].Title == last);
             var place = scroller.Offset.Y;
             Assert.True(place > 5000);
 
@@ -200,28 +200,118 @@ public class SearchPagingTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task BackAtAnotherWidthLaysTheCardsOutAgain()
+    public async Task BackAtAnotherWidthShowsEveryCardAndLoadsTheRest()
     {
         var ui = await Shell();
-        var page = await Open(ui, SearchFilter.Albums);
-        var wide = ui.Shell.CardColumns;
-        var held = new TaskCompletionSource<SearchResult>();
-        _api.SearchPage("reef", SearchType.Albums, 200, 200, Arg.Any<CancellationToken>()).Returns(held.Task);
-        page.Shown(200 / wide);
+        var window = ui.Window(1440);
+        try
+        {
+            var page = await Open(ui, SearchFilter.Albums);
+            var wide = ui.Shell.CardColumns;
+            ui.Shell.GoPlaylistsCommand.Execute(null);
+            window.Width = 1024;
+            await Reached(() => ui.Shell.CardColumns < wide);
 
-        // The window gets narrower on another page, and a page of the list comes meanwhile.
-        ui.Shell.GoPlaylistsCommand.Execute(null);
-        ui.Shell.ContentWidth = 700;
-        var narrow = ui.Shell.CardColumns;
-        Assert.True(narrow < wide);
-        held.SetResult(Answer("reef", SearchType.Albums, 200, 200));
-        await Reached(() => page.MatchCards.SelectMany(r => r.Cards).ElementAt(399).Title == "Reef Album 399");
+            ui.Shell.GoBackCommand.Execute(null);
+            var scroller = Scroller(window);
+            await Reached(() => scroller.Extent.Height > 450 / ui.Shell.CardColumns * 150);
+            for (var y = 0d; y < scroller.Extent.Height; y += 600)
+            {
+                scroller.Offset = new Vector(0, y);
+                await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(30));
+            }
+            await Reached(() => page.MatchCards.All(c => c.Title.Length > 0));
+            Assert.Equal(_albums.Select(a => a.Name), page.MatchCards.Select(c => c.Title));
+        }
+        finally { window.Close(); }
+    }
 
-        ui.Shell.GoBackCommand.Execute(null);
-        Assert.All(page.MatchCards.SkipLast(1), r => Assert.Equal(narrow, r.Cards.Count));
-        page.Shown(page.MatchCards.Count - 1);
-        await Reached(() => page.MatchCards[^1].Cards[^1].Title == "Reef Album 449");
-        Assert.Equal(_albums.Select(a => a.Name), page.MatchCards.SelectMany(r => r.Cards).Select(c => c.Title));
+    /// <summary>The server's later pages wait until the test lets them go.</summary>
+    private TaskCompletionSource HoldPages()
+    {
+        var go = new TaskCompletionSource();
+        _api.SearchPage(Arg.Any<string>(), Arg.Any<SearchType>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(async ci =>
+        {
+            var answer = Answer(ci.ArgAt<string>(0), ci.ArgAt<SearchType>(1), ci.ArgAt<int>(2), ci.ArgAt<int>(3));
+            await go.Task;
+            return answer;
+        });
+        return go;
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ATrackStartsAtOnceAndTheRestJoinsWithoutARestart(bool shuffle)
+    {
+        var engine = new FakeEngine();
+        var ui = await ViewShell.Create(_api, engine, name: "search-pages", downloads: _store);
+        var page = await Open(ui, SearchFilter.Tracks);
+        ui.Player.Shuffle = shuffle;
+        // Loaded: 0 to 199 and 400 to 599. The clicked one has 50 loaded before it.
+        page.Shown(450);
+        await Reached(() => page.MatchRows[450].Track.Id != Guid.Empty);
+        var go = HoldPages();
+
+        page.MatchRows[450].PlayCommand.Execute(null);
+        Assert.Equal(_tracks[450].Id, ui.Player.Current?.Track.Id);
+        Assert.Equal(200, ui.Player.Queue.Count);
+        var entry = ui.Player.Current!.Id;
+        await Until(() => engine.Calls.Any(c => c.StartsWith("replace")));
+        ui.Player.SetPaused(true);
+        go.SetResult();
+        await Reached(() => ui.Player.Queue.Count == 600);
+
+        Assert.Equal(entry, ui.Player.Current!.Id);
+        Assert.Single(engine.Calls, c => c.StartsWith("replace"));
+        var all = _tracks.Skip(350).Take(600).Select(t => t.Id).ToList();
+        if (shuffle)
+        {
+            Assert.Equal(0, ui.Player.Index);
+            Assert.Equal(all.Order(), Queue(ui).Order());
+            Assert.NotEqual(all, Queue(ui));
+            ui.Player.Shuffle = false;
+            Assert.Equal(all.Count, Queue(ui).Count);
+        }
+        else
+        {
+            Assert.Equal(100, ui.Player.Index);
+            Assert.Equal(all, Queue(ui));
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("album")]
+    [InlineData("add")]
+    [InlineData("clear")]
+    public async Task WhatTheUserDoesMeanwhileDropsTheRest(string what)
+    {
+        var ui = await Shell();
+        var page = await Open(ui, SearchFilter.Tracks);
+        var go = HoldPages();
+        page.MatchRows[150].PlayCommand.Execute(null);
+        var other = Make.Track("Another");
+        if (what == "album") ui.Shell.Play([other], 0, new PlaybackContext(PlaybackContextKind.Album, Guid.NewGuid()));
+        else if (what == "add") ui.Player.Enqueue(other, null);
+        else ui.Player.ClearQueue();
+        var queue = Queue(ui);
+
+        go.SetResult();
+        await ServerModeViewTests.Pump(() => ui.Player.Queue.Count > 300, TimeSpan.FromMilliseconds(500));
+        Assert.Equal(queue, Queue(ui));
+    }
+
+    [AvaloniaFact]
+    public async Task AFailedRestLeavesTheTrackPlaying()
+    {
+        var ui = await Shell();
+        var page = await Open(ui, SearchFilter.Tracks);
+        _api.SearchPage(Arg.Any<string>(), Arg.Any<SearchType>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new CoralApiException(new ApiError { Error = "Broken" }, HttpStatusCode.InternalServerError));
+        page.MatchRows[150].PlayCommand.Execute(null);
+        await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(200));
+        Assert.Equal(_tracks[150].Id, ui.Player.Current?.Track.Id);
+        Assert.Equal(150, ui.Player.Queue.Count);
     }
 
     [AvaloniaFact]
@@ -350,7 +440,7 @@ public class SearchPagingTests : IDisposable
         }
         page.SetFilterCommand.Execute(SearchFilter.Albums);
         await Reached(() => page.CountLine == "1 album");
-        Assert.Equal("Low Tide", page.MatchCards[0].Cards[0].Title);
+        Assert.Equal("Low Tide", page.MatchCards[0].Title);
         page.SetFilterCommand.Execute(SearchFilter.All);
         await Reached(() => page.Tracks.Count == 1 && page.Albums.Count == 1 && page.Artists.Count == 1);
         ui.Shell.SearchText = "nothing like it";

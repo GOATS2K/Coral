@@ -545,11 +545,7 @@ public sealed partial class ShellViewModel : ObservableObject
             OnPropertyChanged(nameof(SearchText));
         }
         // Another Search page may have changed Recent searches since this one was built.
-        if (page is SearchPageViewModel search)
-        {
-            search.RefreshRecent();
-            search.ShownAgain();
-        }
+        if (page is SearchPageViewModel search) search.RefreshRecent();
         _ = page.EnsureLoaded();
     }
 
@@ -608,8 +604,24 @@ public sealed partial class ShellViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] private bool _tablet;
 
+    /// <summary>The icon rail shows: the tablet layout, or the sidebar pulled in. Set by the main window.</summary>
+    [ObservableProperty] private bool _railShown;
+
     /// <summary>Under this width the window uses the tablet layout.</summary>
     public const double TabletBelow = 1024;
+
+    /// <summary>The widths the user chose for the sidebar and Up next, saved with the other preferences.</summary>
+    public double SidebarWidth
+    {
+        get => BarWidths.Sidebar.Saved(Prefs.SidebarWidth);
+        set => SavePrefs(Prefs with { SidebarWidth = value });
+    }
+
+    public double UpNextWidth
+    {
+        get => BarWidths.UpNext.Saved(Prefs.UpNextWidth);
+        set => SavePrefs(Prefs with { UpNextWidth = value });
+    }
 
     [RelayCommand] private void GoSearch() => OpenSearch();
 
@@ -652,7 +664,10 @@ public sealed partial class ShellViewModel : ObservableObject
     /// </summary>
     public int CardColumns => Columns(ContentWidth);
 
-    public static int Columns(double contentWidth) => Math.Max(1, (int)((contentWidth - 2 * 32 + 24) / (150 + 24)));
+    public static int Columns(double contentWidth) => Math.Max(1, (int)((contentWidth - PageMargins + 24) / (150 + 24)));
+
+    /// <summary>The 32 gutters at both sides of a page.</summary>
+    public const double PageMargins = 2 * 32;
 
     [RelayCommand]
     private void ToggleNowPlaying() => NowPlayingOpen = !NowPlayingOpen && Player.Current is not null;
@@ -681,6 +696,29 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>And up to this many before the clicked row, for Previous.</summary>
     public const int QueueBefore = 100;
+
+    /// <summary>
+    /// Plays the tracks that are here at once; the rest of the list joins the queue around them when it comes, and the
+    /// playing track goes on. Pause, seek and skip don't matter. A play or a queue change by the user does: then the
+    /// rest is dropped.
+    /// </summary>
+    public async Task PlayThenFill(IReadOnlyList<SimpleTrackDto> here, int start, PlaybackContext context, Func<Task<QueueRest>> load)
+    {
+        var n = ++_plays;
+        Play(here, start, context);
+        var started = Queued();
+        try
+        {
+            var rest = await load();
+            if (n == _plays && Player.Current is { Auto: false } && Queued().SetEquals(started)) Player.FillAround(rest.Before, rest.After);
+        }
+        catch (CoralApiException e)
+        {
+            Failed(e);
+        }
+
+        HashSet<Guid> Queued() => Player.Queue.Where(q => !q.Auto).Select(q => q.Id).ToHashSet();
+    }
 
     private int _plays;
 

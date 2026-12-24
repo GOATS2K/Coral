@@ -15,6 +15,7 @@
   <Window.DataTemplates>
     <DataTemplate DataType="vm:HomePageViewModel"><v:HomeView /></DataTemplate>
     <DataTemplate DataType="vm:AlbumPageViewModel"><v:AlbumView /></DataTemplate>
+    <DataTemplate DataType="vm:MixPageViewModel"><v:MixView /></DataTemplate>
     <DataTemplate DataType="vm:ArtistPageViewModel"><v:ArtistView /></DataTemplate>
     <DataTemplate DataType="vm:PlaylistsPageViewModel"><v:PlaylistsView /></DataTemplate>
     <DataTemplate DataType="vm:DownloadsPageViewModel"><v:DownloadsView /></DataTemplate>
@@ -294,7 +295,10 @@
       <!-- Now playing panel (360px until it is dragged; its width is set in code), opened by Up next. -->
       <!-- Tablet: it lies over the content at the right, with the panel shadow (code). -->
       <Border Name="UpNextHost" Grid.Row="0" Grid.Column="2" HorizontalAlignment="Right" IsVisible="{Binding NowPlayingOpen}">
-        <v:NowPlayingPanel DataContext="{Binding NowPlaying}" />
+        <Panel DataContext="{Binding NowPlaying}">
+          <v:NowPlayingPanel IsVisible="{Binding ShowsUpNext}" />
+          <v:MixPanel IsVisible="{Binding ShowsTracklist}" />
+        </Panel>
       </Border>
 
       <!-- The edges that can be dragged, half over each side. -->

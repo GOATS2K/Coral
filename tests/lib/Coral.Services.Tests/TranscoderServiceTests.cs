@@ -144,6 +144,29 @@ public class TranscoderServiceTests : IDisposable
 
     // ---- encoding with FFmpeg ----
 
+    [SkippableFact]
+    public async Task AConvertedStream_BeginsAtItsStart_AndTheWholeOneIsBetter()
+    {
+        SkipUnlessScratchData();
+        var service = CreateService();
+        var track = TrackFor(await MakeSource("ten.flac", "-af", "apad=whole_dur=10", "-t", "10"));
+        var whole = new TranscodingJobRequest(track, "flac", OutputFormat.AAC, TranscodeOutput.Hls, Bitrate: 128);
+
+        var part = await service.StartJob(whole with { Start = 7 }, TranscodePriority.Playback);
+        await part.Completion;
+        Assert.Equal(7, part.Request.Start);
+        Assert.InRange(await PlaylistSeconds(part), 2.9, 3.2);
+
+        var all = await service.StartJob(whole, TranscodePriority.Playback);
+        await all.Completion;
+        Assert.NotEqual(part.Id, all.Id);
+        Assert.InRange(await PlaylistSeconds(all), 9.9, 10.2);
+        Assert.Equal(all.Id, (await service.StartJob(whole with { Start = 5 }, TranscodePriority.Playback)).Id);
+    }
+
+    private static async Task<double> PlaylistSeconds(TranscodingJob job) => (await File.ReadAllLinesAsync(job.ResultPath))
+        .Where(l => l.StartsWith("#EXTINF:")).Sum(l => double.Parse(l[8..].TrimEnd(','), System.Globalization.CultureInfo.InvariantCulture));
+
     [Fact]
     public async Task StartJob_NoEncoderForFormat_Throws()
     {

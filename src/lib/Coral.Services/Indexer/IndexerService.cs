@@ -1697,8 +1697,8 @@ public partial class IndexerService : IIndexerService
         await using var transaction = _context.Database.CurrentTransaction == null
             ? await _context.Database.BeginTransactionAsync()
             : null;
-        var returned = await ReturnFavorites();
-        returned.AddRange(await FollowOwnTracks());
+        await ReturnFavorites();
+        await FollowOwnTracks();
         var movedTracks = (await _context.AlbumMoves.Where(m => m.TrackId != Guid.Empty)
                 .Select(m => new { m.FromAlbumId, m.TrackId }).Distinct().ToListAsync())
             .ToLookup(m => m.FromAlbumId, m => m.TrackId);
@@ -1714,10 +1714,14 @@ public partial class IndexerService : IIndexerService
             var target = targets.OrderByDescending(t => inUse.Contains(t.Key)).ThenByDescending(t => t.Value).First().Key;
             // Apps keep album ids (downloads): the old id opens the album most of its tracks went to
             await AlbumRedirects.Add(_context, oldAlbumId, target, movedTracks[oldAlbumId].ToList());
-            // Every user's (the scan has no signed-in user), except users who have the target already
-            var gone = returned.Where(r => r.FromAlbumId == oldAlbumId).Select(r => r.UserId).ToList();
+            // Every user's (the scan has no signed-in user), except users who have the target already: theirs stands for
+            // both albums from now on
+            await _context.FavoriteAlbums.IgnoreQueryFilters()
+                .Where(f => f.AlbumId == target && f.WentBack
+                            && _context.FavoriteAlbums.IgnoreQueryFilters().Any(o => o.AlbumId == oldAlbumId && !o.WentBack && o.UserId == f.UserId))
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.WentBack, false));
             var moved = await _context.FavoriteAlbums.IgnoreQueryFilters()
-                .Where(f => f.AlbumId == oldAlbumId && !gone.Contains(f.UserId)
+                .Where(f => f.AlbumId == oldAlbumId && !f.WentBack
                             && !_context.FavoriteAlbums.IgnoreQueryFilters().Any(o => o.AlbumId == target && o.UserId == f.UserId))
                 .ExecuteUpdateAsync(set => set.SetProperty(f => f.AlbumId, target));
             if (moved > 0)
@@ -1736,50 +1740,46 @@ public partial class IndexerService : IIndexerService
         return emptied.Count;
     }
 
-    /// <summary>A favourite that went back from an album to the one it was on before.</summary>
-    private record ReturnedFavorite(Guid FromAlbumId, Guid UserId);
-
     /// <summary>
     /// An album that got its old id back is a favourite again for each user who had it as one then, and still has the
-    /// album that favourite went to. That album keeps its favourite while it has tracks.
+    /// album that favourite went to. That album keeps its favourite while it has tracks. Once: a favourite the user
+    /// removes after that stays removed, also while the redirect stays for an unfinished change.
     /// </summary>
-    private async Task<List<ReturnedFavorite>> ReturnFavorites()
+    private async Task ReturnFavorites()
     {
-        var returned = new List<ReturnedFavorite>();
-        foreach (var (albumId, old) in _albumsGivenBack)
+        foreach (var (albumId, old) in _albumsGivenBack.ToList())
         {
             // No tracks: an album of this key existed, or a stop came before they moved
             if (old.FavoritedBy.Count == 0 || !await _context.Tracks.AnyAsync(t => t.AlbumId == albumId))
                 continue;
-            if (await AlbumRedirects.Resolve(_context, old.ToAlbumId) is not { } from || from == albumId)
-                continue;
-            returned.AddRange(await ReturnFavorites(from, albumId, old.FavoritedBy));
+            if (await AlbumRedirects.Resolve(_context, old.ToAlbumId) is { } from && from != albumId)
+                await ReturnFavorites(from, albumId, old.FavoritedBy);
+            await _context.AlbumRedirects.Where(r => r.FromAlbumId == albumId)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.FavoritedBy, (List<Guid>?)null));
+            _albumsGivenBack[albumId] = old with { FavoritedBy = [] };
         }
-        return returned;
     }
 
     /// <summary>
     /// Old ids whose tracks all left the album they open (<see cref="AlbumRedirects.FollowTracks"/>) open the album
     /// most of them are on now. When they came out of an Unknown Album, the old album's favourites go there too.
     /// </summary>
-    private async Task<List<ReturnedFavorite>> FollowOwnTracks()
+    private async Task FollowOwnTracks()
     {
-        var returned = new List<ReturnedFavorite>();
         foreach (var home in await AlbumRedirects.FollowTracks(_context))
-            returned.AddRange(await ReturnFavorites(home.FromAlbumId, home.ToAlbumId, home.FavoritedBy));
-        return returned;
+            await ReturnFavorites(home.FromAlbumId, home.ToAlbumId, home.FavoritedBy);
     }
 
     /// <summary>The favourite of each of these users who still has album <paramref name="from"/> as one.</summary>
-    private async Task<List<ReturnedFavorite>> ReturnFavorites(Guid from, Guid to, IReadOnlyList<Guid> users)
+    private async Task ReturnFavorites(Guid from, Guid to, IReadOnlyList<Guid> users)
     {
         if (users.Count == 0)
-            return [];
+            return;
         var favorites = await _context.FavoriteAlbums.IgnoreQueryFilters().AsNoTracking()
             .Where(f => f.AlbumId == from && users.Contains(f.UserId))
             .Select(f => new
             {
-                f.UserId, f.CreatedAt,
+                f.Id, f.UserId, f.CreatedAt,
                 Has = _context.FavoriteAlbums.IgnoreQueryFilters().Any(o => o.AlbumId == to && o.UserId == f.UserId),
             })
             .ToListAsync();
@@ -1788,7 +1788,9 @@ public partial class IndexerService : IIndexerService
             Id = Guid.NewGuid(), AlbumId = to, UserId = f.UserId, CreatedAt = f.CreatedAt, UpdatedAt = DateTime.UtcNow,
         }));
         await _context.SaveChangesAsync();
-        return favorites.Select(f => new ReturnedFavorite(from, f.UserId)).ToList();
+        var wentBack = favorites.Select(f => f.Id).ToList();
+        await _context.FavoriteAlbums.IgnoreQueryFilters().Where(f => wentBack.Contains(f.Id))
+            .ExecuteUpdateAsync(set => set.SetProperty(f => f.WentBack, true));
     }
 
     private async Task<MusicLibrary> GetLibrary(MusicLibrary library)

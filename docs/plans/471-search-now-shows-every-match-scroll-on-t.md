@@ -71,9 +71,19 @@ takes over 0.5 s.
 - **Place:** a page can keep its scroll position when you leave it. Only Search uses this. Back and Forward set it
   again, and the search field shows the page's text again.
 - **The library changed:** the list loads again in place: its total, and the pages on screen.
-- **Downloaded only:** the lists come from the downloads on this computer, with the server's word rule (each word
-  starts a word of the title, artist or album). Today the toggle filters the first 24 matches, so most downloaded
-  matches are missing. Filtering pages from the server could load every match.
+- **Downloaded only:** today the toggle filters the first 24 matches, so most downloaded matches are missing. Paging
+  the server until enough downloaded rows show could load every match. So the list is made of two parts:
+  1. The server's first page for the text, filtered to what is downloaded, as today (24 under All, 200 under a filter).
+     So everything the toggle finds today is still found, also by a merged-away spelling ("Dj Marky"). Offline, this is
+     the saved answer, if there is one.
+  2. Then the other downloads that match on this computer. The server already sends each downloaded track's search text
+     (`DownloadTrackDto.SearchText`: title, artists, album, year, genres, label, catalogue number, ISRC). Desktop drops
+     it today. `DownloadEntry` now saves it, and each word of the search must start a word of it, as on the server. An
+     album or artist matches when one of its downloaded tracks does.
+
+  Downloads from before this change have no saved search text. Part 2 finds them by title, artist, album and genre.
+  Found only by year, label or catalogue number, and past the server's first page, they stay missing until they are
+  downloaded again. The count is that of the list shown.
 - **Offline:** the first page as last saved on this computer. Later pages are not saved.
 
 ### 4. Play on a track (web and desktop)
@@ -83,7 +93,14 @@ on, that row plays first and the rest follow in random order. It works under All
 alone.
 
 Search gives at most 200 a request, so this takes up to three requests, sent together. An answer that comes after the
-user started something else is dropped. `playFromServer` (web) and `PlayFromServer` (desktop) move out of the Tracks
+user started something else is dropped.
+
+**Desktop, Downloaded only or offline:** a click sends no request. It plays from the list on the page, as the Tracks page
+does with `_offline`, with the same 100 before and 500 on. The list remembers that it is a local one, so a row's number
+is never used as a place in the server's results. When the connection goes away after a list has loaded, a click plays
+from the loaded rows around it, up to the first row that hasn't loaded.
+
+`playFromServer` (web) and `PlayFromServer` (desktop) move out of the Tracks
 page so both pages use them.
 
 ### Copy
@@ -101,7 +118,7 @@ page so both pages use them.
 - Desktop: `ViewModels/Pages.cs`, `ViewModels/PagedMatches.cs` (new), `ViewModels/LibraryPages.cs`,
   `ViewModels/PageViewModel.cs`, `ViewModels/ShellViewModel.cs`, `Views/SearchView.axaml(.cs)`,
   `Views/MainWindow.axaml.cs`, `Api/CoralApi.cs` (a search call with an offset; later pages stay out of the saved
-  answers), and a new `SearchPagingTests.cs`.
+  answers), `Services/Downloads.cs` (saves the search text), and a new `SearchPagingTests.cs`.
 - `docs/design/web/README.md`, Search: the count line, See all, paging, place, and Play.
 
 `src/clients` is outside this task's area, but the change is mostly there.
@@ -113,7 +130,11 @@ page so both pages use them.
   the count; each See all; new text starts at the top; a held answer for old text never shows; Back returns to the
   place; a row past the first page plays 100 before and 500 on; an album started meanwhile keeps its queue; a page that
   fails doesn't ask in a loop.
-- **Desktop:** the same rules on the view model and in the real window, plus Downloaded only and offline.
+- **Desktop:** the same rules on the view model and in the real window. Also:
+  - Offline, and with Downloaded only on, a click plays that track and the shown list after it, with no request.
+  - Downloaded only finds a download past the server's first page by year, genre, label and catalogue number, and one
+    that only the server's answer finds (a merged-away spelling).
+  - A saved downloads file without search text still opens, and its tracks are found by title, artist, album and genre.
 - The whole server, web and desktop suites, and eslint.
 - **By hand, 27,000 tracks, a one-letter search, before and after:** time to the first row, frames while scrolling to
   the end, time from click to the queue, and the number of requests. Screenshots of web (phone and desktop) and the

@@ -44,7 +44,7 @@
     <Grid Name="Frame" RowDefinitions="*,Auto" ColumnDefinitions="240,*,Auto" IsVisible="{Binding IsSignedIn}" Classes.tablet="{Binding Tablet}">
 
       <!-- Sidebar: vibrancy/Mica tint, or solid on Linux (set in code). -->
-      <Border Name="Sidebar" Grid.Row="0" Grid.Column="0" IsVisible="{Binding !Tablet}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
+      <Border Name="Sidebar" Grid.Row="0" Grid.Column="0" IsVisible="{Binding !RailShown}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
         <DockPanel Name="SidebarPanel" Margin="12,52,12,16" LastChildFill="True">
           <StackPanel DockPanel.Dock="Top">
             <StackPanel Name="Brand" Orientation="Horizontal" Spacing="12" Height="40" Margin="8,0,0,16" Background="Transparent">
@@ -159,9 +159,9 @@
         </DockPanel>
       </Border>
 
-      <!-- Tablet (under 1024 wide): the 76px icon rail in the sidebar's place, with the same tint and hairline.
+      <!-- Tablet (under 1024 wide), or the sidebar pulled in: the 76px icon rail in the sidebar's place, with the same tint and hairline.
            Home, Artists, Albums, Playlists, Search; the initial circle at the bottom opens the rest and Settings. -->
-      <Border Name="Rail" Grid.Row="0" Grid.Column="0" IsVisible="{Binding Tablet}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
+      <Border Name="Rail" Grid.Row="0" Grid.Column="0" IsVisible="{Binding RailShown}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
         <DockPanel Name="RailPanel" Margin="8,52,8,16">
           <Image Name="RailLogo" DockPanel.Dock="Top" Source="avares://Coral.Desktop/Assets/logo.png" Width="36" Height="36" Margin="0,4,0,16" />
           <Button Name="RailAccount" DockPanel.Dock="Bottom" Classes="plain rail" ToolTip.Tip="More" AutomationProperties.Name="More"
@@ -292,14 +292,20 @@
         </Border>
       </Panel>
 
-      <!-- Now playing panel (360px), opened by Up next. -->
+      <!-- Now playing panel (360px until it is dragged; its width is set in code), opened by Up next. -->
       <!-- Tablet: it lies over the content at the right, with the panel shadow (code). -->
-      <Border Name="UpNextHost" Grid.Row="0" Grid.Column="2" Width="360" HorizontalAlignment="Right" IsVisible="{Binding NowPlayingOpen}">
+      <Border Name="UpNextHost" Grid.Row="0" Grid.Column="2" HorizontalAlignment="Right" IsVisible="{Binding NowPlayingOpen}">
         <Panel DataContext="{Binding NowPlaying}">
           <v:NowPlayingPanel IsVisible="{Binding ShowsUpNext}" />
           <v:MixPanel IsVisible="{Binding ShowsTracklist}" />
         </Panel>
       </Border>
+
+      <!-- The edges that can be dragged, half over each side. -->
+      <c:BarEdge Name="SidebarEdge" Grid.Row="0" Grid.Column="0" Width="9" HorizontalAlignment="Right" Margin="0,0,-5,0"
+                 Limits="{x:Static s:BarWidths.Sidebar}" AutomationProperties.Name="Width of the sidebar" />
+      <c:BarEdge Name="UpNextEdge" Grid.Row="0" Grid.Column="2" Width="9" HorizontalAlignment="Left" Margin="-4,0,0,0"
+                 Limits="{x:Static s:BarWidths.UpNext}" OnRight="True" AutomationProperties.Name="Width of Up next" />
 
       <!-- Toast: centred on the window, so it sits over the player bar's Play, 20px above the bar (over the Up next
            panel too when it is open); 8 s with Undo, 4 without, held while hovered or focused. -->

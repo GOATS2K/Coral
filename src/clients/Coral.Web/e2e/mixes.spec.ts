@@ -233,6 +233,11 @@ test('the player shows the tune of the moment, and Next and Previous go from tun
     await expect(page.locator('.player .slider .mark')).toHaveCount(2)
     await page.getByRole('button', { name: 'Up next' }).click()
     await expect(page.getByRole('complementary', { name: 'Tracklist' }).locator('.playing')).toContainText('ID - ID')
+    // The tracklist has Up next's edge, and its width
+    const width = async () => (await page.getByRole('complementary', { name: 'Tracklist' }).boundingBox())!.width
+    const from = await width()
+    await page.getByRole('separator', { name: 'Width of Up next' }).press('ArrowLeft')
+    await expect.poll(width).toBeGreaterThan(from)
   }
   // Past the last tune the queue moves on
   await next.click()

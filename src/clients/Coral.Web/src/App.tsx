@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-route
 import { useQuery } from '@tanstack/react-query'
 import { api, APIError, get, setUnauthorizedHandler, type User } from './api/client'
 import { mixesChanged, clearUserData, keys, loadExcluded, scanFinished, scanMoved, usePlaylists } from './api/queries'
+import { panelLimits, sideLimits } from './lib/barWidths'
 import { onLibrary } from './lib/libraryHub'
 import { loadAlbums } from './lib/albums'
 import { startHub, stopHub } from './remote/hub'
@@ -19,9 +20,10 @@ import { Playlists } from './pages/Playlists'
 import { Queue } from './pages/Queue'
 import { Search } from './pages/Search'
 import { Account, Appearance, HiddenTracks, ManageArtists, MusicFolders, Sessions, Settings, SoundAnalysis } from './pages/Settings'
-import { currentAtom, isLightAtom, nowPlayingOpenAtom, systemDarkAtom, userAtom } from './state/atoms'
+import { currentAtom, isLightAtom, nowPlayingOpenAtom, panelWidthAtom, sideWidthAtom, systemDarkAtom, userAtom } from './state/atoms'
 import { NowPlayingPanel } from './ui/NowPlaying'
 import { PlayerBar } from './ui/Player'
+import { Edge } from './ui/Edge'
 import { MenuHost } from './ui/MenuHost'
 import { MixPage, MixPanel } from './ui/Tracklist'
 import { shownMixAtom } from './state/tracklist'
@@ -103,6 +105,8 @@ function Shell() {
           </Routes>
         </div>
         {open && playing && <SidePanel style={style} />}
+        <Edge side="left" atom={sideWidthAtom} limits={sideLimits} label="Width of the sidebar" />
+        {open && playing && <Edge side="right" atom={panelWidthAtom} limits={panelLimits} label="Width of Up next" />}
       </div>
       <PlayerBar />
       <NarrowChrome />

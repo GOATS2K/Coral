@@ -32,6 +32,10 @@ on one Mac, so a flaky or slow test holds up every pull request in the queue.
   offline. Every run that doesn't need it pays the whole timeout (`openTrackMenu` paid 2 s per call). Wait for
   whichever of the two outcomes comes first: `waitForEither(a, b, timeout:)`.
 
+- A test that needs a download to be still running starts Coral through `HeldDownloads`: it holds the files until the test
+  lets them go (`BackgroundDownloadsUITests`). Never count on a slow album: the server keeps its transcodes, and a
+  small album is done in a second.
+
 ## Tap
 
 - Never call `.tap()` on an element you only waited for with `appears`. Use one of these:

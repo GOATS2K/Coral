@@ -63,19 +63,21 @@ It fails with "no download card on the Lock Screen", before it closes Coral:
    `holdNowPlaying` is on (still one lock screen write). The later line stays: an mpv event can come in between.
    A take-over that starts paused (`play: false`) stays paused. A play after the end of the queue also shows the
    loading ring at once now.
-2. **The app**, `Coral/Player/DownloadsAwake.swift`: `keptRunning` is also false while the player shows an error. When
-   the link can't be loaded, `paused` stays false with no sound, and nothing keeps Coral running. The downloads are
+2. **The app**, `Coral/Player/DownloadsAwake.swift`: `keptRunning` is also false when a track failed before any sound
+   came (an error while it waits). When the link can't be loaded, `paused` stays false with no sound, and nothing keeps Coral running. The downloads are
    then handed to iOS too. A track that only loads still counts as playing, so a track change never moves them.
 3. **`testAutoplay`**: `-uitest-reset` also clears the saved Autoplay switch, before `Player` reads it
    (`CoralApp.init`, inside `#if DEBUG`). Every UI test then starts with Autoplay on, as a new install does.
 4. **The two background download tests** (`testAlbumFinishesAfterCoralIsClosed`, `testAlbumFinishesInTheBackground`):
-   - A small slow server in the UI test runner (`SlowDownloads`, Network.framework). It passes everything on to the
-     test server and limits file downloads (`/api/stream/tracks/{id}/file`) to a set speed. Coral signs in through it.
-     So the time no longer depends on the album, its quality or the server's saved conversions.
+   - They move to a class of their own, `BackgroundDownloadsUITests`, because Coral starts with another server address.
+   - A small server in the UI test runner (`HeldDownloads`, Network.framework) stands between Coral and the test server.
+     It lets a third of the album's files through and holds the others until the test lets them go. Everything else
+     passes. So the time no longer depends on the album, its quality or the server's saved conversions. (The plan first
+     said a set speed. Holding is exact for any album size.)
    - The test waits for Allow or the coloured bar, whichever comes first, and taps Allow when it is there.
-   - The speed goes up once the card has shown and Coral is closed, so the test stays short.
-   - All of today's checks stay: the card shows, it goes without Coral, the album is listed as downloaded. One is new:
-     the album shows Downloaded on the first look after the next launch, so files fetched after opening don't count.
+   - All of today's checks stay: the card shows, it goes without Coral, the album is listed as downloaded. Two are
+     tighter. The files left are held again before Coral opens, so files fetched after opening can't count. The card
+     must go within 90 s: after 2 minutes an old card turns grey, which looked like "gone".
 
 No copy and no design change.
 
@@ -92,11 +94,10 @@ below, and check that a signed-out player (no track) stays paused.
 - `src/clients/Coral.iOS/Coral/Player/Player+Engine.swift`
 - `src/clients/Coral.iOS/Coral/Player/DownloadsAwake.swift`
 - `src/clients/Coral.iOS/Coral/App/CoralApp.swift`
-- `src/clients/Coral.iOS/CoralTests/PlayerNowPlayingTests.swift`, `LockScreenCommandTests.swift`,
-  `DownloadLinkTests.swift` (new tests)
-- `src/clients/Coral.iOS/CoralUITests/DownloadsUITests.swift`
-- `src/clients/Coral.iOS/CoralUITests/SlowDownloads.swift` (new)
-- `docs/ios-ui-tests.md`: a line about `SlowDownloads`
+- `src/clients/Coral.iOS/CoralTests/PlayerPausedTests.swift` (new), `DownloadLinkTests.swift` (a new test)
+- `src/clients/Coral.iOS/CoralUITests/DownloadsUITests.swift` (the two tests move out)
+- `src/clients/Coral.iOS/CoralUITests/BackgroundDownloadsUITests.swift` (new), `HeldDownloads.swift` (new)
+- `docs/ios-ui-tests.md`: `HeldDownloads`; `CLAUDE.md`: the note about these tests
 
 ## Tests
 
@@ -116,7 +117,7 @@ below, and check that a signed-out player (no track) stays paused.
   remote control tests, since they read `paused`.
 - `testPreviousFromAutoplayGoesToQueue`, `testShuffleThenAutoplay`, `testDownloadAlbum`, and what
   `scripts/ci-smoke-tests.sh` picks.
-- By hand: open Coral and play an album with the server slowed (`work/slow_proxy.py`, holding the link): Pause and the
+- By hand: open Coral and play an album with the server slowed (the link held for 8 s): Pause and the
   loading ring show at once, on the mini player and Now playing. Then the same with the server stopped.
 - By hand: download with music playing, then with music paused, and leave Coral.
 

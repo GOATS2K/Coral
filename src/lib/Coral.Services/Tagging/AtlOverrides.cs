@@ -15,6 +15,7 @@ public static class AtlOverrides
         [TagKeys.Compilation] = ["COMPILATION", "TCMP", "cpil", "itunescompilation"],
         [TagKeys.Upc] = ["UPC", "BARCODE", "EAN"],
         [TagKeys.Label] = ["LABEL", "ORGANIZATION"],
+        [TagKeys.CatalogNumber] = ["CATALOGNUMBER", "CATALOG", "LABELNO"],
     };
 
     /// <param name="overrides">Key → value; null removes the tag.</param>
@@ -50,6 +51,7 @@ public static class AtlOverrides
                     break;
                 case TagKeys.CatalogNumber:
                     track.CatalogNumber = value ?? "";
+                    SetField(track, key, value);
                     break;
                 case TagKeys.Date:
                     SetDate(track, value);

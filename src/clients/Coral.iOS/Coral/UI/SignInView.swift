@@ -316,7 +316,7 @@ struct SignInView: View {
             error = SignInError(field: .server, message: "Enter a valid server address")
             return
         }
-        let wasLocal = localSignIn
+        let wasLocal = localSignIn, asked = server
         do {
             // With the card showing, a username saved from before stays out of it.
             try await app.signIn(server: server, username: wasLocal ? "" : username, password: wasLocal ? "" : password)
@@ -325,6 +325,8 @@ struct SignInView: View {
         } catch APIError.forbidden(let message) where wasLocal {
             // The server refused it after all (it turned local sign-in off, or this address isn't trusted).
             Log.auth.error("local sign in refused: \(message, privacy: .public)")
+            // A late refusal says nothing about an address typed since.
+            guard server == asked else { return }
             local = false
             self.error = SignInError(field: .password, message: "Enter your username and password")
         } catch APIError.unauthorized {

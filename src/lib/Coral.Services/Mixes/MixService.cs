@@ -48,7 +48,7 @@ public partial class MixService(
     LibraryLearning learning,
     MixQueue queue,
     IMixEvents events,
-    IArtworkMappingHelper artworks,
+    IAlbumMappingHelper albums,
     IFavoritedMappingHelper favorites) : IMixService
 {
     /// <summary>Longer tracks can get a tracklist: sound analysis takes the others as tunes.</summary>
@@ -312,7 +312,7 @@ public partial class MixService(
     {
         var wanted = ids.OfType<Guid>().Distinct().ToList();
         var tracks = await context.Tracks.Where(t => wanted.Contains(t.Id)).ProjectToTrackDto().ToDictionaryAsync(t => t.Id);
-        await artworks.MapArtworksToAlbums(tracks.Values.Select(t => t.Album));
+        await albums.MapAlbums(tracks.Values.Select(t => t.Album));
         await favorites.MapFavoritedToTracks(tracks.Values);
         return tracks;
     }

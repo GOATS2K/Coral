@@ -34,7 +34,7 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
     private LibraryLearning Learning => _learning ??= new LibraryLearning(_store,
         new ServiceCollection().AddSingleton(Db).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), _time) { StoreClosed = () => _storeClosed };
 
-    private MixService Mixes() => new(Db, Learning, _queue, _events, new ArtworkMappingHelper(Db), new FavoritedMappingHelper(Db));
+    private MixService Mixes() => new(Db, Learning, _queue, _events, new AlbumMappingHelper(Db), new FavoritedMappingHelper(Db));
     private MixSearches Searches() => new(Db, Learning, NullLogger<MixSearches>.Instance);
 
     private async Task Start()

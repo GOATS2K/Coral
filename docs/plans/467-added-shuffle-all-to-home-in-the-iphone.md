@@ -1,4 +1,4 @@
-# 467: Tracks and its Shuffle are easy to reach on the iPhone
+# 467: Shuffle and the Tracks page work with a very large library on the iPhone
 
 ## In the app now
 
@@ -15,24 +15,18 @@ debug setting `CORAL_DEBUG_TRACK_COPIES=46` repeats those tracks, which gives 27
 
 ## Goal
 
-- Tracks is easy to find and reach, with no big button on Home.
 - Shuffle follows #466: up to 500 random tracks from one request, in a new order each time, without tracks over
   20 minutes and hidden tracks. It is never refilled. It starts at once, also with 30,000 tracks.
-- Home opens as fast as now.
+- The Tracks page opens fast and scrolls smoothly with 30,000 tracks.
+- Home does not change. The way in stays Playlists > Tracks. A Library page, a task of its own, gives Tracks its new
+  way in.
 
 The task's older lines "nothing repeats before everything has played" and "Shuffle all on Home" are dropped, as in #466.
 
-## 1. The way to Tracks: a pill on Home (UI on this branch, chosen by the user)
+## 1. The way to Tracks stays as it is
 
-A small "Tracks" pill in Home's top bar, beside the account button. That space is empty today, so nothing on Home
-moves. Tracks is one tap from launch, Shuffle is two. The Playlists tab and its Tracks row stay as they are. The pill
-scrolls away with the bar, like the other tabs' controls.
-
-- Empty library: no pill.
-- Very large library: the same pill.
-- Offline: the pill shows only when something is downloaded.
-
-The pill makes no request and only checks whether there are albums or downloads, so Home opens as fast as now.
+Playlists > Tracks, as today. Home, the tab bar and the Playlists tab keep their look. The Library page is designed and
+built in its own task.
 
 ## 2. Shuffle, Play and a tap on a row
 
@@ -82,7 +76,6 @@ The endpoints are in main and answer on the test server. Nothing is missing.
 
 ## Copy
 
-- — → "Tracks" (the pill)
 - — → "Can’t shuffle. Try again."
 - — → "Can’t play. Try again."
 
@@ -90,8 +83,6 @@ The two error lines are #466's.
 
 ## Files (in `src/clients/Coral.iOS`)
 
-- `Coral/UI/Collections/TracksPill.swift`, `UI/HubView.swift`, `UI/Components.swift` (a pill with a glyph): on this
-  branch.
 - `Coral/UI/Playlists/PlaylistsPage.swift`: the Tracks row's count from the page's total.
 - `Coral/UI/Collections/TracksView.swift`: reads pages.
 - `Coral/App/LibraryTracks.swift`: pages, total, Find and sort through the server; the local list for offline.
@@ -100,7 +91,7 @@ The two error lines are #466's.
   and Sign out): the saved hidden ids.
 - `Coral/App/Playlists.swift`, `UI/OfflineViews.swift`: a notice with no cover (on this branch).
 - `openapi/openapi-generator-config.yaml`: `TrackPage` and `Shuffle` in, `Tracks` out. Then `scripts/generate-client.sh`.
-- `docs/design/ios/README.md`: Home's Tracks pill, Shuffle's rules, the "#" order, the notice with no cover.
+- `docs/design/ios/README.md`: Shuffle's rules, the "#" order, the notice with no cover.
 
 ## Tests
 
@@ -114,7 +105,7 @@ The two error lines are #466's.
   banner and keeps the queue (the first row too), Play and Shuffle use only downloaded tracks, no request is sent, and a
   request that fails on the way does the same; a Shuffle, Play or row answer after Sign out, and after a new sign-in,
   starts nothing and shows no notice. `TrackListTests` changes with the list.
-- **UI** (`TracksUITests`, coral service): the Home pill opens Tracks; Shuffle plays; two Shuffles give two queues;
+- **UI** (`TracksUITests`, coral service): Playlists > Tracks opens the page; Shuffle plays; two Shuffles give two queues;
   Find then Shuffle plays only matches. Then `LibraryUITests`, `PlaylistsUITests`, `OfflineUITests` and the smoke tests.
 - **By hand, for the report:** Release build with 30,000 tracks, before and after: time to Home's first frame, time to
   the first row of Tracks, time from Shuffle to sound, and main-thread time while scrolling. The library is a scratch
@@ -122,13 +113,14 @@ The two error lines are #466's.
 
 ## Designs
 
-Real views with the coral service's music, dark and light. Repeated rows come from the repeated test tracks.
-The empty library is a real server with no music. The failed Shuffle is the real notice, triggered by hand.
-Not shot: offline with downloads.
+Only the Tracks page: Shuffle fails (dark and light) and the empty library. They are the real page with the coral
+service's music. Repeated rows come from the repeated test tracks. The empty library is a real server with no music.
+The failed Shuffle is the real notice, triggered by hand.
 
 ## Settled by the user
 
-- The Home pill. The two other designs and the switch between them are deleted from this branch.
+- No pill on Home: the user found it "a bit unintuitive". It and the other designs are deleted from this branch.
+- A Library page takes its place, as a task of its own. Until then the way in is Playlists > Tracks.
 - "#" comes first on the Tracks page, as on web and desktop.
 - The endless "Loading your library…" on an empty library is a task of its own, filed by the operator. This task leaves
   it as it is.

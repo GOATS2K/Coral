@@ -16,3 +16,18 @@ export function useWindowed<T>(items: T[], key: unknown) {
   }, [key, n])
   return { shown: items.slice(0, n), sentinel: n < items.length ? <div ref={sentinel} style={{ height: 1 }} /> : null }
 }
+
+/** A sentinel that calls `more` as it nears the view (800px ahead), for lists the server pages. */
+export function useMore(active: boolean, more: () => void, key: unknown) {
+  const sentinel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = sentinel.current
+    if (!el || !active) return
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) more()
+    }, { rootMargin: '800px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [active, more, key])
+  return active ? <div ref={sentinel} style={{ height: 1 }} /> : null
+}

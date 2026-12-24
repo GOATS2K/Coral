@@ -698,6 +698,9 @@ public sealed partial class LibraryCard(string title, string? detail, string ico
     [ObservableProperty] private bool _dimmed;
     public Action? Blocked { get; init; }
 
+    /// <summary>Tracks: the sidebar has its row, so the card shows only in the tablet window (the rail has no Tracks).</summary>
+    public bool SidebarRow { get; init; }
+
     [RelayCommand]
     private void Open()
     {
@@ -761,6 +764,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         var tracksCard = new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null))
         {
             Blocked = Shell.ShowNothingDownloaded,
+            SidebarRow = true,
         };
         Library.ShowInstead([favourites, recent, tracksCard]);
         (_recent, _tracksCard) = (Library[1], Library[2]);

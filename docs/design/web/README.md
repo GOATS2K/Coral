@@ -35,7 +35,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 | Region | Spec |
 |---|---|
-| Sidebar | 240px. Logo (34px) + "Coral" 22/700. Search field 36px, r8. Nav rows Home / Artists / Albums / Playlists: 40px, r8, 22px icon + 15/600 label. The active row has a pill background and coral text. Below a hairline: Favourites, Recently played, then playlists with 32px 2×2 mosaics, rows 44px. Bottom: account initial circle, username, Settings gear. |
+| Sidebar | 240px. Logo (34px) + "Coral" 22/700. Search field 36px, r8. Nav rows Home / Artists / Albums / Tracks / Playlists: 40px, r8, 22px icon + 15/600 label. The active row has a pill background and coral text. Below a hairline: Favourites, Recently played, then playlists with 32px 2×2 mosaics, rows 44px. Bottom: account initial circle, username, Settings gear. |
 | Top bar | 64px over the content: back/forward circles 36px, and page actions (sort, New playlist) on the right. Transparent at rest. Frosted with a hairline once content scrolls under it. |
 | Player bar | 88px, full window width, frosted glass with a top hairline. Left (300px): art, title, artist, ···. Centre (520px): controls and the seek bar. Right (300px): Play on, Up next, volume, expand. |
 | Up next panel | 360px on the right, opened by the Up next toggle. Content reflows to 4 cards per row. |
@@ -64,6 +64,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - Brand row: 40 tall, padding 0 8, gap 12, 16 below. Logo 34px. "Coral" is 22/700.
 - Search field: 36 tall, padding 0 12, gap 8, r8, the Field fill, an 18px magnifier and "Search" 15px, both secondary. 16 below. Focus draws an inset 1.5px ring in the brand colour.
 - Nav rows: gap 2 between rows, 40 tall, padding 0 12, gap 12, r8, 15/600. Icons 22px, stroke 1.75 (the active icon 1.9).
+- **Tracks row:** between Albums and Playlists, with the note glyph (the Playlists page's Tracks tile glyph). It opens the Tracks page and lights while it is open. The tablet rail and the narrow tab bar have no Tracks item.
 - Active nav row: the Tile fill (`.08` dark, `rgba(17,24,33,.07)` light) with brand text (`#FF8A7F` dark, `#7C403C` light). Hover is the Row hover fill.
 - **One row lights at a time: the most specific one.** On a playlist page, the playlist's own pinned row lights, as Favourites and Recently played do. Playlists lights only on the Playlists list. An album or artist page reached from a playlist lights Albums or Artists. A lit pinned row has the Tile fill, and its name keeps the text colour.
 - While Settings or one of its pages is open, the gear gets the active nav look (pill background, coral glyph).
@@ -692,7 +693,7 @@ Sign in and Sign out share one button.
 
 ### Playlists
 
-- The h1, then three pinned tiles in a 3-column grid, gap 16, 48 below.
+- The h1, then the pinned tiles in a 3-column grid, gap 16, 48 below. With the sidebar (desktop width, and the desktop app outside its tablet window) Tracks is a sidebar row, so its tile is left out and the third column stays empty. Tablet and narrow widths keep the Tracks tile.
 - Tile: 80 tall, padding 0 16, gap 16, r12, the Pill fill with the glass pill edge. A 48px icon tile (r8), the name 17/22 600, a 13px secondary line, and a chevron in the secondary colour at the right.
   - Favourites: a `#FF6B5E` tile with a white heart. Line: "86 tracks · 14 albums · 9 artists".
   - Recently played: a Tile-fill tile, no second line.
@@ -721,6 +722,11 @@ Sign in and Sign out share one button.
 
 - The h1 (4 below), then the count line 13px ("7,661 tracks", 24 below). A "Find in tracks" field (320px) sits left of Play and Shuffle. Sort is in the top bar. There's no letter index.
 - The field is 36 tall, padding 0 12, r8, the Field fill, an 18px glyph and a 15px placeholder.
+- Reached from the sidebar's Tracks row (Playlists' Tracks tile at tablet and narrow widths).
+- **Shuffle** with an empty field plays up to 500 random tracks from the library, in another order each time. Tracks over 20 minutes and hidden tracks are left out. It starts at once, also with 30,000 tracks. With text in the field, Shuffle plays exactly the tracks shown (up to 500), long and hidden ones included.
+- A click on a row plays from that row and the next 500 tracks of the list, in the same sort and Find. Previous goes back up to 100 rows. With the shuffle button on, the row plays first and the rest in random order. Play starts at the first row.
+- When Play or Shuffle fails, a toast says "Can’t play. Try again." or "Can’t shuffle. Try again."
+- With 30,000 tracks the page opens without waiting for the whole list and scrolls smoothly.
 
 ### Queue
 
@@ -1018,7 +1024,7 @@ With a server on another machine, when the server can't be reached.
 - Search shows no extra text. "Only downloaded music plays" lives only in the Offline pill's popover and accessibility label.
 - If a page's data was never cached, show the page error with Downloads and Try again.
 - Everything restores in place on reconnect.
-- **Playlists page:** Favourites, Recently played and Tracks stay listed. Recently played and Tracks grey out when none of their tracks is downloaded. The "New playlist" button and row are greyed (.4) and stay visible.
+- **Playlists page:** Favourites, Recently played and Tracks stay listed (Tracks as the sidebar row where the sidebar shows). Recently played and Tracks grey out when none of their tracks is downloaded. The "New playlist" button and row are greyed (.4) and stay visible.
 - **Clicking a greyed item** shows a two-line toast (the banner layout) with a cloud-slash glyph:
   - a track: "<title> isn’t downloaded" / "It’ll play when you’re back online.";
   - an album, playlist or artist with nothing local: "Nothing here is downloaded" / "It’ll play when you’re back online.";

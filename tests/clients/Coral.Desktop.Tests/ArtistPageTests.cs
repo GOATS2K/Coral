@@ -13,7 +13,8 @@ namespace Coral.Desktop.Tests;
 
 /// <summary>
 /// The artist page as the web draws it: the count line, other artists by name as links, and in a window the rows'
-/// hover reaching past the cover's edge while the list scrolls, and the small bar.
+/// hover reaching past the cover's edge while the list scrolls, and the small bar. In the grid a cover opens the
+/// album page, and back returns to the same view, type and scroll position.
 /// </summary>
 [Collection(nameof(Snapshots))]
 public class ArtistPageTests
@@ -129,6 +130,42 @@ public class ArtistPageTests
             scroller.Offset = new Vector(0, 0);
             await ServerModeViewTests.Pump(() => !mini.IsVisible, TimeSpan.FromSeconds(2));
             Assert.False(mini.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TheGridOpensTheAlbumAndBackKeepsThePlace()
+    {
+        var (ui, page) = await Open();
+        var window = ui.Window(1440, 420);
+        try
+        {
+            page.ListView = false;
+            page.Filters.First(f => f.Title == "EPs").PickCommand.Execute(null);
+            await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(300));
+            var scroller = window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "Scroller");
+            scroller.Offset = new Vector(0, 80);
+            await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(200));
+            Assert.Equal(80, scroller.Offset.Y, 0.5);
+
+            var card = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("card") && b.IsEffectivelyVisible);
+            card.Command!.Execute(null);
+            Assert.Equal(Together.Id, Assert.IsType<AlbumPageViewModel>(ui.Shell.CurrentPage).Id);
+            await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(300));
+            Assert.Equal(0, scroller.Offset.Y, 0.5);
+
+            ui.Shell.GoBackCommand.Execute(null);
+            Assert.Same(page, ui.Shell.CurrentPage);
+            await ServerModeViewTests.Pump(() => Math.Abs(scroller.Offset.Y - 80) < 0.5, TimeSpan.FromSeconds(2));
+            Assert.Equal(80, scroller.Offset.Y, 0.5);
+            Assert.False(page.ListView);
+            Assert.Equal("EPs", page.Filters.Single(f => f.IsSelected).Title);
+            Assert.Equal([Together.Name], window.GetVisualDescendants().OfType<CardTile>().Where(c => c.IsEffectivelyVisible)
+                .Select(c => Assert.IsType<CardViewModel>(c.DataContext).Title));
         }
         finally
         {

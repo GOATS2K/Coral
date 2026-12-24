@@ -15,16 +15,14 @@ public sealed record ArtistReleaseSection(string Title, bool ShowTitle, bool Has
 }
 
 /// <summary>
-/// A release and its tracks on the artist page. <see cref="Side"/> false: a block in the list view, every release open:
-/// one line with the 128px cover, the title, the line and the icons (Play, Shuffle, heart, ···), then the tracks. True:
-/// the grid view's column beside the covers, with Play, Shuffle, Go to album and ×.
+/// A release and its tracks in the artist page's list view, every release open: one line with the 128px cover, the
+/// title, the line and the icons (Play, Shuffle, heart, ···), then the tracks.
 /// </summary>
 public sealed partial class ReleaseTracksViewModel : ObservableObject
 {
     private readonly ShellViewModel _shell;
     private readonly SimpleAlbumDto _release;
     private readonly Guid _artistId;
-    private readonly Action _close;
     private readonly string? _by;
     private List<SimpleTrackDto> _tracks = [];
     private Task? _load;
@@ -32,14 +30,12 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
     /// <param name="artistId">The page's artist: other artists are named, the page's artist is not.</param>
     /// <param name="by">The line's first part for other artists' releases ("Riya", "Compilation"); own releases start
     /// with the year, or "with" and the other artists.</param>
-    public ReleaseTracksViewModel(ShellViewModel shell, SimpleAlbumDto release, Guid artistId, bool side, Action close, string? by = null)
+    public ReleaseTracksViewModel(ShellViewModel shell, SimpleAlbumDto release, Guid artistId, string? by = null)
     {
         _shell = shell;
         _release = release;
         _artistId = artistId;
-        _close = close;
         _by = by;
-        Side = side;
         Cover = shell.Art(release.Artworks);
         Favorited = shell.IsFavourite(release.Id, release.Favorited);
         // The names in the line, each a link: other artists of an own release ("with SpectraSoul"), or the artists of
@@ -54,8 +50,6 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
     public Guid Id => _release.Id;
     public string Title => _release.Name;
     public Uri? Cover { get; }
-    public bool Side { get; }
-    public bool Block => !Side;
     /// <summary>The artists named in the line, each a link, after <see cref="LinesBefore"/> ("with ").</summary>
     public IReadOnlyList<ArtistLink> Links { get; }
     public bool HasLinks => Links.Count > 0;
@@ -139,7 +133,4 @@ public sealed partial class ReleaseTracksViewModel : ObservableObject
 
     [RelayCommand]
     private void GoToAlbum() => _shell.OpenAlbum(_release.Id);
-
-    [RelayCommand]
-    private void Close() => _close();
 }

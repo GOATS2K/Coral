@@ -1,6 +1,5 @@
 import { useAtomValue } from 'jotai'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { api, get, type SimpleAlbum } from '../api/client'
 import { keys } from '../api/queries'
@@ -24,18 +23,14 @@ const headTop = () => window.matchMedia('(max-width: 767px)').matches ? 52 : 120
 const sameArtists = (x: { id: string }[], y: { id: string }[]) => x.length === y.length && x.every((m) => y.some((n) => n.id === m.id))
 
 /**
- * A release and its tracks on the artist page.
- * block: the list view, one release after the other, every one open; its head stays in view while its tracks scroll.
- * side: the grid view on big screens, the column beside the covers. sheet: the grid view on phones, a sheet from below.
- * by: the line's first part, for releases by other artists ("Charli Brix"); own releases start with the year, since
+ * A release and its tracks in the artist page's list view, one release after the other, every one open. Its head stays
+ * in view while its tracks scroll. by: the line's first part, for releases by other artists ("Charli Brix"); own releases start with the year, since
  * the type is the heading above them.
  */
-export function ReleaseTracks({ release, artistId, variant, by, onClose }: {
-  release: SimpleAlbum; artistId: string; variant: 'block' | 'side' | 'sheet'; by?: string; onClose?: () => void
-}) {
+export function ReleaseTracks({ release, artistId, by }: { release: SimpleAlbum; artistId: string; by?: string }) {
   // Blocks load their tracks when they come near the window, so 300 releases open as fast as 3.
   const ref = useRef<HTMLElement>(null)
-  const [near, setNear] = useState(variant !== 'block')
+  const [near, setNear] = useState(false)
   useEffect(() => {
     const el = ref.current
     if (near || !el) return
@@ -80,7 +75,7 @@ export function ReleaseTracks({ release, artistId, variant, by, onClose }: {
 
   const list = (
     <div className="rt-list" role="list">
-      {!a && variant === 'block' && Array.from({ length: 6 }, (_, i) => <div key={i} className="rt-skeleton" aria-hidden="true" />)}
+      {!a && Array.from({ length: 6 }, (_, i) => <div key={i} className="rt-skeleton" aria-hidden="true" />)}
       {discs.map((d) => (
         <Fragment key={d.disc}>
           {discs.length > 1 && <h4 className="disc">Disc {d.disc}</h4>}
@@ -98,78 +93,32 @@ export function ReleaseTracks({ release, artistId, variant, by, onClose }: {
     </div>
   )
 
-  if (variant === 'block') {
-    // The head scrolls away, and a small bar takes its place at the top while the tracks go on.
-    const link = (children: ReactNode, props = {}) => <Link to={`/albums/${release.id}`} aria-label={`${release.name}, ${details}`} {...props}>{children}</Link>
-    return (
-      <section ref={ref} className="release-block" aria-label={release.name}>
-        <div className="rb-line">
-          {link(<Cover artwork={release.artworks} alt="" className="art" />, { className: 'rb-art', tabIndex: -1 })}
-          <div className="meta">
-            <h3>{link(release.name)}</h3>
-            {line}
-            {/* Wide screens: beside the title, where the mouse is. Phones: a circle at the right, under the thumb. */}
-            <div className="rb-play">
-              <button className="ib glass" title={playing ? 'Pause' : 'Play'} aria-label={playing ? `Pause ${release.name}` : `Play ${release.name}`} onClick={play} disabled={!a}>{playing ? <I.Pause size={18} /> : <I.Play size={18} />}</button>
-              <button className="ib" title="Shuffle" aria-label={`Shuffle ${release.name}`} onClick={() => engine.playTracks(tracks, 0, ctx, true)} disabled={!a}><I.Shuffle size={18} /></button>
-              <button className={`ib${liked ? ' on' : ''}`} title={liked ? 'Remove from favourites' : 'Add to favourites'} aria-label={liked ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={liked} onClick={() => void toggleLiked()}><I.Heart size={18} filled={liked} /></button>
-              <button className="ib" title="More options" aria-label={`More options for ${release.name}`} aria-haspopup="menu" onClick={(e) => openMenuAt(albumMenu(release), e.currentTarget, null, e.detail === 0)}><I.More size={18} /></button>
-            </div>
-          </div>
-          <button className="ib lg glass rb-circle" aria-label={playing ? `Pause ${release.name}` : `Play ${release.name}`} onClick={play} disabled={!a}>{playing ? <I.Pause /> : <I.Play />}</button>
-        </div>
-        <div ref={headMark} className="stuck-mark" />
-        <div className="rb-mini" aria-hidden="true">
-          <div className={headStuck ? 'on' : ''}>
-            {link(<><Cover artwork={release.artworks} alt="" className="rb-mini-art" /><b className="ell">{release.name}</b></>, { className: 'rb-link', tabIndex: -1 })}
-            <button className="ib lg glass" onClick={play} tabIndex={-1}>{playing ? <I.Pause /> : <I.Play />}</button>
-          </div>
-        </div>
-        {list}
-      </section>
-    )
-  }
-
-  const buttons = (
-    <div className="rt-buttons">
-      <button className="pill accent" onClick={play} disabled={!a}>{playing ? <><I.Pause />Pause</> : <><I.Play />Play</>}</button>
-      <button className="pill" onClick={() => engine.playTracks(tracks, 0, ctx, true)} disabled={!a}><I.Shuffle />Shuffle</button>
-      {variant === 'side' && <Link className="pill text" to={`/albums/${release.id}`}>Go to album</Link>}
-    </div>
-  )
-
-  if (variant === 'sheet') {
-    // On the body, so it covers the tab bar and mini player as an iOS sheet does.
-    return createPortal(
-      <>
-        <div className="sheet-scrim" aria-hidden="true" onClick={onClose} />
-        <section className="release-sheet" role="dialog" aria-modal="true" aria-label={release.name}>
-          <div className="grabber" aria-hidden="true" />
-          {/* The whole top opens the album page. */}
-          <Link className="rs-top" to={`/albums/${release.id}`} aria-label={`${release.name}, ${details}`}>
-            <Cover artwork={release.artworks} alt="" className="rs-art" />
-            <h3>{release.name}</h3>
-            <span className="details num">{details}</span>
-          </Link>
-          {buttons}
-          {list}
-        </section>
-      </>,
-      document.body,
-    )
-  }
-
+  // The head scrolls away, and a small bar takes its place at the top while the tracks go on.
+  const link = (children: ReactNode, props = {}) => <Link to={`/albums/${release.id}`} aria-label={`${release.name}, ${details}`} {...props}>{children}</Link>
   return (
-    <section className="release-tracks side" aria-label={release.name}>
-      <div className="rt-head">
-        <Cover artwork={release.artworks} alt="" className="rt-art" />
-        <div className="rt-title">
-          <h3 className="ell">{release.name}</h3>
+    <section ref={ref} className="release-block" aria-label={release.name}>
+      <div className="rb-line">
+        {link(<Cover artwork={release.artworks} alt="" className="art" />, { className: 'rb-art', tabIndex: -1 })}
+        <div className="meta">
+          <h3>{link(release.name)}</h3>
           {line}
+          {/* Wide screens: beside the title, where the mouse is. Phones: a circle at the right, under the thumb. */}
+          <div className="rb-play">
+            <button className="ib glass" title={playing ? 'Pause' : 'Play'} aria-label={playing ? `Pause ${release.name}` : `Play ${release.name}`} onClick={play} disabled={!a}>{playing ? <I.Pause size={18} /> : <I.Play size={18} />}</button>
+            <button className="ib" title="Shuffle" aria-label={`Shuffle ${release.name}`} onClick={() => engine.playTracks(tracks, 0, ctx, true)} disabled={!a}><I.Shuffle size={18} /></button>
+            <button className={`ib${liked ? ' on' : ''}`} title={liked ? 'Remove from favourites' : 'Add to favourites'} aria-label={liked ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={liked} onClick={() => void toggleLiked()}><I.Heart size={18} filled={liked} /></button>
+            <button className="ib" title="More options" aria-label={`More options for ${release.name}`} aria-haspopup="menu" onClick={(e) => openMenuAt(albumMenu(release), e.currentTarget, null, e.detail === 0)}><I.More size={18} /></button>
+          </div>
         </div>
-        <button className="ib glass" aria-label="Close" onClick={onClose}><I.Close /></button>
+        <button className="ib lg glass rb-circle" aria-label={playing ? `Pause ${release.name}` : `Play ${release.name}`} onClick={play} disabled={!a}>{playing ? <I.Pause /> : <I.Play />}</button>
       </div>
-      {buttons}
+      <div ref={headMark} className="stuck-mark" />
+      <div className="rb-mini" aria-hidden="true">
+        <div className={headStuck ? 'on' : ''}>
+          {link(<><Cover artwork={release.artworks} alt="" className="rb-mini-art" /><b className="ell">{release.name}</b></>, { className: 'rb-link', tabIndex: -1 })}
+          <button className="ib lg glass" onClick={play} tabIndex={-1}>{playing ? <I.Pause /> : <I.Play />}</button>
+        </div>
+      </div>
       {list}
     </section>
   )

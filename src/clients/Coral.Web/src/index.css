@@ -1011,8 +1011,7 @@ dialog.qs::backdrop { background: var(--scrim); }
 
 /* MARK: Artist page discography.
    List (the default): one line per release (cover, title, icons), then its tracks. A small bar with its cover, title
-   and Play stays at the top while its tracks scroll. Grid (compact): covers. A click opens the release beside the
-   covers (.side) or, on phones, in a sheet from below. */
+   and Play stays at the top while its tracks scroll. Grid (compact): covers. A click opens the album page. */
 /* No artist pictures: the name stands on its own, and the music starts higher up. */
 .artist-hero { margin: 24px 0 40px; }
 .artist-hero h1 { font-size: 64px; line-height: 72px; }
@@ -1072,40 +1071,9 @@ dialog.qs::backdrop { background: var(--scrim); }
 .rb-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: inherit; color: inherit; text-decoration: none; border-radius: 8px; -webkit-tap-highlight-color: transparent; }
 .rb-link:active { opacity: .6; }
 .rb-link:focus-visible { outline: 2px solid var(--accent, var(--text)); outline-offset: 4px; }
-/* Grid. The open release's cover keeps the ring. */
+/* Grid. */
 .disco-all .cards.wrap { row-gap: 40px; }
 .disco-all.grid .cards.wrap { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-.card-wrap.open .card :is(.cover, .mosaic) { outline: 2px solid var(--text); outline-offset: 2px; }
-.disco-split { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; align-items: start; }
-.release-tracks.side { position: sticky; top: 136px; max-height: calc(100dvh - 136px - var(--player-h) - 16px); overflow: auto; padding: 16px 16px 8px; background: var(--set-card); border-radius: 12px; min-width: 0; }
-:root[data-theme='light'] .release-tracks.side { box-shadow: inset 0 0 0 1px var(--hairline); }
-.rt-head { display: flex; align-items: center; gap: 16px; }
-.release-tracks.side .rt-art { width: 72px; height: 72px; border-radius: 8px; flex: none; outline: .5px solid var(--edge); outline-offset: -.5px; object-fit: cover; }
-.rt-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.rt-title h3 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; }
-.rt-title .details, .release-sheet .details { font-size: 13px; line-height: 18px; color: var(--secondary); }
-.rt-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 8px; }
-.release-tracks.side .rt-buttons .pill { padding: 0 16px 0 12px; }
-.release-tracks.side .rt-buttons .pill.text { padding: 0 16px; }
-.release-tracks.side .rt-list { margin: 0 -8px; }
-/* The panel is narrow: the title gets the room, on two lines when it needs them. Key and BPM are in the list view. */
-.release-tracks.side .tr .k, .release-tracks.side .tr .bpm { display: none; }
-.release-tracks.side .tr { height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
-.release-tracks.side .tr .t b { white-space: normal; overflow: visible; text-wrap: pretty; }
-/* Phones: a sheet from below over a scrim. The page behind stays where it is. */
-.sheet-scrim { position: fixed; inset: 0; z-index: 30; background: var(--scrim, rgba(0, 0, 0, .55)); }
-.release-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; background: var(--dialog-bg); display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: var(--shadow-4); }
-.release-sheet .grabber { position: relative; height: 21px; width: 100%; flex: none; }
-.release-sheet .grabber::after { content: ''; position: absolute; left: 50%; top: 8px; width: 36px; height: 5px; margin-left: -18px; border-radius: 999px; background: var(--secondary); opacity: .5; }
-/* The top (cover, title, line) is one link to the album page. */
-.release-sheet .rs-top { display: flex; flex-direction: column; align-items: center; width: 100%; color: inherit; text-decoration: none; border-radius: 12px; -webkit-tap-highlight-color: transparent; }
-.release-sheet .rs-top:active { opacity: .6; }
-.release-sheet .rs-top:focus-visible { outline: 2px solid var(--accent, var(--text)); outline-offset: 4px; }
-.release-sheet .rs-art { width: 220px; height: 220px; flex: none; border-radius: 8px; margin: 8px 0 16px; box-shadow: var(--shadow-1); outline: .5px solid var(--edge); outline-offset: -.5px; object-fit: cover; }
-.release-sheet h3 { font-size: 22px; line-height: 28px; font-weight: 700; margin-bottom: 4px; }
-.release-sheet .rt-buttons { width: 100%; display: grid; grid-template-columns: 1fr 1fr; margin: 16px 0 12px; }
-.release-sheet .rt-buttons .pill { justify-content: center; height: 44px; font-size: 17px; }
-.release-sheet .rt-list { width: calc(100% + 24px); margin: 0 -12px; text-align: left; }
 @media (min-width: 768px) {
   .rb-line .meta { align-self: stretch; margin-top: .25em; }
   .rb-line h3 { margin-top: -7px; }

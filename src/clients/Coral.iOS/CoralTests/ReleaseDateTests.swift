@@ -31,6 +31,11 @@ final class ReleaseDateTests: XCTestCase {
         XCTAssertEqual(text("2021-09", "en_GB", spoken: true), "September 2021")
     }
 
+    func testAWrappedDetailsLineKeepsShortPartsWhole() {
+        XCTAssertEqual(AlbumDetailsLine.wrapping("Hip-Hop · 29 Sep 1998 · 1 h 14 min"), "Hip-Hop\u{A0}· 29\u{A0}Sep\u{A0}1998\u{A0}· 1\u{A0}h\u{A0}14\u{A0}min")
+        XCTAssertEqual(AlbumDetailsLine.wrapping("29 de set. de 1998 · 6 tracks"), "29 de set. de 1998\u{A0}· 6\u{A0}tracks")
+    }
+
     func testARightToLeftDateIsIsolated() throws {
         let t = try XCTUnwrap(text("2021-09-14", "ar_SA"))
         XCTAssertTrue(t.hasPrefix("\u{2068}") && t.hasSuffix("\u{2069}"), t)

@@ -402,17 +402,10 @@ struct CardShadow: ViewModifier {
 struct PillButton: View {
     @Environment(\.colorScheme) private var scheme
     let title: String
-    /// A glyph from the asset catalog before the title.
-    var image: String? = nil
-    @ScaledMetric(relativeTo: .subheadline) private var glyph: CGFloat = 16
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                if let image { Image(image).resizable().renderingMode(.template).scaledToFit().frame(width: glyph, height: glyph) }
-                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
-            }
-                .foregroundStyle(Theme.fg)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
                 .padding(.horizontal, 14).padding(.vertical, 4).frame(minHeight: 32)
                 .background(Capsule().fill(PagePill.fill(scheme == .light)))
                 .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(scheme == .light ? 0.6 : 0.18), .clear], startPoint: .top, endPoint: .center), lineWidth: 1))

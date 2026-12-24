@@ -95,12 +95,12 @@ function HoverCard({ to, menu, urls, kind, id, label, load, canPlay = true, chil
   )
 }
 
-export function Section({ title, more, children }: { title: string; more?: { to: string; label?: string }; children: React.ReactNode }) {
+export function Section({ title, more, children }: { title: string; more?: { to: string; label?: string } | { onClick: () => void }; children: React.ReactNode }) {
   return (
     <section className="section">
       <div className="h2">
         <h2>{title}</h2>
-        {more && <Link to={more.to}>{more.label ?? 'See all'}</Link>}
+        {more && ('to' in more ? <Link to={more.to}>{more.label ?? 'See all'}</Link> : <button className="link" onClick={more.onClick}>See all</button>)}
       </div>
       {children}
     </section>

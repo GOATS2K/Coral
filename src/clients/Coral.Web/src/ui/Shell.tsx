@@ -97,9 +97,11 @@ export type WashKind = 'none' | 'plain' | 'cover'
 /**
  * A page inside the content column: the Wash (plain, or with the blurred upside-down cover for Album, Artist and
  * Queue), the dot grid, and the top bar that frosts once content scrolls under it.
+ * restoreScroll: where a new title starts (back to a page that remembers its place); else the top.
  */
-export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, actions, children, narrowTitle }: {
+export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, actions, children, narrowTitle, restoreScroll }: {
   title?: string; wash?: WashKind; washHeight?: number; coverUrl?: string; style?: CSSProperties; actions?: ReactNode; children: ReactNode; narrowTitle?: string
+  restoreScroll?: number
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [scrolled, setScrolled] = useState(false)
@@ -109,11 +111,13 @@ export function Page({ title, wash = 'none', washHeight = 520, coverUrl, style, 
   useEffect(() => {
     const el = ref.current?.closest('.content')
     if (!el) return
-    el.scrollTop = 0
+    el.scrollTop = restoreScroll ?? 0
     const on = () => setScrolled(el.scrollTop > 4)
     on()
     el.addEventListener('scroll', on, { passive: true })
     return () => el.removeEventListener('scroll', on)
+    // Only a new title moves the scroll; restoreScroll is read then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [title])
   useEffect(() => { if (title) document.title = `${title} · Coral` }, [title])
   // Light mode: the cover glow fades out by the bottom of the header, so the track list sits on the plain wash.

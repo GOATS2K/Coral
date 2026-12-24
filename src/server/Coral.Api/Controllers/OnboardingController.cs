@@ -53,6 +53,9 @@ namespace Coral.Api.Controllers
 
         [HttpGet]
         [Route("root-directories")]
+        [AdminOnly]
+        [ProducesResponseType<List<string>>(StatusCodes.Status200OK)]
+        [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
         public ActionResult<List<string>> RootDirectories()
         {
             return Ok(_fileSystemService.GetRootDirectories());
@@ -60,6 +63,9 @@ namespace Coral.Api.Controllers
 
         [HttpGet]
         [Route("list-directories")]
+        [AdminOnly]
+        [ProducesResponseType<List<string>>(StatusCodes.Status200OK)]
+        [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
         public ActionResult<List<string>> DirectoriesInPath([FromQuery] string path)
         {
             return Ok(_fileSystemService.GetDirectoriesInPath(path));
@@ -67,6 +73,9 @@ namespace Coral.Api.Controllers
 
         [HttpGet]
         [Route("music-libraries")]
+        [AdminOnly]
+        [ProducesResponseType<List<MusicLibraryDto>>(StatusCodes.Status200OK)]
+        [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
         public async Task<ActionResult<List<MusicLibraryDto>>> MusicLibraries()
         {
             return Ok(await _libraryService.GetMusicLibraries());
@@ -74,6 +83,9 @@ namespace Coral.Api.Controllers
 
         [HttpPost]
         [Route("register")]
+        [AdminOnly]
+        [ProducesResponseType<MusicLibrary>(StatusCodes.Status200OK)]
+        [ProducesResponseType<ApiError>(StatusCodes.Status403Forbidden)]
         public async Task<ActionResult<MusicLibrary>> RegisterMusicLibrary([FromQuery] string path)
         {
             var library = await _libraryService.AddMusicLibrary(path);

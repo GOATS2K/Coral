@@ -86,6 +86,27 @@ public class AccessTests
             Assert.False(get.IsSuccessStatusCode, $"GET {path} answered {(int)get.StatusCode}");
     }
 
+    [Theory]
+    [InlineData("GET", "api/Onboarding/root-directories")]
+    [InlineData("GET", "api/Onboarding/list-directories?path=/")]
+    [InlineData("GET", "api/Onboarding/music-libraries")]
+    [InlineData("POST", "api/Onboarding/register?path=/nowhere-at-all")]
+    public async Task TheServersFolders_NeedAnAdmin(string method, string path)
+    {
+        await using var coral = await LibraryFixture.Start();
+        using var http = new HttpClient(coral.Handler, disposeHandler: false) { BaseAddress = coral.BaseAddress };
+        var admin = await coral.SignInOwner(CoralApi.Desktop);
+        var user = await AddUser(http, admin);
+
+        using (var signedOut = await http.SendAsync(new HttpRequestMessage(new HttpMethod(method), path)))
+            Assert.Equal(HttpStatusCode.Unauthorized, signedOut.StatusCode);
+        using (var asUser = await Send(http, new HttpMethod(method), path, user))
+            Assert.Equal(HttpStatusCode.Forbidden, asUser.StatusCode);
+        // An admin gets in: the answer is the action's own
+        using (var asAdmin = await Send(http, new HttpMethod(method), path, admin))
+            Assert.NotEqual(HttpStatusCode.Forbidden, asAdmin.StatusCode);
+    }
+
     private static async Task<LoginResponse> AddUser(HttpClient http, LoginResponse admin)
     {
         var username = $"listener-{Guid.NewGuid():N}"[..20];

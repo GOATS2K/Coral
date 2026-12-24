@@ -186,8 +186,8 @@ function Mix({ mix }: { mix: Track }) {
           <span className="details num">{['Mix', facts.length, found && facts.known].filter(Boolean).join(' · ')}</span>
           <div className="buttons">
             <button type="button" className="pill accent" onClick={() => here ? engine.toggle() : playFrom(mix, 0)}>{here && !paused ? <I.Pause /> : <I.Play />}{here && !paused ? 'Pause' : 'Play'}</button>
-            <button type="button" className="pill" onClick={() => setView({ kind: 'import' })}>Import</button>
-            {tunes.length > 0 && <button type="button" className="pill" onClick={() => setView({ kind: 'export' })}>Export</button>}
+            <button type="button" className="pill text" onClick={() => setView({ kind: 'import' })}>Import</button>
+            {tunes.length > 0 && <button type="button" className="pill text" onClick={() => setView({ kind: 'export' })}>Export</button>}
             <button type="button" className="ib lg glass" aria-label="More options" aria-haspopup="menu" onClick={(e) => openMenuAt(trackMenu(mix, { mixPage: true }), e.currentTarget, null, e.detail === 0)}><I.More /></button>
           </div>
         </div>

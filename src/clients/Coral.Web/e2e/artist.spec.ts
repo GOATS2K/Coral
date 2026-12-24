@@ -15,6 +15,13 @@ async function open(page: Page, view: 'list' | 'grid' = 'list') {
 }
 
 const release = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
+/** Scrolls a release into view. A release out of reach is one box, and its drawn block takes the box's place. */
+async function see(page: Page, name: string) {
+  await expect(async () => {
+    await release(page, name).scrollIntoViewIfNeeded({ timeout: 1000 })
+    await expect(release(page, name).locator('.rb-line')).toBeVisible({ timeout: 1000 })
+  }).toPass()
+}
 // The fake albums have no covers, so a card's name is "No cover Salt Marsh 2022".
 const cover = (page: Page, a: typeof low) => page.getByRole('link', { name: new RegExp(`${a.name} ${a.releaseYear}$`) })
 
@@ -27,7 +34,7 @@ test('the list shows every release with its tracks, newest first', async ({ page
   await expect(titles).toHaveText([harbour.name, salt.name, low.name])
   for (const a of [harbour, low]) {
     const r = release(page, a.name)
-    await r.scrollIntoViewIfNeeded()
+    await see(page, a.name)
     await expect(r.getByText(`${a.releaseYear} · 3 tracks`)).toBeVisible()
     await expect(r.getByRole('listitem')).toHaveCount(3)
   }
@@ -36,7 +43,7 @@ test('the list shows every release with its tracks, newest first', async ({ page
 test('a click on a track plays it, and the title opens the album', async ({ page }) => {
   await open(page)
   const r = release(page, salt.name)
-  await r.scrollIntoViewIfNeeded()
+  await see(page, salt.name)
   const row = r.locator('.tr', { hasText: `${salt.name} 2` })
   await row.click()
   await expect(row).toHaveClass(/playing/)
@@ -110,7 +117,7 @@ test('the releases load with one request, and the old Discography address opens 
   await page.goto(`/artists/${artistId}/discography`)
   await expect(page).toHaveURL(new RegExp(`/artists/${artistId}$`))
   for (const a of [harbour, salt, low]) {
-    await release(page, a.name).scrollIntoViewIfNeeded()
+    await see(page, a.name)
     await expect(release(page, a.name).getByRole('listitem')).toHaveCount(3)
   }
   expect(asked.filter((p) => p.endsWith('/discography') && p.startsWith('/api/artists/'))).toEqual([`/api/artists/${artistId}/discography`])
@@ -191,35 +198,46 @@ test('a server without the discography request loads each album on its own', asy
   await page.route('**/api/artists/*/discography*', (route) => route.fulfill({ status: 404, json: { error: 'Not found' } }))
   await open(page)
   for (const a of [harbour, salt]) {
-    await release(page, a.name).scrollIntoViewIfNeeded()
+    await see(page, a.name)
     await expect(release(page, a.name).getByRole('listitem')).toHaveCount(3)
   }
 })
 
-/** 300 releases (100 albums, 100 EPs, 100 singles) of 10 tracks each, answered as the server pages them. */
+/**
+ * 300 releases (100 albums, 100 EPs, 100 singles) of 10 tracks each, every 7th on two discs, answered as the server
+ * pages them. `failing` makes the discography and album requests fail with a 500 while it is true.
+ */
 async function bigArtist(page: Page) {
   const types = ['Album', 'EP', 'Single'] as const
   const big = Array.from({ length: 300 }, (_, i) => {
     const id = `00000000-0000-4000-8000-${String(900000000000 + i)}`
     const name = `${types[Math.floor(i / 100)]} ${i % 100 + 1}`
+    const discs = i % 7 === 3 ? 2 : 1
     const tracks = Array.from({ length: 10 }, (_, t) => ({
       ...low.tracks[0], id: `00000000-0000-4000-8001-${String(i * 100 + t).padStart(12, '0')}`, title: `${name} track ${t + 1}`,
-      trackNumber: t + 1, sortIndex: t + 1, album: { id, name },
+      trackNumber: t + 1, discNumber: discs === 2 && t >= 5 ? 2 : 1, sortIndex: t + 1, album: { id, name },
     }))
-    return { ...low, id, name, type: types[Math.floor(i / 100)], releaseYear: 2020 - (i % 100), trackCount: 10, tracks }
+    return { ...low, id, name, type: types[Math.floor(i / 100)], releaseYear: 2020 - (i % 100), trackCount: 10, discCount: discs, tracks }
   })
-  const asked: number[] = []
+  const state = { asked: [] as number[], albums: 0, failing: false }
   await page.route(`**/api/artists/${artistId}`, (route) => route.fulfill({
     json: { ...low.artists[0], favorited: false, releases: big.map((a) => ({ ...a, tracks: undefined, genres: undefined })), featuredIn: [], remixerIn: [], inCompilation: [] },
   }))
   await page.route(`**/api/artists/${artistId}/discography*`, (route) => {
     const url = new URL(route.request().url())
     const offset = Number(url.searchParams.get('offset'))
-    asked.push(offset)
+    state.asked.push(offset)
+    if (state.failing) return route.fulfill({ status: 500, json: { error: 'Something went wrong.' } })
     const data = big.slice(offset, offset + Number(url.searchParams.get('limit')))
     return route.fulfill({ json: { data, totalRecords: big.length, resultCount: data.length, availableRecords: big.length - offset - data.length } })
   })
-  return { big, asked }
+  await page.route('**/api/albums/00000000-0000-4000-8000-9*', (route) => {
+    state.albums++
+    if (state.failing) return route.fulfill({ status: 500, json: { error: 'Something went wrong.' } })
+    const a = big.find((x) => route.request().url().endsWith(x.id))
+    return a ? route.fulfill({ json: a }) : route.fulfill({ status: 404, json: { error: 'Not found' } })
+  })
+  return { big, asked: state.asked, state }
 }
 
 test('300 releases: only the near ones load, the end is reached, and a pill keeps the bar in place', async ({ page }) => {
@@ -234,7 +252,7 @@ test('300 releases: only the near ones load, the end is reached, and a pill keep
   await content.evaluate((el) => { el.scrollTop = 6000 })
   await expect(page.locator('.disco-bar')).toHaveClass(/stuck/)
   // The top bar is the ground colour, with no frosted glass, and what shows there is the top bar, never a track.
-  const topbar = await page.locator('.topbar').evaluate((el) => {
+  const solidTopBar = () => page.locator('.topbar').evaluate((el) => {
     const probe = document.createElement('div')
     probe.style.background = 'var(--ground)'
     el.append(probe)
@@ -245,7 +263,9 @@ test('300 releases: only the near ones load, the end is reached, and a pill keep
     const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
     return { background: style.backgroundColor, ground, filter: style.backdropFilter, track: !!hit?.closest('.tr, .release-block') }
   })
-  expect(topbar.background).toBe(topbar.ground)
+  // Polled: the top bar's colour has a short transition.
+  await expect.poll(async () => { const t = await solidTopBar(); return t.background === t.ground }).toBe(true)
+  const topbar = await solidTopBar()
   expect(topbar.filter).toBe('none')
   expect(topbar.track).toBe(false)
   const bar = await page.locator('.disco-bar').boundingBox()
@@ -300,3 +320,114 @@ test('a content column 420 wide: the list fits, and the grid has one column', as
   expect(b!.y).toBeGreaterThan(a!.y)
   expect(await fits()).toBe(true)
 })
+
+test('300 releases: a release out of reach is as tall as when it is drawn, so nothing moves', async ({ page }) => {
+  const { big } = await bigArtist(page)
+  await open(page)
+  const content = page.locator('.content')
+  // Far down: one box each, with the height of the drawn release (one disc, and two discs).
+  for (const r of [big[60], big[59]]) {
+    await expect(release(page, r.name)).toHaveClass(/far/)
+    const far = await release(page, r.name).evaluate((el) => el.getBoundingClientRect().height)
+    await see(page, r.name)
+    await expect(release(page, r.name).getByRole('listitem')).toHaveCount(10)
+    const drawn = await release(page, r.name).evaluate((el) => el.getBoundingClientRect().height)
+    expect(drawn).toBe(far)
+    await content.evaluate((el) => { el.scrollTop = 0 })
+  }
+})
+
+test('300 releases: back from an album finds the same release at the same place', async ({ page }) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 844 })
+  const { big } = await bigArtist(page)
+  await open(page)
+  const content = page.locator('.content')
+  for (const y of [15000, 40000]) {
+    await content.evaluate((el, at) => { el.scrollTop = at }, y)
+    // The release whose line is on screen, and where.
+    const line = page.locator('.release-block:not(.far) .rb-line').filter({ visible: true })
+    await expect(line.first()).toBeVisible()
+    const at = await page.evaluate(() => {
+      const top = document.querySelector('.content')!.getBoundingClientRect().top + 200
+      const lines = Array.from(document.querySelectorAll('.release-block:not(.far) .rb-line')).filter((l) => l.getBoundingClientRect().top > top)
+      const l = lines[0]
+      return { name: l.closest('section')!.getAttribute('aria-label')!, y: l.getBoundingClientRect().top }
+    })
+    await release(page, at.name).locator('h3 a').click()
+    await expect(page).toHaveURL(/\/albums\//)
+    await page.goBack()
+    await expect(release(page, at.name).locator('.rb-line')).toBeVisible()
+    await expect.poll(async () => Math.round((await release(page, at.name).locator('.rb-line').boundingBox())!.y)).toBe(Math.round(at.y))
+    expect(big.some((r) => r.name === at.name)).toBe(true)
+  }
+})
+
+test('300 releases: tracks load well before they come on screen', async ({ page }) => {
+  const { big } = await bigArtist(page)
+  // How far below the window the page's first release was when the page was asked for.
+  const below: number[] = []
+  await page.route(`**/api/artists/${artistId}/discography*`, async (route) => {
+    const offset = Number(new URL(route.request().url()).searchParams.get('offset'))
+    if (offset > 0) {
+      below.push(await page.evaluate((name) => {
+        const el = document.querySelector(`section[aria-label="${name}"]`)
+        return el ? el.getBoundingClientRect().top - window.innerHeight : -1
+      }, big[offset].name))
+    }
+    await route.fallback()
+  })
+  await open(page)
+  const content = page.locator('.content')
+  for (let y = 0; y < 30000; y += 400) {
+    await content.evaluate((el, at) => { el.scrollTop = at }, y)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+  }
+  await expect.poll(() => below.length).toBeGreaterThanOrEqual(2)
+  for (const b of below) expect(b).toBeGreaterThan(1200)
+})
+
+test('300 releases: a release that fails says so, Try again loads it, and one failure keeps the pages', async ({ page }) => {
+  const { big, state } = await bigArtist(page)
+  await open(page)
+  await expect(release(page, big[0].name).getByRole('listitem')).toHaveCount(10)
+  state.failing = true
+  await see(page, big[22].name)
+  const r = release(page, big[22].name)
+  await expect(r.getByRole('alert')).toBeVisible()
+  await expect(r.getByRole('button', { name: `Play ${big[22].name}` }).filter({ visible: true })).toBeEnabled()
+  state.failing = false
+  await r.getByRole('button', { name: 'Try again' }).click()
+  await expect(r.getByRole('listitem')).toHaveCount(10)
+  await expect(r.getByRole('alert')).toHaveCount(0)
+  // Paged loading goes on: the next pages are one request each, with no album requests.
+  const albums = state.albums
+  const pages = state.asked.length
+  await see(page, big[45].name)
+  await expect(release(page, big[45].name).getByRole('listitem')).toHaveCount(10)
+  expect(state.asked.length).toBeGreaterThan(pages)
+  expect(state.albums).toBe(albums)
+})
+
+test('Up between the tracks keeps the focused row clear of the bars', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keys')
+  const { big } = await bigArtist(page)
+  await open(page)
+  await see(page, big[8].name)
+  await release(page, big[8].name).locator('.tr').last().focus()
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('ArrowUp')
+    const box = (await page.locator('.tr:focus').boundingBox())!
+    // Under the top bar (64), the bar (56) and the small bar (64).
+    expect(box.y, `press ${i + 1}`).toBeGreaterThanOrEqual(184 - 1)
+  }
+})
+
+test('an artist with no releases of their own plays what the page shows', async ({ page }) => {
+  await page.route(`**/api/artists/${artistId}`, (route) => route.fulfill({
+    json: { ...low.artists[0], favorited: false, releases: [], featuredIn: [low, salt].map((a) => ({ ...a, tracks: undefined })), remixerIn: [], inCompilation: [] },
+  }))
+  await open(page)
+  await page.locator('.artist-hero').getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.locator('.release-block .tr.playing')).toHaveCount(1)
+})
+

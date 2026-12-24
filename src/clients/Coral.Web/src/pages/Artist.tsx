@@ -2,10 +2,10 @@ import { useAtom, useAtomValue } from 'jotai'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useLocation, useParams } from 'react-router'
 import { api, art, get, type SimpleAlbum, type Track } from '../api/client'
-import { keys, loadArtist } from '../api/queries'
+import { keys, loadArtist, prefetchDiscography } from '../api/queries'
 import { discographyPages, orderReleases, releaseGroups, type ReleaseGroup, type ReleaseKind } from '../lib/discography'
 import { artistLine, plural } from '../lib/format'
-import { artistTracks, newestFirst as newest } from '../lib/tracks'
+import { albumTracks, artistTracks, newestFirst as newest } from '../lib/tracks'
 import { useCoverStyle, useServer } from '../lib/hooks'
 import { placeOf, useKeepPlace } from '../lib/keepPlace'
 import { useStuck } from '../lib/stuck'
@@ -72,6 +72,8 @@ function ArtistPage({ place }: { place: string }) {
   const { id = '' } = useParams()
   // One query with the discography and the album page's "More by": opened from either, the page shows at once.
   const artist = useServer(keys.artist(id), () => loadArtist(id))
+  // The first releases' tracks come with the artist, in one wait.
+  useEffect(() => prefetchDiscography(id), [id])
   const most = useServer(keys.artistMostPlayed(id), async () => {
     const r = await get(api.GET('/api/history/artists/{artistId}/tracks', { params: { path: { artistId: id }, query: { limit: 10 } } }))
     return (r?.data ?? []).map((p) => p.track)
@@ -115,7 +117,11 @@ function ArtistPage({ place }: { place: string }) {
 
   if (!a) return <Page title="Artist" wash="plain"><PageState load={artist} title="Artist" label="Loading artist" /></Page>
   const playingHere = context?.kind === 'artist' && context.id === a.id
-  const play = async (shuffle: boolean) => engine.playTracks(await artistTracks(a.id, releases), 0, { kind: 'artist', id: a.id }, shuffle)
+  // An artist with no releases of their own plays what the page shows (Featured in, Appears in…), in its order.
+  const shown = () => shownGroups.flatMap((g) => orderReleases(g.list, sort)).slice(0, 30)
+  const tracksToPlay = async () => releases.length ? artistTracks(a.id, releases)
+    : (await Promise.all(shown().map((r) => albumTracks(r.id).catch(() => [] as Track[])))).flat()
+  const play = async (shuffle: boolean) => engine.playTracks(await tracksToPlay(), 0, { kind: 'artist', id: a.id }, shuffle)
   const mostPlayed: Track[] = most.data ?? []
   const groups = releaseGroups(a)
   const pages = discographyPages(groups)
@@ -141,7 +147,7 @@ function ArtistPage({ place }: { place: string }) {
   const sections = shownGroups.map((g) => view === 'list' ? (
     <div className="disco-type" key={g.id}>
       {filter === 'all' && <div className="h3"><h3>{g.title}</h3></div>}
-      {orderReleases(g.list, sort).map((r) => <ReleaseTracks artistId={a.id} key={r.id} release={r} by={byLine(g, r)} page={pages.get(r.id) ?? 0} />)}
+      {orderReleases(g.list, sort).map((r) => <ReleaseTracks artistId={a.id} key={r.id} release={r} by={byLine(g, r)} page={pages.get(r.id) ?? 0} narrow={narrow} />)}
     </div>
   ) : (
     <CoverSection key={g.id} group={g} sort={sort} narrow={narrow} picked={filter !== 'all'} capped={filter === 'all' && groups.length > 1}

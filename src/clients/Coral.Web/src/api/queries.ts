@@ -5,7 +5,7 @@ import { discographyPageSize } from '../lib/discography'
 import { favouritesAtom } from '../lib/favourite'
 import { albumsAtom } from '../state/atoms'
 import type { ScanMoved } from '../lib/libraryHub'
-import { api, get, type PlaylistSummary } from './client'
+import { api, APIError, get, type PlaylistSummary } from './client'
 
 /**
  * The cache of server data. A page opened again shows its data at once and refreshes in the background after 30 s.
@@ -78,29 +78,40 @@ export async function loadArtist(id: string) {
   return a
 }
 
-/** False once the server has no discography request (older than 2.4): each release then loads on its own. */
+/** False once the server has no discography request (older than 2.4, it answers 404): each release then loads on its own. */
 let discographyPages = true
+
+/** One page of an artist's releases with their tracks; each album goes in the cache too. */
+const discographyPage = (artistId: string, page: number) => queryClient.fetchQuery({
+  queryKey: keys.discography(artistId, page),
+  queryFn: async () => {
+    const r = await get(api.GET('/api/artists/{artistId}/discography', {
+      params: { path: { artistId }, query: { offset: page * discographyPageSize, limit: discographyPageSize } },
+    }))
+    rememberAlbums(r.data)
+    for (const a of r.data) queryClient.setQueryData(keys.album(a.id), a)
+    return r.data
+  },
+})
+
+/** The artist page asks for its first releases' tracks beside the artist, so the first screen comes with one wait. */
+export function prefetchDiscography(artistId: string) {
+  if (discographyPages) discographyPage(artistId, 0).catch(() => undefined)
+}
 
 /**
  * One release of an artist's list with its tracks. It loads the whole page of releases the release is on, so the
- * releases near it come with the same request, and keeps each as its album.
+ * releases near it come with the same request, and keeps each as its album. A page that fails (other than a 404) is
+ * asked for again the next time; the release then loads on its own.
  */
 export async function loadRelease(artistId: string, albumId: string, page: number) {
-  // A server older than the discography request (or an error) loads the album on its own.
-  const releases = !discographyPages ? [] : await queryClient.fetchQuery({
-    queryKey: keys.discography(artistId, page),
-    queryFn: async () => {
-      const r = await get(api.GET('/api/artists/{artistId}/discography', {
-        params: { path: { artistId }, query: { offset: page * discographyPageSize, limit: discographyPageSize } },
-      }))
-      rememberAlbums(r.data)
-      for (const a of r.data) queryClient.setQueryData(keys.album(a.id), a)
-      return r.data
-    },
-  }).catch(() => { discographyPages = false; return [] })
+  const releases = !discographyPages ? [] : await discographyPage(artistId, page).catch((e: unknown) => {
+    if (e instanceof APIError && e.status === 404) discographyPages = false
+    return []
+  })
   const found = releases.find((a) => a.id === albumId)
   if (found) return found
-  // Not on that page (the library changed since the artist loaded): the album on its own.
+  // Not on that page (the library changed since the artist loaded, an older server, an error): the album on its own.
   const a = await get(api.GET('/api/albums/{albumId}', { params: { path: { albumId } } }))
   rememberAlbums([a])
   return a

@@ -43,6 +43,8 @@ final class SignInUITests: CoralUITestCase {
         tapWhenReady(app.buttons["Sign in"], "Sign in")
         let error = app.staticTexts["Username or password is incorrect"]
         XCTAssertTrue(error.appears(within: 10), "no error after a wrong password")
+        // The keyboard closes and the large header comes back: a tap while the button still moves is lost.
+        settle()
         shot("00-signin-error")
         tapWhenReady(withoutPassword, "Sign in without a password")
         XCTAssertTrue(card.appears(within: 5), "the card didn't come back")

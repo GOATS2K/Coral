@@ -110,6 +110,8 @@ Then:
 
 ## Decided
 
-The user approved both fixes, and asked for the 1 hour rule, the tests with several refused tracks and the cancelled old
-job. Both faults are fixed here. Proposed pull request title: "Fixed iPhone downloads failing when
-their link expired, or trying again and again while signed out".
+The user approved both fixes. The user also asked that only a new link refused soon after it was made counts, for tests with
+several refused tracks, and for the old job to be cancelled. "Soon" as 1 hour is the agent's choice.
+
+Proposed pull request title: "Fixed iPhone downloads failing when their link expired, or trying again and again while signed
+out".

@@ -3,6 +3,7 @@ import { getDefaultStore } from 'jotai'
 import { rememberAlbums } from '../lib/albums'
 import { favouritesAtom } from '../lib/favourite'
 import { albumsAtom } from '../state/atoms'
+import type { ScanMoved } from '../lib/libraryHub'
 import { api, get, type PlaylistSummary } from './client'
 
 /**
@@ -128,6 +129,28 @@ export async function libraryChanged(goneArtistIds: string[] = []) {
 
 /** A scan finished: the library, the folders' counts and sound analysis. */
 export const scanFinished = () => Promise.all([libraryChanged(), invalidate(keys.musicFolders), invalidate(keys.soundAnalysis)])
+
+const batchRefresh = 3000
+const savedScans = new Set<string>()
+let lastBatch = { key: '', at: 0 }
+
+/**
+ * A scan moved on. A saved batch shows its albums on Home and reads the analysis status again, at most every 3 s; once
+ * every track is saved (the analysis can take hours more), every library list refreshes once.
+ */
+export function scanMoved(scan: ScanMoved) {
+  if (scan.indexingDone) {
+    if (savedScans.has(scan.requestId)) return
+    savedScans.add(scan.requestId)
+    void scanFinished()
+    return
+  }
+  const key = `${scan.requestId}:${scan.batchesSaved}`
+  if (scan.batchesSaved === 0 || key === lastBatch.key || Date.now() - lastBatch.at < batchRefresh) return
+  lastBatch = { key, at: Date.now() }
+  void invalidate(keys.recentlyAdded)
+  void invalidate(keys.soundAnalysis)
+}
 
 /** A play was logged: history goes stale but does not refetch, so Home does not reorder under the user. */
 export function playLogged() {

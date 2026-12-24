@@ -121,7 +121,7 @@ internal static class Make
             .Returns(ci => Task.FromResult(new StreamDto
             {
                 Link = $"http://localhost:9999/stream/{ci.ArgAt<Guid>(0)}", Delivery = "original", Container = "flac",
-                Codec = "flac", SourceCodec = "flac", Transcoded = false,
+                Codec = "flac", SourceCodec = "flac", Transcoded = false, Start = 0,
             }));
         api.RecommendationsForTrack(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<SimpleTrackDto>>([]));

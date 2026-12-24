@@ -6,7 +6,7 @@
 
 testflight.sh runs both. `set` also works by hand, to change the notes of a build.
 The notes list the pull requests that change src/clients/Coral.iOS, with the lines under "Changelog" in their
-descriptions. Those with the label `internal` stay out. A build number is main's first-parent commit count
+descriptions. Those with the label `internal` stay out. "iOS" becomes "the app" (in_app). A build number is main's first-parent commit count
 (version.sh), so the last build's number gives its commit.
 Needs ASC_KEY_PATH, ASC_KEY_ID and ASC_ISSUER_ID (App Store Connect API key), and gh signed in.
 """
@@ -94,7 +94,16 @@ def changelog(body):
     return lines
 
 
+def in_app(line):
+    """TestFlight only has the iPhone app, so its notes say "the app" where a title says "iOS" (but "iOS 27" stays)."""
+    line = re.sub(r"\bthe (iOS|iPhone) app\b", "the app", line, flags=re.I)
+    line = re.sub(r"\b(on|in) iOS\b(?! ?\d)", "in the app", line)
+    line = re.sub(r"\biOS\b(?! ?\d)", "the app", line)
+    return line[:1].upper() + line[1:]
+
+
 def compose(changes):
+    changes = list(dict.fromkeys(in_app(c) for c in changes))
     fixes = [c for c in changes if re.match(r"fix", c, re.I)]
     features = [c for c in changes if c not in fixes]
     parts = [title + "\n" + "\n".join("• " + line for line in lines)

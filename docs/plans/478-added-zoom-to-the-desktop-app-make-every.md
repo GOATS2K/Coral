@@ -119,7 +119,8 @@ The toast is the app's own `ToastViewModel` with no cover and no undo. The menu 
   - Out: `Key.OemMinus`, `Key.Subtract`, or the symbol `-`.
   - Reset: `Key.D0`, `Key.NumPad0`, or the symbol `0`.
   - `KeyEventArgs.KeySymbol` covers keyboards where + needs Shift, or sits on another key (German `+` key).
-- `MainWindow`'s tunnel key handler and the mini player's call it. These keys have no meaning in a text field on
+- `MainWindow`'s tunnel key handler calls it. The mini player has no toast, so the zoom keys do nothing there and the
+  Mac View zoom items are greyed while only it shows; it follows the zoom set in the main window. These keys have no meaning in a text field on
   Windows, Linux or macOS, nor in Avalonia's `TextBox`, so they work while typing, as in a browser. A control that
   handles the key first keeps it.
 - Input methods (checked in Avalonia's source): on Windows a key the IME takes arrives as `Key.ImeProcessed`, which

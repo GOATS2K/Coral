@@ -538,6 +538,44 @@ public class SignOutDownloadsTests : IDisposable
         await Until(() => Files() == 0);
     }
 
+    /// <summary>Removed as its last bytes arrive: the file doesn't stay behind without a download that lists it.</summary>
+    [AvaloniaFact]
+    public async Task ADownloadRemovedWhileItRunsLeavesNoFile()
+    {
+        var shell = App();
+        SignIn(shell, Jp, "jp");
+        _server.Holds = true;
+        Download(shell, NewAlbum(1));
+        await Until(() => shell.Downloads.Written > 0);
+        shell.Downloads.RemoveAll();
+        _server.Holds = false;
+        await Until(() => shell.Downloads.Fetching is null);
+        await Wait(100);
+        Assert.Equal(0, Files());
+    }
+
+    /// <summary>The same download started again while a track arrives keeps that track.</summary>
+    [AvaloniaFact]
+    public async Task ADownloadStartedAgainKeepsTheArrivingTrack()
+    {
+        var shell = App();
+        SignIn(shell, Jp, "jp");
+        var album = NewAlbum(1);
+        _server.Holds = true;
+        Download(shell, album);
+        await Until(() => shell.Downloads.Written > 0);
+        _server.JobAnswers = new TaskCompletionSource();
+        shell.Downloads.Download(shell.Downloads.Items.Single() with
+        {
+            JobId = null, Entries = shell.Downloads.Items.Single().Entries.Select(e => new DownloadEntry(e.Track)).ToList(),
+        });
+        _server.Holds = false;
+        await Until(() => shell.Downloads.Fetching is null);
+        _server.JobAnswers.SetResult();
+        await Until(() => shell.Downloads.State(DownloadScope.Album, album) == DownloadState.Downloaded);
+        Assert.Equal(1, _server.Count("GET /files/"));
+    }
+
     // MARK: The server ends the session
 
     [AvaloniaTheory]

@@ -39,7 +39,7 @@ has no album. Only Desktop has the scan card. The task says Done opens Home, "wh
 - A problem shows at its folder, and everything the user picked stays.
 - The design's look and behaviour, with nothing made up left in the code.
 
-No server change: #489 has all the endpoints. `openapi.json`, `schema.d.ts`, `Models.g.cs` and `VERSION` stay as they are.
+One line changes on the server: an empty entry in the batch call answers 400 (500 today). #489 has all the endpoints. `openapi.json`, `schema.d.ts`, `Models.g.cs` and `VERSION` stay as they are.
 
 ## The three pictures
 
@@ -86,7 +86,7 @@ Desktop's rows today.
 **A click on a row** in Music folders opens "Music folder" with the choice. Save sends `PATCH music-folders/{id}`, the
 row then shows the scan, and an error stays in the dialog.
 
-**The GPU offer** comes after Done, once the wizard is closed.
+**The GPU offer** comes after Done, once the wizard is closed, also when the answer was lost and Coral has the folders.
 
 **The server goes away.** In Settings the wizard stays open with the message. In the first setup "Can’t reach Coral" takes
 the form's place as today, and the picked folders are there when it is back.
@@ -106,7 +106,8 @@ the form's place as today, and the picked folders are there when it is back.
   the README. It sits above the rows from Done until all tracks are in, also when the first albums already show. It goes
   then, and does not wait for the sound analysis.
   - Everyone sees it. The scans come from `/hubs/library`, as on Desktop: `GetProgress` on connect and after a
-    reconnect, then the progress, complete and failed events. `src/lib/libraryHub.ts` passes these on.
+    reconnect, then the progress, complete and failed events. `src/lib/libraryHub.ts` passes these on. Its
+    existing listeners work as before.
   - An admin's Home also reads the folders, with an empty library and with albums in it. That shows "Waiting to scan" for
     a folder held for the GPU answer, also a second large one. No hub event tells of it. It uses `useMusicFolders`, which
     asks every 2 seconds only while a folder scans or waits. The hub's news wins.
@@ -134,15 +135,16 @@ the form's place as today, and the picked folders are there when it is back.
   caller, adds its folder with the batch call.
 - `ViewModels/Settings.cs`, `SetupViewModel.cs`, `MusicFoldersView`, `SetupView`: the old add row, its placeholder and
   the picker that adds at once go. Rows open the choice.
-- `Views/FolderPicker.cs`: picks several folders where the system can.
-- Enter adds while the field holds a new folder, else it presses Done. Esc and a click outside close the dialog.
+- `Views/FolderPicker.cs`: picks several folders where the system can. Downloads keeps its picker for one folder.
+- Enter adds while the field holds a new folder. With an "In Coral" or "Added" folder in it, Enter does nothing. Only an
+  empty field makes it Done. The web does the same. Esc and a click outside close the dialog.
 
 **With "Use this computer"** (`Shell.UsesThisComputer`, in Settings and in setup), the box of the folder list holds a
 button "Choose folders" (picture 2), which opens the system's picker.
 - One picked folder goes in the field, as a click in the list does.
 - Several are listed in the box. The choice for albums without a name is for all of them, and Add puts them all on the
   list.
-- `~` in a typed path stays the user's home folder.
+- `~` in a typed path stays the user's home folder. It is expanded before the count, the "In Coral" check and the batch.
 
 Every other server gets the server's folder list, also one on the same computer, such as Docker: the list always gives
 paths the server has. Setup's own rule for the picker (`LocalServer.IsLocalAsync`) goes. Downloads still use that check.

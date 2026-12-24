@@ -13,8 +13,8 @@ export type ScanMoved = {
 
 /**
  * What /hubs/library tells: a scan moved on, or finished, or a mix's tracklist changed (`mix`). `reconnected`: the
- * connection is back after it was down (or the first start failed), so a scan may have finished unheard. `running`: the scans that run now, each time it
- * connects. `ended`: one scan finished or failed.
+ * connection is back after it was down (or the first start failed), so a scan may have finished unheard.
+ * `running`: the scans that run now, each time it connects. `ended`: one scan finished or failed.
  */
 export type LibraryListener = {
   progress?: (scan: ScanMoved) => void; complete?: () => void; reconnected?: () => void

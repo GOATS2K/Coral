@@ -76,6 +76,14 @@ public sealed record ApiError
     public required string Error { get; init; }
 }
 
+public sealed record AppDataDto
+{
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("size")]
+    public required int Size { get; init; }
+}
+
 public sealed record ArtistDto
 {
     [JsonPropertyName("id")]
@@ -275,6 +283,20 @@ public sealed record ChangePasswordRequest
     public required string NewPassword { get; init; }
 }
 
+public sealed record CoverRemoveDto
+{
+    [JsonPropertyName("trackIds")]
+    public required IReadOnlyList<Guid> TrackIds { get; init; }
+    [JsonPropertyName("saveTo")]
+    public required SaveTarget SaveTo { get; init; }
+}
+
+public sealed record CoverTargetsDto
+{
+    [JsonPropertyName("folderOffered")]
+    public required bool FolderOffered { get; init; }
+}
+
 public sealed record CreatePlaylistRequest
 {
     [JsonPropertyName("name")]
@@ -293,6 +315,22 @@ public sealed record CreateUserRequest
     public required string Password { get; init; }
     [JsonPropertyName("role")]
     public required UserRole Role { get; init; }
+}
+
+public sealed record CreditDto
+{
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("role")]
+    public required string Role { get; init; }
+}
+
+public sealed record CreditsRequestDto
+{
+    [JsonPropertyName("artist")]
+    public string? Artist { get; init; }
+    [JsonPropertyName("title")]
+    public string? Title { get; init; }
 }
 
 public sealed record DeviceDto
@@ -387,10 +425,66 @@ public sealed record FavoritesSummaryDto
     public required int Artists { get; init; }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<FileOutcome>))]
+public enum FileOutcome
+{
+    Saved,
+    Waiting,
+    NotSaved,
+}
+
+public sealed record FileResultDto
+{
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("fileName")]
+    public required string FileName { get; init; }
+    [JsonPropertyName("outcome")]
+    public required FileOutcome Outcome { get; init; }
+    [JsonPropertyName("reason")]
+    public string? Reason { get; init; }
+    [JsonPropertyName("canSaveInCoral")]
+    public required bool CanSaveInCoral { get; init; }
+}
+
 public sealed record FileWatcherSettings
 {
     [JsonPropertyName("debounceSeconds")]
     public required int DebounceSeconds { get; init; }
+}
+
+public sealed record FromNamesItemDto
+{
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("fileName")]
+    public required string FileName { get; init; }
+    [JsonPropertyName("values")]
+    public IReadOnlyList<string>? Values { get; init; }
+    [JsonPropertyName("changes")]
+    public required IReadOnlyDictionary<string, string> Changes { get; init; }
+}
+
+public sealed record FromNamesPreviewDto
+{
+    [JsonPropertyName("names")]
+    public required IReadOnlyList<string> Names { get; init; }
+    [JsonPropertyName("files")]
+    public required IReadOnlyList<FromNamesItemDto> Files { get; init; }
+    [JsonPropertyName("misses")]
+    public required int Misses { get; init; }
+}
+
+public sealed record FromNamesRequestDto
+{
+    [JsonPropertyName("trackIds")]
+    public required IReadOnlyList<Guid> TrackIds { get; init; }
+    [JsonPropertyName("template")]
+    public required string Template { get; init; }
+    [JsonPropertyName("replace")]
+    public IReadOnlyList<TextSwapDto>? Replace { get; init; }
+    [JsonPropertyName("case")]
+    public required NameCase Case { get; init; }
 }
 
 public sealed record GenreDto
@@ -664,6 +758,16 @@ public enum MusicalKeySource
     Estimated,
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<NameCase>))]
+public enum NameCase
+{
+    Keep,
+    Title,
+    Sentence,
+    Lower,
+    Upper,
+}
+
 public sealed record NeverSplitRequest
 {
     [JsonPropertyName("name")]
@@ -827,6 +931,54 @@ public sealed record RegisterRequest
     public required string Password { get; init; }
     [JsonPropertyName("device")]
     public required DeviceInfo Device { get; init; }
+}
+
+public sealed record RenameItemDto
+{
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("now")]
+    public required string Now { get; init; }
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("folder")]
+    public required string Folder { get; init; }
+    [JsonPropertyName("blocked")]
+    public required bool Blocked { get; init; }
+    [JsonPropertyName("needs")]
+    public required IReadOnlyList<string> Needs { get; init; }
+    [JsonPropertyName("moves")]
+    public required bool Moves { get; init; }
+    [JsonPropertyName("changes")]
+    public required bool Changes { get; init; }
+}
+
+public sealed record RenamePreviewDto
+{
+    [JsonPropertyName("files")]
+    public required IReadOnlyList<RenameItemDto> Files { get; init; }
+    [JsonPropertyName("error")]
+    public string? Error { get; init; }
+    [JsonPropertyName("count")]
+    public required int Count { get; init; }
+    [JsonPropertyName("coverMoves")]
+    public required bool CoverMoves { get; init; }
+}
+
+public sealed record RenameRequestDto
+{
+    [JsonPropertyName("trackIds")]
+    public required IReadOnlyList<Guid> TrackIds { get; init; }
+    [JsonPropertyName("template")]
+    public required string Template { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<SaveTarget>))]
+public enum SaveTarget
+{
+    Files,
+    Folder,
+    Coral,
 }
 
 public sealed record ScanInitiatedDto
@@ -1207,6 +1359,64 @@ public sealed record SystemInfoDto
     public required DeviceOs Os { get; init; }
 }
 
+public sealed record TagEditorSettingsDto
+{
+    [JsonPropertyName("saveTo")]
+    public required SaveTarget SaveTo { get; init; }
+    [JsonPropertyName("recentRenameTemplates")]
+    public required IReadOnlyList<string> RecentRenameTemplates { get; init; }
+    [JsonPropertyName("recentNameTemplates")]
+    public required IReadOnlyList<string> RecentNameTemplates { get; init; }
+}
+
+public sealed record TagValueDto
+{
+    [JsonPropertyName("key")]
+    public required string Key { get; init; }
+    [JsonPropertyName("value")]
+    public string? Value { get; init; }
+    [JsonPropertyName("coralOnly")]
+    public required bool CoralOnly { get; init; }
+    [JsonPropertyName("fileValue")]
+    public string? FileValue { get; init; }
+}
+
+public sealed record TagsBatchSaveDto
+{
+    [JsonPropertyName("tracks")]
+    public required IReadOnlyList<TrackTagsChangeDto> Tracks { get; init; }
+    [JsonPropertyName("saveTo")]
+    public required SaveTarget SaveTo { get; init; }
+}
+
+public sealed record TagsSaveDto
+{
+    [JsonPropertyName("tags")]
+    public required IReadOnlyDictionary<string, string> Tags { get; init; }
+    [JsonPropertyName("saveTo")]
+    public required SaveTarget SaveTo { get; init; }
+    [JsonPropertyName("stamp")]
+    public string? Stamp { get; init; }
+}
+
+public sealed record TagsSaveResultDto
+{
+    [JsonPropertyName("results")]
+    public required IReadOnlyList<FileResultDto> Results { get; init; }
+    [JsonPropertyName("saved")]
+    public required int Saved { get; init; }
+    [JsonPropertyName("canUndo")]
+    public required bool CanUndo { get; init; }
+}
+
+public sealed record TextSwapDto
+{
+    [JsonPropertyName("find")]
+    public required string Find { get; init; }
+    [JsonPropertyName("replace")]
+    public required string Replace { get; init; }
+}
+
 public sealed record TrackDto
 {
     [JsonPropertyName("id")]
@@ -1255,6 +1465,12 @@ public sealed record TrackFileDto
     public required string Path { get; init; }
 }
 
+public sealed record TrackIdsRequestDto
+{
+    [JsonPropertyName("trackIds")]
+    public required IReadOnlyList<Guid> TrackIds { get; init; }
+}
+
 public sealed record TrackKeyDto
 {
     [JsonPropertyName("camelot")]
@@ -1273,6 +1489,40 @@ public sealed record TrackMoodDto
     public required double Relaxed { get; init; }
     [JsonPropertyName("happy")]
     public required double Happy { get; init; }
+}
+
+public sealed record TrackTagsChangeDto
+{
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("tags")]
+    public required IReadOnlyDictionary<string, string> Tags { get; init; }
+    [JsonPropertyName("stamp")]
+    public string? Stamp { get; init; }
+}
+
+public sealed record TrackTagsDto
+{
+    [JsonPropertyName("trackId")]
+    public required Guid TrackId { get; init; }
+    [JsonPropertyName("fileName")]
+    public required string FileName { get; init; }
+    [JsonPropertyName("folder")]
+    public required string Folder { get; init; }
+    [JsonPropertyName("format")]
+    public required string Format { get; init; }
+    [JsonPropertyName("writable")]
+    public required bool Writable { get; init; }
+    [JsonPropertyName("notWritable")]
+    public string? NotWritable { get; init; }
+    [JsonPropertyName("tags")]
+    public required IReadOnlyList<TagValueDto> Tags { get; init; }
+    [JsonPropertyName("appData")]
+    public required IReadOnlyList<AppDataDto> AppData { get; init; }
+    [JsonPropertyName("hasCover")]
+    public required bool HasCover { get; init; }
+    [JsonPropertyName("stamp")]
+    public required string Stamp { get; init; }
 }
 
 public sealed record TranscodeJobDto

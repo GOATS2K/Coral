@@ -11,7 +11,8 @@ public record RenameSource(Guid TrackId, string Path, string LibraryRoot, IReadO
 /// <param name="Target">The new full path; the old one when the file keeps its name.</param>
 /// <param name="Blocked">A tag outside brackets is empty: the file keeps its name.</param>
 /// <param name="Needs">Those tags, in capitals.</param>
-public record RenameResult(Guid TrackId, string Now, string Name, string Folder, string Target, bool Blocked,
+/// <param name="From">The file's path now.</param>
+public record RenameResult(Guid TrackId, string From, string Now, string Name, string Folder, string Target, bool Blocked,
     IReadOnlyList<string> Needs, bool Moves, bool Changes);
 
 /// <param name="Error">The one line that refuses the whole rename, or null.</param>
@@ -49,7 +50,7 @@ public static class RenamePlanner
             error ??= result.Error;
             if (result.Error != null)
             {
-                results.Add(new RenameResult(file.TrackId, now, now, "", file.Path, true, [], false, false));
+                results.Add(new RenameResult(file.TrackId, file.Path, now, now, "", file.Path, true, [], false, false));
                 continue;
             }
 
@@ -67,7 +68,7 @@ public static class RenamePlanner
             var target = blocked ? file.Path : Path.Combine(NewFolder(currentFolder, file.LibraryRoot, folderParts), name);
             var moves = !blocked && !PathComparer.Equals(Path.GetDirectoryName(target), currentFolder);
             var changes = !blocked && target != file.Path;
-            results.Add(new RenameResult(file.TrackId, now, name, string.Join('/', folderParts), target, blocked, result.Empty, moves, changes));
+            results.Add(new RenameResult(file.TrackId, file.Path, now, name, string.Join('/', folderParts), target, blocked, result.Empty, moves, changes));
         }
 
         error ??= blank ? NoName : null;
@@ -77,16 +78,14 @@ public static class RenamePlanner
             var sources = new HashSet<string>(files.Select(f => f.Path), PathComparer);
             // Two files of the rename on one name, or a name a file outside it already has
             if (targets.Distinct(PathComparer).Count() < targets.Count
-                || results.Any(r => r.Changes && !PathComparer.Equals(r.Target, Source(files, r)) && File.Exists(r.Target) && !sources.Contains(r.Target)))
+                || results.Any(r => r.Changes && !PathComparer.Equals(r.Target, r.From) && File.Exists(r.Target) && !sources.Contains(r.Target)))
                 error = SameName;
             // A rename that swaps names within the batch (a → b, b → a) would need a step between; refused too
-            else if (results.Any(r => r.Changes && sources.Contains(r.Target) && !PathComparer.Equals(r.Target, Source(files, r))))
+            else if (results.Any(r => r.Changes && sources.Contains(r.Target) && !PathComparer.Equals(r.Target, r.From)))
                 error = SameName;
         }
         return new RenamePlan(results, error);
     }
-
-    private static string Source(IReadOnlyList<RenameSource> files, RenameResult result) => files.First(f => f.TrackId == result.TrackId).Path;
 
     /// <summary>The folders the template names, in place of the file's last ones, never above the music folder.</summary>
     private static string NewFolder(string current, string root, string[] parts)

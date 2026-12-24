@@ -103,6 +103,7 @@ public static class CoralServer
         builder.Services.AddHostedService<FingerprintWorker>();
         builder.Services.AddHostedService<DataMigrationWorker>();
         builder.Services.AddHostedService<ScanWorker>();
+        builder.Services.AddHostedService<TagWriteWorker>();
         builder.Services.AddHostedService<FileSystemWatcherWorker>();
         builder.Services.AddHostedService<ScheduledTasksWorker>();
         builder.Services.AddGpuRuntime();
@@ -131,6 +132,7 @@ public static class CoralServer
         builder.Services.AddSingleton<Coral.Api.Updates.UpdateCheck>();
         // The built-in server in Coral Desktop never checks: the app checks for itself and its server (one notice).
         if (!options.Embedded) builder.Services.AddHostedService<UpdateCheckWorker>();
+        builder.Services.AddSingleton<Coral.Services.RemoteControl.PlayingTracks>();
         builder.Services.AddSingleton<Coral.Api.RemoteControl.PlaybackCoordinator>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Coral.Api.RemoteControl.PlaybackCoordinator>());
         // ASP.NET warns on every request that finds a check Degraded; a monitor polling /api/health would flood the log.

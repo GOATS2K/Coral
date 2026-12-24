@@ -53,6 +53,7 @@ public class ScanWorker : BackgroundService
                 reporter = scope.ServiceProvider.GetRequiredService<IScanReporter>();
 
                 await ProcessScan(job, stoppingToken);
+                job.Done?.TrySetResult();
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -62,6 +63,7 @@ public class ScanWorker : BackgroundService
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to process scan job for library {Library}", job.Library.LibraryPath);
+                job.Done?.TrySetException(ex);
 
                 if (reporter != null && job.RequestId != null)
                 {

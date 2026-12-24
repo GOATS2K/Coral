@@ -28,7 +28,9 @@ public record ScanJob(
     List<FileRename>? Renames = null,   // For Rename type
     // Queued by GpuRuntimeService.ReleaseHeldScans before it clears MusicLibrary.ScanHeld: it runs even if the flag is
     // still set when the worker takes it.
-    bool ReleasedFromHold = false
+    bool ReleasedFromHold = false,
+    // Completed when the scan has finished (the tag editor waits for it, so the library shows a save at once)
+    TaskCompletionSource? Done = null
 );
 
 public enum ScanType

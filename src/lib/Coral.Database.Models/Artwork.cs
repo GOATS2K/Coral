@@ -24,6 +24,11 @@ public class Artwork : BaseTable
 
     public string[] Colors { get; set; } = null!;
 
+    /// <summary>
+    /// Chosen in Coral's tag editor with "Only Coral": no file or folder holds it, and the scan's pick keeps it.
+    /// </summary>
+    public bool CoralOnly { get; set; }
+
     // Helper method to get path by size
     public string? GetPath(ArtworkSize size) => Paths.FirstOrDefault(p => p.Size == size)?.Path;
 }

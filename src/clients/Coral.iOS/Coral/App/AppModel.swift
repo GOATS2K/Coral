@@ -1,10 +1,18 @@
 import Foundation
 import Observation
+import OpenAPIRuntime
 import SwiftUI
 
 @MainActor @Observable
 final class AppModel {
     private(set) var api: CoralAPI? { didSet { if api != nil { reachability.watchServer() } else { reachability.stopWatching() } } }
+
+    /// The session signed in now. Nil: signed out.
+    @ObservationIgnored private(set) var session: SignedInSession?
+    /// How sessions send their requests (tests give a fake).
+    @ObservationIgnored var transport: any ClientTransport = CoralAPI.transport
+    /// Leaves Play on at sign-out.
+    @ObservationIgnored weak var remote: RemoteControl?
 
     /// Downloads ask whether music or Play on keeps Coral running (`DownloadsAwake`).
     @ObservationIgnored weak var player: Player?
@@ -53,7 +61,7 @@ final class AppModel {
     let settings = AppSettings()
 
     /// Albums kept on this phone.
-    let downloads = Downloads(transport: DownloadSession.claim())
+    let downloads: Downloads
     let favourites = Favourites()
     /// The tracks hidden from recommendations.
     let recommendations = Recommendations()
@@ -97,18 +105,20 @@ final class AppModel {
         return title(path[i - 1])
     }
 
-    init(store: LibraryStore? = .app) {
+    /// `downloads`: tests give their own, in a temporary folder.
+    init(store: LibraryStore? = .app, downloads: Downloads? = nil) {
         #if DEBUG
         FakeStores.writeIfAsked()
         #endif
         self.store = store
+        self.downloads = downloads ?? Downloads(transport: DownloadSession.claim())
         listening = Listening(store: store)
         catalog = Catalog(listening: listening, store: store)
         playlists = Playlists(store: store)
         offlineLibrary = OfflineLibrary(store: store)
         // After the -uitest-reset clear below is sent, and on every way out of init.
         defer { restore() }
-        downloads.app = self
+        self.downloads.app = self
         settings.downloadOnMobileChanged = { [weak self] in self?.downloads.mobileChanged() }
         reachability.api = { [weak self] in self?.api }
         reachability.backAgain = { [weak self] in
@@ -129,6 +139,7 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: "server")
             UserDefaults.standard.removeObject(forKey: "username")
             UserDefaults.standard.removeObject(forKey: "localSignIn")
+            self.downloads.account.forget()
             // Every test starts with Downloaded only off online, and on offline.
             for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
                 UserDefaults.standard.removeObject(forKey: k)
@@ -141,7 +152,7 @@ final class AppModel {
             server = ""; username = ""
             listening.reset()
             // Every test starts with nothing on the phone; the tests that need a download make their own.
-            downloads.removeAll()
+            self.downloads.removeAll()
         }
         // A signed-in session the UI tests made through the API (access and refresh token), stored as a sign-in stores
         // it, so a test of the session's own behaviour starts without typing the password.
@@ -172,7 +183,7 @@ final class AppModel {
             // what's downloaded.
             api = makeAPI(url, token)
             AuthLog.add("restored session")
-            downloads.resume()
+            self.downloads.resume()
             // The saved list is only a stand-in: fetch the server's now, or albums the server has since regrouped or
             // removed keep stale ids and their covers break (the saved list stays if the server can't be reached).
             Task { await loadLibrary() }
@@ -210,12 +221,11 @@ final class AppModel {
         }
     }
 
+    /// Starts a session and returns its client.
     private func makeAPI(_ url: URL, _ token: String) -> CoralAPI {
-        CoralAPI(base: url, token: token, refreshToken: Keychain.get("refreshToken"),
-                 onTokens: { access, refresh in Keychain.set(access, for: "token"); Keychain.set(refresh, for: "refreshToken") },
-                 onUnauthorized: { [weak self] in Task { @MainActor in self?.signOut() } },
-                 onReachable: { [weak self] in Task { @MainActor in self?.reachability.reachable() } },
-                 onUnreachable: { [weak self] in Task { @MainActor in self?.reachability.requestFailed() } })
+        let new = SignedInSession(app: self)
+        session = new
+        return new.api(url, token: token, refreshToken: Keychain.get("refreshToken"), transport: transport)
     }
 
     func signIn(server: String, username: String, password: String) async throws {
@@ -227,36 +237,67 @@ final class AppModel {
             ? try await CoralAPI.localLogin(server: url, deviceId: deviceId)
             : try await CoralAPI.login(server: url, username: username, password: password, deviceId: deviceId)
         AuthLog.add(local ? "local sign in" : "sign in")
+        try start(res, at: url, local: local)
+    }
+
+    /// Starts the session the server gave. Internal for CoralTests.
+    func start(_ res: LoginResponse, at url: URL, local: Bool) throws {
+        let defaults = UserDefaults.standard
         guard let token = res.accessToken else { throw APIError.server("Couldn’t sign in. Try again.") }
+        // Before anything of the new session: downloads a 401 left here can belong to another account.
+        downloads.signedIn(id: res.user.id, name: res.user.username, lastName: defaults.string(forKey: "username"))
         Keychain.set(token, for: "token")
         Keychain.set(res.refreshToken, for: "refreshToken")
-        UserDefaults.standard.set(url.absoluteString, forKey: "server")
-        UserDefaults.standard.set(res.user.username, forKey: "username")
+        defaults.set(url.absoluteString, forKey: "server")
+        defaults.set(res.user.username, forKey: "username")
         // After a local sign-in the sign-in screen leaves the username empty, so local sign-in works again.
-        UserDefaults.standard.set(local, forKey: "localSignIn")
-        UserDefaults.standard.set(res.deviceId, forKey: "deviceId")
+        defaults.set(local, forKey: "localSignIn")
+        defaults.set(res.deviceId, forKey: "deviceId")
         self.server = url.absoluteString
         self.username = res.user.username
         api = makeAPI(url, token)
         downloads.resume()
     }
 
-    func signOut() {
+    /// Sign out in Settings: ends the session and deletes the downloads.
+    func signOut() { endSession(deletingDownloads: true) }
+
+    /// The server ended the session (a 401). The downloads stay for the same account; another one that signs in
+    /// deletes them (`start`).
+    func sessionEnded() { endSession(deletingDownloads: false) }
+
+    /// The app is signed out when this returns. What was heard is sent after it, before the server's session ends;
+    /// nobody waits for that, so a server that never answers changes nothing here.
+    private func endSession(deletingDownloads: Bool) {
         guard let api else { return }
         AuthLog.add("sign out")
+        session = nil
+        // Play on first: its last report has the queue and the position.
+        remote?.leave()
+        let reports = player?.signedOut()
+        let jobs = deletingDownloads ? downloads.deleteAll() : nil
         favourites.reset()
         recommendations.reset()
         analysisNotice.reset()
         library.reset()
-        Task { _ = try? await api.run { try await $0.logout() } }
+        Task {
+            await BackgroundWork.run("sign out") {
+                await reports?.value
+                for job in jobs?.making ?? [] { await job.value }
+                await withTaskGroup(of: Void.self) { group in
+                    for job in jobs?.ids ?? [] {
+                        group.addTask { _ = try? await api.run { try await $0.cancelSyncJob(path: .init(syncJobId: job)) } }
+                    }
+                }
+                _ = try? await api.run { try await $0.logout() }
+            }
+        }
         Keychain.set(nil, for: "token")
         Keychain.set(nil, for: "refreshToken")
         self.api = nil
         role = nil
         forgetLibrary()
-        for s in nav.stacks.values { s.routes = [] }
-        nav.tab = .home
-        nav.accountOpen = false
+        nav.reset()
     }
 
     /// Sign out's part for the saved library: the lists, album details and playlists go, in memory and in the store,
@@ -278,7 +319,14 @@ final class AppModel {
 
     func loadLibrary() async {
         guard let api, !catalog.loading else { return }
-        if role == nil { role = try? await api.run { try await $0.getCurrentUser().ok.body.json.role } }
+        if role == nil {
+            let user = try? await api.run { try await $0.getCurrentUser().ok.body.json }
+            // Signed out while it loaded: this is the old user.
+            guard self.api === api else { return }
+            role = user?.role
+            // An app updated from a version that didn't save it.
+            if let user, downloads.account.userId == nil { downloads.account.save(user.id) }
+        }
         let loaded = await catalog.loadLibrary {
             let all = try await api.run { try await $0.allAlbums().ok.body.json }
             // Every artist the server lists, with release counts and artwork. A server without it

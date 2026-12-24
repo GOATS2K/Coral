@@ -121,13 +121,19 @@ extension RemoteControl {
         }
         let p = player
         // Not playing until the audio has started (Player.waiting), so other devices' clocks start with it.
-        let r = HubStateReport(currentItemId: p.current?.id.hub, interlude: nil, isPlaying: !p.paused && !p.waiting, positionMs: Int(p.position * 1000),
-                               shuffle: p.shuffle, unshuffledOrder: p.unshuffledOrder?.map(\.hub), repeat: p.repeatMode.hub,
-                               autoplay: p.autoplay, volume: nil,
-                               context: Player.hubContext(p.context, source: p.source, playlist: p.current?.playlist),
-                               transferId: transfer)
+        let r = stateReport(playing: !p.paused && !p.waiting)
         do { try await hub.invoke("ReportState", r) } catch { Log.hub.error("playback hub ReportState: \(error.localizedDescription, privacy: .public)") }
         if !p.paused, heartbeat == nil { beat() }
+    }
+
+    /// What this iPhone's player reports as its state.
+    func stateReport(playing: Bool) -> HubStateReport {
+        let p = player
+        return HubStateReport(currentItemId: p.current?.id.hub, interlude: nil, isPlaying: playing, positionMs: Int(p.position * 1000),
+                              shuffle: p.shuffle, unshuffledOrder: p.unshuffledOrder?.map(\.hub), repeat: p.repeatMode.hub,
+                              autoplay: p.autoplay, volume: nil,
+                              context: Player.hubContext(p.context, source: p.source, playlist: p.current?.playlist),
+                              transferId: transfer)
     }
 
     /// Every ~10 s while playing here, so other devices' seek bars stay in step.

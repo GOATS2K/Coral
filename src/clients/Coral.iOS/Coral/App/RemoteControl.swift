@@ -146,6 +146,44 @@ final class RemoteControl {
         banner = nil
     }
 
+    /// How long the last report may take before the hub closes anyway.
+    static let leaveLimit: Duration = .seconds(2)
+
+    /// Signing out: this iPhone stops being the player. The hub leaves this object with a last "paused" report (the
+    /// queue and position as they are now, so call it before the player is cleared) and closes once it is sent.
+    /// Without the report the other devices saw this iPhone play on until the server's 20 s were over. `disconnect()`
+    /// after this finds no hub, and a new sign-in makes its own.
+    func leave() {
+        // The server ignores the report from a device that isn't the player. With nothing to play it is sent too: mpv
+        // starts unpaused, so the hub can hold this iPhone as playing from its launch.
+        let leaving = hub, wasPlayer = connected && !player.isRemote
+        let queue = wasPlayer && queueDirty ? player.queue.map(HubItemReport.init) : nil
+        let state = wasPlayer ? stateReport(playing: false) : nil
+        hub = nil
+        leaving?.onMessage = nil; leaving?.onConnected = nil; leaving?.onDisconnected = nil
+        disconnect()
+        guard let leaving else { return }
+        guard let state, leaving.fresh else { return leaving.stop() }
+        Task {
+            // Closing the hub ends a call that waits for its answer.
+            let limit = Task {
+                try? await Task.sleep(for: Self.leaveLimit)
+                if !Task.isCancelled { leaving.stop() }
+            }
+            do {
+                if let queue { try await leaving.invoke("ReportQueue", queue) }
+                try await leaving.invoke("ReportState", state)
+            } catch { Log.hub.error("playback hub, leaving: \(error.localizedDescription, privacy: .public)") }
+            limit.cancel()
+            leaving.stop()
+        }
+    }
+
+    #if DEBUG
+    /// Tests: on this hub, registered.
+    func connectedForTesting(_ hub: PlaybackHub) { self.hub = hub; connected = true }
+    #endif
+
     /// Back in the foreground: a suspended socket is gone, so reconnect now.
     func foreground() {
         hub?.nudge()

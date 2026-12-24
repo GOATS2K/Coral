@@ -10,4 +10,5 @@ public class AlbumMove
     public Guid Id { get; set; }
     public Guid FromAlbumId { get; set; }
     public Guid ToAlbumId { get; set; }
+    public Guid TrackId { get; set; }
 }

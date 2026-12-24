@@ -660,9 +660,14 @@ public class ArtistNamesService : IArtistNamesService
             .Select(t => new { t.AudioFile.LibraryId, t.OwnGroupKey, t.OwnAlbumArtistTag, t.ArtistTag })
             .Distinct()
             .ToListAsync();
-        var libraryIds = tracks
+        var changed = tracks
             .Where(t => UnknownAlbum.GroupKey(UnknownAlbum.Artist(t.OwnAlbumArtistTag, t.ArtistTag, rules)) != t.OwnGroupKey)
-            .Select(t => t.LibraryId).Distinct().ToList();
+            .ToList();
+        var libraryIds = changed.Select(t => t.LibraryId).Distinct().ToList();
+        // Only the folders of these files are read again
+        var keys = changed.Select(t => t.OwnGroupKey).Distinct().ToList();
+        await _context.Tracks.Where(t => keys.Contains(t.OwnGroupKey))
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.GroupedBy, (AlbumsWithoutName?)null));
         await _context.MusicLibraries.Where(l => libraryIds.Contains(l.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumNamesPending, true));
         return await _context.MusicLibraries.AsNoTracking().Where(l => libraryIds.Contains(l.Id)).ToListAsync();

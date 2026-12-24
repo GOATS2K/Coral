@@ -57,6 +57,8 @@ final class AppModel {
     let favourites = Favourites()
     /// The tracks hidden from recommendations.
     let recommendations = Recommendations()
+    /// Home's card while the first sound analysis runs (admins).
+    let analysisNotice = AnalysisNotice()
     let playlists: Playlists
     /// Every track (the Tracks page), loaded when first needed.
     let library = LibraryTracks()
@@ -117,6 +119,7 @@ final class AppModel {
         reachability.startMonitor()
         favourites.app = self
         recommendations.app = self
+        analysisNotice.app = self
         playlists.app = self
         library.app = self
         offlineLibrary.app = self
@@ -130,6 +133,10 @@ final class AppModel {
             for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
                 UserDefaults.standard.removeObject(forKey: k)
                 UserDefaults.standard.removeObject(forKey: k + "Offline")
+            }
+            // Every test starts with Home's analysis card neither shown nor closed.
+            for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("analysisNotice") {
+                UserDefaults.standard.removeObject(forKey: k)
             }
             server = ""; username = ""
             listening.reset()
@@ -239,6 +246,7 @@ final class AppModel {
         AuthLog.add("sign out")
         favourites.reset()
         recommendations.reset()
+        analysisNotice.reset()
         library.reset()
         Task { _ = try? await api.run { try await $0.logout() } }
         Keychain.set(nil, for: "token")

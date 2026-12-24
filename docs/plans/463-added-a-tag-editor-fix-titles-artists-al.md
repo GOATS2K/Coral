@@ -130,6 +130,11 @@ the pick's menu (`selectedTracksAtom`, `selectionMenu`); the build wires the cli
   Rows not loaded yet count: the menu header shows the full count, and the action asks `GET /api/tracks/ids` (same
   sort and filter parameters as #466's `/api/tracks/page`, plus `offset` and `count`) for the ids. A change of sort
   or filter clears the pick.
+- **Play next and Add to queue take at most 500 tracks**, the first 500 of the pick in the list's order, so the queue
+  stays at #466's 501 tracks or fewer and the Play on hub never gets a huge queue. The ids call asks for `count` 500
+  for these two, never more. A bigger pick says so in the toast: "Added the first 500 tracks." in place of "Playing
+  next" or "Added to queue", with Undo as today. Add to playlist and Edit tags take the whole pick (the server adds
+  them in one call; Edit tags saves per file).
 - Right-click on a picked row opens the pick's menu: a "4 tracks" header, Play next, Add to queue, Add to playlist ›,
   then Edit tags (admins). Right-click outside the pick clears it and opens that row's menu.
 - Narrow (< 768) has no multi-select; a playlist is the way to edit tracks from several albums there.
@@ -311,7 +316,7 @@ All new ("— →"), as the finished design code has them. No contractions, and 
 
 | Where | Line |
 |---|---|
-| Menus | — → "Edit tags"; pick menu header "4 tracks" |
+| Menus | — → "Edit tags"; pick menu header "4 tracks"; toast "Added the first 500 tracks." |
 | Dialog | — → "Edit tags", the title, "Artist · 13 files" |
 | Tabs | — → "Tags", "Tag to filename", "Filename to tag", "Cover" |
 | Tags | — → "Title", "Artist", "Album", "Album artist", "Year", "Genre", "Label", "Catalogue number", "Track number", "Total tracks", "Disc number", "Total discs", "Key", "BPM", "ISRC", "UPC", "Compilation", "Comment" |
@@ -349,6 +354,8 @@ All new ("— →"), as the finished design code has them. No contractions, and 
 - **Year**: a PATCH with "2021-05-14" writes exactly that to every format (FLAC, MP3 TDRC, M4A ©day, Ogg, Opus), it
   reads back whole, and the album's year is 2021; a PATCH of another tag leaves a full date untouched; "Only in Coral"
   keeps the whole text. Web e2e: the Year field shows and keeps "2021-05-14".
+- **Picking**: a Shift range over 2,000 rows on a paged list gives Play next and Add to queue 500 tracks (the first
+  500 in order) and the toast "Added the first 500 tracks."; Add to playlist adds all 2,000.
 - **API**: PATCH keeps tags not sent and removes nulls; the batch PATCH gives one Undo; admins only, while `GET
   /api/tracks/ids` answers a signed-in user who is not an admin.
 - **feat.** rules and the data migration (ids stay, no album splits or joins, a second run changes nothing).

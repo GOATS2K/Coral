@@ -30,11 +30,7 @@ public static class MusicFolderChecks
     public const string CantOpen = "Coral can’t open this folder.";
     public const string AlreadyAdded = "That folder has already been added.";
 
-    /// <summary>What the disk says. It can take long on a network drive.</summary>
-    public static List<FolderProblem> OnDisk(IEnumerable<NewMusicFolder> folders) =>
-        folders.Select(f => OpenProblem(f.Path)).OfType<FolderProblem>().ToList();
-
-    /// <summary>Null when the folder exists and can be opened.</summary>
+    /// <summary>Null when the folder exists and can be opened. It can take long on a network drive.</summary>
     public static FolderProblem? OpenProblem(string path)
     {
         try
@@ -57,14 +53,18 @@ public static class MusicFolderChecks
     }
 
     /// <summary>
-    /// How the folders lie to the ones in Coral and to each other. A file belongs to one music folder, so no folder can
-    /// be inside another.
+    /// The problems of these folders, in their order: what the disk said, else how they lie to the ones in Coral and to
+    /// each other. A file belongs to one music folder, so no folder can be inside another.
     /// </summary>
-    public static List<FolderProblem> WithOthers(IReadOnlyList<NewMusicFolder> folders, IEnumerable<string> inCoral)
+    /// <param name="onDisk"><see cref="OpenProblem"/> of each folder.</param>
+    public static List<FolderProblem> Check(IReadOnlyList<NewMusicFolder> folders, IReadOnlyList<FolderProblem?> onDisk,
+        IEnumerable<string> inCoral)
     {
         var stored = inCoral.Where(p => p.Length > 0).Select(LibraryPaths.Normalize).ToList();
-        var paths = folders.Select(f => LibraryPaths.Normalize(f.Path)).ToList();
-        return folders.Select((folder, i) => Problem(folder.Path, paths[i], i)).OfType<FolderProblem>().ToList();
+        // One that can't be opened may be no path at all, and says nothing about the others
+        var paths = folders.Select((f, i) => onDisk[i] == null ? LibraryPaths.Normalize(f.Path) : null).ToList();
+        return folders.Select((f, i) => paths[i] is { } path ? Problem(f.Path, path, i) : onDisk[i])
+            .OfType<FolderProblem>().ToList();
 
         FolderProblem? Problem(string asked, string path, int index)
         {
@@ -78,7 +78,7 @@ public static class MusicFolderChecks
                     $"Coral already has {inner}, which is inside this folder.");
             if (paths.Take(index).Contains(path, LibraryPaths.Comparer))
                 return new(asked, FolderProblemReason.Repeated, "This folder is in the list twice.");
-            if (paths.Find(p => LibraryPaths.IsInside(path, p)) is { } listed)
+            if (paths.Find(p => p != null && LibraryPaths.IsInside(path, p)) is { } listed)
                 return new(asked, FolderProblemReason.InsideMusicFolder,
                     $"This folder is inside {listed}, which is also in the list.");
             return null;

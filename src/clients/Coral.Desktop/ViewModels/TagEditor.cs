@@ -255,7 +255,17 @@ public sealed partial class TagEditorDialog : ObservableObject
         Swaps.Add(new SwapRow(SwapsChanged) { IsLast = true });
         _renameTemplate = BestRename();
         _namesTemplate = BestNames();
+        _firstTemplates = new Templates(_renameTemplate, _namesTemplate);
     }
+
+    private sealed record Templates(string Rename, string Names);
+    private readonly Templates _firstTemplates;
+
+    /// <summary>What the user typed or picked: closing the editor then asks first.</summary>
+    public bool HasChanges =>
+        TagChanges().Count > 0 || _added.Any(n => n.Name.Trim().Length > 0 || n.Value.Length > 0) || CoverChanged
+        || RenameTemplate != _firstTemplates.Rename || NamesTemplate != _firstTemplates.Names
+        || Case != NameCase.Keep || Swaps.Any(s => s.Find.Length > 0 || s.Replace.Length > 0);
 
     public string Title { get; }
     public Uri? Cover { get; }
@@ -801,7 +811,10 @@ public sealed partial class TagEditorDialog : ObservableObject
         _ => CoverChanged,
     };
 
-    [RelayCommand] private void Cancel() => _close();
+    /// <summary>Cancel: the shell's close, which asks first when there are changes. Without one, it closes.</summary>
+    public Action? Dismiss { get; init; }
+
+    [RelayCommand] private void Cancel() => (Dismiss ?? _close)();
 
     [RelayCommand(CanExecute = nameof(CanConfirm))]
     private async Task Confirm()
@@ -932,7 +945,7 @@ public sealed partial class ShellViewModel
             var art = cover ?? AlbumArt(tracks[0].Album.Id, "Original");
             var title = name ?? (tracks.Count == 1 ? tracks[0].Title : $"{tracks.Count} tracks");
             Modal = new TagEditorDialog(api, title, art, files.Result, settings.Result, targets.Result.FolderOffered,
-                CloseTagEditor, PickPicture, (result, kind, inCoral) => TagsSaved(result, kind, inCoral, art));
+                CloseTagEditor, PickPicture, (result, kind, inCoral) => TagsSaved(result, kind, inCoral, art)) { Dismiss = CloseModal };
         }
         catch (CoralApiException e)
         {

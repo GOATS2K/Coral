@@ -81,7 +81,8 @@ public partial class ModalLayer : UserControl
     private void OnKey(object? sender, KeyEventArgs e)
     {
         if (Shell?.Modal is not { } modal) return;
-        if (e.Key == Key.Escape)
+        // An open menu takes its own Esc first
+        if (e.Key == Key.Escape && !MenuHost.IsOpen)
         {
             Shell.CloseModalCommand.Execute(null);
             e.Handled = true;

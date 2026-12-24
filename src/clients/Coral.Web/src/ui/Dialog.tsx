@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { Close } from './icons'
 
 /**
@@ -21,6 +21,8 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
 }) {
   const dismiss = onDismiss ?? onCancel
   const ref = useRef<HTMLDialogElement>(null)
+  // Its own id: a question can open over another dialog
+  const titleId = useId()
   useEffect(() => {
     const d = ref.current
     if (!d || d.open) return
@@ -29,16 +31,16 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
     if (field) { field.focus(); field.select() } else d.querySelector<HTMLButtonElement>('.dlg-cancel, .dlg-close')?.focus()
   }, [])
   return (
-    <dialog ref={ref} className={`dlg${className ? ` ${className}` : ''}`} aria-labelledby="dlg-title" onCancel={(e) => { e.preventDefault(); dismiss() }}
+    <dialog ref={ref} className={`dlg${className ? ` ${className}` : ''}`} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); dismiss() }}
       onClick={(e) => { if (e.target === e.currentTarget) dismiss() }}>
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); if (!confirmDisabled && !busy) onConfirm?.() }}>
         {step && <p className="dlg-step">{step}</p>}
         {onClose ? (
           <div className="dlg-head">
-            <h2 id="dlg-title">{title}</h2>
+            <h2 id={titleId}>{title}</h2>
             <button type="button" className="ib glass dlg-close" aria-label="Close" onClick={onClose}><Close size={16} /></button>
           </div>
-        ) : <h2 id="dlg-title">{title}</h2>}
+        ) : <h2 id={titleId}>{title}</h2>}
         {children}
         {!onClose && <div className="dlg-buttons">
           {aside && <span className="dlg-aside">{aside}</span>}

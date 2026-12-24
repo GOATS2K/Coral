@@ -19,7 +19,8 @@ public static class FolderFiles
 
     /// <summary>
     /// Every file under the folder, or an exception: <see cref="FolderClosedException"/> when a folder can't be opened,
-    /// OperationCanceledException on cancellation. A folder's files come before its folders'.
+    /// OperationCanceledException on cancellation. A folder deleted while its parents were listed is skipped, as .NET's
+    /// own listing does. A folder's files come before its folders'.
     /// </summary>
     public static IEnumerable<FileInfo> All(string root, CancellationToken cancellationToken) =>
         Walk(root, deepFirst: false, afterEachFolder: null, cancellationToken);
@@ -34,13 +35,14 @@ public static class FolderFiles
 
     private static IEnumerable<FileInfo> Walk(string root, bool deepFirst, Action? afterEachFolder, CancellationToken cancellationToken)
     {
-        var folders = new LinkedList<DirectoryInfo>([new DirectoryInfo(root)]);
+        var start = new DirectoryInfo(root);
+        var folders = new LinkedList<DirectoryInfo>([start]);
         while (folders.Count > 0)
         {
             var folder = (deepFirst ? folders.Last : folders.First)!.Value;
             if (deepFirst) folders.RemoveLast();
             else folders.RemoveFirst();
-            foreach (var entry in Entries(folder, cancellationToken))
+            foreach (var entry in Entries(folder, isRoot: folder.FullName == start.FullName, cancellationToken))
             {
                 if (entry is DirectoryInfo inner)
                     folders.AddLast(inner);
@@ -51,7 +53,7 @@ public static class FolderFiles
         }
     }
 
-    private static List<FileSystemInfo> Entries(DirectoryInfo folder, CancellationToken cancellationToken)
+    private static List<FileSystemInfo> Entries(DirectoryInfo folder, bool isRoot, CancellationToken cancellationToken)
     {
         var entries = new List<FileSystemInfo>();
         try
@@ -63,6 +65,10 @@ public static class FolderFiles
             }
         }
         catch (UnauthorizedAccessException) when (SystemFolders.Contains(folder.Name))
+        {
+            return [];
+        }
+        catch (DirectoryNotFoundException) when (!isRoot)
         {
             return [];
         }

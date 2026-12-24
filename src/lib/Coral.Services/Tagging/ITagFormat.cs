@@ -16,6 +16,15 @@ internal interface ITagFormat
 
     /// <summary>Whether the audio of the two files is the same, byte for byte.</summary>
     bool SameAudio(Stream a, Stream b);
+
+    /// <summary>The file's whole tag as stored (every block, frame or comment line and picture), for Undo.</summary>
+    byte[] Snapshot(Stream stream);
+
+    /// <summary>Writes <paramref name="source"/> with the tag of a <see cref="Snapshot"/> in place of its own.</summary>
+    void Restore(Stream source, Stream target, byte[] snapshot);
+
+    /// <summary>A SHA-256 of the audio's bytes (the part no tag change touches): Undo puts a tag back only while it matches.</summary>
+    string AudioDigest(Stream stream);
 }
 
 /// <summary>A file Coral reads but can't write safely: a format left out, or a form of one it doesn't write.</summary>
@@ -39,6 +48,23 @@ internal static class TagFormats
 
 internal static class StreamCompare
 {
+    public static string Digest(Stream stream, long start, long end)
+    {
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        stream.Position = start;
+        var buffer = new byte[81920];
+        var left = end - start;
+        while (left > 0)
+        {
+            var n = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, left));
+            if (n == 0)
+                throw new EndOfStreamException();
+            sha.AppendData(buffer, 0, n);
+            left -= n;
+        }
+        return Convert.ToHexString(sha.GetHashAndReset());
+    }
+
     /// <summary>Whether a from <paramref name="aStart"/> to <paramref name="aEnd"/> equals b's range, byte for byte.</summary>
     public static bool SameRange(Stream a, long aStart, long aEnd, Stream b, long bStart, long bEnd)
     {

@@ -67,9 +67,54 @@ public class TagWriter(string journalDirectory, IAudioHash audioHash, ILogger<Ta
     /// <summary>Whether a temporary copy of a write (the scanner and the watcher skip these).</summary>
     public static bool IsTempFile(string path) => path.EndsWith(TempSuffix, StringComparison.OrdinalIgnoreCase);
 
-    public async Task<TagWriteResult> WriteAsync(string path, TagChanges changes, FileStamp? expected, CancellationToken cancellationToken)
+    public Task<TagWriteResult> WriteAsync(string path, TagChanges changes, FileStamp? expected, CancellationToken cancellationToken)
     {
         changes = Normalize(changes);
+        return WriteCoreAsync(path, expected, (format, source, copy) => format.Write(source, copy, changes),
+            (format, original, temp) => VerifyAsync(path, temp, format, original, changes, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>The file's whole tag as stored, for Undo; null for a type Coral doesn't write.</summary>
+    /// <exception cref="UnsupportedTagFormatException">A form of the type Coral doesn't write.</exception>
+    public static byte[]? Snapshot(string path)
+    {
+        var format = TagFormats.For(path);
+        if (format == null)
+            return null;
+        using var stream = OpenRead(path);
+        return format.Snapshot(stream);
+    }
+
+    /// <summary>The digest of the file's audio bytes (see <see cref="ITagFormat.AudioDigest"/>).</summary>
+    public static string AudioDigest(string path)
+    {
+        var format = TagFormats.For(path) ?? throw new UnsupportedTagFormatException("Coral does not write this type of file.");
+        using var stream = OpenRead(path);
+        return format.AudioDigest(stream);
+    }
+
+    /// <summary>
+    /// Undo: puts back the tag a <see cref="Snapshot"/> kept, byte for byte, through the same safe write. The check:
+    /// the copy's tag is exactly the snapshot, and its audio is the file's.
+    /// </summary>
+    public Task<TagWriteResult> RestoreAsync(string path, byte[] snapshot, FileStamp? expected, CancellationToken cancellationToken) =>
+        WriteCoreAsync(path, expected, (format, source, copy) => format.Restore(source, copy, snapshot),
+            async (format, _, temp) =>
+            {
+                await using (var copy = OpenRead(temp))
+                await using (var source = OpenRead(path))
+                {
+                    if (!format.SameAudio(source, copy))
+                        return "the audio bytes differ";
+                    if (!format.Snapshot(copy).AsSpan().SequenceEqual(snapshot))
+                        return "the tag is not the one kept";
+                }
+                return await OtherReaders(path, temp, null, cancellationToken);
+            }, cancellationToken);
+
+    private async Task<TagWriteResult> WriteCoreAsync(string path, FileStamp? expected, Action<ITagFormat, Stream, Stream> write,
+        Func<ITagFormat, FileTags, string, Task<string?>> verify, CancellationToken cancellationToken)
+    {
         var check = Check(path, expected);
         if (check != null)
             return check;
@@ -93,14 +138,14 @@ public class TagWriter(string journalDirectory, IAudioHash audioHash, ILogger<Ta
                 original = format.Read(source);
                 if (PullPlugAt?.Invoke(TagWriteStep.Write) == true)
                     return new TagWriteResult(TagWriteOutcome.CheckFailed, "stopped");
-                format.Write(source, copy, changes);
+                write(format, source, copy);
                 copy.Flush(flushToDisk: true);
             }
             DamageCopy?.Invoke(temp);
 
             if (PullPlugAt?.Invoke(TagWriteStep.Verify) == true)
                 return new TagWriteResult(TagWriteOutcome.CheckFailed, "stopped");
-            var problem = await VerifyAsync(path, temp, format, original, changes, cancellationToken);
+            var problem = await verify(format, original, temp);
             if (problem != null)
             {
                 logger.LogWarning("The check of a new copy of {Path} failed, the file is not changed: {Problem}", path, problem);
@@ -270,17 +315,25 @@ public class TagWriter(string journalDirectory, IAudioHash audioHash, ILogger<Ta
         if (pictureProblem != null)
             return pictureProblem;
 
-        // A reader other than Coral's own: ATL, which the scan uses, reads the copy as the same kind of audio
+        return await OtherReaders(path, temp, expected.TryGetValue(TagKeys.Title, out var title) ? title : null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Readers other than Coral's own: ATL, which the scan uses, reads the copy as the same audio (and the new title),
+    /// and ffmpeg hashes its audio packets as the original's (the two hashes run at once).
+    /// </summary>
+    private async Task<string?> OtherReaders(string path, string temp, string? title, CancellationToken cancellationToken)
+    {
         var atlBefore = AtlFile.Read(path);
         var atlAfter = AtlFile.Read(temp);
         if (atlAfter.AudioFormat.MainID != atlBefore.AudioFormat.MainID || Math.Abs(atlAfter.DurationMs - atlBefore.DurationMs) > 1)
             return "ATL reads the copy as other audio";
-        if (expected.TryGetValue(TagKeys.Title, out var title) && !title.Contains(';') && atlAfter.Title != title)
+        // ATL trims a title's spaces at its ends
+        if (title != null && !title.Contains(';') && atlAfter.Title.Trim() != title.Trim())
             return "ATL reads another title";
 
-        var hashBefore = await audioHash.HashAsync(path, cancellationToken);
-        var hashAfter = await audioHash.HashAsync(temp, cancellationToken);
-        if (hashBefore == null || hashBefore != hashAfter)
+        var hashes = await Task.WhenAll(audioHash.HashAsync(path, cancellationToken), audioHash.HashAsync(temp, cancellationToken));
+        if (hashes[0] == null || hashes[0] != hashes[1])
             return "ffmpeg hashes the audio differently";
         return null;
     }

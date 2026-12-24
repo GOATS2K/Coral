@@ -14,17 +14,20 @@ public class ScanWorker : BackgroundService
     private readonly DataMigrationStatus _migrations;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<ScanWorker> _logger;
+    private readonly Coral.Services.Tagging.TagStartup? _tagStartup;
 
     public ScanWorker(
         IScanChannel scanChannel,
         DataMigrationStatus migrations,
         IServiceScopeFactory scopeFactory,
-        ILogger<ScanWorker> logger)
+        ILogger<ScanWorker> logger,
+        Coral.Services.Tagging.TagStartup? tagStartup = null)
     {
         _scanChannel = scanChannel;
         _migrations = migrations;
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _tagStartup = tagStartup;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -37,6 +40,9 @@ public class ScanWorker : BackgroundService
         if (!_migrations.Completed.IsCompleted)
             _logger.LogInformation("Scans wait for the data migrations");
         await _migrations.Completed.WaitAsync(stoppingToken);
+        // A rename a crash cut off is finished first (TagWriteWorker), so no scan deletes its track
+        if (_tagStartup != null)
+            await _tagStartup.Ready.WaitAsync(stoppingToken);
 
         await foreach (var job in _scanChannel.GetReader().ReadAllAsync(stoppingToken))
         {

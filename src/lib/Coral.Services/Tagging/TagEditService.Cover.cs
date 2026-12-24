@@ -95,8 +95,7 @@ public partial class TagEditService
             return new TagsSaveResultDto(refused, 0, false);
         }
 
-        var record = NewRecord("cover");
-        var folder = undo.NewPictureFolder(userId);
+        var record = undo.Begin(userId, "cover");
         var results = blocked.Select(t => new FileResultDto(t.Track.Id, Path.GetFileName(t.Path), FileOutcome.NotSaved, t.NotWritable ?? FormatReason, true)).ToList();
         foreach (var track in tracks.Except(blocked))
         {
@@ -107,11 +106,18 @@ public partial class TagEditService
                 results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
                 continue;
             }
-            var saved = SaveOldPictures(track, folder);
+            // The whole old tag, pictures and all, is kept: Undo gives back every picture as it was
+            var kept = KeepForUndo(userId, record, track);
+            if (kept == null)
+            {
+                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, CheckReason, true));
+                continue;
+            }
             var written = await WriteFile(track.Path, new TagChanges(new Dictionary<string, string?>(), cover), null, cancellationToken);
             if (written.Ok)
             {
-                record.Pictures.Add(new UndoPictures(track.Track.Id, track.Path, saved, FileStamp.Of(track.Path)));
+                kept.Done = true;
+                undo.Save(userId, record);
                 results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Saved, null, false));
             }
             else if (written.Outcome == TagWriteOutcome.InUse)
@@ -129,27 +135,20 @@ public partial class TagEditService
         return new TagsSaveResultDto(results, count, count > 0);
     }
 
-    /// <summary>The file's cover pictures, kept for undo: data and MIME type, in a file of the undo folder.</summary>
-    private static string SaveOldPictures(EditedTrack track, string folder)
-    {
-        var target = Path.Combine(folder, $"{track.Track.Id}.picture");
-        var read = TagWriter.Read(track.Path);
-        var cover = read == null ? null : FlacPicture.CoverIndexes(read.Pictures).Select(i => read.Pictures[i]).FirstOrDefault();
-        if (cover == null)
-            return "";
-        File.WriteAllBytes(target, cover.Data);
-        File.WriteAllText(target + ".mime", cover.Mime);
-        return target;
-    }
-
+    /// <summary>
+    /// A cover for a file that waits: kept under an id of Coral's own (the row holds the id, never a path), with its
+    /// MIME type in the first line of a second file. An empty value removes the cover.
+    /// </summary>
     private void WaitCover(EditedTrack track, NewPicture? picture, UndoRecord record)
     {
         var stored = "";
         if (picture != null)
         {
-            stored = undo.NewPendingPicture(track.Track.Id);
-            File.WriteAllBytes(stored, picture.Data);
-            File.WriteAllText(stored + ".mime", picture.Mime);
+            var id = Guid.NewGuid();
+            var path = undo.PendingPicture(id);
+            File.WriteAllBytes(path, picture.Data);
+            File.WriteAllText(path + ".mime", picture.Mime);
+            stored = id.ToString("N");
         }
         SetOverride(track, CoverKey, stored, pending: true, record);
     }
@@ -158,29 +157,30 @@ public partial class TagEditService
     {
         var folder = await AlbumFolder(trackIds, cancellationToken)
                      ?? throw new ArgumentException("The tracks are not one album alone in its folder.");
-        var record = NewRecord("cover");
-        var undoFolder = undo.NewPictureFolder(userId);
+        var record = undo.Begin(userId, "cover");
+        // Every image the save takes the place of (the folder's cover, and whatever has the new one's name) is moved
+        // into the save's folder first, and written down; never overwritten
         var old = AlbumArtworkSource.FolderImage(folder);
-        if (old != null)
-        {
-            var kept = Path.Combine(undoFolder, "folder" + Path.GetExtension(old));
-            File.Copy(old, kept);
-            record = record with { FolderImage = new UndoMove(old, kept) };
-        }
         string? written = null;
         if (picture != null)
+            written = Path.Combine(folder, "cover" + (picture.Mime == "image/png" ? ".png" : ".jpg"));
+        foreach (var image in new[] { old, written }.OfType<string>().Distinct(RenamePlanner.PathComparer).Where(File.Exists))
         {
-            var extension = picture.Mime == "image/png" ? ".png" : ".jpg";
-            written = old != null && string.Equals(Path.GetExtension(old), extension, StringComparison.OrdinalIgnoreCase)
-                ? old
-                : Path.Combine(folder, "cover" + extension);
-            var temp = written + TagWriter.TempSuffix;
-            await File.WriteAllBytesAsync(temp, picture.Data, cancellationToken);
-            File.Move(temp, written, overwrite: true);
-            record = record with { WrittenImage = written };
+            var kept = $"image-{record.Images.Count}{Path.GetExtension(image)}";
+            own.Add(image);
+            File.Move(image, undo.FileIn(userId, record, kept));
+            record.Images.Add(new UndoImage(image, kept, null, null));
+            undo.Save(userId, record);
         }
-        if (old != null && old != written)
-            File.Delete(old);
+        if (written != null)
+        {
+            var temp = written + TagWriter.TempSuffix;
+            await File.WriteAllBytesAsync(temp, picture!.Data, cancellationToken);
+            own.Add(written);
+            File.Move(temp, written, overwrite: false);
+            record.Images.Add(new UndoImage(written, null, written, Digest(picture.Data)));
+            undo.Save(userId, record);
+        }
         await ClearCoralCover(trackIds, record, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
         undo.Save(userId, record);
@@ -192,7 +192,7 @@ public partial class TagEditService
     private async Task<TagsSaveResultDto> CoverInCoral(Guid userId, IReadOnlyList<Guid> trackIds, NewPicture? picture, CancellationToken cancellationToken)
     {
         var albums = await context.Tracks.Where(t => trackIds.Contains(t.Id)).Select(t => t.AlbumId).Distinct().ToListAsync(cancellationToken);
-        var record = NewRecord("cover");
+        var record = undo.Begin(userId, "cover");
         foreach (var albumId in albums)
         {
             var album = await context.Albums.Include(a => a.Artwork).FirstAsync(a => a.Id == albumId, cancellationToken);
@@ -264,36 +264,67 @@ public partial class TagEditService
         context.Artworks.RemoveRange(artworks);
     }
 
-    /// <summary>Undo of a cover: each file's old pictures back, the folder's old image back.</summary>
-    private async Task<List<FileResultDto>> UndoCover(UndoRecord record, CancellationToken cancellationToken)
+    private static string Digest(byte[] data) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
+
+    /// <summary>
+    /// Undo of a cover in Coral and of a folder image (the files' tags come back with the other files of the save): the
+    /// image the save wrote goes only while it is what the save wrote, then the images it moved away come back.
+    /// </summary>
+    private async Task<List<FileResultDto>> UndoCover(Guid userId, UndoRecord record, CancellationToken cancellationToken)
     {
         await UndoArtworks(record, cancellationToken);
-        var results = new List<FileResultDto>();
-        foreach (var file in record.Pictures)
+        var roots = await context.MusicLibraries.Select(l => l.LibraryPath).ToListAsync(cancellationToken);
+        foreach (var image in Enumerable.Reverse(record.Images).Where(i => roots.Any(root => RenamePlanner.IsInside(i.Path, root))))
         {
-            var old = file.Saved.Length > 0 && File.Exists(file.Saved)
-                ? new CoverChange(new NewPicture(await File.ReadAllBytesAsync(file.Saved, cancellationToken), await File.ReadAllTextAsync(file.Saved + ".mime", cancellationToken), 0, 0))
-                : CoverChange.Remove;
-            var result = await WriteFile(file.Path, new TagChanges(new Dictionary<string, string?>(), old), file.After, cancellationToken);
-            results.Add(new FileResultDto(file.TrackId, Path.GetFileName(file.Path), result.Ok ? FileOutcome.Saved : FileOutcome.NotSaved,
-                result.Ok ? null : "This file changed since.", false));
+            if (image.Written != null)
+            {
+                if (File.Exists(image.Written) && Digest(await File.ReadAllBytesAsync(image.Written, cancellationToken)) == image.WrittenDigest)
+                {
+                    own.Add(image.Written);
+                    File.Delete(image.Written);
+                }
+                continue;
+            }
+            var kept = undo.FileIn(userId, record, image.Kept!);
+            if (File.Exists(kept) && !File.Exists(image.Path) && Directory.Exists(Path.GetDirectoryName(image.Path)))
+            {
+                own.Add(image.Path);
+                File.Move(kept, image.Path);
+            }
         }
-        if (record.Kind == "cover")
-        {
-            if (record.WrittenImage is { } written && File.Exists(written))
-                File.Delete(written);
-            if (record.FolderImage is { } image && File.Exists(image.To))
-                File.Copy(image.To, image.From, overwrite: true);
-        }
-        return results;
+        return [];
     }
 
-    /// <summary>A waiting cover, written when the file is free.</summary>
-    private async Task<TagWriteResult> WriteWaitingCover(EditedTrack track, TagOverride row, CancellationToken cancellationToken)
+    /// <summary>
+    /// A waiting cover, written when the file is free. The row holds an id of Coral's own; anything else (or a picture
+    /// that is gone) drops the row and writes nothing.
+    /// </summary>
+    private async Task<TagWriteResult?> WriteWaitingCover(EditedTrack track, TagOverride row, CancellationToken cancellationToken)
     {
-        var cover = string.IsNullOrEmpty(row.Value) || !File.Exists(row.Value)
-            ? CoverChange.Remove
-            : new CoverChange(new NewPicture(await File.ReadAllBytesAsync(row.Value, cancellationToken), await File.ReadAllTextAsync(row.Value + ".mime", cancellationToken), 0, 0));
+        CoverChange cover;
+        if (string.IsNullOrEmpty(row.Value))
+            cover = CoverChange.Remove;
+        else if (Guid.TryParseExact(row.Value, "N", out var id) && File.Exists(undo.PendingPicture(id)) && File.Exists(undo.PendingPicture(id) + ".mime"))
+        {
+            var path = undo.PendingPicture(id);
+            var mime = (await File.ReadAllTextAsync(path + ".mime", cancellationToken)).Trim();
+            cover = new CoverChange(new NewPicture(await File.ReadAllBytesAsync(path, cancellationToken), mime == "image/png" ? "image/png" : "image/jpeg", 0, 0));
+        }
+        else
+        {
+            logger.LogWarning("A waiting cover of {Path} has no picture; it is dropped", track.Path);
+            return null;
+        }
         return await WriteFile(track.Path, new TagChanges(new Dictionary<string, string?>(), cover), null, cancellationToken);
+    }
+
+    /// <summary>Removes a waiting cover's picture once it is written or dropped.</summary>
+    private void DropPendingPicture(TagOverride row)
+    {
+        if (!string.IsNullOrEmpty(row.Value) && Guid.TryParseExact(row.Value, "N", out var id))
+        {
+            File.Delete(undo.PendingPicture(id));
+            File.Delete(undo.PendingPicture(id) + ".mime");
+        }
     }
 }

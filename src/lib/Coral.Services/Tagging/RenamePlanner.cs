@@ -114,11 +114,32 @@ public static class RenamePlanner
         return Clean(stem) + extension;
     }
 
-    /// <summary>Whether a path is inside the folder (after resolving "..").</summary>
+    /// <summary>
+    /// Whether a path is inside the folder, after resolving ".." and every link or junction on the way: a link that
+    /// leads out of the music folder is outside, so nothing is written through it.
+    /// </summary>
     public static bool IsInside(string path, string root)
     {
-        var full = Path.GetFullPath(path);
-        var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(root))
+            return false;
+        var full = RealPath(path);
+        var folder = Path.TrimEndingDirectorySeparator(RealPath(root)) + Path.DirectorySeparatorChar;
         return full.StartsWith(folder, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The path with each link or junction on it replaced by where it leads (parts that don't exist stay).</summary>
+    public static string RealPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(full) ?? "";
+        var current = root;
+        foreach (var part in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, part);
+            FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
+            if (info.Exists && info.LinkTarget != null && info.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                current = Path.GetFullPath(target.FullName);
+        }
+        return current;
     }
 }

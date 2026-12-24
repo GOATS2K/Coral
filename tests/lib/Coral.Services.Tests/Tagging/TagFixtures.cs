@@ -86,7 +86,7 @@ internal static class TagFixtures
     }
 
     /// <summary>An MP3 with an ID3v2 tag of the version, holding text, comment, PRIV, GEOB and picture frames.</summary>
-    public static async Task<string> Mp3(string directory, int version, string name = "a.mp3", bool v1 = false)
+    public static async Task<string> Mp3(string directory, int version, string name = "a.mp3", bool v1 = false, bool repeated = false)
     {
         var png = await Picture(directory, "red");
         List<byte[]> frames = version == 2
@@ -124,6 +124,13 @@ internal static class TagFixtures
                 Frame("APIC", [0, .. "image/png"u8, 0, 3, 0, .. png], version),
             ];
 
+        if (repeated && version != 2)
+        {
+            // One label under two names with two values, two comments in two languages, a second front cover
+            frames.Add(Frame("TXXX", [0, .. "LABEL"u8, 0, .. "Other Org"u8], version));
+            frames.Add(Frame("COMM", [0, .. "deu"u8, 0, .. "Ein Kommentar"u8], version));
+            frames.Add(Frame("APIC", [0, .. "image/png"u8, 0, 3, .. "second"u8, 0, .. await Picture(directory, "green")], version));
+        }
         var area = frames.SelectMany(f => f).Concat(new byte[256]).ToArray();
         var header = new byte[10];
         "ID3"u8.CopyTo(header);

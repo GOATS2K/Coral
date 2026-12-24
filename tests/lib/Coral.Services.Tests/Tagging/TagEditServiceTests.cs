@@ -66,12 +66,15 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         TestDatabase.Context.ChangeTracker.Clear();
     }
 
-    private async Task<TagEditService> Start()
+    /// <param name="more">Puts more files into the album's folder before the scan.</param>
+    private async Task<TagEditService> Start(Func<string, Task>? more = null)
     {
         var album = Path.Combine(_root, "Neptune - Discovery");
         Directory.CreateDirectory(album);
         foreach (var file in Directory.GetFiles(TestDataRepository.GetTestFolder("Neptune - Discovery - 2022 - FLAC")))
             File.Copy(file, Path.Combine(album, Path.GetFileName(file)));
+        if (more != null)
+            await more(album);
         _library = new MusicLibrary
         {
             Id = Guid.NewGuid(), LibraryPath = _root, AudioFiles = [], CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
@@ -88,6 +91,11 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
             await foreach (var work in _queue.Reader.ReadAllAsync(_stop.Token))
                 await work(_stop.Token);
         });
+        return Service();
+    }
+
+    private TagEditService Service()
+    {
         return new TagEditService(TestDatabase.Context,
             new TagWriter(Path.Combine(_root, ".journal"), new FfmpegAudioHash(), NullLogger<TagWriter>.Instance),
             _queue, _playing, new ScanNow(this), _undo, new OwnChanges(TimeProvider.System),
@@ -348,12 +356,182 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         var track = await Track("Gallileo");
         TestDatabase.Context.PendingRenames.Add(new PendingRename { TrackId = track.Id, TargetPath = track.AudioFile.FilePath + ".new.flac" });
         await TestDatabase.Context.SaveChangesAsync();
-        _undo.Save(_user, new UndoRecord("rename", DateTime.UtcNow, [], [], [], [], null, []) { PendingRenames = [track.Id] });
+        var record = _undo.Begin(_user, "rename");
+        record.PendingRenames.Add(track.Id);
+        _undo.Save(_user, record);
 
         await service.Undo(_user, CancellationToken.None);
         await service.WriteWaiting(null, CancellationToken.None);
 
         Assert.False(await TestDatabase.Context.PendingRenames.AnyAsync());
         Assert.True(File.Exists(track.AudioFile.FilePath));
+    }
+
+    // MARK: Nothing is ever lost (QA of cd2b87d)
+
+    [SkippableFact]
+    public async Task Undo_GivesBackTheFileByteForByte_RepeatedFieldsTwoNamesTwoCovers()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        string mp3 = "";
+        var service = await Start(async folder => mp3 = await TagFixtures.Mp3(folder, 3, "03 - Extra.mp3", repeated: true));
+        var before = await File.ReadAllBytesAsync(mp3);
+        var track = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile).FirstAsync(t => t.AudioFile.FilePath == mp3);
+
+        // The editor shows both labels and how many there are
+        var label = (await service.GetTags(track.Id, CancellationToken.None))!.Tags.Single(t => t.Key == "label");
+        Assert.Equal(2, label.Count);
+        Assert.Equal("Tide Records; Other Org", label.Value);
+
+        // A save of another tag keeps both, byte for byte
+        await service.Save(_user, [Change(track.Id, ("title", "Sun"))], SaveTarget.Files, CancellationToken.None);
+        Assert.Equal("Tide Records; Other Org", TagWriter.Read(mp3)!["label"]);
+
+        // An edit of the label, then Undo: the file is as it was before both saves... of the last one
+        var afterTitle = await File.ReadAllBytesAsync(mp3);
+        await service.Save(_user, [Change(track.Id, ("label", "Wave"), ("comment", "x"))], SaveTarget.Files, CancellationToken.None);
+        await service.Undo(_user, CancellationToken.None);
+        Assert.Equal(afterTitle, await File.ReadAllBytesAsync(mp3));
+
+        // A cover over two front covers, then Undo: both come back with their descriptions
+        await service.SaveCover(_user, [track.Id], await TagFixtures.Picture(_root, "blue"), SaveTarget.Files, CancellationToken.None);
+        Assert.Single(TagWriter.Read(mp3)!.Pictures);
+        await service.Undo(_user, CancellationToken.None);
+        Assert.Equal(afterTitle, await File.ReadAllBytesAsync(mp3));
+        Assert.NotEqual(before, afterTitle);
+    }
+
+    [SkippableFact]
+    public async Task Undo_WithTheKeptTagGone_LeavesTheFileAsItIs()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var track = await Track("Gallileo");
+        await service.SaveCover(_user, [track.Id], await TagFixtures.Picture(_root, "blue"), SaveTarget.Files, CancellationToken.None);
+        var saved = await File.ReadAllBytesAsync(track.AudioFile.FilePath);
+        foreach (var kept in Directory.EnumerateFiles(Path.Combine(_root, ".undo"), "*.tag", SearchOption.AllDirectories))
+            File.Delete(kept);
+
+        var result = await service.Undo(_user, CancellationToken.None);
+
+        Assert.Equal(saved, await File.ReadAllBytesAsync(track.AudioFile.FilePath));
+        Assert.Equal(TagEditService.ChangedSinceSave, Assert.Single(result!.Results).Reason);
+        Assert.NotEmpty(TagWriter.Read(track.AudioFile.FilePath)!.Pictures);
+    }
+
+    [SkippableFact]
+    public async Task CoverToFolder_NeverOverwritesAnImage_AndUndoBringsBothBack()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(ArtworkImage.Unavailable != null, "Needs the image library");
+        string folder = "";
+        byte[] jpg = [], png = [];
+        var service = await Start(async f =>
+        {
+            folder = f;
+            foreach (var image in Directory.GetFiles(f, "*.jpg"))
+                File.Delete(image);
+            jpg = await TagFixtures.Picture(_root, "yellow");
+            png = await TagFixtures.Picture(_root, "purple");
+            await File.WriteAllBytesAsync(Path.Combine(f, "cover.jpg"), jpg);
+            await File.WriteAllBytesAsync(Path.Combine(f, "cover.png"), png);
+        });
+        var ids = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.LibraryId == _library.Id).Select(t => t.Id).ToListAsync();
+        var blue = await TagFixtures.Picture(_root, "blue");
+
+        await service.SaveCover(_user, ids, blue, SaveTarget.Folder, CancellationToken.None);
+        Assert.Equal(blue, await File.ReadAllBytesAsync(Path.Combine(folder, "cover.png")));
+
+        await service.Undo(_user, CancellationToken.None);
+        Assert.Equal(png, await File.ReadAllBytesAsync(Path.Combine(folder, "cover.png")));
+        Assert.Equal(jpg, await File.ReadAllBytesAsync(Path.Combine(folder, "cover.jpg")));
+    }
+
+    [SkippableFact]
+    public async Task ARenameKilled_AtEveryStep_100Times_KeepsEveryTrackAndPlaylistRow()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start(async folder =>
+        {
+            // 10 tracks: the two of the album, and copies with their own titles
+            var source = Directory.GetFiles(folder, "*.flac")[0];
+            var writer = new TagWriter(Path.Combine(_root, ".fixture"), new FfmpegAudioHash(), NullLogger<TagWriter>.Instance);
+            for (var i = 3; i <= 10; i++)
+            {
+                var copy = Path.Combine(folder, $"{i:D2} - Copy {i}.flac");
+                File.Copy(source, copy);
+                await writer.WriteAsync(copy, new TagChanges(new Dictionary<string, string?> { ["title"] = $"Copy {i}", ["track"] = $"{i}" }), null, CancellationToken.None);
+            }
+        });
+        var ids = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.LibraryId == _library.Id).Select(t => t.Id).OrderBy(i => i).ToListAsync();
+        Assert.Equal(10, ids.Count);
+        var playlist = new Playlist { Id = Guid.NewGuid(), Name = "Kept", Description = "", UserId = _user, Tracks = [] };
+        TestDatabase.Context.Playlists.Add(playlist);
+        for (var i = 0; i < ids.Count; i++)
+            TestDatabase.Context.PlaylistTracks.Add(new PlaylistTrack { Id = Guid.NewGuid(), PlaylistId = playlist.Id, TrackId = ids[i], Position = i });
+        await TestDatabase.Context.SaveChangesAsync();
+
+        var templates = new[] { "{track} {title}", "{title} ({track})" };
+        var kills = 0;
+        // Each try stops a rename at one step of one file (after its move, or after its path is saved), as a crash
+        // would; a try that renames nothing more there just goes on to the other template
+        for (var attempt = 0; kills < 100 && attempt < 400; attempt++)
+        {
+            var step = attempt % 4 < 2 ? "moved" : "saved";
+            var file = attempt * 3 % 10;
+            var seen = 0;
+            var killed = Service();
+            killed.StopAt = s => s == step && seen++ == file;
+            try
+            {
+                await killed.Rename(_user, new RenameRequestDto(ids, templates[attempt % 2]), CancellationToken.None);
+            }
+            catch (OperationCanceledException)
+            {
+                kills++;
+            }
+            TestDatabase.Context.ChangeTracker.Clear();
+
+            // The next start: finish or take back, then a scan
+            await Service().Recover(CancellationToken.None);
+            await Scan();
+
+            var now = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile)
+                .Where(t => t.AudioFile.LibraryId == _library.Id).ToListAsync();
+            Assert.Equal(ids, now.Select(t => t.Id).OrderBy(i => i));
+            Assert.All(now, t => Assert.True(File.Exists(t.AudioFile.FilePath), t.AudioFile.FilePath));
+            Assert.Equal(10, await TestDatabase.Context.PlaylistTracks.CountAsync(p => p.PlaylistId == playlist.Id && ids.Contains(p.TrackId)));
+        }
+        Assert.Equal(100, kills);
+    }
+
+    [SkippableFact]
+    public async Task KeysThatStartWithAnUnderscore_AreRefused()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var track = await Track("Gallileo");
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.Save(_user, [Change(track.Id, ("_cover", "/etc/hostname"))], SaveTarget.Files, CancellationToken.None));
+    }
+
+    [SkippableFact]
+    public async Task ABadWaitingRow_NeverStopsTheOtherWaitingWrites()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var service = await Start();
+        var first = await Track("Gallileo");
+        var second = await Track("Urbain");
+        TestDatabase.Context.TagOverrides.Add(new TagOverride { TrackId = first.Id, Key = TagEditService.CoverKey, Value = "not an id", WritePending = true });
+        await TestDatabase.Context.SaveChangesAsync();
+        _playing.Update([second.Id]);
+        await service.Save(_user, [Change(second.Id, ("title", "Urbain (Waited)"))], SaveTarget.Files, CancellationToken.None);
+
+        _playing.Update([]);
+        await service.WriteWaiting(null, CancellationToken.None);
+
+        Assert.Equal("Urbain (Waited)", TagWriter.Read(second.AudioFile.FilePath)!["title"]);
+        Assert.False(await TestDatabase.Context.TagOverrides.AnyAsync(o => o.WritePending));
     }
 }

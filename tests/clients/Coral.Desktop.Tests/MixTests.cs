@@ -129,6 +129,16 @@ public class MixTests
         else Assert.Equal(_next.Id, ui.Player.Current?.Track.Id);
     }
 
+    [AvaloniaFact]
+    public async Task AMixThatCantPlay_IsLeftAtOnce()
+    {
+        var ui = await Playing(100);
+        ui.Player.Handle(new EngineEvent.EndFile("loading failed"));
+        Assert.NotNull(ui.Player.Error);
+        ui.Player.Next();
+        Assert.Equal(_next.Id, ui.Player.Current?.Track.Id);
+    }
+
     [AvaloniaTheory]
     [InlineData(300, 214)]
     [InlineData(216, 0)] // in its first 3 seconds: the one before

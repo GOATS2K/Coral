@@ -433,7 +433,8 @@ public sealed partial class TuneRowViewModel(ShellViewModel shell, MixDto mix, M
         if (!IsEditing) return;
         IsEditing = false;
         if (Parse(TimeText) is not { } at || at == Tune.Start) return;
-        var (id, was) = (Tune.Id, Tune.Start);
+        var id = Tune.Id;
+        var was = Tune.Start;
         // The ones played over it ("w/") keep its time
         _ = shell.EditTunes(_mix.Track.Id, tunes =>
         {
@@ -587,7 +588,11 @@ public sealed partial class TracklistTextDialog : ObservableObject
     private MixImportDto? _read;
     private int _reading;
 
-    public TracklistTextDialog(ShellViewModel shell, Guid mixId) => (_shell, _mixId) = (shell, mixId);
+    public TracklistTextDialog(ShellViewModel shell, Guid mixId) 
+    {
+        _shell = shell;
+        _mixId = mixId;
+    }
 
     public TracklistTextDialog(ShellViewModel shell, Guid mixId, string name, string text) : this(shell, mixId)
     {

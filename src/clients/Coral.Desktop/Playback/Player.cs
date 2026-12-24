@@ -603,11 +603,12 @@ public sealed partial class Player : ObservableObject
 
     /// <summary>
     /// Skipping in a mix goes from tune to tune. Next: the next tune's start. Previous: this tune's start, or the one
-    /// before in its first 3 seconds. Null outside a mix, and past its first or last tune: then the queue moves.
+    /// before in its first 3 seconds. Null outside a mix, in one that can't play, and past its first or last tune: then
+    /// the queue moves.
     /// </summary>
     private int? TuneStart(int step)
     {
-        if (ShownMix is not { } mix) return null;
+        if (Error is not null || ShownMix is not { } mix) return null;
         var starts = mix.Starts();
         if (step > 0) return starts.Cast<int?>().FirstOrDefault(s => s > Position + 0.5);
         var now = starts.FindLastIndex(s => s <= Position);

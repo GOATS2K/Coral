@@ -39,6 +39,12 @@ public static class TracklistBuilder
     /// <param name="Titles">The <see cref="MixNamer.TitleKey"/>s it goes by.</param>
     private sealed record Part(int First, int Last, TuneInfo Track, bool Maybe, IReadOnlySet<string> Titles);
 
+    /// <summary>A track close to the first of a step.</summary>
+    private sealed record CloseTrack(int Step, TuneInfo Track, float Score)
+    {
+        public string Title { get; } = MixNamer.TitleKey(Track.Title);
+    }
+
     /// <summary>The tracks the rules need to know: each step's closest, and the named ones.</summary>
     public static IReadOnlyList<Guid> TracksToRead(MixResult result) => result.Steps
         .SelectMany(s => Close(s).Select(t => result.TrackIds[t.Track]))
@@ -89,16 +95,16 @@ public static class TracklistBuilder
     private sealed class Search(MixResult result, IReadOnlyDictionary<Guid, TuneInfo> tracks)
     {
         public IReadOnlyList<StepScores> Steps => result.Steps;
-        private readonly Dictionary<Guid, int> _index = result.TrackIds.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
+        private readonly Dictionary<Guid, int> _index = result.TrackIds.Select((id, i) => new { Id = id, Index = i }).ToDictionary(x => x.Id, x => x.Index);
 
         public TuneInfo? Info(Guid id) => tracks.GetValueOrDefault(id);
 
         /// <summary>A step's close tracks that are still in the library.</summary>
-        public IEnumerable<(TuneInfo Track, float Score)> CloseTo(int step) => Close(Steps[step])
-            .Select(t => (Track: Info(result.TrackIds[t.Track]), t.Score)).Where(t => t.Track != null).Select(t => (t.Track!, t.Score));
+        public IEnumerable<CloseTrack> CloseTo(int step) => Close(Steps[step])
+            .Select(t => Info(result.TrackIds[t.Track]) is { } track ? new CloseTrack(step, track, t.Score) : null).OfType<CloseTrack>();
 
         public bool HasTitle(int step, IReadOnlySet<string> titles) =>
-            CloseTo(step).Any(t => titles.Contains(MixNamer.TitleKey(t.Track.Title)));
+            CloseTo(step).Any(t => titles.Contains(t.Title));
 
         public bool MovesOn(Guid track, int before, int after) => _index.TryGetValue(track, out var i) &&
             MixNamer.MovesOn(Steps[before], Steps[after], i, after - before);
@@ -108,17 +114,17 @@ public static class TracklistBuilder
     {
         var first = (int)Math.Round(segment.Start / MixSearchOptions.StepSeconds);
         var last = (int)Math.Round((segment.End - MixSearchOptions.WindowSeconds) / MixSearchOptions.StepSeconds);
-        var candidates = segment.Candidates.Select(c => (Track: mix.Info(c.TrackId), c.Score)).Where(c => c.Track != null).ToList();
+        var candidates = segment.Candidates.Select(c => mix.Info(c.TrackId) is { } track ? new CloseTrack(first, track, c.Score) : null).OfType<CloseTrack>().ToList();
         if (candidates.Count == 0) return null;
         var shown = candidates[0];
-        if (IsMixed(shown.Track!.Title))
+        if (IsMixed(shown.Track.Title))
         {
-            var original = candidates.FirstOrDefault(c => !IsMixed(c.Track!.Title) && SameName(c.Track, shown.Track) &&
+            var original = candidates.FirstOrDefault(c => !IsMixed(c.Track.Title) && SameName(c.Track, shown.Track) &&
                 (c.Score >= shown.Score - MixNamer.GroupWidth ||
                  Enumerable.Range(first, last - first).Any(k => mix.MovesOn(c.Track.Id, k, k + 1))));
-            if (original.Track != null) shown = original;
+            if (original != null) shown = original;
         }
-        return new Part(first, last, shown.Track!, false, candidates.Select(c => MixNamer.TitleKey(c.Track!.Title)).ToHashSet());
+        return new Part(first, last, shown.Track, false, candidates.Select(c => c.Title).ToHashSet());
     }
 
     /// <summary>Grows each part over the unknown steps beside it, then joins the ones that are one play of a recording.</summary>
@@ -126,7 +132,8 @@ public static class TracklistBuilder
     {
         for (var i = 0; i < parts.Count; i++)
         {
-            var (first, last) = (parts[i].First, parts[i].Last);
+            var first = parts[i].First;
+            var last = parts[i].Last;
             var from = i == 0 ? 0 : parts[i - 1].Last + 1;
             var to = i + 1 < parts.Count ? parts[i + 1].First - 1 : mix.Steps.Count - 1;
             // Tunes are found late more often than they end early, so the later part takes a shared step first
@@ -137,7 +144,8 @@ public static class TracklistBuilder
         }
         for (var i = parts.Count - 1; i > 0; i--)
         {
-            var (a, b) = (parts[i - 1], parts[i]);
+            var a = parts[i - 1];
+            var b = parts[i];
             if (!SameName(a.Track, b.Track) ||
                 !(mix.MovesOn(a.Track.Id, a.Last, b.First) || mix.MovesOn(b.Track.Id, a.Last, b.First))) continue;
             parts[i - 1] = a with
@@ -169,17 +177,17 @@ public static class TracklistBuilder
     {
         if (last - first + 1 < MaybeSteps) return [];
         var best = Enumerable.Range(first, last - first + 1)
-            .SelectMany(k => mix.CloseTo(k).Select(t => (Step: k, t.Track, t.Score, Title: MixNamer.TitleKey(t.Track.Title))))
+            .SelectMany(mix.CloseTo)
             .Where(t => before?.Titles.Contains(t.Title) != true && after?.Titles.Contains(t.Title) != true)
             .GroupBy(t => t.Title)
-            .Select(g => (Title: g.Key, Tracks: g.ToList(), Steps: g.Select(t => t.Step).Distinct().Order().ToList(), Score: g.Max(t => t.Score)))
+            .Select(g => new { Title = g.Key, Tracks = g.ToList(), Steps = g.Select(t => t.Step).Distinct().Order().ToList(), Score = g.Max(t => t.Score) })
             .Where(g => g.Steps.Count >= MaybeSteps && g.Score >= MaybeScore)
             .OrderByDescending(g => g.Steps.Count).ThenByDescending(g => g.Score)
             .FirstOrDefault();
-        if (best.Steps == null) return [];
+        if (best == null) return [];
 
         var run = Runs(best.Steps).MaxBy(r => r.Count)!;
-        var shown = best.Tracks.MaxBy(t => t.Score).Track;
+        var shown = best.Tracks.MaxBy(t => t.Score)!.Track;
         if (IsMixed(shown.Title)) shown = best.Tracks.Select(t => t.Track).FirstOrDefault(t => !IsMixed(t.Title) && SameName(t, shown)) ?? shown;
         var part = new Part(run[0], run[^1], shown, true, new HashSet<string> { best.Title });
         return Maybes(mix, first, part.First - 1, before, part).Append(part).Concat(Maybes(mix, part.Last + 1, last, part, after));
@@ -206,9 +214,9 @@ public static class TracklistBuilder
         if (index > 0) near.UnionWith(parts[index - 1].Titles);
         if (index + 1 < parts.Count) near.UnionWith(parts[index + 1].Titles);
         var others = Enumerable.Range(part.First, part.Last - part.First + 1)
-            .SelectMany(k => mix.CloseTo(k).Select(t => (Step: k, t.Track, t.Score)))
-            .Where(t => !SameName(t.Track, part.Track) && !near.Contains(MixNamer.TitleKey(t.Track.Title)))
-            .GroupBy(t => (Artist: t.Track.Artist.ToLowerInvariant(), Title: RecordingKey(t.Track.Title)))
+            .SelectMany(mix.CloseTo)
+            .Where(t => !SameName(t.Track, part.Track) && !near.Contains(t.Title))
+            .GroupBy(t => new { Artist = t.Track.Artist.ToLowerInvariant(), Title = RecordingKey(t.Track.Title) })
             .Where(g => g.Max(t => t.Score) >= MaybeScore)
             .OrderByDescending(g => g.Select(t => t.Step).Distinct().Count()).ThenByDescending(g => g.Max(t => t.Score))
             .Select(g => g.OrderBy(t => IsMixed(t.Track.Title)).ThenByDescending(t => t.Score).First().Track.Id);

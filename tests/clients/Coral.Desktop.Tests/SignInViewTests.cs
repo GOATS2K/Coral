@@ -1,18 +1,23 @@
 using System.Net;
 using System.Text;
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Coral.Desktop.Theme;
+using Coral.Desktop.Views;
 
 namespace Coral.Desktop.Tests;
 
 /// <summary>
 /// The desktop sign-in page in a 1040×720 window, dark and light, with Server set to the coral server and the other
-/// fields empty. Needs KIRUNA_SERVICE_CORAL_URL and CORAL_VIEW_OUT; returns at once without them.
+/// fields empty. The pictures need KIRUNA_SERVICE_CORAL_URL and CORAL_VIEW_OUT; those tests return at once without them.
 /// </summary>
 [Collection(nameof(Snapshots))]
 public class SignInViewTests
@@ -34,10 +39,14 @@ public class SignInViewTests
             shell.SignIn.Server = url.ToString();
             await Pump(() => false, TimeSpan.FromSeconds(2));
             Assert.False(shell.IsSignedIn);
-            foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
+            foreach (var fields in new[] { false, true })
             {
-                app.RequestedThemeVariant = theme;
-                await Save(window, $"signin-{(theme == ThemeVariant.Light ? "light" : "dark")}.png");
+                if (fields) shell.SignIn.OtherWayCommand.Execute(null);
+                foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
+                {
+                    app.RequestedThemeVariant = theme;
+                    await Save(window, $"signin-{(fields ? "fields-" : "")}{(theme == ThemeVariant.Light ? "light" : "dark")}.png");
+                }
             }
         }
         finally
@@ -79,18 +88,107 @@ public class SignInViewTests
         }
     }
 
+    /// <summary>The card and the fields take turns: which shows, what screen readers hear, and where the focus goes.</summary>
+    [AvaloniaFact]
+    public async Task TheCardTakesTheFieldsPlace()
+    {
+        var ui = await ViewShell.Create(name: "signin-card");
+        var page = ui.Shell.SignIn;
+        ui.Shell.SignOut();
+        page.Handler = new Refuses();
+        var window = ui.Window(1040, 720);
+        try
+        {
+            var view = window.GetVisualDescendants().OfType<SignInView>().Single();
+            var username = view.FindControl<TextBox>("UsernameBox")!;
+            var submit = view.FindControl<Button>("SubmitButton")!;
+            var status = ControlAutomationPeer.CreatePeerForElement(view.FindControl<TextBlock>("LocalStatus")!);
+            var heard = new List<string?>();
+            status.PropertyChanged += (_, e) => { if (e.Property == AutomationElementIdentifiers.NameProperty) heard.Add(status.GetName()); };
+            Assert.Equal(AutomationLiveSetting.Polite, status.GetLiveSetting());
+
+            username.Focus();
+            page.Server = "127.0.0.1:1";
+            Assert.True(username.IsEffectivelyVisible);
+            await Pump(() => submit.IsFocused, TimeSpan.FromSeconds(5));
+            Assert.True(submit.IsFocused);
+            Assert.False(username.IsEffectivelyVisible);
+            Assert.Equal(["Sign in available. No password needed on this network."], heard);
+
+            page.OtherWayCommand.Execute(null);
+            await Pump(() => username.IsFocused, TimeSpan.FromSeconds(5));
+            Assert.True(username.IsFocused);
+
+            page.OtherWayCommand.Execute(null);
+            await Pump(() => submit.IsFocused, TimeSpan.FromSeconds(5));
+            await page.SubmitCommand.ExecuteAsync(null);
+            await Pump(() => username.IsFocused, TimeSpan.FromSeconds(5));
+            Assert.True(username.IsFocused);
+            Assert.True(page.PasswordProblem);
+
+            // Typing an address keeps the focus on Server while the fields and the card change places.
+            var server = view.FindControl<TextBox>("ServerBox")!;
+            server.Focus();
+            page.Server = "127.0.0.1:2";
+            await Pump(() => page.IsLocalSignIn, TimeSpan.FromSeconds(5));
+            await Pump(() => false, TimeSpan.FromMilliseconds(100));
+            Assert.True(page.IsLocalSignIn);
+            Assert.True(server.IsFocused);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Enter held down on Sign out repeats on the sign-in page, where Sign in is the default button.</summary>
+    [AvaloniaFact]
+    public async Task AHeldEnterSignsNothingIn()
+    {
+        var ui = await ViewShell.Create(name: "signin-held");
+        var page = ui.Shell.SignIn;
+        var handler = new Refuses();
+        page.Handler = handler;
+        page.AskDelay = TimeSpan.Zero;
+        var window = ui.Window(1040, 720);
+        try
+        {
+            page.Server = "127.0.0.1:1";
+            // Down on the signed-in window; the sign-in page then takes over with the key still held.
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            ui.Shell.SignOut();
+            await Pump(() => page.SubmitCommand.CanExecute(null), TimeSpan.FromSeconds(5));
+            Assert.True(page.IsLocalSignIn);
+            for (var i = 0; i < 5; i++) window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.Equal(0, handler.LocalCalls);
+
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await Pump(() => handler.LocalCalls > 0, TimeSpan.FromSeconds(5));
+            Assert.Equal(1, handler.LocalCalls);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private sealed class Refuses : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-            Task.FromResult(request.RequestUri!.AbsolutePath == "/api/Auth/status"
-                ? new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent("""{"requiresSetup":false,"isAuthenticated":false,"localSignInAvailable":true,"instanceId":"test"}""", Encoding.UTF8, "application/json"),
-                }
-                : new HttpResponseMessage(HttpStatusCode.Forbidden)
-                {
-                    Content = new StringContent("""{"error":"Local sign-in is off"}""", Encoding.UTF8, "application/json"),
-                });
+        public int LocalCalls { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var status = request.RequestUri!.AbsolutePath == "/api/Auth/status";
+            if (!status) LocalCalls++;
+            var body = status
+                ? """{"requiresSetup":false,"isAuthenticated":false,"localSignInAvailable":true,"instanceId":"test"}"""
+                : """{"error":"Local sign-in is off"}""";
+            return Task.FromResult(new HttpResponseMessage(status ? HttpStatusCode.OK : HttpStatusCode.Forbidden)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+        }
     }
 
     private static async Task Save(Window window, string name)

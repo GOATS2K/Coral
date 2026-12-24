@@ -8,6 +8,7 @@ import { onLibrary } from './lib/libraryHub'
 import { loadAlbums } from './lib/albums'
 import { startHub, stopHub } from './remote/hub'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from './lib/device'
+import { endSession } from './lib/signOut'
 import { Album } from './pages/Album'
 import { Artist } from './pages/Artist'
 import { CantReachPage, SignIn, Setup } from './pages/Auth'
@@ -119,8 +120,14 @@ async function loadSession(): Promise<Session> {
   try {
     const status = await get(api.GET('/api/Auth/status'))
     if (status.requiresSetup) return { setup: true, user: null }
-    // Local network: sign in as the owner without a password, unless the user signed out (then the login screen stays).
-    if (!status.isAuthenticated && status.localSignInAvailable && !localStorage.getItem(signedOutKey)) {
+    // Signed out: the login screen stays until the user signs in. The server may have missed the sign-out, so the
+    // cookie still works: ask it again.
+    if (localStorage.getItem(signedOutKey)) {
+      if (status.isAuthenticated) void endSession()
+      return { setup: false, user: null }
+    }
+    // Local network: sign in as the owner without a password.
+    if (!status.isAuthenticated && status.localSignInAvailable) {
       try {
         saveDeviceId((await get(api.POST('/api/Auth/local', { body: { device, deviceId: savedDeviceId() } }))).deviceId)
         return { setup: false, user: await get(api.GET('/api/Auth/me')) }

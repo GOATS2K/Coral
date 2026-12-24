@@ -60,7 +60,7 @@ final class LibraryStoreTests: XCTestCase {
     nonisolated private static func detail(_ id: String, tracks: [Int]) -> AlbumDetail {
         let a = album(id)
         return AlbumDetail(id: id, name: a.name, artists: a.artists, _type: a._type, releaseYear: a.releaseYear, artworks: nil,
-                           createdAt: a.createdAt, favorited: false, tracks: tracks.map { track($0, album: id) }, genres: [])
+                           createdAt: a.createdAt, favorited: false, genres: [], tracks: tracks.map { track($0, album: id) })
     }
 
     nonisolated private static func artist(_ id: String, name: String? = nil, releases: Int32 = 1) -> ArtistListItem {

@@ -35,7 +35,7 @@ enum AlbumPageDesign {
                   genre: .init(id: "design-genre", name: c.genre), genres: [], favorited: false, format: .init(sampleRate: 44100, bitrate: 1000))
         }
         return AlbumDetail(id: "design-album", name: "Aquemini", artists: [artist], releaseYear: 1998, releaseDate: c.releaseDate,
-                           createdAt: Date(timeIntervalSince1970: 0), favorited: false, tracks: tracks, genres: [])
+                           createdAt: Date(timeIntervalSince1970: 0), favorited: false, genres: [], tracks: tracks)
     }
 
     struct Board: View {

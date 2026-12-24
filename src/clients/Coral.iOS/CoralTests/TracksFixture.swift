@@ -40,10 +40,11 @@ final class TracksServer: ClientTransport {
         case "Shuffle":
             data = try JSONEncoder().encode(Array(all.shuffled().prefix(call.limit ?? 500)))
         case "ExcludedTracks":
-            data = Data("[\(try now.hidden.map { id in
-                let track = String(decoding: try JSONEncoder().encode(TrackListTests.track(id, id)), as: UTF8.self)
-                return #"{"track":\#(track),"excludedAt":"2026-01-01T00:00:00Z"}"#
-            }.joined(separator: ","))]".utf8)
+            let entries = try now.hidden.map { id in
+                let track = try JSONEncoder().encode(TrackListTests.track(id, id))
+                return #"{"excludedAt":"2026-01-01T00:00:00Z","track":"# + String(decoding: track, as: UTF8.self) + "}"
+            }
+            data = Data(("[" + entries.joined(separator: ",") + "]").utf8)
         case "ExcludeTrack", "IncludeTrack":
             return (HTTPResponse(status: .ok), nil)
         default:
@@ -72,8 +73,8 @@ class TracksTestCase: XCTestCase {
         root = FileManager.default.temporaryDirectory.appending(path: "TracksTests-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         app = AppModel(store: nil, downloads: Downloads(store: nil, folder: root, transport: FakeTransport(),
-                                                        defaults: UserDefaults(suiteName: root.lastPathComponent)!))
-        app.transport = server
+                                                        defaults: UserDefaults(suiteName: root.lastPathComponent)!),
+                       transport: server)
         player = Player(silentOutput: FakeSilentOutput())
         player.app = app; app.player = player
         player.autoplay = false

@@ -5,14 +5,14 @@ import { useParams } from 'react-router'
 import { api, art, get, type Schemas, type Track } from '../api/client'
 import * as engine from '../player/engine'
 import { trackArtwork } from '../lib/albums'
-import { andList } from '../lib/format'
+import { andList, totalLength } from '../lib/format'
 import { useCoverStyle } from '../lib/hooks'
 import { trackMenu } from '../lib/menus'
 import { asNew, editTunes, findAgain, hideOffer, loadTracklistText, makeTracklists, newTune, readTracklist, useMix, useMixes } from '../lib/mixes'
 import { go } from '../lib/nav'
 import { albumsAtom, currentAtom, nowPlayingOpenAtom, pausedAtom, positionAtom } from '../state/atoms'
 import { openMenuAt, type MenuSpec } from '../state/menu'
-import { shownMixAtom, tuneArtist, tuneAt, tuneNowAtom, tuneStarts, tuneTitle, type Mix, type Tune } from '../state/tracklist'
+import { knownTunes, maybeTunes, shownMixAtom, tuneArtist, tuneAt, tuneNowAtom, tuneStarts, tuneTitle, type Mix, type Tune } from '../state/tracklist'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
 import * as I from './icons'
@@ -23,6 +23,7 @@ import { TrackRow, TrackSubtitle } from './TrackRow'
 const matchCount = (t: Tune) => `${t.matches.length} matches`
 const hasMatches = (t: Tune) => t.matches.length > 1
 const hasName = (t: Tune) => !!t.title
+const tracks = (n: number) => `${n} ${n === 1 ? 'track' : 'tracks'}`
 
 /** 04:15, and 1:04:15 past the hour. */
 export function clock(s: number) {
@@ -141,7 +142,7 @@ export function useTuneMarks() {
     marks: tuneStarts(mix.tunes),
     nameAt: (at: number) => {
       const tune = tuneAt(mix.tunes, at)
-      return `${clock(at)}  ${tune ? tuneTitle(tune) : 'ID - ID'}`
+      return `${clock(at)}  ${tune ? tuneTitle(tune) : 'ID - ID'}${tune?.maybe ? ' · Maybe' : ''}`
     },
   }
 }
@@ -159,13 +160,13 @@ function Views({ mix, view, setView }: { mix: Mix; view: View; setView: (v: View
 function MixStateLine({ mix }: { mix: Mix }) {
   const n = (v: number) => v.toLocaleString('en-GB')
   if (mix.problem) return <div className="state-error" role="alert"><p>{mix.problem}</p></div>
-  if (mix.state === 'Failed') return <div className="state-error" role="alert"><p>Coral can’t read this file.</p><button type="button" className="pill text" onClick={() => void findAgain(mix.track)}>Try again</button></div>
+  if (mix.state === 'Failed' || mix.state === 'SearchFailed') return <div className="state-error" role="alert"><p>{mix.state === 'Failed' ? 'Coral can’t read this file.' : 'Couldn’t look for the tracks. Try again.'}</p><button type="button" className="pill text" onClick={() => void findAgain(mix.track)}>Try again</button></div>
   if (mix.state === 'Ready') return null
   return (
     <div className="state-loading" role="status"><Spinner />
       {mix.state === 'Searching' ? 'Finding the tracks in this mix. This can take a few minutes.'
         : mix.state === 'Waiting' ? 'Waiting for another mix to finish.'
-          : <span className="num">Coral is still learning your library: {n(mix.learning?.done ?? 0)} of {n(mix.learning?.total ?? 0)} tracks.</span>}
+          : <span className="num">Coral is still learning your library: {n(mix.learning?.done ?? 0)} of {n(mix.learning?.total ?? 0)} tracks.{mix.learning?.secondsLeft != null && ` About ${totalLength(mix.learning.secondsLeft)} left.`}</span>}
     </div>
   )
 }
@@ -181,7 +182,8 @@ function MixView({ mix }: { mix: Mix }) {
   const [view, setView] = useState<View>({ kind: 'list' })
   const { track, tunes } = mix
   const cover = trackArtwork(track, useAtomValue(albumsAtom))
-  const known = tunes.filter(hasName).length
+  const known = knownTunes(tunes)
+  const maybe = maybeTunes(tunes)
   const here = useAtomValue(currentAtom)?.track.id === track.id
   const paused = useAtomValue(pausedAtom)
   const style = useCoverStyle(art(cover, 'small'))
@@ -193,7 +195,7 @@ function MixView({ mix }: { mix: Mix }) {
         <div className="meta">
           <h1>{track.title}</h1>
           <span className="by">{andList((main.length ? main : track.artists).map((a) => a.name))}</span>
-          <span className="details num">{['Mix', clock(track.durationInSeconds), known > 0 && `${known} of ${tunes.length} tracks known`].filter(Boolean).join(' · ')}</span>
+          <span className="details num">{['Mix', clock(track.durationInSeconds), known + maybe > 0 && `${known} of ${tracks(tunes.length)} known`, maybe > 0 && `${maybe} maybe`].filter(Boolean).join(' · ')}</span>
           <div className="buttons">
             <button type="button" className="pill accent" onClick={() => here ? engine.toggle() : playFrom(track, 0)}>{here && !paused ? <I.Pause /> : <I.Play />}{here && !paused ? 'Pause' : 'Play'}</button>
             <button type="button" className="pill text" onClick={() => setView({ kind: 'import' })}>Import</button>
@@ -205,7 +207,7 @@ function MixView({ mix }: { mix: Mix }) {
       <MixStateLine mix={mix} />
       {/* A list that has tunes stays, also while Coral looks again or when that fails. */}
       {tunes.length > 0 && <div className="tracks tl-page"><Rows mix={mix} show={setView} /></div>}
-      {mix.state === 'Ready' && known === 0 && <EmptyLine>Coral found no tracks from your library. Import a tracklist, or name the tracks yourself.</EmptyLine>}
+      {mix.state === 'Ready' && known + maybe === 0 && <EmptyLine>Coral found no tracks from your library. Import a tracklist, or name the tracks yourself.</EmptyLine>}
       <Views mix={mix} view={view} setView={setView} />
     </Page>
   )
@@ -317,7 +319,7 @@ function Import({ mix, done }: { mix: Mix; done: () => void }) {
   return (
     <Dialog title="Import a tracklist" className="tracklist" onCancel={done} confirm="Import" confirmDisabled={!list?.tunes.length} busy={busy} onConfirm={() => void save()}
       aside={problem ? <span className="cant-play" role="alert">{problem}</span>
-        : list?.tunes.length ? `${list.tunes.length} tracks, ${list.tunes.filter((t) => t.track).length} in your library${list.withoutTime ? `. Without a time: ${list.withoutTime}` : ''}` : undefined}>
+        : list && [list.tunes.length && `${tracks(list.tunes.length)}, ${list.tunes.filter((t) => t.track).length} in your library`, list.withoutTime && `Without a time: ${list.withoutTime}`].filter(Boolean).join('. ')}>
       <p className="tl-sum">Paste it here, for example from a YouTube comment. It replaces this tracklist.</p>
       <textarea className="field tl-text num" autoFocus aria-label="Tracklist" placeholder={'00:00 Artist - Title\n01:28 ID - ID\n04:15 Artist - Title'} value={text} onChange={(e) => setText(e.target.value)} />
     </Dialog>

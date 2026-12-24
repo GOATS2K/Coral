@@ -105,10 +105,12 @@ export function editTunes(mixId: string, edit: (tunes: Tune[]) => Tune[], text: 
     if (!before) return 'failed'
     const saved = await put(before, { tunes: edit(before.tunes) }, quiet)
     if (saved === 'saved') {
+      const { revision } = queryClient.getQueryData<Mix>(keys.mix(mixId))!
       showToast({ text, undo: () => {
         last = last.then(() => {
           const now = queryClient.getQueryData<Mix>(keys.mix(mixId))
-          return now && put(now, { tunes: before.tunes, undo: true, edited: before.edited })
+          // Only the list this edit left is put back: a change made since, here or on another device, stays
+          return now && put({ ...now, revision }, { tunes: before.tunes, undo: true, edited: before.edited })
         })
       } })
     }
@@ -133,7 +135,7 @@ async function put(mix: Mix, to: { tunes: Tune[]; undo?: boolean; edited?: boole
     queryClient.setQueryData<Mix>(key, mix)
     await queryClient.invalidateQueries({ queryKey: key })
     const changed = e instanceof APIError && e.status === 409
-    if (!quiet) (changed ? failed('The tracklist changed. Try again.') : saveFailed)(e)
+    if (!quiet) (!changed ? saveFailed : failed(to.undo ? 'Couldn’t undo. The tracklist changed.' : 'The tracklist changed. Try again.'))(e)
     return changed ? 'changed' : 'failed'
   }
 }

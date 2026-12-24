@@ -28,6 +28,10 @@ export const tuneNowAtom = atom((get) => {
 export const tuneTitle = (t: Tune) => t.track?.title ?? t.title ?? 'ID - ID'
 export const tuneArtist = (t: Tune) => t.track ? t.track.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ') : t.artist ?? ''
 
+/** The tunes Coral or a user named, and the ones Coral isn't sure of: those are never counted as known. */
+export const knownTunes = (tunes: Tune[]) => tunes.filter((t) => t.title && !t.maybe).length
+export const maybeTunes = (tunes: Tune[]) => tunes.filter((t) => t.title && t.maybe).length
+
 /** Where the tunes begin. A tune played over another ("w/") is no step of its own. */
 export const tuneStarts = (tunes: Tune[]) => tunes.filter((t) => !t.over).map((t) => t.start)
 

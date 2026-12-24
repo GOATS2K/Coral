@@ -202,7 +202,8 @@ function mixRoutes(server: MockServer): Routes {
     // One line for each line of the text: the minute and the name.
     ['POST', /^\/api\/mixes\/([^/]+)\/import$/, (_, body) => {
       const read = ((body as S['MixTextDto']).text ?? '').split('\n').map((l) => l.match(/^(\d+):(\d+) (.*)$/)).filter((m) => m !== null)
-      return { json: { tunes: read.map((m) => tune(Number(m[1]) * 60 + Number(m[2]), { title: m[3], track: tracks.find((t) => t.title === m[3]) })), withoutTime: 0 } satisfies S['MixImportDto'] }
+      const left = ((body as S['MixTextDto']).text ?? '').split('\n').filter((l) => l.trim() && !/^\d+:\d+ /.test(l)).length
+      return { json: { tunes: read.map((m) => tune(Number(m[1]) * 60 + Number(m[2]), { title: m[3], track: tracks.find((t) => t.title === m[3]) })), withoutTime: left } satisfies S['MixImportDto'] }
     }],
     ['GET', /^\/api\/mixes\/([^/]+)\/text$/, () => ({ json: { text: '00:00 Tidal Lines - Low Tide 1\n05:00 ID - ID' } satisfies S['MixTextDto'] })],
   ]

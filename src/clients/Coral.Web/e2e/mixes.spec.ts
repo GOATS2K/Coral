@@ -31,10 +31,15 @@ test('the offer makes a tracklist, and × hides it with Undo', async ({ page, se
   await expect(page).toHaveURL(page1)
   await expect(page.getByText('Finding the tracks in this mix. This can take a few minutes.')).toBeVisible()
 
-  server.mix = mixOf([tune(0, { track: low1 }), tune(300)])
+  server.mix = mixOf([tune(0, { track: low1 }), tune(300, { matches: [low2, low3, salt1, salt2] }), tune(600, { track: low3, maybe: true, matches: [low3] })])
   await page.reload()
-  await expect(page.getByText('Mix · 31:00 · 1 of 2 tracks known')).toBeVisible()
-  expect(await lines(page)).toBe('Low Tide 1; ID - ID')
+  // A "Maybe" is counted on its own, and an ID - ID keeps the tracks it can be
+  await expect(page.getByText('Mix · 31:00 · 1 of 3 tracks known · 1 maybe')).toBeVisible()
+  expect(await lines(page)).toBe('Low Tide 1; ID - ID; Low Tide 3')
+  await expect(rows(page).nth(1).locator('.tl-maybe')).toHaveCount(0)
+  await pick(page, 1, 'Choose track')
+  await page.getByRole('dialog', { name: 'Choose track' }).getByRole('listitem', { name: 'Salt Marsh 1' }).click()
+  await expect(page.getByText('2 of 3 tracks known · 1 maybe')).toBeVisible()
 })
 
 test('while Coral learns the library the page counts, and the lines stay in every state', async ({ page, server }) => {
@@ -43,9 +48,9 @@ test('while Coral learns the library the page counts, and the lines stay in ever
   await page.goto(page1)
   await expect(page.getByText('Coral is still learning your library: 12,400 of 28,000 tracks.')).toBeVisible()
   await expect(rows(page)).toHaveCount(1)
-  server.mix = { ...server.mix, learning: { done: 12500, total: 28000 } }
+  server.mix = { ...server.mix, learning: { done: 12500, total: 28000, secondsLeft: 9900 } }
   await page.clock.runFor(6000)
-  await expect(page.getByText('12,500 of 28,000 tracks.')).toBeVisible()
+  await expect(page.getByText('12,500 of 28,000 tracks. About 2 h 45 min left.')).toBeVisible()
 
   server.mix = { ...server.mix, state: 'Failed', learning: undefined }
   await page.clock.runFor(6000)
@@ -54,6 +59,14 @@ test('while Coral learns the library the page counts, and the lines stay in ever
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByText('Finding the tracks in this mix.')).toBeVisible()
   await expect(rows(page)).toHaveCount(1)
+})
+
+test('a fault of Coral’s own never blames the file', async ({ page, server }) => {
+  server.mix = mixOf([], { state: 'SearchFailed' })
+  await page.goto(page1)
+  await expect(page.getByText('Couldn’t look for the tracks. Try again.')).toBeVisible()
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByText('Finding the tracks in this mix.')).toBeVisible()
 })
 
 test('a server that can’t search says so', async ({ page, server }) => {
@@ -124,6 +137,35 @@ test('a save that fails puts the line back', async ({ page, server }) => {
   await expect(rows(page)).toHaveCount(1)
 })
 
+test('Undo changes nothing when the list changed since', async ({ page, server }) => {
+  server.mix = mixOf([tune(0, { track: low1 }), tune(300, { track: low2 }), tune(600, { track: low3 })])
+  await page.goto(page1)
+  await pick(page, 0, 'Remove')
+  await expect(rows(page)).toHaveCount(2)
+  // Another window removes a line too, and this one hears of it
+  server.mix = { ...server.mix, revision: server.mix.revision + 1, tunes: server.mix.tunes.slice(1) }
+  await page.evaluate(async (id) => {
+    const { mixesChanged } = (await import('/src/api/queries.ts')) as { mixesChanged: (id: string) => Promise<void> }
+    await mixesChanged(id)
+  }, mixTrack.id)
+  await expect(rows(page)).toHaveCount(1)
+  await undo(page)
+  await expect(page.getByText('Couldn’t undo. The tracklist changed.')).toBeVisible()
+  expect(await lines(page)).toBe('Low Tide 3')
+})
+
+test('an import without times says why it can’t', async ({ page, server }) => {
+  server.mix = mixOf([tune(0, { track: low1 })])
+  await page.goto(page1)
+  await page.getByRole('button', { name: 'Import' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Import a tracklist' })
+  await dialog.getByLabel('Tracklist').fill('Salt Marsh 1\nUntitled Dub\nID')
+  await expect(dialog.getByText('Without a time: 3')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Import' })).toBeDisabled()
+  await dialog.getByLabel('Tracklist').fill('0:00 Salt Marsh 1')
+  await expect(dialog.getByText('1 track, 1 in your library')).toBeVisible()
+})
+
 test('an import that meets a change keeps its text, and then works', async ({ page, server }) => {
   server.mix = mixOf([tune(0, { track: low1 })])
   await page.goto(page1)
@@ -157,7 +199,7 @@ test('export shows the text, and removing the tracklist can be undone', async ({
 test('the player shows the tune of the moment, and Next and Previous go from tune to tune', async ({ page, server }, info) => {
   const wide = info.project.name === 'desktop'
   // The stream is 4 s long, so the tunes are a second apart
-  server.mix = mixOf([tune(0, { track: low1 }), tune(1, { track: salt1 }), tune(1, { title: 'Paper Engine', over: true }), tune(2)])
+  server.mix = mixOf([tune(0, { track: low1 }), tune(1, { track: salt1, maybe: true }), tune(1, { title: 'Paper Engine', over: true }), tune(2)])
   await page.goto(page1)
   const now = player(page, wide)
   // Paused, so the time stands still
@@ -178,8 +220,10 @@ test('the player shows the tune of the moment, and Next and Previous go from tun
   const next = page.getByRole('button', { name: 'Next track' })
   await next.click()
   await expect(now).toContainText('Salt Marsh 1')
+  await expect(now.locator('.tl-maybe')).toHaveText('Maybe')
   await next.click()
   await expect(now).toContainText('ID - ID')
+  await expect(now.locator('.tl-maybe')).toHaveCount(0)
   if (wide) {
     // In a tune's first 3 seconds Previous goes to the one before
     await page.getByRole('button', { name: 'Previous track' }).click()

@@ -67,7 +67,7 @@ export function PlayerBar() {
           {tune ? <Link to={`/mixes/${track.id}`} className="tl-now ell">{tuneTitle(tune)}</Link>
             : <PlayingFromTitle track={track} from={playingFrom(track, context, albums, playlists)} />}
           <div className="ell" style={{ fontSize: 13, lineHeight: '18px', color: 'var(--secondary)' }}>{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
-            : tune ? <>{[tuneArtist(tune), track.title].filter(Boolean).join(' · ')}</> : <TrackSubtitle track={track} />}</div>
+            : tune ? <>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), track.title].filter(Boolean).join(' · ')}</> : <TrackSubtitle track={track} />}</div>
         </div>
         <button className="ib dim" aria-label={`More options for ${track.title}`} aria-haspopup="menu"
           onClick={(e) => openMenuAt(playerMenu(track), e.currentTarget, null, e.detail === 0)}><I.More size={18} /></button>
@@ -139,7 +139,7 @@ export function MiniPlayer() {
       <Link to="/now-playing" className="t" style={{ textDecoration: 'none' }}>
         <b className="ell">{tune ? tuneTitle(tune) : t.title}</b>
         <i className="ell">{cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
-          : tune ? [tuneArtist(tune), t.title].filter(Boolean).join(' · ')
+          : tune ? <>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), t.title].filter(Boolean).join(' · ')}</>
           : t.artists.filter((a) => a.role === 'Main').map((a) => a.name).join(', ') || t.artists[0]?.name}</i>
       </Link>
       <button className="ib lg" aria-label={paused ? 'Play' : 'Pause'} onClick={engine.toggle}>{paused ? <I.Play size={20} /> : <I.Pause size={20} />}</button>

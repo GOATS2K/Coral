@@ -34,8 +34,8 @@ public static partial class DtoMapper
     [MapperIgnoreTarget(nameof(SimpleAlbumDto.Artworks))]
     public static partial SimpleAlbumDto ToSimpleAlbumDto(Album album);
 
-    // Albums mapped outside a query may come without their tracks
-    private static int AlbumTrackCount(Album album) => album.Tracks == null ? 0 : album.Tracks.Count;
+    // In a query a COUNT: a null test here made EF load every column of every track beside it
+    private static int AlbumTrackCount(Album album) => album.Tracks.Count;
 
     // Genres are collected from the tracks after the query
     [IncludeMappingConfiguration(nameof(ToSimpleAlbumDto))]

@@ -426,6 +426,27 @@ namespace Coral.Services.Tests
         }
 
         [Fact]
+        public void AlbumLists_CountTracks_WithoutLoadingThem()
+        {
+            static string Sql<T>(IQueryable<T> q) => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToQueryString(q);
+            var albums = Coral.Dto.Mapping.DtoMapper.ProjectToSimpleAlbumDto(TestDatabase.Context.Albums);
+            var album = Coral.Dto.Mapping.DtoMapper.ProjectToAlbumDto(TestDatabase.Context.Albums);
+            var tracks = Coral.Dto.Mapping.DtoMapper.ProjectToTrackDto(TestDatabase.Context.Tracks);
+            foreach (var sql in new[] { Sql(albums), Sql(album), Sql(tracks) }) Console.WriteLine(sql + "\n----");
+            // Reads of the Tracks table that aren't the album's track count.
+            static int Reads(string sql) =>
+                System.Text.RegularExpressions.Regex.Matches(sql, "FROM \"Tracks\"").Count
+                - System.Text.RegularExpressions.Regex.Matches(sql, "SELECT COUNT\\(\\*\\)\\s+FROM \"Tracks\"").Count;
+            // An album list reads no track: the count is a COUNT(*), with no track column.
+            Assert.Contains("SELECT COUNT(*)", Sql(albums));
+            Assert.Equal(0, Reads(Sql(albums)));
+            Assert.DoesNotContain("\"DurationInSeconds\"", Sql(albums));
+            // An album with its tracks reads them once, a track list its own tracks once.
+            Assert.Equal(1, Reads(Sql(album)));
+            Assert.Equal(1, Reads(Sql(tracks)));
+        }
+
+        [Fact]
         public async Task GetDiscography_UnknownId_ReturnsNull()
         {
             Assert.Null(await LibraryService.GetDiscography(Guid.NewGuid(), 0, 20));

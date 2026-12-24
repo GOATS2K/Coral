@@ -34,7 +34,7 @@ test('the sidebar has Tracks, and Playlists keeps the Tracks card only without i
   expect(errors).toEqual([])
 })
 
-test('the page loads 200 rows, and more as it scrolls', async ({ page, errors }) => {
+test('the page loads 200 rows, and more as it scrolls', { tag: '@firefox' }, async ({ page, errors }) => {
   await page.goto('/tracks')
   const rows = page.locator('.tracks .tr')
   await expect(rows).toHaveCount(200)

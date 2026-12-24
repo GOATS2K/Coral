@@ -276,8 +276,8 @@ public sealed class DownloadWorkerTests : IDisposable
         var askedDuringMoves = 0;
         _files.Before = call =>
         {
+            if (call == "remove") Thread.Sleep(200); // the stopped download takes its time to clean up
             if (call != "move") return;
-            Thread.Sleep(50);
             partAtFirstMove = Directory.GetFiles(Music, "*.part").Length > 0;
             askedDuringMoves = _links.Asked.Count;
         };

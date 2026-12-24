@@ -453,6 +453,7 @@ public class SignOutDownloadsTests : IDisposable
         shell.Downloads.DeleteFile = f => f == stuck && Volatile.Read(ref locked) ? "in use" : DownloadFiles.Delete(f);
         await SignOut(shell);
         await Until(() => Files() == 1);
+        await Until(() => DeletingInIndex() == 1);
         Assert.Equal(1, DeletingInIndex());
         Assert.Equal(0, shell.Downloads.BytesOnDisk);
 

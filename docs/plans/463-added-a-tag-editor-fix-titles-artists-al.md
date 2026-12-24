@@ -24,7 +24,9 @@ design. The build keeps its look and behaviour and replaces only what is fake:
   replaced by the real API below (the one lint error, in that function, goes with it).
 - `src/ui/tagPattern.ts` and `src/ui/tagCleanup.ts` show the rules. The server engine does the real work, and the web
   asks it (previews are server calls), so Web and Desktop get the same results.
-- Coral.Desktop gets the same dialog with native Avalonia controls: same tabs, names and rules. No new design.
+- Coral.Desktop gets the same dialog with native Avalonia controls: same tabs, names and rules. No new design. As
+  built: the cover comes from the system file picker (dropping or pasting a picture onto the dialog is web only for
+  now), and an error of a save shows inside the dialog, as Desktop's other dialogs do.
 
 Two answers from the coordinating agent (not from the user) while bringing the plan in line:
 - **Undo lives in the save toast only.** The finished design has no undo control in the editor, and none is added.

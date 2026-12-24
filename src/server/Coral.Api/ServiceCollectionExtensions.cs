@@ -67,6 +67,8 @@ namespace Coral.Api
                 sp.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping));
             services.AddSingleton<IEmbeddingModelDownloader>(sp => sp.GetRequiredService<InferenceService>());
             services.AddSingleton<ITrackAnalyser>(sp => sp.GetRequiredService<InferenceService>());
+            services.AddSingleton<IChromaReader>(sp => sp.GetRequiredService<InferenceService>());
+            services.AddSingleton<Coral.Services.Mixes.IMixIdentifier, Coral.Services.Mixes.MixIdentifier>();
 
             // Phase 1: New refactored services
             services.AddSingleton<IScanChannel, ScanChannel>();

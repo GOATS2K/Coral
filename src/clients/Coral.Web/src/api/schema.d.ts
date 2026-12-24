@@ -2067,6 +2067,11 @@ export interface components {
         LeaveRequestDto: {
             connectionId: string;
         };
+        ListenSettings: {
+            address: string;
+            /** Format: int32 */
+            port: number;
+        };
         LocalLoginRequest: {
             device: components["schemas"]["DeviceInfo"];
             /** Format: uuid */
@@ -2492,6 +2497,7 @@ export interface components {
             scheduledTasks: components["schemas"]["ScheduledTaskSettings"];
             auth: components["schemas"]["AuthSettings"];
             updateCheck: components["schemas"]["UpdateCheckSettings"];
+            listen: components["schemas"]["ListenSettings"];
         };
         ServerVersionDto: {
             version: string;

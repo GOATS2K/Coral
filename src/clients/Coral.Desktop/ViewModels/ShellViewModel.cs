@@ -59,10 +59,13 @@ public sealed partial class ShellViewModel : ObservableObject
     }
     private int _volumeVersion;
 
+    /// <summary>How long the volume must stay the same before it is saved, so a drag saves once.</summary>
+    public static readonly TimeSpan VolumeSaveDelay = TimeSpan.FromMilliseconds(400);
+
     private async void SaveVolume(double volume)
     {
         var version = ++_volumeVersion;
-        await Task.Delay(400);
+        await Task.Delay(VolumeSaveDelay, Player.Time);
         if (version == _volumeVersion && Prefs.Volume != volume) SavePrefs(Prefs with { Volume = volume });
     }
 
@@ -343,11 +346,14 @@ public sealed partial class ShellViewModel : ObservableObject
     }
     private bool _warnedNoAudio;
 
-    /// <summary>Sign out: ends this device's session on the server, then shows the sign-in screen and stays there.</summary>
+    /// <summary>
+    /// Sign out: ends this device's session on the server, then shows the sign-in screen and stays there. Offline it
+    /// sends nothing and waits for nothing: the server's session ends when its token runs out.
+    /// </summary>
     [RelayCommand]
     private async Task SignOutHere()
     {
-        if (Api is { } api)
+        if (Api is { } api && !Offline)
         {
             // The play heard here is reported while the session still works.
             await Task.WhenAny(Player.EndPlay(), Task.Delay(TimeSpan.FromSeconds(2)));
@@ -375,10 +381,11 @@ public sealed partial class ShellViewModel : ObservableObject
         ForgetGpuOffer();
         Modal = null;
         Toast = null;
-        Offline = false;
         // Nothing of this user's listening is left for the next one: the player bar and the queue are cleared.
         Player.Reset();
         Api = null;
+        // After the API is gone, so the closed library's pages don't take it as their server answering again.
+        Offline = false;
         UsesThisComputer = false;
         OnThisComputer = false;
         Player.ThisComputer = null;

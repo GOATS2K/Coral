@@ -6,6 +6,10 @@
 
   <!-- No tooltip ever takes a click: overlay popups put a bottom-row tooltip over the cursor, and the press
        went to the tooltip, not the Play on or Up next button under it. -->
+  <!-- Zoom: menus, flyouts and tooltips take the scale of what they open from (Zoom.cs). -->
+  <Style Selector="Popup">
+    <Setter Property="InheritsTransform" Value="True" />
+  </Style>
   <Style Selector="ToolTip">
     <Setter Property="IsHitTestVisible" Value="False" />
     <!-- Every tooltip has the title tooltip's look: the menu surface and edge, r8, padding 8 12, 13/18 in the text colour. -->
@@ -480,7 +484,9 @@
               </ContentPresenter>
             </DockPanel>
           </Border>
-          <Popup Name="PART_Popup" Placement="RightEdgeAlignedTop" HorizontalOffset="-18" VerticalOffset="-14" WindowManagerAddShadowHint="False"
+          <Popup Name="PART_Popup" Placement="RightEdgeAlignedTop"
+                 HorizontalOffset="{Binding Value, Source={x:Static v:Zoom.Shared}, Converter={x:Static c:Converters.Times}, ConverterParameter=-18}"
+                 VerticalOffset="{Binding Value, Source={x:Static v:Zoom.Shared}, Converter={x:Static c:Converters.Times}, ConverterParameter=-14}" WindowManagerAddShadowHint="False"
                  IsLightDismissEnabled="False" IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}">
             <Border Classes="menuPanel" Margin="24,8,24,40" Width="232" Padding="8" Background="{DynamicResource MenuBg}">
               <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />

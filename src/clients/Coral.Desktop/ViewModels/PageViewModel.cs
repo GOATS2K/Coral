@@ -194,6 +194,7 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
         }
         _loaded = true;
         NoteLoad();
+        var api = Shell.Api;
         IsLoading = true;
         _ = RevealLoading();
         try
@@ -205,6 +206,8 @@ public abstract partial class PageViewModel(ShellViewModel shell) : ObservableOb
         catch (CoralApiException e)
         {
             _loaded = false;
+            // The library was closed meanwhile (switched or signed out): its failure says nothing about the new one.
+            if (Shell.Api != api) return;
             // A page that's showing keeps what it has; the failure goes to the shell (the offline card).
             if (_everLoaded) Shell.Failed(e);
             else ShowError(e);

@@ -19,6 +19,10 @@ public static class Converters
         public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => value is double d ? d * 100 : 0d;
     }
 
+    /// <summary>The value times the parameter (a popup offset times the zoom).</summary>
+    public static readonly IValueConverter Times = new FuncValueConverter<double, string, double>((v, p) =>
+        v * double.Parse(p ?? "1", CultureInfo.InvariantCulture));
+
     /// <summary>Search's Tracks column: beside Top result, or across both columns without one.</summary>
     public static readonly IValueConverter Column = new FuncValueConverter<bool, int>(top => top ? 1 : 0);
     public static readonly IValueConverter Span = new FuncValueConverter<bool, int>(top => top ? 1 : 2);

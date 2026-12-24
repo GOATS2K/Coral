@@ -524,6 +524,7 @@ Sign in and Sign out share one button.
   - The card has 32 below, padding 8 8 8 16, gap 16, r12, the Card fill with an inset 1px hairline. The text is 15px, 600, in the text colour. Try again is the glass pill.
   - Development builds add the proxy line (see "Can't reach Coral") under the card's text.
   - Desktop shows the Offline pill in its place (see "Offline on desktop").
+  - Desktop's card has a "Settings" button left of Try again, the same 40px dialog button, 12 apart. It opens Settings with the focus on the Library row, so the user can switch to This computer or another server.
 - **Can't play a track:** the artist line in the player bar and in Now playing becomes "Can’t play this track · skipping" in the error colour, on one line. Then skip to the next track after 2 seconds. It uses the artist line's size: 13/18 in the player bar, 15/20 in the panel.
 - **Empty states with a button** ("Downloaded only"): the empty layout with a title and one pill button, no subtitle.
 - **Explainer lines** are 15/22 secondary, at most 520 wide.
@@ -757,6 +758,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - Coral looks once a day by itself (unless `UpdateCheck.Enabled` is false; the button still works) and never downloads, installs or restarts without a click. After the restart the queue and position are back, paused.
   - The Server row while it loads: empty, and the row keeps its height. It can't be reached: "Offline". An older server with no version answer: "Older version". Any other error: "Unknown".
 - **Sign out:** the card button.
+- **Desktop, server not answering:** Settings opens at once and never shows the page error. Library, App, Now playing, Key and BPM, About › App, Updates and Sign out work as always. The account row (the name, and the host with no role), Sessions and the Server card (when the user was an admin at sign-in) stay in place, disabled at .4, with no values. They load and light up by themselves when the server answers. Sign out then sends nothing to the server.
 - **Narrow Appearance:** the segments keep their size. Below 768 the row reads "Appearance › Match system" and opens an Appearance page as on iOS: two light/dark previews, then a "Match system" toggle with the footer "Follows your device’s light and dark setting." No settings text below 13px.
 - **Account page:** an 88px initial circle (the letter 34/600) with the name 22/700 and the role 15px secondary, gap 24. Then a Username / Role card with no icons, labels 15/600, separators full width. Then "Change password": a card with three fields (Current, New, Repeat new) and a right-aligned "Change password" pill, disabled until all three are filled and New matches Repeat.
   - The password card has padding 16. Its three 44px fields are 12 apart, each with an inset 1px hairline.
@@ -873,6 +875,7 @@ Web has no Downloads, so it has no offline mode. It shows the "Can’t reach the
 ### Window
 
 - The first time, the window opens at 1440×900, centred. After that it opens with the size, the place and the maximized state it had when it closed. If its top strip is no longer on a screen, it opens in the middle of the main one. It is never below 768×640. Under 1024 wide it uses the tablet layout (see "Tablet window"). On a smaller screen it shrinks to the work area. The system draws the corners, edge and shadow. The sidebar keeps its right hairline.
+- **Zoom:** Ctrl + and Ctrl − (⌘ on macOS) zoom the whole app in steps of 80, 90, 100, 110, 125, 150, 175 and 200 %, and Ctrl 0 goes back to 100 %. Every window, dialog, menu and tooltip follows, and the app remembers it. A toast shows the step ("125 %"). Widths and heights in these rules are the app's own units, so at 150 % a 1200 wide window uses the tablet layout. The layout is never below 768×640: the window's minimum is that times the zoom. Zoom In stops at the largest step the screen's work area holds, with the toast "150 %. That is the most this screen can hold." A smaller screen shows that step and keeps the user's choice for a larger one. macOS has View › Actual Size, Zoom In and Zoom Out.
 - macOS and Windows set `ExtendClientAreaToDecorationsHint=true`, so the content runs under the title bar.
 - **macOS:** `TransparencyLevelHint=AcrylicBlur` (native blur) shows behind the sidebar only. The content area paints the solid ground. Sidebar tint `rgba(22,26,32,.66)` dark, `rgba(236,240,244,.60)` light. The traffic lights take the sidebar's top 52px.
   - Traffic lights: three 12px circles, gap 8, at left 20 and top 20, over the sidebar. Colours `#FF5F57`, `#FEBC2E`, `#28C840`, each with an inset .5px `rgba(0,0,0,.2)` edge.
@@ -951,7 +954,7 @@ The user plays the music on this computer with Coral's built-in server, in the a
   - another Coral has the data folder and can't be reached: "Coral is already open" / "Another Coral is using the music library on this computer. Close it and try again." Then "Connect to a server".
   - the server doesn't start: "Coral can’t start" / "Coral can’t open the music library on this computer. The log has the details." Then "Show log" (the log folder with coral-desktop.log selected) and "Connect to a server".
   - On a later start they cover the window the same way.
-- **The Coral server on the same folder stops:** the "Can’t reach <host:port>." card. Each retry (Try again, and every 5 s) starts again: a server that has the folder again is used, else the built-in server starts, and the card goes. Play on then hides.
+- **The Coral server on the same folder stops:** the "Can’t reach <host:port>." card, with Settings and Try again. Each retry (Try again, and every 5 s) starts again: a server that has the folder again is used, else the built-in server starts, and the card goes. Play on then hides.
 - **What the library on this computer shows:**
   - No Play on control, no Downloads and no offline mode (it is a server on this computer).
   - Settings: no Sessions row (only this computer connects), no Streaming quality (tracks play from their files), no Sign out (the owner signs in with no password). The Library row switches.
@@ -1006,8 +1009,8 @@ Downloads exist only when the desktop app talks to a server on **another machine
 
 With a server on another machine, when the server can't be reached.
 - **Offline pill:** on every page, first in the top bar's right group, with no text beside it. 32 tall, padding 0 12, full radius, gap 8, the Pill fill with the glass pill edge, a 16px cloud-slash glyph and "Offline" 13/600 in the text colour. It replaces the server-unreachable card.
-  - Clicking it opens an anchored popover reading "Coral can’t reach <server>. Only downloaded music plays until Coral reaches the server.", with a Try again button. The pill's accessibility label carries the same text.
-  - The popover is the menu surface (r12, .5px menu edge, menu shadow), 300 wide, padding 16, 8 under the pill with its right edge on the pill's. It holds the text in 13/20, then Try again 16 below. Try again is the 40px dialog button in the Pill fill and reads "Trying…" while it retries.
+  - Clicking it opens an anchored popover reading "Coral can’t reach <server>. Only downloaded music plays until Coral reaches the server.", with Try again and Settings buttons (Settings opens Settings with the focus on Library, and the popover closes). The pill's accessibility label carries the same text.
+  - The popover is the menu surface (r12, .5px menu edge, menu shadow), 300 wide, padding 16, 8 under the pill with its right edge on the pill's. It holds the text in 13/20, then Try again and Settings 16 below, 12 apart. Try again is the 40px dialog button in the Pill fill and reads "Trying…" while it retries.
 - **Every list and page shows the whole collection:** the sidebar playlists, Artists, Albums, Playlists, Search, and album and artist pages. Items with no local files are greyed (opacity .4), don't play, and still open. Partly downloaded items look normal.
 - On an album page, missing tracks are greyed, and downloaded tracks keep their ↓. The details line reads "<year> · N of M tracks downloaded". A playlist page reads "Playlist · N of M tracks downloaded".
 - With nothing downloaded on the page, Play and Shuffle are disabled at .4. Play then takes the Pill fill in place of the accent.

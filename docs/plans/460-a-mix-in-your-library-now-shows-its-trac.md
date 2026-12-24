@@ -66,6 +66,7 @@ and logs.
 | Working | — → "Finding the tracks in this mix. This can take a few minutes." |
 | Learning | — → "Coral is still learning your library: 12,400 of 28,000 tracks." (the user's words) |
 | Waiting | — → "Waiting for another mix to finish." |
+| The fingerprint store is closed | — → "Coral can’t look for tracks right now. Check the server log." |
 | Failed | — → "Coral can’t read this file." "Try again" |
 | Nothing found | — → "Coral found no tracks from your library. Import a tracklist, or name the tracks yourself." |
 | Mix menu | — → "Find tracks again", "Remove tracklist" |
@@ -96,9 +97,8 @@ and logs.
 | 404, no tracklist | — → "This track has no tracklist." |
 | 400, 15 minutes or less | — → "Only tracks over 15 minutes can have a tracklist." |
 | 400, a time outside the mix | — → "A start time is outside the mix." |
-| 400, a library track that is gone | — → "A track in the list is not in the library." |
 | 409, an old revision | — → "The tracklist changed. Try again." |
-| Log, the library is not learned yet | — → "Finding the tracks in {Title} waits: {Done} of {Total} tracks have a fingerprint" |
+| Log, the library is not learned yet | — → "Finding the tracks in {Title} waits for the library. {Done} of {Total} tracks are ready." |
 | Log, start | — → "Finding the tracks in {Title}" |
 | Log, done | — → "Found {Known} of {Total} tracks in {Title} in {Seconds} s" |
 | Log, file missing or unreadable (warning) | — → "Couldn't find the tracks in {Path}: {Error}" |
@@ -190,11 +190,11 @@ never when it starts:
 - It reads the list again in the save's transaction, with `Edited`, each line's `ByUser` and `Revision`, and applies the rules
   above to that. So a list imported during the search counts as edited and only its free lines get names.
 - The save asks for the `Revision` it read. If the user saved in between, it reads and applies again.
-- A save while the mix is Learning or Waiting ends the wait: the state becomes Ready. An edited list is never searched by
+- A save while the mix is Learning or Waiting ends the wait: the state becomes Ready. After Failed too. An edited list is never searched by
   itself.
-- A restart queues a stopped search again only when nobody edited the list. An edited one becomes Ready. The queue holds only
-  the track id.
-- A list hidden during the search stays hidden, and the result is dropped.
+- A restart queues a stopped search again only when nobody edited the list. An edited one becomes Ready.
+- A list hidden during the search stays hidden, and the result is dropped. "Remove tracklist" raises `Revision`, so a search that
+  read the list before can't bring it back.
 - `State` changes don't raise `Revision`, so a search never makes the user's save fail with 409 by starting. When its result
   changed the lines, `Revision` goes up.
 
@@ -204,7 +204,8 @@ list with no lines shows the state alone.
 
 ### 3. Server: finding the tunes
 
-`MixWorker` (hosted service) reads track ids from a channel and does one mix at a time. No locks. It loads the fingerprints
+`MixWorker` (hosted service) does one mix at a time. No locks. The queue is the state in the database, oldest first; a channel
+only wakes the worker. It loads the fingerprints
 once for mixes that wait together, and lets them go after. At the start it queues what was Waiting or Searching, by the rules above. A mix uses
 half the cores, at the below-normal priority the search already has.
 
@@ -223,8 +224,8 @@ half the cores, at the below-normal priority the search already has.
   every 5 s, and at the start.
 - "Find tracks again" on an edited list waits too, and then runs: the user asked for it after the edit. A later edit ends the
   wait.
-- When the fingerprint store can't open (`EmbeddingService.Unavailable`), no search can run. "Make a tracklist" answers with
-  that existing text and doesn't wait. A mix that was Learning before shows that text on its page, as any server message.
+- When the fingerprint store can't open (`EmbeddingService.Unavailable`), no search can run. The mix's page says "Coral can’t
+  look for tracks right now. Check the server log.", and the search waits for a start of the server where it opens.
 
 **Which tracks:** "Make a tracklist" is in the menu of tracks over 15 minutes, the limit of sound analysis. The offer shows
 from 30 minutes, and not for the genres Audiobook, Speech, Spoken Word or Comedy. Coral starts nothing by itself, so an
@@ -246,7 +247,10 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 | `DELETE /api/mixes/{trackId}` | hides the tracklist or the offer |
 | `GET /api/tracks/{trackId}/mixes` | in which mixes this tune plays, and when |
 
-- One write call covers every edit, the import and Undo. Each line sends its match ids back, so Undo brings them back too. The server compares it with what it has to set `ByUser`.
+- Undo sends the lines as they were, with their `ByUser` and the list's `Edited`, and the server takes both from it. For any other
+  save the server compares the lines to set `ByUser`.
+- A match id that is gone drops that match. A tune whose track is gone keeps its stored name. Neither fails the save.
+- One write call covers every edit, the import and Undo. Each line sends its match ids back, so Undo brings them back too.
 - The parser and the text format move from `Tracklist.tsx` to C# (`TracklistText.cs`), so both apps share one.
 - `/hubs/library` gets `MixChanged(trackId)`: the page fills in when the search is done or another device edits.
   While Learning the page asks again every 5 s for the numbers.
@@ -256,6 +260,8 @@ audiobook or a live album never gets a tracklist unless the user asks. × hides 
 ### 5. Coral.Web
 
 - The fake atoms read the server through React Query. The route becomes `/mixes/:id`.
+- The side panel shows Up next as usual until the mix has lines.
+- Next past the last tune, and Previous on the first one, work as for any track.
 - The player gets the tracklist once when a mix starts and works from it. `MixChanged` refreshes it.
 - Next and Previous step through tunes in `engine.ts`. With Play on, the controlling app seeks, so it works with every
   player. A web or desktop player that gets Next from an iPhone steps too. The media keys in remote mode go through the
@@ -283,7 +289,7 @@ The mix page, the panel, the player and the offer go into `docs/design/web/READM
 ## Files
 
 New: `Coral.Database.Models/MixTracklist.cs`, `MixTune.cs`, `MixTuneMatch.cs`, a migration; `Coral.Services/Mixes/TracklistBuilder.cs`,
-`TracklistText.cs`, `MixService.cs`, `ChannelWrappers/MixChannel.cs`; `Coral.Dto/Models/MixDtos.cs`;
+`TracklistText.cs`, `MixService.cs`, `MixFiles.cs`, `LibraryLearning.cs`; `Coral.Dto/Models/MixDtos.cs`;
 `Coral.Api/Controllers/MixesController.cs`, `Workers/MixWorker.cs`; Desktop `Views/MixView.axaml`, `MixPanel.axaml`,
 `ViewModels/Mixes.cs`; `e2e/mixes.spec.ts`.
 
@@ -327,8 +333,7 @@ Built in this order, each its own commits: server, web, desktop.
 
 ## Assumptions and open questions
 
-1. Every signed-in user can make and edit a tracklist, and all users see the same one. The other choice is admins only, as for
-   "Analyse again".
+1. Every signed-in user can make and edit a tracklist, and all users see the same one (the user agreed to 1 to 4).
 2. The offer shows on the album page only. A mix found by search gets its tracklist from the menu.
 3. New music does not start a new search of a finished list by itself. "Find tracks again" does it.
 4. The mix page keeps "59:47" from the approved design, where the rules write total lengths as "59 min".

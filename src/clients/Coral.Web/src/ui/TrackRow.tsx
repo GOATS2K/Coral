@@ -106,8 +106,8 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
       {showBpm && <span className="bpm num" aria-hidden="true">{bpmText(track)}</span>}
       <span className="d num">{duration(track.durationInSeconds)}</span>
       {trail}
-      <button className="ib more" aria-label={`More options for ${track.title}`} style={alwaysShowMore ? { opacity: 1 } : undefined}
-        onClick={(e) => menu && openMenuAt(menu(), e.currentTarget, e.currentTarget.closest('.tr'), e.detail === 0)}><More size={18} /></button>
+      {menu && <button className="ib more" aria-label={`More options for ${track.title}`} style={alwaysShowMore ? { opacity: 1 } : undefined}
+        onClick={(e) => openMenuAt(menu(), e.currentTarget, e.currentTarget.closest('.tr'), e.detail === 0)}><More size={18} /></button>}
     </div>
   )
 }

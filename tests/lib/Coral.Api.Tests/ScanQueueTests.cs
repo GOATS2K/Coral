@@ -44,6 +44,8 @@ public sealed class ScanQueueTests : IAsyncDisposable
             return Task.CompletedTask;
         }
 
+        public Task MixChanged(Guid trackId) => Task.CompletedTask;
+
         public Task LibraryScanFailed(ScanFailedDto scanFailed)
         {
             Failed.Enqueue(scanFailed);
@@ -184,7 +186,9 @@ public sealed class ScanQueueTests : IAsyncDisposable
 
     private Task Until(Func<bool> condition, string what) => Until(() => Task.FromResult(condition()), what);
 
-    private Task Ended(Guid id) => Until(() => Reporter.GetProgress(id) == null, "the scan to end");
+    /// <summary>The clients heard that the scan ended. The reporter forgets a scan before it sends this.</summary>
+    private Task Ended(Guid id) => Until(
+        () => _client.Completed.Any(s => s.RequestId == id) || _client.Failed.Any(s => s.RequestId == id), "the scan to end");
 
     [Fact]
     public async Task TwoFoldersAddedAtOnce_EachWaitsThenListsThenReadsThenEnds()
@@ -212,9 +216,10 @@ public sealed class ScanQueueTests : IAsyncDisposable
         // The count grows while the folder is listed
         listing.Find(40);
         await Until(async () => (await Folder(first)).PendingScan?.FilesFound == 40, "40 files found");
+        await Until(() => _client.Progress.Any(p => p.RequestId == firstId && p is { Phase: ScanPhase.Listing, FilesFound: 40 }),
+            "the clients to hear of 40 files");
         listing.Find(80);
         await Until(async () => (await Folder(first)).PendingScan?.FilesFound == 120, "120 files found");
-        Assert.Contains(_client.Progress, p => p.RequestId == firstId && p is { Phase: ScanPhase.Listing, FilesFound: 40 });
         Assert.Null((await Folder(first)).Scan);
 
         // Listed: the count is the files found, and the second folder starts
@@ -315,11 +320,12 @@ public sealed class ScanQueueTests : IAsyncDisposable
 
         await Ended(id);
         Assert.Single(_client.Failed, f => f.RequestId == id);
-        Assert.Null((await Folder(library)).PendingScan);
 
         // The next folder still runs
         var next = _listing.For(waiting.LibraryPath);
         await next.Started.Task.WaitAsync(Timeout);
+        // Asked only now: until the listing starts, the worker uses the test's one database connection
+        Assert.Null((await Folder(library)).PendingScan);
         next.End.SetResult(null);
         await Ended(afterId);
         Assert.Empty(Reporter.GetActiveScans());

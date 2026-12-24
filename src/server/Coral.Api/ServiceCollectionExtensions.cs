@@ -5,6 +5,7 @@ using Coral.Events;
 using Coral.PluginBase;
 using Coral.PluginHost;
 using Coral.Services;
+using Coral.Services.Mixes;
 using Coral.Services.ChannelWrappers;
 using Coral.Services.Helpers;
 using Coral.Services.Indexer;
@@ -89,7 +90,13 @@ namespace Coral.Api
             services.AddSingleton<IEmbeddingModelDownloader>(sp => sp.GetRequiredService<InferenceService>());
             services.AddSingleton<ITrackAnalyser>(sp => sp.GetRequiredService<InferenceService>());
             services.AddSingleton<IChromaReader>(sp => sp.GetRequiredService<InferenceService>());
-            services.AddSingleton<Coral.Services.Mixes.IMixIdentifier, Coral.Services.Mixes.MixIdentifier>();
+            services.AddSingleton<IMixIdentifier, MixIdentifier>();
+            services.AddSingleton<LibraryLearning>();
+            services.AddSingleton<MixQueue>();
+            services.AddSingleton<IMixEvents, MixEvents>();
+            services.AddScoped<IMixService, MixService>();
+            services.AddScoped<MixSearches>();
+            services.AddScoped<MixFiles>();
 
             // Phase 1: New refactored services
             services.AddSingleton<IScanChannel, ScanChannel>();

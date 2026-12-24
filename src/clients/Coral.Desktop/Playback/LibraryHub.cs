@@ -22,6 +22,8 @@ public interface ILibraryHubEvents
     void ScanMoved(ScanProgress scan);
     /// <summary>Complete or failed.</summary>
     void ScanEnded(Guid requestId);
+    /// <summary>A mix's tracklist or state changed.</summary>
+    void MixChanged(Guid trackId);
 }
 
 /// <summary>LibraryScanProgress, the part used here (the server's ScanProgressDto has the meanings).</summary>
@@ -65,6 +67,7 @@ public sealed class SignalRLibraryHub(Uri server, Func<Task<string?>> token, Ser
             events.ScanEnded(e.RequestId);
             events.LibraryChanged();
         });
+        connection.On<Guid>("MixChanged", events.MixChanged);
         connection.On<ScanEnd>("LibraryScanFailed", e => events.ScanEnded(e.RequestId));
         connection.Reconnected += async _ =>
         {

@@ -22,6 +22,7 @@ import { PlayOnButton } from '../ui/PlayOn'
 import { CrossfadeCover, TrackSwap } from '../ui/TrackChange'
 import { EmptyLine } from '../ui/States'
 import { playerKnownAtom } from '../state/remote'
+import { tuneArtist, tuneNowAtom, tuneTitle } from '../state/tracklist'
 
 /**
  * Narrow Now playing: full-bleed art with close and ···, title, artist and heart, the seek bar,
@@ -49,6 +50,7 @@ export function NowPlayingPage() {
   const navigate = useNavigate()
   const track = current?.track
   const known = useAtomValue(playerKnownAtom)
+  const tune = useAtomValue(tuneNowAtom)
   const [fav, toggleFav] = useFavourite(track?.id, track?.favorited ?? false)
   const { shown: rows, sentinel } = useWindowed(queue, queue.length)
 
@@ -100,9 +102,10 @@ export function NowPlayingPage() {
       </div>
       <div className="npp-body">
         <div className="npp-title">
-          <TrackSwap id={track.id} style={{ flex: 1, minWidth: 0 }}>
-            <h1>{track.title}</h1>
-            {cantPlay ? <span className="cant-play">Can’t play this track · skipping</span> : <Link to={`/artists/${track.artists.find((a) => a.role === 'Main')?.id ?? track.artists[0]?.id}`}>{trackArtists(track)}</Link>}
+          <TrackSwap id={tune ? `${track.id}-${tune.id}` : track.id} style={{ flex: 1, minWidth: 0 }}>
+            <h1>{tune ? tuneTitle(tune) : track.title}</h1>
+            {cantPlay ? <span className="cant-play">Can’t play this track · skipping</span>
+              : tune ? <Link to={`/mixes/${track.id}`}>{tune.maybe && <span className="tl-maybe">Maybe</span>}{[tuneArtist(tune), track.title].filter(Boolean).join(' · ')}</Link> : <Link to={`/artists/${track.artists.find((a) => a.role === 'Main')?.id ?? track.artists[0]?.id}`}>{trackArtists(track)}</Link>}
           </TrackSwap>
           <button className="ib lg" aria-label={fav ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav}
             style={fav ? { color: 'var(--accent-text)' } : undefined} onClick={() => void toggleFav()}><I.Heart filled={fav} size={22} /></button>

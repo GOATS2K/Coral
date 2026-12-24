@@ -564,10 +564,21 @@ public partial class MainWindow : Window
         if (key == "SidebarSolid") this[!BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Ground");
     }
 
+    private bool _solidTopBar;
+
+    /// <summary>A bar the page keeps under the top bar (the artist page's small bar): the top bar turns solid above it,
+    /// so no track shows through between the two.</summary>
+    internal void SolidTopBar(bool solid)
+    {
+        if (_solidTopBar == solid) return;
+        _solidTopBar = solid;
+        UpdateTopBar();
+    }
+
     private bool _placing;
 
-    /// <summary>A new page starts at the top. A page that keeps its place (back to Search) goes back to where it was,
-    /// once its view is laid out.</summary>
+    /// <summary>A new page starts at the top. A page that keeps its place (back to Search or the artist page) goes back
+    /// to where it was, once its view is laid out.</summary>
     private void ShowPlace(PageViewModel? page)
     {
         var y = page is { KeepsPlace: true } ? page.ScrollY : 0;
@@ -585,7 +596,8 @@ public partial class MainWindow : Window
     private void UpdateTopBar()
     {
         var scrolled = Scroller.Offset.Y > 2;
-        if (scrolled) TopBar[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Glass");
+        if (_solidTopBar) TopBar[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Ground");
+        else if (scrolled) TopBar[!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Glass");
         else TopBar.Background = Avalonia.Media.Brushes.Transparent;
         TopBar.BorderThickness = new Thickness(0, 0, 0, scrolled ? 1 : 0);
     }

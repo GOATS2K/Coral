@@ -76,6 +76,9 @@ public class PlaybackSessions
 
     private readonly Dictionary<Guid, UserSession> _users = new();
 
+    /// <summary>A device of any user plays.</summary>
+    public bool AnyPlaying => _users.Values.Any(u => u.State.IsPlaying);
+
     private UserSession Session(Guid userId, DateTimeOffset now)
     {
         if (!_users.TryGetValue(userId, out var session))

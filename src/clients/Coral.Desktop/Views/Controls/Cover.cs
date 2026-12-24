@@ -94,20 +94,34 @@ public sealed class Cover : Control
     /// <summary>A larger zoom needs more pixels: load them, with the shown cover kept until they arrive.</summary>
     private void OnZoom(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(Zoom.Value) && PixelWidth() != _width) Reload(keepShown: true);
+        if (e.PropertyName == nameof(Zoom.Value) && (PixelWidth() != _width || !Urls.Select(Sized).SequenceEqual(Requested))) Reload(keepShown: true);
     }
 
     /// <summary>The width loaded last, in pixels.</summary>
     private int _width;
 
-    /// <summary>The pixels one cover (a mosaic quarter) needs across.</summary>
-    private int PixelWidth()
+    /// <summary>The pixels one cover (a mosaic quarter) needs across at <paramref name="zoom"/> (default: the zoom in use).</summary>
+    private int PixelWidth(double? zoom = null)
     {
-        var zoom = Zoom.Shared.Value;
-        if (DecodeWidth > 0) return (int)Math.Ceiling(DecodeWidth * Math.Max(1, zoom));
+        var z = zoom ?? Zoom.Shared.Value;
+        if (DecodeWidth > 0) return (int)Math.Ceiling(DecodeWidth * Math.Max(1, z));
         var cell = Urls.Count > 1 ? Bounds.Width / 2 : Bounds.Width;
-        return (int)Math.Ceiling(cell * Math.Max(2, Zoom.PixelsPerUnit(this)));
+        return (int)Math.Ceiling(cell * Math.Max(2, (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) * z));
     }
+
+    /// <summary>
+    /// The picture for <paramref name="url"/>: zoomed in, a larger size when the screen pixels the cover covers are more
+    /// than the page's size has. At 100 % and less, the page's size, as before zoom.
+    /// </summary>
+    private Uri Sized(Uri url)
+    {
+        if (Zoom.Shared.Value <= 1) return url;
+        var cell = Urls.Count > 1 ? Bounds.Width / 2 : Bounds.Width;
+        return CoverSizes.Sized(url, (int)Math.Ceiling(cell * Zoom.PixelsPerUnit(this)));
+    }
+
+    /// <summary>What the last load asked for (tests).</summary>
+    internal IReadOnlyList<Uri> Requested { get; private set; } = [];
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
@@ -124,9 +138,10 @@ public sealed class Cover : Control
         {
             var wider = PixelWidth();
             _width = wider;
+            var larger = Requested = urls.Select(Sized).ToList();
             for (var i = 0; i < urls.Count; i++)
             {
-                var bigger = await ImageStore.Shared.Get(CoverSizes.Sized(urls[i], wider), wider);
+                var bigger = await ImageStore.Shared.Get(larger[i], wider);
                 if (load != _load) return;
                 if (bigger is null) continue;
                 _images[i] = bigger;
@@ -152,9 +167,10 @@ public sealed class Cover : Control
             return;
         }
         var width = _width = PixelWidth();
+        var sized = Requested = urls.Select(Sized).ToList();
         for (var i = 0; i < urls.Count; i++)
         {
-            var bmp = await ImageStore.Shared.Get(CoverSizes.Sized(urls[i], width), width);
+            var bmp = await ImageStore.Shared.Get(sized[i], width);
             if (load != _load) return;
             _images[i] = bmp;
             _failed[i] = bmp is null;
@@ -287,8 +303,8 @@ public sealed class Cover : Control
 public static class CoverSizes
 {
     /// <summary>
-    /// The server's artwork comes in 100 px (Small), 300 px (Medium) and the original. A cover drawn wider than its
-    /// size asks for the next one (<c>size=</c> in both artwork URLs).
+    /// The server's artwork comes in 100 px (Small), 300 px (Medium) and the original. A cover covering more screen
+    /// pixels than its size has asks for the next one (<c>size=</c> in both artwork URLs).
     /// </summary>
     public static Uri Sized(Uri url, int width)
     {

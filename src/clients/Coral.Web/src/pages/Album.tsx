@@ -4,6 +4,7 @@ import { Link, Navigate, useParams } from 'react-router'
 import { api, art, get, type Album as AlbumDto } from '../api/client'
 import { remember, rememberAlbums } from '../lib/albums'
 import { andList, isCompilation, plural, totalLength } from '../lib/format'
+import { releaseDate, type ReleaseDateText } from '../lib/releaseDate'
 import { albumOrder, byDisc } from '../lib/tracks'
 import { useCoverStyle, useServer } from '../lib/hooks'
 import { keys, loadArtist } from '../api/queries'
@@ -22,8 +23,8 @@ import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { PageState } from '../ui/States'
 import { MixOffer } from '../ui/Tracklist'
 
-/** The details line starts with the genre when more than half the tracks share it. */
-function details(a: AlbumDto) {
+/** The genre more than half the tracks share, or null. */
+function mainGenre(a: AlbumDto) {
   const counts = new Map<string, number>()
   // Until every server splits multi-value tags, count the part before the first ';', '/' or ','.
   for (const t of a.tracks) {
@@ -31,9 +32,28 @@ function details(a: AlbumDto) {
     if (g) counts.set(g, (counts.get(g) ?? 0) + 1)
   }
   const top = [...counts].sort((x, y) => y[1] - x[1])[0]
-  const genre = top && top[1] > a.tracks.length / 2 ? top[0] : null
+  return top && top[1] > a.tracks.length / 2 ? top[0] : null
+}
+
+/** "Rap · 14 May 2021 · 19 tracks · 1 h 13 min". A line that doesn't fit wraps after a dot; only the genre can break. */
+function Details({ album: a }: { album: AlbumDto }) {
+  const genre = mainGenre(a)
+  const date = releaseDate(a)
   const length = a.tracks.reduce((s, t) => s + t.durationInSeconds, 0)
-  return [genre, a.releaseYear || null, plural(a.tracks.length, 'track'), length ? totalLength(length) : null].filter(Boolean).join(' · ')
+  return (
+    <span className="details num">
+      {genre && <>{genre}{'\u00a0· '}</>}
+      {date && <><span className="whole"><ReleaseDate date={date} /> ·</span>{' '}</>}
+      <span className="whole">{plural(a.tracks.length, 'track')}{length > 0 && ' ·'}</span>
+      {length > 0 && <>{' '}<span className="whole">{totalLength(length)}</span></>}
+    </span>
+  )
+}
+
+/** Screen readers get the month's full name. <bdi>: a right-to-left date leaves the rest of the line in its order. */
+function ReleaseDate({ date }: { date: ReleaseDateText }) {
+  if (date.short === date.full) return <bdi>{date.short}</bdi>
+  return <><bdi aria-hidden="true">{date.short}</bdi><bdi className="spoken-only">{date.full}</bdi></>
 }
 
 /** The album's cover, large; admins can replace it (Folder only when the album is alone in its folder). */
@@ -92,7 +112,7 @@ export function Album() {
             <span className="by">{a.artists.map((ar) => <Link key={ar.id} to={`/artists/${ar.id}`}>{ar.name}</Link>)}</span>
           )}
           {chooser && <ArtistChooser artists={a.artists} onClose={() => setChooser(false)} />}
-          <span className="details num">{details(a)}</span>
+          <Details album={a} />
           <HeroButtons menu={() => albumMenu(a)}
             playing={playingHere && !paused}
             onPlay={() => playingHere ? engine.toggle() : engine.playTracks(tracks, 0, { kind: 'album', id: a.id }, false)}

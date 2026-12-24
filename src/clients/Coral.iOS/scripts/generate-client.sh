@@ -18,10 +18,11 @@ mkdir -p "$build"
 
 cp "$spec" "$tmp/openapi.json"
 
-# Fields the spec marks required that older servers don't send (they came with the folder scan states, PR #340).
+# Fields the spec marks required that older servers don't send (the folder scan states came with PR #340, albumsWithoutName with task 489).
 # The generated decoder fails on a missing required field, so here they are optional, and the app still reads an
 # older server's answer. Schema.field, one per line.
 optional='
+MusicFolderDto.albumsWithoutName
 MusicFolderDto.scanHeld
 ScanJobProgress.filesFound
 ScanJobProgress.phase

@@ -2,13 +2,17 @@ import Foundation
 import Observation
 
 /// The tracks the user hid from recommendations (task 107's API). Every track menu reads it to show
-/// "Don't recommend this track" or "Recommend this track again"; Settings shows the count and the list.
+/// "Don't recommend this track" or "Recommend this track again"; Settings shows the count and the list. The ids are
+/// saved on the phone, so offline Shuffle leaves them out too.
 @MainActor @Observable
 final class Recommendations {
     private(set) var hidden: Set<String> = []
     /// Bumped after each change the server accepted: the Settings list reloads on it.
     private(set) var version = 0
     @ObservationIgnored weak var app: AppModel?
+    @ObservationIgnored var store: LibraryStore?
+    /// The server's list is here: the saved one doesn't replace it.
+    @ObservationIgnored private var loaded = false
 
     func isHidden(_ id: String) -> Bool { hidden.contains(id) }
 
@@ -16,18 +20,26 @@ final class Recommendations {
     func load() async {
         guard let api = app?.api else { return }
         if let list = try? await api.run({ try await $0.excludedTracks().ok.body.json }) {
-            // Assigned only when it changed, so a refresh with the same list redraws nothing.
-            let ids = Set(list.map(\.track.id))
-            if hidden != ids { hidden = ids }
+            // Signed out while it loaded: this is the old user's list.
+            guard app?.api === api else { return }
+            sync(Set(list.map(\.track.id)))
         }
     }
 
     /// The Settings list loaded the server's list: the count and the menus follow it (hidden or recommended again on
     /// another device). No version bump, so the list doesn't reload itself.
-    func sync(_ ids: Set<String>) { if hidden != ids { hidden = ids } }
+    func sync(_ ids: Set<String>) {
+        // Assigned and saved only when it changed, so a refresh with the same list redraws and writes nothing.
+        if hidden != ids || !loaded { store?.send(.hidden(ids)) }
+        loaded = true
+        if hidden != ids { hidden = ids }
+    }
+
+    /// The launch's saved list, unless the server's came first.
+    func apply(saved: Set<String>) { if !loaded, hidden != saved { hidden = saved } }
 
     /// Signing out or in as someone else.
-    func reset() { hidden = []; version += 1 }
+    func reset() { hidden = []; loaded = false; version += 1; store?.send(.clearHidden) }
 
     /// Offline (#118's rule): says so and changes nothing. True when offline.
     func explainOffline() -> Bool {
@@ -48,6 +60,7 @@ final class Recommendations {
                 Log.library.error("hide \(track.id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 return
             }
+            guard app?.api === api else { return }
             changed(track.id, hidden: true)
             player?.dropRecommendation(track.id)
             if notice { post(track, text: "Hidden from recommendations", undoHides: false) }
@@ -70,6 +83,7 @@ final class Recommendations {
                 Log.library.error("recommend again \(track.id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 return
             }
+            guard app?.api === api else { return }
             changed(track.id, hidden: false)
             if notice { post(track, text: "Recommended again", undoHides: true) }
         }
@@ -82,6 +96,7 @@ final class Recommendations {
 
     private func changed(_ id: String, hidden on: Bool) {
         if on { hidden.insert(id) } else { hidden.remove(id) }
+        store?.send(.hide(id, on))
         version += 1
     }
 

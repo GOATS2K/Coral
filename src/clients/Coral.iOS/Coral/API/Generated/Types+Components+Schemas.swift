@@ -8,15 +8,23 @@ extension Components {
         internal struct AddMusicFolderRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AddMusicFolderRequest/path`.
             internal var path: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AddMusicFolderRequest/albumsWithoutName`.
+            internal var albumsWithoutName: Components.Schemas.AlbumsWithoutName?
             /// Creates a new `AddMusicFolderRequest`.
             ///
             /// - Parameters:
             ///   - path:
-            internal init(path: Swift.String) {
+            ///   - albumsWithoutName:
+            internal init(
+                path: Swift.String,
+                albumsWithoutName: Components.Schemas.AlbumsWithoutName? = nil
+            ) {
                 self.path = path
+                self.albumsWithoutName = albumsWithoutName
             }
             internal enum CodingKeys: String, CodingKey {
                 case path
+                case albumsWithoutName
             }
         }
         /// - Remark: Generated from `#/components/schemas/AddPlaylistTracksRequest`.
@@ -155,6 +163,11 @@ extension Components {
             case miniAlbum = "MiniAlbum"
             case album = "Album"
             case compilation = "Compilation"
+        }
+        /// - Remark: Generated from `#/components/schemas/AlbumsWithoutName`.
+        internal enum AlbumsWithoutName: String, Codable, Hashable, Sendable, CaseIterable {
+            case folderName = "FolderName"
+            case unknownAlbum = "UnknownAlbum"
         }
         /// - Remark: Generated from `#/components/schemas/ApiError`.
         internal struct ApiError: Codable, Hashable, Sendable {
@@ -953,6 +966,8 @@ extension Components {
             internal var scan: Components.Schemas.ScanJobProgress?
             /// - Remark: Generated from `#/components/schemas/MusicFolderDto/pendingScan`.
             internal var pendingScan: Components.Schemas.ScanJobProgress?
+            /// - Remark: Generated from `#/components/schemas/MusicFolderDto/albumsWithoutName`.
+            internal var albumsWithoutName: Components.Schemas.AlbumsWithoutName?
             /// - Remark: Generated from `#/components/schemas/MusicFolderDto/scanHeld`.
             internal var scanHeld: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/MusicFolderDto/gpuOffer`.
@@ -966,6 +981,7 @@ extension Components {
             ///   - lastScan:
             ///   - scan:
             ///   - pendingScan:
+            ///   - albumsWithoutName:
             ///   - scanHeld:
             ///   - gpuOffer:
             internal init(
@@ -975,6 +991,7 @@ extension Components {
                 lastScan: Foundation.Date,
                 scan: Components.Schemas.ScanJobProgress? = nil,
                 pendingScan: Components.Schemas.ScanJobProgress? = nil,
+                albumsWithoutName: Components.Schemas.AlbumsWithoutName? = nil,
                 scanHeld: Swift.Bool? = nil,
                 gpuOffer: Components.Schemas.GpuOfferDto? = nil
             ) {
@@ -984,6 +1001,7 @@ extension Components {
                 self.lastScan = lastScan
                 self.scan = scan
                 self.pendingScan = pendingScan
+                self.albumsWithoutName = albumsWithoutName
                 self.scanHeld = scanHeld
                 self.gpuOffer = gpuOffer
             }
@@ -994,6 +1012,7 @@ extension Components {
                 case lastScan
                 case scan
                 case pendingScan
+                case albumsWithoutName
                 case scanHeld
                 case gpuOffer
             }
@@ -2319,6 +2338,35 @@ extension Components {
                 case relaxed
                 case happy
             }
+        }
+        /// - Remark: Generated from `#/components/schemas/TrackPageDto`.
+        internal struct TrackPageDto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TrackPageDto/total`.
+            internal var total: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/TrackPageDto/tracks`.
+            internal var tracks: [Components.Schemas.SimpleTrackDto]
+            /// Creates a new `TrackPageDto`.
+            ///
+            /// - Parameters:
+            ///   - total:
+            ///   - tracks:
+            internal init(
+                total: Swift.Int32,
+                tracks: [Components.Schemas.SimpleTrackDto]
+            ) {
+                self.total = total
+                self.tracks = tracks
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case total
+                case tracks
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TrackSort`.
+        internal enum TrackSort: String, Codable, Hashable, Sendable, CaseIterable {
+            case title = "Title"
+            case artist = "Artist"
+            case album = "Album"
         }
         /// - Remark: Generated from `#/components/schemas/UpdatePlayRequest`.
         internal struct UpdatePlayRequest: Codable, Hashable, Sendable {

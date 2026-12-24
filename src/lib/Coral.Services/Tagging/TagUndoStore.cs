@@ -50,10 +50,16 @@ public record UndoRecord(string Kind, DateTime At, string Folder)
     /// <summary>Renames that wait for their file: undo drops them, so the file keeps its name.</summary>
     public List<Guid> PendingRenames { get; init; } = [];
 
+    /// <summary>
+    /// Files whose write waits (playing, or held by another app). Their old tag is kept into <see cref="Files"/> when the
+    /// waiting write runs, so Undo puts back the exact old bytes then too.
+    /// </summary>
+    public List<Guid> Waiting { get; init; } = [];
+
     /// <summary>Every track the save touched.</summary>
     public List<Guid> TrackIds() =>
         Files.Select(f => f.TrackId).Concat(Overrides.Select(o => o.TrackId)).Concat(Moves.Select(m => m.TrackId).OfType<Guid>())
-            .Concat(PendingRenames).Distinct().ToList();
+            .Concat(PendingRenames).Concat(Waiting).Distinct().ToList();
 }
 
 /// <summary>

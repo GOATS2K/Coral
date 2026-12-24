@@ -105,7 +105,8 @@ public partial class TagEditService
     {
         var tracks = await Load(trackIds, cancellationToken);
         var cover = new CoverChange(picture);
-        var blocked = tracks.Where(t => !t.Writable).ToList();
+        // A file another program holds open isn't blocked: it counts as saved and is written when it is free
+        var blocked = tracks.Where(t => !t.Writable && t.NotWritable != InUseReason).ToList();
         if (blocked.Count > 0 && !tracks.All(t => t.Track.OwnAlbumTagged == true))
         {
             var refused = blocked.Select(t => new FileResultDto(t.Track.Id, Path.GetFileName(t.Path), FileOutcome.NotSaved, t.NotWritable ?? FormatReason, true)).ToList();
@@ -119,7 +120,7 @@ public partial class TagEditService
         {
             _progress.Set(userId, SaveKind.Cover, results.Count - blocked.Count, writing.Count);
             var name = Path.GetFileName(track.Path);
-            if (playing.IsPlaying(track.Track.Id))
+            if (playing.IsPlaying(track.Track.Id) || track.NotWritable == InUseReason)
             {
                 WaitCover(track, picture, record);
                 results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));

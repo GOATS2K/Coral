@@ -31,7 +31,7 @@ public class HistoryListenedTests : TransactionTestBase
         context ??= TestDatabase.Context;
         return new HistoryService(context, _libraryService, _playbackService,
             new MemoryCache(new MemoryCacheOptions()), _time,
-            new ArtworkMappingHelper(context), new FavoritedMappingHelper(context));
+            new AlbumMappingHelper(context), new FavoritedMappingHelper(context));
     }
 
     private async Task<User> CreateUser(string username)
@@ -401,7 +401,7 @@ public class HistoryListenedConcurrencyTests : IDisposable
         var library = Substitute.For<ILibraryService>();
         return new HistoryService(context, library, Substitute.For<IPlaybackService>(),
             new MemoryCache(new MemoryCacheOptions()), _time,
-            new ArtworkMappingHelper(context), new FavoritedMappingHelper(context));
+            new AlbumMappingHelper(context), new FavoritedMappingHelper(context));
     }
 
     private async Task<Guid> CreateUser()

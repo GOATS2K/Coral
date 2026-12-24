@@ -178,12 +178,16 @@ public static class MixNamer
     /// The top track of <paramref name="after"/> was, <paramref name="steps"/> steps before, at a position that moved
     /// on with the mix since.
     /// </summary>
-    private static bool MovesOn(Step before, Step after, int steps = 1)
+    private static bool MovesOn(Step before, Step after, int steps = 1) =>
+        MovesOn(before.Scores, after.Scores, after.Top.Track, steps);
+
+    /// <summary>The track's position moved on with the mix over <paramref name="steps"/> steps.</summary>
+    internal static bool MovesOn(StepScores before, StepScores after, int track, int steps)
     {
-        var track = after.Top.Track;
-        var earlier = before.Scores.Ranked.FirstOrDefault(s => s.Track == track);
-        if (earlier == null) return false;
-        var expected = steps * MixSearchOptions.StepSeconds * (earlier.Tempo + after.Top.Tempo) / 2;
-        return Math.Abs(after.Top.Position - earlier.Position - expected) <= PositionTolerance;
+        var earlier = before.Ranked.FirstOrDefault(s => s.Track == track);
+        var later = after.Ranked.FirstOrDefault(s => s.Track == track);
+        if (earlier == null || later == null) return false;
+        var expected = steps * MixSearchOptions.StepSeconds * (earlier.Tempo + later.Tempo) / 2;
+        return Math.Abs(later.Position - earlier.Position - expected) <= PositionTolerance;
     }
 }

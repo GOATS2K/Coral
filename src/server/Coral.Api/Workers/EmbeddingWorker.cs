@@ -7,6 +7,7 @@ using Coral.Inference;
 using Coral.Services;
 using Coral.Services.ChannelWrappers;
 using Coral.Services.Helpers;
+using Coral.Services.Mixes;
 using Microsoft.Extensions.Options;
 
 namespace Coral.Api.Workers;
@@ -45,6 +46,7 @@ public class EmbeddingWorker : BackgroundService
     private readonly IEmbeddingModelDownloader _modelDownloader;
     private readonly TimeProvider _timeProvider;
     private readonly IHostApplicationLifetime _lifetime;
+    private readonly LibraryLearning _learning;
     private readonly ConcurrentDictionary<Guid, byte> _activeTrackIds = new();
     private SemaphoreSlim _semaphore;
 
@@ -57,6 +59,7 @@ public class EmbeddingWorker : BackgroundService
         IEmbeddingModelDownloader modelDownloader,
         TimeProvider timeProvider,
         IHostApplicationLifetime lifetime,
+        LibraryLearning learning,
         IOptions<ServerConfiguration> config)
     {
         _channel = channel;
@@ -67,6 +70,7 @@ public class EmbeddingWorker : BackgroundService
         _modelDownloader = modelDownloader;
         _timeProvider = timeProvider;
         _lifetime = lifetime;
+        _learning = learning;
         Speed = new AnalysisSpeed(timeProvider);
         MaxConcurrentInstances = config.Value.Inference.MaxConcurrentInstances;
         _semaphore = new SemaphoreSlim(MaxConcurrentInstances);
@@ -399,6 +403,7 @@ public class EmbeddingWorker : BackgroundService
         try
         {
             await _embeddingService.InsertFingerprintAsync(track.Id, fingerprint);
+            _learning.Speed.Finished();
         }
         catch (Exception ex)
         {

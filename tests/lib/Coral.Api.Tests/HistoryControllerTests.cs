@@ -22,7 +22,7 @@ public class HistoryControllerTests(DatabaseFixture fixture) : TransactionTestBa
         var context = TestDatabase.Context;
         var service = new HistoryService(context, Substitute.For<ILibraryService>(), Substitute.For<IPlaybackService>(),
             new MemoryCache(new MemoryCacheOptions()), TimeProvider.System,
-            new ArtworkMappingHelper(context), new FavoritedMappingHelper(context));
+            new AlbumMappingHelper(context), new FavoritedMappingHelper(context));
         var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "test"));
         return new HistoryController(service)
         {

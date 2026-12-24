@@ -5,6 +5,7 @@ using Coral.Events;
 using Coral.PluginBase;
 using Coral.PluginHost;
 using Coral.Services;
+using Coral.Services.Mixes;
 using Coral.Services.ChannelWrappers;
 using Coral.Services.Helpers;
 using Coral.Services.Indexer;
@@ -25,11 +26,13 @@ namespace Coral.Api
                 options.SizeLimit = 1000; // Maximum 1000 cached entries
             });
 
-            services.AddScoped<IArtworkMappingHelper, ArtworkMappingHelper>();
+            services.AddScoped<IAlbumMappingHelper, AlbumMappingHelper>();
             services.AddScoped<Coral.Database.ICurrentUser, HttpCurrentUser>();
             services.AddScoped<IFavoritedMappingHelper, FavoritedMappingHelper>();
             services.AddScoped<ILibraryService, LibraryService>();
             services.AddSingleton<TrackListCache>();
+            services.AddSingleton<MergedNamesCache>();
+            services.AddScoped<ITrackGroupService, TrackGroupService>();
             services.AddScoped<IIndexerService, IndexerService>();
             // A factory: the constructor's optional migration list is for tests, and DI would hand it an empty one
             services.AddSingleton<Coral.Services.DataMigrations.DataMigrationStatus>();
@@ -70,7 +73,13 @@ namespace Coral.Api
             services.AddSingleton<IEmbeddingModelDownloader>(sp => sp.GetRequiredService<InferenceService>());
             services.AddSingleton<ITrackAnalyser>(sp => sp.GetRequiredService<InferenceService>());
             services.AddSingleton<IChromaReader>(sp => sp.GetRequiredService<InferenceService>());
-            services.AddSingleton<Coral.Services.Mixes.IMixIdentifier, Coral.Services.Mixes.MixIdentifier>();
+            services.AddSingleton<IMixIdentifier, MixIdentifier>();
+            services.AddSingleton<LibraryLearning>();
+            services.AddSingleton<MixQueue>();
+            services.AddSingleton<IMixEvents, MixEvents>();
+            services.AddScoped<IMixService, MixService>();
+            services.AddScoped<MixSearches>();
+            services.AddScoped<MixFiles>();
 
             // Phase 1: New refactored services
             services.AddSingleton<IScanChannel, ScanChannel>();

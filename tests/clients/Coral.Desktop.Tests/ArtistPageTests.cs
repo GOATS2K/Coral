@@ -205,7 +205,8 @@ public class ArtistPageTests
             Assert.Equal("Albums", page.Filters.Single(f => f.IsSelected).Title);
             await ServerModeViewTests.Pump(() => false, TimeSpan.FromMilliseconds(300));
             var pills = window.GetVisualDescendants().OfType<ItemsControl>().First(c => c.Name == "Pills");
-            Assert.Equal(64, TopIn(pills, scroller), 1);
+            Assert.Equal(63, TopIn(pills, scroller), 0.5);
+            Assert.True(pillBar.IsVisible);
             Assert.Equal([Solo.Id], window.GetVisualDescendants().OfType<ReleaseTracksView>()
                 .Select(v => Assert.IsType<ReleaseTracksViewModel>(v.DataContext).Id));
 

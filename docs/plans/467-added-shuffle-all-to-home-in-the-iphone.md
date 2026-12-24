@@ -11,7 +11,8 @@ debug setting `CORAL_DEBUG_TRACK_COPIES=46` repeats those tracks, which gives 27
   included.
 - From the code: the Tracks page and the Playlists tab both load `GET /api/tracks`, which is every track. 596 tracks
   are 679 KB, so 30,000 are about 34 MB. The app gives that request 30 s in all. On a slow network the page fails.
-- With an empty library, Home and Albums say "Loading your library…" with no end. Tracks says "No tracks yet."
+- With an empty library, Home and Albums say "Loading your library…" with no end. Tracks says "0 tracks" and,
+  under it, "No tracks yet."
 
 ## Goal
 
@@ -35,8 +36,9 @@ The endpoints are in main and answer on the test server. Nothing is missing.
 - **Shuffle:** `GET /api/tracks/shuffle?limit=500`, with `find` when Find in tracks has text. With text it plays
   exactly the matches, up to 500, long and hidden ones included. The queue plays the server's order from its first
   track. The shuffle button in Now playing stays off, as in #466.
-- **Play and a row:** with the server's list on screen, one `GET /api/tracks/page` request, with up to 100 rows before the row and 500 from it. The queue
-  starts at that row. With the shuffle button on, that row plays first and the rest follow in random order.
+- **Play and a row:** with the server's list on screen, one `GET /api/tracks/page` request, with up to 100 rows
+  before the row and 500 from it. The queue starts at that row. With the shuffle button on, that row plays first and
+  the rest follow in random order.
 - **Late answers:** an answer is dropped when the user started something else after the tap.
 - **Same session:** each request notes the session before it waits and checks it after. After Sign out, also when
   someone signed in again since, the answer starts no music and a failure shows no notice. This is #488's rule for every
@@ -72,26 +74,30 @@ The endpoints are in main and answer on the test server. Nothing is missing.
 - `GET /api/tracks` is no longer called by the app.
 - Letter headers stay. **One visible change:** the server puts numbers and symbols first, so "#" comes before A.
   Names in other scripts (山下達郎) come at the end, under a second "#". Today both sit at the end.
+- An empty library says only "No tracks", in the count's place. No Play, no Shuffle, no second line (on this branch).
+  A search with no match keeps "0 tracks".
 - Until the server answers, and when it does not, the downloaded tracks show with ↓, as now.
 
 ## Copy
 
 - — → "Can’t shuffle. Try again."
 - — → "Can’t play. Try again."
+- Empty Tracks page: "0 tracks" and "No tracks yet." → "No tracks"
 
-The two error lines are #466's.
+The two error lines are #466's. The last line is the user's.
 
 ## Files (in `src/clients/Coral.iOS`)
 
 - `Coral/UI/Playlists/PlaylistsPage.swift`: the Tracks row's count from the page's total.
-- `Coral/UI/Collections/TracksView.swift`: reads pages.
+- `Coral/UI/Collections/TracksView.swift`: reads pages; "No tracks" on an empty library (on this branch).
 - `Coral/App/LibraryTracks.swift`: pages, total, Find and sort through the server; the local list for offline.
 - New `Coral/App/TrackShuffle.swift`: the Shuffle, Play and row requests, late answers and the offline rules.
 - `Coral/App/Recommendations.swift`, `App/LibraryStore.swift` (and its owner's tables), `App/AppModel.swift` (restore
   and Sign out): the saved hidden ids.
 - `Coral/App/Playlists.swift`, `UI/OfflineViews.swift`: a notice with no cover (on this branch).
 - `openapi/openapi-generator-config.yaml`: `TrackPage` and `Shuffle` in, `Tracks` out. Then `scripts/generate-client.sh`.
-- `docs/design/ios/README.md`: Shuffle's rules, the "#" order, the notice with no cover.
+- `docs/design/ios/README.md`: Shuffle's rules, the "#" order, "No tracks", the notice
+  with no cover.
 
 ## Tests
 
@@ -106,14 +112,16 @@ The two error lines are #466's.
   request that fails on the way does the same; a Shuffle, Play or row answer after Sign out, and after a new sign-in,
   starts nothing and shows no notice. `TrackListTests` changes with the list.
 - **UI** (`TracksUITests`, coral service): Playlists > Tracks opens the page; Shuffle plays; two Shuffles give two queues;
-  Find then Shuffle plays only matches. Then `LibraryUITests`, `PlaylistsUITests`, `OfflineUITests` and the smoke tests.
+  Find then Shuffle plays only matches; an empty library shows "No tracks", with no "0 tracks", Play or Shuffle.
+  Then `LibraryUITests`, `PlaylistsUITests`, `OfflineUITests` and the smoke tests.
 - **By hand, for the report:** Release build with 30,000 tracks, before and after: time to Home's first frame, time to
   the first row of Tracks, time from Shuffle to sound, and main-thread time while scrolling. The library is a scratch
   Coral.Api on a copy of the test database with its tracks repeated, as in #466.
 
 ## Designs
 
-Only the Tracks page: Shuffle fails (dark and light) and the empty library. They are the real page with the coral
+Only the Tracks page: Shuffle fails (dark and light) and the empty library ("No tracks", dark
+and light). They are the real page with the coral
 service's music. Repeated rows come from the repeated test tracks. The empty library is a real server with no music.
 The failed Shuffle is the real notice, triggered by hand.
 
@@ -121,6 +129,7 @@ The failed Shuffle is the real notice, triggered by hand.
 
 - No pill on Home: the user found it "a bit unintuitive". It and the other designs are deleted from this branch.
 - A Library page takes its place, as a task of its own. Until then the way in is Playlists > Tracks.
+- The empty Tracks page says only "No tracks".
 - "#" comes first on the Tracks page, as on web and desktop.
 - The endless "Loading your library…" on an empty library is a task of its own, filed by the operator. This task leaves
   it as it is.

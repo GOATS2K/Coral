@@ -67,7 +67,8 @@ struct TracksView: View {
                 if local, library.tracksError != nil, !app.reachability.offline {
                     LoadFailedNotice { Task { await library.loadTracks(force: true) } }.padding(.top, 20)
                 }
-                Text(plural(shown.tracks.count, "track")).font(.subheadline).foregroundStyle(accent.secondary)
+                // An empty library says only "No tracks"; a search with no match keeps its count.
+                Text(all.tracks.isEmpty ? "No tracks" : plural(shown.tracks.count, "track")).font(.subheadline).foregroundStyle(accent.secondary)
                     .monospacedDigit().padding(.top, local && library.tracksError != nil && !app.reachability.offline ? 16 : 12)
                 if !shown.tracks.isEmpty {
                     PlayShuffle(name: "all tracks", play: { startPlaying(player, shown.tracks, from: "Tracks", context: .tracks) },
@@ -84,7 +85,6 @@ struct TracksView: View {
                         }
                     }
                 }
-                if all.tracks.isEmpty { Text("No tracks yet.").font(.subheadline).foregroundStyle(accent.secondary).padding(.top, 20) }
             } else if source == nil, let e = library.tracksError {
                 PageError(message: e) { Task { await library.loadTracks(force: true) } }.padding(.top, 20)
             } else {

@@ -93,6 +93,8 @@ export function Edge({ side, atom, limits, label }: Props) {
 
   const key = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+    // Alt+Left (⌘Left on macOS) is the browser's Back.
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     e.preventDefault()
     const by = (e.key === 'ArrowRight' ? keyStep : -keyStep) * sign
     const { shown, room } = measure()

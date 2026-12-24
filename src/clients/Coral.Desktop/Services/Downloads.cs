@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Coral.Desktop.Api;
@@ -16,8 +19,9 @@ public enum DownloadQuality { Ask, Original, Aac320 }
 /// <summary>One track of a download, as the server's sync job planned it.</summary>
 /// <param name="Status">The server's status: Ready, Queued, Transcoding, Failed or Unavailable.</param>
 /// <param name="Link">A signed link; while the track transcodes, the server holds the request until it's ready.</param>
+/// <param name="SearchText">What the server's search finds the track by. Null: not asked yet. Empty: the server has none.</param>
 public sealed record DownloadEntry(SimpleTrackDto Track, string? Container = null, long? Size = null, string Status = "Queued",
-    string? Link = null, string? Error = null);
+    string? Link = null, string? Error = null, string? SearchText = null);
 
 /// <summary>An album, playlist, artist or track kept on this computer.</summary>
 /// <param name="Kind">"Album", "EP", "Single", "Playlist", "Artist", "Track": the Downloads row's subtitle starts with it.</param>
@@ -180,6 +184,86 @@ public sealed partial class DownloadStore : ObservableObject
     /// <summary>Every track on disk.</summary>
     public IEnumerable<SimpleTrackDto> LocalTracks() =>
         _items.SelectMany(i => i.Entries).Where(e => Local(e.Track.Id) is not null).DistinctBy(e => e.Track.Id).Select(e => e.Track);
+
+    [GeneratedRegex(@"[\p{L}\p{Nd}]+")]
+    private static partial Regex Word();
+
+    /// <summary>A text's words as search compares them: lower case, without accents.</summary>
+    private static List<string> Words(string text)
+    {
+        var plain = new StringBuilder(text.Length);
+        foreach (var c in text.Normalize(NormalizationForm.FormD))
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) plain.Append(char.ToLowerInvariant(c));
+        return Word().Matches(plain.ToString()).Select(m => m.Value).ToList();
+    }
+
+    /// <summary>
+    /// The tracks on disk that match a search, by the server's rule: each word of the search starts a word of the
+    /// track's search text. A track with no saved search text matches on its title, artists, album and genres.
+    /// </summary>
+    public IReadOnlyList<SimpleTrackDto> Find(string search)
+    {
+        var asked = Words(search);
+        if (asked.Count == 0) return [];
+        return _items.SelectMany(i => i.Entries).Where(e => Local(e.Track.Id) is not null)
+            .GroupBy(e => e.Track.Id)
+            // Two downloads can hold a track, and only one of them its search text.
+            .Select(g => g.FirstOrDefault(e => !string.IsNullOrEmpty(e.SearchText)) ?? g.First())
+            .Where(e =>
+            {
+                var words = Words(string.IsNullOrEmpty(e.SearchText) ? OwnText(e.Track) : e.SearchText);
+                return asked.All(a => words.Any(w => w.StartsWith(a, StringComparison.Ordinal)));
+            })
+            .Select(e => e.Track).ToList();
+    }
+
+    private static string OwnText(SimpleTrackDto t) =>
+        string.Join(' ', [t.Title, t.Album.Name, .. t.Artists.Select(a => a.Name), .. t.Genres.Select(g => g.Name), t.Genre?.Name ?? ""]);
+
+    /// <summary>
+    /// Downloads from before search texts were saved: asks the server for them, once per download. A job at original
+    /// quality plans the tracks without transcoding, and goes again. With no server, the next start or reconnect asks.
+    /// </summary>
+    private async Task FillSearchTexts()
+    {
+        if (_filling) return;
+        _filling = true;
+        try
+        {
+            // An item with no job is planned now (Resume), which brings the texts.
+            foreach (var item in _items.Where(i => i.JobId is not null && i.Entries.Any(e => e.SearchText is null)).ToList())
+            {
+                if (Offline || _api() is not { } api) return;
+                Dictionary<Guid, string> texts = [];
+                try
+                {
+                    var job = await api.Sync(item.Scope, item.ScopeId, "original");
+                    foreach (var t in job.Tracks) texts[t.Track.Id] = t.SearchText;
+                    Cancel(job.Id);
+                }
+                catch (CoralApiException e)
+                {
+                    Console.Error.WriteLine($"[Downloads] search texts of {item.Title}: {e.Message}");
+                    if (e.Unreachable) return;
+                    // Gone from the server: its own title, artists and genres stay what it is found by.
+                    if (e.Status != System.Net.HttpStatusCode.NotFound) continue;
+                }
+                var k = _items.FindIndex(i => i.Key == item.Key);
+                if (k < 0) continue;
+                _items[k] = _items[k] with
+                {
+                    Entries = _items[k].Entries.Select(e => e.SearchText is null ? e with { SearchText = texts.GetValueOrDefault(e.Track.Id, "") } : e).ToList(),
+                };
+                Save();
+            }
+        }
+        finally
+        {
+            _filling = false;
+        }
+    }
+
+    private bool _filling;
 
     /// <summary>
     /// Offline: whether anything of an album, artist, playlist or track is on disk (else it greys and won't play).
@@ -366,6 +450,7 @@ public sealed partial class DownloadStore : ObservableObject
         _failed.Clear();
         foreach (var item in _items.Where(i => i.JobId is null || !Progress(i).Complete).ToList())
             if (item.JobId is null) _ = Plan(item.Key);
+        _ = FillSearchTexts();
         Wake();
     }
 
@@ -407,7 +492,7 @@ public sealed partial class DownloadStore : ObservableObject
                     JobId = job.Id,
                     Entries = job.Tracks.Select(t =>
                     {
-                        var e = new DownloadEntry(t.Track.Simple(), t.Container, t.FileSizeInBytes, t.Status.ToString(), t.Link, t.Error);
+                        var e = new DownloadEntry(t.Track.Simple(), t.Container, t.FileSizeInBytes, t.Status.ToString(), t.Link, t.Error, t.SearchText);
                         // What's on this computer stays recorded as such (its size and status), with the fresh link.
                         return _items[k].Entries.FirstOrDefault(o => o.Track.Id == e.Track.Id && o.Status == Downloaded && o.Container == e.Container) is { } kept
                             ? e with { Size = kept.Size, Status = Downloaded, Error = null }

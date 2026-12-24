@@ -830,22 +830,42 @@ public sealed partial class RecentSearchRowViewModel(RecentSearch item, Uri? cov
     [RelayCommand] private void Remove() => remove();
 }
 
-/// <summary>Search: pills All / Tracks / Albums / Artists; Top result (a track plays, others open), Tracks, Albums.</summary>
-public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageViewModel(shell)
+/// <summary>
+/// Search: pills All / Tracks / Albums / Artists. All is a short overview: Top result (a track plays, others open), 4
+/// tracks, a row of albums and a row of artists. A filter lists every match, loaded as it scrolls (<see cref="SearchMatches"/>).
+/// </summary>
+public sealed partial class SearchPageViewModel : PageViewModel
 {
+    public SearchPageViewModel(ShellViewModel shell) : base(shell)
+    {
+        Shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.Offline)) OfflineChanged();
+        };
+    }
+
     public override NavSection Section => NavSection.Search;
 
     public override bool HasWash => false;
     public override string? FilterKey => "Search";
 
-    /// <summary>Downloaded only changed: search again.</summary>
-    public override void Resort() => _ = Run();
+    public override bool KeepsPlace => true;
 
-    /// <summary>All shows one row of albums: the row and See all follow the columns, with no new search.</summary>
+    /// <summary>Downloaded only changed: search again.</summary>
+    public override void Resort()
+    {
+        Forget();
+        _ = Run();
+    }
+
+    /// <summary>The rows of cards and See all follow the columns, with no new search.</summary>
     public override void ColumnsChanged()
     {
         OnPropertyChanged(nameof(ShownAlbums));
         OnPropertyChanged(nameof(MoreAlbums));
+        OnPropertyChanged(nameof(ShownArtists));
+        OnPropertyChanged(nameof(MoreArtists));
+        if (_matches is { Type: not SearchType.Tracks }) ShowRows();
     }
     [ObservableProperty] private string _query = "";
     [ObservableProperty] private SearchFilter _filter = SearchFilter.All;
@@ -863,17 +883,181 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     public bool ShowPills => !Empty;
     public bool ShowRecent => Empty && Recent.Count > 0;
     public bool ShowNoRecent => Empty && Recent.Count == 0;
-    public bool ShowTop => Filter == SearchFilter.All && Top is not null;
-    public bool ShowTracks => Filter is SearchFilter.All or SearchFilter.Tracks && Tracks.Count > 0;
+    private bool All => Filter == SearchFilter.All;
+    public bool ShowTop => All && Top is not null;
+    public bool ShowTracks => All && Tracks.Count > 0;
     /// <summary>The Top result and Tracks row: shown when either has something (a Top result can be all there is).</summary>
     public bool ShowTopRow => ShowTop || ShowTracks;
-    public bool ShowAlbums => Filter is SearchFilter.All or SearchFilter.Albums && Albums.Count > 0;
-    public bool ShowArtists => Filter is SearchFilter.Artists && Artists.Count > 0;
-    /// <summary>All shows 4 tracks beside the Top result and one row of albums, each with See all; the pills show everything.</summary>
-    public IEnumerable<TrackRowViewModel> ShownTracks => Filter == SearchFilter.All ? Tracks.Take(4) : Tracks;
-    public IEnumerable<CardViewModel> ShownAlbums => Filter == SearchFilter.All ? Albums.Take(Shell.CardColumns) : Albums;
-    public bool MoreTracks => Filter == SearchFilter.All && Tracks.Count > 4;
-    public bool MoreAlbums => Filter == SearchFilter.All && Albums.Count > Shell.CardColumns;
+    public bool ShowAlbums => All && Albums.Count > 0;
+    public bool ShowArtists => All && Artists.Count > 0;
+    /// <summary>All shows 4 tracks beside the Top result, one row of albums and one of artists. See all shows when there are more.</summary>
+    public IEnumerable<TrackRowViewModel> ShownTracks => Tracks.Take(4);
+    public IEnumerable<CardViewModel> ShownAlbums => Albums.Take(Shell.CardColumns);
+    public IEnumerable<CardViewModel> ShownArtists => Artists.Take(Shell.CardColumns);
+    public bool MoreTracks => _totals.Tracks > 4;
+    public bool MoreAlbums => _totals.Albums > Shell.CardColumns;
+    public bool MoreArtists => _totals.Artists > Shell.CardColumns;
+    private sealed record Totals(int Tracks, int Albums, int Artists);
+    private Totals _totals = new(0, 0, 0);
+
+    // MARK: A filter's list
+
+    /// <summary>A filter's rows, one for every match: tracks, or cards in rows.</summary>
+    public ObservableCollection<TrackRowViewModel> MatchRows { get; } = [];
+    public ObservableCollection<CardGridRow> MatchCards { get; } = [];
+    private SearchMatches? _matches;
+
+    /// <summary>"8,910 tracks" under the pills; empty without a list.</summary>
+    public string CountLine => All || _matches is not { Count: > 0 } m ? ""
+        : ModelExtensions.Count(m.Count, m.Type switch { SearchType.Tracks => "track", SearchType.Albums => "album", _ => "artist" });
+    /// <summary>Under the count while the list is the last answer saved here.</summary>
+    public bool ShowSaved => CountLine.Length > 0 && Shell.Offline && !DownloadedOnly;
+
+    /// <summary>The list starts at the top again (another text or filter).</summary>
+    public event Action? ToTop;
+    /// <summary>The rows on screen show another load: the view asks for their pages again (<see cref="Shown"/>).</summary>
+    public event Action? RowsReplaced;
+
+    private SearchType Type => Filter switch
+    {
+        SearchFilter.Tracks => SearchType.Tracks,
+        SearchFilter.Albums => SearchType.Albums,
+        SearchFilter.Artists => SearchType.Artists,
+        _ => SearchType.All,
+    };
+
+    /// <summary>A row of the list was shown (a row of cards holds several matches): load its page if it isn't here.</summary>
+    public void Shown(int row)
+    {
+        if (_matches is not { } m) return;
+        var n = m.Type == SearchType.Tracks ? 1 : Shell.CardColumns;
+        for (var i = row * n; i < (row + 1) * n; i++)
+            if (m.PageFor(i) is { } page) _ = LoadPage(m, page);
+    }
+
+    private async Task LoadPage(SearchMatches m, int page)
+    {
+        try
+        {
+            var r = await Api.SearchPage(m.Query, m.Type, page * SearchMatches.PageSize, SearchMatches.PageSize);
+            // Another search took over meanwhile.
+            if (m != _matches) return;
+            var n = m.Fill(page, SearchMatch.From(r, m.Type));
+            for (var i = page * SearchMatches.PageSize; n > 0; i++, n--) ShowMatch(i);
+            PlayerChanged();
+        }
+        catch (CoralApiException e)
+        {
+            m.Failed(page);
+            if (m == _matches) Shell.Failed(e);
+        }
+    }
+
+    /// <summary>One match loaded: its row shows it, in place.</summary>
+    private void ShowMatch(int i)
+    {
+        if (_matches is not { } m) return;
+        if (m.Type == SearchType.Tracks) MatchRows[i].Become(Row(m, i));
+        else MatchCards[i / Shell.CardColumns].Cards[i % Shell.CardColumns].Become(Card(m, i));
+    }
+
+    private TrackRowViewModel Row(SearchMatches m, int i) => m[i]?.Track is { } t
+        ? new(t, i, TrackLine(t), Shell.AlbumArt(t.Album.Id), () =>
+        {
+            Remember(RecentSearches.Track(t));
+            PlayFrom(m, i);
+        })
+        : new(TracksPageViewModel.Unloaded, i, "", null, () => PlayFrom(m, i));
+
+    private CardViewModel Card(SearchMatches m, int i) => m[i] switch
+    {
+        { Album: { } a } => AlbumCard(a),
+        { Artist: { } a } => ArtistCard(a),
+        _ => new CardViewModel("", "", null, null, () => { }) { IsPerson = m.Type == SearchType.Artists },
+    };
+
+    private static string TrackLine(SimpleTrackDto t) => $"{t.ArtistLine()} · {t.Album.Name}";
+
+    private CardViewModel AlbumCard(SimpleAlbumDto album)
+    {
+        var card = Shell.AlbumCard(album);
+        // An album known only from its downloaded tracks has no artwork links.
+        if (album.Artworks is null) card = new CardViewModel(card.Title, card.Subtitle, Shell.AlbumArt(album.Id, "Medium"), null, () => Shell.OpenAlbum(album.Id)) { Target = card.Target, Year = card.Year };
+        card.Opened = () => Remember(RecentSearches.Album(album));
+        return card;
+    }
+
+    private CardViewModel ArtistCard(SimpleArtistDto artist) => new(artist.Name, "Artist", null, null, () =>
+    {
+        Remember(RecentSearches.Artist(artist.Id, artist.Name));
+        Shell.OpenArtist(artist.Id, artist.Name);
+    })
+    {
+        IsPerson = true,
+        Target = new ArtistTarget(artist.Id, artist.Name),
+    };
+
+    /// <summary>Shows the list's rows, in place where they were.</summary>
+    private void ShowRows()
+    {
+        var m = _matches;
+        var rows = Enumerable.Range(0, m?.Count ?? 0);
+        MatchRows.ShowInstead(m is { Type: SearchType.Tracks } ? rows.Select(i => Row(m, i)).ToList() : []);
+        MatchCards.ShowInstead(m is { Type: not SearchType.Tracks } ? Grid.Rows(rows.Select(i => Card(m, i)), Shell.CardColumns) : []);
+        PlayerChanged();
+        RowsReplaced?.Invoke();
+    }
+
+    /// <summary>
+    /// The row's track, up to 100 matches before it for Previous and 500 from it on. At once when they are here (always
+    /// for a list on this computer), else the server's answers, 200 matches each.
+    /// </summary>
+    private void PlayFrom(SearchMatches m, int index)
+    {
+        var from = Math.Max(0, index - ShellViewModel.QueueBefore);
+        var to = Math.Min(m.Count, index + ShellViewModel.QueueMax);
+        Play(m.Query, m.Tracks(from, to), from, to, index);
+    }
+
+    private void Play(string query, IReadOnlyList<SimpleTrackDto>? here, int from, int to, int index)
+    {
+        var context = new PlaybackContext(PlaybackContextKind.Search, Guid.Empty, query);
+        if (here is not null)
+        {
+            Shell.Play(here, index - from, context);
+            return;
+        }
+        _ = Shell.PlayFromServer(async () =>
+        {
+            var pages = Enumerable.Range(0, (to - from + SearchMatches.PageSize - 1) / SearchMatches.PageSize)
+                .Select(p => from + p * SearchMatches.PageSize)
+                .Select(at => Api.SearchPage(query, SearchType.Tracks, at, Math.Min(SearchMatches.PageSize, to - at)));
+            return (await Task.WhenAll(pages)).SelectMany(r => r.Tracks).Select(t => t.Simple()).ToList();
+        }, index - from, context, shuffleOff: false);
+    }
+
+    /// <summary>A track under All: on through all the matches, or the shown list when it is on this computer.</summary>
+    private void PlayFromOverview(string query, int index)
+    {
+        var local = DownloadedOnly || Shell.Offline || _totals.Tracks <= _tracks.Count;
+        if (local) Play(query, _tracks, 0, _tracks.Count, index);
+        else Play(query, null, Math.Max(0, index - ShellViewModel.QueueBefore), Math.Min(_totals.Tracks, index + ShellViewModel.QueueMax), index);
+    }
+
+    /// <summary>The server went away: the list keeps the rows that have loaded. It is back: the whole list again.</summary>
+    private void OfflineChanged()
+    {
+        OnPropertyChanged(nameof(ShowSaved));
+        if (_matches is not { } m) return;
+        if (Shell.Offline && !m.Local)
+        {
+            _matches = m.OnlyLoaded();
+            ShowRows();
+            Visibility();
+        }
+        else if (!Shell.Offline && !DownloadedOnly && m.Local) _ = Run();
+    }
+
     public string TopTitle => Top?.Artist?.Name ?? Top?.Album?.Name ?? Top?.Track?.Title ?? "";
     public string TopKind => Top?.Kind switch { SearchResultKind.Artist => "Artist", SearchResultKind.Album => "Album", _ => "Track" };
     public bool TopIsArtist => Top?.Kind == SearchResultKind.Artist;
@@ -887,9 +1071,20 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
         OnPropertyChanged(nameof(ShowPills));
         OnPropertyChanged(nameof(ShowRecent));
         OnPropertyChanged(nameof(ShowNoRecent));
+        ToTop?.Invoke();
         _ = Run();
     }
-    partial void OnFilterChanged(SearchFilter value) => Visibility();
+    partial void OnFilterChanged(SearchFilter value)
+    {
+        // The other filter's list is another list.
+        _matches = null;
+        ShowRows();
+        Visibility();
+        ToTop?.Invoke();
+        // All's answer is kept while the text is the same.
+        if (value == SearchFilter.All && _overviewOf == Query.Trim()) ShowEmpty();
+        else _ = Run(typing: false);
+    }
     partial void OnTopChanged(SearchTopResult? value)
     {
         OnPropertyChanged(nameof(ShowTop));
@@ -1002,11 +1197,11 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     }
 
     /// <summary>Searches as the text changes. Nobody waits for it, so it shows its own errors.</summary>
-    private async Task Run()
+    private async Task Run(bool typing = true)
     {
         try
         {
-            await Search();
+            await Search(typing);
         }
         catch (CoralApiException e)
         {
@@ -1021,7 +1216,7 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
     }
 
     /// <summary>Throws when the search fails, so a page that is opening shows the error (EnsureLoaded).</summary>
-    private async Task Search()
+    private async Task Search(bool typing = true)
     {
         _cts?.Cancel();
         var cts = _cts = new CancellationTokenSource();
@@ -1034,53 +1229,25 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
         }
         try
         {
-            await Task.Delay(200, cts.Token);
-            var r = await Api.Search(q, SearchType.All, 24, cts.Token);
-            if (cts.IsCancellationRequested) return;
-            Error = null;
-            Clear();
-            Top = r.TopResult is { } top && Shows(TopTarget(top)) ? top : null;
-            var found = r.Tracks.Where(t => Shows(new TrackTarget(t.Simple()))).ToList();
-            _tracks = found.Select(t => t.Simple()).ToList();
-            for (var i = 0; i < _tracks.Count; i++)
+            if (typing) await Task.Delay(200, cts.Token);
+            if (Type == SearchType.All)
             {
-                var index = i;
-                var t = found[i];
-                Tracks.Add(new TrackRowViewModel(_tracks[i], i, $"{t.ArtistLine()} · {t.Album.Name}", Shell.AlbumArt(t.Album.Id), () =>
-                {
-                    Remember(RecentSearches.Track(_tracks[index]));
-                    Shell.Play(_tracks, index, new PlaybackContext(PlaybackContextKind.Search, Guid.Empty, Query));
-                }));
+                var r = await Overview(q, cts.Token);
+                if (cts.IsCancellationRequested) return;
+                Error = null;
+                Clear();
+                ShowOverview(q, r);
             }
-            foreach (var a in r.Albums.Where(a => Shows(ShellViewModel.AlbumTarget(a))))
+            else
             {
-                var album = a;
-                var card = Shell.AlbumCard(a);
-                card.Opened = () => Remember(RecentSearches.Album(album));
-                Albums.Add(card);
+                var m = await Matches(q, Type, cts.Token);
+                if (cts.IsCancellationRequested) return;
+                Error = null;
+                if (_overviewOf != q) Clear();
+                _matches = m;
+                ShowRows();
             }
-            foreach (var a in r.Artists.Where(a => Shows(new ArtistTarget(a.Id, a.Name))))
-            {
-                var artist = a;
-                Artists.Add(new CardViewModel(a.Name, "Artist", null, null, () =>
-                {
-                    Remember(RecentSearches.Artist(artist.Id, artist.Name));
-                    Shell.OpenArtist(artist.Id, artist.Name);
-                })
-                {
-                    IsPerson = true,
-                    Target = new ArtistTarget(artist.Id, artist.Name),
-                });
-            }
-            PlayerChanged();
-            _shown = r;
-            var none = Top is null && Tracks.Count == 0 && Albums.Count == 0 && Artists.Count == 0;
-            // Downloaded only: say so, with the way out, instead of "No results".
-            FilteredOut = none && DownloadedOnly
-                ? new FilterEmpty($"Nothing downloaded matches “{q}”", "Show everything")
-                : null;
-            NoResults = none && FilteredOut is null ? $"No results for “{q}”" : null;
-            Visibility();
+            ShowEmpty();
         }
         catch (Exception) when (cts.IsCancellationRequested)
         {
@@ -1088,18 +1255,138 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
         }
     }
 
-    /// <summary>The answer on screen.</summary>
+    /// <summary>All's answer. With Downloaded only, a server that can't be reached leaves the downloads.</summary>
+    private async Task<SearchResult> Overview(string q, CancellationToken ct = default)
+    {
+        try
+        {
+            return await Api.Search(q, SearchType.All, 24, ct);
+        }
+        catch (CoralApiException e) when (e.Unreachable && DownloadedOnly)
+        {
+            Shell.Failed(e);
+            return Nothing;
+        }
+    }
+
+    private static readonly SearchResult Nothing = new() { Artists = [], Albums = [], Tracks = [], TotalArtists = 0, TotalAlbums = 0, TotalTracks = 0 };
+
+    /// <summary>
+    /// A filter's list. Offline it is the answer saved for this filter, else what is of its type in the one saved for All.
+    /// </summary>
+    private async Task<SearchMatches> Matches(string q, SearchType type, CancellationToken ct = default, SearchMatches? old = null)
+    {
+        SearchResult first;
+        var saved = false;
+        try
+        {
+            first = await Api.Search(q, type, SearchMatches.PageSize, ct);
+        }
+        catch (CoralApiException e) when (e.Unreachable)
+        {
+            first = await Overview(q, ct);
+            saved = true;
+        }
+        if (DownloadedOnly) return SearchMatches.Here(q, type, Downloaded(q, type, SearchMatch.From(first, type)));
+        var matches = SearchMatches.FromServer(q, type, first, old);
+        return saved || Shell.Offline ? matches.OnlyLoaded() : matches;
+    }
+
+    /// <summary>
+    /// Downloaded only: the server's matches that are here, then the other downloads that match on this computer.
+    /// </summary>
+    private IEnumerable<SearchMatch> Downloaded(string q, SearchType type, IReadOnlyList<SearchMatch> server)
+    {
+        var here = Shell.Downloads.Find(q);
+        var more = type switch
+        {
+            SearchType.Tracks => here.Select(SearchMatch.Of),
+            SearchType.Albums => here.GroupBy(t => t.Album.Id).Select(g => SearchMatch.Of(AlbumOf([.. g]))),
+            _ => here.SelectMany(t => t.Artists).Where(a => !a.IsVariousArtists())
+                .Select(a => SearchMatch.Of(new SimpleArtistDto { Id = a.Id, Name = a.Name, Favorited = a.Favorited })),
+        };
+        return server.Where(m => Shows(TargetOf(m))).Concat(more).DistinctBy(m => m.Id);
+    }
+
+    /// <summary>An album as its downloaded tracks know it.</summary>
+    private static SimpleAlbumDto AlbumOf(IReadOnlyList<SimpleTrackDto> tracks) => new()
+    {
+        Id = tracks[0].Album.Id, Name = tracks[0].Album.Name, ReleaseYear = 0, CreatedAt = default, Favorited = false,
+        Artists = tracks.SelectMany(t => t.Artists).Where(a => a.Role == ArtistRole.Main).DistinctBy(a => a.Id)
+            .Select(a => new SimpleArtistDto { Id = a.Id, Name = a.Name, Favorited = a.Favorited }).ToList(),
+    };
+
+    private static MenuTarget TargetOf(SearchMatch m) =>
+        m.Album is { } al ? ShellViewModel.AlbumTarget(al) : m.Artist is { } a ? new ArtistTarget(a.Id, a.Name) : new TrackTarget(m.Track!);
+
+    private void ShowOverview(string q, SearchResult r)
+    {
+        IReadOnlyList<SearchMatch> Of(SearchType type) =>
+            DownloadedOnly ? Downloaded(q, type, SearchMatch.From(r, type)).ToList() : SearchMatch.From(r, type);
+        var (tracks, albums, artists) = (Of(SearchType.Tracks), Of(SearchType.Albums), Of(SearchType.Artists));
+        _totals = DownloadedOnly
+            ? new(tracks.Count, albums.Count, artists.Count)
+            : new(SearchMatch.Total(r, SearchType.Tracks), SearchMatch.Total(r, SearchType.Albums), SearchMatch.Total(r, SearchType.Artists));
+        Top = r.TopResult is { } top && Shows(TopTarget(top)) ? top : null;
+        _tracks = tracks.Select(m => m.Track!).ToList();
+        for (var i = 0; i < _tracks.Count; i++)
+        {
+            var index = i;
+            var t = _tracks[i];
+            Tracks.Add(new TrackRowViewModel(t, i, TrackLine(t), Shell.AlbumArt(t.Album.Id), () =>
+            {
+                Remember(RecentSearches.Track(t));
+                PlayFromOverview(q, index);
+            }));
+        }
+        foreach (var m in albums) Albums.Add(AlbumCard(m.Album!));
+        foreach (var m in artists) Artists.Add(ArtistCard(m.Artist!));
+        PlayerChanged();
+        _shown = r;
+        _overviewOf = q;
+    }
+
+    /// <summary>What the page says when what it shows is empty.</summary>
+    private void ShowEmpty()
+    {
+        var none = All ? Top is null && Tracks.Count == 0 && Albums.Count == 0 && Artists.Count == 0 : _matches is { Count: 0 };
+        var q = Query.Trim();
+        // Downloaded only: say so, with the way out, instead of "No results".
+        FilteredOut = none && DownloadedOnly
+            ? new FilterEmpty($"Nothing downloaded matches “{q}”", "Show everything")
+            : null;
+        NoResults = none && FilteredOut is null ? $"No results for “{q}”" : null;
+        Visibility();
+    }
+
+    /// <summary>All's answer on screen, and the text it is for.</summary>
     private SearchResult? _shown;
+    private string? _overviewOf;
+
+    private void Forget() => _overviewOf = null;
 
     public override bool ShowsLibrary => true;
 
-    /// <summary>Asks again, and touches the page only when the answer changed.</summary>
+    /// <summary>
+    /// The library changed. All asks again, and touches the page only when the answer changed. A filter's list loads
+    /// again in place: its first page and total, then the pages on screen, and the others when they show.
+    /// </summary>
     protected override async Task LoadAgain()
     {
         var q = Query.Trim();
         if (q.Length == 0) return;
-        var r = await Api.Search(q, SearchType.All, 24);
-        if (q != Query.Trim() || Json(r) == Json(_shown)) return;
+        if (_matches is { } old)
+        {
+            Forget();
+            var m = await Matches(q, old.Type, old: old);
+            if (_matches != old || q != Query.Trim()) return;
+            _matches = m;
+            ShowRows();
+            ShowEmpty();
+            return;
+        }
+        var r = await Overview(q);
+        if (q != Query.Trim() || !All || Json(r) == Json(_shown)) return;
         await Run();
     }
 
@@ -1122,6 +1409,12 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
         Tracks.Clear();
         Albums.Clear();
         Artists.Clear();
+        _tracks = [];
+        _totals = new(0, 0, 0);
+        _shown = null;
+        _overviewOf = null;
+        _matches = null;
+        ShowRows();
         Visibility();
     }
 
@@ -1139,12 +1432,16 @@ public sealed partial class SearchPageViewModel(ShellViewModel shell) : PageView
         OnPropertyChanged(nameof(ShownAlbums));
         OnPropertyChanged(nameof(MoreTracks));
         OnPropertyChanged(nameof(MoreAlbums));
+        OnPropertyChanged(nameof(ShownArtists));
+        OnPropertyChanged(nameof(MoreArtists));
+        OnPropertyChanged(nameof(CountLine));
+        OnPropertyChanged(nameof(ShowSaved));
     }
 
     public override void PlayerChanged()
     {
         var current = Shell.Player.Current?.Track.Id;
-        foreach (var row in Tracks) row.IsPlaying = row.Track.Id == current;
+        foreach (var row in Tracks.Concat(MatchRows)) row.IsPlaying = row.Track.Id == current;
     }
 }
 

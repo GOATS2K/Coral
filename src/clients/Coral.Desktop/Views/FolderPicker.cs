@@ -23,3 +23,22 @@ internal static class FolderPicker
         }
     }
 }
+
+/// <summary>The system's window to choose one picture (the tag editor's cover).</summary>
+internal static class PicturePicker
+{
+    /// <summary>The chosen file's path, or null when the user cancelled or the window failed.</summary>
+    public static async Task<string?> Pick(IStorageProvider storage)
+    {
+        try
+        {
+            var picked = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { AllowMultiple = false, FileTypeFilter = [FilePickerFileTypes.ImageAll] });
+            return picked is [var file] ? file.TryGetLocalPath() : null;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"[Coral] choose picture: {e.Message}");
+            return null;
+        }
+    }
+}

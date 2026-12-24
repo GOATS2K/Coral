@@ -1,7 +1,7 @@
 import { useAtomValue } from 'jotai'
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { Album, SimpleAlbum } from '../api/client'
+import type { SimpleAlbum } from '../api/client'
 import { keys, loadRelease, queryClient } from '../api/queries'
 import { andList, isCompilation, plural, totalLength } from '../lib/format'
 import { useServer } from '../lib/hooks'
@@ -27,52 +27,44 @@ const headTop = () => window.matchMedia('(max-width: 767px)').matches ? 52 : 120
  */
 const heights = new Map<string, number>()
 
-/** How far ahead of the window releases load their tracks, and how far ahead they are drawn. */
-const loadAhead = '2400px'
-const drawAhead = '1200px'
-
-/** True while the element is within `margin` of the scrolling column (.content). */
-function useNear(margin: string) {
-  const [el, ref] = useState<HTMLElement | null>(null)
-  const [near, setNear] = useState(false)
-  useEffect(() => {
-    const root = el?.closest('.content')
-    if (!el || !root) return
-    const io = new IntersectionObserver((e) => setNear(e[e.length - 1].isIntersecting), { root, rootMargin: `${margin} 0px` })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [el, margin])
-  return { ref, near }
-}
-
 const sameArtists = (x: { id: string }[], y: { id: string }[]) => x.length === y.length && x.every((m) => y.some((n) => n.id === m.id))
 
+type ReleaseProps = {
+  release: SimpleAlbum; artistId: string; by?: string; page: number; narrow: boolean
+  /** Near enough to load its tracks, and to be drawn (lib/nearReleases.ts). */
+  load: boolean; draw: boolean; observe: (el: HTMLElement | null) => (() => void) | undefined
+}
+
 /**
- * A release and its tracks in the artist page's list view, one release after the other, every one open. Its head stays
- * in view while its tracks scroll. by: the line's first part, for releases by other artists ("Charli Brix"); own releases start with the year, since
- * the type is the heading above them. page: the page of the artist's discography request the release is on.
+ * A release in the list. Out of reach it is one box of its height (the height it had when drawn, else the one its
+ * tracks and discs give), so the page has its real length and Back finds the same place. Near the window it loads its
+ * page of 20 releases with their tracks; nearer, it is drawn. So 300 releases open as fast as 3.
  */
-export function ReleaseTracks({ release, artistId, by, page, narrow }: { release: SimpleAlbum; artistId: string; by?: string; page: number; narrow: boolean }) {
-  // Releases load their page of 20 (with their tracks) well before they come on screen, and only the near ones are
-  // drawn: the others are one box of their height, so 300 releases open as fast as 3.
-  const { ref: loadRef, near: loadNear } = useNear(loadAhead)
-  const { ref: drawRef, near: drawNear } = useNear(drawAhead)
-  const [wanted, setWanted] = useState(false)
-  if (loadNear && !wanted) setWanted(true)
-  const album = useServer(keys.album(release.id), () => loadRelease(artistId, release.id, page), { enabled: wanted })
-  const key = `${release.id}|${narrow ? 'narrow' : 'wide'}`
-  const height = heights.get(key) ?? releaseHeight(release, narrow)
-  const box = (el: HTMLElement | null) => { loadRef(el); drawRef(el) }
-  if (!drawNear) return <section ref={box} className="release-block far" aria-label={release.name} style={{ height }} />
-  const fetchTracks = () => queryClient.fetchQuery({ queryKey: keys.album(release.id), queryFn: () => loadRelease(artistId, release.id, page) })
-  return <ReleaseBlock box={box} heightKey={key} release={release} artistId={artistId} by={by} album={album} fetchTracks={fetchTracks} reserve={height} />
+export const ReleaseTracks = memo(function ReleaseTracks(props: ReleaseProps) {
+  const { release, narrow, load, draw, observe } = props
+  const heightKey = `${release.id}|${narrow ? 'narrow' : 'wide'}`
+  const height = heights.get(heightKey) ?? releaseHeight(release, narrow)
+  if (draw) return <ReleaseBlock {...props} heightKey={heightKey} reserve={height} />
+  const box = <section ref={observe} data-id={release.id} className="release-block far" aria-label={release.name} style={{ height }} />
+  return load ? <Loading {...props}>{box}</Loading> : box
+})
+
+/** The release's tracks, with the page of releases they come in (loadRelease). */
+function useTracks({ release, artistId, page }: ReleaseProps) {
+  return useServer(keys.album(release.id), () => loadRelease(artistId, release.id, page))
+}
+
+/** A release that loads its tracks before it is drawn. */
+function Loading({ children, ...props }: ReleaseProps & { children: ReactNode }) {
+  useTracks(props)
+  return children
 }
 
 /** A drawn release: its line, the small bar, and its tracks (or their space while they load). */
-function ReleaseBlock({ box, heightKey, release, artistId, by, album, fetchTracks, reserve }: {
-  box: (el: HTMLElement | null) => void; heightKey: string; release: SimpleAlbum; artistId: string; by?: string
-  album: ReturnType<typeof useServer<Album>>; fetchTracks: () => Promise<Album>; reserve: number
-}) {
+function ReleaseBlock(props: ReleaseProps & { heightKey: string; reserve: number }) {
+  const { release, artistId, by, page, observe, heightKey, reserve } = props
+  const album = useTracks(props)
+  const fetchTracks = () => queryClient.fetchQuery({ queryKey: keys.album(release.id), queryFn: () => loadRelease(artistId, release.id, page) })
   const ref = useRef<HTMLElement | null>(null)
   // Its drawn height, for when it is out of reach again.
   useLayoutEffect(() => {
@@ -141,7 +133,8 @@ function ReleaseBlock({ box, heightKey, release, artistId, by, album, fetchTrack
   // The head scrolls away, and a small bar takes its place at the top while the tracks go on.
   const link = (children: ReactNode, props = {}) => <Link to={`/albums/${release.id}`} aria-label={`${release.name}, ${details}`} {...props}>{children}</Link>
   return (
-    <section ref={(el) => { ref.current = el; box(el) }} className="release-block" aria-label={release.name} style={{ minHeight: a ? undefined : reserve }}>
+    <section ref={(el) => { ref.current = el; return observe(el) }} data-id={release.id} className="release-block" aria-label={release.name}
+      style={{ minHeight: a ? undefined : reserve }}>
       <div className="rb-line">
         {link(<Cover artwork={release.artworks} alt="" className="art" />, { className: 'rb-art', tabIndex: -1 })}
         <div className="meta">

@@ -8,6 +8,7 @@ import { artistLine, plural } from '../lib/format'
 import { albumTracks, artistTracks, newestFirst as newest } from '../lib/tracks'
 import { useCoverStyle, useServer } from '../lib/hooks'
 import { placeOf, useKeepPlace } from '../lib/keepPlace'
+import { useNearReleases } from '../lib/nearReleases'
 import { useStuck } from '../lib/stuck'
 import { useWindowed } from '../lib/windowed'
 import { artistMenu, trackMenu } from '../lib/menus'
@@ -91,6 +92,7 @@ function ArtistPage({ place }: { place: string }) {
   const [back] = useState(() => placeOf<'all' | ReleaseKind>(place))
   const [filter, setFilterNow] = useState<'all' | ReleaseKind>(back?.state ?? 'all')
   const { mark: barMark, stuck: barIsStuck } = useStuck(barTop)
+  const near = useNearReleases()
   const hero = useRef<HTMLDivElement>(null)
   const discography = useRef<HTMLElement>(null)
   const { hash } = useLocation()
@@ -147,7 +149,8 @@ function ArtistPage({ place }: { place: string }) {
   const sections = shownGroups.map((g) => view === 'list' ? (
     <div className="disco-type" key={g.id}>
       {filter === 'all' && <div className="h3"><h3>{g.title}</h3></div>}
-      {orderReleases(g.list, sort).map((r) => <ReleaseTracks artistId={a.id} key={r.id} release={r} by={byLine(g, r)} page={pages.get(r.id) ?? 0} narrow={narrow} />)}
+      {orderReleases(g.list, sort).map((r) => <ReleaseTracks artistId={a.id} key={r.id} release={r} by={byLine(g, r)} page={pages.get(r.id) ?? 0} narrow={narrow}
+        load={near.load.has(r.id)} draw={near.draw.has(r.id)} observe={near.observe} />)}
     </div>
   ) : (
     <CoverSection key={g.id} group={g} sort={sort} narrow={narrow} picked={filter !== 'all'} capped={filter === 'all' && groups.length > 1}

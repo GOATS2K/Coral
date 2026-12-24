@@ -20,6 +20,7 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
     private const int Hour = 3600;
     private readonly IMixEvents _events = Substitute.For<IMixEvents>();
     private readonly IEmbeddingService _store = Substitute.For<IEmbeddingService>();
+    private readonly MixQueue _queue = new();
     private readonly FakeTimeProvider _time = new();
     private bool _storeClosed;
     private bool _learned = true;
@@ -33,7 +34,7 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
     private LibraryLearning Learning => _learning ??= new LibraryLearning(_store,
         new ServiceCollection().AddSingleton(Db).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), _time) { StoreClosed = () => _storeClosed };
 
-    private MixService Mixes() => new(Db, Learning, new MixQueue(), _events, new ArtworkMappingHelper(Db), new FavoritedMappingHelper(Db));
+    private MixService Mixes() => new(Db, Learning, _queue, _events, new ArtworkMappingHelper(Db), new FavoritedMappingHelper(Db));
     private MixSearches Searches() => new(Db, Learning, NullLogger<MixSearches>.Instance);
 
     private async Task Start()
@@ -360,6 +361,29 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
         await Db.MixTracklists.ExecuteUpdateAsync(s => s.SetProperty(m => m.State, before));
         await Save(mix, mix.Tunes.Select(Sent));
         Assert.Equal(after, (await Get()).State);
+    }
+
+    [Theory]
+    [InlineData(MixState.Learning, false, MixState.Learning)]
+    [InlineData(MixState.Waiting, true, MixState.Waiting)]
+    [InlineData(MixState.Failed, true, MixState.Waiting)]
+    [InlineData(MixState.SearchFailed, true, MixState.Waiting)]
+    [InlineData(MixState.Searching, true, MixState.Searching)]
+    public async Task UndoOfAnImportBeforeTheFirstSearchEnded_AsksForTheSearchAgain(MixState before, bool learned, MixState after)
+    {
+        _learned = learned;
+        await Start();
+        await Mixes().Make([Mix]);
+        await Db.MixTracklists.ExecuteUpdateAsync(s => s.SetProperty(m => m.State, before));
+        await Save(await Get(), [new() { Start = 0, Artist = "Mira Holt", Title = "Two Rivers" }]);
+        await _queue.WaitAsync(default); // Make woke the worker
+        var woken = _queue.WaitAsync(default);
+
+        Assert.Equal(MixOutcome.Done, await Save(await Get(), [], undo: true, edited: false));
+
+        var mix = await Get();
+        Assert.Equal((after, false, 0), (mix.State, mix.Edited, mix.Tunes.Count));
+        if (before != MixState.Searching) await woken.WaitAsync(TimeSpan.FromSeconds(1));
     }
 
     [Theory]

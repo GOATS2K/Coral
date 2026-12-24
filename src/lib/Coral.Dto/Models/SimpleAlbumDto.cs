@@ -9,6 +9,8 @@ namespace Coral.Dto.Models
         public IEnumerable<SimpleArtistDto> Artists { get; set; } = null!;
         public AlbumType? Type { get; set; }
         public int ReleaseYear { get; set; }
+        /// <summary>"2021", "2021-05" or "2021-05-14": as much of the release date as the tags have. Null: unknown.</summary>
+        public string? ReleaseDate { get; set; }
         public ArtworkDto? Artworks { get; set; }
         public DateTime CreatedAt { get; set; }
         public bool Favorited { get; set; }

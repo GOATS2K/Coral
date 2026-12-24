@@ -17,7 +17,7 @@ public partial class SearchView : UserControl
         // Recent searches: Up and Down move between rows (Up on the first goes back to the search field); Delete
         // removes the focused row, and focus moves to the row that takes its place.
         this.FindControl<ItemsControl>("RecentRows")!.AddHandler(KeyDownEvent, OnRecentKey, RoutingStrategies.Tunnel);
-        // Tablet: Down in the page's own empty field goes on to the first recent row, as in the sidebar's.
+        // With the rail: Down in the page's own empty field goes on to the first recent row, as in the sidebar's.
         var field = this.FindControl<TextBox>("PageSearchBox")!;
         field.AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -26,10 +26,12 @@ public partial class SearchView : UserControl
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
         // A row that scrolls into view loads its page of the matches.
-        foreach (var list in Lists()) list.ContainerPrepared += (_, e) => (DataContext as SearchPageViewModel)?.Shown(e.Index);
+        TrackList.ContainerPrepared += (_, e) => (DataContext as SearchPageViewModel)?.Shown(e.Index);
+        CardList.CardShown += at => (DataContext as SearchPageViewModel)?.Shown(at);
     }
 
-    private IEnumerable<ItemsControl> Lists() => [this.FindControl<ItemsControl>("MatchRows")!, this.FindControl<ItemsControl>("MatchCards")!];
+    private ItemsControl TrackList => this.FindControl<ItemsControl>("MatchRows")!;
+    private CardGrid CardList => this.FindControl<CardGrid>("MatchCards")!;
 
     private SearchPageViewModel? _page;
 
@@ -73,9 +75,9 @@ public partial class SearchView : UserControl
 
     private void LoadShown()
     {
-        foreach (var list in Lists())
-            foreach (var row in list.GetRealizedContainers().ToList())
-                if (list.IndexFromContainer(row) is >= 0 and var i) _page?.Shown(i);
+        foreach (var row in TrackList.GetRealizedContainers().ToList())
+            if (TrackList.IndexFromContainer(row) is >= 0 and var i) _page?.Shown(i);
+        foreach (var at in CardList.ShownCards) _page?.Shown(at);
     }
 
     private List<Button> Rows() =>

@@ -35,24 +35,43 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 
 | Region | Spec |
 |---|---|
-| Sidebar | 240px. Logo (34px) + "Coral" 22/700. Search field 36px, r8. Nav rows Home / Artists / Albums / Tracks / Playlists: 40px, r8, 22px icon + 15/600 label. The active row has a pill background and coral text. Below a hairline: Favourites, Recently played, then playlists with 32px 2×2 mosaics, rows 44px. Bottom: account initial circle, username, Settings gear. |
+| Sidebar | 240px, and 200 to 420 or the 76px rail when its edge is dragged (see Bar widths). Logo (34px) + "Coral" 22/700. Search field 36px, r8. Nav rows Home / Artists / Albums / Tracks / Playlists: 40px, r8, 22px icon + 15/600 label. The active row has a pill background and coral text. Below a hairline: Favourites, Recently played, then playlists with 32px 2×2 mosaics, rows 44px. Bottom: account initial circle, username, Settings gear. |
 | Top bar | 64px over the content: back/forward circles 36px, and page actions (sort, New playlist) on the right. Transparent at rest. Frosted with a hairline once content scrolls under it. |
 | Player bar | 88px, full window width, frosted glass with a top hairline. Left (300px): art, title, artist, ···. Centre (520px): controls and the seek bar. Right (300px): Play on, Up next, volume, expand. |
-| Up next panel | 360px on the right, opened by the Up next toggle. Content reflows to 4 cards per row. |
+| Up next panel | 360px on the right, and 300 to 560 when its edge is dragged. Opened by the Up next toggle. Content reflows to 4 cards per row at 360. |
 | Page header | Album, playlist, artist and Queue: the cover wash behind the top of the page, with the blurred upside-down cover as an overlay. |
 | Track rows | 52px rows. |
 | Card rows | 6 columns at desktop width. |
 
 ### Breakpoints
 
-- **Desktop (≥1024):** the layout above.
+- **Desktop (≥1024):** the layout above. The sidebar has an edge to drag, and from 1100 Up next has one too.
 - **Tablet (768–1023):** A 76px icon rail replaces the sidebar, and on web the player bar drops volume. The Search page shows its own search field.
 - **Narrow (<768):** the iOS layout: a floating glass tab bar plus a search circle, and a 56px mini player pill with a 2px progress line.
 
 ### Page frame
 
-- The sidebar is 240 wide and runs from the top to the player bar. The content column fills the rest (1200 at 1440 wide). The player bar spans the full width under both.
+- The sidebar is 240 wide until it is dragged, and runs from the top to the player bar. The content column fills the rest (1200 at 1440 wide). The player bar spans the full width under both.
 - Before the first play there is no player bar, and the sidebar runs the full window height.
+
+### Bar widths (web and desktop, 1024 and wider)
+
+| | Least | Most | Normal | Pulled in further |
+|---|---|---|---|---|
+| Sidebar | 200 | 420 | 240 | under 138 it snaps to the 76px rail |
+| Up next | 300 | 560 | 360 | stays at 300 |
+
+- **Edges:** the sidebar's right edge and Up next's left edge can be dragged. The area is 9px wide with the column-resize cursor. A 2px line in the accent text colour shows at half opacity after 150 ms of hover, and in full while dragged or with keyboard focus. It fades over 120 ms. The same in both apps.
+- A double-click puts the normal width back. Left and Right move a focused edge by 16. From 200 the next step in is the rail.
+- The names for screen readers are "Width of the sidebar" and "Width of Up next".
+- The web keeps the widths per browser, the desktop in its preferences. A broken value gives the normal width, and one outside the limits the nearest allowed.
+- **The content keeps at least 420.** When both bars don't fit, Up next gives way first, down to 300, then the sidebar. In a window of 1100 with both at their widest: sidebar 380, content 420, Up next 300. The chosen widths stay saved and come back when there is room. A drag stops at the room there is and saves only the bar that is dragged. While the sidebar is dragged, Up next holds the width it shows, and takes its chosen width again when the mouse is let go. Only a sidebar pulled out of the rail can make it give way.
+- From 1024 to 1099 Up next is 360 with no edge. Under 1024 there are no edges, and the tablet and narrow layouts are as described below.
+- **With the rail in a wide window:** the Search page shows its own field and Playlists shows its Tracks tile, as at tablet width. The player bar and the page headers keep their wide form.
+- **While dragging** only the widths change, once per frame. The web leaves out blur, hover buttons and cards outside the window. The desktop has tiles only for the cards near the window.
+
+### Content
+
 - Content padding is 0 32 (the gutter). The top bar inside it has padding 0 32 0 24 and gap 8.
 - The page starts at y 64, under the top bar. Headers sit 8 below the top bar.
 - Sections are 48 apart, on every page.
@@ -100,7 +119,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 ### Tablet (834 wide)
 
 - The rail is 76 wide: padding 16 8, gap 4, the Sidebar fill and hairline. Logo 36px with 4 above and 16 below.
-- Rail items: 60×56, r12, the icon over a 10/600 label, gap 2. Home, Artists, Albums, Playlists, Search. The active item uses the active nav colours. The initial circle (28px) sits at the bottom.
+- Rail items: 60×56, r12, the icon over a 10/600 label, gap 2. Home, Artists, Albums, Playlists, Search. The active item uses the active nav colours. The initial circle (28px) sits at the bottom, in the colours of the sidebar's. On the web it is a link to Settings; the desktop's opens a menu (see "Tablet window").
 - Content: padding 0 32, as on desktop. The top bar has padding 0 32 0 24.
 - Album header: 180px cover, gap 24, title 34/41, buttons level with the cover's bottom edge, 32 below the header.
 - Player bar: left group 240, centre 360, right group 240 with Up next and expand only, so Play stays in the window's centre.
@@ -290,7 +309,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 
 - Lists have −12 side margins so row text lines up with the page edge. 48 below the list when another section follows.
 - Row: 52 tall, padding 0 12, gap 16, r8.
-- Number column 24 wide, centred, 15px in the secondary colour.
+- Number column 40 wide (four digits fit), centred, 15px in the secondary colour. A track number above 9999 counts as none.
 - Title 15/20 400 in the text colour, one line with "…". A second line, when the row has one, is 13/18 secondary.
 - Duration 13, tabular, secondary, at the right end.
 - Rows with art (playlist, search, Queue, artist, Up next): a 40px cover, r4, with the art inner edge, in place of the number.
@@ -353,7 +372,7 @@ Mouse layouts only. Touch has no hover, so cards there have no hover state.
 
 ### Up next panel
 
-A 360px right column on mouse layouts, opened by the player bar's toggle. The player bar's toggle, ×, and Esc open and close it. At tablet width it overlays the content.
+A right column on mouse layouts, 360px until its edge is dragged (see Bar widths), opened by the player bar's toggle. The player bar's toggle, ×, and Esc open and close it. At tablet width it overlays the content.
 - **Surface:** the ground with a full-height wash (dark stops at 0, 45%, 70%, 100%; light `hsl(h 32% 84%)` to `hsl(h 22% 88%)` at 55%, then the ground). A 1px hairline on its left edge. Padding 16 12 24 (desktop: 12 on top, so the header lines up with the back/forward row; see "Desktop"). It has no cover and no title, artist or heart block, since the player bar shows them.
 - **Header row** (40px, top padding 16): "Up next" (22/28, 700), then a **See all** link (15/600, text colour) to the Queue page, then the round × button ("Close Up next"). The panel has no ··· button.
   - The header has padding 0 4 0 12, gap 8, 4 below. See all has 4 on its right. The × is a 36px circle in the Pill fill with the glyph in the text colour.
@@ -470,17 +489,23 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - Quick search only: no commands.
 - **Desktop:** the same panel and rules, on its menu surface. The empty panel shows its recent searches. The keys are Ctrl+K, and ⌘K on macOS.
 
-### Card button (Sign in and Sign out)
+### Card button (Sign out)
 
-Sign in and Sign out share one button.
 - A full-width card, 52 px tall, radius 12, in the settings-group fill (dark rgba(255,255,255,.05) with no border; light rgba(255,255,255,.55) with an inset 1 px rgba(17,24,33,.10) hairline). The label is centred, 15/600, in Coral's text colour (dark #FF8A7F, light #7C403C). It is never styled as destructive.
 - **Pressed and hover:** the fill gets the row hover overlay.
-- **Disabled** (Sign in before both fields are filled): the label at .4 opacity. The card stays.
+- **Disabled:** the label at .4 opacity. The card stays.
 - **Busy:** a small spinner in the same colour replaces the label. The button keeps its size.
 - **Keyboard focus:** a 2 px focus ring, offset 2, radius 14.
-- **Where:** Sign in on the web sign-in page at every width, its error state, desktop's sign-in and server setup, and the sign-in page shown after a session expires. Sign out in Settings, web and desktop.
-- Onboarding's "Continue" buttons are step buttons and keep their own style. Dialog buttons, such as "Sign out" for another device in Sessions, stay dialog button pairs.
+- **Where:** Sign out in Settings, web and desktop. Desktop's server setup (Continue, Done, Try again).
+- Dialog buttons, such as "Sign out" for another device in Sessions, stay dialog button pairs.
 - Other card rows with centred 15/600 brand text ("Sign out all other sessions", "Scan all folders now") use the same look.
+
+### Accent button (Sign in)
+
+- A full-width pill, 50 tall, full radius, the label centred, 17/600. Dark: `hsl(5 85% 66%)` with `#10141A` text and the shadow `0 8px 24px hsla(5, 70%, 55%, .3)`. Light: `#7C403C` with white text and `0 8px 24px hsla(5, 50%, 40%, .2)`.
+- **Disabled:** the whole button at .4 opacity.
+- **Busy** (Sign in): an 18px spinner in the text colour replaces the label. The button keeps its size and colour.
+- **Where:** Sign in on the sign-in page, web and desktop, with and without a password, and desktop's "Set up" there. On the web also "Continue" and "Done" in setup, and "Try again" in "Can’t reach Coral".
 
 ### Pills and segments
 
@@ -540,18 +565,25 @@ Sign in and Sign out share one button.
   - Row: 52 tall, padding 0 12 0 16, gap 16, a 22px icon, 17px text. Icon and placeholder in the secondary colour. Separators span the full width of the group.
   - Password row: a 32px eye button at the right ("Show password"). Masked dots are 20px with 4px letter spacing (desktop: the system's dots at 17px).
   - Error field: a 1.5px ring in the error colour around the group (r12; desktop rings the field row that is wrong), the field's icon in the error colour, and a trailing warning icon ("Problem with this field"). The error line is 15px in the error colour, margin 12 4 0.
-- **Button:** the card button, 20 below the group (desktop: 24). It stays disabled until every field is filled. Enter in the password field submits.
-- **Web sign-in:** Username and Password only. The server serves the web app, so there's no Server field. On a failed login (401), the Password field gets the error ring and warning icon, and "Username or password is incorrect" shows under the group.
+- **Button:** the accent button, 20 below the group. It stays disabled until every field is filled. Enter in the password field submits. Desktop's setup uses the card button, 24 below.
+- **Without a password** (web and desktop): once the server says it lets this device in, a card takes the place of Username and Password, and Sign in is ready.
+  - The card: the field group's fill and edge, padding 14 16, gap 16. A 22px open lock in the text colour, "Sign in available" 17/22 600, and "No password needed on this network." 15/20 in the wash's secondary colour.
+  - Under Sign in, 16 below, a plain text button (15/20, the wash's secondary colour, padding 4 8): "Use a username and password" with the card, "Sign in without a password" with the fields. It shows only while the server allows signing in without a password. Switching clears the error line and ring.
+  - Until the server answers, and when it is slow, can't be reached, isn't set up or doesn't allow it: the fields.
+  - Someone who types in Username or Password before the answer keeps the fields. Text that the browser or Coral fills in does not count.
+  - The server refuses it after all: the fields come back, Password gets the ring, "Enter your username and password" shows under the group, and the text button goes away.
+  - Focus moves to what took the place: Sign in with the card (no ring), Username with the fields. On desktop it stays on Server when it is there. An Enter still held down from Sign out does nothing.
+  - Screen readers hear "Sign in available" and the line when the card appears.
+- **Web sign-in:** Username and Password, or the card. The server serves the web app, so there's no Server field. On a failed login (401), the Password field gets the error ring and warning icon, and "Username or password is incorrect" shows under the group.
 - **Web first run** (`/api/auth/status` → requiresSetup): two steps.
   - Step indicator: gap 8, 24 below. Active: a 20×6 pill, full radius, `#FF8A7F` (light `#7C403C`). Inactive: a round 6px dot, `rgba(255,255,255,.28)` (light `rgba(17,24,33,.2)`). The step title is 22/28 700, centred, 16 below.
   1. "Create the admin account": Username and Password, then Continue. This calls register.
   2. "Add your music": one list of folders, each row showing its track count or its scan ("Waiting to scan", "Scanning", "Scanning · 12,400 files found", "Scanning · 3,240 of 8,300"), then an add field with the placeholder "/path/to/music" and Add (disabled while the field is empty), then Done. Done goes to Home, which shows its scanning state.
   - Folder rows: 56 tall, the path 17px, the count 13px tabular secondary, a hairline under each. The add row has a text "Add" button (17/600, 40 tall, padding 0 12, .4 while disabled).
-- **Desktop sign-in:** inside the window chrome. Fields are Server, Username and Password. The column sits at top 90 in a 1040×720 window, and the coral wash is 503 tall. On sign out the Server field stays filled.
-  - Under the button, a plain "Use this computer" (15, the wash's secondary colour, 16 below) goes back to the first start's choice (see "This computer").
+- **Desktop sign-in:** inside the window chrome. Server is a field group of its own. The card or the group with Username and Password is 12 under it. The column sits at top 90 in a 1040×720 window, and the coral wash is 503 tall. On sign out the Server field stays filled.
+  - Last, a plain "Use this computer" (15, the wash's secondary colour, 16 below) goes back to the first start's choice (see "This computer").
   - An unreachable server gives a ring on Server and "Can’t reach this server".
-  - When the server allows local sign-in, Sign in works with only the server address.
-  - A refused local sign-in rings Password and shows "Enter your username and password".
+  - A change to the server's address brings the fields back and clears the errors until the new server has answered.
   - **Server not set up:** when the status says so, "This server isn’t set up yet." shows under the group in the wash's secondary colour, and the button reads "Set up". It works with only the server address and opens Desktop setup. A Sign in pressed before the status answers opens setup too.
   - **Set up by someone else:** back from setup, the page shows "This server is set up. Sign in." in the same place, with the username kept and the password empty.
 - **Desktop setup:** web's two steps ("Create the admin account", then "Add your music") inside the window chrome, on the sign-in page's ground (wash, dot grid, logo, "Coral") with a 400px column. Under the step title, the server address as typed, 15 secondary.
@@ -931,7 +963,7 @@ The Mac's own menu bar, with every menu also while the window is closed. Only ma
 
 ### Tablet window
 
-From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it looks as above. The limit is in the app's own units, so it is the same at any display scaling. The layout switches while the window is resized or snapped, both ways. The page, its scroll position, the search text and an open Up next panel stay. A focused search field hands focus and the caret to the other field.
+From 768 to 1023 wide the desktop uses "Tablet (834 wide)". At 1024 and wider it looks as above, with the rail also when the sidebar is pulled in. The limit is in the app's own units, so it is the same at any display scaling. The layout switches while the window is resized or snapped, both ways. The page, its scroll position, the search text and an open Up next panel stay. A focused search field hands focus and the caret to the other field.
 - **Rail top:** the rail keeps the sidebar's top inset: 52 on macOS (the traffic lights end at x 72, inside the 76 rail), 44 on Windows, 24 on Linux. Then the 36px logo, 4 above and 16 below. The logo is a drag area. Windows' caption buttons stay at the top right, over the content.
 - **Initial circle:** a button with the tooltip "More". It opens the app menu above it, left edges aligned, 8 clear. The menu has the username as a header, then Favourites, Recently played, Downloads (only with a server on another machine), a separator and Settings. Its 60×56 item takes the active look while one of those pages is open.
 - **Playlists:** the rail's Playlists page lists them all. A playlist page lights Playlists in the rail.

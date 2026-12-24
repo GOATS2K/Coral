@@ -83,7 +83,7 @@ function SearchVisit() {
 
   return (
     <Page title="Search" restoreScroll={back?.scroll}>
-      {/* Below 1024 there is no sidebar field: the page carries its own (index.css, .page-search). */}
+      {/* The narrow sidebar has no field: the page carries its own (index.css, .page-search). */}
       <SearchField className="page-search" focusIfVisible />
       {q && !none && (
         <div className="chips" role="group" aria-label="Show">

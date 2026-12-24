@@ -21,6 +21,25 @@ public static class ModelExtensions
     /// <summary>"Artist · 2023", or only the one it has.</summary>
     public static string ArtistAndYear(this SimpleAlbumDto a) => DotLine(a.ArtistLine(), a.ReleaseYear > 0 ? $"{a.ReleaseYear}" : "");
 
+    /// <summary>The year a release sorts by: a date that can't exist leaves ReleaseYear 0, and ReleaseDate has the year.</summary>
+    private static int SortYear(SimpleAlbumDto a) =>
+        a.ReleaseYear > 0 ? a.ReleaseYear : a.ReleaseDate is { Length: >= 4 } d && int.TryParse(d[..4], out var year) ? year : 0;
+
+    /// <summary>In a year, the full dates first ("2021-05-14", then "2021-05", then "2021").</summary>
+    private static int DatePrecision(SimpleAlbumDto a) => a.ReleaseDate?.Length ?? 0;
+
+    /// <summary>Releases newest first: by year, then by date, the full dates first. Add the name (or more) with ThenBy.</summary>
+    public static IOrderedEnumerable<SimpleAlbumDto> NewestFirst(this IEnumerable<SimpleAlbumDto> releases) =>
+        releases.OrderByDescending(SortYear).ThenByDescending(DatePrecision).ThenByDescending(a => a.ReleaseDate, StringComparer.Ordinal);
+
+    /// <summary>The same as <see cref="NewestFirst"/> after an earlier key (the artist).</summary>
+    public static IOrderedEnumerable<SimpleAlbumDto> ThenNewestFirst(this IOrderedEnumerable<SimpleAlbumDto> releases) =>
+        releases.ThenByDescending(SortYear).ThenByDescending(DatePrecision).ThenByDescending(a => a.ReleaseDate, StringComparer.Ordinal);
+
+    /// <summary>Releases oldest first: by year, then by date, the full dates first.</summary>
+    public static IOrderedEnumerable<SimpleAlbumDto> OldestFirst(this IEnumerable<SimpleAlbumDto> releases) =>
+        releases.OrderBy(SortYear).ThenByDescending(DatePrecision).ThenBy(a => a.ReleaseDate, StringComparer.Ordinal);
+
     public static string ArtistLine(this SimpleTrackDto t) => TrackArtists(t.Artists);
 
     public static string ArtistLine(this TrackDto t) => TrackArtists(t.Artists);

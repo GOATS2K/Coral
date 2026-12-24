@@ -1,6 +1,6 @@
-using System.Text;
 using Coral.Database;
 using Coral.Database.Models;
+using Coral.Services.Indexer;
 using Diacritics.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Spectre.Console;
@@ -55,9 +55,9 @@ internal class RebuildSearchTextCommand : AsyncCommand<RebuildSearchTextCommand.
             .Include(t => t.Artists)
                 .ThenInclude(a => a.Artist)
             .Include(t => t.Album)
-                .ThenInclude(a => a.Label)
             .Include(t => t.Genre)
             .ToListAsync();
+        var labels = await _dbContext.RecordLabels.ToDictionaryAsync(l => l.Id, l => l.Name);
 
         _console.MarkupLine($"[yellow]Rebuilding SearchText for {tracks.Count} tracks...[/]");
 
@@ -68,7 +68,7 @@ internal class RebuildSearchTextCommand : AsyncCommand<RebuildSearchTextCommand.
 
                 foreach (var track in tracks)
                 {
-                    track.SearchText = BuildTrackSearchText(track);
+                    track.SearchText = BuildTrackSearchText(track, labels);
                     task.Increment(1);
                 }
 
@@ -150,69 +150,25 @@ internal class RebuildSearchTextCommand : AsyncCommand<RebuildSearchTextCommand.
         _console.MarkupLine("[green]FTS tables rebuilt.[/]");
     }
 
-    private static string BuildTrackSearchText(Track track)
-    {
-        var sb = new StringBuilder();
-        sb.Append(track.Title);
+    // The same rules as a scan (TrackSearchText, AlbumSearchText)
+    private static string BuildTrackSearchText(Track track, Dictionary<Guid, string> labels) =>
+        TrackSearchText.Build(track.Title,
+            (track.Artists ?? []).Select(a => a.Artist.Name),
+            track.Album?.Name ?? "",
+            track.Album?.ReleaseYear,
+            track.Genre?.Name,
+            track.OwnLabelId is { } id ? labels.GetValueOrDefault(id) : null,
+            track.OwnCatalogNumber,
+            track.OwnUpc,
+            track.Isrc);
 
-        foreach (var artist in track.Artists ?? Enumerable.Empty<ArtistWithRole>())
-        {
-            sb.Append(' ').Append(artist.Artist.Name);
-        }
-
-        if (track.Album != null)
-        {
-            sb.Append(' ').Append(track.Album.Name);
-            if (track.Album.ReleaseYear.HasValue)
-                sb.Append(' ').Append(track.Album.ReleaseYear.Value);
-            if (track.Album.Label != null)
-            {
-                sb.Append(' ').Append(track.Album.Label.Name);
-                if (!string.IsNullOrEmpty(track.Album.CatalogNumber))
-                    sb.Append(' ').Append(track.Album.CatalogNumber);
-            }
-        }
-
-        if (track.Genre != null)
-            sb.Append(' ').Append(track.Genre.Name);
-
-        if (!string.IsNullOrEmpty(track.Isrc))
-            sb.Append(' ').Append(track.Isrc);
-
-        // Store both original (for exact match) and normalized (for diacritics-insensitive match)
-        var original = sb.ToString().ToLowerInvariant();
-        var normalized = original.RemoveDiacritics();
-        return original == normalized ? original : $"{original} {normalized}";
-    }
-
-    private static string BuildAlbumSearchText(Album album)
-    {
-        var sb = new StringBuilder();
-        sb.Append(album.Name);
-
-        foreach (var artist in album.Artists ?? Enumerable.Empty<ArtistWithRole>())
-        {
-            sb.Append(' ').Append(artist.Artist.Name);
-        }
-
-        if (album.ReleaseYear.HasValue)
-            sb.Append(' ').Append(album.ReleaseYear.Value);
-
-        // Get genre from first track (albums don't have direct genre)
-        var genre = album.Tracks?.FirstOrDefault()?.Genre;
-        if (genre != null)
-            sb.Append(' ').Append(genre.Name);
-
-        if (album.Label != null)
-        {
-            sb.Append(' ').Append(album.Label.Name);
-            if (!string.IsNullOrEmpty(album.CatalogNumber))
-                sb.Append(' ').Append(album.CatalogNumber);
-        }
-
-        // Store both original (for exact match) and normalized (for diacritics-insensitive match)
-        var original = sb.ToString().ToLowerInvariant();
-        var normalized = original.RemoveDiacritics();
-        return original == normalized ? original : $"{original} {normalized}";
-    }
+    private static string BuildAlbumSearchText(Album album) =>
+        AlbumSearchText.Build(album.Name,
+            (album.Artists ?? []).Select(a => a.Artist.Name),
+            album.ReleaseYear,
+            // Get genre from first track (albums don't have direct genre)
+            album.Tracks?.FirstOrDefault()?.Genre?.Name,
+            album.Label?.Name,
+            album.CatalogNumber,
+            album.Upc);
 }

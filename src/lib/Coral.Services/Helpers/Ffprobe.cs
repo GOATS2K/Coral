@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using CliWrap;
 using CliWrap.Buffered;
+using Coral.Encoders;
 using Microsoft.Extensions.Logging;
 
 namespace Coral.Services.Helpers;
@@ -25,6 +26,7 @@ public static class Ffprobe
                     .Add("-print_format").Add("json")
                     .Add("-show_format")
                     .Add("-show_streams")
+                    .Add(CommonEncoderMethods.LocalFilesOnly)
                     .Add(filePath))
                 .ExecuteBufferedAsync(cancellationToken);
 

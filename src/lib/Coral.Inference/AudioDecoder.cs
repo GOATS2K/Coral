@@ -20,6 +20,7 @@ internal static class AudioDecoder
     private static string[] Arguments(string path) =>
     [
         "-v", "error", "-nostdin", "-threads", "1",
+        "-protocol_whitelist", "file", // a "song" that is really a playlist can name web addresses; ffmpeg would open them
         "-i", path,
         "-map", "0:a:0", "-af", "aformat=sample_fmts=flt:channel_layouts=mono|stereo",
         "-c:a", "pcm_f32le", "-f", "wav", "-",

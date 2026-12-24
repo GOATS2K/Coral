@@ -7,6 +7,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Platform;
 using Avalonia.VisualTree;
 using Coral.Desktop.ViewModels;
+using Coral.Desktop.Views.Controls;
 
 namespace Coral.Desktop.Views;
 
@@ -137,6 +138,7 @@ public partial class MainWindow : Window
                 Avalonia.Threading.Dispatcher.UIThread.Post(HideWindow);
             }
         };
+        AttachEdges();
         PositionChanged += (_, _) =>
         {
             PlaceChanged();
@@ -179,6 +181,7 @@ public partial class MainWindow : Window
                 if (e.PropertyName == nameof(ShellViewModel.Modal)) QuickSearchFocus(shell.Modal);
                 if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) Scroller.Offset = default;
                 if (e.PropertyName == nameof(ShellViewModel.Tablet)) ApplyLayoutMode(shell.Tablet);
+                if (e.PropertyName == nameof(ShellViewModel.NowPlayingOpen)) ApplyBars();
                 if (e.PropertyName == nameof(ShellViewModel.ShownZoom)) Zoom.Shared.Set(shell.ShownZoom);
                 // The banner's menu goes with the banner.
                 if (e.PropertyName == nameof(ShellViewModel.Toast) && shell.Toast is not { OpensMenu: true }) _bannerMenu?.Hide();
@@ -200,32 +203,94 @@ public partial class MainWindow : Window
     private void UpdateLayoutMode()
     {
         if (Shell is not { } shell || ClientSize.Width <= 0) return;
-        var tablet = ClientSize.Width / Zoom.Shared.Value < ShellViewModel.TabletBelow;
-        if (tablet == shell.Tablet)
-        {
-            ApplyLayoutMode(tablet);
-            return;
-        }
-        // Typing in one search field: the other one takes over, with the caret where it was.
-        var typing = FocusManager?.GetFocusedElement() is TextBox box && (box == Search || box == PageSearchBox()) ? box : null;
-        var caret = typing?.CaretIndex ?? 0;
+        var tablet = LayoutWidth < ShellViewModel.TabletBelow;
         shell.Tablet = tablet;
         ApplyLayoutMode(tablet);
+    }
+
+    /// <summary>The rail or the sidebar. Typing in one search field: the other one takes over, with the caret where it was.</summary>
+    private void ShowRail(ShellViewModel shell, bool rail)
+    {
+        if (rail == shell.RailShown) return;
+        var typing = FocusManager?.GetFocusedElement() is TextBox box && (box == Search || box == PageSearchBox()) ? box : null;
+        var caret = typing?.CaretIndex ?? 0;
+        shell.RailShown = rail;
         if (typing is not null) Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusSearchField(caret), Avalonia.Threading.DispatcherPriority.Loaded);
     }
 
-    /// <summary>The Search page's own field (tablet), when the Search page is open.</summary>
+    /// <summary>The Search page's own field (with the rail), when the Search page is open.</summary>
     private TextBox? PageSearchBox() =>
         this.GetVisualDescendants().OfType<SearchView>().FirstOrDefault()?.FindControl<TextBox>("PageSearchBox");
 
-    /// <summary>The rail's 76 or the sidebar's 240; the Up next panel beside the content, or over it with the panel shadow.</summary>
+    /// <summary>The Up next panel beside the content, or over it with the panel shadow.</summary>
     private void ApplyLayoutMode(bool tablet)
     {
-        Frame.ColumnDefinitions[0].Width = new GridLength(tablet ? 76 : 240);
         Avalonia.Controls.Grid.SetColumn(UpNextHost, tablet ? 1 : 2);
         Avalonia.Controls.Grid.SetColumnSpan(UpNextHost, tablet ? 2 : 1);
         if (tablet) UpNextHost[!Border.BoxShadowProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("PanelShadow");
         else UpNextHost.ClearValue(Border.BoxShadowProperty);
+        ApplyBars();
+    }
+
+    // MARK: The edges of the sidebar and Up next
+
+    /// <summary>The width of a bar while its edge is dragged; the preferences get it at the end.</summary>
+    private double? _draggedSidebar, _draggedUpNext;
+
+    private void AttachEdges()
+    {
+        SidebarEdge.Room = () => Room(shown => shown.Sidebar);
+        UpNextEdge.Room = () => Room(shown => shown.UpNext);
+        SidebarEdge.Moved += width =>
+        {
+            _draggedSidebar = width;
+            ApplyBars();
+        };
+        UpNextEdge.Moved += width =>
+        {
+            _draggedUpNext = width;
+            ApplyBars();
+        };
+        SidebarEdge.Chosen += width =>
+        {
+            _draggedSidebar = null;
+            if (width is { } chosen && Shell is { } shell) shell.SidebarWidth = chosen;
+            ApplyBars();
+        };
+        UpNextEdge.Chosen += width =>
+        {
+            _draggedUpNext = null;
+            if (width is { } chosen && Shell is { } shell) shell.UpNextWidth = chosen;
+            ApplyBars();
+        };
+    }
+
+    /// <summary>The window's width in the app's own units.</summary>
+    private double LayoutWidth => ClientSize.Width / Zoom.Shared.Value;
+
+    private Services.ShownBars ShownBars(ShellViewModel shell) => Services.BarWidths.Show(
+        LayoutWidth, _draggedSidebar ?? shell.SidebarWidth, _draggedUpNext ?? shell.UpNextWidth, shell.NowPlayingOpen);
+
+    /// <summary>What an edge starts from: its bar's width, and the most it can take before the content gets under its minimum.</summary>
+    private BarRoom Room(Func<Services.ShownBars, double> bar)
+    {
+        if (Shell is not { } shell) return new BarRoom(0, 0);
+        var shown = ShownBars(shell);
+        var content = LayoutWidth - shown.Sidebar - shown.UpNext;
+        return new BarRoom(bar(shown), bar(shown) + content - Services.BarWidths.ContentMin);
+    }
+
+    /// <summary>The widths of the sidebar and Up next. In the tablet layout: the rail's 76 and 360, with no edges.</summary>
+    private void ApplyBars()
+    {
+        if (Shell is not { } shell || ClientSize.Width <= 0) return;
+        var narrow = Services.BarWidths.Sidebar.Narrow!.Value;
+        var shown = shell.Tablet ? new Services.ShownBars(narrow, Services.BarWidths.UpNext.Normal) : ShownBars(shell);
+        ShowRail(shell, shown.Sidebar == narrow);
+        Frame.ColumnDefinitions[0].Width = new GridLength(shown.Sidebar);
+        UpNextHost.Width = shown.UpNext;
+        SidebarEdge.IsVisible = !shell.Tablet;
+        UpNextEdge.IsVisible = shell.NowPlayingOpen && LayoutWidth >= Services.BarWidths.UpNextMovesFrom;
     }
 
     /// <summary>The press that light-dismisses a menu, which a ContextMenu passes on to the control under it.</summary>
@@ -340,10 +405,10 @@ public partial class MainWindow : Window
     /// <summary>The pointer of the last press (see the Holding handler).</summary>
     private IPointer? _pressing;
 
-    /// <summary>Up from the first recent search: back to the search field (the sidebar's, or the Search page's in tablet).</summary>
+    /// <summary>Up from the first recent search: back to the search field (the sidebar's, or the Search page's with the rail).</summary>
     public void FocusSearchField(int? caret = null)
     {
-        var field = Shell is { Tablet: true } ? PageSearchBox() : Search;
+        var field = Shell is { RailShown: true } ? PageSearchBox() : Search;
         if (field is null) return;
         field.Focus(NavigationMethod.Directional);
         if (caret is { } at) field.CaretIndex = Math.Min(at, field.Text?.Length ?? 0);
@@ -558,7 +623,7 @@ public partial class MainWindow : Window
     public void Find()
     {
         if (Shell is not { } shell) return;
-        if (shell.Tablet) shell.OpenSearch();
+        if (shell.RailShown) shell.OpenSearch();
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             FocusSearchField();

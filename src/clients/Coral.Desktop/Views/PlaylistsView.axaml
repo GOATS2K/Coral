@@ -8,7 +8,7 @@
              x:DataType="vm:PlaylistsPageViewModel">
   <StackPanel Margin="32,0,32,24">
     <TextBlock Classes="h1" Text="Playlists" Margin="0,0,0,24" />
-    <!-- Favourites / Recently played / Tracks: 80px tiles. Tracks only in the tablet window: the sidebar has its row. -->
+    <!-- Favourites / Recently played / Tracks: 80px tiles. Tracks only with the rail: the sidebar has its row. -->
     <ItemsControl ItemsSource="{Binding Library}" Margin="0,0,-16,48">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
@@ -20,7 +20,7 @@
           <Button.IsVisible>
             <MultiBinding Converter="{x:Static BoolConverters.Or}">
               <Binding Path="!SidebarRow" />
-              <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).Tablet" FallbackValue="False" />
+              <Binding Path="$parent[Window].((vm:ShellViewModel)DataContext).RailShown" FallbackValue="False" />
             </MultiBinding>
           </Button.IsVisible>
           <!-- The Pill fill with the glass pill edge. -->
@@ -67,18 +67,7 @@
       </Button>
       <TextBlock Text="Make a playlist here, or with Add to playlist in any track’s ··· menu." FontSize="15" LineHeight="22" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
     </StackPanel>
-    <ItemsControl ItemsSource="{Binding Playlists}" Margin="0,0,-24,0" ClipToBounds="False">
-      <ItemsControl.ItemsPanel>
-        <ItemsPanelTemplate>
-          <UniformGrid Columns="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CardColumns}" />
-        </ItemsPanelTemplate>
-      </ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate DataType="vm:CardViewModel">
-          <v:CardTile Margin="0,0,24,24" />
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <v:CardGrid Cards="{Binding Playlists}" />
     <!-- Downloaded only hid everything. -->
     <v:FilterEmptyView />
   </StackPanel>

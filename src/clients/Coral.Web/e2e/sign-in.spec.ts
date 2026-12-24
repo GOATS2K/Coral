@@ -144,3 +144,23 @@ test('not allowed: the page has the fields only', async ({ page }) => {
   await expect(card(page)).toBeHidden()
   await expect(noPassword(page)).toBeHidden()
 })
+
+test('a server reset since then opens setup', async ({ page, server }) => {
+  server.localRefusal = 409
+  await signedOut(page, server)
+  await expect(card(page)).toBeVisible()
+  server.setup = true
+  await signIn(page).click()
+  await expect(page.getByRole('heading', { name: 'Create the admin account' })).toBeVisible()
+})
+
+test('a server that stopped: Can’t reach Coral, then the card again', async ({ page, server }) => {
+  await signedOut(page, server)
+  await expect(card(page)).toBeVisible()
+  server.localRefusal = 503
+  await signIn(page).click()
+  await expect(page.getByRole('alert')).toContainText('Can’t reach Coral')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(card(page)).toBeVisible()
+  await expect(signIn(page)).toBeEnabled()
+})

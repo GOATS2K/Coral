@@ -45,6 +45,8 @@ extension Downloads {
         } catch {
             Self.log.error("job for \(i.title, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             guard listed() else { return }
+            // Another session is signed in by now: it asks for its own job.
+            if let current = app?.api, current !== api { return }
             failed.insert(i.id)
         }
         run()

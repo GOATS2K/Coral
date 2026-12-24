@@ -66,7 +66,7 @@ extension Downloads {
         let mobile = mobileAllowed
         var room = Self.maxQueued - flights.count
         var started = 0
-        for i in items.reversed() where room > 0 && i.jobId != nil && !failed.contains(i.id) && !replanning.contains(i.id) {
+        for i in items.reversed() where room > 0 && i.jobId != nil && !failed.contains(i.id) && !needsLinks.contains(i.id) {
             for e in i.entries where room > 0 && flights[e.track.id] == nil && wanted(e) {
                 guard let link = e.link, let url = app?.api?.rebase(link) ?? URL(string: link) else { continue }
                 let tag = DownloadTag(item: i.id, track: e.track.id, container: Self.container(e))
@@ -237,8 +237,13 @@ extension Downloads {
             PlayLog.add("download \(tag.track) “\(title)”: HTTP \(status)")
             guard current else { return }
             guard entry != nil else { return }
-            // An expired link, or a job the server forgot: plan again.
-            if status == 403 || status == 404 || status == 410 { await replan(tag.item) } else { mark(tag.item, tag.track, error: "HTTP \(status)") }
+            // An expired link (401), or a job or track the server forgot: new links. A new link that is refused too
+            // fails the track, or it would be asked for again and again. Signed out, it waits for the sign-in.
+            let refused = [401, 403, 404, 410].contains(status)
+            let again = app?.api != nil && refusedLinks[tag.item]?.contains(tag.track) == true
+            guard refused, !again else { return mark(tag.item, tag.track, error: "HTTP \(status)") }
+            refusedLinks[tag.item, default: []].insert(tag.track)
+            await replan(tag.item)
             return
         }
         guard wantedElsewhere else {
@@ -247,20 +252,30 @@ extension Downloads {
             return
         }
         landed(tag.track, tag.container, size: size)
+        refusedLinks[tag.item]?.remove(tag.track)
         Self.log.notice("saved \(tag.fileName, privacy: .public)")
         // An older task brought the file (its link expired, then it finished after all): the track's current task
         // would fetch the same file again.
         if !current { cancelFlights { $0.key == tag.track && $0.value.container == tag.container } }
     }
 
-    /// Plans an item again (its links expired). Its other tasks hold the same old links: they go, and the new
-    /// links start.
+    /// Plans an item again (its links are refused). Its other tasks hold the same old links: they go, and the new
+    /// links start. With nobody signed in there are no new links: the item waits for the next sign-in (`resume`).
     func replan(_ id: String) async {
-        guard replanning.insert(id).inserted else { return }
+        guard needsLinks.insert(id).inserted else { return }
         cancelFlights { $0.value.item == id }
+        guard app?.api != nil else {
+            Self.log.notice("signed out: \(id, privacy: .public) waits for new links")
+            failed.insert(id)
+            return
+        }
         await createJob(id)
-        replanning.remove(id)
-        run()
+    }
+
+    /// The item starts over (added again, stopped or removed): earlier refusals don't count.
+    func forgetRefusals(_ id: String) {
+        needsLinks.remove(id)
+        refusedLinks[id] = nil
     }
 
     /// The requests may use mobile data and Low Data Mode ("Download on mobile data"). On mobile data with it off,

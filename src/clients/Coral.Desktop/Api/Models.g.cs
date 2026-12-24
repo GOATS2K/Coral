@@ -543,6 +543,14 @@ public sealed record LeaveRequestDto
     public required string ConnectionId { get; init; }
 }
 
+public sealed record ListenSettings
+{
+    [JsonPropertyName("address")]
+    public required string Address { get; init; }
+    [JsonPropertyName("port")]
+    public required int Port { get; init; }
+}
+
 public sealed record LocalLoginRequest
 {
     [JsonPropertyName("device")]
@@ -978,6 +986,8 @@ public sealed record ServerConfiguration
     public required AuthSettings Auth { get; init; }
     [JsonPropertyName("updateCheck")]
     public required UpdateCheckSettings UpdateCheck { get; init; }
+    [JsonPropertyName("listen")]
+    public required ListenSettings Listen { get; init; }
 }
 
 public sealed record ServerVersionDto

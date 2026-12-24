@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Coral.Configuration;
 using DuckDB.NET.Data;
 using Microsoft.Extensions.Logging;
@@ -42,6 +43,15 @@ public interface IEmbeddingService
     /// Tracks without an embedding are left out.
     /// </summary>
     Task<Dictionary<Guid, double>> GetDistancesAsync(float[] point, IReadOnlyCollection<Guid> trackIds);
+
+    /// <summary>Stores the track's chroma fingerprint, in place of any older one.</summary>
+    Task InsertFingerprintAsync(Guid trackId, Coral.Inference.ChromaFingerprint fingerprint);
+
+    /// <summary>Tracks with an embedding and no fingerprint of <paramref name="version"/>: analysed before fingerprints.</summary>
+    Task<List<Guid>> GetTrackIdsWithoutFingerprintAsync(int version);
+
+    /// <summary>Every fingerprint of <paramref name="version"/>.</summary>
+    Task<List<Coral.Services.Mixes.StoredFingerprint>> GetFingerprintsAsync(int version);
 }
 
 /// <summary>A track near a seed, and its cosine distance to it.</summary>
@@ -99,6 +109,7 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     {
         _connectionString = $"Data Source={databasePath};memory_limit={memoryLimit}";
         _logger = logger;
+        _fingerprintWriter = WriteFingerprintsAsync();
     }
 
     /// <summary>
@@ -118,6 +129,7 @@ public class EmbeddingService : IEmbeddingService, IDisposable
     {
         _connectionString = connection;
         _logger = logger;
+        _fingerprintWriter = WriteFingerprintsAsync();
     }
 
     private async Task<WriteLock> LockWritesAsync()
@@ -179,6 +191,15 @@ public class EmbeddingService : IEmbeddingService, IDisposable
                 track_id UUID PRIMARY KEY,
                 error_message VARCHAR,
                 failed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )";
+        await command.ExecuteNonQueryAsync();
+
+        // Chroma fingerprints for finding tracks in a mix (Coral.Inference.Chroma), about 10 KB a track
+        command.CommandText = @"
+            CREATE TABLE IF NOT EXISTS track_fingerprints (
+                track_id UUID PRIMARY KEY,
+                version INTEGER NOT NULL,
+                frames BLOB NOT NULL
             )";
         await command.ExecuteNonQueryAsync();
 
@@ -291,6 +312,7 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         }
 
         var deletedCount = await command.ExecuteNonQueryAsync();
+        await DeleteFingerprintsAsync(trackIdList);
         if (deletedCount > 0)
         {
             _logger.LogInformation("Deleted {Count} embeddings from DuckDB", deletedCount);
@@ -610,6 +632,101 @@ public class EmbeddingService : IEmbeddingService, IDisposable
         return Convert.ToInt64(command.ExecuteScalar());
     }
 
+    /// <summary>A change to the fingerprints table, and the caller waiting for it.</summary>
+    private sealed record FingerprintWrite(Func<DuckDBConnection, Task> Work, TaskCompletionSource Done);
+
+    /// <summary>
+    /// Changes to the fingerprints table, made one at a time by <see cref="WriteFingerprintsAsync"/>. Two upserts of the
+    /// same track at once failed on its key, and with more at once DuckDB failed with an internal error ("Could not
+    /// find node in column segment tree").
+    /// </summary>
+    private readonly Channel<FingerprintWrite> _fingerprintWrites =
+        Channel.CreateUnbounded<FingerprintWrite>(new UnboundedChannelOptions { SingleReader = true });
+
+    private readonly Task _fingerprintWriter;
+
+    public Task InsertFingerprintAsync(Guid trackId, Coral.Inference.ChromaFingerprint fingerprint) =>
+        WriteFingerprints(async connection =>
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "INSERT OR REPLACE INTO track_fingerprints (track_id, version, frames) VALUES ($1, $2, $3)";
+            command.Parameters.Add(new DuckDBParameter(trackId.ToString()));
+            command.Parameters.Add(new DuckDBParameter(fingerprint.Version));
+            command.Parameters.Add(new DuckDBParameter(fingerprint.Frames));
+            await command.ExecuteNonQueryAsync();
+        });
+
+    private Task DeleteFingerprintsAsync(IReadOnlyList<Guid> trackIds) =>
+        WriteFingerprints(async connection =>
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"DELETE FROM track_fingerprints WHERE track_id IN ({Placeholders(trackIds.Count, 1)})";
+            foreach (var id in trackIds) command.Parameters.Add(new DuckDBParameter(id.ToString()));
+            await command.ExecuteNonQueryAsync();
+        });
+
+    private async Task WriteFingerprints(Func<DuckDBConnection, Task> work)
+    {
+        var write = new FingerprintWrite(work, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        if (!_fingerprintWrites.Writer.TryWrite(write)) throw new ObjectDisposedException(nameof(EmbeddingService));
+        await write.Done.Task;
+    }
+
+    private async Task WriteFingerprintsAsync()
+    {
+        await Task.Yield();
+        await foreach (var write in _fingerprintWrites.Reader.ReadAllAsync())
+        {
+            try
+            {
+                using var connection = Connection();
+                await connection.OpenAsync();
+                await write.Work(connection);
+                write.Done.SetResult();
+            }
+            catch (Exception ex)
+            {
+                write.Done.SetException(ex);
+            }
+        }
+    }
+
+    public Task<List<Guid>> GetTrackIdsWithoutFingerprintAsync(int version) => OnOwnThread(() =>
+    {
+        using var connection = Connection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+            SELECT e.track_id FROM track_embeddings e
+            LEFT JOIN track_fingerprints f ON f.track_id = e.track_id
+            WHERE f.track_id IS NULL OR f.version <> $1
+            ORDER BY e.track_id";
+        command.Parameters.Add(new DuckDBParameter(version));
+        using var reader = command.ExecuteReader();
+        var ids = new List<Guid>();
+        while (reader.Read()) ids.Add(reader.GetGuid(0));
+        return ids;
+    });
+
+    public Task<List<Coral.Services.Mixes.StoredFingerprint>> GetFingerprintsAsync(int version) => OnOwnThread(() =>
+    {
+        using var connection = Connection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT track_id, frames FROM track_fingerprints WHERE version = $1 ORDER BY track_id";
+        command.Parameters.Add(new DuckDBParameter(version));
+        using var reader = command.ExecuteReader();
+        var fingerprints = new List<Coral.Services.Mixes.StoredFingerprint>();
+        while (reader.Read())
+        {
+            using var blob = reader.GetStream(1);
+            using var bytes = new MemoryStream();
+            blob.CopyTo(bytes);
+            fingerprints.Add(new Coral.Services.Mixes.StoredFingerprint(reader.GetGuid(0), bytes.ToArray()));
+        }
+        return fingerprints;
+    });
+
     private record SeedRows(List<Seed> Seeds, long RowCount);
 
     private record Seed(Guid TrackId, float[] Embedding);
@@ -627,6 +744,8 @@ public class EmbeddingService : IEmbeddingService, IDisposable
 
     public void Dispose()
     {
+        _fingerprintWrites.Writer.TryComplete();
+        _fingerprintWriter.Wait();
         _keepOpen?.Dispose();
         _keepOpen = null;
     }

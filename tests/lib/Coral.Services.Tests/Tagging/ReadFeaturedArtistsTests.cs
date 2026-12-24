@@ -35,7 +35,7 @@ public class ReadFeaturedArtistsTests(DatabaseFixture fixture) : TransactionTest
         foreach (var file in Directory.GetFiles(TestDataRepository.GetTestFolder("Neptune - Discovery - 2022 - FLAC")))
             File.Copy(file, Path.Combine(album, Path.GetFileName(file)));
         var first = Directory.GetFiles(album, "01*.flac").Single();
-        var writer = new TagWriter(Path.Combine(_root, ".journal"), NullLogger<TagWriter>.Instance);
+        var writer = new TagWriter(NullLogger<TagWriter>.Instance);
         await writer.WriteAsync(first, new TagChanges(new Dictionary<string, string?> { ["artist"] = "Neptune feat. Moonlet" }), null, CancellationToken.None);
 
         var library = new MusicLibrary

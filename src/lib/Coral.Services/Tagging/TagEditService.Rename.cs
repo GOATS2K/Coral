@@ -67,52 +67,42 @@ public partial class TagEditService
         if (plan.Error != null)
             throw new ArgumentException(plan.Error);
 
-        // Written down before the first move: a rename cut off is finished or taken back at the next start (Recover)
+        // Every move written down before the first: a rename cut off is finished or taken back at the next start
         var record = undo.Begin(userId, "rename");
-        foreach (var r in plan.Results.Where(r => r.Changes))
-            record.Moves.Add(new UndoMove(r.TrackId, r.From, r.Target) { Moved = File.Exists(r.From) ? FileProof.Of(r.From) : null });
-        undo.Save(userId, record);
-        var results = new List<FileResultDto>();
-        var covers = CoverMoves(plan);
         var moving = plan.Results.Where(r => r.Changes).ToList();
         foreach (var r in moving)
         {
+            var proof = File.Exists(r.From) ? FileProof.Of(r.From) : null;
+            record.Steps.Add(new TagStep { Kind = TagStepKind.Move, Path = r.From, Target = r.Target, TrackId = r.TrackId, Old = proof, New = proof });
+        }
+        steps.Journal(userId, record);
+        var results = new List<FileResultDto>();
+        var covers = CoverMoves(plan);
+        foreach (var step in record.Steps.ToList())
+        {
             _progress.Set(userId, SaveKind.Rename, results.Count, moving.Count);
-            var track = tracks.First(t => t.Track.Id == r.TrackId);
+            var track = tracks.First(t => t.Track.Id == step.TrackId);
             var name = Path.GetFileName(track.Path);
-            if (!RenamePlanner.IsInside(r.Target, track.LibraryRoot))
+            if (!RenamePlanner.IsInside(step.Target, track.LibraryRoot))
             {
-                results.Add(new FileResultDto(r.TrackId, name, FileOutcome.NotSaved, CheckReason, false));
+                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, CheckReason, false));
                 continue;
             }
-            if (OperatingSystem.IsWindows() && playing.IsPlaying(r.TrackId))
+            var moved = OperatingSystem.IsWindows() && playing.IsPlaying(track.Track.Id)
+                ? new TagWriteResult(TagWriteOutcome.InUse)
+                : await RunMove(userId, record, step, cancellationToken);
+            if (moved.Outcome == TagWriteOutcome.InUse)
             {
-                await WaitRename(r.TrackId, r.Target, record, cancellationToken);
-                results.Add(new FileResultDto(r.TrackId, name, FileOutcome.Waiting, null, false));
+                // Windows can't rename a file that is open: it waits, and its move stays planned in this save
+                await WaitRename(track.Track.Id, step.Target, record, cancellationToken);
+                steps.Journal(userId, record);
+                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
                 continue;
             }
-            var moved = Move(track.Path, r.Target, record);
-            if (moved == TagWriteOutcome.InUse)
-            {
-                await WaitRename(r.TrackId, r.Target, record, cancellationToken);
-                results.Add(new FileResultDto(r.TrackId, name, FileOutcome.Waiting, null, false));
-                continue;
-            }
-            if (moved != TagWriteOutcome.Written)
-            {
-                results.Add(new FileResultDto(r.TrackId, name, FileOutcome.NotSaved,
-                    moved == TagWriteOutcome.ChangedSince ? SameNameReason : Reason(moved), false));
-                continue;
-            }
-            if (StopAt?.Invoke("moved") == true)
-                throw new OperationCanceledException("stopped");
-            // The track keeps its id: plays, favourites, playlists and analysis stay
-            track.Track.AudioFile.FilePath = r.Target;
-            await context.SaveChangesAsync(cancellationToken);
-            undo.Save(userId, record);
-            if (StopAt?.Invoke("saved") == true)
-                throw new OperationCanceledException("stopped");
-            results.Add(new FileResultDto(r.TrackId, name, FileOutcome.Saved, null, false));
+            results.Add(moved.Ok
+                ? new FileResultDto(track.Track.Id, name, FileOutcome.Saved, null, false)
+                : new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved,
+                    moved.Outcome is TagWriteOutcome.ChangedSince or TagWriteOutcome.NameTaken ? SameNameReason : Reason(moved), false));
         }
 
         // The cover image follows when the whole album's folder moved; then the old folder goes if nothing is left
@@ -121,62 +111,18 @@ public partial class TagEditService
             var folder = Path.GetDirectoryName(image)!;
             if (Directory.EnumerateFiles(folder).Any(DirectoryScanner.IsAudioPath))
                 continue;
-            Move(image, target, record);
-            undo.Save(userId, record);
+            var step = new TagStep { Kind = TagStepKind.Move, Path = image, Target = target, Old = FileProof.Of(image) };
+            step.New = step.Old;
+            record.Steps.Add(step);
+            steps.Journal(userId, record);
+            await RunMove(userId, record, step, cancellationToken);
         }
-        foreach (var folder in record.Moves.Select(m => Path.GetDirectoryName(m.From)!).Distinct())
+        foreach (var folder in record.Steps.Where(s => s.State == TagStepState.Done).Select(s => Path.GetDirectoryName(s.Path)!).Distinct())
             RemoveIfEmpty(folder);
 
-        undo.Finish(userId, record);
+        Finish(userId, record);
         var saved = results.Count(r => r.Outcome != FileOutcome.NotSaved);
         return new TagsSaveResultDto(results, saved, saved > 0);
-    }
-
-    /// <summary>Moves a file, never over another one; the folders it needs are made and remembered.</summary>
-    private TagWriteOutcome Move(string from, string to, UndoRecord record)
-    {
-        try
-        {
-            var folder = Path.GetDirectoryName(to)!;
-            if (!Directory.Exists(folder))
-            {
-                // Each folder made, from the top, so undo removes them if they are empty again
-                var made = new List<string>();
-                for (var f = folder; f != null && !Directory.Exists(f); f = Path.GetDirectoryName(f))
-                    made.Insert(0, f);
-                Directory.CreateDirectory(folder);
-                record.CreatedFolders.AddRange(made);
-            }
-            own.Add(from, to, Path.GetDirectoryName(from)!, folder);
-            var caseOnly = RenamePlanner.PathComparer.Equals(from, to);
-            if (File.Exists(to) && !caseOnly)
-                return TagWriteOutcome.ChangedSince;
-            File.Move(from, to, overwrite: false);
-            if (record.Moves.FirstOrDefault(m => m.From == from && m.To == to && !m.Done) is { } planned)
-            {
-                planned.Done = true;
-                planned.Moved = FileProof.Of(to);
-            }
-            else
-                record.Moves.Add(new UndoMove(null, from, to) { Done = true, Moved = FileProof.Of(to) });
-            return TagWriteOutcome.Written;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // The folder (or the one it goes to) doesn't let Coral make or remove files there
-            return TagWriteOutcome.NoAccess;
-        }
-        catch (IOException e)
-        {
-            if (!Directory.Exists(Path.GetDirectoryName(from)))
-                return TagWriteOutcome.DriveGone;
-            if (OperatingSystem.IsWindows() && (e.HResult & 0xFFFF) is 32 or 33)
-                return TagWriteOutcome.InUse;
-            if (File.Exists(to))
-                return TagWriteOutcome.ChangedSince;
-            logger.LogWarning(e, "Coral could not move {From} to {To}", from, to);
-            return TagWriteOutcome.CheckFailed;
-        }
     }
 
     private void RemoveIfEmpty(string folder)
@@ -195,7 +141,7 @@ public partial class TagEditService
         }
     }
 
-    private async Task WaitRename(Guid trackId, string target, UndoRecord record, CancellationToken cancellationToken)
+    private async Task WaitRename(Guid trackId, string target, TagOperation record, CancellationToken cancellationToken)
     {
         record.PendingRenames.Add(trackId);
         var row = await context.PendingRenames.FirstOrDefaultAsync(r => r.TrackId == trackId, cancellationToken);
@@ -221,128 +167,26 @@ public partial class TagEditService
                 context.PendingRenames.Remove(row);
                 continue;
             }
-            // The save that planned this move gets it as done, with the folders it made, so its Undo moves it back
-            var owner = undo.All().FirstOrDefault(r => r.Record.Moves.Any(m => m.TrackId == row.TrackId && !m.Done
-                && m.From == file.FilePath && m.To == row.TargetPath));
-            var moved = Move(file.FilePath, row.TargetPath, owner.Record ?? Scratch("rename"));
-            if (moved == TagWriteOutcome.InUse)
+            var from = file.FilePath;
+            var proof = File.Exists(from) ? FileProof.Of(from) : null;
+            var moved = await RunWaiting(row.TrackId, async operation =>
+            {
+                var step = new TagStep { Kind = TagStepKind.Move, Path = from, Target = row.TargetPath, TrackId = row.TrackId, Old = proof, New = proof };
+                operation.Steps.Add(step);
+                steps.Journal(Guid.Empty, operation);
+                return (await RunMove(Guid.Empty, operation, step, cancellationToken), step);
+            });
+            if (moved.Outcome == TagWriteOutcome.InUse)
                 continue;
-            if (owner.Record is { } record)
+            if (moved.Ok)
             {
-                if (moved == TagWriteOutcome.Written)
-                    record.PendingRenames.Remove(row.TrackId);
-                undo.Save(owner.UserId, record);
-            }
-            if (moved == TagWriteOutcome.Written)
-            {
-                RemoveIfEmpty(Path.GetDirectoryName(file.FilePath)!);
-                file.FilePath = row.TargetPath;
+                RemoveIfEmpty(Path.GetDirectoryName(from)!);
                 done.Add(row.TrackId);
             }
             else
-                logger.LogWarning("Coral could not rename {Path} as it waited to ({Outcome})", file.FilePath, moved);
+                logger.LogWarning("Coral could not rename {Path} as it waited to ({Outcome})", from, moved.Outcome);
             context.PendingRenames.Remove(row);
         }
         return done;
-    }
-
-    /// <summary>Tests: returns true to stop a rename at a step ("moved", "saved") as a crash would.</summary>
-    internal Func<string, bool>? StopAt { get; set; }
-
-    /// <summary>
-    /// At start, before any scan: a rename a crash cut off is finished or taken back in the library, file by file, by
-    /// where the file is. Only a save that isn't finished: a finished one leaves nothing for a start to do. Recover
-    /// never moves, deletes or hides a file. It only points the track at the end where its own file is (the size and
-    /// time the move kept), so the track keeps its id, plays and playlists. A file at both ends, or one that isn't
-    /// the moved file, is left as it is, and so is the track.
-    /// </summary>
-    public async Task Recover(CancellationToken cancellationToken)
-    {
-        foreach (var (userId, record) in undo.All().Where(r => !r.Record.Finished).ToList())
-        {
-            foreach (var move in record.Moves)
-            {
-                var (atFrom, atTo) = WhereIs(move);
-                if (atFrom && atTo)
-                {
-                    logger.LogWarning("A rename was cut off and both {From} and {To} are there; Coral leaves both", move.From, move.To);
-                    continue;
-                }
-                if (atTo && move.Moved is { } proof && !RenamePlanner.PathComparer.Equals(move.From, move.To) && !proof.SameAs(move.To))
-                {
-                    logger.LogWarning("A rename was cut off and {To} is another file; Coral leaves it", move.To);
-                    continue;
-                }
-                move.Done = atTo && !atFrom;
-                if (move.TrackId is not { } trackId)
-                    continue;
-                var file = await context.Tracks.Where(t => t.Id == trackId).Select(t => t.AudioFile).FirstOrDefaultAsync(cancellationToken);
-                var now = atTo ? move.To : atFrom ? move.From : null;
-                if (file != null && now != null && file.FilePath != now && (file.FilePath == move.From || file.FilePath == move.To))
-                {
-                    logger.LogInformation("A rename was cut off; {Path} is where the file is", now);
-                    file.FilePath = now;
-                }
-            }
-            await context.SaveChangesAsync(cancellationToken);
-            undo.Finish(userId, record);
-        }
-        undo.Prune();
-    }
-
-    /// <summary>Which end of a move has the file. A name that only changes its case is told by the name on disk.</summary>
-    private static (bool AtFrom, bool AtTo) WhereIs(UndoMove move)
-    {
-        if (!RenamePlanner.PathComparer.Equals(move.From, move.To) || string.Equals(move.From, move.To, StringComparison.Ordinal))
-            return (File.Exists(move.From), File.Exists(move.To));
-        var folder = Path.GetDirectoryName(move.To)!;
-        var name = Directory.Exists(folder)
-            ? new DirectoryInfo(folder).EnumerateFiles().FirstOrDefault(f => RenamePlanner.PathComparer.Equals(f.Name, Path.GetFileName(move.To)))?.Name
-            : null;
-        if (name == null)
-            return (false, false);
-        var atTo = name == Path.GetFileName(move.To);
-        return (!atTo, atTo);
-    }
-
-    /// <summary>
-    /// Undo of a rename: every file back to its old name and folder, then the folders the rename made go. A file moves
-    /// back only while it is still the file the rename moved (its size and time); any other is somebody else's and stays,
-    /// with "This file changed since.", and its move is kept in <paramref name="left"/> for a second try.
-    /// </summary>
-    private async Task<List<FileResultDto>> UndoMoves(UndoRecord record, UndoRecord left, CancellationToken cancellationToken)
-    {
-        var results = new List<FileResultDto>();
-        // A rename that still waits is dropped: the file keeps its name
-        if (record.PendingRenames.Count > 0)
-        {
-            await context.PendingRenames.Where(r => record.PendingRenames.Contains(r.TrackId)).ExecuteDeleteAsync(cancellationToken);
-            results.AddRange(record.PendingRenames.Select(id => new FileResultDto(id, "", FileOutcome.Saved, null, false)));
-        }
-        if (record.Moves.Count == 0)
-            return results;
-        var back = Scratch("rename");
-        var roots = await context.MusicLibraries.Select(l => l.LibraryPath).ToListAsync(cancellationToken);
-        bool Inside(string path) => roots.Any(root => RenamePlanner.IsInside(path, root));
-        // The record is Coral's own, but its paths are checked as if they weren't: both ends in a music folder
-        foreach (var move in Enumerable.Reverse(record.Moves).Where(m => m.Done && Inside(m.From) && Inside(m.To)))
-        {
-            var file = await context.AudioFiles.FirstOrDefaultAsync(f => f.FilePath == move.To, cancellationToken);
-            var track = file == null ? null : await context.Tracks.FirstOrDefaultAsync(t => t.AudioFileId == file.Id, cancellationToken);
-            var outcome = move.Moved is { } proof && proof.SameAs(move.To) ? Move(move.To, move.From, back) : TagWriteOutcome.ChangedSince;
-            if (outcome == TagWriteOutcome.Written && file != null)
-                file.FilePath = move.From;
-            if (outcome != TagWriteOutcome.Written)
-                left.Moves.Insert(0, move);
-            if (track != null)
-                results.Add(new FileResultDto(track.Id, Path.GetFileName(move.From), outcome == TagWriteOutcome.Written ? FileOutcome.Saved : FileOutcome.NotSaved,
-                    outcome switch { TagWriteOutcome.Written => null, TagWriteOutcome.InUse => InUseReason, _ => ChangedSinceSave }, false));
-        }
-        await context.SaveChangesAsync(cancellationToken);
-        foreach (var folder in Enumerable.Reverse(record.CreatedFolders))
-            RemoveIfEmpty(folder);
-        foreach (var folder in record.Moves.Select(m => Path.GetDirectoryName(m.To)!).Distinct())
-            RemoveIfEmpty(folder);
-        return results;
     }
 }

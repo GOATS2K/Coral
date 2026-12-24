@@ -13,14 +13,12 @@ namespace Coral.Services.Tests.Tagging;
 public class TagWriterTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"coral-tag-writer-{Guid.NewGuid():N}");
-    private readonly string _journal;
     private readonly TagWriter _writer;
 
     public TagWriterTests()
     {
         Directory.CreateDirectory(_directory);
-        _journal = Path.Combine(_directory, "journal");
-        _writer = new TagWriter(_journal, NullLogger<TagWriter>.Instance);
+        _writer = new TagWriter(NullLogger<TagWriter>.Instance);
     }
 
     public void Dispose()
@@ -372,33 +370,6 @@ public class TagWriterTests : IDisposable
         Assert.Equal(TagWriteOutcome.CheckFailed, result.Outcome);
         Assert.Equal(original, await File.ReadAllBytesAsync(path));
         NoCopiesLeft();
-        Assert.Empty(Directory.EnumerateFiles(_journal));
-    }
-
-    [SkippableTheory]
-    [InlineData("flac", "Copy")]
-    [InlineData("flac", "Write")]
-    [InlineData("flac", "Verify")]
-    [InlineData("flac", "Swap")]
-    [InlineData("mp3-3", "Write")]
-    [InlineData("mp3-3", "Swap")]
-    [InlineData("opus", "Verify")]
-    [InlineData("ogg", "Swap")]
-    public async Task Write_PowerCutAtAnyStep_LeavesTheFileAndCleansUp(string format, string step)
-    {
-        Ffmpeg.SkipUnlessInstalled();
-        var path = await Make(format);
-        var original = await File.ReadAllBytesAsync(path);
-        var at = Enum.Parse<TagWriteStep>(step);
-        _writer.PullPlugAt = s => s == at;
-
-        await Write(path, Changes(("title", "Sun Song")));
-
-        Assert.Equal(original, await File.ReadAllBytesAsync(path));
-        // The next start removes the copy the cut left
-        new TagWriter(_journal, NullLogger<TagWriter>.Instance).CleanUpLeftovers();
-        NoCopiesLeft();
-        Assert.Equal(original, await File.ReadAllBytesAsync(path));
     }
 
     [SkippableFact]

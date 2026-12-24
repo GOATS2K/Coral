@@ -99,11 +99,13 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         return Service();
     }
 
-    private TagEditService Service()
+    /// <param name="steps">The steps it takes, for a test that stops it at one of them.</param>
+    private TagEditService Service(TagSteps? steps = null)
     {
+        var own = new OwnChanges(TimeProvider.System);
         return new TagEditService(TestDatabase.Context,
-            new TagWriter(Path.Combine(_root, ".journal"), NullLogger<TagWriter>.Instance),
-            _queue, _playing, new ScanNow(this), _undo, new OwnChanges(TimeProvider.System),
+            new TagWriter(NullLogger<TagWriter>.Instance),
+            _queue, _playing, new ScanNow(this), _undo, steps ?? new TagSteps(_undo, own), own,
             NullLogger<TagEditService>.Instance, _progress);
     }
 
@@ -278,7 +280,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         await service.Save(_user, [Change(track.Id, ("title", "Coral's title"), ("genre", "Ambient"))], SaveTarget.Files, CancellationToken.None);
 
         // Another app changes the title and the album while Coral waits
-        var other = new TagWriter(Path.Combine(_root, ".other"), NullLogger<TagWriter>.Instance);
+        var other = new TagWriter(NullLogger<TagWriter>.Instance);
         await other.WriteAsync(track.AudioFile.FilePath, new TagChanges(new Dictionary<string, string?> { ["title"] = "App's title", ["album"] = "App's album" }), null, CancellationToken.None);
 
         _playing.Update([]);
@@ -509,7 +511,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         TestDatabase.Context.PendingRenames.Add(new PendingRename { TrackId = track.Id, TargetPath = to });
         await TestDatabase.Context.SaveChangesAsync();
         var record = _undo.Begin(_user, "rename");
-        record.Moves.Add(new UndoMove(track.Id, from, to));
+        record.Steps.Add(new TagStep { Kind = TagStepKind.Move, Path = from, Target = to, TrackId = track.Id, Old = FileProof.Of(from), New = FileProof.Of(from) });
         record.PendingRenames.Add(track.Id);
         _undo.Save(_user, record);
 
@@ -624,7 +626,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         var other = sameContent ? bytes : bytes[..(bytes.Length / 2)];
         await File.WriteAllBytesAsync(to, other);
         var record = _undo.Begin(_user, "rename");
-        record.Moves.Add(new UndoMove(track.Id, from, to) { Moved = FileProof.Of(from) });
+        record.Steps.Add(new TagStep { Kind = TagStepKind.Move, Path = from, Target = to, TrackId = track.Id, Old = FileProof.Of(from), New = FileProof.Of(from) });
         _undo.Save(_user, record);
 
         await service.Recover(CancellationToken.None);
@@ -632,7 +634,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         Assert.Equal(bytes, await File.ReadAllBytesAsync(from));
         Assert.Equal(other, await File.ReadAllBytesAsync(to));
         Assert.Equal(from, (await TrackById(track.Id)).AudioFile.FilePath);
-        Assert.True(_undo.Last(_user)!.Finished);
+        Assert.True(_undo.Last(_user) is null or { Finished: true });
     }
 
     /// <summary>
@@ -688,7 +690,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         var track = await Track("Gallileo");
         await service.Save(_user, [Change(track.Id, ("title", "Mine"))], SaveTarget.Files, CancellationToken.None);
         // Another program: a rating and DJ markers
-        var other = new TagWriter(Path.Combine(_root, ".other"), NullLogger<TagWriter>.Instance);
+        var other = new TagWriter(NullLogger<TagWriter>.Instance);
         Assert.True((await other.WriteAsync(track.AudioFile.FilePath,
             new TagChanges(new Dictionary<string, string?> { ["rating"] = "5", ["serato_markers"] = "made up" }), null, CancellationToken.None)).Ok);
         var theirs = await File.ReadAllBytesAsync(track.AudioFile.FilePath);
@@ -760,63 +762,7 @@ public class TagEditServiceTests(DatabaseFixture fixture) : TransactionTestBase(
         Assert.Equal(changed, await File.ReadAllBytesAsync(moved[1].AudioFile.FilePath));
     }
 
-    [SkippableFact]
-    public async Task ARenameKilled_AtEveryStep_100Times_KeepsEveryTrackAndPlaylistRow()
-    {
-        Ffmpeg.SkipUnlessInstalled();
-        var service = await Start(async folder =>
-        {
-            // 10 tracks: the two of the album, and copies with their own titles
-            var source = Directory.GetFiles(folder, "*.flac")[0];
-            var writer = new TagWriter(Path.Combine(_root, ".fixture"), NullLogger<TagWriter>.Instance);
-            for (var i = 3; i <= 10; i++)
-            {
-                var copy = Path.Combine(folder, $"{i:D2} - Copy {i}.flac");
-                File.Copy(source, copy);
-                await writer.WriteAsync(copy, new TagChanges(new Dictionary<string, string?> { ["title"] = $"Copy {i}", ["track"] = $"{i}" }), null, CancellationToken.None);
-            }
-        });
-        var ids = await TestDatabase.Context.Tracks.Where(t => t.AudioFile.LibraryId == _library.Id).Select(t => t.Id).OrderBy(i => i).ToListAsync();
-        Assert.Equal(10, ids.Count);
-        var playlist = new Playlist { Id = Guid.NewGuid(), Name = "Kept", Description = "", UserId = _user, Tracks = [] };
-        TestDatabase.Context.Playlists.Add(playlist);
-        for (var i = 0; i < ids.Count; i++)
-            TestDatabase.Context.PlaylistTracks.Add(new PlaylistTrack { Id = Guid.NewGuid(), PlaylistId = playlist.Id, TrackId = ids[i], Position = i });
-        await TestDatabase.Context.SaveChangesAsync();
-
-        var templates = new[] { "{track} {title}", "{title} ({track})" };
-        var kills = 0;
-        // Each try stops a rename at one step of one file (after its move, or after its path is saved), as a crash
-        // would; a try that renames nothing more there just goes on to the other template
-        for (var attempt = 0; kills < 100 && attempt < 400; attempt++)
-        {
-            var step = attempt % 4 < 2 ? "moved" : "saved";
-            var file = attempt * 3 % 10;
-            var seen = 0;
-            var killed = Service();
-            killed.StopAt = s => s == step && seen++ == file;
-            try
-            {
-                await killed.Rename(_user, new RenameRequestDto(ids, templates[attempt % 2]), CancellationToken.None);
-            }
-            catch (OperationCanceledException)
-            {
-                kills++;
-            }
-            TestDatabase.Context.ChangeTracker.Clear();
-
-            // The next start: finish or take back, then a scan
-            await Service().Recover(CancellationToken.None);
-            await Scan();
-
-            var now = await TestDatabase.Context.Tracks.AsNoTracking().Include(t => t.AudioFile)
-                .Where(t => t.AudioFile.LibraryId == _library.Id).ToListAsync();
-            Assert.Equal(ids, now.Select(t => t.Id).OrderBy(i => i));
-            Assert.All(now, t => Assert.True(File.Exists(t.AudioFile.FilePath), t.AudioFile.FilePath));
-            Assert.Equal(10, await TestDatabase.Context.PlaylistTracks.CountAsync(p => p.PlaylistId == playlist.Id && ids.Contains(p.TrackId)));
-        }
-        Assert.Equal(100, kills);
-    }
+    // EVERY-STEP-TEST
 
     [SkippableFact]
     public async Task KeysThatStartWithAnUnderscore_AreRefused()

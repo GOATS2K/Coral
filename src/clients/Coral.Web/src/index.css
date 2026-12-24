@@ -1016,3 +1016,30 @@ dialog.qs::backdrop { background: var(--scrim); }
 /* The sidebar field's hint: "Ctrl K" (⌘K on macOS), gone while the field has focus or text. */
 .search-field .kbd { font: inherit; font-size: 13px; line-height: 18px; color: var(--secondary); flex: none; }
 .search-field:focus-within .kbd { display: none; }
+/* MARK: Edges that can be dragged: the sidebar and the right panel */
+/* Set by Edge.tsx on .app. Not inherited: else every element on the page gets new styles for each movement. */
+@property --side-user { syntax: '<length>'; inherits: false; initial-value: 240px; }
+@property --np-user { syntax: '<length>'; inherits: false; initial-value: 360px; }
+.edge { display: none; position: absolute; top: 0; bottom: 0; width: 9px; z-index: 12; cursor: col-resize; touch-action: none; outline: none; }
+@media (min-width: 1024px) {
+  .app { grid-template-columns: var(--side-user) minmax(0, 1fr) auto; }
+  .app[data-rail] .sidebar { display: none; }
+  .app[data-rail] .rail { display: flex; }
+  .edge.left { display: block; grid-column: 1 / 2; right: -5px; }
+}
+@media (min-width: 1100px) {
+  .app:has(> .np) { grid-template-columns: var(--side-user) minmax(0, 1fr) var(--np-user); }
+  .app > .np { width: 100%; }
+  .edge.right { display: block; grid-column: 3 / 4; left: -4px; }
+}
+.edge::after { content: ''; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: var(--accent-text); opacity: 0; transition: opacity .12s; }
+.edge:hover::after { opacity: .5; transition-delay: .15s; }
+.edge:active::after, .edge:focus-visible::after { opacity: 1; transition-delay: 0s; }
+body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; }
+.rail a.avatar { width: 28px; height: 28px; margin-bottom: 8px; border-radius: 50%; font-size: 13px; font-weight: 700; color: var(--avatar-ink); background: var(--brand); }
+.rail a.avatar:hover { box-shadow: 0 0 0 3px var(--row-hover); }
+/* While an edge is dragged, cards outside the window, buttons that only show on hover and blur are left out: a long page follows the mouse. */
+.cards > * { contain-intrinsic-size: auto 230px; }
+body.resizing .cards > * { content-visibility: auto; }
+body.resizing .card-hover { display: none; }
+body.resizing .app * { backdrop-filter: none !important; }

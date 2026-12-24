@@ -68,7 +68,9 @@ struct SignInView: View {
 
     private var filled: Bool { !server.isEmpty && (localSignIn || !username.isEmpty && !password.isEmpty) }
     /// With the keyboard up, or at the accessibility text sizes, the mark shrinks into a header.
-    private var compact: Bool { field != nil || typeSize.isAccessibilitySize }
+    private var wantsCompact: Bool { field != nil || typeSize.isAccessibilitySize }
+    /// The header on screen: `wantsCompact`, with Reduce Motion the large one an update later (see the onChange).
+    @State private var compact = false
 
     var body: some View {
         ScrollView {
@@ -81,6 +83,7 @@ struct SignInView: View {
                     }
                     .padding(.top, 16)
                     .padding(.bottom, 24)
+                    .transition(Self.crossfade)
                 } else {
                     VStack(spacing: -8) {
                         mark.frame(width: 176, height: 176)
@@ -89,6 +92,7 @@ struct SignInView: View {
                     }
                     .padding(.top, 97)
                     .padding(.bottom, 39)
+                    .transition(Self.crossfade)
                 }
                 form
             }
@@ -99,12 +103,18 @@ struct SignInView: View {
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background { Background() }
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: compact)
+        .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.86), value: compact)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: localSignIn)
         .environment(\.colorScheme, .dark)
         .modifier(StatusBarScheme(scheme: .dark))
         .onChange(of: error?.message) { _, message in
             if let message { AccessibilityNotification.Announcement(message).post() }
+        }
+        .onChange(of: wantsCompact, initial: true) { old, new in
+            // The keyboard's slide carries along a layout change made while it closes, also with Reduce Motion on. So
+            // with Reduce Motion the large header comes one update later, and the form takes its place at once. The
+            // small header comes at once: the keyboard starts to rise only after that update.
+            if reduceMotion, old, !new { Task { compact = new } } else { compact = new }
         }
         .onChange(of: server) {
             // Another server: the fields are back until it has answered.
@@ -133,19 +143,24 @@ struct SignInView: View {
         }
     }
 
-    /// The card and the fields crossfade. With Reduce Motion nothing else moves.
+    /// The card and the fields crossfade, and so do the large and the small mark. With Reduce Motion nothing slides: the
+    /// rest takes its new place at once.
     private static let crossfade = AnyTransition.opacity.animation(.easeInOut(duration: 0.2))
+
+    /// The large and the small header share their mark and title, so these fly between the two. With Reduce Motion each
+    /// header has its own, and they fade where they stand.
+    private func headerID(_ part: String) -> String { reduceMotion ? "\(part)-\(compact)" : part }
 
     private var mark: some View {
         Image("coral-mark").resizable().scaledToFit()
-            .matchedGeometryEffect(id: "mark", in: ns)
+            .matchedGeometryEffect(id: headerID("mark"), in: ns)
             .accessibilityHidden(true)
     }
 
     private func title(_ size: CGFloat) -> some View {
         Text("Coral").font(.system(size: size, weight: .bold)).tracking(-0.02 * size)
             .foregroundStyle(Self.text)
-            .matchedGeometryEffect(id: "title", in: ns)
+            .matchedGeometryEffect(id: headerID("title"), in: ns)
             .accessibilityAddTraits(.isHeader)
     }
 

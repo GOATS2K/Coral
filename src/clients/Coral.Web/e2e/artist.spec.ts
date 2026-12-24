@@ -255,3 +255,26 @@ test('300 releases on a phone: the pills never cover a heading', async ({ page, 
     }
   }
 })
+
+test('a content column 420 wide: the list fits, and the grid has one column', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'dragged bars are for big screens')
+  // The widest sidebar and Up next on a 1400 window leave the content its 420.
+  await page.setViewportSize({ width: 1400, height: 800 })
+  await page.addInitScript(() => { localStorage.setItem('coral.sideWidth', '420'); localStorage.setItem('coral.panelWidth', '560') })
+  await open(page)
+  await release(page, harbour.name).getByRole('button', { name: `Play ${harbour.name}` }).filter({ visible: true }).click()
+  await page.getByRole('region', { name: 'Player' }).filter({ visible: true }).getByRole('button', { name: /^Up next/ }).click()
+  await expect(page.locator('.np')).toBeVisible()
+  const content = page.locator('.content')
+  await expect.poll(() => content.evaluate((el) => el.offsetWidth)).toBeLessThan(440)
+  expect(await content.evaluate((el) => el.offsetWidth)).toBeGreaterThanOrEqual(420)
+  const fits = () => content.evaluate((el) => el.scrollWidth <= el.clientWidth)
+  await expect(release(page, harbour.name).getByRole('listitem').first()).toBeVisible()
+  expect(await fits()).toBe(true)
+  await page.getByRole('button', { name: 'Grid' }).click()
+  const cards = page.locator('.disco-all.grid .card')
+  await expect(cards).toHaveCount(3)
+  const [a, b] = await Promise.all([cards.nth(0).boundingBox(), cards.nth(1).boundingBox()])
+  expect(b!.y).toBeGreaterThan(a!.y)
+  expect(await fits()).toBe(true)
+})

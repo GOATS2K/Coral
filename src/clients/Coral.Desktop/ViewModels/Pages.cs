@@ -734,8 +734,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         if (_viewSet && Shell.Prefs.ArtistGrid == ListView) Shell.SavePrefs(Shell.Prefs with { ArtistGrid = !ListView });
         if (_artist is null) return;
         var groups = Discography.Groups(_artist);
-        // Covers 180 wide at least, 24 apart, as on the web.
-        var columns = Math.Max(2, (int)((Shell.ContentWidth - 2 * 32 + 24) / (180 + 24)));
+        var columns = GridColumnsFor(Shell.ContentWidth);
         // A refresh with nothing new keeps every section, block and card, so nothing on screen moves or loads again.
         var key = string.Join("|", groups.Where(g => _filter is null || g.Title == _filter)
             .Select(g => $"{g.Title}:{string.Join(",", Ordered(g.Albums).Select(a => $"{a.Id}/{a.Name}/{a.ReleaseYear}"))}")
@@ -779,6 +778,16 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     }
 
     private IEnumerable<SimpleAlbumDto> Ordered(IEnumerable<SimpleAlbumDto> r) => Discography.Ordered(r, CurrentSort);
+
+    /// <summary>Covers 180 wide at least, 24 apart, inside the 32 gutters, as the web's auto-fill: one column in a
+    /// content column as narrow as 420.</summary>
+    internal static int GridColumnsFor(double contentWidth) => Math.Max(1, (int)((contentWidth - 2 * 32 + 24) / (180 + 24)));
+
+    /// <summary>A dragged bar: the grid takes the columns the new width holds (the list has no columns).</summary>
+    public override void WidthChanged()
+    {
+        if (!ListView && GridColumnsFor(Shell.ContentWidth) != GridColumns) Resort();
+    }
 
     /// <summary>Every track of the artist's releases, newest release first.</summary>
     private async Task<List<SimpleTrackDto>> AllTracks()

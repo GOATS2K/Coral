@@ -133,6 +133,28 @@ public interface ICoralApi
     Task<AnalysisQueuedDto> AnalyseTrack(Guid trackId, CancellationToken ct = default);
     Task<AnalysisQueuedDto> AnalyseAlbum(Guid albumId, CancellationToken ct = default);
 
+    // The tag editor (admins; others get 403).
+    /// <summary>The tags of the tracks, in the order asked for.</summary>
+    Task<IReadOnlyList<TrackTagsDto>> ReadTags(IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
+    /// <summary>One save, one undo, a result per file. A tag not sent stays; "" removes it.</summary>
+    Task<TagsSaveResultDto> SaveTags(IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken ct = default);
+    /// <summary>Every file's new name and folder from a template; changes nothing.</summary>
+    Task<RenamePreviewDto> PreviewRename(IReadOnlyList<Guid> trackIds, string template, CancellationToken ct = default);
+    Task<TagsSaveResultDto> Rename(IReadOnlyList<Guid> trackIds, string template, CancellationToken ct = default);
+    /// <summary>The tags a template reads out of each file name; changes nothing.</summary>
+    Task<FromNamesPreviewDto> PreviewFromNames(FromNamesRequestDto request, CancellationToken ct = default);
+    /// <summary>The main artists, guests and remixers Coral reads from an artist and a title, as the scan will.</summary>
+    Task<IReadOnlyList<CreditDto>> PreviewCredits(string? artist, string? title, CancellationToken ct = default);
+    /// <summary>Whether "Folder" can be offered for a cover: the tracks are one album alone in its folder.</summary>
+    Task<CoverTargetsDto> CoverTargets(IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
+    Task<TagsSaveResultDto> SaveCover(IReadOnlyList<Guid> trackIds, byte[] picture, string fileName, SaveTarget saveTo, CancellationToken ct = default);
+    Task<TagsSaveResultDto> RemoveCover(IReadOnlyList<Guid> trackIds, SaveTarget saveTo, CancellationToken ct = default);
+    /// <summary>Takes back the user's last save of tags, names or cover.</summary>
+    Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default);
+    /// <summary>Where changes go and the recent templates; never cached.</summary>
+    Task<TagEditorSettingsDto> TagEditorSettings(CancellationToken ct = default);
+    Task SaveTagEditorSettings(TagEditorSettingsDto settings, CancellationToken ct = default);
+
     // Downloads
     /// <summary>Plans a download: the job lists each track with its signed link and size.</summary>
     Task<SyncJobDto> Sync(Services.DownloadScope scope, Guid id, string quality, CancellationToken ct = default);
@@ -594,6 +616,51 @@ public sealed class CoralApi : ICoralApi
 
     public async Task<IReadOnlyList<ArtistListItemDto>> SearchArtists(string query, int limit, CancellationToken ct = default) =>
         (await Get<ArtistListItemDtoPaginatedQuery>($"api/artists?search={Uri.EscapeDataString(query)}&limit={limit}", ct)).Data;
+
+    // MARK: Tag editor
+
+    public Task<IReadOnlyList<TrackTagsDto>> ReadTags(IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
+        Call<IReadOnlyList<TrackTagsDto>>(HttpMethod.Post, "api/tracks/tags/read", new TrackIdsRequestDto { TrackIds = trackIds }, ct);
+
+    public Task<TagsSaveResultDto> SaveTags(IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken ct = default) =>
+        Call<TagsSaveResultDto>(HttpMethod.Patch, "api/tracks/tags", new TagsBatchSaveDto { Tracks = changes, SaveTo = saveTo }, ct);
+
+    public Task<RenamePreviewDto> PreviewRename(IReadOnlyList<Guid> trackIds, string template, CancellationToken ct = default) =>
+        Call<RenamePreviewDto>(HttpMethod.Post, "api/tracks/rename/preview", new RenameRequestDto { TrackIds = trackIds, Template = template }, ct);
+
+    public Task<TagsSaveResultDto> Rename(IReadOnlyList<Guid> trackIds, string template, CancellationToken ct = default) =>
+        Call<TagsSaveResultDto>(HttpMethod.Post, "api/tracks/rename", new RenameRequestDto { TrackIds = trackIds, Template = template }, ct);
+
+    public Task<FromNamesPreviewDto> PreviewFromNames(FromNamesRequestDto request, CancellationToken ct = default) =>
+        Call<FromNamesPreviewDto>(HttpMethod.Post, "api/tracks/tags/from-names/preview", request, ct);
+
+    public Task<IReadOnlyList<CreditDto>> PreviewCredits(string? artist, string? title, CancellationToken ct = default) =>
+        Call<IReadOnlyList<CreditDto>>(HttpMethod.Post, "api/tracks/tags/credits/preview", new CreditsRequestDto { Artist = artist, Title = title }, ct);
+
+    public Task<CoverTargetsDto> CoverTargets(IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
+        Call<CoverTargetsDto>(HttpMethod.Post, "api/tracks/cover/targets", new TrackIdsRequestDto { TrackIds = trackIds }, ct);
+
+    public Task<TagsSaveResultDto> SaveCover(IReadOnlyList<Guid> trackIds, byte[] picture, string fileName, SaveTarget saveTo, CancellationToken ct = default) =>
+        Authorized(() =>
+        {
+            // Made again for a retry after a refresh: a sent form can't be sent twice.
+            var form = new MultipartFormDataContent { { new ByteArrayContent(picture), "picture", fileName } };
+            foreach (var id in trackIds) form.Add(new StringContent(id.ToString()), "trackIds");
+            form.Add(new StringContent(saveTo.ToString()), "saveTo");
+            return new HttpRequestMessage(HttpMethod.Put, "api/tracks/cover") { Content = form };
+        }, r => Read<TagsSaveResultDto>(r, ct), ct);
+
+    public Task<TagsSaveResultDto> RemoveCover(IReadOnlyList<Guid> trackIds, SaveTarget saveTo, CancellationToken ct = default) =>
+        Call<TagsSaveResultDto>(HttpMethod.Delete, "api/tracks/cover", new CoverRemoveDto { TrackIds = trackIds, SaveTo = saveTo }, ct);
+
+    public Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default) =>
+        Call<TagsSaveResultDto>(HttpMethod.Post, "api/tracks/tags/undo", null, ct);
+
+    public Task<TagEditorSettingsDto> TagEditorSettings(CancellationToken ct = default) =>
+        Call<TagEditorSettingsDto>(HttpMethod.Get, "api/tracks/tags/settings", null, ct);
+
+    public Task SaveTagEditorSettings(TagEditorSettingsDto settings, CancellationToken ct = default) =>
+        Send(() => Request(HttpMethod.Put, "api/tracks/tags/settings", settings), ct);
 
     // MARK: Plumbing
 

@@ -187,15 +187,14 @@ The log is copy too. New lines only. No existing line changes.
 - Data migration name (system info): — → "Read labels, catalogue numbers, UPCs and dates"
 - A file that can't be read: — → "Couldn't read the tags of {File}: {Error}" (the same line `ReadKeyAndBpmTags` writes,
   with the error text at the end)
-- At the end of the migration: — → "Read the tags of {Count} tracks. Found {Labels} labels, {Catalogs} catalogue
-  numbers, {Upcs} UPCs and {Dates} full dates. Skipped {Skipped} missing or unreadable files."
+- At the end of the migration: — → "Read the tags of {Count} tracks in {Seconds} s. {Labels} have a label,
+  {Catalogs} a catalogue number, {Upcs} a UPC and {Dates} a full date. Skipped {Skipped} missing or unreadable files."
 - After a scan or the migration, when albums changed: — → "Updated the label, catalogue number, UPC or date of
   {Count} albums" (like "Updated the type of {Count} albums")
 - When ATL's date text can't be read (an ATL change), at the start of the migration: — → "Couldn't read dates as
   written. Albums keep their year only."
 - At the start of the migration (the user asked for a line at the start and the end, with the count and the time):
   — → "Reading labels, catalogue numbers, UPCs and dates of {Count} tracks"
-- The end line above also gets the time: "Read the tags of {Count} tracks in {Seconds} s. Found …"
 
 **How long for 30,000 tracks:** in the trial run the migration read the test library's 596 tracks in 2.6 s, about
 4.4 ms a track with the database work. That is about 2 to 3 minutes for 30,000 tracks on a local disk. On a network

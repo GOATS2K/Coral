@@ -110,8 +110,8 @@ public class ReadReleaseTags : IDataMigration
         await UnusedLabels.Delete(context, cancellationToken);
 
         logger.LogInformation(
-            "Read the tags of {Count} tracks in {Seconds:F1} s. Found {Labels} labels, {Catalogs} catalogue numbers, " +
-            "{Upcs} UPCs and {Dates} full dates. Skipped {Skipped} missing or unreadable files.",
+            "Read the tags of {Count} tracks in {Seconds:F1} s. {Labels} have a label, {Catalogs} a catalogue number, " +
+            "{Upcs} a UPC and {Dates} a full date. Skipped {Skipped} missing or unreadable files.",
             ids.Count, started.Elapsed.TotalSeconds, withLabel, withCatalog, withUpc, withDate, skipped);
     }
 }

@@ -26,6 +26,7 @@ public class ArtistNamesServiceTests(DatabaseFixture fixture) : TransactionTestB
     private IArtistNamesService Service() => new ArtistNamesService(
         TestDatabase.Context,
         new ArtistListService(TestDatabase.Context),
+        new ChannelWrappers.ScanChannel(),
         Substitute.For<ILogger<ArtistNamesService>>());
 
     private async Task Scan(Library library)

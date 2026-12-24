@@ -167,7 +167,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
     {
         using var scope = _services.CreateScope();
         var controller = new MusicFoldersController(scope.ServiceProvider.GetRequiredService<CoralDbContext>(),
-            Substitute.For<ILibraryService>(), Reporter, null!);
+            Substitute.For<ILibraryService>(), Reporter, null!, new FolderCounter(), Substitute.For<IIndexerService>());
         var result = (OkObjectResult)(await controller.GetMusicFolders()).Result!;
         return ((List<MusicFolderDto>)result.Value!).Single(f => f.Id == library.Id);
     }
@@ -336,6 +336,47 @@ public sealed class ScanQueueTests : IAsyncDisposable
         await listing.Started.Task.WaitAsync(Timeout);
         listing.End.SetResult(null);
         await Ended(released);
+        Assert.Empty(Reporter.GetActiveScans());
+    }
+
+    private static async IAsyncEnumerable<IndexEvent> Regrouped(Func<int, Task>? counted, Task held)
+    {
+        await counted!(2);
+        yield return new IndexEvent(IndexerOperation.Update, "/music/a.flac", null);
+        await held;
+        yield return new IndexEvent(IndexerOperation.Update, "/music/b.flac", null);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]    // left by a Coral that stopped: queued again at the start
+    public async Task Regroup_ShowsAsAScanOfItsFiles_AndListsNoFolder(bool afterARestart)
+    {
+        var library = await AddLibrary("/music/regroup");
+        var held = new TaskCompletionSource();
+        _services.GetRequiredService<IIndexerService>()
+            .RegroupLooseFiles(Arg.Any<MusicLibrary>(), Arg.Any<Func<int, Task>?>(), Arg.Any<CancellationToken>())
+            .Returns(call => Regrouped(call.Arg<Func<int, Task>?>(), held.Task));
+        if (afterARestart)
+        {
+            using var scope = _services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<CoralDbContext>().MusicLibraries
+                .ExecuteUpdateAsync(set => set.SetProperty(l => l.AlbumNamesPending, true));
+        }
+        else
+        {
+            await Channel.Queue(new ScanJob(library, ScanType.Regroup, RequestId: Guid.NewGuid()));
+            Assert.Equal(ScanPhase.Waiting, (await Folder(library)).PendingScan?.Phase);
+        }
+
+        StartWorker();
+        // Not over the API yet: the worker still uses the test's one database connection
+        await Until(() => Reporter.GetActiveScans() is [{ ExpectedTracks: 2, TracksUpdated: 1 }], "one of two files");
+        Assert.Equal(ScanPhase.Reading, (await Folder(library)).Scan?.Phase);
+        held.SetResult();
+        await Until(() => _client.Completed.Count == 1, "the regroup to end");
+
+        Assert.Empty(_listing.Folders);
         Assert.Empty(Reporter.GetActiveScans());
     }
 

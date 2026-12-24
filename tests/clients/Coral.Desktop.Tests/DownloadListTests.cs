@@ -219,7 +219,7 @@ public class DownloadListTests
         var a = Make.Track("A");
         var item = w.Downloading(a);
         w.Save(w.NextFile()!);
-        w.List.Remove(item.Key, w.Now);
+        w.List.Delete(w.List.Remove(item.Key).Files, w.Now); // in use
         w.List.Download(item, w.Now);
         w.Answer();
         var job = Assert.IsType<DeleteJob>(w.Next());
@@ -275,8 +275,8 @@ public class DownloadListTests
         w.Save(w.NextFile()!);
         w.Save(w.NextFile()!);
         Assert.Null(w.Next());
-        w.List.Remove(album.Key, w.Now);
-        Assert.Contains(only.Id.ToString(), Assert.Single(Assert.IsType<DeleteJob>(w.Next()).Files));
+        Assert.Contains(only.Id.ToString(), Assert.Single(w.List.Remove(album.Key).Files));
+        Assert.Empty(w.List.Index.Deleting!); // only a file that can't be deleted is written down
         Assert.True(w.List.Local.ContainsKey(shared.Id));
     }
 
@@ -296,6 +296,17 @@ public class DownloadListTests
         w.Save(running);
         Assert.Empty(w.List.Local);
         Assert.Contains(running.File, Assert.IsType<DeleteJob>(w.Next()).Files);
+    }
+
+    [Fact]
+    public void AFileThatLandsAfterRemoveIsDeletedNow()
+    {
+        var w = new World();
+        var item = w.Downloading(Make.Track("A"));
+        var running = w.NextFile()!;
+        w.List.Remove(item.Key);
+        Assert.Equal(running.File, w.List.Fetched(running, new FetchResult.Saved(4), w.Now));
+        Assert.Empty(w.List.Index.Deleting!);
     }
 
     // MARK: Whose downloads
@@ -376,6 +387,13 @@ public class DownloadListTests
         };
         var deletesFail = random.Next(4) == 0;
 
+        void Remove(IEnumerable<string> files)
+        {
+            foreach (var f in files)
+                if (deletesFail || random.Next(4) == 0) w.List.Delete([f], w.Now);
+                else w.Disk.Remove(Path.GetFileName(f));
+        }
+
         void Command()
         {
             var key = albums[random.Next(albums.Length)].Key;
@@ -383,8 +401,8 @@ public class DownloadListTests
             {
                 case 0 or 1 or 2: w.List.Download(albums.First(a => a.Key == key), w.Now); break;
                 case 3: w.List.Stop(key); break;
-                case 4: w.List.Remove(key, w.Now); break;
-                case 5: w.List.RemoveTrack(tracks[random.Next(tracks.Length)].Id, w.Now); break;
+                case 4: Remove(w.List.Remove(key).Files); break;
+                case 5: Remove(w.List.RemoveTrack(tracks[random.Next(tracks.Length)].Id).Files); break;
                 case 6: w.List.Resume(w.Now); break;
                 case 7:
                     w.List.Clear([.. w.Disk], null);
@@ -422,7 +440,7 @@ public class DownloadListTests
             };
             // Now and then the folder never shows the file.
             if (result is FetchResult.Saved && random.Next(20) > 0) w.Disk.Add(Path.GetFileName(fetch.File));
-            w.List.Fetched(fetch, result, w.Now);
+            if (w.List.Fetched(fetch, result, w.Now) is { } unwanted) Remove([unwanted]);
         }
 
         // Rounds as the worker runs them, with commands while a job runs.

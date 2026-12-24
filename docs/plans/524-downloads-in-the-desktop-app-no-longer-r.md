@@ -112,8 +112,8 @@ Download clears it.
 - Jobs on the server are cancelled before `logout`. A job still being made is cancelled when its answer comes.
 - The owner rules, also with only a name saved.
 
-`Remove` also puts its files in `Deleting` now, and the worker deletes them. The same files go, some milliseconds later.
-Closing Coral in between no longer leaves them behind.
+`Remove` stays as it is too: it deletes the files first, then saves the list. `Deleting` gets only a file that couldn't be
+deleted. The worker does it, and the window shows the shorter list before the deletes.
 
 ### Moving the folder
 
@@ -182,3 +182,6 @@ Each step builds, passes the tests and is its own commit.
 - **Label and title:** no `internal` label. Title: "Fixed the desktop app stuttering while it downloads to a slow drive".
 - **Refused links:** the waits are 30 s, then 2 min for the last try.
 - **Moving the folder** in the background is the next task. The order here: this one, then that one.
+- **#522 is merged before this one.** When it is in main, this branch merges main and uses its `Guard` and `Forget` for the
+  worker and for work nobody waits for: the `try` blocks of `WorkLoop`, `DownloadRequests` and the jobs, and each `_ =`
+  on a command.

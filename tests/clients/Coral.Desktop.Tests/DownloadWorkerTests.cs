@@ -175,9 +175,10 @@ public sealed class DownloadWorkerTests : IDisposable
             throw new InvalidOperationException("boom");
         };
         await store.Remove(item.Key);
-        await Until(() => tries == 2);
+        // Each file at once, and once more by the job. Then they wait.
+        await Until(() => tries == 4);
         await Wait();
-        Assert.Equal(2, tries);
+        Assert.Equal(4, tries);
 
         var next = Album(2);
         await store.Download(next);
@@ -305,8 +306,10 @@ public sealed class DownloadWorkerTests : IDisposable
         await Until(() => IsDownloaded(store, gone) && IsDownloaded(store, kept));
         using var deleting = new ManualResetEventSlim();
         var running = 0;
+        ConcurrentDictionary<string, bool> tried = [];
         store.DeleteFile = f =>
         {
+            if (tried.TryAdd(f, true)) return "in use"; // so the job deletes them
             Interlocked.Increment(ref running);
             deleting.Set();
             Thread.Sleep(100);
@@ -365,6 +368,28 @@ public sealed class DownloadWorkerTests : IDisposable
         await Until(() => Directory.GetFiles(Music).Length == 0);
     }
 
+    /// <summary>As #495 made it: Remove deletes first, and only a file it couldn't delete is written down.</summary>
+    [AvaloniaFact]
+    public async Task RemoveWritesDownOnlyWhatItCouldntDelete()
+    {
+        var store = Store();
+        var item = Album(3);
+        await store.Download(item);
+        await Until(() => IsDownloaded(store, item));
+        await store.Look();
+        var stuck = store.Local(item.Entries[1].Track.Id)!;
+        store.DeleteFile = f =>
+        {
+            // Nothing is written before the deletes are done.
+            if (Saved().Items.Count == 0 && f != stuck) throw new InvalidOperationException("saved too early");
+            return f == stuck ? "in use" : DownloadFiles.Delete(f);
+        };
+        await store.Remove(item.Key);
+        Assert.Equal([stuck], Directory.GetFiles(Music));
+        Assert.Equal([stuck], Saved().Deleting!);
+        Assert.Empty(Saved().Items);
+    }
+
     [AvaloniaFact]
     public async Task CommandsWorkDuringASlowDelete()
     {
@@ -378,7 +403,7 @@ public sealed class DownloadWorkerTests : IDisposable
             slow.Wait();
             return DownloadFiles.Delete(f);
         };
-        await store.Remove(item.Key);
+        await store.Clear();
         var next = Album(2);
         await store.Download(next);
         await Until(() => store.Items.Single().JobId is not null); // planned meanwhile

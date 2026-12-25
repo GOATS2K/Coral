@@ -20,6 +20,9 @@ final class Player {
     /// When someone last started or resumed playback on this iPhone (not mpv events, not a mirror). On joining the
     /// playback hub, local playback only takes over from another device if it started after that device's last report.
     private(set) var playedAt: Date?
+    /// Counts what the user picks to play (a new queue, a track in Up next, a recommendation): an answer that comes
+    /// after another pick is dropped (TrackShuffle).
+    @ObservationIgnored private(set) var starts = 0
     var paused = true { didSet { if !mirroring, paused != oldValue { changed?(false); updateNowPlaying() } } }
     var buffering = false { didSet { if !mirroring, buffering != oldValue { updateNowPlaying() } } }
     /// After a load or a seek, until mpv's position actually moves: the audio hasn't started yet. Reported to the
@@ -215,6 +218,7 @@ final class Player {
 
     func play(_ items: [QueueItem], at start: Int = 0, from source: String, context: PlaybackContext? = nil) {
         guard !items.isEmpty else { return }
+        starts += 1
         if send(HubCommand(kind: .PlayTracks, trackIds: items.map(\.track.id), startIndex: start,
                            context: Self.hubContext(context, source: source, playlist: items.first?.playlist))) { return }
         playedAt = Date()
@@ -284,6 +288,7 @@ final class Player {
     /// stays, and the interrupted track has already counted as played. Next then plays the next More like this track
     /// (`similarRun`); Up next waits until the user picks from it or More like this runs out.
     func playRecommendation(_ track: Track) {
+        starts += 1
         if send(HubCommand(kind: .PlayInterlude, trackIds: [track.id])) { return }
         playedAt = Date()
         var item = QueueItem(track: track, artwork: app?.catalog.artwork(track.album.id), auto: true)
@@ -305,6 +310,7 @@ final class Player {
 
     func jump(to i: Int) {
         guard queue.indices.contains(i) else { return }
+        starts += 1
         if send(HubCommand(kind: .JumpTo, itemId: queue[i].id.hub)) { return }
         playedAt = Date()
         // Picked from Up next: the More like this run is over, and what it lined up goes.

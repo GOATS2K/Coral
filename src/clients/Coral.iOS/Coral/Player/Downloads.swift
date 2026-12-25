@@ -91,8 +91,10 @@ final class Downloads {
     @ObservationIgnored var lastByte: TimeInterval = 0
     /// When `transfer` was last set (it reaches views at most 4 times a second).
     @ObservationIgnored var lastTransfer: TimeInterval = 0
-    /// Items being planned again after an expired link.
-    @ObservationIgnored var replanning: Set<String> = []
+    /// Items whose links the server refused: nothing of them starts until a new job brings new links.
+    @ObservationIgnored var needsLinks: Set<String> = []
+    /// Item → when refused links were last replaced. Not kept across a sign-in or Retry.
+    @ObservationIgnored var renewed: [String: Date] = [:]
     @ObservationIgnored var runner: Task<Void, Never>?
     @ObservationIgnored var watchdog: Task<Void, Never>?
     @ObservationIgnored private var reader: Task<Void, Never>?
@@ -104,6 +106,8 @@ final class Downloads {
     #endif
     /// The clock, for the idle limit (tests move it).
     @ObservationIgnored var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    /// The time of day, for the age of links: `now` stands still while the phone sleeps (tests move it).
+    @ObservationIgnored var date: () -> Date = { .now }
     @ObservationIgnored private(set) lazy var live = LiveDownloads(self)
     @ObservationIgnored let meter = DownloadMeter()
     @ObservationIgnored let store: DownloadStore?
@@ -333,6 +337,7 @@ final class Downloads {
             cancelJob(i)
             items[k].entries = kept
             failed.remove(i.id)
+            forgetRefusals(i.id)
             store?.send(.entries(item: i.id, jobId: items[k].jobId, kept))
         }
     }
@@ -369,6 +374,7 @@ final class Downloads {
 
     private func start(_ item: Item) {
         items.removeAll { $0.id == item.id }
+        forgetRefusals(item.id)
         items.insert(item, at: 0)
         store?.send(.add(item))
         Task { await createJob(item.id) }
@@ -378,7 +384,8 @@ final class Downloads {
 
     func retry(_ i: Item) {
         failed.remove(i.id)
-        Task { await createJob(i.id) }
+        renewed[i.id] = nil
+        Task { await createJob(i.id, retry: true) }
     }
 
     func remove(_ i: Item) {
@@ -387,6 +394,7 @@ final class Downloads {
         cancelTransfer(of: i)
         items.removeAll { $0.id == i.id }
         failed.remove(i.id)
+        forgetRefusals(i.id)
         store?.send(.remove(item: i.id))
         cancelJob(i)
     }
@@ -432,6 +440,8 @@ final class Downloads {
         flightsChanged()
         items = []
         failed.removeAll()
+        needsLinks.removeAll()
+        renewed.removeAll()
         files = [:]
         bytesOnDisk = 0
         onDisk += 1
@@ -464,6 +474,7 @@ final class Downloads {
         guard let k = items.firstIndex(where: { $0.id == id }) else { return }
         items[k].jobId = jobId
         items[k].entries = entries
+        needsLinks.remove(id)
         store?.send(.entries(item: id, jobId: jobId, entries))
     }
 
@@ -519,7 +530,8 @@ final class Downloads {
         Task {
             await ready()
             failed.removeAll()
-            for i in items where i.jobId == nil {
+            renewed.removeAll()
+            for i in items where i.jobId == nil || needsLinks.contains(i.id) {
                 Task { await createJob(i.id) }
             }
             run()

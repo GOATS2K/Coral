@@ -80,6 +80,7 @@ public partial class App : Application
             };
             // Every way out comes by here. A restart from inside Coral and SIGTERM don't raise ShutdownRequested.
             desktop.Exit += (_, _) => _engine?.Dispose();
+            desktop.Exit += (_, _) => downloads.Close();
             // Linux and macOS: SIGTERM (logout, `kill`) closes the app as its window does, so the built-in server
             // stops cleanly (Program disposes it once the lifetime ends).
             if (!OperatingSystem.IsWindows())

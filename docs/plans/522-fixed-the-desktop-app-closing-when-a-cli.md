@@ -198,3 +198,5 @@ I read their code for this plan and will run what I can before the PR. I don't c
 - Sign out's request to the server could fail with nobody looking. `EveryCommandTests` found it.
 - `EveryCommandTests` takes about 1 min 40 s, `EveryHubMessageTests` about 35 s.
 - Web: a test in `e2e/mixes.spec.ts` breaks one save and makes the next.
+- #524 went in first and split the downloads into a worker, a list and snapshots. Its new files follow the rule here too:
+  clicks on a download go through `Guarded`, and its catches log.

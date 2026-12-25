@@ -113,7 +113,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Downloads.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(DownloadStore.Version)) return;
-            var now = Downloads.LocalTracks().Count();
+            var now = Downloads.LocalTracks().Count;
             if (now == local) return;
             local = now;
             if (CurrentPage is { DownloadedOnly: true } page) page.Resort();
@@ -203,7 +203,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         // An earlier version saved no owner for the downloads: written down before anything can end this session.
         var saved = _sessions.Load();
-        if (saved is not null) Downloads.Restored(saved.Username);
+        if (saved is not null) await Downloads.Restored(saved.Username);
         // The library on this computer: Home opens at once, and its requests wait for the server.
         if (Local is not null && Prefs.Library == LibraryChoice.ThisComputer)
         {
@@ -241,11 +241,14 @@ public sealed partial class ShellViewModel : ObservableObject
         await Task.CompletedTask;
     }
 
+    /// <param name="stillOpen">Whether the page that signs in is still open: it can close while the last account's downloads
+    /// leave the list, and then nothing opens.</param>
     /// <returns>Why this account can't sign in here (the last one's downloads couldn't be removed), or null.</returns>
-    internal string? SignedIn(Uri server, string typedServer, LoginResponse login)
+    internal async Task<string?> SignedIn(Uri server, string typedServer, LoginResponse login, Func<bool>? stillOpen = null)
     {
         // Before the session opens: another account's downloads are gone from the list.
-        if (Downloads.SignedIn(login.User.Id, login.User.Username) is { } problem) return problem;
+        if (await Downloads.SignedIn(login.User.Id, login.User.Username) is { } problem) return problem;
+        if (stillOpen?.Invoke() == false) return null;
         var session = new StoredSession(typedServer, login.User.Username, login.DeviceId, login.AccessToken ?? "", login.RefreshToken);
         _sessions.Save(session);
         SavePrefs(Prefs with { Server = typedServer, Library = LibraryChoice.Server });
@@ -286,15 +289,24 @@ public sealed partial class ShellViewModel : ObservableObject
             if (api is not null && Api == api) act();
         }
         api = new CoralApi(server, new Tokens(session.AccessToken, session.RefreshToken),
-            onTokens: t => IfOpen(() =>
+            // On the window's thread: a download can renew the token on another one, and saved there it could come just
+            // after Sign out removed the session.
+            onTokens: t => OnWindow(() => IfOpen(() =>
             {
                 if (!SigningOut) _sessions.Save(session with { AccessToken = t.Access, RefreshToken = t.Refresh });
-            }),
+            })),
             onSignedOut: () => Avalonia.Threading.Dispatcher.UIThread.Post(() => IfOpen(SignOut)), handler: ApiHandler,
             // Per server and user: what one user's library, favourites and history looked like is never shown to another.
             cache: _cacheRoot is null ? null : Path.Combine(_cacheRoot, Hash($"{server}\n{session.Username}")),
             onServedFromCache: () => Avalonia.Threading.Dispatcher.UIThread.Post(() => IfOpen(GoOffline)));
         Opened(api, new SignalRPlaybackHub(server, api.HubToken), new SignalRLibraryHub(server, api.HubToken), session.DeviceId);
+    }
+
+    /// <summary>At once on the window's thread, else as soon as it has time.</summary>
+    private static void OnWindow(Action act)
+    {
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) act();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(act);
     }
 
     /// <summary>A signed-in API: the hub, the downloads, Home and the sidebar.</summary>
@@ -303,7 +315,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Api = api;
         PlayOn.Connect(hub, deviceId).Forget();
         ListenToLibrary(library).Forget();
-        Downloads.Resume();
+        Downloads.Resume().Forget();
         _history.Clear();
         _at = -1;
         GoHome();
@@ -385,7 +397,10 @@ public sealed partial class ShellViewModel : ObservableObject
         });
     });
 
-    private bool CanSignOut => !SigningOut;
+    private bool CanSignOut => !SigningOut && !RemovingDownloads;
+
+    /// <summary>Sign out is emptying the list of downloads, before it ends the session.</summary>
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SignOutHereCommand))] private bool _removingDownloads;
 
     /// <summary>
     /// Deletes the downloads, ends this device's session on the server, then shows the sign-in screen and stays there. It
@@ -396,9 +411,14 @@ public sealed partial class ShellViewModel : ObservableObject
     private async Task<string?> SignOutNow()
     {
         var api = Api;
-        // Both at once, so a start after closing Coral while it waits shows the sign-in page and has no downloads.
-        var cleared = Downloads.Clear();
+        // One after the other, so a start after closing Coral while it waits shows the sign-in page and has no downloads.
+        ClearResult cleared;
+        RemovingDownloads = true;
+        try { cleared = await Downloads.Clear(); }
+        finally { RemovingDownloads = false; }
         if (cleared.Problem is not null) return cleared.Problem;
+        // The server ended the session meanwhile, and the user signed in again: that session stays.
+        if (Api is not null && Api != api && !UsesThisComputer) return null;
         _sessions.Save(null);
         Modal = null;
         if (api is not null && !Offline)
@@ -487,7 +507,7 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             var me = await api.Me();
             // The session can have ended meanwhile. The owner of the library on this computer has no downloads.
-            if (Api == api && !UsesThisComputer) Downloads.Identified(me.Id);
+            if (Api == api && !UsesThisComputer) Downloads.Identified(me.Id).Forget();
             IsAdmin = me.Role == UserRole.Admin;
         }
         catch (CoralApiException e)

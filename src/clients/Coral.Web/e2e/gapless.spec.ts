@@ -182,8 +182,15 @@ test('a failed append (quota) is tried again', async ({ page, server }) => {
   // t3 grows, so its last segments are appended late, once there is played audio to remove.
   server.growing.set('t3', 1)
   await play(page, ['t1', 't2', 't3'])
-  await expect.poll(() => atom(page, 'positionAtom').then((p) => [currentTitle(page), p]).then(async ([t, p]) => (await t) === 'Gapless t2' && (p as number) > 0.8)).toBe(true)
-  await page.evaluate(() => { (window as unknown as { __quota: { armed: boolean } }).__quota.armed = true })
+  // Armed in the page, at the moment t2 passes 0.8 s, however long the page takes to get there.
+  await page.evaluate(async () => {
+    const atoms = await import('/src/state/atoms.ts') as unknown as Record<string, unknown>
+    const w = window as unknown as { __coral: { store: { get: (a: unknown) => unknown } }; __quota: { armed: boolean } }
+    const { store } = w.__coral
+    const heard = () => (store.get(atoms.currentAtom) as { track: { title: string } } | null)?.track.title === 'Gapless t2' && (store.get(atoms.positionAtom) as number) > 0.8
+    while (!heard()) await new Promise((r) => setTimeout(r, 20))
+    w.__quota.armed = true
+  })
   server.growing.delete('t3')
   const c = compare(await finishCapture(page), refs)
   report('t1+t2+t3 with 2 quota errors', c)

@@ -152,9 +152,11 @@ final class PlaybackUITests: CoralUITestCase {
         // No similar tracks: the queue stays empty and the notice says so.
         openTrackMenu(none)
         tapButton("Start radio", timeout: 5)
-        XCTAssertTrue(app.staticTexts["No similar tracks yet"].appears(within: 10), "no 404 notice")
+        let noSimilar = app.staticTexts["No similar tracks yet"]
+        XCTAssertTrue(noSimilar.appears(within: 10), "no 404 notice")
         shot("radio-no-similar")
         XCTAssertFalse(app.buttons["Open now playing"].exists, "the queue changed")
+        closeNotice(noSimilar, "the No similar tracks yet notice")
 
         // Start radio in the track menu: after Add to queue.
         openTrackMenu(seed)

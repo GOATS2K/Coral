@@ -2,12 +2,13 @@ import { useAtom, useAtomValue } from 'jotai'
 import { Fragment, useEffect, useState } from 'react'
 import { andList, plural } from '../lib/format'
 import { Cover } from './Cover'
+import { CoverDialog, openEditorCover } from './CoverEditor'
 import { Dialog } from './Dialog'
 import * as I from './icons'
 import { notSavedAtom, showNotSaved, tagEditorAtom, type NameCheck, type TagEditorRequest } from '../state/tagEditor'
 import { useDelayed } from '../lib/hooks'
 import { isMac } from '../state/quickSearch'
-import { errorText, notSaved, savingAtom, savingText, withProgress, type Saving, readCredits, rememberNameTemplate, savedToast, saveTags, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
+import { errorText, notSaved, savingAtom, savingText, withProgress, type Saving, readCredits, rememberNameTemplate, savedToast, saveTags, withFreshStamps, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
 import { dismissToast, showToast } from '../state/toast'
 import { noCleanup, swapText, type Case, type Cleanup, type Swap } from './tagCleanup'
 import { artistCredits, baseName, bestPattern, bestRename, formatName, keyOf, patterns, readPattern, stem, templateError, titleCredits, type Credit, type TagFile } from './tagPattern'
@@ -212,12 +213,13 @@ function TagsPane({ files, edits, set, added, setAdded, fill }: {
 }
 
 /** Where tag changes go. Shown left of the dialog's buttons. */
-function SaveTo({ value, onChange }: { value: Target; onChange: (v: Target) => void }) {
+function SaveTo({ value, onChange, folder }: { value: Target; onChange: (v: Target) => void; folder?: boolean }) {
   return (
     <span className="tag-saveto">
       <span id="saveto-label">Save to</span>
       <span className="segmented" role="radiogroup" aria-labelledby="saveto-label">
         <button type="button" role="radio" aria-checked={value === 'files'} aria-pressed={value === 'files'} onClick={() => onChange('files')}>Files</button>
+        {folder && <button type="button" role="radio" aria-checked={value === 'folder'} aria-pressed={value === 'folder'} onClick={() => onChange('folder')}>Folder</button>}
         <button type="button" role="radio" aria-checked={value === 'coral'} aria-pressed={value === 'coral'} onClick={() => onChange('coral')}>Only Coral</button>
       </span>
     </span>
@@ -516,12 +518,15 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
     setRename(open ? bestRename(files) : null)
   }
 
+  /** The album's cover, over the editor: what is typed here stays. */
+  const showCover = () => openEditorCover(r.albumId!, files[0].tags.album || r.title, r.artwork, files.length)
+
   const confirm = async () => {
     // Design only: the build renames the files here
     if (rename !== null) return
     setBusy(true)
     try {
-      const result = await withProgress(tagSave.length, () => saveTags(tagSave, saveTo))
+      const result = await withProgress(tagSave.length, async () => saveTo === 'coral' ? saveTags(tagSave, 'coral') : saveTags(await withFreshStamps(tagSave, files), 'files'))
       const pattern = fill ? usedPattern(files, fill) : used
       if (pattern) void rememberNameTemplate(pattern)
       after(result, (only) => saveTags(tagSave.filter((c) => only.includes(c.trackId)), 'coral', false))
@@ -540,7 +545,10 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
         confirmDisabled={busy || !(rename === null ? tagSave.length : renames)}
         aside={saving && slow ? <SavingLine s={saving} /> : rename === null && <SaveTo value={saveTo} onChange={setSaveTo} />}>
         <p className="te-sub ell">{[artist.size === 1 ? [...artist][0] : null, plural(files.length, 'file')].filter(Boolean).join(' · ')}</p>
-        <div className="te-cover"><Cover artwork={r.artwork} alt="" size="small" className="te-cover-art" /></div>
+        {/* Files of several albums have no one cover to change */}
+        {r.albumId
+          ? <button type="button" className="te-cover" aria-label="Cover" onClick={() => void showCover()}><Cover artwork={r.artwork} alt="" size="small" className="te-cover-art" /></button>
+          : <span className="te-cover"><Cover artwork={r.artwork} alt="" size="small" className="te-cover-art" /></span>}
         <div className="tag-tabs">
           <button type="button" className="pill small" aria-expanded={!!fill} onClick={() => { setRename(null); setMenu(false); if (fill) endFill(true); else setFill({ pattern: null, cleanup: noCleanup }) }}>Fill from filename</button>
           <button type="button" className="pill small" aria-expanded={rename !== null} onClick={() => showRename(rename === null)}>Tag to filename</button>
@@ -568,15 +576,17 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
 function Failed() {
   const [n, setN] = useAtom(notSavedAtom)
   const [done, setDone] = useState<string[]>([])
+  // Why "Save in Coral" failed, on that file's line: a toast would be behind this dialog
+  const [errors, setErrors] = useState<Record<string, string>>({})
   if (!n) return null
-  const close = () => { setN(null); setDone([]) }
+  const close = () => { setN(null); setDone([]); setErrors({}) }
   const stuck = n.results.filter((f) => !done.includes(f.trackId))
   const saveInCoral = async (id: string) => {
     try {
       await n.saveInCoral([id])
       setDone((d) => [...d, id])
     } catch (e) {
-      showToast({ text: errorText(e, 'Coral could not save the changes.') })
+      setErrors((x) => ({ ...x, [id]: errorText(e, 'Coral could not save the changes.') }))
     }
   }
   return (
@@ -584,10 +594,10 @@ function Failed() {
       {n.saved > 0 && <p className="dlg-body">{plural(n.saved, 'file')} {n.renamed ? 'renamed' : 'saved'}.</p>}
       <ul className="dlg-files tag-failed">
         {stuck.map((f) => (
-          <li key={f.trackId}>
+          <li key={f.trackId + f.fileName}>
             <span className="tag-failed-t">
               <span className="head"><span className="ell">{f.fileName}</span></span>
-              <span className="does">{f.reason}</span>
+              <span className="does">{errors[f.trackId] ?? f.reason}</span>
             </span>
             {f.canSaveInCoral && <button type="button" className="pill small" onClick={() => void saveInCoral(f.trackId)}>Save in Coral</button>}
           </li>
@@ -610,6 +620,8 @@ export function TagEditor() {
     <>
       {/* A save that ends after the editor closed must not close another one opened meanwhile */}
       {r && <TagDialog key={r.files.map((f) => f.id).join()} r={r} close={() => setR((cur) => (cur === r ? null : cur))} />}
+      {/* From the album page, or over the editor by a click on its cover */}
+      <CoverDialog saveTo={(value, onChange, folder) => <SaveTo value={value} onChange={onChange} folder={folder} />} />
       <Failed />
     </>
   )

@@ -12,6 +12,8 @@ public sealed record AddMusicFolderRequest
     public required string Path { get; init; }
     [JsonPropertyName("albumsWithoutName")]
     public AlbumsWithoutName? AlbumsWithoutName { get; init; }
+    [JsonPropertyName("combineWith")]
+    public IReadOnlyList<string>? CombineWith { get; init; }
 }
 
 public sealed record AddMusicFoldersRequest
@@ -534,6 +536,8 @@ public sealed record FolderProblem
     public required FolderProblemReason Reason { get; init; }
     [JsonPropertyName("message")]
     public required string Message { get; init; }
+    [JsonPropertyName("folders")]
+    public IReadOnlyList<string>? Folders { get; init; }
 }
 
 public sealed record FolderProblemListApiError

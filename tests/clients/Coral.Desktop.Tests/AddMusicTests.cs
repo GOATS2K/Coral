@@ -212,6 +212,40 @@ public class AddMusicTests : IDisposable
         Assert.Equal(2, wizard.Picked.Count);
     }
 
+    [AvaloniaFact]
+    public async Task CombineTakesTheFoldersInsideIntoThisOneWithTheNextDone()
+    {
+        FolderProblem Contains(string message, params string[]? folders) =>
+            new() { Path = "/srv", Reason = FolderProblemReason.ContainsMusicFolder, Message = message, Folders = folders };
+        var (shell, wizard) = await Open();
+        Pick(wizard, "/srv", "/mnt");
+        var folder = wizard.Picked[0];
+        // Folders that overlap can't be combined: the line alone
+        _fails = Failed("No folder was added.", Contains("Coral already has /srv/House, which is inside this folder.", null));
+        await wizard.DoneCommand.ExecuteAsync(null);
+        Assert.True(folder.HasError);
+        Assert.False(folder.CanCombine);
+
+        _fails = Failed("No folder was added.", Contains("Coral already has /srv/House, which is inside this folder.", "/srv/House"));
+        await wizard.DoneCommand.ExecuteAsync(null);
+        Assert.True(folder.CanCombine);
+        Assert.Null(folder.CombineNote);
+        folder.Combine();
+        Assert.Equal((false, null, "Coral combines it with House. Plays, favourites and playlists stay."), (folder.CanCombine, folder.Error, folder.CombineNote));
+
+        // Another folder came meanwhile: asked again
+        _fails = Failed("No folder was added.", Contains("Coral already has 2 folders inside this folder.", "/srv/House", "/srv/Techno"));
+        await wizard.DoneCommand.ExecuteAsync(null);
+        Assert.Equal((true, "Coral already has 2 folders inside this folder.", null), (folder.CanCombine, folder.Error, folder.CombineNote));
+        folder.Combine();
+        Assert.Equal("Coral combines it with 2 folders. Plays, favourites and playlists stay.", folder.CombineNote);
+        _fails = null;
+        await wizard.DoneCommand.ExecuteAsync(null);
+        Assert.NotSame(wizard, shell.Modal);
+        Assert.Equal([null, null, "/srv/House", "/srv/House /srv/Techno"], _batches.Select(b => b.Folders[0].CombineWith is { } w ? string.Join(' ', w) : null));
+        Assert.All(_batches, b => Assert.Null(b.Folders[1].CombineWith));
+    }
+
     [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]

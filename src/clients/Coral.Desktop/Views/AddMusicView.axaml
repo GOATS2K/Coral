@@ -80,10 +80,12 @@
                                 AutomationProperties.Name="{Binding Path, StringFormat='Remove {0}'}">
                           <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
                         </Button>
-                        <TextBlock DockPanel.Dock="Right" Classes="t13 dim num" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0" IsVisible="{Binding !HasError}" />
+                        <TextBlock DockPanel.Dock="Right" Classes="t13 dim num" Text="{Binding Detail}" LineHeight="20" VerticalAlignment="Top" Margin="12,12,0,0" IsVisible="{Binding !HasError}" />
                         <StackPanel VerticalAlignment="Center" Margin="0,10">
                           <c:FolderPath Path="{Binding Path}" TextElement.FontSize="15" TextBlock.LineHeight="20" />
                           <TextBlock Classes="t13" Text="{Binding Error}" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource Error}" Margin="0,2,0,0" IsVisible="{Binding HasError}" />
+                          <Button Classes="plain smallPill" Content="Combine" HorizontalAlignment="Left" Margin="0,8,0,0" Click="OnCombine" IsVisible="{Binding CanCombine}" />
+                          <TextBlock Classes="t13 dim" Text="{Binding CombineNote}" LineHeight="18" TextWrapping="Wrap" Margin="0,2,0,0" IsVisible="{Binding CombineNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
                         </StackPanel>
                       </DockPanel>
                     </StackPanel>

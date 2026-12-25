@@ -364,6 +364,42 @@ public sealed class ScanQueueTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ADriveInsideIsAway_TheFirstScanEndsWithoutListing_AndLeavesNoScanBehind()
+    {
+        var library = await AddLibrary("/music");
+        var indexer = _services.GetRequiredService<IIndexerService>();
+        indexer.TakeInFoldersInside(Arg.Any<MusicLibrary>(), Arg.Any<CancellationToken>()).Returns(true);
+        var id = await Queue(library);
+        StartWorker();
+        await Ended(id);
+        Assert.Single(_client.Completed, s => s.RequestId == id);
+        Assert.Empty(Reporter.GetActiveScans());
+        Assert.False(_listing.Folders.ContainsKey(library.LibraryPath));
+        var folder = await Folder(library);
+        Assert.Null(folder.Scan ?? folder.PendingScan);
+
+        // The next scan, with the drive back
+        indexer.TakeInFoldersInside(Arg.Any<MusicLibrary>(), Arg.Any<CancellationToken>()).Returns(false);
+        var next = await Queue(library, ScanTrigger.Scheduled);
+        _listing.For(library.LibraryPath).End.SetResult(null);
+        await Ended(next);
+        Assert.True(_listing.Folders.ContainsKey(library.LibraryPath));
+    }
+
+    [Fact]
+    public async Task AHeldOrRemovedFolder_TakesNothingIn()
+    {
+        var held = await AddLibrary("/music", held: true);
+        var removed = await AddLibrary("/other");
+        await Remove(removed);
+        var scans = new[] { await Queue(held), await Queue(removed) };
+        StartWorker();
+        foreach (var id in scans) await Ended(id);
+        await _services.GetRequiredService<IIndexerService>().DidNotReceive().TakeInFoldersInside(Arg.Any<MusicLibrary>(), Arg.Any<CancellationToken>());
+        Assert.Empty(Reporter.GetActiveScans());
+    }
+
+    [Fact]
     public async Task FolderRemovedWhileItScans_StopsTheScan_AndGoesNext()
     {
         var library = await AddLibrary("/music/scanning");

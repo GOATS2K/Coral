@@ -31,6 +31,13 @@ public interface IIndexerService
     Task RemoveLibrary(MusicLibrary library);
 
     /// <summary>
+    /// Before the first scan of a music folder that was added with Combine: the music folders inside it become part of
+    /// it, in the database alone. Their tracks stay as they are.
+    /// </summary>
+    /// <returns>True when the drive of one of them is away: nothing was changed, and this scan must not run.</returns>
+    Task<bool> TakeInFoldersInside(MusicLibrary library, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Joins the split albums of this library and splits joins that no longer hold (<see cref="AlbumJoins"/>), from
     /// the database alone. Then deletes emptied albums, sets order, credits and types, and writes the search text of
     /// every joined album, and clears <see cref="MusicLibrary.AlbumJoinsPending"/>. Run again after a stop, it
@@ -1670,6 +1677,50 @@ public partial class IndexerService : IIndexerService
             await DeleteEmptyArtistsAndAlbums();
         await _memory.RecallAlbumsAndArtists();
         _logger.LogInformation("Removed the music folder {Directory} with {Tracks} tracks. Its files stay.", library.LibraryPath, trackIds.Count);
+    }
+
+    public async Task<bool> TakeInFoldersInside(MusicLibrary library, CancellationToken cancellationToken)
+    {
+        // Older versions let one folder be inside another without asking: those that were scanned stay two folders
+        if (library.LastScan != default
+            || await _context.AudioFiles.AnyAsync(f => f.LibraryId == library.Id, cancellationToken)
+            || await _context.SkippedFiles.AnyAsync(f => f.LibraryId == library.Id, cancellationToken))
+            return false;
+        var root = LibraryPaths.Normalize(library.LibraryPath);
+        var inside = (await _context.MusicLibraries.AsNoTracking().Where(l => l.LibraryPath != "").ToListAsync(cancellationToken))
+            .Where(l => LibraryPaths.IsInside(LibraryPaths.Normalize(l.LibraryPath), root)).ToList();
+        if (inside.Count == 0 || LibraryPaths.Overlap(inside.Select(l => LibraryPaths.Normalize(l.LibraryPath)).ToList()))
+            return false;
+
+        foreach (var folder in inside)
+        {
+            // An unplugged drive can leave its empty mount folder
+            if (await _context.AudioFiles.AnyAsync(f => f.LibraryId == folder.Id, cancellationToken)
+                && !await SlowDisk.Read(() => Directory.Exists(folder.LibraryPath)
+                    && FolderFiles.All(folder.LibraryPath, cancellationToken).Any(f => DirectoryScanner.IsAudioPath(f.Name)), cancellationToken))
+            {
+                _logger.LogWarning("{Inside} has no audio files now. The scan of {Directory} waits for them.", folder.LibraryPath, library.LibraryPath);
+                return true;
+            }
+        }
+
+        var ids = inside.Select(l => l.Id).ToList();
+        await using var transaction = _context.Database.CurrentTransaction == null
+            ? await _context.Database.BeginTransactionAsync(CancellationToken.None) : null;
+        // Work they had not finished, read again: it can be marked at any time. On the object, as this scan reads it there
+        foreach (var folder in await _context.MusicLibraries.AsNoTracking().Where(l => ids.Contains(l.Id)).ToListAsync(CancellationToken.None))
+        {
+            library.AlbumJoinsPending |= folder.AlbumJoinsPending;
+            library.LooseFilesPending |= folder.LooseFilesPending;
+            library.AlbumNamesPending |= folder.AlbumNamesPending;
+        }
+        await _context.SaveChangesAsync(CancellationToken.None);
+        await _context.AudioFiles.Where(f => ids.Contains(f.LibraryId)).ExecuteUpdateAsync(set => set.SetProperty(f => f.LibraryId, library.Id), CancellationToken.None);
+        await _context.SkippedFiles.Where(f => ids.Contains(f.LibraryId)).ExecuteUpdateAsync(set => set.SetProperty(f => f.LibraryId, library.Id), CancellationToken.None);
+        await _context.MusicLibraries.Where(l => ids.Contains(l.Id)).ExecuteDeleteAsync(CancellationToken.None);
+        if (transaction != null) await transaction.CommitAsync(CancellationToken.None);
+        _logger.LogInformation("{Directory} took in {Folders}", library.LibraryPath, string.Join(", ", inside.Select(l => l.LibraryPath)));
+        return false;
     }
 
     private async Task DeleteEmptyArtistsAndAlbums()

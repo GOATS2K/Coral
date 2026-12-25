@@ -501,6 +501,19 @@ public static class CoralServer
                                     && dataPending.All(File.ReadAllLines(copy + PendingSuffix).ToHashSet(StringComparer.Ordinal).Contains));
     }
 
+    /// <summary>
+    /// Entity Framework marks a migration that runs with a row in __EFMigrationsLock, and waits forever while there is
+    /// one. A Coral killed during a migration leaves its row. This process holds the data folder (<see cref="DataFolderLock"/>),
+    /// so a row here is always such a leftover.
+    /// </summary>
+    public static async Task RemoveLeftoverMigrationLock(CoralDbContext db)
+    {
+        var hasTable = await db.Database
+            .SqlQueryRaw<int>("SELECT count(*) AS Value FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsLock'").SingleAsync();
+        if (hasTable > 0)
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM __EFMigrationsLock");
+    }
+
     /// <summary>Applies database migrations and initializes the embeddings database. Call before starting.</summary>
     public static async Task InitializeDatabases(WebApplication app)
     {
@@ -510,6 +523,7 @@ public static class CoralServer
             var db = scope.ServiceProvider.GetRequiredService<CoralDbContext>();
             await RefuseNewerDatabase(db);
             await BackUpBeforeMigrating(db, app.Logger);
+            await RemoveLeftoverMigrationLock(db);
             await db.Database.MigrateAsync();
 
             WarnAboutMissingTools(app.Logger);

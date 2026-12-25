@@ -92,6 +92,8 @@ internal sealed class OggFile : ITagFormat
     {
         var comments = Comments(headers, out var rest);
         comments.Apply(changes.Tags);
+        if (changes.Cover is { } cover)
+            comments.Apply(cover);
         var magic = headers.Packets[1].AsSpan(0, MagicLength(headers.Opus)).ToArray();
         return magic.Concat(comments.ToBytes(rest)).ToArray();
     });

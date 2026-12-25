@@ -40,6 +40,7 @@ public partial class TagEditService(
     ILibraryRefresh refresh,
     TagUndoStore undo,
     TagSteps steps,
+    IArtworkService artwork,
     ILogger<TagEditService> logger,
     TagSaveProgress? progress = null)
 {
@@ -101,8 +102,8 @@ public partial class TagEditService(
         }
 
         var counts = file?.Tags.ToDictionary(t => t.Key, t => t.Count) ?? [];
-        var tags = track.FileTags.Select(t => new TagValueDto(t.Key, t.Value, false, null, counts.GetValueOrDefault(t.Key, 1))).ToList();
-        foreach (var (key, row) in track.Overrides)
+        var tags = track.FileTags.Where(t => t.Key != TagKeys.Cover).Select(t => new TagValueDto(t.Key, t.Value, false, null, counts.GetValueOrDefault(t.Key, 1))).ToList();
+        foreach (var (key, row) in track.Overrides.Where(o => o.Key != TagKeys.Cover))
         {
             var index = tags.FindIndex(t => t.Key == key);
             var value = new TagValueDto(key, row.Value, true, row.FileValue);
@@ -129,7 +130,10 @@ public partial class TagEditService(
             if (read != null)
             {
                 var cannot = TagWriter.CannotWrite(path);
-                return (Dictionary(read.Tags), cannot == null, cannot is { } outcome ? Reason(outcome) : null);
+                var tags = Dictionary(read.Tags);
+                if (CoverPlace.In(read.Pictures) is { } cover)
+                    tags[TagKeys.Cover] = CoverStore.Hash(cover.Data);
+                return (tags, cannot == null, cannot is { } outcome ? Reason(outcome) : null);
             }
         }
         catch (Exception e) when (e is UnsupportedTagFormatException or InvalidDataException or EndOfStreamException)
@@ -337,6 +341,9 @@ public partial class TagEditService(
             context.TagOverrides.Add(row);
             track.Overrides[key] = row;
         }
+        // A row that starts to wait is compared with the file as it is now, not as it was when the row was made
+        if (pending && !row.WritePending)
+            row.FileValue = fileValue;
         row.Value = value;
         // A second save while a write waits keeps the file's value of the first: it tells what another app changed
         row.WritePending = pending;
@@ -395,19 +402,13 @@ public partial class TagEditService(
             return;
         }
 
-        var written = await SwapIn(userId, record, track, new TagChanges(tags), ParseStamp(change.Stamp), cancellationToken);
+        var written = await SwapIn(userId, record, track, CoverStore.Changes(tags), ParseStamp(change.Stamp), cancellationToken);
         switch (written.Outcome)
         {
             case TagWriteOutcome.Written:
                 // The file holds the value now: a Coral-only value of the same tag goes
                 foreach (var key in tags.Keys)
-                {
-                    if (track.Overrides.Remove(key, out var row))
-                    {
-                        record.Overrides.Add(new UndoOverride(track.Track.Id, key, true, row.Value, row.FileValue, row.WritePending));
-                        context.TagOverrides.Remove(row);
-                    }
-                }
+                    DropOverride(track, key, record);
                 results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Saved, null, false));
                 break;
             case TagWriteOutcome.InUse:
@@ -418,6 +419,14 @@ public partial class TagEditService(
                 results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, Reason(written), true));
                 break;
         }
+    }
+
+    private void DropOverride(EditedTrack track, string key, TagOperation record)
+    {
+        if (!track.Overrides.Remove(key, out var row))
+            return;
+        record.Overrides.Add(new UndoOverride(track.Track.Id, key, true, row.Value, row.FileValue, row.WritePending));
+        context.TagOverrides.Remove(row);
     }
 
     private void Wait(EditedTrack track, Dictionary<string, string?> tags, TagOperation record)
@@ -522,13 +531,13 @@ public partial class TagEditService(
 
         if (changes.Count == 0)
         {
-            context.TagOverrides.RemoveRange(rows);
+            await EndWait(track, rows, cancellationToken);
             return true;
         }
 
         var result = await RunWaiting(track.Track.Id, async operation =>
         {
-            var written = await SwapIn(Guid.Empty, operation, track, new TagChanges(changes), null, cancellationToken);
+            var written = await SwapIn(Guid.Empty, operation, track, CoverStore.Changes(changes), null, cancellationToken);
             return (written, operation.Steps.LastOrDefault(s => s.TrackId == track.Track.Id));
         });
         if (result.Outcome is TagWriteOutcome.InUse or TagWriteOutcome.ChangedSince)
@@ -541,7 +550,7 @@ public partial class TagEditService(
                 row.WritePending = false;
         }
         else
-            context.TagOverrides.RemoveRange(rows);
+            await EndWait(track, rows, cancellationToken);
         return true;
     }
 

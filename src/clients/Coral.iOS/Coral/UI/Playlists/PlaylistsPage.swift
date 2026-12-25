@@ -28,7 +28,7 @@ struct PlaylistsPage: View {
                 // tracks load on its page, so offline it can't tell: it stays as it is.)
                 libraryRow(.recentlyPlayed, symbol: "clock", title: "Recently played", detail: nil,
                            greyed: app.reachability.offline && !app.listening.history.songInfo.keys.contains { app.downloads.local($0) != nil })
-                libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: app.library.tracks.map { plural($0.count, "track") },
+                libraryRow(.tracks, symbol: "music-notes", title: "Tracks", detail: app.library.total.map { plural($0, "track") },
                            greyed: app.reachability.offline && !app.downloads.items.contains { $0.entries.contains { app.downloads.local($0.track.id) != nil } })
 
                 Text("Your playlists").font(.title2.weight(.bold)).tracking(-0.3)
@@ -69,7 +69,7 @@ struct PlaylistsPage: View {
             }
         }
         .task { await store.load() }
-        .task { await app.library.loadTracks() }
+        .task { await app.library.loadTotal() }
         .bottomActionSheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                            message: "Deletes \(deleting?.name ?? "this playlist") on every device. The tracks stay in your library.",
                            action: "Delete playlist") {

@@ -252,9 +252,16 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/stream/tracks/{trackId}`.
     /// - Remark: Generated from `#/paths//api/stream/tracks/{trackId}/get(GetStream)`.
     func getStream(_ input: Operations.GetStream.Input) async throws -> Operations.GetStream.Output
-    /// - Remark: HTTP `GET /api/tracks`.
-    /// - Remark: Generated from `#/paths//api/tracks/get(Tracks)`.
-    func tracks(_ input: Operations.Tracks.Input) async throws -> Operations.Tracks.Output
+    /// One page of the Tracks list, sorted and found on the server, with the total for this Find.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/page`.
+    /// - Remark: Generated from `#/paths//api/tracks/page/get(TrackPage)`.
+    func trackPage(_ input: Operations.TrackPage.Input) async throws -> Operations.TrackPage.Output
+    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/shuffle`.
+    /// - Remark: Generated from `#/paths//api/tracks/shuffle/get(Shuffle)`.
+    func shuffle(_ input: Operations.Shuffle.Input) async throws -> Operations.Shuffle.Output
     /// - Remark: HTTP `GET /api/tracks/{trackId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/recommendations/get(RecommendationsForTrack)`.
     func recommendationsForTrack(_ input: Operations.RecommendationsForTrack.Input) async throws -> Operations.RecommendationsForTrack.Output
@@ -877,10 +884,31 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// - Remark: HTTP `GET /api/tracks`.
-    /// - Remark: Generated from `#/paths//api/tracks/get(Tracks)`.
-    internal func tracks(headers: Operations.Tracks.Input.Headers = .init()) async throws -> Operations.Tracks.Output {
-        try await tracks(Operations.Tracks.Input(headers: headers))
+    /// One page of the Tracks list, sorted and found on the server, with the total for this Find.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/page`.
+    /// - Remark: Generated from `#/paths//api/tracks/page/get(TrackPage)`.
+    internal func trackPage(
+        query: Operations.TrackPage.Input.Query = .init(),
+        headers: Operations.TrackPage.Input.Headers = .init()
+    ) async throws -> Operations.TrackPage.Output {
+        try await trackPage(Operations.TrackPage.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/shuffle`.
+    /// - Remark: Generated from `#/paths//api/tracks/shuffle/get(Shuffle)`.
+    internal func shuffle(
+        query: Operations.Shuffle.Input.Query = .init(),
+        headers: Operations.Shuffle.Input.Headers = .init()
+    ) async throws -> Operations.Shuffle.Output {
+        try await shuffle(Operations.Shuffle.Input(
+            query: query,
+            headers: headers
+        ))
     }
     /// - Remark: HTTP `GET /api/tracks/{trackId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/recommendations/get(RecommendationsForTrack)`.

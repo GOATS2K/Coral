@@ -29,7 +29,7 @@ enum FakeStores {
             let n = Int(a.id.dropFirst("fake-album-".count))!
             details[a.id] = AlbumDetail(id: a.id, name: a.name, artists: a.artists, _type: a._type, releaseYear: a.releaseYear,
                                         artworks: nil, createdAt: a.createdAt, favorited: false,
-                                        tracks: (0..<12).map { track(n * 12 + $0) }, genres: [])
+                                        genres: [], tracks: (0..<12).map { track(n * 12 + $0) })
         }
         var history = History()
         for n in 0..<10_000 {

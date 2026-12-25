@@ -185,6 +185,7 @@ Server, on real files in every written format (FLAC, MP3 with ID3v2.2, 2.3, 2.4 
   `cover.jpg` for a Folder save, the old shown cover, and no Coral row is left. The same with two clicks for two files.
 - One read-only file among many: it is listed, the album stays one album with the new cover, also after that file is
   scanned again.
+- An album joined from tracks with different years keeps its chosen cover, or none, after a rescan of one file and of all.
 - Albums without a name changed to Unknown Album and back, with tracks by two artists: the folder's chosen cover is back.
 - An album without album tags: Files changes nothing, Only Coral keeps it one album.
 - A playing file: the cover shows at once and is written when it is free. When another app changed the file's cover

@@ -287,6 +287,50 @@ public partial class TagEditServiceTests
         await Shows(picture);
     }
 
+    /// <summary>
+    /// A joined album (its tracks have different years): a scan puts a file on the album of its own tags first, which takes
+    /// the folder's image. The chosen cover, or none, stays.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(CoverTarget.Files, true)]
+    [InlineData(CoverTarget.Folder, true)]
+    [InlineData(CoverTarget.Coral, true)]
+    [InlineData(CoverTarget.Files, false)]
+    [InlineData(CoverTarget.Folder, false)]
+    [InlineData(CoverTarget.Coral, false)]
+    public async Task AJoinedAlbum_KeepsTheChosenCover(CoverTarget to, bool removed)
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        var yellow = await YellowCover();
+        var service = await Start(async f =>
+        {
+            await MoreFiles(f);
+            await File.WriteAllBytesAsync(Path.Combine(f, "cover.jpg"), yellow);
+        });
+        await service.Save(_user, (await Tracks()).Select((t, i) => Change(t.Id, ("track", $"{i + 1}"))).ToList(), SaveTarget.Files, CancellationToken.None);
+        // A scan of two files, as one of the whole folder makes it one album by its first file
+        await service.Save(_user, (await Tracks()).Take(2).Select(t => Change(t.Id, ("date", "2019"))).ToList(), SaveTarget.Files, CancellationToken.None);
+        var album = await OneAlbum();
+        Assert.StartsWith(AlbumIdentity.JoinPrefix, (await TestDatabase.Context.Albums.AsNoTracking().SingleAsync(a => a.Id == album)).GroupKey);
+        var before = await Capture();
+        var picture = removed ? null : await Colour("blue");
+
+        await SaveCover(service, picture, to);
+
+        await Shows(picture);
+        // One file, then all of them
+        var one = (await Tracks())[0].AudioFileId;
+        await TestDatabase.Context.AudioFiles.Where(f => f.Id == one).ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, DateTime.MinValue));
+        await Scan();
+        await Shows(picture);
+        await Rescan();
+        await Shows(picture);
+
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()));
+        await Shows(yellow);
+    }
+
     /// <summary>One track that moves to another album never changes that album's cover, and finds its own again.</summary>
     [SkippableTheory]
     [InlineData(false, false)]

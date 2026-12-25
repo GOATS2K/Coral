@@ -405,8 +405,8 @@ internal static class FolderScans
     /// <summary>The scan the row shows: counted and reading (Scan), else waiting or listing (PendingScan).</summary>
     public static ScanJobProgress? Shown(MusicFolderDto f) => (f.Scan ?? f.PendingScan) is { CompletedAt: null } s ? s : null;
 
-    /// <summary>A scan runs or waits, also for the GPU answer: the folders are read again until it is done.</summary>
-    public static bool Busy(MusicFolderDto f) => Shown(f) is not null || f.ScanHeld == true;
+    /// <summary>A scan runs or waits, also for the GPU answer, or the folder is being removed: the folders are read again until it is done.</summary>
+    public static bool Busy(MusicFolderDto f) => Shown(f) is not null || f.ScanHeld == true || f.Removing == true;
 
     /// <summary>
     /// "1,234 tracks", "Waiting to scan", "Scanning", "Scanning · 12,400 files found" or "Scanning · 3,240 of 8,300".
@@ -425,7 +425,7 @@ internal static class FolderScans
 
 /// <summary>A music folder row: path, then its track count or its scan (<see cref="FolderScans.Detail"/>).</summary>
 /// <param name="Missing">On this computer, the folder can't be found: the detail reads "Can’t find this folder" in the error colour.</param>
-public sealed record FolderRow(MusicFolderDto Folder, string Detail, bool Missing = false)
+public sealed record FolderRow(MusicFolderDto Folder, string Detail, bool Missing = false, bool Removing = false)
 {
     public string Path => Folder.Path;
 }
@@ -470,7 +470,8 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
     }
 
     /// <summary>A folder of the library on this computer that isn't on this disk reads "Can’t find this folder".</summary>
-    private FolderRow Row(MusicFolderDto f) => Shell.MissingFolders.Contains(f.Path)
+    private FolderRow Row(MusicFolderDto f) => f.Removing == true ? new FolderRow(f, "Removing", Removing: true)
+        : Shell.MissingFolders.Contains(f.Path)
         ? new FolderRow(f, "Can’t find this folder", Missing: true)
         : new FolderRow(f, FolderScans.Detail(f));
 
@@ -504,11 +505,21 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
     [RelayCommand]
     private void Open(FolderRow row)
     {
+        if (row.Removing) return;
         MusicFolderDialog? dialog = null;
         dialog = new MusicFolderDialog(Api, row.Folder, changed =>
         {
             if (Shell.Modal == dialog) Shell.Modal = null;
             Changed([changed]);
+        }, () =>
+        {
+            var question = new RemoveFolderDialog(Api, row.Folder, async () =>
+            {
+                Shell.Modal = null;
+                await Reload();
+            }, dialog);
+            Shell.Modal = question;
+            question.Count().Forget();
         });
         Shell.Modal = dialog;
     }

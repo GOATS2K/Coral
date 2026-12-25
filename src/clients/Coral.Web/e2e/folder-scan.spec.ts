@@ -5,7 +5,7 @@ import type { MockServer } from './mock-api.ts'
 test.skip(real, 'sets the folders’ scans itself')
 
 const id = '00000000-0000-4000-8000-0000000000f1'
-const base = { id, path: '/music', trackCount: 0, lastScan: '0001-01-01T00:00:00', scanHeld: false }
+const base = { id, path: '/music', trackCount: 0, lastScan: '0001-01-01T00:00:00', scanHeld: false, removing: false }
 
 /** The folder's scan moves on: the page shows it at its next refresh (every 2 s while a folder scans). */
 const set = (server: MockServer, folder: Partial<MockServer['folders'][number]>) => { server.folders = [{ ...base, ...folder }] }

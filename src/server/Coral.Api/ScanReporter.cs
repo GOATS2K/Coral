@@ -79,7 +79,7 @@ public class ScanReporter : IScanReporter
     /// </summary>
     public async Task Queued(ScanJob job)
     {
-        if (job.Type == ScanType.Rename || job.RequestId is not { } requestId) return;
+        if (job.Type is ScanType.Rename or ScanType.Remove || job.RequestId is not { } requestId) return;
 
         var progress = NewProgress(requestId, job.Library) with
         {

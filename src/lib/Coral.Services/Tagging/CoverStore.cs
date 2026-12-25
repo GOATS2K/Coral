@@ -65,7 +65,8 @@ public static class CoverStore
     {
         if (!Directory.Exists(Folder) || undo.HasUnfinished())
             return;
-        var rows = await context.TagOverrides.Where(o => o.Key == TagKeys.Cover).Select(o => o.Value).Distinct().ToListAsync(cancellationToken);
+        var rows = await context.TagOverrides.Where(o => o.Key == TagKeys.Cover).Select(o => o.Value)
+            .Union(context.RememberedTagOverrides.Where(o => o.Key == TagKeys.Cover).Select(o => o.Value)).ToListAsync(cancellationToken);
         var needed = undo.All().SelectMany(r => r.Record.Overrides).Where(o => o.Key == TagKeys.Cover).Select(o => o.Value).Concat(rows)
             .OfType<string>().Select(CoverRows.Picture).ToHashSet();
         foreach (var file in Directory.EnumerateFiles(Folder).Where(f => !needed.Contains(Path.GetFileName(f))))

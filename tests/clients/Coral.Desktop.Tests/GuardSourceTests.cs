@@ -3,8 +3,7 @@ using System.Text.RegularExpressions;
 namespace Coral.Desktop.Tests;
 
 /// <summary>
-/// Reads the app's code for what <see cref="EveryCommandTests"/> can't reach (code in views): work that can fail with nobody
-/// looking, and errors that are thrown away. The rule is in CLAUDE.md, "Coral.Desktop, actions that can fail".
+/// Reads the app's code for work that can fail with nobody looking, and errors that are thrown away. The rule is in CLAUDE.md, "Coral.Desktop, actions that can fail".
 /// </summary>
 public class GuardSourceTests
 {

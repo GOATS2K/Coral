@@ -1,7 +1,8 @@
 # Fixed the desktop app closing when a click fails
 
 Every action in the desktop app goes through one place that logs the whole error and tells the user. A message from
-another device can't end the app. A test runs every command of every page and finds the next one by itself.
+another device can't end the app. Tests send every hub message and read the
+app's code for errors nobody sees.
 
 ## In the app now
 
@@ -26,7 +27,7 @@ shell. A second trial sent hub messages from another thread, as SignalR does.
 - **A 404 on a click says nothing:** `Shell.Failed` only writes a log line. The heart jumps back, or Play does nothing.
 - A log line often has only the message, with no type and no stack.
 
-The trial did not cover the dialogs, nor four commands that need typed text first. The real test will.
+The trial did not cover the dialogs, nor four commands that need typed text first.
 
 ## What changes
 
@@ -93,7 +94,7 @@ No locks: all of this state stays on the window's thread.
 
 > **Coral.Desktop, actions that can fail:** a click runs through `Shell.Guarded` or `Shell.PlayFromServer`, work nobody
 > waits for through `.Forget("what")`. Both log the whole exception. Anything else says `// Can't fail: <why>` in one
-> line. No empty catch. `EveryCommandTests` runs every command with a failing API.
+> line. No empty catch.
 
 ## Words
 
@@ -124,28 +125,14 @@ does now.
   `Decorations.cs`
 - `src/clients/Coral.Web/src/lib/mixes.ts`
 - `CLAUDE.md`
-- Tests: `EveryCommandTests.cs`, `EveryHubMessageTests.cs`, `FailingApi.cs`, `GuardTests.cs`, and cases in
+- Tests: `EveryHubMessageTests.cs`, `GuardTests.cs`, `GuardSourceTests.cs`, and cases in
   `RemoteControlTests.cs`, `PlayerTests.cs` and `MixTests.cs`
 
 No page is rewritten. No server, API or iPhone change.
 
 ## How I will test it
 
-**`EveryCommandTests`** (nobody adds a page or command by hand):
-
-- It finds every `PageViewModel` in the app by reflection and makes its arguments by type. A page it can't make fails the
-  test with its name.
-- `FailingApi` stands in for `ICoralApi`. While it works, it builds answers from the return types, so a new endpoint needs
-  nothing. When it fails, it calls the real `CoralApi` on a handler that is unreachable, answers 404, or sends broken
-  JSON. Two more kinds: an unexpected error, and no session.
-- Each page opens twice: with the API failing from the start, and with it failing after the page has loaded. Without the
-  second, the lists are empty and Play has nothing to do.
-- It runs every command it can reach from the page and the shell, every menu item, and every command of a dialog that
-  opens, with its text fields filled. A command that couldn't run fails the test unless it is on a short list with a reason.
-- It fails when an exception reaches the dispatcher or a task goes unobserved, and names the command.
-- The trial took about 25 s for each kind of failure. I will keep the whole test under 2 minutes.
-
-**A test over the source** looks for what the first one can't reach (code in views). It fails on `async void`, an async
+**A test over the source** fails on `async void`, an async
 event handler, or `_ = Something()` that has no `Guard`, `Forget` or `Guarded` and no `// Can't fail:` line, and on an
 empty general catch.
 
@@ -195,8 +182,10 @@ I read their code for this plan and will run what I can before the PR. I don't c
 - The source test is `GuardSourceTests.cs`. It finds every catch that drops its error. `// Can't log: ...` (the log file's own
   errors) and `// Not a failure: ...` say why one may.
 - A cancelled Play on call also closed the app: a command throws it on the window's thread. It is logged now.
-- Sign out's request to the server could fail with nobody looking. `EveryCommandTests` found it.
-- `EveryCommandTests` takes about 1 min 40 s, `EveryHubMessageTests` about 35 s.
+- Sign out's request to the server could fail with nobody looking. It is logged now.
+- The user had the test that ran every command of every page removed before the merge: it took minutes and failed once with no
+  known reason. No test finds a new unguarded command by running it now. `GuardSourceTests` finds the patterns it knows.
+- `EveryHubMessageTests` takes about 35 s.
 - Web: a test in `e2e/mixes.spec.ts` breaks one save and makes the next.
 - #524 went in first and split the downloads into a worker, a list and snapshots. Its new files follow the rule here too:
   clicks on a download go through `Guarded`, and its catches log.

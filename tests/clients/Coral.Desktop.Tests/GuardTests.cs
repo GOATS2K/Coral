@@ -134,7 +134,18 @@ public class GuardTests
     public async Task A_tracklist_is_saved_after_a_save_that_broke()
     {
         var api = Make.Api();
-        var mix = (MixDto)FailingApi.Any(typeof(MixDto))!;
+        var track = Make.Track("Night Ferry Mix", seconds: 3587);
+        var mix = new MixDto
+        {
+            Track = new TrackDto
+            {
+                Id = track.Id, Title = track.Title, DurationInSeconds = track.DurationInSeconds, TrackNumber = 1, DiscNumber = 1, Artists = track.Artists, Genres = [],
+                Favorited = false, Format = track.Format,
+                Album = new SimpleAlbumDto { Id = track.Album.Id, Name = "Album", Artists = [], ReleaseYear = 2025, CreatedAt = DateTimeOffset.UnixEpoch, Favorited = false },
+            },
+            State = MixState.Ready, Revision = 1, Edited = false,
+            Tunes = [new MixTuneDto { Id = Guid.NewGuid(), Start = 0, End = 200, Title = "Slow Harbour", Maybe = false, Over = false, ByUser = false, Matches = [] }],
+        };
         var saves = 0;
         api.Mix(default).ReturnsForAnyArgs(mix);
         api.SaveTunes(default, null!, default).ReturnsForAnyArgs(_ => ++saves == 1 ? throw new InvalidOperationException("a bug") : Task.FromResult(mix));

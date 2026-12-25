@@ -53,8 +53,7 @@ I opened the web app on the test library (`http://coral:5000`) at 1280 × 800 an
   filenames, the filename still wraps so all of it shows.
 - `lib/audioFormat.ts`: the codec names, the lossless list (moved from `player/stream.ts`) and the text of each value.
 
-The design is in this commit. Its query has no request yet. For the screenshots I put real values from the test
-library's database in the query cache.
+The design came first, with real values from the test library's database in the query cache. The request replaced them.
 
 ### Copy
 
@@ -123,7 +122,7 @@ AAC, PCM, Opus, Vorbis, WavPack, APE, DSD, WMA. Any other codec shows in capital
 
 ## Size
 
-About 235 lines of app code: 130 on the server (it was 75, before the slow drive), 105 in the web app (most of it is in this commit). The generated files
+About 235 lines of app code: 130 on the server (it was 75, before the slow drive), 105 in the web app. The generated files
 are not counted.
 
 ## Answered by the user

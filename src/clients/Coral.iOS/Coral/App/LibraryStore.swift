@@ -12,10 +12,14 @@ final class LibraryStore: Sendable {
     enum Change: Sendable {
         /// A track started: its play counts, its album's time and the last album.
         case played(Track, at: Double)
-        /// Sign out: no history.
+        /// Sign out: no history, and no unsent plays.
         case clearHistory
         /// The server's history (albums and artists): for each count the higher number stays.
         case mergeHistory(History)
+        /// A play the server doesn't have yet, or more seconds of it.
+        case unsentPlay(SavedPlay)
+        /// The server has the play with this id, or refused it.
+        case removeUnsentPlay(String)
         /// An album page loaded new details.
         case detail(AlbumDetail, opened: Double)
         /// An album page loaded the details it already had.
@@ -41,8 +45,16 @@ final class LibraryStore: Sendable {
         case clearHidden
     }
 
+    /// A row of `UnsentPlays`.
+    struct SavedPlay: Sendable {
+        var request: Components.Schemas.LogPlayRequest
+        var seconds: Int
+    }
+
     struct Loaded: Sendable {
         var history = History()
+        /// Oldest first.
+        var unsent: [SavedPlay] = []
         var details: [String: AlbumDetail] = [:]
         var albums: [Album] = []
         /// nil when no artist list was ever saved (an older server, or none loaded yet).
@@ -197,6 +209,7 @@ final class LibraryOwner {
         CREATE TABLE IF NOT EXISTS played_track (track_id TEXT PRIMARY KEY, plays INTEGER NOT NULL, track BLOB);
         CREATE TABLE IF NOT EXISTS played_album (album_id TEXT PRIMARY KEY, plays INTEGER NOT NULL, last_played REAL);
         CREATE TABLE IF NOT EXISTS played_artist (artist_id TEXT PRIMARY KEY, plays INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS unsent_play (id TEXT PRIMARY KEY, request BLOB NOT NULL, seconds INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS album_detail (album_id TEXT PRIMARY KEY, detail BLOB NOT NULL, opened REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS library_album (album_id TEXT PRIMARY KEY, position INTEGER NOT NULL, album BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS library_artist (artist_id TEXT PRIMARY KEY, position INTEGER NOT NULL, artist BLOB NOT NULL);
@@ -236,6 +249,9 @@ final class LibraryOwner {
         var l = LibraryStore.Loaded()
         do {
             l.history = try loadHistory(db)
+            for (blob, seconds) in try db.query("SELECT request, seconds FROM unsent_play ORDER BY rowid", row: { ($0.blob(0), $0.int(1) ?? 0) }) {
+                if let blob, let r = SavedJSON.decode(Components.Schemas.LogPlayRequest.self, from: blob) { l.unsent.append(.init(request: r, seconds: seconds)) } else { log.error("unsent play not read") }
+            }
             for (id, blob) in try db.query("SELECT album_id, detail FROM album_detail", row: { ($0.text(0) ?? "", $0.blob(1)) }) {
                 if let blob, let d = SavedJSON.decode(AlbumDetail.self, from: blob) { l.details[id] = d } else { log.error("album detail \(id, privacy: .public) not read") }
             }
@@ -333,9 +349,17 @@ final class LibraryOwner {
             }
             try setValue("last_album", Data(t.album.id.utf8), db)
         case .clearHistory:
-            try db.exec("DELETE FROM played_track; DELETE FROM played_album; DELETE FROM played_artist; DELETE FROM library_value WHERE key = 'last_album'")
+            try db.exec("""
+                DELETE FROM played_track; DELETE FROM played_album; DELETE FROM played_artist; DELETE FROM unsent_play;
+                DELETE FROM library_value WHERE key = 'last_album'
+                """)
         case .mergeHistory(let h):
             try merge(h, db)
+        case .unsentPlay(let p):
+            try db.run("INSERT INTO unsent_play (id, request, seconds) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET seconds = excluded.seconds",
+                       .text(p.request.id ?? ""), .blob(try encoder.encode(p.request)), .int(Int64(p.seconds)))
+        case .removeUnsentPlay(let id):
+            try db.run("DELETE FROM unsent_play WHERE id = ?", .text(id))
         case .detail(let d, let opened):
             try db.run("INSERT OR REPLACE INTO album_detail (album_id, detail, opened) VALUES (?, ?, ?)",
                        .text(d.id), .blob(try encoder.encode(d)), .double(opened))

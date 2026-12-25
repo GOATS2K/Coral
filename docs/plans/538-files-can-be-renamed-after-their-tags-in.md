@@ -33,7 +33,8 @@ until the build. The screenshots have the test library's real albums, with the l
 - The template and the list take the place of the fields. "Back" and "Rename 13 files" take the place of the editor's
   buttons, and "Save to" goes.
 - On Windows, Rename comes before Back, as in every Coral dialog there.
-- An error of the check or the rename shows above the buttons, where a save's error is. The web app shows a toast.
+- An error of the check or the rename shows above the buttons, where a save's error is. The web app shows a toast. With the
+  editor closed, the desktop app does too.
 
 ### Copy
 
@@ -90,17 +91,25 @@ Every line is #537's.
 **The rename.**
 
 - It uses the client with the 10-minute limit, as a cover save does. The server finishes a rename the app stopped waiting for.
-- It shows "Saving · 38 of 200", as on the web. Esc closes the editor, and the toast takes the progress.
+- It shows "Saving · 38 of 200", as on the web.
+- **Esc, or a click outside, while it runs:** with nothing typed the editor closes, and the toast takes the progress. With
+  typed values it asks "Discard your changes?" first, as it does when nothing runs. A rename does not save those values, so
+  `CloseModal` skips the question only while a tag save runs. The rename goes on in both cases.
+  - "Keep editing" goes back to the editor, also when the rename ended meanwhile. "1 file not renamed" shows over the question,
+    and Done goes back to it.
+  - "Discard" closes the editor. The end of the rename does not open it again.
 - After it: the toast "Renamed 13 files." with Undo, the open page again, the template in the recent ones, and "1 file not
   renamed" with each reason. That dialog has no "Save in Coral".
 - With nothing typed the editor closes. With typed values it goes back to the fields, which keep them. "1 file not renamed"
   goes back there too.
-- When it fails, the list stays open with the reason above the buttons.
+- When it fails, the list stays open with the reason above the buttons. When the editor is closed, or the question is over
+  it, a toast says the same reason. It takes the place of the progress toast.
+- A tag save that fails after its editor closed says nothing today. It ends in the same place, so it gets the same toast.
 
 **Keys.** Enter in "Tag to filename" renames, as in the web app, when the button is on. After "Back" the focus goes to the
 "Tag to filename" button: the button pressed is gone, and without a focus Esc would do nothing.
 
-**No click without a message.** What fails is logged with the whole exception and shown in the editor. Undo goes through
+**No click without a message.** What fails is logged with the whole exception and shown in the editor, or in a toast when the editor is not on screen. Undo goes through
 `Shell.Guarded`. No locks: all state is on the window's thread, and a new check cancels the one before.
 
 ## Files
@@ -108,7 +117,9 @@ Every line is #537's.
 - `src/lib/Coral.Services/Tagging/TagTemplate.cs`: `Write`, `WriteError`
 - `src/clients/Coral.Desktop`:
   - `ViewModels/TagEditorNames.cs` (new, started here): the names, the check, the rename
-  - `ViewModels/TagEditor.cs`: the files read again, the toast's words, the "not renamed" dialog
+  - `ViewModels/TagEditor.cs`: the files read again, the toast's words, the toast for a failure with the editor closed, the "not
+    renamed" dialog
+  - `ViewModels/Menus.cs` (`CloseModal`): the question while a rename runs
   - `Api/CoralApi.cs`: `CheckNames`, `RenameFiles`
   - `Views/TagEditorView.axaml(.cs)`, `Views/Styles.axaml` (the accent edge), `Views/ModalLayer.axaml.cs` (Enter)
 - `docs/design/web/README.md`: "(web)" goes from Tag to filename, and "Desktop:" says where an error shows.
@@ -127,6 +138,11 @@ Every line is #537's.
 - A recent template and a ready-made one from the menu go in the open pane's template.
 - Typed values stay after a rename. Then Save sends them.
 - A rename that fails shows why, and the list stays. "1 file not renamed" has its reason and no "Save in Coral".
+- Esc while a rename runs, nothing typed, and then it fails: the progress toast goes and a toast has the reason. The same for
+  a tag save.
+- Esc while a rename runs, with typed values: the question comes. Keep editing has the values, also when the rename ended
+  behind the question, with and without a file not renamed. Discard closes the editor, and the toast of the rename still comes.
+- A rename that fails behind the question: the toast has the reason, and so has the editor after Keep editing.
 - Undo over the open editor: the list shows the old names again.
 - Fill from filename and Tag to filename close each other. Enter renames. Esc works after Back.
 - The names a file has on disk differ from the ones the editor read: the list shows the ones on disk.
@@ -146,9 +162,9 @@ visible fields, as there are two "Template" fields.
 
 None that stop the work. I assumed:
 
-- An error shows in the editor, where every other error of this dialog is.
+- An error shows in the editor while it is on screen, where every other error of this dialog is.
 - The list has no limit on its files, as the track table has none.
 
 ## Size
 
-About 330 lines of app code: 150 for the screen (written, on this branch) and 180 more.
+About 340 lines of app code: 150 for the screen (written, on this branch) and 190 more.

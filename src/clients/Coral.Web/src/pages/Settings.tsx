@@ -362,6 +362,21 @@ export function Sessions() {
   )
 }
 
+/** A folder's row opens "Music folder". While Coral removes the folder it is no button. */
+function FolderRow({ folder, onOpen }: { folder: Schemas['MusicFolderDto'] & { removing?: boolean }; onOpen: () => void }) {
+  const row = (
+    <>
+      <span className="ico"><I.Folder size={22} /></span>
+      <span className="title"><FolderPath path={folder.path} /></span>
+      <span className="value small num">{folderStatus(folder)}</span>
+      {!folder.removing && <span className="chev"><I.Chevron size={16} /></span>}
+    </>
+  )
+  return folder.removing
+    ? <div className="set-row with-icon">{row}</div>
+    : <button type="button" className="set-row with-icon" onClick={onOpen}>{row}</button>
+}
+
 export function MusicFolders() {
   const { folders, scanning, reload } = useMusicFolders()
   const [adding, setAdding] = useState(false)
@@ -381,12 +396,7 @@ export function MusicFolders() {
         <h1 className="page-title">Music folders</h1>
         <Card className="folders">
           {(folders.data ?? []).map((f) => (
-            <button key={f.id} type="button" className="set-row with-icon" onClick={() => setOpened(f)}>
-              <span className="ico"><I.Folder size={22} /></span>
-              <span className="title"><FolderPath path={f.path} /></span>
-              <span className="value small num">{folderStatus(f)}</span>
-              <span className="chev"><I.Chevron size={16} /></span>
-            </button>
+            <FolderRow key={f.id} folder={f} onOpen={() => setOpened(f)} />
           ))}
           <button type="button" className="set-row with-icon" onClick={() => setAdding(true)}>
             <span className="ico"><I.Plus size={22} /></span>

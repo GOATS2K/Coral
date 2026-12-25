@@ -15,8 +15,9 @@ export const shownScan = (f: Folder) => {
   return s && !s.completedAt ? s : null
 }
 
-/** "1,234 tracks", "Waiting to scan", or the scan's progress. A server without phase gives "Scanning". */
-export function folderStatus(f: Folder) {
+/** "1,234 tracks", "Removing", "Waiting to scan", or the scan's progress. A server without phase gives "Scanning". */
+export function folderStatus(f: Folder & { removing?: boolean }) {
+  if (f.removing) return 'Removing'
   const s = shownScan(f)
   if (!s) return f.scanHeld ? 'Waiting to scan' : plural(f.trackCount, 'track')
   if (s.phase === 'Waiting') return 'Waiting to scan'

@@ -425,7 +425,7 @@ internal static class FolderScans
 
 /// <summary>A music folder row: path, then its track count or its scan (<see cref="FolderScans.Detail"/>).</summary>
 /// <param name="Missing">On this computer, the folder can't be found: the detail reads "Can’t find this folder" in the error colour.</param>
-public sealed record FolderRow(MusicFolderDto Folder, string Detail, bool Missing = false)
+public sealed record FolderRow(MusicFolderDto Folder, string Detail, bool Missing = false, bool Removing = false)
 {
     public string Path => Folder.Path;
 }

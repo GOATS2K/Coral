@@ -346,28 +346,24 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(1.5));
         Snap(window, $"{t}-17-albums-list");
         shell.CurrentPage.ShowGridCommand.Execute(null);
-
-        shell.OpenDiscography(artist.Id, artist.Name);
-        await Settle(shell);
-        Snap(window, $"{t}-18-discography");
     }
 
-    /// <summary>The artist page, then Discography with All and with its second type picked.</summary>
+    /// <summary>The artist page, in the list and in the grid with its second type picked.</summary>
     private async Task SnapDiscography(MainWindow window, ShellViewModel shell, SimpleArtistDto fallback, string t)
     {
         var id = Guid.TryParse(Environment.GetEnvironmentVariable("CORAL_SNAPSHOT_ARTIST"), out var g) ? g : fallback.Id;
         shell.OpenArtist(id, fallback.Name);
         await Settle(shell);
         Snap(window, $"{t}-04-artist");
-        var name = Assert.IsType<ArtistPageViewModel>(shell.CurrentPage).Name;
-        shell.OpenDiscography(id, name);
+        var page = Assert.IsType<ArtistPageViewModel>(shell.CurrentPage);
+        page.ListView = false;
         await Settle(shell);
         Snap(window, $"{t}-18-discography");
-        var page = Assert.IsType<DiscographyPageViewModel>(shell.CurrentPage);
         if (page.Filters.Count < 3) return;
         page.Filters[2].PickCommand.Execute(null);
         await Pump(TimeSpan.FromSeconds(1.5));
         Snap(window, $"{t}-18b-discography-{page.Filters[2].Title.ToLowerInvariant().Replace(' ', '-')}");
+        page.ListView = true;
     }
 
     /// <summary>The album card hover states on Home (the first album is the one playing).</summary>

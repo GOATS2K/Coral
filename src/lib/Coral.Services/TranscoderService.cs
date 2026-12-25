@@ -53,7 +53,7 @@ public interface ITranscoderService
 public class TranscoderService : ITranscoderService, IDisposable
 {
     /// <summary>Two requests with the same key produce the same output.</summary>
-    private record JobKey(Guid TrackId, OutputFormat Format, TranscodeOutput Output, HlsSegmentType SegmentType, int? Bitrate);
+    private record JobKey(Guid TrackId, OutputFormat Format, TranscodeOutput Output, HlsSegmentType SegmentType, int? Bitrate, int Start);
 
     // Messages to the state loop. Answers complete asynchronously, so a caller's code never runs on the loop.
     private abstract record Message;
@@ -162,7 +162,8 @@ public class TranscoderService : ITranscoderService, IDisposable
             request.Format,
             request.Output,
             request.Output == TranscodeOutput.Hls ? request.SegmentType : HlsSegmentType.Fmp4,
-            request.Bitrate);
+            request.Bitrate,
+            request.Start);
 
         var message = new StartMessage(key, encoder, request, priority, owner);
         Send(message);
@@ -261,6 +262,14 @@ public class TranscoderService : ITranscoderService, IDisposable
         if (_stopping)
         {
             throw new ObjectDisposedException(nameof(TranscoderService));
+        }
+
+        // The whole track is better than a part of it, when it is there
+        if (start.Key.Start > 0 && _jobsByKey.TryGetValue(start.Key with { Start = 0 }, out var whole) &&
+            whole.Status == TranscodeStatus.Completed && IsReusable(whole))
+        {
+            whole.Pinned |= start.Owner == null;
+            return whole;
         }
 
         if (!_jobsByKey.TryGetValue(start.Key, out var job) || !IsReusable(job))

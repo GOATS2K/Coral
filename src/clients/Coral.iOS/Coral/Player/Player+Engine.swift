@@ -21,6 +21,9 @@ extension Player {
         generation += 1
         let gen = generation
         holdNowPlaying = true
+        // Now, before the audio session and the link: the controls show Pause and the loading ring while they load,
+        // and Play on knows that this iPhone started playing.
+        paused = !play
         index = i
         position = start
         duration = Double(queue[i].track.durationInSeconds)
@@ -49,7 +52,8 @@ extension Player {
             mpv.command(["loadfile", url.absoluteString, "replace"] + (start > 0 ? ["-1", "start=\(start)"] : []))
             mpv.setPause(!play)
             // mpv reports pause only when it changes; after a failed track or the end of the queue it may already
-            // be unpaused, so the state is set here rather than waiting for an event that won't come.
+            // be unpaused, so the state is set here rather than waiting for an event that won't come. Set again: an
+            // event from before this load can have changed it.
             paused = !play
             loaded = [i]
             appendNext(gen)
@@ -187,6 +191,8 @@ extension Player {
         }
         switch e {
         case .pause(let p):
+            // mpv starts unpaused and says so before anything plays.
+            guard current != nil else { return }
             paused = p
             if p { play?.report() }
         case .timePos(let t):

@@ -100,10 +100,11 @@ public sealed class MediaSessionBridge : IDisposable
         switch (e.PropertyName)
         {
             case nameof(Player.Index): Refresh(); break;
-            case nameof(Player.Paused) or nameof(Player.Starting) or nameof(Player.Repeat): PushState(force: false); break;
+            case nameof(Player.Paused) or nameof(Player.Starting) or nameof(Player.Repeat) or nameof(Player.HasNext): PushState(force: false); break;
             case nameof(Player.Duration): PushState(force: true); break;
-            case nameof(Player.Position) when _session.NeedsPosition && Playing && Math.Abs(_player.Position - _told) >= TellEvery:
-                PushState(force: true);
+            case nameof(Player.Position):
+                // In a mix the last tune's start ends Next too, so a changed Next is told at once
+                PushState(force: _session.NeedsPosition && Playing && Math.Abs(_player.Position - _told) >= TellEvery);
                 break;
         }
     }

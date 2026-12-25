@@ -187,6 +187,11 @@ public sealed partial class ConfirmDialog(string title, string body, string conf
 
 public sealed partial class ShellViewModel
 {
+    /// <summary>Sign out's question when there are downloads on this computer: signing out deletes them.</summary>
+    /// <param name="bytes">What the downloads take on disk.</param>
+    internal static ConfirmDialog SignOutQuestion(long bytes, Func<Task> signOut) => new("Sign out?",
+        $"Signing out also removes {DownloadFormat.Size(bytes)} of downloads from {DownloadFormat.ThisComputer}.", "Sign out", signOut);
+
     /// <summary>Playlists' "New playlist" pill: create, then open the new playlist.</summary>
     [RelayCommand]
     private void NewPlaylist()

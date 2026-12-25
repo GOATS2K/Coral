@@ -1,0 +1,8 @@
+# What is built into the app, from the repo root. Tests, scripts, docs and the generator's config (openapi) stay out;
+# the generated client is in Coral/. libmpv comes from MPVKit, pinned in project.yml.
+# Read by version.sh, testflight-notes.py and the owner's post-merge hook (not in this repo). Lines with # don't count.
+src/clients/Coral.iOS/Coral
+src/clients/Coral.iOS/CoralIntents
+src/clients/Coral.iOS/CoralWidgets
+src/clients/Coral.iOS/Shared
+src/clients/Coral.iOS/project.yml

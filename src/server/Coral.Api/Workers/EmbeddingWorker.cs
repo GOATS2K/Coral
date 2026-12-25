@@ -358,10 +358,12 @@ public class EmbeddingWorker : BackgroundService
     private async Task RunJobAsync(CancellationToken stoppingToken, EmbeddingJob job, SemaphoreSlim semaphore)
     {
         var track = job.Track;
+        var path = track.AudioFile.FilePath;
         var sw = Stopwatch.StartNew();
         try
         {
-            var analysis = await _analyser.RunAnalysis(track.AudioFile.FilePath, track.DurationInSeconds, stoppingToken);
+            path = await PathNow(track);
+            var analysis = await _analyser.RunAnalysis(path, track.DurationInSeconds, stoppingToken);
             // From here on a stop waits: with the embedding stored and the rest not, the track would never get its key and BPM.
             stoppingToken.ThrowIfCancellationRequested();
             // Its music folder was removed meanwhile
@@ -390,8 +392,9 @@ public class EmbeddingWorker : BackgroundService
 
             try
             {
-                // Not when it left the library, with its drive or its music folder: it is analysed when it is back
-                if (await InLibraryAsync(track.Id))
+                // Not when it left the library, with its drive or its music folder: it is analysed when it is back.
+                // Nor when it was renamed while it was read: the next start analyses it
+                if (await InLibraryAsync(track.Id) && await PathNow(track) == path)
                     await _embeddingService.RecordFailedEmbeddingAsync(track.Id, ex.Message);
             }
             catch (Exception recordEx)
@@ -408,6 +411,14 @@ public class EmbeddingWorker : BackgroundService
                 await ReportCompletedAsync(job.RequestId);
             Interlocked.Decrement(ref _inFlight);
         }
+    }
+
+    /// <summary>The track's file as the library has it now: it can be renamed while the job waits.</summary>
+    private async Task<string> PathNow(Coral.Database.Models.Track track)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<CoralDbContext>().Tracks
+            .Where(t => t.Id == track.Id).Select(t => t.AudioFile.FilePath).FirstOrDefaultAsync() ?? track.AudioFile.FilePath;
     }
 
     /// <summary>

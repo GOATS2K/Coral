@@ -2072,6 +2072,40 @@ export interface paths {
         patch: operations["SaveTags"];
         trace?: never;
     };
+    "/api/tracks/names/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Which new file names can't be used, and why. Nothing changes. */
+        post: operations["CheckNames"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Renames the files of several tracks in their folders: one save, one undo, a result per file. */
+        patch: operations["RenameFiles"];
+        trace?: never;
+    };
     "/api/tracks/tags/credits/preview": {
         parameters: {
             query?: never;
@@ -2870,6 +2904,13 @@ export interface components {
         };
         /** @enum {string} */
         MusicalKeySource: "Tag" | "Estimated";
+        /** @enum {string} */
+        NameProblem: "Taken" | "Reserved" | "TooLong";
+        NamesCheckDto: {
+            problems: {
+                [key: string]: components["schemas"]["NameProblem"];
+            };
+        };
         NeverSplitRequest: {
             name: string;
             mergeIds?: string[] | null;
@@ -3454,6 +3495,14 @@ export interface components {
             relaxed: number;
             /** Format: float */
             happy: number;
+        };
+        TrackNameDto: {
+            /** Format: uuid */
+            trackId: string;
+            fileName: string;
+        };
+        TrackNamesDto: {
+            tracks: components["schemas"]["TrackNameDto"][];
         };
         TrackPageDto: {
             /** Format: int32 */
@@ -8304,6 +8353,81 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TagsBatchSaveDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    CheckNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackNamesDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamesCheckDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RenameFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackNamesDto"];
             };
         };
         responses: {

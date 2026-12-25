@@ -19,6 +19,10 @@ public enum TagWriteOutcome
     NoAccess,
     /// <summary>Coral may not read the file (permissions).</summary>
     CannotRead,
+    /// <summary>Another file has the new name; the detail is that name.</summary>
+    NameTaken,
+    /// <summary>Reached through a link out of the music folder.</summary>
+    Outside,
 }
 
 public record TagWriteResult(TagWriteOutcome Outcome, string? Detail = null)

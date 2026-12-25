@@ -26,8 +26,6 @@ Approved by the user. The look and the words stay as they are. Taken over from `
 3. "This file is not a picture." shows in the dialog. As a toast it was behind the dialog, where nobody could read it.
 4. The dialog is 16px narrower, so it fits a window 800px tall without scrolling.
 
-`folderOffered` and `saveCover` in `tagEditing.ts` are still fake, and now take the album's id.
-
 ### Errors
 
 - Every error of a save shows in the cover dialog, in the place of "This file is not a picture.", and the dialog stays open.
@@ -102,7 +100,7 @@ of the album it was chosen for and the picture's hash, with an empty hash for "r
 folder in the data folder. So it survives rescans, and Undo works as it does for tags. The row never shows as a tag in the
 editor. No database migration.
 
-One cleanup of `Covers` runs at start, with the undo store's prune. It deletes a picture only when no row (waiting ones too)
+One cleanup of `Covers` runs with the undo store's prune (`TagEditService.Recover`, every few minutes). It deletes a picture only when no row (waiting ones too)
 and no undo record names it. It is skipped while an undo record is unfinished or can't be read.
 
 **The scan** (`PickArtwork`) asks for `_cover` rows first. It looks at all tracks of the album in the database, also when it
@@ -112,8 +110,8 @@ picture. This is what keeps a half-saved album at one cover.
 
 **When a row decides for an album:**
 
-1. A row chosen for this album decides, also when a new file without a row joins the album. When such rows differ, the
-   newest wins.
+1. A row chosen for this album decides, also when a new file without a row joins the album. The scan
+   leaves the album's cover alone then.
 2. With no such row, rows decide when more than half of the album's tracks have one, chosen for the same old album and with
    the same picture (or all "removed"). That is an album that got a new id because its tags changed. The scan then writes
    the new album's id into those rows, so rule 1 holds from there.
@@ -122,8 +120,7 @@ picture. This is what keeps a half-saved album at one cover.
    move is undone.
 
 Known limits: at exactly half (one track and one new file) a rename loses the cover. More tracks than the other album has
-bring their cover along. A track that left keeps its old row, which can show again if the track returns after a newer save to
-Files or Folder.
+bring their cover along.
 
 `CoverRepair` skips albums whose cover comes from a `_cover` row, with the same lookup as the scan.
 
@@ -147,7 +144,8 @@ each file, with "Save in Coral". Coral's row never takes part in the grouping. T
 ## Files
 
 - `src/lib/Coral.Services/Tagging`: `TagModel`, `FlacFile`, `Mp3File`, `OggFile`, `VorbisComments`, `TagWriter`, `TagSteps`,
-  `TagUndoStore`, `TagEditService.Steps`, `TagKeys`, `AtlOverrides` (skips the row); new `TagEditService.Cover.cs`, `CoverStore.cs`
+  `TagUndoStore`, `TagEditService.Steps`, `TagKeys`, `TagOverrideStore` (skips the row); new `TagEditService.Cover.cs`,
+  `CoverStore.cs`, `CoverRows.cs`
 - `src/lib/Coral.Services`: `Indexer/IndexerService.cs` (`PickArtwork`), `Indexer/CoverRepair.cs`, `ArtworkService.cs`
 - `src/lib/Coral.Dto/Models/TagEditorDtos.cs`; new `src/server/Coral.Api/Controllers/AlbumCoverController.cs`
 - Generated: `openapi.json`, `schema.d.ts`, Desktop's `Models.g.cs`

@@ -51,7 +51,7 @@ final class RemoteControl {
     private(set) var connected = false
     var banner: RemoteBanner?
     /// The volume of the device playing elsewhere (0–1), when it has one.
-    var volume: Double? { playingOn?.supportsVolume == true ? state?.volume : nil }
+    var volume: Double? { playingOn?.supportsVolume == true ? state?.volume.map { min(1, max(0, $0)) } : nil }
     /// #306's hold for Play on's volume row: the value set here shows until its report comes.
     var volumeHold = VolumeHold()
     /// The volume to show: the held one while a change from here waits for its report, else the reported one.
@@ -101,6 +101,10 @@ final class RemoteControl {
     /// `SilentSessionRule.reconnectLimit` after it.
     @ObservationIgnored private(set) var droppedAt: Date?
 
+    /// The messages that couldn't be read, by name. The state was asked for again once for each: not again until one of
+    /// that name can be read, or the hub is back after a drop.
+    @ObservationIgnored private var unreadable: Set<String> = []
+
     init(player: Player) {
         self.player = player
         player.changed = { [weak self] queue in self?.localChanged(queue: queue) }
@@ -120,11 +124,16 @@ final class RemoteControl {
             guard await self.findThisDevice(api) else { return nil }
             return api.hubURL()
         }
-        hub.onMessage = { [weak self] target, args in self?.receive(target, args) }
+        listen(to: hub)
         hub.onConnected = { [weak self] in Task { await self?.register() } }
         hub.onDisconnected = { [weak self] in self?.disconnected() }
         self.hub = hub
         hub.start()
+    }
+
+    private func listen(to hub: PlaybackHub) {
+        hub.onMessage = { [weak self] target, args in self?.receive(target, args) }
+        hub.onUnreadable = { [weak self] text in self?.bad("text", HubError(message: "not a hub message"), text) }
     }
 
     /// Signed out: leave the hub; this iPhone plays on its own.
@@ -160,7 +169,7 @@ final class RemoteControl {
         let queue = wasPlayer && queueDirty ? player.queue.map(HubItemReport.init) : nil
         let state = wasPlayer ? stateReport(playing: false) : nil
         hub = nil
-        leaving?.onMessage = nil; leaving?.onConnected = nil; leaving?.onDisconnected = nil
+        leaving?.onMessage = nil; leaving?.onUnreadable = nil; leaving?.onConnected = nil; leaving?.onDisconnected = nil
         disconnect()
         guard let leaving else { return }
         guard let state, leaving.fresh else { return leaving.stop() }
@@ -181,7 +190,7 @@ final class RemoteControl {
 
     #if DEBUG
     /// Tests: on this hub, registered.
-    func connectedForTesting(_ hub: PlaybackHub) { self.hub = hub; connected = true }
+    func connectedForTesting(_ hub: PlaybackHub) { self.hub = hub; connected = true; listen(to: hub) }
     #endif
 
     /// Back in the foreground: a suspended socket is gone, so reconnect now.
@@ -202,31 +211,37 @@ final class RemoteControl {
         return true
     }
 
-    private func register() async {
+    /// `again`: on the same connection, after a message that couldn't be read. A state that is newer here stays.
+    private func register(again: Bool = false) async {
         guard let hub else { return }
         do {
             let data = try await hub.invoke("Register", true, false)
             let snapshot = try PlaybackHub.decoder.decode(HubSnapshot.self, from: data)
+            guard hub === self.hub else { return }
             connected = true
             app?.reachability.hubConnected = true
             devices = snapshot.devices
-            revision = -1
+            if !again { revision = -1 }
             let s = snapshot.state
             queueChanged(snapshot.queue)
             droppedAt = nil
             stateChanged(s)
             sendWaiting()
             updateSilence()
+            if again { return }
             // Still playing here: tell everyone.
             queueDirty = true
             if !player.isRemote, !player.paused { localChanged(queue: true) }
         } catch {
-            Log.hub.error("playback hub register: \(error.localizedDescription, privacy: .public)")
+            // A bad answer names its field. The socket's own errors can hold the hub's URL, which has the token.
+            let text = error is DecodingError || error is HubError ? String(describing: error) : error.localizedDescription
+            Log.hub.error("playback hub register: \(text, privacy: .public)")
         }
     }
 
     func disconnected() {
         connected = false
+        unreadable = []
         app?.reachability.hubConnected = false
         connecting = nil
         // A drop while another device played: the silence stays a while so a locked iPhone is still running when the
@@ -243,29 +258,43 @@ final class RemoteControl {
         updateSilence()
     }
 
+    /// A message is read whole before it changes anything, so after one that can't be read all is as before.
     private func receive(_ target: String, _ args: [Data]) {
-        func arg<T: Decodable>(_ type: T.Type) -> T? {
-            guard let first = args.first else { return nil }
-            do { return try PlaybackHub.decoder.decode(T.self, from: first) } catch {
-                Log.hub.error("playback hub \(target, privacy: .public): \(error.localizedDescription, privacy: .public)")
-                return nil
-            }
-        }
         Log.hub.debug("playback hub ← \(target, privacy: .public)")
-        switch target {
-        case "DevicesChanged": if let d = arg([PlaybackDevice].self) { devicesChanged(d) }
-        case "StateChanged": if let s = arg(HubState.self) { stateChanged(s) }
-        case "QueueChanged": if let q = arg(HubQueue.self) { queueChanged(q) }
-        case "ExecuteCommand": if let c = arg(HubCommand.self) { execute(c) }
-        case "TakeOver": if let t = arg(HubTakeOver.self) { takeOver(t) }
-        case "Stop": stop()
-        case "TransferFailed":
-            if let f = arg(HubTransferFailed.self) {
-                // This iPhone's own TakeOver failed (timed out before it started): drop it.
-                if let id = f.transferId, id == transfer { transfer = nil; stop() } else { failed(f.deviceId, f.reason) }
-            }
-        case "Problem": if let p = arg(HubProblem.self) { problem(p) }
-        default: break
+        do {
+            try apply(target, args)
+            unreadable.remove(target)
+        } catch { bad(target, error, args.map { String(decoding: $0, as: UTF8.self) }.joined(separator: ",")) }
+    }
+
+    private func apply(_ target: String, _ args: [Data]) throws {
+        func read<T: Decodable>() throws -> T {
+            guard let first = args.first else { throw HubError(message: "no argument") }
+            return try PlaybackHub.decoder.decode(T.self, from: first)
         }
+        guard let message = HubMessage(rawValue: target) else { throw HubError(message: "unknown message") }
+        switch message {
+        case .DevicesChanged: devicesChanged(try read())
+        case .StateChanged: stateChanged(try read())
+        case .QueueChanged: queueChanged(try read())
+        case .ExecuteCommand:
+            let c: HubCommand = try read()
+            if let field = c.missingField { throw HubError(message: "\(c.kind.rawValue) without \(field)") }
+            execute(c)
+        case .TakeOver: takeOver(try read())
+        case .Stop: stop()
+        case .TransferFailed:
+            let f: HubTransferFailed = try read()
+            // This iPhone's own TakeOver failed (timed out before it started): drop it.
+            if let id = f.transferId, id == transfer { transfer = nil; stop() } else { failed(f.deviceId, f.reason) }
+        case .Problem: problem(try read())
+        }
+    }
+
+    /// A message that can't be read: logs it and asks for the state again, once.
+    private func bad(_ name: String, _ error: any Error, _ text: String) {
+        Log.hub.error("playback hub, bad \(name, privacy: .public): \(String(describing: error), privacy: .public) in \(text.prefix(500), privacy: .public)")
+        guard connected, unreadable.insert(name).inserted else { return }
+        Task { await register(again: true) }
     }
 }

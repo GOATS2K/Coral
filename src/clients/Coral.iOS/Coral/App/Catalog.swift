@@ -59,10 +59,12 @@ final class Catalog {
         #endif
     }
 
-    /// Sign out: the lists go, and a load or restore still running writes nothing.
+    /// Sign out: the lists go, and a load or restore still running writes nothing. The next session's load doesn't
+    /// wait for it.
     func forget() {
         albums = []; albumsById = [:]; artists = []
         serverAlbums = []; artistList = nil; listsShown = false; libraryGeneration += 1
+        loading = false
     }
 
     /// The server's lists, as `loadLibrary` fetches them.
@@ -79,9 +81,10 @@ final class Catalog {
     func loadLibrary(fetch: @escaping @Sendable () async throws -> LibraryAnswer) async -> Bool {
         guard !loading else { return false }
         loading = true
-        defer { loading = false }
-        await restoring?.value
         let generation = libraryGeneration
+        // After a sign-out `loading` belongs to the next session's load.
+        defer { if generation == libraryGeneration { loading = false } }
+        await restoring?.value
         do {
             let answer = try await fetch()
             let oldAlbums = serverAlbums, oldList = artistList, shown = listsShown

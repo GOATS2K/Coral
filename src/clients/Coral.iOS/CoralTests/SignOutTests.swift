@@ -121,6 +121,44 @@ final class SignOutTests: SignOutTestCase {
         XCTAssertEqual(app.downloads.account.userId, Self.userB)
     }
 
+    // MARK: The library
+
+    func testTheLibraryLoadsAfterASignOutDuringALoad() async throws {
+        let (oldAnswer, answerOld) = AsyncStream<Never>.makeStream(), (newAnswer, answerNew) = AsyncStream<Never>.makeStream()
+        let asked = Mutex<[String]>([])
+        try signIn()
+        let old = Task {
+            await app.loadLibrary {
+                asked.withLock { $0.append("old") }
+                for await _ in oldAnswer {}
+                return .init(albums: [LibraryStoreTests.album("old")], artists: nil)
+            }
+        }
+        await eventually("the old session's load didn't start") { asked.withLock { $0 } == ["old"] }
+        app.signOut()
+        try signIn(id: Self.userB, name: "bo", token: "t2")
+        let new = Task {
+            await app.loadLibrary {
+                asked.withLock { $0.append("new") }
+                for await _ in newAnswer {}
+                return .init(albums: [LibraryStoreTests.album("new")], artists: nil)
+            }
+        }
+        await eventually("the new session's load didn't start") { asked.withLock { $0 } == ["old", "new"] }
+
+        answerOld.finish()
+        let oldLoaded = await old.value
+        XCTAssertFalse(oldLoaded)
+        XCTAssertTrue(app.albums.isEmpty, "the old session's albums are shown")
+        XCTAssertTrue(app.catalog.loading, "the old load's end marked the new one as finished")
+
+        answerNew.finish()
+        let newLoaded = await new.value
+        XCTAssertTrue(newLoaded)
+        XCTAssertEqual(app.albums.map(\.id), ["new"])
+        XCTAssertFalse(app.catalog.loading)
+    }
+
     // MARK: Play on
 
     func testTheLastReportSaysPausedAndDisconnectDoesNotCutItOff() async throws {

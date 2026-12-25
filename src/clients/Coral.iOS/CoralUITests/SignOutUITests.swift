@@ -73,6 +73,8 @@ final class SignOutUITests: CoralUITestCase {
         signInLocally()
         playAlbum(album.name)
         tapBack()
+        tapButton("Home")
+        scrollTo(app.staticTexts["Favourites"].firstMatch)
         XCTAssertTrue(favourite(album.artist).appears(within: 5), "\(album.artist) isn't in Favourites after a play")
         openSettings().tap()
 
@@ -106,8 +108,10 @@ final class SignOutUITests: CoralUITestCase {
         settledShot("sign-out-first-user-again")
     }
 
-    /// The artist in Home's Favourites.
-    private func favourite(_ artist: String) -> XCUIElement { app.buttons[artist].firstMatch }
+    /// The artist in Home's Favourites. Without a cover its label starts with "No cover".
+    private func favourite(_ artist: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label IN %@", [artist, "No cover, \(artist)"])).firstMatch
+    }
 
     /// With a download on the phone Sign out asks. Cancel keeps it; Sign out deletes it.
     func testSignOutAsksWithDownloads() throws {

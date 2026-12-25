@@ -1932,6 +1932,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/{trackId}/file-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The name, size and audio MD5 (FLAC) of the track's audio file, and its folder for admins. */
+        get: operations["TrackFileInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracks/{trackId}/analyse": {
         parameters: {
             query?: never;
@@ -3315,6 +3332,13 @@ export interface components {
         };
         TrackFileDto: {
             path: string;
+        };
+        TrackFileInfoDto: {
+            fileName: string;
+            /** Format: int64 */
+            sizeInBytes: number;
+            audioMd5?: string | null;
+            folder?: string | null;
         };
         TrackIdsRequestDto: {
             trackIds: string[];
@@ -7737,6 +7761,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TrackFileInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackFileInfoDto"];
                 };
             };
             /** @description Not Found */

@@ -113,6 +113,9 @@ async function openDetails(page: Page, n: number, isMobile: boolean) {
   return dialog
 }
 
+/** The File section's rows, last in Track details (see track-file.spec.ts). */
+const file = ['Format', 'Bitrate', 'Sample rate', 'Channels', 'Size', 'Filename', 'Folder']
+
 test('Track details shows key, BPM, mood, valence and energy, and closes with the X or Esc', async ({ page, isMobile }) => {
   await page.goto(lowTide)
   const dialog = await openDetails(page, 1, isMobile)
@@ -125,7 +128,7 @@ test('Track details shows key, BPM, mood, valence and energy, and closes with th
   // Valence and energy run 1 to 9: shown as their place on that scale, after the moods.
   await expect(dialog.locator('.td-row').filter({ hasText: 'Valence' })).toContainText('68%')
   await expect(dialog.locator('.td-row').filter({ hasText: 'Energy' })).toContainText('26%')
-  await expect(dialog.locator('.td-row dt')).toHaveText(['Key', 'BPM', 'Aggressive', 'Relaxed', 'Happy', 'Valence', 'Energy'])
+  await expect(dialog.locator('.td-row dt')).toHaveText(['Key', 'BPM', 'Aggressive', 'Relaxed', 'Happy', 'Valence', 'Energy', ...file])
   // Focus starts on the X. Opened with a click or a tap, it draws no focus ring (no :focus-visible).
   const close = dialog.getByRole('button', { name: 'Close' })
   await expect(close).toBeFocused()
@@ -141,7 +144,7 @@ test('Track details shows key, BPM, mood, valence and energy, and closes with th
   await expect(estimated).toContainText('≈ Estimated by Coral.')
   await expect(estimated.locator('.td-row').filter({ hasText: 'BPM' })).toContainText('≈ 128')
   // Valence above 9 fills the meter; energy 1 is empty.
-  await expect(estimated.locator('.td-row dt')).toHaveText(['Key', 'BPM', 'Valence', 'Energy'])
+  await expect(estimated.locator('.td-row dt')).toHaveText(['Key', 'BPM', 'Valence', 'Energy', ...file])
   await expect(estimated.locator('.td-row').filter({ hasText: 'Valence' })).toContainText('100%')
   await expect(estimated.locator('.td-row').filter({ hasText: 'Energy' })).toContainText('0%')
   await expect(estimated).not.toContainText('Not analysed yet.')
@@ -153,7 +156,7 @@ test('Track details shows key, BPM, mood, valence and energy, and closes with th
   await expect(bare.locator('.td-row').filter({ hasText: 'Key' })).toContainText('Unknown')
   await expect(bare.locator('.td-row').filter({ hasText: 'BPM' })).toContainText('Unknown')
   await expect(bare).toContainText('Not analysed yet.')
-  await expect(bare.locator('.td-row dt')).toHaveText(['Key', 'BPM'])
+  await expect(bare.locator('.td-row dt')).toHaveText(['Key', 'BPM', ...file])
   await expect(bare).not.toContainText('Estimated')
 })
 

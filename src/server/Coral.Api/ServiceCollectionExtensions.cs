@@ -56,6 +56,23 @@ namespace Coral.Api
             services.AddScoped<IArtistListService, ArtistListService>();
             services.AddScoped<IArtistNamesService, ArtistNamesService>();
             services.AddScoped<IHistoryService, HistoryService>();
+
+            // The tag editor: one queue for every change to music files
+            services.AddSingleton<Coral.Services.Tagging.TagWriter>();
+            services.AddSingleton<Coral.Services.Tagging.TagSteps>();
+            // Its work runs in the scan worker's queue: no scan or file event ever runs beside a save or its Undo
+            services.AddSingleton(sp => new Coral.Services.Tagging.TagWriteQueue
+            {
+                Owner = work => sp.GetRequiredService<IScanChannel>().Queue(
+                    new ScanJob(new MusicLibrary { LibraryPath = "" }, ScanType.Tagging, Work: work)),
+            });
+            services.AddSingleton<Coral.Services.Tagging.TagSaveProgress>();
+            services.AddSingleton<Coral.Services.Tagging.OwnChanges>();
+            services.AddSingleton<Coral.Services.Tagging.TagStartup>();
+            services.AddSingleton(new Coral.Services.Tagging.TagUndoStore(
+                Path.Combine(Coral.Configuration.ApplicationConfiguration.AppData, "tag-undo")));
+            services.AddScoped<Coral.Services.Tagging.ILibraryRefresh, Coral.Services.Tagging.LibraryRefresh>();
+            services.AddScoped<Coral.Services.Tagging.TagEditService>();
             services.AddSingleton<IHostServiceProxy, HostServiceProxy>();
             services.AddSingleton<IPluginContext, PluginContext>();
             services.AddSingleton<TrackPlaybackEventEmitter>();
@@ -86,6 +103,7 @@ namespace Coral.Api
 
             // Phase 2: Indexer refactored services
             services.AddScoped<IDirectoryScanner, DirectoryScanner>();
+            services.AddSingleton<LibraryHubAdmins>();
             services.AddSingleton<ScanReporter>();
             services.AddSingleton<IScanReporter>(sp => sp.GetRequiredService<ScanReporter>());
             // The channel tells the reporter of each queued scan, so clients can show it waits

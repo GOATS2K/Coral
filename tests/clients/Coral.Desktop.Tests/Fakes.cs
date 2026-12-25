@@ -13,6 +13,7 @@ internal sealed class FakeEngine : IAudioEngine
     public List<Uri> Playlist { get; } = [];
 
     public ChannelReader<EngineEvent> Events => _events.Reader;
+    public void Raise(EngineEvent e) => _events.Writer.TryWrite(e);
 
     /// <summary>Entries a later Replace took the place of (<see cref="IAudioEngine.IsReplaced"/>).</summary>
     public HashSet<long> Replaced { get; } = [];
@@ -99,6 +100,8 @@ internal static class Make
                 var list = Found(ci.ArgAt<string>(1));
                 return Task.FromResult(new TrackPageDto { Total = list.Count, Tracks = list.Skip(ci.ArgAt<int>(2)).Take(ci.ArgAt<int>(3)).ToList() });
             });
+        api.TrackIds(Arg.Any<TrackSort>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult<IReadOnlyList<Guid>>(Found(ci.ArgAt<string>(1)).Skip(ci.ArgAt<int>(2)).Take(ci.ArgAt<int>(3)).Select(t => t.Id).ToList()));
         api.Shuffle(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(ci =>
             {

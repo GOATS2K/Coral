@@ -204,6 +204,31 @@ public partial class TagEditServiceTests
         Assert.True(before.SameAs(await Capture()), (await Capture()).Describe());
     }
 
+    /// <summary>A read-only mount: removing the image says so and offers Coral, whose row then hides it. Undo brings it back.</summary>
+    [SkippableFact]
+    public async Task RemovedFromAReadOnlyFolder_SaysSo_AndCanBeSavedInCoral()
+    {
+        Ffmpeg.SkipUnlessInstalled();
+        Skip.If(System.OperatingSystem.IsWindows(), "EROFS is Linux's and macOS's code");
+        var yellow = await YellowCover();
+        var service = await Start(f => File.WriteAllBytesAsync(Path.Combine(f, "cover.jpg"), yellow));
+        var before = await Capture();
+        const int readOnlyFileSystem = 30;
+        var steps = new TagSteps(_undo, new OwnChanges(TimeProvider.System));
+        steps.At = (step, _) => { if (step == "delete") { steps.At = null; throw new IOException("Read-only file system", readOnlyFileSystem); } };
+
+        var result = await SaveCover(Service(steps), null, CoverTarget.Folder);
+
+        var failed = Assert.Single(result.Results);
+        Assert.Equal((TagEditService.ReadOnlyReason, true, "cover.jpg"), (failed.Reason, failed.CanSaveInCoral, failed.FileName));
+        await Shows(yellow);
+        await SaveCover(service, null, CoverTarget.Coral, [failed.TrackId], result.SaveId);
+        await Shows(null);
+        await Undo(service);
+        Assert.True(before.SameAs(await Capture()));
+        await Shows(yellow);
+    }
+
     [SkippableFact]
     public async Task CoverInFolder_ChangedSince_IsLeftAsItIs()
     {

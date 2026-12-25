@@ -183,6 +183,10 @@ public partial class TagEditService
             File.Delete(copy);
             return new TagWriteResult(TagWriteOutcome.CheckFailed);
         }
+        catch (IOException e) when (TagWriter.IsReadOnlyDrive(e))
+        {
+            return new TagWriteResult(TagWriteOutcome.ReadOnly, e.Message);
+        }
         catch (UnauthorizedAccessException e)
         {
             return new TagWriteResult(TagWriteOutcome.NoAccess, e.Message);

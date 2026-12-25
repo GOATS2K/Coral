@@ -381,6 +381,11 @@ public class ArtworkService : IArtworkService
         return paths;
     }
 
+    private static int _coversChanged;
+
+    /// <summary>Goes up when a cover is changed or taken back: an answer cached with artwork addresses is old then.</summary>
+    public static int CoversChanged => Volatile.Read(ref _coversChanged);
+
     public async Task Show(Guid albumId, string? picture)
     {
         List<Artwork> made = [];
@@ -394,6 +399,7 @@ public class ArtworkService : IArtworkService
         _context.Artworks.RemoveRange(old);
         _context.Artworks.AddRange(made);
         await _context.SaveChangesAsync();
+        Interlocked.Increment(ref _coversChanged);
         old.ForEach(DeleteFiles);
     }
 

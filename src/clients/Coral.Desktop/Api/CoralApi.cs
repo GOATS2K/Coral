@@ -214,6 +214,11 @@ public sealed class CoralApi : ICoralApi
     };
 
     private readonly HttpClient _http;
+    /// <summary>
+    /// For cover saves and Undo: they wait for other saves and write every file of an album. The server finishes them
+    /// also when the app stops waiting, and the next save would then take the old pictures' only copy.
+    /// </summary>
+    private readonly HttpClient _slow;
     private readonly Action<Tokens> _onTokens;
     private readonly Action _onSignedOut;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
@@ -253,11 +258,17 @@ public sealed class CoralApi : ICoralApi
         _tokens = tokens;
         _onTokens = onTokens;
         _onSignedOut = onSignedOut;
+        handler ??= NewHandler();
         _http = NewClient(baseUri, handler);
+        _slow = NewClient(baseUri, handler);
+        _slow.Timeout = TimeSpan.FromMinutes(10);
     }
 
+    /// <summary>A server that can't be reached fails as fast for every call.</summary>
+    private static SocketsHttpHandler NewHandler() => new() { PooledConnectionLifetime = TimeSpan.FromMinutes(5), ConnectTimeout = TimeSpan.FromSeconds(15) };
+
     private static HttpClient NewClient(Uri baseUri, HttpMessageHandler? handler) =>
-        new(handler ?? new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }, disposeHandler: handler is null)
+        new(handler ?? NewHandler(), disposeHandler: handler is null)
         {
             BaseAddress = baseUri,
             Timeout = TimeSpan.FromSeconds(15),
@@ -723,7 +734,7 @@ public sealed class CoralApi : ICoralApi
         Call<IReadOnlyList<CreditDto>>(HttpMethod.Post, "api/tracks/tags/credits/preview", new CreditsRequestDto { Artist = artist, Title = title }, ct);
 
     public Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default) =>
-        Call<TagsSaveResultDto>(HttpMethod.Post, "api/tracks/tags/undo", null, ct);
+        Authorized(() => Request(HttpMethod.Post, "api/tracks/tags/undo", null), r => Read<TagsSaveResultDto>(r, ct), ct, _slow);
 
     public Task<AlbumCoverDto> AlbumCover(Guid albumId, CancellationToken ct = default) => Get<AlbumCoverDto>($"api/albums/{albumId}/cover", ct);
 
@@ -736,7 +747,7 @@ public sealed class CoralApi : ICoralApi
             foreach (var id in trackIds ?? []) form.Add(new StringContent(id.ToString()), "TrackIds");
             if (saveId is not null) form.Add(new StringContent(saveId), "SaveId");
             return new HttpRequestMessage(HttpMethod.Put, $"api/albums/{albumId}/cover") { Content = form };
-        }, r => Read<TagsSaveResultDto>(r, ct), ct);
+        }, r => Read<TagsSaveResultDto>(r, ct), ct, _slow);
 
     public Task<SaveProgressDto?> SaveProgress(CancellationToken ct = default) =>
         Authorized(() => new HttpRequestMessage(HttpMethod.Get, "api/tracks/tags/progress"),
@@ -814,10 +825,11 @@ public sealed class CoralApi : ICoralApi
         new(method, path) { Content = body is null ? null : JsonContent.Create(body, body.GetType(), options: Json) };
 
     /// <summary>Sends with the bearer token; on 401, refreshes once and replays.</summary>
-    private async Task<T> Authorized<T>(Func<HttpRequestMessage> request, Func<HttpResponseMessage, Task<T>> read, CancellationToken ct)
+    private async Task<T> Authorized<T>(Func<HttpRequestMessage> request, Func<HttpResponseMessage, Task<T>> read, CancellationToken ct, HttpClient? http = null)
     {
+        http ??= _http;
         var sent = _tokens.Access;
-        using (var response = await SendRaw(_http, Bearer(request(), sent), ct))
+        using (var response = await SendRaw(http, Bearer(request(), sent), ct))
         {
             if (response.StatusCode != HttpStatusCode.Unauthorized)
                 return await read(await EnsureSuccess(response, ct));
@@ -828,7 +840,7 @@ public sealed class CoralApi : ICoralApi
             _onSignedOut();
             throw new CoralApiException(new ApiError { Error = "Your session ended. Sign in again." }, HttpStatusCode.Unauthorized);
         }
-        using var retry = await SendRaw(_http, Bearer(request(), fresh), ct);
+        using var retry = await SendRaw(http, Bearer(request(), fresh), ct);
         if (retry.StatusCode == HttpStatusCode.Unauthorized) _onSignedOut();
         return await read(await EnsureSuccess(retry, ct));
     }

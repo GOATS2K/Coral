@@ -89,6 +89,8 @@ All lines are #535's. "This picture is too large." and "This file is not a pictu
 **Saving.**
 
 - `CoralApi` gets `AlbumCover` and `SaveAlbumCover`. The form is made anew for each try, because a 401 sends it again.
+  A cover save, "Save in Coral" and Undo may take 10 minutes, other calls 15 seconds: the server finishes a save the app
+  stopped waiting for. A server that can't be reached still fails after 15 seconds.
 - An error shows in the dialog, which stays open with the picked picture.
 - Then: the toast "Saved the cover." with Undo, the open page again, and "1 file not saved" for files that failed. Its
   "Save in Coral" sends those track ids and the save's id. An error shows on the file's line, as today. An image in a

@@ -497,6 +497,26 @@ public class CoverViewTests
         Assert.Equal([$"PUT /api/albums/{AlbumId}/cover", "SaveTo=Files"], handler.Sent[2]);
     }
 
+    /// <summary>The server finishes a save the app stopped waiting for, so the app waits longer than the 15 s of other calls.</summary>
+    [Fact]
+    public async Task ACoverSaveAndUndoWaitLongerThanOtherCalls()
+    {
+        var api = new CoralApi(new Uri("http://203.0.113.5:5036/"), new Tokens("token", null), _ => { }, () => { }, new Slow());
+        var other = Assert.ThrowsAsync<CoralApiException>(() => api.ReadTags([AlbumId]));
+        var saves = await Task.WhenAll(api.SaveAlbumCover(AlbumId, Blue, CoverTarget.Files), api.SaveAlbumCover(AlbumId, Blue, CoverTarget.Coral, [Tracks[0].Id], "save-1"), api.UndoTags());
+        Assert.All(saves, s => Assert.Equal(1, s.Saved));
+        Assert.True((await other).Unreachable);
+    }
+
+    private sealed class Slow : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(17), ct);
+            return Forms.Json("""{"results":[],"saved":1,"canUndo":true,"albumMoves":[]}""");
+        }
+    }
+
     private sealed class Forms : HttpMessageHandler
     {
         public List<List<string>> Sent { get; } = [];
@@ -512,6 +532,6 @@ public class CoverViewTests
                 : Json("""{"results":[],"saved":1,"canUndo":true,"albumMoves":[],"saveId":"save-2"}""");
         }
 
-        private static HttpResponseMessage Json(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text, System.Text.Encoding.UTF8, "application/json") };
+        internal static HttpResponseMessage Json(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text, System.Text.Encoding.UTF8, "application/json") };
     }
 }

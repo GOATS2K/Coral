@@ -371,6 +371,9 @@ function emptyLine(keys: string[]) {
 
 /** Every file's new name from its saved tags, why a file keeps its name, and what is wrong with the template. */
 function newNames(template: string, files: TagFile[], check?: NameCheck) {
+  // A template that is wrong gives no names: "{}" would name an empty tag
+  const wrong = templateError(template)
+  if (wrong) return { list: [], stuck: false, error: wrong, names: [], count: 0 }
   const list = files.map((f) => {
     const { stem, name, empty } = formatName(template, f)
     const now = baseName(f.path)
@@ -383,8 +386,7 @@ function newNames(template: string, files: TagFile[], check?: NameCheck) {
   // Two tracks with one path are one file, or in two music folders
   const targets = [...new Map(list.filter((x) => !x.keeps).map((x) => [x.f.path, (folder(x.f) + x.name).normalize('NFC').toLowerCase()])).values()]
   const stuck = list.every((x) => x.empty.length)
-  const error = templateError(template)
-    ?? (list.some((x) => !x.empty.length && !x.stem) ? 'The template gives no file name.' : null)
+  const error = (list.some((x) => !x.empty.length && !x.stem) ? 'The template gives no file name.' : null)
     ?? (new Set(targets).size < targets.length ? 'Some files would get the same name.' : null)
   const names = error ? [] : list.filter((x) => x.changes).map((x): NewName => ({ trackId: x.f.id!, fileName: x.name }))
   return { list, stuck, error, names, count: names.length }

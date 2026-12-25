@@ -288,6 +288,21 @@ test('a template that cannot be used says so, and nothing can be renamed', async
   await expect(page.getByRole('button', { name: 'Rename', exact: true })).toBeDisabled()
 })
 
+test('a {} without a tag name says so, and the typed values stay', async ({ page }) => {
+  await renaming(page)
+  await page.getByRole('textbox', { name: 'Genre', exact: true }).fill('Dub')
+  await toNames(page)
+  await template(page).fill('')
+  for (const typed of ['{}', '{ }', '{}{title}']) {
+    await template(page).selectText()
+    await template(page).pressSequentially(typed)
+    await expect(page.getByRole('alert')).toHaveText('A {} has no tag name.')
+    await expect(page.getByRole('button', { name: 'Rename', exact: true })).toBeDisabled()
+  }
+  await page.getByRole('dialog').getByRole('button', { name: 'Back' }).click()
+  await expect(page.getByRole('textbox', { name: 'Genre', exact: true })).toHaveValue('Dub')
+})
+
 test('typed values that are not saved stay in the editor after a rename', async ({ page }) => {
   const server = await renaming(page)
   await page.getByRole('textbox', { name: 'Genre', exact: true }).fill('Dub')

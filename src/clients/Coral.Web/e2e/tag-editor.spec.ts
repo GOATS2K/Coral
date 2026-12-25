@@ -288,6 +288,19 @@ test('a template that cannot be used says so, and nothing can be renamed', async
   await expect(page.getByRole('button', { name: 'Rename', exact: true })).toBeDisabled()
 })
 
+test('a name the drive spells with separate accents is the same name', async ({ page }) => {
+  await renaming(page)
+  await page.route('**/api/tracks/tags/read', (route) => route.fulfill({
+    json: ids.map((id, i) => ({ ...tagsOf(id, i), fileName: 'Beyonce\u0301.flac', tags: [{ key: 'title', value: 'Beyonc\u00e9', coralOnly: false, fileValue: null }] })).slice(0, 1),
+  }))
+  await page.reload()
+  await open(page)
+  await toNames(page)
+  await template(page).fill('{title}')
+  await expect(names(page)).toContainText(['Same name'])
+  await expect(page.getByRole('button', { name: 'Rename', exact: true })).toBeDisabled()
+})
+
 test('a {} without a tag name says so, and the typed values stay', async ({ page }) => {
   await renaming(page)
   await page.getByRole('textbox', { name: 'Genre', exact: true }).fill('Dub')

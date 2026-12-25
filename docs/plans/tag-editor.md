@@ -61,6 +61,8 @@ it shows (`TagEditService.Names.cs`). A name with `/`, or with another file type
   database. A file that is an album of its own (`LooseFiles`) is found by its path, so that key changes with it.
 - **After a crash** the file is under its old or its new name. The folder's list says which, since both "exist" on
   Windows and macOS when only the case changed. Then the rename goes back.
+- **The library keeps the spelling the folder lists.** A Mac's HFS+ drive splits "é" into "e" and an accent, and the scan
+  deletes the track of a path it doesn't find.
 - **Undo** gives the old name back, also when the tags changed since. When another file has the old name, it says so.
 - **Sound analysis** reads the path when it starts a track, so a track that waits is found under its new name.
 

@@ -38,15 +38,22 @@ struct ListenedClock {
 /// Where a play is sent: POST api/history/plays with its id, then PUT api/history/plays/{id} with the seconds heard.
 @MainActor
 protocol PlaySink {
-    /// Logs the play. False when the server doesn't have it (offline, an error): its reports are then skipped.
+    /// Logs the play. False when the server refused it: its reports are then skipped.
     func log(id: UUID, item: QueueItem) async -> Bool
     func update(id: UUID, seconds: Int) async
 }
 
-/// The app's sink: the server this play started on. Each request may finish with the app in the background (a pause
-/// on the lock screen), so it runs as a background task. A failure is logged and goes nowhere else.
-struct APIPlaySink: PlaySink {
-    let api: CoralAPI
+/// The app's sink for one play: it goes through the account's unsent plays, to the server it started on.
+final class APIPlaySink: PlaySink {
+    private let api: CoralAPI
+    private let unsent: UnsentPlays
+    private let startedAt = Date()
+    private var play: UnsentPlay?
+
+    init(api: CoralAPI, unsent: UnsentPlays) {
+        self.api = api
+        self.unsent = unsent
+    }
 
     /// The play's request: the playlist it was played from and at most one recommendation seed (the server answers
     /// 400 to two). A seed track equal to the track is no seed (a radio's first track).
@@ -61,34 +68,20 @@ struct APIPlaySink: PlaySink {
     }
 
     func log(id: UUID, item: QueueItem) async -> Bool {
-        let body = Self.request(id: id, item: item)
-        let seed = body.seedTrackId.map { ", seed track \($0)" } ?? body.seedPlaylistId.map { ", seed playlist \($0)" } ?? ""
-        return await Self.inBackground("log play") {
-            do {
-                _ = try await api.run { try await $0.logPlay(body: .json(body)).noContent }
-                Log.player.debug("play \(id.hub, privacy: .public): started \(item.track.title, privacy: .public)\(seed, privacy: .public)")
-                return true
-            } catch {
-                PlayLog.add("couldn't log play \(id.hub) of \(item.track.id): \(error.localizedDescription)")
-                return false
-            }
-        }
+        var request = Self.request(id: id, item: item)
+        request.playedAt = startedAt
+        let play = UnsentPlay(request)
+        self.play = play
+        unsent.add(play)
+        await unsent.send(api)
+        return !play.refused
     }
 
     func update(id: UUID, seconds: Int) async {
-        let body = Components.Schemas.UpdatePlayRequest(listenedSeconds: Int32(clamping: seconds))
-        await Self.inBackground("report play") {
-            do {
-                _ = try await api.run { try await $0.updatePlay(path: .init(id: id.hub), body: .json(body)).noContent }
-                Log.player.debug("play \(id.hub, privacy: .public): \(seconds, privacy: .public) s")
-            } catch {
-                PlayLog.add("couldn't report play \(id.hub) (\(seconds) s): \(error.localizedDescription)")
-            }
-        }
-    }
-
-    private static func inBackground<T: Sendable>(_ name: String, _ work: @escaping @MainActor () async -> T) async -> T {
-        await BackgroundWork.run(name, work)
+        guard let play, !play.refused else { return }
+        play.seconds = seconds
+        unsent.add(play)
+        await unsent.send(api)
     }
 }
 
@@ -152,7 +145,7 @@ final class PlayReport {
     private(set) var sent = 0
     private var counted = false
     private let sink: PlaySink
-    /// The POST: true once the server has the play. Every PUT waits for it.
+    /// The POST: true when it was sent, or waits to be. Every PUT waits for it.
     private let logged: Task<Bool, Never>
     /// The last request of this play; the next one waits for it.
     private(set) var last: Task<Void, Never>
@@ -191,7 +184,7 @@ final class PlayReport {
         let (before, logged, sink, id) = (last, logged, sink, id)
         last = Task {
             await before.value
-            // The server doesn't know a play whose POST failed.
+            // The server refused the play.
             guard await logged.value else { return }
             await sink.update(id: id, seconds: seconds)
         }

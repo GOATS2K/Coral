@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// What was played on this phone (kept on the phone only, as in the prototype), and what Home shows from it: the
+/// What was played on this phone, on top of the server's albums (`ListeningRestore`), and what Home shows from it: the
 /// album last played and the artists played most. Those change only when their value changes, so a track start
 /// redraws Home only when New to you or Favourites change.
 @MainActor @Observable
@@ -10,6 +10,10 @@ final class Listening {
     private(set) var history: History
     /// The album of the last track that started (New to you).
     private(set) var lastAlbum: String?
+    /// Bumped by `clear`: a saved history still loading then belongs to nobody any more.
+    @ObservationIgnored private(set) var clears = 0
+    /// Bumped when the server's history came in: Home picks its lists again.
+    private(set) var merges = 0
     /// Library artists that were played, most played first; ties keep the artist list's A to Z order.
     private(set) var rankedArtists: [String] = []
     /// Each library artist's place in the A to Z list.
@@ -46,6 +50,31 @@ final class Listening {
         if ranked != rankedArtists { rankedArtists = ranked }
     }
 
+    /// Another account, or none: everything goes, here and in the store.
+    func clear() {
+        clears += 1
+        store?.send(.clearHistory)
+        history = History()
+        lastAlbum = nil
+        rankedArtists = []
+    }
+
+    /// The server's history (`ListeningRestore`). A play made here since sign-in can be in it too, so the higher number
+    /// counts, and nothing is added up.
+    func merge(_ server: History) {
+        store?.send(.mergeHistory(server))
+        var h = history
+        h.albums.merge(server.albums, uniquingKeysWith: max)
+        h.artists.merge(server.artists, uniquingKeysWith: max)
+        h.albumPlayed.merge(server.albumPlayed, uniquingKeysWith: max)
+        h.lastAlbum = h.lastAlbum ?? server.lastAlbum
+        history = h
+        if lastAlbum != h.lastAlbum { lastAlbum = h.lastAlbum }
+        let ranked = Self.rank(h.artists, position: position)
+        if ranked != rankedArtists { rankedArtists = ranked }
+        merges += 1
+    }
+
     /// The library's artists changed: rank the played ones again.
     func update(artists: [LibraryArtist]) {
         position = Dictionary(artists.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { a, _ in a })
@@ -79,14 +108,6 @@ final class Listening {
     }
 
     #if DEBUG
-    /// UI tests start with no history.
-    func reset() {
-        store?.send(.clearHistory)
-        history = History()
-        lastAlbum = nil
-        rankedArtists = []
-    }
-
     /// Previews and shot cases: a fixed history, not saved.
     func design(_ h: History) {
         designed = true

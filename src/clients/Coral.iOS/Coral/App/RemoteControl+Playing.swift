@@ -11,7 +11,7 @@ extension RemoteControl {
         queue = t.queue
         state = t.state
         revision = max(revision, t.state.revision)
-        anchor = Double(t.state.positionMs) / 1000
+        anchor = HubPosition.seconds(t.state.positionMs)
             + (t.state.isPlaying ? max(0, t.state.serverTime.timeIntervalSince(t.state.updatedAt)) : 0)
         anchorAt = Date()
         guard var m = mirrored() else { return }
@@ -44,7 +44,7 @@ extension RemoteControl {
         case .Pause: player.setPaused(true)
         case .Next: player.next()
         case .Previous: player.previous()
-        case .Seek: player.seek(to: Double(c.positionMs ?? 0) / 1000)
+        case .Seek: if let ms = c.positionMs { player.seek(to: HubPosition.seconds(ms)) }
         case .JumpTo: if let id = c.itemId.flatMap(UUID.init(uuidString:)) { player.jump(toItem: id) }
         case .Remove: player.removeItems(Set((c.itemIds ?? []).compactMap(UUID.init(uuidString:))))
         case .Move:
@@ -56,12 +56,9 @@ extension RemoteControl {
         case .PlayTracks:
             let all = tracks(c)
             guard !all.isEmpty else { return }
-            let ids = c.trackIds ?? []
-            let startId = c.startIndex.flatMap { ids.indices.contains($0) ? ids[$0] : nil }
-            let start = startId.flatMap { s in all.firstIndex { $0.id == s } } ?? 0
             let playlist = c.context?.kind == .Playlist ? c.context?.id : nil
             let items = all.map { QueueItem(track: $0, artwork: app?.catalog.artwork($0.album.id), playlist: playlist) }
-            player.play(items, at: start, from: c.context?.name ?? "", context: Player.context(c.context))
+            player.play(items, at: c.start, from: c.context?.name ?? "", context: Player.context(c.context))
         case .PlayNext:
             for t in tracks(c).reversed() { player.playNext(t) }
         case .AddToQueue:
@@ -129,7 +126,7 @@ extension RemoteControl {
     /// What this iPhone's player reports as its state.
     func stateReport(playing: Bool) -> HubStateReport {
         let p = player
-        return HubStateReport(currentItemId: p.current?.id.hub, interlude: nil, isPlaying: playing, positionMs: Int(p.position * 1000),
+        return HubStateReport(currentItemId: p.current?.id.hub, interlude: nil, isPlaying: playing, positionMs: HubPosition.ms(p.position),
                               shuffle: p.shuffle, unshuffledOrder: p.unshuffledOrder?.map(\.hub), repeat: p.repeatMode.hub,
                               autoplay: p.autoplay, volume: nil,
                               context: Player.hubContext(p.context, source: p.source, playlist: p.current?.playlist),

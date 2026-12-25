@@ -45,6 +45,18 @@ public record TagsSaveResultDto(List<FileResultDto> Results, int Saved, bool Can
     public string? SaveId { get; init; }
 }
 
+/// <summary>A file's new name in its folder, with its file type.</summary>
+public record TrackNameDto(Guid TrackId, string FileName);
+
+public record TrackNamesDto(List<TrackNameDto> Tracks);
+
+/// <summary>Why a file can't have a name: another file has it, Windows keeps it for itself, or it is too long.</summary>
+public enum NameProblem { Taken, Reserved, TooLong }
+
+/// <param name="Problems">The tracks whose new name can't be used.</param>
+/// <param name="CueFiles">A .cue file is in a folder of the files; Coral leaves the names in it.</param>
+public record NamesCheckDto(Dictionary<Guid, NameProblem> Problems, bool CueFiles);
+
 /// <summary>Where a cover goes: into the files, an image in the album's folder, or only into Coral.</summary>
 public enum CoverTarget { Files, Folder, Coral }
 

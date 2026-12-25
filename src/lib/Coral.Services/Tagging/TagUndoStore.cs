@@ -36,6 +36,9 @@ public record TagStep
     /// <summary>An image that goes: New stays null.</summary>
     public bool Removes { get; init; }
 
+    /// <summary>The file at Path gets the name Target, and no copy is made. Old: the file, the same under both names.</summary>
+    public bool Renames { get; init; }
+
     /// <summary>The digest of the file's audio, which the swap keeps.</summary>
     public string? AudioDigest { get; init; }
 }

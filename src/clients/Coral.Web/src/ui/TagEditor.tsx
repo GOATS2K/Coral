@@ -5,10 +5,10 @@ import { Cover } from './Cover'
 import { CoverDialog, openEditorCover } from './CoverEditor'
 import { Dialog } from './Dialog'
 import * as I from './icons'
-import { notSavedAtom, showNotSaved, tagEditorAtom, type NameCheck, type TagEditorRequest } from '../state/tagEditor'
+import { notSavedAtom, showNotSaved, tagEditorAtom, type TagEditorRequest } from '../state/tagEditor'
 import { useDelayed } from '../lib/hooks'
 import { isMac } from '../state/quickSearch'
-import { errorText, notSaved, savingAtom, savingText, withProgress, type Saving, readCredits, rememberNameTemplate, savedToast, saveTags, withFreshStamps, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
+import { checkNames, errorText, notSaved, savingAtom, savingText, withProgress, type NameCheck, type NewName, type Saving, readCredits, readTags, renameFiles, rememberNameTemplate, savedToast, saveTags, withFreshStamps, type SaveResult, type SaveTo as Target, type TrackChanges } from '../lib/tagEditing'
 import { dismissToast, showToast } from '../state/toast'
 import { noCleanup, swapText, type Case, type Cleanup, type Swap } from './tagCleanup'
 import { artistCredits, baseName, bestPattern, bestRename, formatName, keyOf, patterns, readPattern, stem, templateError, titleCredits, type Credit, type TagFile } from './tagPattern'
@@ -380,12 +380,33 @@ function newNames(template: string, files: TagFile[], check?: NameCheck) {
   })
   // Two files never get one name: Windows and macOS ignore case
   const folder = (f: TagFile) => f.path.slice(0, f.path.length - baseName(f.path).length)
-  const targets = list.filter((x) => !x.keeps).map((x) => (folder(x.f) + x.name).normalize('NFC').toLowerCase())
+  // Two tracks with one path are one file, or in two music folders
+  const targets = [...new Map(list.filter((x) => !x.keeps).map((x) => [x.f.path, (folder(x.f) + x.name).normalize('NFC').toLowerCase()])).values()]
   const stuck = list.every((x) => x.empty.length)
   const error = templateError(template)
     ?? (list.some((x) => !x.empty.length && !x.stem) ? 'The template gives no file name.' : null)
     ?? (new Set(targets).size < targets.length ? 'Some files would get the same name.' : null)
-  return { list, stuck, error, count: error ? 0 : list.filter((x) => x.changes).length }
+  const names = error ? [] : list.filter((x) => x.changes).map((x): NewName => ({ trackId: x.f.id!, fileName: x.name }))
+  return { list, stuck, error, names, count: names.length }
+}
+
+/** The server's check of the names, a moment after the last key; ready once it is about these names. */
+function useNameCheck(names: NewName[]) {
+  const asked = JSON.stringify(names)
+  const [last, setLast] = useState<{ asked: string; check: NameCheck } | null>(null)
+  useEffect(() => {
+    const tracks = JSON.parse(asked) as NewName[]
+    if (!tracks.length) return
+    let stale = false
+    const wait = setTimeout(() => {
+      checkNames(tracks).then((check) => { if (!stale) setLast({ asked, check }) },
+        (e: unknown) => { if (!stale) showToast({ text: errorText(e, 'Coral could not rename the files.') }) })
+    }, 250)
+    return () => { stale = true; clearTimeout(wait) }
+  }, [asked])
+  const ready = last?.asked === asked
+  // The line about .cue files stays while the user types
+  return { ready, check: last ? { problems: ready ? last.check.problems : {}, cueFiles: last.check.cueFiles } : undefined }
 }
 
 /** Tag to filename: the template, and under it every new name before anything changes. */
@@ -455,7 +476,7 @@ function SavingLine({ s }: { s: Saving }) {
 }
 
 /** The editor. */
-function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
+function TagDialog({ r, close, setFiles }: { r: TagEditorRequest; close: () => void; setFiles: (files: TagFile[]) => void }) {
   // What the user typed. While Fill from filename is open: from before it (typed), and since (over), with the filenames' values between
   const [typed, setTyped] = useState<Edits>({})
   const [over, setOver] = useState<Edits>({})
@@ -511,7 +532,8 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
     else close()
   }
 
-  const renames = rename === null ? 0 : newNames(rename, files, r.nameCheck).count
+  const { ready, check } = useNameCheck(rename === null ? [] : newNames(rename, files).names)
+  const renames = rename === null ? [] : newNames(rename, files, check).names
   const showRename = (open: boolean) => {
     if (fill) endFill(true)
     setMenu(false)
@@ -521,9 +543,27 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   /** The album's cover, over the editor: what is typed here stays. */
   const showCover = () => openEditorCover(r.albumId!, files[0].tags.album || r.title, r.artwork, files.length)
 
+  const confirmRename = async (template: string) => {
+    setBusy(true)
+    try {
+      const result = await withProgress(renames.length, () => renameFiles(renames))
+      void rememberNameTemplate(template)
+      savedToast(result, 'names')
+      const failed = notSaved(result)
+      if (failed.length) showNotSaved({ results: failed, saved: result.saved, renamed: true })
+      if (!changed) return close()
+      // What was typed stays, ready for Save, over the files as they are now
+      setFiles(await readTags(files.map((f) => f.id!)).catch(() => files))
+      showRename(false)
+    } catch (e) {
+      showToast({ text: errorText(e, 'Coral could not rename the files.') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const confirm = async () => {
-    // Design only: the build renames the files here
-    if (rename !== null) return
+    if (rename !== null) return confirmRename(rename)
     setBusy(true)
     try {
       const result = await withProgress(tagSave.length, async () => saveTo === 'coral' ? saveTags(tagSave, 'coral') : saveTags(await withFreshStamps(tagSave, files), 'files'))
@@ -541,8 +581,8 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
   return (
     <>
       <Dialog step="Edit tags" title={r.title} onCancel={dismiss} onBack={rename === null ? undefined : () => showRename(false)}
-        onConfirm={() => void confirm()} confirm={rename === null ? 'Save' : renames ? `Rename ${plural(renames, 'file')}` : 'Rename'} className={`tag-editor${files.length > 1 ? ' many' : ''}`}
-        confirmDisabled={busy || !(rename === null ? tagSave.length : renames)}
+        onConfirm={() => void confirm()} confirm={rename === null ? 'Save' : renames.length ? `Rename ${plural(renames.length, 'file')}` : 'Rename'} className={`tag-editor${files.length > 1 ? ' many' : ''}`}
+        confirmDisabled={busy || !(rename === null ? tagSave.length : ready && renames.length)}
         aside={saving && slow ? <SavingLine s={saving} /> : rename === null && <SaveTo value={saveTo} onChange={setSaveTo} />}>
         <p className="te-sub ell">{[artist.size === 1 ? [...artist][0] : null, plural(files.length, 'file')].filter(Boolean).join(' · ')}</p>
         {/* Files of several albums have no one cover to change */}
@@ -558,7 +598,7 @@ function TagDialog({ r, close }: { r: TagEditorRequest; close: () => void }) {
             {fill && <FillPane files={files} fill={fill} setFill={setFill} menu={menu} setMenu={setMenu} onUndo={() => endFill(false)} onDone={() => endFill(true)} />}
             {rename === null
               ? <TagsPane files={files} edits={edits} set={set} added={added} setAdded={setAdded} fill={fill && { ...fill, pattern: patternOf(files, fill) }} />
-              : <RenamePane files={files} template={rename} setTemplate={setRename} menu={menu} setMenu={setMenu} check={r.nameCheck} unsaved={changed} />}
+              : <RenamePane files={files} template={rename} setTemplate={setRename} menu={menu} setMenu={setMenu} check={check} unsaved={changed} />}
           </div>
         </div>
       </Dialog>
@@ -583,7 +623,7 @@ function Failed() {
   const stuck = n.results.filter((f) => !done.includes(f.trackId))
   const saveInCoral = async (id: string) => {
     try {
-      await n.saveInCoral([id])
+      await n.saveInCoral?.([id])
       setDone((d) => [...d, id])
     } catch (e) {
       setErrors((x) => ({ ...x, [id]: errorText(e, 'Coral could not save the changes.') }))
@@ -619,7 +659,8 @@ export function TagEditor() {
   return (
     <>
       {/* A save that ends after the editor closed must not close another one opened meanwhile */}
-      {r && <TagDialog key={r.files.map((f) => f.id).join()} r={r} close={() => setR((cur) => (cur === r ? null : cur))} />}
+      {r && <TagDialog key={r.files.map((f) => f.id).join()} r={r} close={() => setR((cur) => (cur === r ? null : cur))}
+        setFiles={(files) => setR((cur) => (cur === r ? { ...r, files } : cur))} />}
       {/* From the album page, or over the editor by a click on its cover */}
       <CoverDialog saveTo={(value, onChange, folder) => <SaveTo value={value} onChange={onChange} folder={folder} />} />
       <Failed />

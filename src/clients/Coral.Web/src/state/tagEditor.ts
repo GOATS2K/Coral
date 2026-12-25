@@ -12,12 +12,7 @@ export type TagEditorRequest = {
   files: TagFile[]
   /** Where changes go: into the files, or only in Coral. Remembered per user on the server. */
   saveTo?: 'files' | 'coral'
-  /** Design only: what the server's check of the new names will say. The build takes this out. */
-  nameCheck?: NameCheck
 }
-
-/** What the server says about new file names, by track: a name another file has, or one that can't be used. */
-export type NameCheck = { problems: Record<string, 'Taken' | 'Reserved' | 'TooLong'>; cueFiles?: boolean }
 
 /**
  * After a save, the files that could not be saved (read-only, a type Coral can't write, a drive that is gone), each
@@ -28,8 +23,8 @@ export type NotSaved = {
   saved: number
   /** The files kept their names after Tag to filename */
   renamed?: boolean
-  /** Saves the change of these tracks only in Coral. */
-  saveInCoral: (trackIds: string[]) => Promise<void>
+  /** Saves the change of these tracks only in Coral; not for names. */
+  saveInCoral?: (trackIds: string[]) => Promise<void>
 }
 
 export const tagEditorAtom = atom<TagEditorRequest | null>(null)

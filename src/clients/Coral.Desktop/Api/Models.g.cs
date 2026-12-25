@@ -829,6 +829,32 @@ public sealed record MixListDto
     public required IReadOnlyList<MixSummaryDto> Mixes { get; init; }
     [JsonPropertyName("suggested")]
     public required IReadOnlyList<Guid> Suggested { get; init; }
+    [JsonPropertyName("inMixes")]
+    public required IReadOnlyList<Guid> InMixes { get; init; }
+}
+
+public sealed record MixMarkDto
+{
+    [JsonPropertyName("trackIds")]
+    public required IReadOnlyList<Guid> TrackIds { get; init; }
+    [JsonPropertyName("isMix")]
+    public required bool IsMix { get; init; }
+}
+
+public sealed record MixMarkedDto
+{
+    [JsonPropertyName("changed")]
+    public required IReadOnlyList<Guid> Changed { get; init; }
+    [JsonPropertyName("more")]
+    public required IReadOnlyList<Guid> More { get; init; }
+}
+
+public sealed record MixPageDto
+{
+    [JsonPropertyName("total")]
+    public required int Total { get; init; }
+    [JsonPropertyName("tracks")]
+    public required IReadOnlyList<TrackDto> Tracks { get; init; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<MixState>))]
@@ -842,6 +868,7 @@ public enum MixState
     Failed,
     SearchFailed,
     Removed,
+    Marked,
 }
 
 public sealed record MixSummaryDto
@@ -1674,6 +1701,18 @@ public sealed record TrackFileDto
 {
     [JsonPropertyName("path")]
     public required string Path { get; init; }
+}
+
+public sealed record TrackFileInfoDto
+{
+    [JsonPropertyName("fileName")]
+    public required string FileName { get; init; }
+    [JsonPropertyName("sizeInBytes")]
+    public required long SizeInBytes { get; init; }
+    [JsonPropertyName("audioMd5")]
+    public string? AudioMd5 { get; init; }
+    [JsonPropertyName("folder")]
+    public string? Folder { get; init; }
 }
 
 public sealed record TrackIdsRequestDto

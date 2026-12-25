@@ -2919,7 +2919,7 @@
         "tags": [
           "Mixes"
         ],
-        "summary": "The mixes that have a tracklist, and the long tracks that look like a mix.",
+        "summary": "The mixes that have a tracklist, and the long tracks that look like a mix. With the ids of every track in Mixes.",
         "operationId": "Mixes",
         "responses": {
           "200": {
@@ -2957,6 +2957,96 @@
         "responses": {
           "202": {
             "description": "Accepted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mixes/tracks": {
+      "get": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "One page of the tracks in Mixes, longest first, with the total: tracks of 30 minutes or longer without a genre of speech, unless a user said yes or no. A tracklist counts as yes.",
+        "operationId": "MixTracks",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MixPageDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Mixes"
+        ],
+        "summary": "Puts tracks in Mixes or takes them out: all or none. A tracklist stays stored and comes back with its track.",
+        "operationId": "MarkMixes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MixMarkDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MixMarkedDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
@@ -5631,6 +5721,48 @@
         }
       }
     },
+    "/api/tracks/{trackId}/file-info": {
+      "get": {
+        "tags": [
+          "Tracks"
+        ],
+        "summary": "The name, size and audio MD5 (FLAC) of the track's audio file, and its folder for admins.",
+        "operationId": "TrackFileInfo",
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackFileInfoDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracks/{trackId}/analyse": {
       "post": {
         "tags": [
@@ -8112,6 +8244,7 @@
       },
       "MixListDto": {
         "required": [
+          "inMixes",
           "mixes",
           "suggested"
         ],
@@ -8129,6 +8262,74 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "inMixes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "MixMarkDto": {
+        "required": [
+          "isMix",
+          "trackIds"
+        ],
+        "type": "object",
+        "properties": {
+          "trackIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "isMix": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MixMarkedDto": {
+        "required": [
+          "changed",
+          "more"
+        ],
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "more": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "MixPageDto": {
+        "required": [
+          "total",
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackDto"
+            }
           }
         }
       },
@@ -8141,7 +8342,8 @@
           "Ready",
           "Failed",
           "SearchFailed",
-          "Removed"
+          "Removed",
+          "Marked"
         ],
         "type": "string"
       },
@@ -10342,6 +10544,30 @@
         "properties": {
           "path": {
             "type": "string"
+          }
+        }
+      },
+      "TrackFileInfoDto": {
+        "required": [
+          "fileName",
+          "sizeInBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "sizeInBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "audioMd5": {
+            "type": "string",
+            "nullable": true
+          },
+          "folder": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

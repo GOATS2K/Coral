@@ -162,7 +162,7 @@ public class StateTests
     public void FolderDetailShowsTracksOrScanProgress()
     {
         var idle = new MusicFolderDto { Id = Guid.NewGuid(), Path = "/music", TrackCount = 12480, LastScan = DateTimeOffset.Now };
-        Assert.Equal("12,480 tracks", MusicFoldersPageViewModel.Detail(idle));
+        Assert.Equal("12,480 tracks", FolderScans.Detail(idle));
         var scanning = idle with
         {
             Scan = new ScanJobProgress
@@ -171,7 +171,7 @@ public class StateTests
                 TracksUpdated = 12, TracksDeleted = 0, TracksSkipped = 0, EmbeddingsCompleted = 0, StartedAt = DateTimeOffset.Now, IsFailed = false,
             },
         };
-        Assert.Equal("Scanning · 212 of 640", MusicFoldersPageViewModel.Detail(scanning));
+        Assert.Equal("Scanning · 212 of 640", FolderScans.Detail(scanning));
     }
 
     [Fact]

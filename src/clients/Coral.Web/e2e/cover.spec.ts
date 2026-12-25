@@ -159,6 +159,12 @@ test('from one track in the tag editor, the cover is for all tracks, and what is
   await title.fill('Typed')
   await page.getByRole('button', { name: 'Cover', exact: true }).click()
   await expect(view(page).getByText('This cover is for all 3 tracks.')).toBeVisible()
+  // Esc is for the cover alone: the editor under it stays open, with no question about what was typed
+  await page.keyboard.press('Escape')
+  await expect(view(page)).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await expect(title).toHaveValue('Typed')
+  await page.getByRole('button', { name: 'Cover', exact: true }).click()
   await pick(page)
   await view(page).getByRole('button', { name: 'Save cover' }).click()
   await expect.poll(() => s.saves.length).toBe(1)

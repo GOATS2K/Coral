@@ -31,6 +31,7 @@ namespace Coral.Api
             services.AddScoped<IFavoritedMappingHelper, FavoritedMappingHelper>();
             services.AddScoped<ILibraryService, LibraryService>();
             services.AddSingleton<TrackListCache>();
+            services.AddSingleton(new AudioMd5Reader());
             services.AddSingleton<MergedNamesCache>();
             services.AddScoped<ITrackGroupService, TrackGroupService>();
             services.AddScoped<IIndexerService, IndexerService>();

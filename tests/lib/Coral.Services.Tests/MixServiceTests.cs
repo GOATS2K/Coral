@@ -107,11 +107,212 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
         Assert.Null(await Mixes().Get(Mix));
         Assert.Equal(MixState.NotAMix, (await Db.MixTracklists.AsNoTracking().SingleAsync()).State);
 
+        await Speech(Tune.Id, Hour);
+        Assert.Empty((await Mixes().List()).Suggested);
         await Mixes().OfferAgain(Mix);
         Assert.Equal([Mix], (await Mixes().List()).Suggested);
-        Db.Tracks.Include(t => t.Genres).First(t => t.Id == Mix).Genres.Add(new Genre { Name = "Hörbuch" });
+    }
+
+    private async Task Speech(Guid trackId, int seconds)
+    {
+        await Lasts(trackId, seconds);
+        Db.Tracks.Include(t => t.Genres).First(t => t.Id == trackId).Genres.Add(new Genre { Name = "Hörbuch" });
         await Db.SaveChangesAsync();
-        Assert.Empty((await Mixes().List()).Suggested);
+        Db.ChangeTracker.Clear();
+    }
+
+    private Task Lasts(Guid trackId, int seconds) =>
+        Db.Tracks.Where(t => t.Id == trackId).ExecuteUpdateAsync(s => s.SetProperty(t => t.DurationInSeconds, seconds));
+
+    private async Task<MixMarkedDto> Mark(bool isMix, params Guid[] trackIds)
+    {
+        Db.ChangeTracker.Clear();
+        var answer = await Mixes().Mark(trackIds, isMix);
+        Assert.Equal(MixOutcome.Done, answer.Outcome);
+        return answer.Marked!;
+    }
+
+    private async Task<HashSet<Guid>> InMixes()
+    {
+        var page = await Mixes().Page(0, 600);
+        var ids = page.Tracks.Select(t => t.Id).ToHashSet();
+        Assert.Equal(ids.Count, page.Total);
+        Assert.Equal(ids, (await Mixes().List()).InMixes.ToHashSet());
+        return ids;
+    }
+
+    private Task<List<MixTracklist>> Rows() => Db.MixTracklists.AsNoTracking().Include(m => m.Tunes).ToListAsync();
+
+    [Fact]
+    public async Task ThePage_HasTheLongTracks_LongestFirst_WithArtwork()
+    {
+        await Start();
+        await Lasts(Tune.Id, 30 * 60);
+        await Lasts(Other.Id, 30 * 60 - 1);
+        await Lasts(TestDatabase.Yasukuni.Id, 2 * Hour);
+        await Speech(TestDatabase.Combo.Id, 3 * Hour);
+        Db.Artworks.Add(new Artwork { AlbumId = TestDatabase.Believe.AlbumId, Colors = [] });
+        await Db.SaveChangesAsync();
+
+        var first = await Mixes().Page(0, 2);
+        Assert.Equal(3, first.Total);
+        Assert.Equal([TestDatabase.Yasukuni.Id, Mix], first.Tracks.Select(t => t.Id));
+        Assert.NotNull(first.Tracks[1].Album.Artworks);
+        var second = await Mixes().Page(2, 2);
+        Assert.Equal(3, second.Total);
+        Assert.Equal([Tune.Id], second.Tracks.Select(t => t.Id));
+    }
+
+    public static TheoryData<MixState> States => new(Enum.GetValues<MixState>());
+
+    [Theory]
+    [MemberData(nameof(States))]
+    public async Task EveryStateButNo_IsInMixes_AndOnlyAMarkIsOffered(MixState state)
+    {
+        await Start();
+        await Lasts(Mix, 20 * 60);
+        Assert.Empty(await InMixes());
+        Db.MixTracklists.Add(new MixTracklist { TrackId = Mix, State = state });
+        await Db.SaveChangesAsync();
+        Assert.Equal(state != MixState.NotAMix, (await InMixes()).Contains(Mix));
+        var list = await Mixes().List();
+        Assert.Equal(state == MixState.Marked, list.Suggested.Contains(Mix));
+        Assert.Equal(state is not (MixState.NotAMix or MixState.Removed or MixState.Marked), list.Mixes.Count == 1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ATrackTakenOut_KeepsItsTracklist_ThroughARescan(bool moved)
+    {
+        var mix = await Searched();
+        await Save(mix, mix.Tunes.Select(Sent).Take(1));
+        Assert.Equal([Mix], (await Mark(false, Mix)).Changed);
+        Assert.Null(await Mixes().Get(Mix));
+
+        var id = moved ? await Move("/music/other/night-ferry.mp3") : Mix;
+        await Files().FollowAsync();
+        Assert.Empty(await InMixes());
+
+        Assert.Equal([id], (await Mark(true, id)).Changed);
+        Assert.Equal($"0 {Tune.Title}", await After(id));
+    }
+
+    [Theory]
+    [InlineData(false, Hour, false)]
+    [InlineData(false, Hour, true)]
+    [InlineData(true, 20 * 60, false)]
+    [InlineData(true, 20 * 60, true)]
+    public async Task AMarkWithoutATracklist_StaysThroughARescan(bool isMix, int seconds, bool moved)
+    {
+        await Start();
+        await Lasts(Mix, seconds);
+        Assert.Equal([Mix], (await Mark(isMix, Mix)).Changed);
+        var id = moved ? await Move("/music/other/night-ferry.mp3") : Mix;
+        await Lasts(id, seconds);
+        await Files().FollowAsync();
+        Assert.Equal(id, (await Rows()).Single().TrackId);
+        Assert.Equal(isMix, (await InMixes()).Contains(id));
+    }
+
+    [Fact]
+    public async Task Yes_OnATrackAlreadyInMixes_HoldsWhenItBecomesSpeech()
+    {
+        await Start();
+        Assert.Empty((await Mark(true, Mix)).Changed);
+        await Speech(Mix, Hour);
+        Assert.Equal([Mix], await InMixes());
+    }
+
+    [Theory]
+    [InlineData(MixState.Waiting)]
+    [InlineData(MixState.Removed)]
+    public async Task Yes_LeavesOtherStatesAsTheyAre(MixState state)
+    {
+        await Searched();
+        await Db.MixTracklists.ExecuteUpdateAsync(s => s.SetProperty(m => m.State, state));
+        await Lasts(Tune.Id, Hour);
+        await Mark(false, Tune.Id);
+
+        Assert.Equal([Tune.Id], (await Mark(true, Mix, Tune.Id)).Changed);
+        await Mixes().OfferAgain(Mix);
+
+        var row = (await Rows()).Single(m => m.TrackId == Mix);
+        Assert.Equal((state, 3), (row.State, row.Tunes.Count));
+        Assert.Equal(state == MixState.Waiting, (await Searches().NextAsync(default))?.TrackId == Mix);
+    }
+
+    [Fact]
+    public async Task No_OnAShortTrack_DoesNothing()
+    {
+        await Start();
+        Assert.Empty((await Mark(false, Tune.Id)).Changed);
+        Assert.Empty(await Rows());
+    }
+
+    [Fact]
+    public async Task SeveralAtOnce_SayWhatChanged_AndWhatTheAlbumStillHas()
+    {
+        await Start();
+        var album = new[] { Tune.Id, Other.Id, TestDatabase.Starlight.Id };
+        foreach (var id in album) await Lasts(id, Hour);
+        Assert.Empty((await Mark(false, Mix)).More);
+
+        var answer = await Mark(false, Mix, Tune.Id);
+        Assert.Equal([Tune.Id], answer.Changed);
+        Assert.Equal(album.Skip(1).ToHashSet(), answer.More.ToHashSet());
+
+        var undone = await Mark(true, [.. answer.Changed]);
+        Assert.Equal([Tune.Id], undone.Changed);
+        Assert.Empty(undone.More);
+        Assert.Equal(album.ToHashSet(), await InMixes());
+    }
+
+    [Fact]
+    public async Task OneTrackThatCantBeMarked_ChangesNone()
+    {
+        await Start();
+        Assert.Equal(MixOutcome.TrackNotFound, (await Mixes().Mark([Mix, Guid.NewGuid()], false)).Outcome);
+        Assert.Equal(MixOutcome.TooShort, (await Mixes().Mark([Mix, Tune.Id], true)).Outcome);
+        await Db.SaveChangesAsync();
+        Assert.Empty(await Rows());
+    }
+
+    [Fact]
+    public async Task AnotherDeviceMarksATrackDuringTheSave_ItIsNotInChanged()
+    {
+        await Start();
+        await Lasts(Tune.Id, Hour);
+        var mixes = new MixService(Interrupted(async _ => await Mark(false, Tune.Id)), Learning, _queue, _events,
+            new AlbumMappingHelper(Db), new FavoritedMappingHelper(Db));
+        var answer = await mixes.Mark([Mix, Tune.Id], false);
+        Assert.Equal([Mix], answer.Marked!.Changed);
+        Assert.Empty(await InMixes());
+    }
+
+    [Fact]
+    public async Task No_WhileASearchSaves_StaysNo_WithTheLinesFromBefore()
+    {
+        var mix = await Searched();
+        await Save(mix, mix.Tunes.Select(Sent).Take(1));
+        await Mixes().FindAgain(Mix);
+        var search = (await Searches().NextAsync(default))!;
+        await InterruptedBy(async _ => await Mark(false, Mix)).SaveAsync(search, Found);
+        Assert.Empty(await InMixes());
+
+        // Undo of a hidden offer keeps them too
+        await Mixes().OfferAgain(Mix);
+        Assert.Equal($"0 {Tune.Title}", await After(Mix));
+    }
+
+    [Fact]
+    public async Task ATracklistForAMarkedTrack_StartsASearch()
+    {
+        await Start();
+        await Mark(true, Mix);
+        Assert.Null(await Mixes().Get(Mix));
+        await Mixes().Make([Mix]);
+        Assert.Equal(MixState.Waiting, (await Get()).State);
     }
 
     [Theory]
@@ -295,11 +496,13 @@ public class MixServiceTests(DatabaseFixture fixture) : TransactionTestBase(fixt
     }
 
     /// <summary>The first save meets a change made after it read the list.</summary>
-    private MixSearches InterruptedBy(Func<CoralDbContext, Task> change)
+    private MixSearches InterruptedBy(Func<CoralDbContext, Task> change) => new(Interrupted(change), Learning, NullLogger<MixSearches>.Instance);
+
+    private CoralDbContext Interrupted(Func<CoralDbContext, Task> change)
     {
         var options = new DbContextOptionsBuilder<CoralDbContext>().UseSqlite(Db.Database.GetDbConnection())
             .AddInterceptors(new Interruption(change)).Options;
-        return new MixSearches(new CoralDbContext(options), Learning, NullLogger<MixSearches>.Instance);
+        return new CoralDbContext(options);
     }
 
     private sealed class Interruption(Func<CoralDbContext, Task> change) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor

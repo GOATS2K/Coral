@@ -17,7 +17,7 @@ The user's rule, for every screen of every Coral app: "Keep your copy brief, acc
 - Never write contrasts ("X, not Y"), reassurance lines, filler, idioms or dash asides.
 - Say "track", never "song". Use sentence case.
 - "Various Artists" is title-cased everywhere.
-- No file specs in the UI, and no monospace fonts.
+- No file specs in the UI, except the File list in Track details and the format in Download quality. No monospace fonts.
 - No grey detail text on section headers, and no subtext under titles.
 - Copy on big screens matches iOS, with "Tap" changed to "Click".
 - On desktop, "this browser" reads "this computer", and "this Mac" reads "this PC" on Windows.
@@ -459,12 +459,18 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
 - **Artist chooser:** clicking the artist line on an album with 2+ album artists opens a centred 400px dialog. Esc, × or a click on the scrim closes it. Focus is trapped inside while it's open.
   - Padding 16 12 12. Header padding 0 4 8 12: the title "Artists" 22/700 and a 32px close circle in the Pill fill with the glyph in the text colour.
   - Rows: 60px, padding 0 12, gap 16, r8 (Row hover fill on hover). A 40px person tile (r4, the Tile fill, an 18px glyph in the secondary colour), the name 17/400 and a chevron in the secondary colour. Separators start 68 from the left, where the name starts, and stop 12 from the right.
-- **Track details:** "Track details" in every track's menu (track rows, Queue rows and the player bar's ···) opens the 420 dialog titled "Track details". A 32px close circle (glass, the × 16px in the text colour, "Close") sits right of the title, and there is no button row. Esc, × or a click on the scrim closes it. Focus starts on ×; its ring shows only when opened from the keyboard.
+- **Track details:** "Track details" in every track's menu (track rows, Queue rows and the player bar's ···) opens a 720 wide dialog (at most the window less 32) titled "Track details". A 32px close circle (glass, the × 16px in the text colour, "Close") sits right of the title, and there is no button row. Esc, × or a click on the scrim closes it. Focus starts on ×; its ring shows only when opened from the keyboard.
   - Head: a 48px cover (r6), the title 15/600 and the artists 13 secondary, gap 12, 16 below.
   - A list in the Pill fill, r12, 44px rows with hairlines, padding 0 16: "Key" with "8A · A minor" (the chosen notation first) and "BPM" with "174". Values 15px secondary, tabular. Missing: "Unknown".
   - An estimated key reads "≈ 8A · A minor" and an estimated BPM "≈ 174", with "≈ Estimated by Coral." (13/18 secondary) 8 under the list when either is estimated.
   - "Mood" (13/600 secondary, 16 above, 8 below), then the same list: Aggressive, Relaxed, Happy, Valence, Energy, each a 120×6 meter (the Track fill, the Accent fill for the score) and the percent, 40 wide. Valence and energy run from 1 to 9; their percent is the place on that scale, (v − 1) / 8, clamped. A row shows only when its value is known. None known: "Not analysed yet." 15/22 secondary.
-  - On desktop the dialog's top is 120, so it fits an 800 tall window. Below 768 it is centred.
+  - "File" (the same label), last, then the same list: Format, Bitrate, Sample rate, Bit depth, Channels, Size, Audio MD5, Filename, Folder. A row shows only when its value is known. No known values: no File label.
+    - Format is the codec and "Lossless" or "Lossy": "FLAC · Lossless", "MP3 · Lossy", "AAC · Lossy". The rest reads "935 kbps", "44.1kHz" (every digit: "22.05kHz", "11.025kHz"), "16-bit", "Stereo" ("Mono", or the number of channels from 3), "32 MB".
+    - Filename and Folder: the label, then the whole text under it (13/18 secondary, gap 2, padding 12 16), on as many lines as it needs. At 720 a filename of about 95 characters fits on one line. The text can be selected. Folder is for admins only.
+    - Audio MD5 is for FLAC files: the checksum of the uncompressed audio, 32 capital letters and digits, drawn as Filename.
+    - Two versions of a track are never called duplicates, and nothing suggests deleting one.
+  - The title, × and the head stay. The lists scroll under them, with the scroll bar at the dialog's edge.
+  - From 768 the dialog's top is 120 and it ends at least 24 above the window's bottom. Below 768 it is centred, at least 16 from the top and bottom.
   - Desktop: the meter's fill is the playing cover's accent fill (coral when nothing plays), as the dialog's primary buttons.
 
 ### Quick search
@@ -581,8 +587,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
 - **Web first run** (`/api/auth/status` → requiresSetup): two steps.
   - Step indicator: gap 8, 24 below. Active: a 20×6 pill, full radius, `#FF8A7F` (light `#7C403C`). Inactive: a round 6px dot, `rgba(255,255,255,.28)` (light `rgba(17,24,33,.2)`). The step title is 22/28 700, centred, 16 below.
   1. "Create the admin account": Username and Password, then Continue. This calls register.
-  2. "Add your music": one list of folders, each row showing its track count or its scan ("Waiting to scan", "Scanning", "Scanning · 12,400 files found", "Scanning · 3,240 of 8,300"), then an add field with the placeholder "/path/to/music" and Add (disabled while the field is empty), then Done. Done goes to Home, which shows its scanning state.
-  - Folder rows: 56 tall, the path 17px, the count 13px tabular secondary, a hairline under each. The add row has a text "Add" button (17/600, 40 tall, padding 0 12, .4 while disabled).
+  2. "Add your music": the wizard that adds music (see "Adding music"), on the page. Done goes to Home, which shows the scan. "Add music later" under it goes there without music.
 - **Desktop sign-in:** inside the window chrome. Server is a field group of its own. The card or the group with Username and Password is 12 under it. The column sits at top 90 in a 1040×720 window, and the coral wash is 503 tall. On sign out the Server field stays filled.
   - Last, a plain "Use this computer" (15, the wash's secondary colour, 16 below) goes back to the first start's choice (see "This computer").
   - An unreachable server gives a ring on Server and "Can’t reach this server".
@@ -591,23 +596,35 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
   - **Set up by someone else:** back from setup, the page shows "This server is set up. Sign in." in the same place, with the username kept and the password empty.
 - **Desktop setup:** web's two steps ("Create the admin account", then "Add your music") inside the window chrome, on the sign-in page's ground (wash, dot grid, logo, "Coral") with a 400px column. Under the step title, the server address as typed, 15 secondary.
   - Step 1: Username and Password in the sign-in field group, "Continue", then a plain "Change server" that goes back to the sign-in page. A refused name rings Username and shows the server's line. The session is saved as soon as the account is made, so a restart opens Home signed in, and Home's "Add your music" covers the rest.
-  - Step 2: the folder rows, the add row and "Done". Done opens Home. When the server runs on this computer, a 32px folder button ("Choose folder") opens the system's folder picker, and the picked folder is added at once. Rows read "Waiting to scan" from the add (also while the scan waits for the GPU answer), then "Scanning", "Scanning · 12,400 files found" while the files are listed, and "Scanning · n of m" while the tracks are read. The GPU offer opens over this step, as in Settings › Music folders.
+  - Step 2: the wizard that adds music (see "Adding music") in a 480px column, "Done" (the card button), and a plain "Add music later". Both open Home. The GPU offer opens over Home.
   - Set up by someone else meanwhile: back to the sign-in page with its note.
-  - The server not answering, in either step: web's "Can’t reach Coral" state in the form's place, with Try again every 10 s. The username and the typed folder path stay. The password is cleared.
-- **Music folder placeholder** (onboarding and Settings › Music folders) follows the server's OS from system-info: Windows "C:\Music", macOS "/Users/you/Music", Linux "/srv/music", and "/path/to/music" if the OS is unknown. In the desktop app on the user's own Linux computer it is "~/Music", and a typed "~" means their home folder. It is a placeholder only. Nothing is pre-filled.
+  - The server not answering, in either step: web's "Can’t reach Coral" state in the form's place, with Try again every 10 s. The username, the picked folders and the typed path stay. The password is cleared.
+- **Adding music:** one wizard, the same in Settings › Music folders, on Home, in the Mac menu, on Desktop's first start (as a dialog, "Add your music") and in setup's step 2 (on the page).
+  - "Your folders" (a 13/18 600 label), once a folder is picked: a list in the field fill, r10. Rows are at least 44 tall: an 18px folder, the path 15px (see "A long path"), "Counting · 3,165" and then "4,009 tracks" 13px tabular secondary, and a 32px ✕. The list grows to 176, then scrolls (Desktop 220). Then the label "Add another folder", 20 below.
+  - The path field ("Choose a folder, or type its path"), with a 40px Add pill 8 to its right. Add is the accent button while the field holds a new folder, and Done steps back to the glass fill. Add reads "Added" for a folder on the list and "In Coral" for one that is in Coral, and is off. Enter adds. With an empty field it is Done.
+  - The server's folders: 8 under the field, 216 tall, in the field fill, r10, padding 4. Rows are 36 tall, r7: "Up one folder" (secondary, a back arrow), then the folders by name, 15px with an 18px folder. A click puts the folder in the field and lists it. A typed path is listed 250 ms after the last key. "No folders in here." and the server's reason for a missing or closed folder are 14px secondary.
+  - "Albums without a name", while a folder is picked: "Use the folder’s name" (Such as “Downloads”) or "Unknown Album" (One for each artist), two 44px radio rows with the note 13px secondary at the right. On a phone the note is under the label.
+  - Add only puts the folder on the list. Done adds them all at once, or none. Cancel, Esc and a click outside add nothing. Done doesn't wait for the counts, and is off while the list is empty. While Done waits for the server, the dialog stays open.
+  - A folder Coral can't add: the reason under its path, 13/18 in the error colour, wrapped, in the count's place. The ✕ stays on the path's line. The list then grows to 220. Any other failure is a 13/18 line in the error colour above the buttons. The list stays.
+  - After a Done with problems, the first folder with one gets the focus and scrolls into view: a 2px ring in the text colour, r10. Screen readers say its path and its line once.
+  - **A long path** (here, in Settings › Music folders and in "Music folder"): its start is cut with "…". The folder's own name is always whole, and wraps when it needs more room; the row grows. The tooltip and screen readers have the whole path.
+  - Quotation marks around a pasted path come off.
+  - While Done or Save waits, Esc and a click outside do nothing, however often. A click outside closes a dialog only when the press also began outside.
+  - The dialog is 540 wide. In a low window its folder list gives way first, down to 44, and "Your folders" is 88 at most. The setup page scrolls.
+  - **Desktop with "Use this computer":** the system's folder window takes the place of the server's list. The box holds a "Choose folders" pill (32 above and below). One chosen folder goes in the field. Several are listed in the box with their paths, the pill under them, and the choice is for all of them. A typed "~" is the user's home folder. Every other server shows its own folder list, also one on the same computer.
 - **Can't reach Coral (web, before sign-in):**
   - Trigger: on the sign-in, setup and first-user pages, `/api` answers 502, 503 or 504, or the request fails with a network error. That includes the page's first status check and a submit. Under `bun run dev` the usual cause is the dev proxy pointing at an API that isn't running.
   - The state replaces the form. The logo and "Coral" stay, then "Can’t reach Coral" (22/28, 700), then "The server isn’t answering. It may be starting up or offline." (15/20 secondary, 8 under the title), then a full-width accent "Try again" button, 24 under the line, which reads "Trying…" while it runs. It uses `role="alert"`. It has no glyph, because the logo sits above it.
   - It retries on its own every 10 s. When the server answers, the form returns with the typed username kept. The password is cleared.
   - Development builds only (`import.meta.env.DEV`): under the button, a hairline card in 13/18 secondary reads "**Development build**" (in the text colour) and then "The API proxy points at <target>. Set CORAL_API to your Coral server, then restart bun dev." <target> is the proxy target that Vite logs. The card is 24 under the button, padding 12 16, r12, the Card fill with an inset 1px hairline.
-  - "Couldn’t reach the server." never shows as an inline form error. The wrong-password line stays as it is.
+  - "Couldn’t reach the server." never shows as an inline form error on these pages. It may show above the buttons in the dialogs "Add your music" and "Music folder". The wrong-password line stays as it is.
   - Contrast, measured on rendered pixels: the secondary line is 5.1:1 dark and 5.2:1 light, and the dev card is 6.0:1 dark and 6.4:1 light.
 - **Sign out:** clear the session, show the sign-in screen, and stay there. Never sign in again on its own, even when local-network sign-in would allow it. The next sign-in happens only when the user presses Sign in.
 
 ### Home
 
 - Card rows with section headers and See all.
-- **No music on the server:** a coral wash, then a centred 420px column about 120px below the h1. It holds the stacked-squares illustration, "Add your music" 22/700, and "Add the folder on the server that has your music. Coral adds new files from it." A 50px accent pill, "Add a music folder", opens Settings › Music folders. Non-admins see the same text without the button, plus "Ask the server’s admin to add one."
+- **No music on the server:** a coral wash, then a centred 420px column about 120px below the h1. It holds the stacked-squares illustration, "Add your music" 22/700, and "Add the folder on the server that has your music. Coral adds new files from it." A 50px accent pill, "Add a music folder", opens the wizard over Home (see "Adding music"). Non-admins see the same text without the button, plus "Ask the server’s admin to add one."
   - Wash: dark `hsl(5 40% 34%)` at 0, `hsl(3 36% 29.5%)` at 279, `hsl(359 30% 19%)` at 434, the ground at 620. Light `hsl(5 32% 84%)` to `hsl(5 22% 88%)` at 341, the ground at 620.
   - Illustration: a 130×120 box with 32 below. Four shapes, back to front:
     - a 64px square, r12, at (4, 0), `#2A313A` dark / `#3A434E` light;
@@ -618,8 +635,9 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
   - The title has 8 below. The body is 15/22 secondary with 24 below. The button is 50 tall, padding 0 32, full radius, 17/600, the Accent fill with `0 8px 24px hsla(5,70%,55%,.3)` (light .2).
 - **Rows, in order:** Recently added, Most played, New to you, Not played yet (desktop only), Playlists.
 - **Not played yet** (desktop): 6 albums with a cover the user hasn't played on any device, in a random order picked once per app run. Albums in Recently added, Most played or New to you are left out. The row is hidden when every album was played. No See all.
-- **Scan card** (desktop): while the server reads a music folder, a card above the rows, 32 above them, in the look of the "Server unreachable" card and with no button. A 22px progress ring in the text colour on the ring track, 16 to the line, 15/600 with tabular figures.
+- **Scan card:** while the server reads a music folder, a card above the rows, 32 above them, in the look of the "Server unreachable" card and with no button. A 22px progress ring in the text colour on the ring track, 16 to the line, 15/600 with tabular figures.
   - "Waiting to scan" while the scan is queued or waits for the GPU answer, "Scanning" and then "Scanning · 12,400 files found" while the files are listed, then "Scanning · 3,240 of 8,300 tracks" and the ring fills. Until the files are counted the app's 22px spinner (the loading state's) turns in the ring's place. The numbers of several folders are added up.
+  - On the web it stays above the rows until all tracks are in, also when the first albums show. An admin's Home also reads the folders, so a second folder held for the GPU answer shows "Waiting to scan". On a phone the line stays beside the ring.
   - A folder's first scan shows from the moment the folder is added. A rescan shows only once it has found files to read, so a rescan with nothing new shows no card.
   - The card and the empty library ("Add your music") never show together.
   - Everyone sees it. It goes away when all tracks are in, not when the sound analysis is done. It doesn't show for the few files the file watcher picks up, or for a scheduled scan until it has found something new.
@@ -628,7 +646,7 @@ Web and desktop, on the big screen. Ctrl+K (macOS ⌘K) opens a panel over the p
   - It appears when analysis runs, at least 100 tracks wait, and fewer tracks are analysed than wait. A few new tracks, or a new folder on a big library, don't bring it up.
   - Once it appeared it stays until no track waits, also after a reload or a restart. It goes after a minute without analysis, and comes back when analysis does.
   - ✕ closes it for good on this browser (desktop: on this computer, per server).
-  - Desktop: never with the scan card. It shows once the scan card is gone.
+  - Never with the scan card. It shows once the scan card is gone.
 - **Nothing played yet:** sections with data render normally. A section waiting on plays keeps its header and shows one secondary line in place of cards. "New to you": "Play a few albums. New music like them appears here." A section that's empty for any other reason stays hidden.
 
 ### Search
@@ -837,8 +855,9 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
 - **Rename this device:** the Rename pill opens the dialog "Rename this browser" / "Rename this computer": the name field (prefilled, focused), the footnote "Your other devices show this name in Play on.", and Cancel / Save. Save calls `PATCH /api/devices/{id}`. An empty name restores the system default.
   - The dialog is 420 wide, top 260. The footnote is 13/18 secondary, 8 under the field.
   - Rename fails: the dialog stays open and "Couldn’t rename this browser. Try again." ("this computer" on desktop) replaces the footnote, in the error colour.
-- **Music folders page:** the setup folder list (path, count or the scan: "Waiting to scan", "Scanning · 12,400 files found", "Scanning · n of m") ending in the add row (/path/to/music and Add), then a card with "Scan all folders now". Sound analysis follows the iOS Sound analysis page in the same column.
-  - Rows are 52 tall with the path 15px. Add is a 40px glass pill, .4 while disabled. "Scan all folders now" is a 52px row, centred 15/600 in the brand text colour.
+- **Music folders page:** a card with a row for each folder (path, count or the scan: "Waiting to scan", "Scanning · 12,400 files found", "Scanning · n of m", and a chevron), then the row "Add a music folder" (a plus), which opens the wizard (see "Adding music"). Then a card with "Scan all folders now". Sound analysis follows the iOS Sound analysis page in the same column.
+  - A click on a folder opens the 540 dialog "Music folder": the path 15px secondary with an 18px folder (a long one as in "Adding music"), "Albums without a name" with the wizard's two choices, Cancel / Save. Save is off until the choice changes. The row then shows the scan. An error stays in the dialog, above the buttons.
+  - Rows are at least 52 tall with the path 15px. "Scan all folders now" is a 52px row, centred 15/600 in the brand text colour.
 - **Sound analysis time left:** while tracks are analysed, one 15px secondary line under the bar, 8 below it: "About 2 h 45 min left" (the total length format: "About 39 min left", "About 2 h left"). The server sends it from the speed of the last 10 minutes. No line until it knows.
 - **GPU** (admins only, Sound analysis page): a group under "Tracks at once", shown only when the server has an NVIDIA GPU the GPU files can use, or is a Mac with Apple Silicon. Header "GPU". One card in the Sound analysis progress style (padding 16): the GPU's name 17/600 with a small glass pill at the right (32 tall), then one 15px secondary line 8 below.
   - Available: "Download 2 GB of files to use it." (the pinned download size) and "Download", which opens Files to download.
@@ -850,7 +869,7 @@ A page reached from the sidebar gear. Content is a 640px column under the h1 (24
   - A Mac with Apple Silicon (`builtIn`): the chip's name ("Apple M1 Pro"). In use: the check and "Analysis runs on this GPU." Not used: "Coral can’t use this GPU. Analysis runs on the CPU." No pill and no footer: there are no files.
   - Remove opens the 420 dialog "Remove the files?", "Analysis runs on the CPU after Coral restarts.", Cancel / Remove (destructive).
 - **Files to download:** a dialog 520 wide, top 120 (24 below 768). "Coral downloads these files from their owners." Then a list in the Pill fill, r12, padding 0 16, rows 12 above and below with hairlines between: the title 15/600 and the size 15px secondary at the right, what it does 13/18 secondary, then "Owner · source" 13/18 secondary. The list scrolls inside the dialog. Cancel / Download.
-- **GPU offer:** after a music folder is added (first-run setup and Music folders), when the folder has more than 1,000 audio files and the server has a usable NVIDIA GPU with no GPU files, the scan waits and the 420 dialog asks once:
+- **GPU offer:** after music folders are added, once the wizard is closed, when the folder has more than 1,000 audio files and the server has a usable NVIDIA GPU with no GPU files, the scan waits and the 420 dialog asks once:
   - "Use your GPU?" "Coral can scan your library faster with your GPU. This needs 2 GB of space. Coral must restart once." No / Yes. No scans on the CPU and never asks again.
   - No, Cancel and the download's Cancel are answers: only their buttons give them. Esc and a click outside do nothing in the offer, its Files to download and the download.
   - Yes opens Files to download. Cancel there counts as No.
@@ -999,6 +1018,7 @@ The Mac's own menu bar, with every menu also while the window is closed. Only ma
 | Window | Minimize ⌘M, Zoom, Mini Player ⇧⌘M, Coral ⌘0, Bring All to Front |
 
 - Titles use the Mac's capitals ("New Playlist") and its "…" on items that ask for more or open Settings.
+- Add Music Folder… opens the wizard over the page the user is on.
 - Items that can't work are grey: library items while signed out or with a dialog open, player items with no track, New Playlist and Add Music Folder… while offline.
 - A command that needs the window (a page, a dialog, search) opens it first.
 - **While the user types,** Space and ⌘ with an arrow belong to the text field, so their menu items show no shortcut. In a dialog, a menu and the mini player, Space presses the focused button.
@@ -1033,7 +1053,7 @@ The user plays the music on this computer with Coral's built-in server, in the a
   - "Use this computer" / "Listen to music on your computer."
   - "Connect to a server" / "Sign in to your Coral server." It opens the sign-in page.
   - It shows when nothing was chosen yet. Someone who used a server before (a server is remembered) gets the sign-in page.
-- **Use this computer:** the chevron becomes the 18px spinner ("Starting Coral") and both rows are disabled while the server starts. Then the owner signs in with no password, Home opens, and an empty library opens the system's folder picker ("Choose folder"). The picked folder is added and scans. Cancel leaves Home's empty library.
+- **Use this computer:** the chevron becomes the 18px spinner ("Starting Coral") and both rows are disabled while the server starts. Then the owner signs in with no password, Home opens, and an empty library opens the wizard that adds music over it (see "Adding music"). When the audio engine's dialog shows, the wizard opens after it closes. Cancel leaves Home's empty library.
   - When a Coral server already has the data folder and answers, Desktop signs in to it with local sign-in and starts no server. When that server refuses local sign-in, the sign-in page opens with its address, the Password ring and "Enter your username and password".
 - **Later starts** open Home at once. The server starts beside the window, and the pages load when it is up.
 - **Problems** replace the two rows, in the "Can’t reach Coral" layout (title 22/28 700, line 15/20 secondary 8 below, the card button "Try again" 24 below, which reads "Trying…"), then plain 15px links in the wash's secondary colour:
@@ -1045,9 +1065,9 @@ The user plays the music on this computer with Coral's built-in server, in the a
   - No Play on control, no Downloads and no offline mode (it is a server on this computer).
   - Settings: no Sessions row (only this computer connects), no Streaming quality (tracks play from their files), no Sign out (the owner signs in with no password). The Library row switches.
   - Account: no "Change password" card while the user has no password.
-  - Music folders: the add row has setup's 32px folder button ("Choose folder"). A picked folder is added at once.
-  - Home's empty library reads "Choose the folder that has your music. Coral adds new files from it." and "Add a music folder" opens the folder picker.
-  - Home with no albums while a folder's first scan waits, is held for the GPU answer or runs shows the scan card (desktop) and no "Add your music", until the first albums are in.
+  - The wizard that adds music has "Choose folders" in place of the server's folder list (see "Adding music").
+  - Home's empty library reads "Choose the folder that has your music. Coral adds new files from it."
+  - Home with no albums while a folder's first scan waits, is held for the GPU answer or runs shows the scan card and no "Add your music", until the first albums are in.
 - **Music folder gone** (the folder isn't on this disk, checked on open and every 30 s): Home shows a notice in the offline card's look (56 tall, r12, a 22px warning glyph in the error colour, 15/600 text, a "Music folders" dialog button): "Can’t find the music folder <path>." or "Can’t find <n> music folders.". In Music folders the row's count reads "Can’t find this folder" in the error colour. Both go when the folder is back.
 - **Switching** (Settings › Library): to a server opens its saved session, else the sign-in page. To this computer runs "Use this computer". The built-in server stops when Desktop uses a server. Nothing is deleted: the server's session and both libraries stay.
 - **Signing in** to the library on this computer needs nothing from the user and stores no token: the app signs in as the owner when it connects (the API's local sign-in), again when the connection changes, and again after a 401. Only this device's id and the owner's name are kept with the preferences, so Settings › Sessions shows this computer once.

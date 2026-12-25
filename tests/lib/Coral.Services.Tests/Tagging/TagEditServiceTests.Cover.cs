@@ -193,7 +193,8 @@ public partial class TagEditServiceTests
         var result = await SaveCover(Service(steps), blue, CoverTarget.Folder);
 
         Assert.Equal(3, result.Saved);
-        Assert.Single(result.Results, r => r.Outcome == FileOutcome.NotSaved && r.FileName.StartsWith("cover.j"));
+        Assert.Equal(["cover.png", "cover.jpeg", "cover.jpg", "cover.webp"], result.Results.Select(r => r.FileName));
+        Assert.Equal("cover.jpeg", Assert.Single(result.Results, r => r.Outcome == FileOutcome.NotSaved).FileName);
         Assert.Equal(2, Directory.GetFiles(Folder, "cover.*").Length);
         await Shows(blue);
         await Rescan();

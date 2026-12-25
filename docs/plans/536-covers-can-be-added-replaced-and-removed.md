@@ -15,8 +15,7 @@ remove it, choose where it goes, and can undo. Everyone else can look.
 
 ## What comes from #535
 
-Read on `origin/kiruna/535-covers-can-be-added-replaced-and-removed`. It was all there, server and web. The build starts
-after its merge and uses:
+Merged into main as `e3c6bbcc` (PR #405). The build uses:
 
 - `GET /api/albums/{id}/cover` (whether Folder is offered) and `PUT /api/albums/{id}/cover` (a form: `SaveTo`, `Picture`,
   `TrackIds`, `SaveId`). Undo is the tag editor's `POST /api/tracks/tags/undo`.
@@ -25,8 +24,7 @@ after its merge and uses:
 
 ## The design
 
-The UI is on this branch: `CoverView`, `CoverDialog`, and the covers of the album page and the tag editor as buttons. The
-picture's picker, the drop, the save and the opening click are not wired yet. Its sizes are the web's: the
+`CoverView`, `CoverDialog`, and the covers of the album page and the tag editor as buttons. The sizes are the web's: the
 picture up to 712 square, the dialog in the middle of the window.
 
 Different from the web:
@@ -34,7 +32,10 @@ Different from the web:
 1. **From the tag editor, the cover takes the editor's place.** Close, Cancel and Save bring the editor back with what was
    typed. The desktop app shows one dialog at a time, and "Discard your changes?" works the same way.
 2. **In a low window** (640 tall) the picture gets smaller and the dialog stays 600 wide, so Save to and the buttons fit.
-3. On Windows, Save cover comes before Cancel, as in every Coral dialog there.
+3. **While a save runs** the dialog stays open. Everything in it is greyed, "Save cover" shows the spinner of Coral's other
+   dialogs, and Esc and Cancel do nothing until the answer. So it always ends in one of two states: saved with its toast,
+   or open with the reason.
+4. On Windows, Save cover comes before Cancel, as in every Coral dialog there.
 
 ### Copy
 
@@ -59,6 +60,7 @@ All lines are #535's. "This picture is too large." and "This file is not a pictu
 | — | Coral could not open the cover. |
 | — | Cover, New cover, Replace the cover, Add a cover, Cover of … (screen readers) |
 | — | Choose a picture (the title of the system's file picker) |
+| — | Pictures (the file type in that window) |
 
 ## What changes
 
@@ -68,8 +70,8 @@ All lines are #535's. "This picture is too large." and "This file is not a pictu
   when all its tracks are from one album. With several albums its cover stays a plain picture, with no button.
 - An album that can't be read opens the dialog with the editor's cover, "Coral could not open the cover." and no Replace or
   Remove.
-- An admin gets the buttons only while online, as with Edit tags. When the Folder question fails, Folder is not offered
-  and the failure is logged.
+- An admin gets the buttons only while online, as with Edit tags. The dialog opens at once and asks for Folder meanwhile.
+  When that fails, Folder is not offered and the failure is logged.
 
 **A new picture.**
 
@@ -77,21 +79,23 @@ All lines are #535's. "This picture is too large." and "This file is not a pictu
   window itself fails, the dialog says "Something went wrong."
 - **Drop:** on the album page's cover, or anywhere in the window while the dialog is open. The first picture among the files
   is taken, else the first file. Only admins see the ring.
-- **Paste:** Ctrl+V (⌘V) in the dialog, as on the web: a copied file, or a copied picture, which is sent as PNG.
+- **Paste:** Ctrl+V (⌘V) in the dialog, as on the web: a copied file, or a copied picture, which is sent as PNG. On macOS the
+  menu bar takes ⌘V first, so its Edit › Paste does it.
 - The file is read and decoded off the window's thread. Over 15 MB: "This picture is too large." Not decodable: "This file is
-  not a picture." A cut-off JPEG in the test library shows in a browser. Skia, which the server uses too, refuses it. So the
-  desktop app says so at once, where the web says it at Save.
-- The file's own bytes are sent. The decoded picture is for the screen, at most 1424 wide, and is disposed with the dialog.
+  not a picture." A cut-off JPEG in the test library shows in a browser, and Skia refuses it, so the desktop app says so at
+  once. What Skia lets through, the server still checks at Save.
+- The file's own bytes are sent. The decoded picture is for the screen.
 
 **Saving.**
 
 - `CoralApi` gets `AlbumCover` and `SaveAlbumCover`. The form is made anew for each try, because a 401 sends it again.
-- Busy turns off Save cover, Replace, Remove and Undo. An error shows in the dialog, which stays open. When the user closed the dialog while it saved,
-  the error is a toast.
+- An error shows in the dialog, which stays open with the picked picture.
 - Then: the toast "Saved the cover." with Undo, the open page again, and "1 file not saved" for files that failed. Its
-  "Save in Coral" sends those track ids and the save's id. An error shows on the file's line, as today.
+  "Save in Coral" sends those track ids and the save's id. An error shows on the file's line, as today. An image in a
+  read-only folder comes with its reason and the empty track id, which is sent back as it is.
 - From the tag editor, "1 file not saved" also goes back to the editor.
-- A tag save that ends while the cover is open over its editor leaves the cover open. Closing it then goes to the page.
+- A tag save that ends while a cover is open leaves the cover and a picked picture as they are. Its "1 file not saved" waits
+  behind the cover and shows when that closes. The editor is done, so closing the cover does not go back to it.
 
 **The new cover shows everywhere.** The desktop app loads most covers by album id
 (`api/Artwork?albumId=…`) and keeps them in memory by that address, also "no cover". So a new cover would show only after a
@@ -101,7 +105,7 @@ restart.
 - The version goes up after a save, a "Save in Coral" and an Undo. It also goes up when an album page loads and finds
   another artwork address than before, so a cover changed in the web app shows there too.
 - The open page, the player bar, Now playing, the queue, the colours, the system's media controls and the tag editor's
-  small cover read the address again.
+  small cover read the address again. Other pages do when they show again.
 
 **Tags typed under the cover.** A cover save, or its Undo, writes the files the editor has read. A tag save to Files reads
 them again first. A file whose tags are the same as the editor's gets the fresh stamp. A file another app changed keeps the
@@ -112,10 +116,11 @@ and shown in the dialog. No locks: all state is on the window's thread.
 
 ## Files
 
-- New: `ViewModels/CoverDialog.cs`, `Views/CoverView.axaml(.cs)` (design is here), `Views/PictureInput.cs` (picker, drop, paste)
+- New: `ViewModels/CoverDialog.cs`, `Views/CoverView.axaml(.cs)`, `Views/PictureInput.cs` (picker, drop, paste)
 - `Api/CoralApi.cs`: the two calls
-- `ViewModels/TagEditor.cs` (the album's id, fresh stamps, the toast's words), `ViewModels/Menus.cs` and `Picking.cs`
-  (closing goes back to the editor), `ViewModels/Pages.cs`, `NowPlayingViewModel.cs`, `ShellViewModel.cs` (the cover's version)
+- `ViewModels/TagEditor.cs` (the album's id, fresh stamps, the toast's words), `Menus.cs` and `Dialogs.cs` (closing goes back
+  to the dialog under it), `Pages.cs` and `ShellViewModel.cs` (the cover's version), `Playback/MediaSession.cs` and
+  `App.axaml.cs` (the media controls), `Views/MacMenu.cs` (Paste)
 - `Views/AlbumView.axaml(.cs)`, `TagEditorView.axaml(.cs)`, `ModalLayer.axaml(.cs)` (Enter saves, focus), `Styles.axaml` (the drop
   ring), `Controls/Cover.cs` (`Whole`: a cover that is not square shows whole)
 - `docs/design/web/README.md`: "The cover (web)" becomes both apps, with the differences above as "Desktop:" lines
@@ -128,7 +133,8 @@ and shown in the dialog. No locks: all state is on the window's thread.
 - Drop on the album page's cover, drop in the dialog and paste, with the headless window's own drop. Cancel in the picker keeps the picture picked before.
 - Remove sends no picture. Folder shows only when offered. The next time it starts at Files.
 - A text file, a cut-off JPEG, a file over 15 MB, a file that can't be read, and a picker that throws: each says why.
-- A save that fails says so in the dialog. Closed before it failed: a toast.
+- A save that fails says so in the dialog. While it runs, Esc, Cancel and another picture change nothing.
+- A tag save that ends behind the cover, with a file not saved: the picked picture stays, and the file's dialog comes after it.
 - One file not saved: "Save in Coral" sends its id and the save's id. Its error is on its line.
 - From the tag editor: "all 13 tracks", Esc goes back with what was typed, the small cover is new after a save, an album that
   can't be read. Tracks of several albums: no button.
@@ -158,5 +164,5 @@ None that stop the work. I assumed:
 
 ## Size
 
-About 540 lines of app code: 240 for the screens (written, on this branch) and 300 for the picker, drop, paste, save, the
+About 540 lines of app code: 240 for the screens and 300 for the picker, drop, paste, save, the
 cover's version and the fresh stamps.

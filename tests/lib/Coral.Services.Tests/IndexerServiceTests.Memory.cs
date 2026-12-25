@@ -256,6 +256,38 @@ public partial class IndexerServiceTests
     }
 
     [Fact]
+    public async Task StopBeforeRecall_TheNextScanReadsTheFileAgain_WithTheTagsSavedInCoral()
+    {
+        var folder = NewFolder();
+        var file = await Song(folder, "File Album", "File Artist", "File Title");
+        var library = await Added(folder);
+        var id = (await TrackAt(file)).Id;
+        TestDatabase.Context.TagOverrides.AddRange(
+            new TagOverride { TrackId = id, Key = TagKeys.Title, Value = "Coral Title", FileValue = "File Title" },
+            new TagOverride { TrackId = id, Key = TagKeys.Artist, Value = "Coral Artist", FileValue = "File Artist" },
+            new TagOverride { TrackId = id, Key = TagKeys.Album, Value = "Coral Album", FileValue = "File Album" });
+        await TestDatabase.Context.SaveChangesAsync();
+        await Removed(library);
+        var remembered = await TestDatabase.Context.RememberedTracks.AsNoTracking().SingleAsync(t => t.Id == id);
+        var tags = await TestDatabase.Context.RememberedTagOverrides.AsNoTracking().Where(o => o.TrackId == id).ToListAsync();
+        library = await Added(folder);
+        // As a stop leaves it after the tracks are saved: the tags are only in the memory, and the file counts as not read
+        await TestDatabase.Context.TagOverrides.Where(o => o.TrackId == id).ExecuteDeleteAsync();
+        TestDatabase.Context.ChangeTracker.Clear();
+        TestDatabase.Context.RememberedTracks.Add(remembered);
+        TestDatabase.Context.RememberedTagOverrides.AddRange(tags);
+        await TestDatabase.Context.SaveChangesAsync();
+        await TestDatabase.Context.AudioFiles.ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, DateTime.MinValue));
+
+        await Rescan(library);
+
+        var track = await TrackAt(file);
+        Assert.Equal((id, "Coral Title", "Coral Artist", "Coral Album"), (track.Id, track.Title, track.Artists.Single().Artist.Name, track.Album.Name));
+        Assert.Equal(3, await TestDatabase.Context.TagOverrides.CountAsync(o => o.TrackId == id));
+        Assert.False(await TestDatabase.Context.RememberedTagOverrides.AnyAsync());
+    }
+
+    [Fact]
     public async Task RemovedFolder_AnAlbumWithTracksElsewhereStays()
     {
         var (here, there) = (NewFolder(), NewFolder());

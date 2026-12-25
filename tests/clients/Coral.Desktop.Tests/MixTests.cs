@@ -408,6 +408,48 @@ public class MixTests
         }
     }
 
+    /// <summary>Another program can hold the clipboard, as happens on Windows.</summary>
+    [AvaloniaFact]
+    public async Task CopyWithALockedClipboard_SaysSo_AndTheDialogStays()
+    {
+        var ui = await ViewShell.Create(_api, name: "mix-copy");
+        var window = ui.Window();
+        Exception? escaped = null;
+        void Seen(object sender, DispatcherUnhandledExceptionEventArgs e)
+        {
+            e.Handled = true;
+            escaped = e.Exception;
+        }
+        Dispatcher.UIThread.UnhandledException += Seen;
+        try
+        {
+            var dialog = new TracklistTextDialog(ui.Shell, _mix.Track.Id, "Night Ferry Mix", "00:00 Odd Lantern - Slow Harbour");
+            ui.Shell.Modal = dialog;
+            await Until(() => window.GetVisualDescendants().OfType<TracklistDialogs>().Any(d => d.IsEffectivelyVisible));
+            var view = window.GetVisualDescendants().OfType<TracklistDialogs>().Single(d => d.IsEffectivelyVisible);
+            var asked = 0;
+            view.ClipboardOf = _ =>
+            {
+                asked++;
+                throw new System.Runtime.InteropServices.COMException("OpenClipboard failed", unchecked((int)0x800401D0));
+            };
+            var copy = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Copy");
+
+            copy.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Until(() => ui.Shell.Toast is not null);
+
+            Assert.Equal((1, "Something went wrong."), (asked, ui.Shell.Toast!.Text));
+            Assert.False(dialog.Copied);
+            Assert.Same(dialog, ui.Shell.Modal);
+            Assert.Null(escaped);
+        }
+        finally
+        {
+            Dispatcher.UIThread.UnhandledException -= Seen;
+            window.Close();
+        }
+    }
+
     private static async Task Shot(Window window, string name)
     {
         var end = DateTime.UtcNow.AddMilliseconds(400);

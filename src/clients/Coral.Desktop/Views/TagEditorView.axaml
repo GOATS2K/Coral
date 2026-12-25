@@ -235,7 +235,9 @@
       <!-- Head: the cover, "Edit tags", the title and the line under it; then Fill from filename. -->
       <StackPanel DockPanel.Dock="Top" Margin="32,28,32,0">
         <DockPanel>
-          <c:Cover DockPanel.Dock="Left" Width="80" Height="80" Margin="0,0,20,0" Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" />
+          <Button Name="CoverButton" DockPanel.Dock="Left" Classes="plain" Width="80" Height="80" CornerRadius="8" Margin="0,0,20,0" VerticalContentAlignment="Stretch" AutomationProperties.Name="Cover">
+            <c:Cover Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" />
+          </Button>
           <StackPanel VerticalAlignment="Center">
             <TextBlock Classes="t13 dim" FontWeight="SemiBold" Text="Edit tags" />
             <TextBlock Text="{Binding Title}" FontSize="26" LineHeight="34" FontWeight="Bold" LetterSpacing="-0.5" TextTrimming="CharacterEllipsis" />

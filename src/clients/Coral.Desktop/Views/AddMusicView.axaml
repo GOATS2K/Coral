@@ -26,12 +26,12 @@
     <Style Selector=".short ScrollViewer.picked">
       <Setter Property="MaxHeight" Value="88" />
     </Style>
-    <Style Selector="Border.ring">
+    <Style Selector="Border.problemRing">
       <Setter Property="BorderThickness" Value="2" />
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
-    <Style Selector="Border.picked:focus-visible Border.ring">
+    <Style Selector="Border.picked:focus-visible Border.problemRing">
       <Setter Property="BorderBrush" Value="{DynamicResource Text}" />
     </Style>
     <Style Selector="Button.dir">
@@ -87,7 +87,7 @@
                         </StackPanel>
                       </DockPanel>
                     </StackPanel>
-                    <Border Classes="ring" IsHitTestVisible="False" />
+                    <Border Classes="problemRing" IsHitTestVisible="False" />
                   </Panel>
                 </Border>
               </DataTemplate>

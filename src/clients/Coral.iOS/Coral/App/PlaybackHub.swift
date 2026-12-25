@@ -3,6 +3,11 @@ import Foundation
 // Play on: the server's playback hub at /hubs/playback (docs/plans/remote-control-api.md, draft 4). The types mirror
 // Coral.Dto/RemoteControl/RemoteControlDtos.cs; the hub sends camelCase JSON with string enums and lowercase Guids.
 
+/// The messages the server sends.
+enum HubMessage: String, CaseIterable {
+    case DevicesChanged, StateChanged, QueueChanged, ExecuteCommand, TakeOver, Stop, TransferFailed, Problem
+}
+
 enum HubDeviceKind: String, Codable { case Phone, Tablet, Desktop, Web }
 enum HubRepeat: String, Codable { case Off, All, One }
 enum HubContextKind: String, Codable {
@@ -13,7 +18,7 @@ enum HubContextKind: String, Codable {
         self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .Other
     }
 }
-enum HubCommandKind: String, Codable {
+enum HubCommandKind: String, Codable, CaseIterable {
     case Play, Pause, Next, Previous, Seek, JumpTo, PlayTracks, PlayNext, AddToQueue, Remove, Move, PlayInterlude
     case SetShuffle, SetRepeat, SetAutoplay, SetVolume
 }
@@ -162,6 +167,8 @@ struct HubError: LocalizedError {
 class PlaybackHub {
     /// A server-to-client call: the method name and its arguments, each still JSON.
     var onMessage: ((String, [Data]) -> Void)?
+    /// Text from the server that is no hub message.
+    var onUnreadable: ((String) -> Void)?
     var onConnected: (() -> Void)?
     var onDisconnected: (() -> Void)?
 
@@ -334,11 +341,17 @@ class PlaybackHub {
         }
     }
 
-    private func handle(_ json: String) {
-        guard let obj = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], let type = obj["type"] as? Int else { return }
+    fileprivate func handle(_ json: String) {
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], let type = obj["type"] as? Int else {
+            onUnreadable?(json)
+            return
+        }
         switch type {
         case 1: // invocation
-            guard let target = obj["target"] as? String else { return }
+            guard let target = obj["target"] as? String else {
+                onUnreadable?(json)
+                return
+            }
             let args = (obj["arguments"] as? [Any] ?? []).compactMap { try? JSONSerialization.data(withJSONObject: $0, options: .fragmentsAllowed) }
             onMessage?(target, args)
         case 3: // completion
@@ -354,6 +367,13 @@ class PlaybackHub {
         }
     }
 }
+
+#if DEBUG
+extension PlaybackHub {
+    /// Tests: text as the socket gives it.
+    func receiveForTesting(_ json: String) { handle(json) }
+}
+#endif
 
 /// The hub writes DateTimeOffsets with up to seven fractional digits and an offset ("…T10:00:00.1234567+00:00").
 enum HubDates {

@@ -168,31 +168,38 @@ final class DownloadStoreTests: XCTestCase {
 
     func testBytesOnDiskFollowsTheFiles() async throws {
         let (store, d) = await open()
-        d.download(track: Self.track(1), artwork: nil, quality: "original")
-        d.download(track: Self.track(2), artwork: nil, quality: "original")
-        d.download(track: Self.track(3), artwork: nil, quality: "original")
+        // Remove all knows Coral's files by their Guids.
+        let tracks = (1...3).map { n in
+            var t = Self.track(n)
+            t.id = String(format: "00000000-0000-0000-0000-%012d", n)
+            return t
+        }
+        d.download(track: tracks[0], artwork: nil, quality: "original")
+        d.download(track: tracks[1], artwork: nil, quality: "original")
+        d.download(track: tracks[2], artwork: nil, quality: "original")
         for (n, size) in [(1, 1_000), (2, 2_000), (3, 3_000)] {
-            try write("design-track-\(n).audio", bytes: size)
-            d.landed("design-track-\(n)", "audio", size: Int64(size))
+            try write("\(tracks[n - 1].id).audio", bytes: size)
+            d.landed(tracks[n - 1].id, "audio", size: Int64(size))
         }
         XCTAssertEqual(d.bytesOnDisk, 6_000)
         XCTAssertEqual(d.bytesOnDisk, try folderBytes(), "after a download")
 
-        d.removeTrack("design-track-2")
+        d.removeTrack(tracks[1].id)
         XCTAssertEqual(d.bytesOnDisk, 4_000, "at once, before the file is gone")
         _ = await store.flush()
         XCTAssertEqual(d.bytesOnDisk, try folderBytes(), "after a removed track")
 
-        d.remove(try XCTUnwrap(d.item(.track, "design-track-1")))
+        d.remove(try XCTUnwrap(d.item(.track, tracks[0].id)))
         XCTAssertEqual(d.bytesOnDisk, 3_000)
         _ = await store.flush()
         XCTAssertEqual(d.bytesOnDisk, try folderBytes(), "after a removed download")
 
         d.removeAll()
         XCTAssertEqual(d.bytesOnDisk, 0)
+        await d.ready()
         let stats = await store.flush()
         XCTAssertEqual(try folderBytes(), 0, "after Remove all")
-        XCTAssertEqual(stats.writesOnMain, 0, "the files were deleted off the main thread")
+        XCTAssertEqual(stats.writesOnMain, 0, "written off the main thread")
         await store.close()
         let (again, reopened) = await open()
         XCTAssertTrue(reopened.items.isEmpty)

@@ -21,6 +21,10 @@ final class LiveDownloads {
     private(set) var last: State?
     private var ticker: Task<Void, Never>?
     private var art: (item: String, data: Data?)?
+    /// Bumped by `endNow`: a state made before it is never shown.
+    private var ends = 0
+    /// Loads a cover (tests give their own).
+    var loadCover: (URL) async -> Data? = { try? await NetworkLimits.shared.data(from: $0).0 }
     private unowned let downloads: Downloads
 
     init(_ downloads: Downloads) {
@@ -36,6 +40,7 @@ final class LiveDownloads {
 
     /// Stop: the activity goes at once (the expanded Island used to stay about 4 s).
     func endNow() async {
+        ends += 1
         ticker?.cancel(); ticker = nil
         activity = nil; last = nil; art = nil
         let all = Activity<DownloadActivityAttributes>.activities
@@ -55,6 +60,8 @@ final class LiveDownloads {
         ticker = Task { [weak self] in
             while let self, !Task.isCancelled {
                 let state = await self.state()
+                // Ended while the cover loaded: showing it would start the activity again.
+                guard !Task.isCancelled else { break }
                 self.downloads.awake?.follow(state)
                 await self.show(state, resend: true)
                 if state == nil { break }
@@ -86,7 +93,10 @@ final class LiveDownloads {
         #endif
         // Also when the loop exists: woken from a suspension, it is still in its sleep, and iOS may suspend Coral
         // again before it sends. The stale date moves on even when the numbers are the same.
-        await show(await state(), force: true)
+        let before = ends
+        let state = await state()
+        guard before == ends else { return }
+        await show(state, force: true)
     }
 
     /// An activity that can still be updated: live, or stale (its numbers are old, it still shows).
@@ -149,15 +159,16 @@ final class LiveDownloads {
     /// the JPEG grows by a third (base64): 2 KB leaves room for long titles and artist lines.
     private func cover(_ i: Downloads.Item) async -> Data? {
         if let art, art.item == i.id { return art.data }
+        let before = ends
         var data: Data?
         if let url = downloads.app?.api?.url(i.artwork?.small ?? i.artwork?.medium),
-           let (raw, _) = try? await NetworkLimits.shared.data(from: url), let image = UIImage(data: raw) {
+           let raw = await loadCover(url), let image = UIImage(data: raw) {
             let size = CGSize(width: 96, height: 96)
             let format = UIGraphicsImageRendererFormat(); format.scale = 1
             let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
             for q in [0.6, 0.4, 0.25, 0.15] { if let j = small.jpegData(compressionQuality: q), j.count < 2000 { data = j; break } }
         }
-        art = (i.id, data)
+        if before == ends { art = (i.id, data) }
         return data
     }
 }

@@ -41,6 +41,9 @@ public sealed class Cover : Control
     /// </summary>
     public static readonly StyledProperty<bool> EmptyIsNoCoverProperty = AvaloniaProperty.Register<Cover, bool>(nameof(EmptyIsNoCover), true);
 
+    /// <summary>Shows the whole picture, also when it is not square. Otherwise it is cropped to fill.</summary>
+    public static readonly StyledProperty<bool> WholeProperty = AvaloniaProperty.Register<Cover, bool>(nameof(Whole));
+
     private readonly Bitmap?[] _images = new Bitmap?[4];
     /// <summary>Which covers failed to load (error, 404): those show the note.</summary>
     private readonly bool[] _failed = new bool[4];
@@ -52,7 +55,7 @@ public sealed class Cover : Control
 
     static Cover()
     {
-        AffectsRender<Cover>(RadiusProperty, EdgeProperty);
+        AffectsRender<Cover>(RadiusProperty, EdgeProperty, WholeProperty);
     }
 
     public Cover() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();
@@ -64,6 +67,8 @@ public sealed class Cover : Control
     public int DecodeWidth { get => GetValue(DecodeWidthProperty); set => SetValue(DecodeWidthProperty, value); }
     public TimeSpan Crossfade { get => GetValue(CrossfadeProperty); set => SetValue(CrossfadeProperty, value); }
     public bool EmptyIsNoCover { get => GetValue(EmptyIsNoCoverProperty); set => SetValue(EmptyIsNoCoverProperty, value); }
+
+    public bool Whole { get => GetValue(WholeProperty); set => SetValue(WholeProperty, value); }
 
     private List<Uri> Urls => Sources is { Count: > 1 } many ? many.Take(4).ToList() : Source is { } one ? [one] : Sources is { Count: 1 } s ? [s[0]] : [];
 
@@ -290,10 +295,16 @@ public sealed class Cover : Control
     /// <summary>The "No cover" note, in its 24-unit box: the stems and beam, and the two heads.</summary>
     private static readonly Geometry Note = Geometry.Parse("M9 18V6l10-2v12 M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M14 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0");
 
-    /// <summary>object-fit: cover.</summary>
-    private static void DrawFill(DrawingContext context, Bitmap img, Rect dest)
+    /// <summary>object-fit: cover, or contain with <see cref="Whole"/>.</summary>
+    private void DrawFill(DrawingContext context, Bitmap img, Rect dest)
     {
         var src = img.Size;
+        if (Whole)
+        {
+            var fit = Math.Min(dest.Width / src.Width, dest.Height / src.Height);
+            context.DrawImage(img, new Rect(src), dest.CenterRect(new Rect(src * fit)));
+            return;
+        }
         var scale = Math.Max(dest.Width / src.Width, dest.Height / src.Height);
         var w = dest.Width / scale;
         var h = dest.Height / scale;

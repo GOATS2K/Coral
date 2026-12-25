@@ -117,7 +117,9 @@ picture. This is what keeps a half-saved album at one cover.
    leaves the album's cover alone then.
 2. With no such row, rows decide when more than half of the album's tracks have one, chosen for the same old album and with
    the same picture (or all "removed"). That is an album that got a new id because its tags changed. The scan then writes
-   the new album's id into those rows, so rule 1 holds from there.
+   the new album's id into those rows, so rule 1 holds from there. A change of the setting for albums without a name does
+   the same at its end. An Unknown Album takes no cover by this rule, as it holds files of many folders. So a folder's album
+   finds its cover again when the setting is changed back.
 3. Any other row is ignored, and the album's cover is picked as if the row were not there. So one track moved into another
    album does not bring its cover, and does not take the other cover away. The row stays, so the cover is back when the
    move is undone.
@@ -177,6 +179,7 @@ Server, on real files in every written format (FLAC, MP3 with ID3v2.2, 2.3, 2.4 
   `cover.jpg` for a Folder save, the old shown cover, and no Coral row is left. The same with two clicks for two files.
 - One read-only file among many: it is listed, the album stays one album with the new cover, also after that file is
   scanned again.
+- Albums without a name changed to Unknown Album and back, with tracks by two artists: the folder's chosen cover is back.
 - An album without album tags: Files changes nothing, Only Coral keeps it one album.
 - A playing file: the cover shows at once and is written when it is free. When another app changed the file's cover
   meanwhile, the file's picture stays. With a `cover.jpg` in the folder, the new cover still shows after the write.

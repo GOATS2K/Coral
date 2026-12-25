@@ -97,8 +97,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     /// <summary>Library's menu: where the music comes from, with a checkmark column. Switching deletes nothing.</summary>
     public IReadOnlyList<MenuEntry> LibraryMenu() =>
     [
-        new("This computer", null, () => { if (!Shell.UsesThisComputer) _ = Shell.SwitchToThisComputer(); }) { Checked = Shell.UsesThisComputer },
-        new("A Coral server", null, () => { if (Shell.UsesThisComputer) _ = Shell.SwitchToServer(); }) { Checked = !Shell.UsesThisComputer },
+        new("This computer", null, () => { if (!Shell.UsesThisComputer) Shell.SwitchToThisComputer().Forget(); }) { Checked = Shell.UsesThisComputer },
+        new("A Coral server", null, () => { if (Shell.UsesThisComputer) Shell.SwitchToServer().Forget(); }) { Checked = !Shell.UsesThisComputer },
     ];
 
     public Appearance Appearance
@@ -133,13 +133,13 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             await LoadAccount();
             if (load == _serverLoad) ServerRows = ServerRowsState.Loaded;
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] settings: {e.Message}");
+            Guard.Log("settings", e);
             if (load != _serverLoad) return;
             ServerRows = ServerRowsState.Unavailable;
             // Only the library in use goes offline: a closed one failing late says nothing about the new one.
-            if (e.Unreachable && Shell.Api == _openedOn) Shell.GoOffline();
+            if (e is CoralApiException { Unreachable: true } && Shell.Api == _openedOn) Shell.GoOffline();
         }
         finally
         {
@@ -158,9 +158,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             ServerVersion = BuildInfo.Text(v.Version, v.Commit, v.Date);
             ServerUpdate = UpdateVersion(v) is { } latest ? $"Server update available: {latest}" : "";
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] server version: {e.Message}");
+            Guard.Log("server version", e);
             ServerVersion = ServerVersionError(e);
             ServerUpdate = "";
         }
@@ -171,10 +171,10 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         CoralVersion.TryParse(v.Latest, out var latest) && CoralVersion.TryParse(v.Version, out var server)
         && latest.IsNewerThan(server) ? v.Latest!.Trim() : null;
 
-    internal static string ServerVersionError(CoralApiException e) => e switch
+    internal static string ServerVersionError(Exception e) => e switch
     {
-        { Unreachable: true } => "Offline",
-        { Status: System.Net.HttpStatusCode.NotFound } => "Older version",
+        CoralApiException { Unreachable: true } => "Offline",
+        CoralApiException { Status: System.Net.HttpStatusCode.NotFound } => "Older version",
         _ => "Unknown",
     };
 
@@ -189,6 +189,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         {
             var folders = Api.MusicFolders();
             var analysis = Api.SoundAnalysis();
+            await Task.WhenAll(devices, folders, analysis);
             Folders = (await folders).Count.ToString("N0");
             Analysis = $"{(await analysis).MaxConcurrentInstances} at once";
             // Manage artists is always there for admins; the value is the number of suggestions, if any.
@@ -295,18 +296,17 @@ public sealed partial class AccountPageViewModel(ShellViewModel shell) : PageVie
     [RelayCommand(CanExecute = nameof(CanChange))]
     private async Task ChangePassword()
     {
-        try
+        Error = null;
+        await Guard.Run(async () =>
         {
-            Error = null;
             await Api.ChangePassword(Current, New);
             Current = New = Repeat = "";
             Shell.ShowToast(new ToastViewModel(null, "Password changed", null));
-        }
-        catch (CoralApiException e)
+        }, "change the password", e =>
         {
-            Error = e.Unauthorized ? "The current password is wrong." : e.Message;
-            if (e.Unreachable) Shell.Failed(e);
-        }
+            Error = e is CoralApiException { Unauthorized: true } ? "The current password is wrong." : Guard.DialogText(e);
+            if (e is CoralApiException { Unreachable: true }) Shell.GoOffline();
+        });
     }
 
     partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(Initial));
@@ -455,7 +455,7 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
             if (i == Folders.Count) Folders.Add(row);
             else if (Folders[i] != row) Folders[i] = row;
         }
-        if (folders.Any(FolderScans.Busy) && !_watching) _ = Watch();
+        if (folders.Any(FolderScans.Busy) && !_watching) Watch().Forget();
     }
 
     /// <summary>Folders were added or changed: their rows show it before the next read.</summary>
@@ -466,7 +466,7 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
     /// <summary>The hub told of a scan: the rows follow it, also one started by another client.</summary>
     internal void ScanHeard()
     {
-        if (Shell.CurrentPage == this && !_watching) _ = Watch();
+        if (Shell.CurrentPage == this && !_watching) Watch().Forget();
     }
 
     /// <summary>A folder of the library on this computer that isn't on this disk reads "Can’t find this folder".</summary>
@@ -553,7 +553,7 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
         var gpu = Gpu.Load();
         Status = await Api.SoundAnalysis();
         AtOnce = Status.MaxConcurrentInstances;
-        if (Analysing) _ = Watch();
+        if (Analysing) Watch().Forget();
         await gpu;
     }
 
@@ -591,7 +591,7 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
     private void Change(int n)
     {
         AtOnce = n;
-        _ = Send(++_sendVersion, n);
+        Send(++_sendVersion, n).Forget();
     }
 
     private async Task Send(int version, int n)
@@ -667,12 +667,11 @@ public sealed partial class HiddenTracksPageViewModel(ShellViewModel shell) : Pa
             foreach (var e in list) Rows.Add(new HiddenTrackRow(e, Shell.Art(e.Artworks) ?? Shell.AlbumArt(e.Track.Album.Id), RecommendAgain));
             LoadFailed = false;
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] hidden tracks: {e.Message}");
             Rows.Clear();
             LoadFailed = true;
-            if (e.Unreachable) Shell.Failed(e);
+            Shell.Failed(e);
         }
         Changed();
     }
@@ -680,7 +679,7 @@ public sealed partial class HiddenTracksPageViewModel(ShellViewModel shell) : Pa
     /// <summary>The row leaves at once and the toast shows; Undo puts it back (a reload, so the order stays newest first).</summary>
     private async Task RecommendAgain(HiddenTrackRow row)
     {
-        if (!await Shell.RecommendAgain(row.Track, row.Cover, () => _ = Reload())) return;
+        if (!await Shell.RecommendAgain(row.Track, row.Cover, () => Reload().Forget())) return;
         Rows.Remove(row);
         Changed();
     }

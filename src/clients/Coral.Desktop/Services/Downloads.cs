@@ -242,7 +242,7 @@ public sealed partial class DownloadStore : ObservableObject
 
     partial void OnOfflineChanged(bool value)
     {
-        _ = Taken(_worker.SetOffline(value));
+        Taken(_worker.SetOffline(value)).Forget();
         Version++;
     }
 }

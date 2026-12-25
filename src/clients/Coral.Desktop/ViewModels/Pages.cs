@@ -72,7 +72,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     {
         if (_following) return;
         _following = true;
-        _ = Follow();
+        Follow().Forget();
 
         async Task Follow()
         {
@@ -165,7 +165,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     {
         if (!IsAdmin || NoticeState.Closed) return;
         await ReadAnalysis();
-        _ = WatchAnalysis();
+        WatchAnalysis().Forget();
     }
 
     /// <summary>
@@ -175,7 +175,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
     internal void ScanSaved()
     {
         if (_watchingAnalysis || Shell.CurrentPage != this) return;
-        _ = LoadAnalysis();
+        LoadAnalysis().Forget();
     }
 
     /// <summary>One read of the status. The card is extra: Home goes on without it whatever went wrong.</summary>
@@ -187,7 +187,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Console.Error.WriteLine($"[Coral] sound analysis status: {e.Message}");
+            Guard.Log("sound analysis status", e);
         }
     }
 
@@ -209,6 +209,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
         // Not played yet's own calls: optional, so a failure (or no cached answer offline) hides only that row.
         var all = Api.AllAlbums();
         var played = Api.RecentlyPlayed(100);
+        var optional = Guard.Run(() => Task.WhenAll(all, played), "not played yet");
         await Task.WhenAll(recent, most, forYou, playlists, me);
         var recentAlbums = recent.Result;
         IsAdmin = me.Result.Role == UserRole.Admin;
@@ -240,14 +241,10 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
             emptyLine: "Play a few albums. New music like them appears here."));
         // The first load shows these at once. Later ones wait for the rest, so no row goes away and comes back.
         if (Sections.Count == 0) Sections.ShowInstead(sections);
-        try
+        if (await optional)
         {
             var shown = recentShown.Concat(mostShown).Concat(newToYou).Select(a => a.Id).ToHashSet();
-            Add("Not played yet", NotPlayedYet(await all, await played, shown, Shell.SampleSeed).Select(a => Shell.AlbumCard(a)));
-        }
-        catch (CoralApiException e)
-        {
-            Console.Error.WriteLine($"[Coral] not played yet: {e.Message}");
+            Add("Not played yet", NotPlayedYet(all.Result, played.Result, shown, Shell.SampleSeed).Select(a => Shell.AlbumCard(a)));
         }
         Add("Playlists", playlists.Result.Take(6).Select(p =>
             new CardViewModel(p.Name, ModelExtensions.Count(p.TrackCount, "track"), null, Shell.Mosaic(p.Artworks), () => Shell.OpenPlaylist(p.Id, p.Name))
@@ -300,7 +297,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
                 {
                     if ((await Api.RecentlyAddedAlbums()).Count > 0)
                     {
-                        _ = Reload();
+                        Reload().Forget();
                         return;
                     }
                     // Only admins read the folders; everyone else follows the hub's card
@@ -310,6 +307,7 @@ public sealed partial class HomePageViewModel(ShellViewModel shell) : PageViewMo
                 // The card keeps what it said.
                 catch (CoralApiException e) when (e.Unreachable && Shell.ServerRestarting)
                 {
+                    Console.Error.WriteLine($"[Coral] waiting for the scan while the server restarts: {e.Message}");
                 }
             }
         }
@@ -439,7 +437,8 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         Favorited = Shell.IsFavourite(Id, album.Favorited);
         if (Shell.HasDownloads && Download is null)
         {
-            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Album, Id, () => Shell.DownloadAlbum(Album!), () => Ordered)
+            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Album, Id, () => Shell.DownloadAlbum(Album!),
+                () => Shell.StopDownload(Services.DownloadScope.Album, Id), () => Ordered)
             {
                 OfflineClick = Shell.ShowOfflineDownload,
             };
@@ -606,8 +605,7 @@ public sealed partial class AlbumPageViewModel(ShellViewModel shell, Guid id) : 
         var want = !Favorited;
         Favorited = want;
         Shell.NoteFavourite(Id, want);
-        try { await Api.SetFavoriteAlbum(Id, want); }
-        catch (CoralApiException e) { Favorited = !want; Shell.NoteFavourite(Id, !want); Shell.Failed(e); }
+        await Shell.Guarded(() => Api.SetFavoriteAlbum(Id, want), () => { Favorited = !want; Shell.NoteFavourite(Id, !want); });
     }
 
     /// <summary>The artist line: one artist opens; 2+ album artists open the artist chooser; compilations don't link.</summary>
@@ -767,11 +765,11 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     private async Task<IReadOnlyList<AlbumDto>?> LoadPage(int number)
     {
         try { return (await Api.Discography(Id, number * DiscographyPageSize, DiscographyPageSize))?.Data ?? []; }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] discography page {number}: {e.Message}");
+            Guard.Log($"discography page {number}", e);
             // An older server has no such request (404): each release loads on its own from now on.
-            if (e.Status == System.Net.HttpStatusCode.NotFound) _noPages = true;
+            if ((e as CoralApiException)?.Status == System.Net.HttpStatusCode.NotFound) _noPages = true;
             return null;
         }
     }
@@ -780,7 +778,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
     internal async Task LoadBlock(ReleaseTracksViewModel block)
     {
         try { await block.Load(); PlayerChanged(); }
-        catch (CoralApiException e) { Console.Error.WriteLine($"[Coral] release {block.Title}: {e.Message}"); }
+        catch (Exception e) { Guard.Log($"release {block.Title}", e); }
     }
 
     public override void Resort()
@@ -870,8 +868,7 @@ public sealed partial class ArtistPageViewModel(ShellViewModel shell, Guid id, s
         var want = !Favorited;
         Favorited = want;
         Shell.NoteFavourite(Id, want);
-        try { await Api.SetFavoriteArtist(Id, want); }
-        catch (CoralApiException e) { Favorited = !want; Shell.NoteFavourite(Id, !want); Shell.Failed(e); }
+        await Shell.Guarded(() => Api.SetFavoriteArtist(Id, want), () => { Favorited = !want; Shell.NoteFavourite(Id, !want); });
     }
 
     public override void PlayerChanged()
@@ -952,6 +949,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         var summary = Api.FavoritesSummary();
         var playlists = Api.Playlists();
         var tracks = Api.Search("", SearchType.Tracks, 1);
+        var counted = Guard.Run(() => tracks, "count the tracks");
         await Task.WhenAll(summary, playlists);
         var s = summary.Result;
         var favourites = new LibraryCard("Favourites",
@@ -961,9 +959,7 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         {
             Blocked = Shell.ShowNothingDownloaded,
         };
-        int? total = null;
-        try { total = (await tracks).TotalTracks; }
-        catch (CoralApiException) { }
+        int? total = await counted ? tracks.Result.TotalTracks : null;
         var tracksCard = new LibraryCard("Tracks", total is { } n ? ModelExtensions.Count(n, "track") : null, Theme.Icons.Note, false, () => Shell.GoTracksCommand.Execute(null))
         {
             Blocked = Shell.ShowNothingDownloaded,
@@ -971,8 +967,8 @@ public sealed partial class PlaylistsPageViewModel(ShellViewModel shell) : PageV
         };
         Library.ShowInstead([favourites, recent, tracksCard]);
         (_recent, _tracksCard) = (Library[1], Library[2]);
-        try { _recentPlays = await Api.RecentlyPlayed(100); }
-        catch (CoralApiException) { _recentPlays = null; }
+        _recentPlays = null;
+        await Guard.Run(async () => _recentPlays = await Api.RecentlyPlayed(100), "recently played");
         if (!_hooked)
         {
             _hooked = true;
@@ -1058,7 +1054,7 @@ public sealed partial class SearchPageViewModel : PageViewModel
     public override void Resort()
     {
         Forget();
-        _ = Run();
+        Run().Forget();
     }
 
     /// <summary>All's rows of cards and See all follow the columns, with no new search.</summary>
@@ -1131,7 +1127,7 @@ public sealed partial class SearchPageViewModel : PageViewModel
     /// <summary>A row or card of the list was shown: load its page if it isn't here.</summary>
     public void Shown(int i)
     {
-        if (_matches is { } m && m.PageFor(i) is { } page) _ = LoadPage(m, page);
+        if (_matches is { } m && m.PageFor(i) is { } page) LoadPage(m, page).Forget();
     }
 
     private async Task LoadPage(SearchMatches m, int page)
@@ -1145,10 +1141,11 @@ public sealed partial class SearchPageViewModel : PageViewModel
             for (var i = page * SearchMatches.PageSize; n > 0; i++, n--) ShowMatch(i);
             PlayerChanged();
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
             m.Failed(page);
             if (m == _matches) Shell.Failed(e);
+            else Guard.Log("a page of an older search", e);
         }
     }
 
@@ -1224,16 +1221,16 @@ public sealed partial class SearchPageViewModel : PageViewModel
         var context = new PlaybackContext(PlaybackContextKind.Search, Guid.Empty, query);
         // Another device takes its queue in one command, and an unloaded row has nothing to start with: the whole answer first.
         if (here is null || (Shell.Player.Remote is not null || !Shell.Player.CanPlayHere) && here.Tracks.Count < to - from)
-            _ = Shell.PlayFromServer(() => TracksFrom(query, from, to), index - from, context, shuffleOff: false);
+            Shell.PlayFromServer(() => TracksFrom(query, from, to), index - from, context, shuffleOff: false).Forget();
         else if (here.Tracks.Count == to - from)
             Shell.Play(here.Tracks, index - from, context);
         else
-            _ = Shell.PlayThenFill(here.Tracks, index - here.First, context, async () =>
+            Shell.PlayThenFill(here.Tracks, index - here.First, context, async () =>
             {
                 var before = TracksFrom(query, from, here.First);
                 var after = TracksFrom(query, here.First + here.Tracks.Count, to);
                 return new QueueRest(await before, await after);
-            });
+            }).Forget();
     }
 
     /// <summary>The server's tracks from one place to another (not included), 200 an answer.</summary>
@@ -1265,7 +1262,7 @@ public sealed partial class SearchPageViewModel : PageViewModel
             ShowRows();
             Visibility();
         }
-        else if (!Shell.Offline && !DownloadedOnly && m.Local) _ = Run();
+        else if (!Shell.Offline && !DownloadedOnly && m.Local) Run().Forget();
     }
 
     public string TopTitle => Top?.Artist?.Name ?? Top?.Album?.Name ?? Top?.Track?.Title ?? "";
@@ -1282,7 +1279,7 @@ public sealed partial class SearchPageViewModel : PageViewModel
         OnPropertyChanged(nameof(ShowRecent));
         OnPropertyChanged(nameof(ShowNoRecent));
         ToTop?.Invoke();
-        _ = Run();
+        Run().Forget();
     }
     partial void OnFilterChanged(SearchFilter value)
     {
@@ -1298,7 +1295,7 @@ public sealed partial class SearchPageViewModel : PageViewModel
             _cts?.Cancel();
             ShowEmpty();
         }
-        else _ = Run(typing: false);
+        else Run(typing: false).Forget();
     }
     partial void OnTopChanged(SearchTopResult? value)
     {
@@ -1418,15 +1415,11 @@ public sealed partial class SearchPageViewModel : PageViewModel
         {
             await Search(typing);
         }
-        catch (CoralApiException e)
-        {
-            Clear();
-            ShowError(e);
-        }
         catch (Exception e)
         {
-            // Without this, a bug here leaves a blank page and no trace.
-            Console.Error.WriteLine($"[Coral] search: {e}");
+            Guard.Log("search", e);
+            Clear();
+            ShowError(e);
         }
     }
 
@@ -1464,9 +1457,10 @@ public sealed partial class SearchPageViewModel : PageViewModel
             }
             ShowEmpty();
         }
-        catch (Exception) when (cts.IsCancellationRequested)
+        catch (Exception e) when (cts.IsCancellationRequested)
         {
             // Newer text took over: this answer, or its failure, no longer matters.
+            if (e is not OperationCanceledException) Guard.Log("an older search", e);
         }
     }
 
@@ -1499,6 +1493,7 @@ public sealed partial class SearchPageViewModel : PageViewModel
         }
         catch (CoralApiException e) when (e.Unreachable)
         {
+            Console.Error.WriteLine($"[Coral] search, from the saved answer: {e.Message}");
             first = await Overview(q, ct);
             saved = true;
         }

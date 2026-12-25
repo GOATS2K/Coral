@@ -32,7 +32,7 @@ internal sealed class WorkLoop(string name, Action round, Action failed)
             }
             message.Done?.Invoke();
         }
-    });
+    }).Forget($"the {name} loop");
 
     /// <summary>Sends work nobody waits for.</summary>
     /// <param name="andRound">False: no round follows it.</param>

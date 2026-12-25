@@ -34,7 +34,7 @@ public partial class AddMusicView : UserControl
     private void ShowProblem() => Dispatcher.UIThread.Post(() =>
     {
         if (_wizard?.Picked.FirstOrDefault(f => f.HasError) is { } folder)
-            PickedFolders.ContainerFromItem(folder)?.GetVisualDescendants().OfType<Border>().First(b => b.Focusable).Focus(NavigationMethod.Tab);
+            PickedFolders.ContainerFromItem(folder)?.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Focusable)?.Focus(NavigationMethod.Tab);
     }, DispatcherPriority.Loaded); // once the rows with an error have grown
 
     /// <summary>Enter in the field adds the folder, or is Done with an empty one: once for each press of the key.</summary>

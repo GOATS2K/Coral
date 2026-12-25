@@ -1,4 +1,5 @@
 using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -65,7 +66,7 @@ public sealed partial class ShellViewModel
             shell.ScanHeard();
         });
 
-        public void MixChanged(Guid trackId) => OnUi(() => _ = shell.MixChanged(trackId));
+        public void MixChanged(Guid trackId) => OnUi(() => shell.MixChanged(trackId).Forget());
 
         private void OnUi(Action action)
         {
@@ -74,7 +75,7 @@ public sealed partial class ShellViewModel
 
             void Run()
             {
-                if (!stop.IsCancellationRequested) action();
+                if (!stop.IsCancellationRequested) Guard.Attempt(action, "a message from the library hub");
             }
         }
     }
@@ -85,10 +86,10 @@ public sealed partial class ShellViewModel
         if (Api is null) return;
         LibraryVersion++;
         if (Offline) return;
-        _ = CurrentPage?.EnsureLoaded();
-        _ = LoadSidebar();
+        CurrentPage?.EnsureLoaded().Forget();
+        LoadSidebar().Forget();
         // New long tracks to offer, or a tracklist changed while the hub was down
-        _ = LoadMixes();
+        LoadMixes().Forget();
     }
 
     /// <summary>How often Home asks again while a large scan saves its tracks in batches.</summary>
@@ -108,7 +109,7 @@ public sealed partial class ShellViewModel
         var batch = HashCode.Combine(scan.RequestId, scan.BatchesSaved);
         if (batch == _batches || CurrentPage is not HomePageViewModel home || home.Age < BatchRefresh) return;
         _batches = batch;
-        _ = home.Refresh();
+        home.Refresh().Forget();
     }
 
     /// <summary>The hub told of a scan: the open folder rows (Settings › Music folders) follow it.</summary>
@@ -121,6 +122,6 @@ public sealed partial class ShellViewModel
     public void WindowFocused()
     {
         if (CurrentPage is not { ShowsLibrary: true, IsFresh: false } page) return;
-        _ = page.Refresh();
+        page.Refresh().Forget();
     }
 }

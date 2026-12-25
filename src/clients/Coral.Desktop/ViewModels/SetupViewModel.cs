@@ -2,6 +2,7 @@ using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -81,7 +82,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
         Message = null;
         UsernameProblem = false;
         var username = Username.Trim();
-        try
+        await Asked(async () =>
         {
             var login = await CoralApi.Register(Server, username, Password, Handler);
             Password = "";
@@ -94,26 +95,26 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
                 return;
             }
             Step = SetupStep.Music;
-        }
-        catch (CoralApiException e) when (e.Unreachable)
-        {
-            GoDown();
-        }
-        catch (CoralApiException e) when (e.Status is HttpStatusCode.Forbidden)
+        }, "create the first user", e =>
         {
             // Someone else finished the setup meanwhile.
-            if (IsOpen) Shell.LeaveSetup(username, setUpByOthers: true);
-        }
-        catch (CoralApiException e) when (e.Status is HttpStatusCode.BadRequest)
-        {
-            UsernameProblem = true;
-            Message = e.Message;
-        }
-        catch (CoralApiException e)
-        {
-            Message = e.Message;
-        }
+            if (e.Status is HttpStatusCode.Forbidden && IsOpen) Shell.LeaveSetup(username, setUpByOthers: true);
+            UsernameProblem = e.Status is HttpStatusCode.BadRequest;
+        });
     }
+
+    /// <summary>A failure shows under the form; a server that stopped answering shows Down.</summary>
+    /// <param name="refused">What else the server's own refusal changes.</param>
+    private Task Asked(Func<Task> call, string what, Action<CoralApiException>? refused = null) => Guard.Run(call, what, e =>
+    {
+        if (e is CoralApiException { Unreachable: true })
+        {
+            GoDown();
+            return;
+        }
+        Message = Guard.DialogText(e);
+        if (e is CoralApiException answer) refused?.Invoke(answer);
+    });
 
     /// <summary>The folders are in Coral: Home shows their scan.</summary>
     private void Added(MusicFoldersAddedDto? added)
@@ -129,7 +130,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
     {
         if (!IsOpen) return;
         Shell.Setup = null;
-        if (Shell.CurrentPage is HomePageViewModel home) _ = home.Reload();
+        if (Shell.CurrentPage is HomePageViewModel home) home.Reload().Forget();
         else Shell.GoHomeCommand.Execute(null);
     }
 
@@ -163,6 +164,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
     /// Step 1 reads the status: still not set up → the form; set up meanwhile → the sign-in page. Step 2 asks for
     /// the folders: they answer → the wizard, with what was picked.
     /// </summary>
+    // Can't fail: its own catch logs every error, and it runs again by itself.
     [RelayCommand]
     private async Task TryAgain()
     {
@@ -180,13 +182,10 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
             await music.Back();
             Down = false;
         }
-        catch (CoralApiException e) when (e.Unreachable)
+        catch (Exception e)
         {
             // Still down: the next try runs on its own.
-        }
-        catch (CoralApiException e)
-        {
-            Console.Error.WriteLine($"[Coral] setup try again: {e.Message}");
+            Console.Error.WriteLine($"[Coral] setup try again: {(e is CoralApiException ? e.Message : e)}");
         }
     }
 }

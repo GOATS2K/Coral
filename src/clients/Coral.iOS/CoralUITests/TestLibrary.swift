@@ -76,6 +76,15 @@ enum TestLibrary {
         (try get("/api/albums/all", env) as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
     }
 
+    /// The titles of the tracks with `text` in their title, album or an artist's name: what Find in tracks finds.
+    static func trackTitles(with text: String, _ env: [String: String]) throws -> [String] {
+        (try get("/api/tracks", env) as? [[String: Any]] ?? []).filter { t in
+            let album = (t["album"] as? [String: Any])?["name"] as? String ?? ""
+            let artists = (t["artists"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+            return ([t["title"] as? String ?? "", album] + artists).contains { $0.localizedStandardContains(text) }
+        }.compactMap { $0["title"] as? String }
+    }
+
     /// A track with similar tracks on other albums: CORAL_TEST_RADIO_TRACK when set, else the first of the album's
     /// tracks whose radio has more than the seed.
     static func radioTrack(_ env: [String: String]) throws -> String {

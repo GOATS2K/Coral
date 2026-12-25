@@ -241,7 +241,9 @@ struct QueueNotice: Equatable, Identifiable {
     var undoRecommend: RecommendUndo? = nil
     /// Show the whole line (no 220pt cap): "Can’t save your rating. Try again."
     var whole = false
-    var wide: Bool { whole || undoRecommend != nil }
+    /// Show the round cover. A notice about no one track has none.
+    var cover = true
+    var wide: Bool { whole || undoRecommend != nil || !cover }
 }
 
 struct PlaylistAdd: Equatable {

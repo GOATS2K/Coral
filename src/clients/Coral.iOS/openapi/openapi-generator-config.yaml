@@ -43,6 +43,7 @@ filter:
     - FavoriteArtists
     - FavoriteAlbums
     - RecentlyPlayed
+    - MostPlayedAlbums
     - RecentlyAddedAlbums
     - TrackPage
     - Shuffle

@@ -51,7 +51,7 @@ public class MixTests
                 Tune(1072, _tide) with { Maybe = true, Matches = [_tide, _pier, _water], End = 1300 }, Tune(1300, _pier) with { Maybe = true },
             ],
         };
-        _api.Mixes(Arg.Any<CancellationToken>()).Returns(_ => new MixListDto { Mixes = [new MixSummaryDto { TrackId = _mix.Track.Id, State = _mix.State }], Suggested = [] });
+        _api.Mixes(Arg.Any<CancellationToken>()).Returns(_ => new MixListDto { Mixes = [new MixSummaryDto { TrackId = _mix.Track.Id, State = _mix.State }], Suggested = [], InMixes = [_mix.Track.Id] });
         _api.Mix(_mix.Track.Id, Arg.Any<CancellationToken>()).Returns(_ => _mix);
         // As the server: an old revision is refused
         _api.SaveTunes(_mix.Track.Id, Arg.Any<MixTunesUpdateDto>(), Arg.Any<CancellationToken>()).Returns(call =>
@@ -343,7 +343,7 @@ public class MixTests
     public async Task TheAlbumOffersATracklist()
     {
         var album = Guid.NewGuid();
-        _api.Mixes(Arg.Any<CancellationToken>()).Returns(new MixListDto { Mixes = [], Suggested = [_mix.Track.Id] });
+        _api.Mixes(Arg.Any<CancellationToken>()).Returns(new MixListDto { Mixes = [], Suggested = [_mix.Track.Id], InMixes = [_mix.Track.Id] });
         _api.Album(album, Arg.Any<CancellationToken>()).Returns(new AlbumDto
         {
             Id = album, Name = "Night Ferry", Artists = [], Type = AlbumType.Album, Tracks = [_mix.Track.Simple()], Genres = [], ReleaseYear = 2025, Favorited = false, CreatedAt = DateTimeOffset.UnixEpoch,

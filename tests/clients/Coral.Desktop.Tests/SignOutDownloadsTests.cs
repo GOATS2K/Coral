@@ -126,7 +126,7 @@ public class SignOutDownloadsTests : IDisposable
         return shell;
     }
 
-    private string? SignIn(ShellViewModel shell, Guid user, string name, string address = Address)
+    private Task<string?> SignIn(ShellViewModel shell, Guid user, string name, string address = Address)
     {
         _server.User = user;
         return shell.SignedIn(new Uri($"http://{address}/"), address, new LoginResponse
@@ -151,16 +151,16 @@ public class SignOutDownloadsTests : IDisposable
         return id;
     }
 
-    private static void Download(ShellViewModel shell, Guid album) => shell.Downloads.Download(
+    private static Task Download(ShellViewModel shell, Guid album) => shell.Downloads.Download(
         new DownloadItem(DownloadScope.Album, album, "Album", "Album", [album], "original", null, [], DateTimeOffset.Now));
 
     /// <summary>Signed in as jp with one album of <paramref name="tracks"/> tracks on the disk.</summary>
     private async Task<ShellViewModel> WithDownloads(int tracks = 2)
     {
         var shell = App();
-        SignIn(shell, Jp, "jp");
+        await SignIn(shell, Jp, "jp");
         var album = NewAlbum(tracks);
-        Download(shell, album);
+        await Download(shell, album);
         await Until(() => shell.Downloads.State(DownloadScope.Album, album) == DownloadState.Downloaded);
         return shell;
     }
@@ -230,10 +230,10 @@ public class SignOutDownloadsTests : IDisposable
     public async Task SignOutWithoutDownloadsDoesntAsk()
     {
         var shell = App();
-        SignIn(shell, Jp, "jp");
+        await SignIn(shell, Jp, "jp");
         // A first download that has only started doesn't count.
         _server.Holds = true;
-        Download(shell, NewAlbum(2));
+        await Download(shell, NewAlbum(2));
         await Until(() => shell.Downloads.Written > 0);
 
         await shell.SignOutHereCommand.ExecuteAsync(null);
@@ -261,8 +261,8 @@ public class SignOutDownloadsTests : IDisposable
     {
         var shell = await WithDownloads();
         _server.Holds = true;
-        Download(shell, NewAlbum(3));
-        Download(shell, NewAlbum(3));
+        await Download(shell, NewAlbum(3));
+        await Download(shell, NewAlbum(3));
         await Until(() => shell.Downloads.Written > 0 && shell.Downloads.Items.All(i => i.JobId is not null));
         Assert.Equal(3, Files()); // two and a .part
 
@@ -284,9 +284,9 @@ public class SignOutDownloadsTests : IDisposable
     public async Task AJobStillBeingMadeIsCancelledBeforeLogout()
     {
         var shell = App();
-        SignIn(shell, Jp, "jp");
+        await SignIn(shell, Jp, "jp");
         _server.JobAnswers = new TaskCompletionSource();
-        Download(shell, NewAlbum(1));
+        await Download(shell, NewAlbum(1));
         await Until(() => _server.Count("POST /api/downloads/") == 1);
         var signingOut = shell.SignOutHereCommand.ExecuteAsync(null);
         await Wait(50);
@@ -372,8 +372,8 @@ public class SignOutDownloadsTests : IDisposable
         var outside = Path.Combine(_root, "outside");
         File.WriteAllText(outside, "mine");
         var shell = App();
-        SignIn(shell, Jp, "jp");
-        Download(shell, NewAlbum(1));
+        await SignIn(shell, Jp, "jp");
+        await Download(shell, NewAlbum(1));
         await Until(() => shell.Downloads.Items.Any(i => i.Entries.Any(e => e.Error is not null)));
         await SignOut(shell);
         await Wait(100);
@@ -433,6 +433,7 @@ public class SignOutDownloadsTests : IDisposable
         _server.LogoutAnswers = new TaskCompletionSource();
         await shell.SignOutHereCommand.ExecuteAsync(null);
         var signingOut = Assert.IsType<ConfirmDialog>(shell.Modal).ConfirmCommand.ExecuteAsync(null);
+        await Until(() => new SessionStore(_root).Load() is null);
         Assert.True(shell.IsSignedIn);
         Assert.Null(new SessionStore(_root).Load());
 
@@ -514,8 +515,8 @@ public class SignOutDownloadsTests : IDisposable
         var locked = true;
         shell.Downloads.DeleteFile = f => Volatile.Read(ref locked) ? "in use" : DownloadFiles.Delete(f);
         await SignOut(shell);
-        SignIn(shell, Sam, "sam");
-        Download(shell, album);
+        await SignIn(shell, Sam, "sam");
+        await Download(shell, album);
         await Until(() => shell.Downloads.Items.Single().JobId is not null);
         await Wait();
         Assert.Equal(DownloadState.Downloading, shell.Downloads.State(DownloadScope.Album, album));
@@ -536,9 +537,9 @@ public class SignOutDownloadsTests : IDisposable
         var store = shell.Downloads;
         var album = _server.Albums.Keys.Single();
         store.DeleteFile = _ => "in use";
-        store.RemoveAll();
+        await store.RemoveAll();
         Assert.Null(store.MoveTo(Path.Combine(_root, "elsewhere")));
-        Download(shell, album);
+        await Download(shell, album);
         await Until(() => store.State(DownloadScope.Album, album) == DownloadState.Downloaded);
         Assert.Equal(1, DeletingInIndex()); // the old file in the first folder
 
@@ -597,12 +598,12 @@ public class SignOutDownloadsTests : IDisposable
         var shell = await WithDownloads();
         await ServerSignsOut(shell);
         DiskIsFull(true);
-        Assert.Equal("This computer is out of space.", SignIn(shell, Sam, "sam"));
+        Assert.Equal("This computer is out of space.", await SignIn(shell, Sam, "sam"));
         Assert.False(shell.IsSignedIn);
         Assert.Null(new SessionStore(_root).Load());
         Assert.Equal(2, Files());
 
-        Assert.Null(SignIn(shell, Jp, "jp"));
+        Assert.Null(await SignIn(shell, Jp, "jp"));
         Assert.Equal(2, shell.Downloads.LocalTracks().Count());
     }
 
@@ -616,8 +617,8 @@ public class SignOutDownloadsTests : IDisposable
         var locked = true;
         shell.Downloads.DeleteFile = f => Volatile.Read(ref locked) ? "in use" : DownloadFiles.Delete(f);
         await SignOut(shell);
-        SignIn(shell, Sam, "sam");
-        Download(shell, album);
+        await SignIn(shell, Sam, "sam");
+        await Download(shell, album);
         await Until(() => shell.Downloads.Items.Single().JobId is not null);
         DiskIsFull(true);
         Volatile.Write(ref locked, false);
@@ -636,7 +637,7 @@ public class SignOutDownloadsTests : IDisposable
         var shell = await WithDownloads(tracks: 1);
         var locked = true;
         shell.Downloads.DeleteFile = f => Volatile.Read(ref locked) ? "in use" : DownloadFiles.Delete(f);
-        shell.Downloads.RemoveAll();
+        await shell.Downloads.RemoveAll();
         Assert.Empty(shell.Downloads.Items);
         Assert.Equal(1, DeletingInIndex());
         Volatile.Write(ref locked, false);
@@ -648,11 +649,11 @@ public class SignOutDownloadsTests : IDisposable
     public async Task ADownloadRemovedWhileItRunsLeavesNoFile()
     {
         var shell = App();
-        SignIn(shell, Jp, "jp");
+        await SignIn(shell, Jp, "jp");
         _server.Holds = true;
-        Download(shell, NewAlbum(1));
+        await Download(shell, NewAlbum(1));
         await Until(() => shell.Downloads.Written > 0);
-        shell.Downloads.RemoveAll();
+        await shell.Downloads.RemoveAll();
         _server.Holds = false;
         await Until(() => shell.Downloads.Fetching is null);
         await Wait(100);
@@ -664,13 +665,13 @@ public class SignOutDownloadsTests : IDisposable
     public async Task ADownloadStartedAgainKeepsTheArrivingTrack()
     {
         var shell = App();
-        SignIn(shell, Jp, "jp");
+        await SignIn(shell, Jp, "jp");
         var album = NewAlbum(1);
         _server.Holds = true;
-        Download(shell, album);
+        await Download(shell, album);
         await Until(() => shell.Downloads.Written > 0);
         _server.JobAnswers = new TaskCompletionSource();
-        shell.Downloads.Download(shell.Downloads.Items.Single() with
+        await shell.Downloads.Download(shell.Downloads.Items.Single() with
         {
             JobId = null, Entries = shell.Downloads.Items.Single().Entries.Select(e => new DownloadEntry(e.Track)).ToList(),
         });
@@ -691,7 +692,7 @@ public class SignOutDownloadsTests : IDisposable
         var shell = await WithDownloads();
         _server.Holds = true;
         var running = NewAlbum(3);
-        Download(shell, running);
+        await Download(shell, running);
         await Until(() => shell.Downloads.Written > 0);
         await ServerSignsOut(shell);
         Assert.Equal(2, shell.Downloads.Items.Count);
@@ -702,7 +703,7 @@ public class SignOutDownloadsTests : IDisposable
         await Wait();
         Assert.Equal(3, Files());
 
-        SignIn(shell, Jp, "jp", address);
+        await SignIn(shell, Jp, "jp", address);
         Assert.Equal(2, shell.Downloads.Items.Count);
         await Until(() => shell.Downloads.State(DownloadScope.Album, running) == DownloadState.Downloaded);
         Assert.Equal(5, Files());
@@ -713,7 +714,7 @@ public class SignOutDownloadsTests : IDisposable
     {
         var shell = await WithDownloads();
         _server.Holds = true;
-        Download(shell, NewAlbum(3));
+        await Download(shell, NewAlbum(3));
         await Until(() => shell.Downloads.Written > 0);
         await ServerSignsOut(shell);
         var seen = -1;
@@ -721,7 +722,7 @@ public class SignOutDownloadsTests : IDisposable
         {
             if (e.PropertyName == nameof(ShellViewModel.Api) && shell.IsSignedIn) seen = shell.Downloads.Items.Count;
         };
-        SignIn(shell, Sam, "sam");
+        await SignIn(shell, Sam, "sam");
         Assert.Equal(0, seen);
         Assert.Empty(shell.Downloads.LocalTracks());
         await Until(() => Files() == 0);
@@ -734,7 +735,7 @@ public class SignOutDownloadsTests : IDisposable
     {
         var shell = await WithDownloads();
         _server.Holds = true;
-        Download(shell, NewAlbum(3));
+        await Download(shell, NewAlbum(3));
         await Until(() => shell.Downloads.Written > 0);
         await ServerSignsOut(shell);
         _server.Holds = false;
@@ -743,7 +744,7 @@ public class SignOutDownloadsTests : IDisposable
         _server.User = Jp;
         shell.Api = new CoralApi(ThisComputer.Base, new Tokens("access", null), _ => { }, () => { }, handler: _server);
         var before = _server.Asked.Count(a => a.Contains("/files/") || a.Contains("/downloads/"));
-        shell.Downloads.Resume();
+        await shell.Downloads.Resume();
         await Wait();
         Assert.Equal(before, _server.Asked.Count(a => a.Contains("/files/") || a.Contains("/downloads/")));
         Assert.Equal(2, shell.Downloads.Items.Count);
@@ -785,7 +786,7 @@ public class SignOutDownloadsTests : IDisposable
         await shell.Start();
         await Until(() => !shell.IsSignedIn);
         Assert.Equal(new DownloadOwner(null, "jp"), shell.Downloads.Owner);
-        SignIn(shell, name == "jp" ? Jp : Sam, name);
+        await SignIn(shell, name == "jp" ? Jp : Sam, name);
         Assert.Equal(left, shell.Downloads.Items.Count);
         await Until(() => Files() == left * 2);
     }
@@ -799,7 +800,7 @@ public class SignOutDownloadsTests : IDisposable
         var shell = App();
         await shell.Start();
         Assert.Null(shell.Downloads.Owner);
-        SignIn(shell, Sam, "sam");
+        await SignIn(shell, Sam, "sam");
         Assert.Single(shell.Downloads.Items);
         Assert.Equal(new DownloadOwner(Sam, "sam"), shell.Downloads.Owner);
         await Wait(100);

@@ -341,15 +341,12 @@ final class LibraryStoreTests: XCTestCase {
         defaults.set(Data("no history".utf8), forKey: History.key)
         let s = store()
         s.send(.played(Self.track(1), at: 10))
-        s.send(.unsent(UnsentPlay(request: .init(id: "p1", trackId: "t1"), seconds: 3)))
         let before = await s.load()
         XCTAssertEqual(before.history.songs, ["t1": 1])
-        XCTAssertEqual(before.unsent.map(\.seconds), [3])
         s.send(.clearHistory)
         let l = await relaunch(s).load()
         XCTAssertTrue(l.history.songs.isEmpty); XCTAssertTrue(l.history.albums.isEmpty); XCTAssertTrue(l.history.artists.isEmpty)
         XCTAssertNil(l.history.lastAlbum)
-        XCTAssertTrue(l.unsent.isEmpty)
         XCTAssertNil(defaults.data(forKey: History.key))
     }
 

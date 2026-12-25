@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Coral.Desktop.Api;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.Playback;
 
@@ -246,7 +248,8 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     {
         try
         {
-            var snapshot = await _hub.Register(canPlay: _player.CanPlayHere, supportsVolume: true);
+            var answer = await _hub.Register(canPlay: _player.CanPlayHere, supportsVolume: true);
+            var snapshot = new PlaybackSnapshotDto(HubMessages.Read(answer.Devices), HubMessages.Read(answer.State), HubMessages.Read(answer.Queue));
             OnUi(() =>
             {
                 Connected = true;
@@ -274,11 +277,11 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Console.Error.WriteLine($"[Coral] playback hub register: {e.Message}");
+            Guard.Log("playback hub register", e);
         }
     }
 
-    public void Reconnected() => _ = Register();
+    public void Reconnected() => Register().Forget();
 
     public void Disconnected(Exception? error) => OnUi(() =>
     {
@@ -297,16 +300,17 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
 
     private long _revision = -1;
 
-    public void DevicesChanged(IReadOnlyList<PlaybackDeviceDto> devices) => OnUi(() =>
+    public void DevicesChanged(IReadOnlyList<PlaybackDeviceDto> message) => FromHub(message, () =>
     {
+        var devices = HubMessages.Read(message);
         Devices = devices;
         if (Connecting is { } target && devices.Any(d => d.Id == target && d.IsActive)) Connecting = null;
         if (PlayingOn is { } on) PlayingOn = devices.FirstOrDefault(d => d.Id == on.Id) ?? on;
     });
 
-    public void QueueChanged(PlaybackQueueDto queue) => OnUi(() => Queue(queue));
+    public void QueueChanged(PlaybackQueueDto queue) => FromHub(queue, () => Queue(HubMessages.Read(queue)));
 
-    public void StateChanged(PlaybackStateDto state) => OnUi(() => State(state));
+    public void StateChanged(PlaybackStateDto state) => FromHub(state, () => State(HubMessages.Read(state)));
 
     private void Queue(PlaybackQueueDto queue)
     {
@@ -327,7 +331,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         if (_afterTransfer is { } after && state.ActiveDeviceId == after.Device)
         {
             _afterTransfer = null;
-            _ = SendAll(after.Commands);
+            SendAll(after.Commands).Forget();
         }
         _anchor = state.PositionMs / 1000.0 + (state.IsPlaying ? Math.Max(0, (state.ServerTime - state.UpdatedAt).TotalSeconds) : 0);
         _anchorAt = Stopwatch.GetTimestamp();
@@ -362,9 +366,27 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     private void EnterRemote()
     {
         if (_player.Remote is not null) return;
-        _player.Remote = c => _ = Send(() => _hub.Command(c));
+        _player.Remote = c => SendToPlayer(c).Forget();
         _player.Halt();
         Tick();
+    }
+
+    /// <summary>
+    /// Sends a command to the device that plays. It doesn't know an id made up here (<see cref="QueueItemDto.IsCopy"/>): a
+    /// command about that entry, or that moves another one behind it, is logged and not sent.
+    /// </summary>
+    private async Task SendToPlayer(PlaybackCommandDto c)
+    {
+        var copies = (_queue?.Items ?? []).Where(i => i.IsCopy).Select(i => (Guid?)i.ItemId).ToHashSet();
+        var known = c.ItemIds?.Where(id => !copies.Contains(id)).ToList();
+        if (copies.Contains(c.ItemId) || copies.Contains(c.AfterItemId) || known?.Count < c.ItemIds?.Count)
+        {
+            Console.Error.WriteLine($"[PlayOn] {c.Kind}: a queue entry has an id that is there twice, and the other device doesn't know this one");
+            // Remove still removes the others.
+            if (known is not { Count: > 0 }) return;
+            c = c with { ItemIds = known };
+        }
+        await Send(() => _hub.Command(c));
     }
 
     /// <summary>Shows the server's state in the player, with the position brought up to now.</summary>
@@ -395,7 +417,9 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     }
 
     /// <summary>Moves the seek bar on while another device plays (4 times a second).</summary>
-    private async void Tick()
+    private void Tick() => MoveSeekBar().Forget();
+
+    private async Task MoveSeekBar()
     {
         while (_player.Remote is not null && !_stop.IsCancellationRequested)
         {
@@ -416,8 +440,9 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     /// <summary>Transfers the server has failed: their TakeOver, if it comes late, is dropped.</summary>
     private readonly HashSet<Guid> _failedTransfers = [];
 
-    public void TakeOver(TakeOverDto takeOver) => OnUi(() =>
+    public void TakeOver(TakeOverDto message) => FromHub(message, () =>
     {
+        var takeOver = message with { Queue = HubMessages.Read(message.Queue), State = HubMessages.Read(message.State) };
         if (takeOver.TransferId != default && _failedTransfers.Contains(takeOver.TransferId))
         {
             Console.Error.WriteLine($"[PlayOn] TakeOver for failed transfer {takeOver.TransferId.ToString()[..8]}: dropped");
@@ -438,7 +463,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         PlayingOn = null;
         DismissBanner?.Invoke();
         _queueDirty = true;
-        _ = Report();
+        Report().Forget();
     });
 
     private void MirrorNowInto(out PlayerState state)
@@ -458,7 +483,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             Player.FromHub(s.Repeat), s.Autoplay, s.Volume * 100, Player.FromHub(s.Context));
     }
 
-    public void Stop() => OnUi(() =>
+    public void Stop() => FromHub(nameof(Stop), () =>
     {
         Log("Stop");
         _transferId = null;
@@ -468,8 +493,9 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         MirrorNow();
     });
 
-    public void ExecuteCommand(PlaybackCommandDto c) => OnUi(() =>
+    public void ExecuteCommand(PlaybackCommandDto message) => FromHub(message, () =>
     {
+        var c = HubMessages.Read(message);
         Log($"command {c.Kind} (remote={_player.Remote is not null})");
         if (_player.Remote is not null) return;
         switch (c.Kind)
@@ -478,7 +504,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             case PlaybackCommandKind.Pause: _player.SetPaused(true); break;
             case PlaybackCommandKind.Next: _player.Next(); break;
             case PlaybackCommandKind.Previous: _player.Previous(); break;
-            case PlaybackCommandKind.Seek: _player.Seek((c.PositionMs ?? 0) / 1000.0); break;
+            case PlaybackCommandKind.Seek: _player.Seek(Math.Max(0, c.PositionMs ?? 0) / 1000.0); break;
             case PlaybackCommandKind.JumpTo when c.ItemId is { } id: _player.JumpTo(id); break;
             case PlaybackCommandKind.Remove when c.ItemIds is { } ids: _player.Remove(ids.ToHashSet()); break;
             case PlaybackCommandKind.Move when c.ItemId is { } id: _player.MoveItem(id, c.AfterItemId); break;
@@ -491,7 +517,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
                 {
                     // StartIndex counts in TrackIds; skip the ids the server didn't find. A track can be there twice.
                     var known = all.Select(t => t.Id).ToHashSet();
-                    var start = c.StartIndex is { } si && si < (c.TrackIds?.Count ?? 0) && known.Contains(c.TrackIds![si])
+                    var start = c.StartIndex is { } si && si >= 0 && si < (c.TrackIds?.Count ?? 0) && known.Contains(c.TrackIds![si])
                         ? c.TrackIds.Take(si).Count(known.Contains)
                         : 0;
                     var playlist = c.Context is { Kind: HubContextKind.Playlist, Id: { } pl } ? pl : (Guid?)null;
@@ -519,10 +545,10 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         var found = (c.Tracks ?? []).DistinctBy(t => t.Id).ToDictionary(t => t.Id);
         var tracks = ids.Where(found.ContainsKey).Select(id => found[id]).ToList();
         if (ids.Count > 0 && tracks.Count == 0)
-            _ = Send(() => _hub.ReportProblem(new PlaybackProblemDto(ThisDevice, null, PlaybackProblemReason.NotFound, null)));
+            Send(() => _hub.ReportProblem(new PlaybackProblemDto(ThisDevice, null, PlaybackProblemReason.NotFound, null))).Forget();
         else
             foreach (var missing in ids.Where(id => !found.ContainsKey(id)))
-                _ = Send(() => _hub.ReportProblem(new PlaybackProblemDto(ThisDevice, missing, PlaybackProblemReason.NotFound, null)));
+                Send(() => _hub.ReportProblem(new PlaybackProblemDto(ThisDevice, missing, PlaybackProblemReason.NotFound, null))).Forget();
         return tracks;
     }
 
@@ -532,7 +558,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         if (_player.Remote is not null || _player.Mirroring || !Connected || _reportPending) return;
         if (!_player.Paused) DismissBanner?.Invoke();
         _reportPending = true;
-        _ = Later();
+        Later().Forget();
         return;
 
         async Task Later()
@@ -541,7 +567,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
             OnUi(() =>
             {
                 _reportPending = false;
-                _ = Report();
+                Report().Forget();
             });
         }
     }
@@ -564,7 +590,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         var report = new PlaybackStateReportDto(p.Current?.Id, null, playing, (int)(p.Position * 1000), p.Shuffle,
             p.UnshuffledOrder, Player.Hub(p.Repeat), p.Autoplay, p.Volume / 100, Player.Hub(p.Context), _transferId);
         await Send(() => _hub.ReportState(report));
-        if (playing && !_heartbeat) _ = Beat();
+        if (playing && !_heartbeat) Beat().Forget();
     }
 
     /// <summary>Every ~10 s while playing here, so remotes' seek bars stay in step.</summary>
@@ -606,16 +632,17 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     {
         Connecting = deviceId;
         var version = ++_connectingVersion;
-        _ = Expire();
+        Expire().Forget();
         try
         {
             Console.Error.WriteLine($"[PlayOn] transfer to {deviceId.ToString()[..8]} play={playing}");
             await _hub.Transfer(deviceId, playing);
             Console.Error.WriteLine($"[PlayOn] transfer to {deviceId.ToString()[..8]} sent");
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[PlayOn] transfer to {deviceId.ToString()[..8]} failed: {e.Message}");
+            // Also a cancelled call: the connection closed.
+            Guard.Log($"play on {deviceId.ToString()[..8]}", e);
             OnUi(() => Failed(deviceId, TransferFailureReason.Declined));
         }
         return;
@@ -630,7 +657,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         }
     }
 
-    public void TransferFailed(TransferFailedDto failure) => OnUi(() =>
+    public void TransferFailed(TransferFailedDto failure) => FromHub(failure, () =>
     {
         Console.Error.WriteLine($"[PlayOn] transfer to {failure.DeviceId.ToString()[..8]} failed: {failure.Reason}");
         if (failure.TransferId != default) _failedTransfers.Add(failure.TransferId);
@@ -658,7 +685,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         Notify?.Invoke(new Banner(Glyph(device?.Kind ?? PlaybackDeviceKind.Web), $"Couldn’t play on {name}", detail));
     }
 
-    public void Problem(PlaybackProblemDto problem) => OnUi(() =>
+    public void Problem(PlaybackProblemDto problem) => FromHub(problem, () =>
     {
         if (problem.DeviceId == ThisDevice) return;
         var device = Devices.FirstOrDefault(d => d.Id == problem.DeviceId);
@@ -690,7 +717,7 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         var title = TrackTitle(problem.TrackId.Value);
         Notify?.Invoke(new Banner(glyph,
             title is null ? $"A track couldn’t play on {name}" : $"“{title}” couldn’t play on {name}", "Skipped to the next track."));
-        _ = Expire();
+        Expire().Forget();
         return;
 
         async Task Expire()
@@ -740,15 +767,43 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Console.Error.WriteLine($"[Coral] playback hub: {e.Message}");
+            Guard.Log("playback hub", e);
         }
     }
 
+    /// <summary>Runs <paramref name="action"/> on the window's thread, where a failure must not end the app.</summary>
     private void OnUi(Action action)
     {
-        if (_ui is null || SynchronizationContext.Current == _ui) action();
-        else _ui.Post(_ => action(), null);
+        if (_ui is null || SynchronizationContext.Current == _ui) Run();
+        else _ui.Post(_ => Run(), null);
+
+        void Run() => Guard.Attempt(action, "play on");
     }
+
+    /// <summary>What this computer knows of the session, to put back when a message fails.</summary>
+    private sealed record Session(PlaybackStateDto? State, PlaybackQueueDto? Queue, IReadOnlyList<QueueItem> Items, long ItemsRevision,
+        long Revision, double Anchor, long AnchorAt, Guid? TransferId, PlayAfterTransfer? AfterTransfer);
+
+    /// <summary>
+    /// A message from the server or another device never ends the app, whatever is in it. One that fails is logged whole,
+    /// what was known before it comes back, and the server is asked for the state again.
+    /// </summary>
+    private void FromHub(object? message, Action act) => OnUi(() =>
+    {
+        var before = new Session(_state, _queue, _items, _itemsRevision, _revision, _anchor, _anchorAt, _transferId, _afterTransfer);
+        try
+        {
+            act();
+        }
+        catch (Exception e)
+        {
+            (_state, _queue, _items, _itemsRevision, _revision) = (before.State, before.Queue, before.Items, before.ItemsRevision, before.Revision);
+            (_anchor, _anchorAt, _transferId, _afterTransfer) = (before.Anchor, before.AnchorAt, before.TransferId, before.AfterTransfer);
+            Guard.Log($"a message from the playback hub, {message?.GetType().Name ?? "empty"} {JsonSerializer.Serialize(message)}", e);
+            // Register logs an answer that fails too, and doesn't ask again.
+            Register().Forget();
+        }
+    });
 
 }
 

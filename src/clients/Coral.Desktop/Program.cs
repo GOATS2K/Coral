@@ -75,7 +75,7 @@ internal static class Program
         if (new PreferencesStore().Load().Library == LibraryChoice.ThisComputer)
         {
             App.Local = new ThisComputer();
-            _ = App.Local.Start();
+            App.Local.Start().Forget();
         }
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         // Closing the app stops the built-in server cleanly: workers, databases, then the data folder's lock.

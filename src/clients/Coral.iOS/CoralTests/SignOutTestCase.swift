@@ -11,12 +11,11 @@ import XCTest
 class SignOutTestCase: XCTestCase {
     /// Notes each request's operation and answers with what the test sets.
     final class FakeServer: ClientTransport {
-        private struct State { var calls: [String] = []; var status: [String: Int] = [:]; var held: Set<String> = []; var bodies: [String: String] = [:]; var sent: [Sent] = [] }
+        private struct State { var calls: [String] = []; var status: [String: Int] = [:]; var held: Set<String> = []; var bodies: [String: String] = [:]; var paths: [String: [String]] = [:] }
         private let state = Mutex(State())
         var calls: [String] { state.withLock { $0.calls } }
-        /// A request with a body, as it came.
-        struct Sent { var operation: String; var path: String; var body: String }
-        func sent(_ operation: String) -> [Sent] { state.withLock { $0.sent.filter { $0.operation == operation } } }
+        /// The paths this operation was called with, in order.
+        func paths(_ operation: String) -> [String] { state.withLock { $0.paths[operation] ?? [] } }
         /// From now on this operation gets this code.
         func answer(_ operation: String, _ status: Int, body: String = "") { state.withLock { $0.status[operation] = status; $0.bodies[operation] = body } }
         /// This operation is not answered until `release`.
@@ -24,8 +23,7 @@ class SignOutTestCase: XCTestCase {
         func release(_ operation: String) { state.withLock { _ = $0.held.remove(operation) } }
 
         func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
-            let sent = if let body { try await String(collecting: body, upTo: 1 << 20) } else { "" }
-            state.withLock { $0.calls.append(operationID); $0.sent.append(Sent(operation: operationID, path: request.path ?? "", body: sent)) }
+            state.withLock { $0.calls.append(operationID); $0.paths[operationID, default: []].append(request.path ?? "") }
             while state.withLock({ $0.held.contains(operationID) || $0.held.contains("*") }) { try await Task.sleep(for: .milliseconds(5)) }
             let (code, text) = state.withLock { ($0.status[operationID] ?? 204, $0.bodies[operationID] ?? "") }
             return (HTTPResponse(status: .init(code: code), headerFields: text.isEmpty ? [:] : [.contentType: "application/json"]),
@@ -57,7 +55,7 @@ class SignOutTestCase: XCTestCase {
     var server: FakeServer!
     var transfers: FakeTransport!
     var store: DownloadStore!
-    /// The history, the lists and the unsent plays, in the same database as in the app.
+    /// The history and the lists, in the same database as in the app.
     var library: LibraryStore!
     var app: AppModel!
     var player: Player!

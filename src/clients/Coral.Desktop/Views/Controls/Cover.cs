@@ -130,7 +130,9 @@ public sealed class Cover : Control
         if (e.PreviousSize.Width == 0 && DecodeWidth == 0) Reload();
     }
 
-    private async void Reload(bool keepShown = false)
+    private void Reload(bool keepShown = false) => LoadCovers(keepShown).Forget();
+
+    private async Task LoadCovers(bool keepShown)
     {
         var load = ++_load;
         var urls = Urls;

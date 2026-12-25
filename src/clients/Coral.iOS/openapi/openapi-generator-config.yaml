@@ -44,7 +44,6 @@ filter:
     - FavoriteAlbums
     - RecentlyPlayed
     - MostPlayedAlbums
-    - MostPlayedArtistTracks
     - RecentlyAddedAlbums
     - Tracks
     - SyncArtist

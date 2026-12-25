@@ -21,8 +21,10 @@ export type TagEditorRequest = {
 export type NotSaved = {
   results: FileResult[]
   saved: number
-  /** Saves the change of these tracks only in Coral. */
-  saveInCoral: (trackIds: string[]) => Promise<void>
+  /** The files kept their names after Tag to filename */
+  renamed?: boolean
+  /** Saves the change of these tracks only in Coral; not for names. */
+  saveInCoral?: (trackIds: string[]) => Promise<void>
 }
 
 export const tagEditorAtom = atom<TagEditorRequest | null>(null)

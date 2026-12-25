@@ -77,6 +77,9 @@ public partial class IndexerService
             _logger.LogInformation("Grouped {Count} tracks without an album name in {Seconds:F1} s", read, started.Elapsed.TotalSeconds);
         }
 
+        // Also with no folder left to group: a run killed before this is still pending, and the next one gets here
+        await Tagging.CoverRows.Follow(_context, _artworkService, library.Id);
+
         // A file that isn't there is deleted, or its drive is gone, and one that can't be opened may be in use or closed
         // to Coral: the next scan tells, and does the rest
         if (!allDone)

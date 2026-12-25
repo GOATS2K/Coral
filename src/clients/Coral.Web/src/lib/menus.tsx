@@ -197,11 +197,12 @@ function editTagsItem(of: Track[] | (() => Promise<Track[]>), name?: string, art
     try {
       const tracks = typeof of === 'function' ? await of() : of
       const ids = tracks.map((t) => t.id)
+      const albums = new Set(tracks.map((t) => t.album.id))
       const [files, settings] = await Promise.all([readTags(ids), loadSettings()])
       patterns.recent = settings.recentNames
       openTagEditor({
         title: name ?? (tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`), artwork: artworks ?? artworkOf(tracks[0]),
-        files, saveTo: settings.saveTo,
+        files, saveTo: settings.saveTo, albumId: albums.size === 1 ? [...albums][0] : undefined,
       })
     } catch (e) {
       showToast({ text: e instanceof Error ? e.message : 'Coral could not read the tags.' })

@@ -538,16 +538,13 @@ public class SignOutDownloadsTests : IDisposable
         var album = _server.Albums.Keys.Single();
         store.DeleteFile = _ => "in use";
         await store.RemoveAll();
-        Assert.Null(store.MoveTo(Path.Combine(_root, "elsewhere")));
+        Assert.Null(await store.MoveTo(Path.Combine(_root, "elsewhere")));
         await Download(shell, album);
         await Until(() => store.State(DownloadScope.Album, album) == DownloadState.Downloaded);
         Assert.Equal(1, DeletingInIndex()); // the old file in the first folder
 
-        // Between two tries: a file that is being deleted as the folder moves downloads again. A try ends with a new version.
-        var version = store.Version;
-        await Until(() => store.Version != version);
-        Assert.Null(store.MoveTo(Music));
-        Assert.Equal(0, DeletingInIndex());
+        Assert.Null(await store.MoveTo(Music));
+        await Until(() => DeletingInIndex() == 0 && store.Local(store.LocalTracks().Single().Id)!.StartsWith(Music));
         store.DeleteFile = DownloadFiles.Delete;
         await Wait();
         Assert.Equal(DownloadState.Downloaded, store.State(DownloadScope.Album, album));

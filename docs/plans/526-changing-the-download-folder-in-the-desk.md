@@ -19,13 +19,15 @@ file. Without the flush, the last files can be only in memory when the drive is 
 move). `Location` wins over the preference. Without it, the folder in the preferences counts, as today.
 
 1. **Change… returns at once.** The worker checks the new folder, saves the two fields and answers. It then moves one file
-   per job, after deletes and downloads. If the save fails, nothing changes and today's line for a bad folder shows.
+   per job, after deletes and downloads, also offline and signed out. If the save fails, nothing changes and today's line for a bad folder shows.
 2. **Music plays.** A track plays from the folder its file is in. mpv can have an old path for the next track. When a local
    file can't be opened, the player asks for its path once more and plays the new one. Else it skips, as today.
 3. **Closing.** The next start reads `MovingFrom` and goes on. A folder leaves the field when none of the listed files, or
    their `.part`, is in it.
 4. **New drive full or unplugged.** The `.part` goes, and the old file stays and plays. Coral tries again after 30 s.
    A retry never creates the new folder again when it is gone. When the old folder is away, its tracks stay "downloaded" and wait for it.
+   When the old file is in use (Windows, a playing track), only the delete is tried again. A file in the old folder that is in
+   `Deleting` never moves.
 5. **Remove, sign out, a second Change….** The file being copied is stopped first, and its `.part` goes. Remove and sign out
    then delete in all these folders, by #495's rules. A second Change… first puts copies of files that are still in the old
    folder into `Deleting`, so half a file never replaces a full one. Then the folder that was in use joins `MovingFrom`, and the
@@ -34,7 +36,8 @@ move). `Location` wins over the preference. Without it, the folder in the prefer
 **A path in the new folder that is still in `Deleting`** leaves the saved list before the move writes to it, as today (`Take`).
 
 **Two checks for each old folder**, right before its first file moves, each time Coral starts moving out of it. They use a
-small empty test folder, made in the new folder. Until they could read the old folder, the move takes and deletes nothing there.
+small empty test folder, made in the new folder. Until they could read the old folder and make the test folder, the move takes and deletes nothing there. Each check first
+removes test folders that a crash left.
 - **Same folder:** the test folder is visible in the old one, so both are one folder by another path. The old one leaves
   `MovingFrom`. No file is copied onto itself or deleted as the old one.
 - **Same drive:** `Directory.Move` from the old folder to the new one works only on the same drive (tried on Linux). Then a

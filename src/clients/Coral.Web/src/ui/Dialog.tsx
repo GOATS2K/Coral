@@ -56,7 +56,11 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
     <dialog ref={ref} className={`dlg${className ? ` ${className}` : ''}`} aria-labelledby="dlg-title" onCancel={(e) => { e.preventDefault(); dismiss() }}
       // The browser closed it (Back on Android): it stays open until the page takes it away.
       onClose={() => ref.current?.showModal()}
-      onPointerDown={(e) => { pressedOutside.current = e.target === e.currentTarget }}
+      onPointerDown={(e) => {
+        // The dialog's own padding has the dialog as its target too, so the place decides.
+        const box = e.currentTarget.getBoundingClientRect()
+        pressedOutside.current = e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom
+      }}
       onClick={(e) => { if (e.target === e.currentTarget && pressedOutside.current) dismiss() }}>
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); if (!confirmDisabled && !busy) onConfirm?.() }}>
         {step && <p className="dlg-step">{step}</p>}

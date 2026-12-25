@@ -61,6 +61,7 @@ and plays with it. It is replaced.
 
 - It shows the title, the artist and the length. The cover is the empty tile. The row is at .4, as other greyed rows.
 - Hovering says "The music folder this track belongs to is gone." On a phone a tap on the row says it in a toast.
+- A single file that was deleted or moved, with its folder still there, says "This track’s file is gone."
 - It can't be played. Play, Shuffle, Next, Add to queue and downloads take the other tracks only.
 - Its menu has one item: "Remove from playlist", in Favourites "Remove from favourites".
 - "8 tracks · 31 min" counts every row, so the numbers do not jump when a drive is away.
@@ -68,6 +69,9 @@ and plays with it. It is replaced.
 - The user can change the playlist meanwhile. A row moves and goes by its own id, greyed or not.
 
 **A file that was moved** meanwhile is a new track, as today. Its old row stays greyed in playlists.
+
+**Which text.** Decided when the track leaves, and kept with it (`RememberedTrack.FileGone`): removing a folder, or a scan
+that finds no music file left in the file's own directory, gives the folder's text. Else it is the file's.
 
 ## How it works
 
@@ -152,7 +156,7 @@ Two calls and two fields are missing today. All are additions, so `VERSION` (2.1
 - `DELETE /api/music-folders/{id}` → 202, or 404 with "Coral doesn’t have this music folder." (existing line). Admins
   only, as the rest of the controller. A second call answers 202 again.
 - `MusicFolderDto.removing`.
-- `PlaylistDto.gone`: the greyed rows, `{ id, position, addedAt, title, artist, durationInSeconds }`. Favourites use the
+- `PlaylistDto.gone`: the greyed rows, `{ id, position, addedAt, title, artist, durationInSeconds, fileGone }`. Favourites use the
   same `PlaylistDto`. `tracks`, `trackCount` and `durationInSeconds` stay as they are: only what can play. `position` counts
   all rows, so `tracks` can have gaps in it.
 - `DELETE /api/favorites/tracks/{id}` and `DELETE /api/playlists/{id}/tracks/{entry}` work for a greyed row too.
@@ -171,8 +175,7 @@ its offline copy of the playlist.
 
 ## The apps
 
-The design is in code on this branch and not wired: nothing opens it yet. "Remove folder" and "Removing" are approved. The
-playlist with greyed rows and the question's new text wait for the user.
+The design is approved, with its pictures and words. It is in code on this branch and not wired: nothing opens it yet.
 
 - **"Music folder"** gets "Remove folder" at the left of the buttons, in the error colour. On a phone it is above them.
 - **"Remove this folder?"** is a 420 dialog with the path, the numbers and the files line, then Cancel and Remove
@@ -198,6 +201,7 @@ playlist with greyed rows and the question's new text wait for the user.
 | Dialog, buttons | — | Cancel / Remove |
 | Folder row | 596 tracks | Removing |
 | Greyed row, tooltip and toast | — | The music folder this track belongs to is gone. |
+| Greyed row of a single file | — | This track’s file is gone. |
 | Greyed row, menu | — | Remove from playlist / Remove from favourites (existing words) |
 
 ## Files
@@ -255,7 +259,7 @@ None that block the build. I assumed:
 
 ## Size
 
-About 880 lines of app code: server 550, web 140, desktop 190. Without tests, the migration and generated files. About 180
+About 890 lines of app code: server 560, web 140, desktop 190. Without tests, the migration and generated files. About 180
 of them are on this branch.
 
 - The server gets smaller by about 70 lines: 110 for the places go, and 40 for `gone` come.

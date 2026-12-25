@@ -22,13 +22,6 @@ namespace Coral.Services
         internal static partial Regex RemixerParsing();
 
         /// <summary>
-        /// Source-generated regex for parsing featuring artists from track titles.
-        /// Matches variations like (feat. Artist), (ft. Artist), (featuring Artist).
-        /// </summary>
-        [GeneratedRegex(@"\([fF](?:ea)?t(?:uring)?\.? (.*?)\)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
-        internal static partial Regex FeaturingArtistParsing();
-
-        /// <summary>
         /// Source-generated regex for validating usernames.
         /// Allows alphanumeric characters, dashes, and underscores.
         /// </summary>

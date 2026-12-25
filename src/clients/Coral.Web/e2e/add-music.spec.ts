@@ -313,6 +313,9 @@ for (const [count, height] of [[8, 800], [8, 560], [20, 560]]) {
       await expect(list(page).nth(bad)).toBeFocused()
       await expect(list(page).nth(bad).getByText(`Coral can’t open ${paths[bad]}.`)).toBeInViewport({ ratio: 1 })
     }
+    // The list may grow for the errors, but not in a low window: there the server's folders need the room.
+    const box = await wizard(page).getByRole('list', { name: 'Your folders' }).boundingBox()
+    expect(box?.height).toBeCloseTo(height === 560 ? 88 : 220, 0)
     // Screen readers say the focused row, and nothing says it a second time.
     await expect(list(page).nth(bad)).toHaveAccessibleName(`${paths[bad]} Coral can’t open ${paths[bad]}.`)
     await expect(wizard(page).locator('[aria-live], [role=alert], [role=status]')).toHaveCount(0)

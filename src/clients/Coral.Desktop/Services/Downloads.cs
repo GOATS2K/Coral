@@ -217,15 +217,17 @@ public sealed partial class DownloadStore : ObservableObject
     public Task Identified(Guid id) => Taken(_worker.Own(owner => owner is { Id: null } known ? known with { Id = id } : null));
 
     /// <summary>
-    /// Location → Change…: moves the files already downloaded into the new folder. The window waits until it is done, and
-    /// the worker does it: its job ends first, and it goes on in the new folder.
+    /// Location → Change…: downloads go to the new folder from now on. The files already downloaded move there in the
+    /// background, and play from where they are.
     /// </summary>
-    /// <returns>Why the folder can't be used (nothing changes then), or null once moved.</returns>
-    public string? MoveTo(string folder)
+    /// <returns>Why the folder can't be used (nothing changes then), or null.</returns>
+    public Task<string?> MoveTo(string folder) => Taken(_worker.MoveTo(folder));
+
+    /// <summary>A track's file, asked of the worker: a moment ago it can have moved.</summary>
+    public async Task<string?> FindFile(Guid trackId)
     {
-        var problem = _worker.MoveTo(folder).GetAwaiter().GetResult();
-        Take();
-        return problem;
+        await Look();
+        return Local(trackId);
     }
 
     /// <summary>Picks up where the app left off (signed in, or the server is back).</summary>

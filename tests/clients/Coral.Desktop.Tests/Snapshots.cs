@@ -283,7 +283,7 @@ public class Snapshots
         await Pump(TimeSpan.FromSeconds(0.5));
         Snap(window, $"{t}-102-downloads-location-unwritable");
         File.Delete(blocker);
-        store.MoveTo(store.Location); // the next Change clears the line (it outlives the page)
+        await store.MoveTo(store.Location); // the next Change clears the line (it outlives the page)
         await store.RemoveAll();
         await Pump(TimeSpan.FromSeconds(0.5));
     }

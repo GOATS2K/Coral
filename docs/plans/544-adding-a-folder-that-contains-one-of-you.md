@@ -62,6 +62,13 @@ mixes. Then it deletes the second track. If both tracks were a favourite, or bot
 stays. This replaces today's step, which deletes the second track's playlist rows, and also helps folders that were never
 combined.
 
+The two tracks can be on different albums, for example when the old folders had different choices for albums without a
+name. The second track then counts as moved to the kept track's album, with the scan's existing `CountMove` and an
+`AlbumMoves` row in the same transaction. When that leaves its album empty, `FollowEmptiedAlbums` gives each user's
+favourite to the album most of its tracks went to, and the old album id opens that one. This runs before missing tracks are
+remembered and before `DeleteEmptyArtistsAndAlbums`, so it also holds when the file itself is gone. An album that still has
+tracks keeps its favourite. A stop in between loses nothing: the next scan finds the `AlbumMoves` rows.
+
 **House's drive is unplugged.** Its folder is missing, or has no audio file while Coral has tracks of it. The first scan of
 "Music" then ends before it moves, reads or deletes anything. Both folders stay in the list and `LastScan` stays empty.
 
@@ -135,7 +142,8 @@ From #505, on main and used as it is: `Removing`, `RunningScan`, `RemoveLibrary`
 - `src/lib/Coral.Services/MusicFolderChecks.cs`: `NewMusicFolder.CombineWith`, `FolderProblem.Folders`, the check and the
   line for several folders.
 - `src/lib/Coral.Services/Indexer/IndexerService.cs`: `TakeInFoldersInside(library)`, the move and its check for an
-  unplugged drive. `DeleteMissingTracks` gives the second track's things to the kept one.
+  unplugged drive. `DeleteMissingTracks` gives the second track's things to the kept one and
+  counts its album as moved.
 - `src/server/Coral.Api/Workers/ScanWorker.cs`: calls it in `ProcessIndexScan`, after the checks for a removed and a held
   folder and before the files are listed. The scan ends there when the drive of a folder inside is away.
 - `src/server/Coral.Api/Controllers/MusicFoldersController.cs`: the request's field. `openapi.json` from the build.
@@ -155,6 +163,10 @@ From #505, on main and used as it is: `Removing`, `RunningScan`, `RemoveLibrary`
     folder work.
   - Two rows for one path, with two users: every play, playlist place, favourite, hidden mark, tag and mix link is on the
     kept track. The same with a favourite and a tag on both.
+  - The two rows on different albums (`FolderName` and `UnknownAlbum`), with the second one's album a favourite of two users,
+    one of whom also has the kept track's album: after the scan both have the kept track's album as a favourite, once.
+    The old album id opens it. The same when the file is gone and comes back, and when a stop comes before the favourites
+    moved. An album that still has other tracks keeps its favourite.
   - A smaller folder with `LooseFilesPending` gets its correction in that same scan.
   - Stored paths in another case and a tag saved only in Coral, then a scan: the same track id and the same tag. This runs
     on Linux too.

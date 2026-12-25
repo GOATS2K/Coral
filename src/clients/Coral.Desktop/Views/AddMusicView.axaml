@@ -116,7 +116,7 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:DirectoryRow">
                   <Button Classes="plain dir" Classes.up="{Binding Up}" Command="{Binding $parent[v:AddMusicView].((vm:AddMusicWizard)DataContext).GoCommand}" CommandParameter="{Binding}"
-                          AutomationProperties.Name="{Binding Name}">
+                          ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
                     <DockPanel>
                       <Panel DockPanel.Dock="Left" Margin="0,0,12,0">
                         <c:Icon Data="{x:Static t:Icons.Back}" Size="18" Foreground="{DynamicResource Secondary}" IsVisible="{Binding Up}" />

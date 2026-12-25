@@ -1,0 +1,436 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             xmlns:v="using:Coral.Desktop.Views"
+             x:Class="Coral.Desktop.Views.TagEditorView"
+             x:DataType="vm:TagEditorDialog">
+  <!-- The tag editor, as Coral.Web's: 920 wide (1160 for several files), at most the window less 32, at least
+       640 tall; the cover 80 r8 at the left of "Edit tags", the title 26/34 and "artist · N files"; Fill from
+       filename; the body scrolls; under a hairline, Save to at the left of Cancel and the confirm button. -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <!-- Changed, not saved yet: a light edge (the text colour at 38 %). Never red, which reads as an error. -->
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="TagChanged" Color="#61EEF2F6" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="TagChanged" Color="#61111821" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <FontFamily x:Key="TemplateFont">Consolas, SF Mono, Menlo, DejaVu Sans Mono, monospace</FontFamily>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <!-- A field's name: 12/16 500 secondary, the text colour once changed. -->
+    <Style Selector="TextBlock.teName">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="LineHeight" Value="16" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.teName.changed">
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <!-- Fields: 34 tall, r8, the field fill, 14px; a hairline on hover, the 2px accent ring when focused. -->
+    <Style Selector="TextBox.te">
+      <Setter Property="Height" Value="34" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Background" Value="{DynamicResource FieldBg}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CaretBrush" Value="{DynamicResource Text}" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource SegOn}" />
+    </Style>
+    <Style Selector="TextBox.te:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource FieldBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+    </Style>
+    <Style Selector="TextBox.te.changed /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource TagChanged}" />
+    </Style>
+    <Style Selector="TextBox.te:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource FieldBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Now.AccentText}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="TextBox.te /template/ TextBlock#PART_Watermark">
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+      <Setter Property="FontStyle" Value="Italic" />
+      <Setter Property="Opacity" Value="0.8" />
+    </Style>
+    <!-- Long text: several lines, up to 120. -->
+    <Style Selector="TextBox.te.long">
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="MaxHeight" Value="120" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
+    <!-- Other apps' data: one line, monospace 12, secondary. -->
+    <Style Selector="TextBox.te.data">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="FontFamily" Value="{StaticResource TemplateFont}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+    <Style Selector="DockPanel.field > TextBlock.teName">
+      <Setter Property="DockPanel.Dock" Value="Top" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style Selector="Button.appData c|Icon">
+      <Setter Property="RenderTransform" Value="rotate(-90deg)" />
+    </Style>
+    <Style Selector="Button.appData.open c|Icon">
+      <Setter Property="RenderTransform" Value="none" />
+    </Style>
+    <Style Selector="StackPanel.tracks">
+      <Setter Property="Margin" Value="0,24,0,0" />
+    </Style>
+    <Style Selector="StackPanel.tracks.filling">
+      <Setter Property="Margin" Value="0,0,0,24" />
+    </Style>
+    <Style Selector="DockPanel.field.data > TextBlock.teName">
+      <Setter Property="DockPanel.Dock" Value="Left" />
+      <Setter Property="Width" Value="150" />
+      <Setter Property="Margin" Value="0,0,12,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- The track list reads as a list: a field shows its fill under the cursor. -->
+    <Style Selector="TextBox.te.row">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBox.te.row:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource RowHover}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBox.te.row.changed /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource TagChanged}" />
+    </Style>
+    <Style Selector="TextBox.te.row:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource FieldBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Now.AccentText}" />
+    </Style>
+    <Style Selector="TextBox.te.number">
+      <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+      <Setter Property="FontFeatures" Value="+tnum" />
+    </Style>
+    <Style Selector="TextBox.te.code">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+      <Setter Property="FontFeatures" Value="+tnum" />
+    </Style>
+    <!-- The template: monospace 14, at least 38 tall, wrapping. -->
+    <Style Selector="TextBox.te.template">
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="Padding" Value="12,9" />
+      <Setter Property="FontFamily" Value="{StaticResource TemplateFont}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <!-- Guests and remixers: small square pills, the role in secondary. -->
+    <Style Selector="Border.role">
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="7,0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="{DynamicResource Pill}" />
+      <Setter Property="Margin" Value="4,0,0,0" />
+    </Style>
+    <Style Selector="Button.templates">
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Padding" Value="8,0,6,0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+      <Setter Property="Margin" Value="0,0,-6,0" />
+    </Style>
+    <Style Selector="Button.templates:pointerover">
+      <Setter Property="Background" Value="{DynamicResource RowHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.addTag">
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="8,0,12,0" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Now.AccentText}" />
+      <Setter Property="Margin" Value="-8,12,0,0" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.addTag:pointerover, Button.swap:pointerover">
+      <Setter Property="Background" Value="{DynamicResource RowHover}" />
+    </Style>
+    <Style Selector="Button.swap">
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.DataTemplates>
+    <!-- A segment of a segmented control (Save to, Case). -->
+    <DataTemplate DataType="vm:Choice">
+      <Button Classes="plain appearance" Classes.on="{Binding On}" Content="{Binding Label}" Command="{Binding PickCommand}" />
+    </DataTemplate>
+    <!-- A field: its name above it, small. The artist field has the guests and remixers at its end. -->
+    <DataTemplate DataType="vm:TagField">
+      <DockPanel Classes="field" Classes.data="{Binding IsData}">
+        <TextBlock Classes="teName" Classes.changed="{Binding Changed}" Text="{Binding Heading}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NameTip}" />
+        <TextBox Classes="te" Classes.changed="{Binding Changed}" Classes.long="{Binding IsLong}" Classes.data="{Binding IsData}"
+                 Text="{Binding Text}" Watermark="{Binding Watermark}" IsReadOnly="{Binding IsData}" AcceptsReturn="{Binding IsLong}"
+                 ToolTip.Tip="{Binding DataTip}" AutomationProperties.Name="{Binding Label}">
+          <TextBox.InnerRightContent>
+            <ItemsControl ItemsSource="{Binding Credits}" VerticalAlignment="Center" Margin="0,0,6,0">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:CreditPill">
+                  <Border Classes="role">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Role}" FontSize="12" Foreground="{DynamicResource Secondary}" />
+                      <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Medium" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </TextBox.InnerRightContent>
+        </TextBox>
+      </DockPanel>
+    </DataTemplate>
+    <!-- Compilation: a checkbox, half ticked when the files differ. -->
+    <DataTemplate DataType="vm:CompilationField">
+      <Button Classes="plain checkRow" Height="34" VerticalAlignment="Bottom" Command="{Binding ToggleCommand}" AutomationProperties.Name="Compilation">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <c:Check On="{Binding On}" Mixed="{Binding Mixed}" VerticalAlignment="Center" />
+          <TextBlock Text="Compilation" FontSize="14" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+    <!-- Add tag: its name (120) and its value. -->
+    <DataTemplate DataType="vm:NewTag">
+      <DockPanel VerticalAlignment="Bottom">
+        <TextBox DockPanel.Dock="Left" Classes="te newName" Width="120" Margin="0,0,4,0" Watermark="Name" Text="{Binding Name}"
+                 AutomationProperties.Name="Tag name" AttachedToVisualTree="OnNewTag" />
+        <TextBox Classes="te" Watermark="Value" Text="{Binding Value}" AutomationProperties.Name="Value" />
+      </DockPanel>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <Border Name="Root" Classes="dialog tagEditor" Width="920" VerticalAlignment="Center" ClipToBounds="True">
+    <DockPanel>
+      <!-- Head: the cover, "Edit tags", the title and the line under it; then Fill from filename. -->
+      <StackPanel DockPanel.Dock="Top" Margin="32,28,32,0">
+        <DockPanel>
+          <c:Cover DockPanel.Dock="Left" Width="80" Height="80" Margin="0,0,20,0" Source="{Binding Cover}" Radius="8" Edge="{DynamicResource ArtEdge}" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Classes="t13 dim" FontWeight="SemiBold" Text="Edit tags" />
+            <TextBlock Text="{Binding Title}" FontSize="26" LineHeight="34" FontWeight="Bold" LetterSpacing="-0.5" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="t13 dim" Text="{Binding Sub}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </DockPanel>
+        <Button Name="FillButton" Classes="plain smallPill" Content="Fill from filename" Command="{Binding ToggleFillCommand}" HorizontalAlignment="Left" Margin="0,28,0,12" />
+      </StackPanel>
+
+      <!-- Foot: Save to at the left, the error of a save, Cancel and the confirm button. -->
+      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="32,16,32,24">
+        <StackPanel>
+          <TextBlock Classes="t13" Foreground="{DynamicResource Error}" Text="{Binding Error}" Margin="0,0,0,12" TextWrapping="Wrap"
+                     IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <DockPanel>
+            <!-- A save that takes a moment: "Saving · 38 of 200" with its bar, in place of Save to. -->
+            <StackPanel DockPanel.Dock="Left" Spacing="6" VerticalAlignment="Center" Width="200" IsVisible="{Binding IsSaving}">
+              <TextBlock Classes="t13 dim" Text="{Binding Saving}" />
+              <ProgressBar Classes="analysis" Minimum="0" Maximum="1" Value="{Binding SavingFraction}" Height="4" CornerRadius="2"
+                           Background="{DynamicResource SliderTrack}" Foreground="{DynamicResource BrandNav}" />
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="{Binding !IsSaving}">
+              <TextBlock Classes="t13 dim" Text="Save to" VerticalAlignment="Center" />
+              <Border CornerRadius="17" Padding="2" Background="{DynamicResource Pill}">
+                <ItemsControl Name="SaveToList" ItemsSource="{Binding SaveToChoices}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                </ItemsControl>
+              </Border>
+            </StackPanel>
+            <c:DialogButtons>
+              <Button Classes="plain dlgButton cancel" Content="Cancel" Command="{Binding CancelCommand}" />
+              <Button Name="ConfirmButton" Classes="plain dlgButton primary" Content="Save" Command="{Binding ConfirmCommand}" />
+            </c:DialogButtons>
+          </DockPanel>
+        </StackPanel>
+      </Border>
+
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="32,8,32,16">
+          <!-- Fill from filename, over the tags it fills: clean up the name, see what is left, then the template that reads it. -->
+          <Border Name="FillPane" CornerRadius="12" Padding="16" Margin="0,0,0,24" Background="{DynamicResource RowHover}" IsVisible="{Binding Filling}">
+            <StackPanel>
+              <StackPanel Spacing="12" Margin="0,0,0,12">
+                <DockPanel IsVisible="{Binding Single}">
+                  <TextBlock DockPanel.Dock="Left" Classes="teName" Width="64" Margin="0,0,12,0" VerticalAlignment="Center" Text="Filename" />
+                  <TextBlock Text="{Binding Files[0].Stem}" FontSize="14" LineHeight="20" TextWrapping="Wrap" />
+                </DockPanel>
+                <StackPanel>
+                  <Grid ColumnDefinitions="*,*,34" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Classes="teName" Text="Find in filename" />
+                    <TextBlock Grid.Column="1" Classes="teName" Text="Replace with" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Swaps}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:SwapRow">
+                        <Grid ColumnDefinitions="*,*,34" ColumnSpacing="8" Margin="0,6,0,0">
+                          <TextBox Grid.Column="0" Classes="te" Text="{Binding Find}" AutomationProperties.Name="Find in filename" />
+                          <TextBlock Grid.Column="0" Classes="t13 dim" Text="Space" Margin="18,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" IsVisible="{Binding FindIsSpace}" />
+                          <TextBox Grid.Column="1" Classes="te" Text="{Binding Replace}" Watermark="{Binding ReplaceWatermark}" AutomationProperties.Name="Replace with" />
+                          <TextBlock Grid.Column="1" Classes="t13 dim" Text="Space" Margin="18,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" IsVisible="{Binding ReplaceIsSpace}" />
+                          <Button Grid.Column="2" Classes="plain swap" IsVisible="{Binding IsLast}" AutomationProperties.Name="Add another" ToolTip.Tip="Add another"
+                                  Command="{Binding $parent[v:TagEditorView].((vm:TagEditorDialog)DataContext).AddSwapCommand}">
+                            <c:Icon Data="{x:Static t:Icons.Plus}" Size="16" />
+                          </Button>
+                          <Button Grid.Column="2" Classes="plain swap" IsVisible="{Binding !IsLast}" AutomationProperties.Name="Remove" ToolTip.Tip="Remove"
+                                  Command="{Binding $parent[v:TagEditorView].((vm:TagEditorDialog)DataContext).RemoveSwapCommand}" CommandParameter="{Binding}">
+                            <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
+                          </Button>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <DockPanel IsVisible="{Binding Single}">
+                  <TextBlock DockPanel.Dock="Left" Classes="teName" Width="64" Margin="0,0,12,0" VerticalAlignment="Center" Text="Becomes" />
+                  <TextBlock Text="{Binding Becomes}" FontSize="14" LineHeight="20" TextWrapping="Wrap" />
+                </DockPanel>
+              </StackPanel>
+              <DockPanel Height="24" Margin="0,0,0,4">
+                <Button DockPanel.Dock="Right" Name="NamesTemplates" Classes="plain templates" Click="OnTemplates" AutomationProperties.Name="Templates">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Templates" VerticalAlignment="Center" />
+                    <c:Icon Data="{x:Static t:Icons.ChevronDown}" Size="14" />
+                  </StackPanel>
+                </Button>
+                <TextBlock Classes="teName" Text="Template" VerticalAlignment="Center" />
+              </DockPanel>
+              <TextBox Classes="te template" Text="{Binding NamesTemplate}" AutomationProperties.Name="Template" />
+              <DockPanel Margin="0,12,0,0">
+                <StackPanel DockPanel.Dock="Left" Spacing="6">
+                  <TextBlock Classes="teName" Text="Case" />
+                  <Border CornerRadius="17" Padding="2" Background="{DynamicResource Pill}" HorizontalAlignment="Left">
+                    <ItemsControl ItemsSource="{Binding CaseChoices}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                  </Border>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                  <Button Classes="plain smallPill" Content="Undo fill" Command="{Binding UndoFillCommand}" />
+                  <Button Classes="plain smallPill" Content="Done" Command="{Binding DoneFillCommand}" />
+                </StackPanel>
+              </DockPanel>
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0" IsVisible="{Binding Misses, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <c:Icon Data="{x:Static t:Icons.Warning}" Size="16" Foreground="{DynamicResource Secondary}" />
+                <TextBlock Text="{Binding Misses}" FontSize="13" LineHeight="18" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Grid RowDefinitions="Auto,Auto">
+            <ItemsControl Grid.Row="{Binding TagsPlace}" ItemsSource="{Binding Fields}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><c:SpanGrid Columns="12" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <!-- Several files: a row per file, # Title Artist Key BPM ISRC. -->
+            <StackPanel Classes="tracks" Classes.filling="{Binding Filling}" Grid.Row="{Binding TracksPlace}" IsVisible="{Binding Many}">
+              <Grid ColumnDefinitions="44,6*,6*,56,60,138" ColumnSpacing="4" Margin="0,0,0,4">
+                <TextBlock Grid.Column="0" Classes="teName" Text="#" TextAlignment="Right" Margin="10,0" />
+                <TextBlock Grid.Column="1" Classes="teName" Text="Title" Margin="10,0" />
+                <TextBlock Grid.Column="2" Classes="teName" Text="Artist" Margin="10,0" />
+                <TextBlock Grid.Column="3" Classes="teName" Text="Key" Margin="10,0" />
+                <TextBlock Grid.Column="4" Classes="teName" Text="BPM" Margin="10,0" />
+                <TextBlock Grid.Column="5" Classes="teName" Text="ISRC" Margin="10,0" />
+              </Grid>
+              <ItemsControl Name="TrackRows" ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:TrackTagRow">
+                    <Grid ColumnDefinitions="44,6*,6*,56,60,138" RowDefinitions="Auto,Auto" ColumnSpacing="4" Margin="0,2">
+                      <TextBox Grid.Column="0" Classes="te row number" Classes.changed="{Binding Number.Changed}" Text="{Binding Number.Text}" AutomationProperties.Name="Track number" />
+                      <TextBox Grid.Column="1" Classes="te row" Classes.changed="{Binding Title.Changed}" Text="{Binding Title.Text}" AutomationProperties.Name="Title" />
+                      <TextBox Grid.Column="2" Classes="te row" Classes.changed="{Binding Artist.Changed}" Text="{Binding Artist.Text}" AutomationProperties.Name="Artist">
+                        <TextBox.InnerRightContent>
+                          <ItemsControl ItemsSource="{Binding Artist.Credits}" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate DataType="vm:CreditPill">
+                                <Border Classes="role">
+                                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Role}" FontSize="12" Foreground="{DynamicResource Secondary}" />
+                                    <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Medium" />
+                                  </StackPanel>
+                                </Border>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </TextBox.InnerRightContent>
+                      </TextBox>
+                      <TextBox Grid.Column="3" Classes="te row code" Classes.changed="{Binding Key.Changed}" Text="{Binding Key.Text}" AutomationProperties.Name="Key" />
+                      <TextBox Grid.Column="4" Classes="te row code" Classes.changed="{Binding Bpm.Changed}" Text="{Binding Bpm.Text}" AutomationProperties.Name="BPM" />
+                      <TextBox Grid.Column="5" Classes="te row code" Classes.changed="{Binding Isrc.Changed}" Text="{Binding Isrc.Text}" AutomationProperties.Name="ISRC" />
+                      <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="5" Orientation="Horizontal" Spacing="12" Margin="10,2,0,4"
+                                  IsVisible="{Binding File.Text, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <TextBlock Text="{Binding File.Text}" FontSize="12" LineHeight="16" Foreground="{DynamicResource Secondary}" />
+                        <TextBlock Text="No match" FontSize="12" LineHeight="16" Foreground="{DynamicResource Error}" IsVisible="{Binding File.Miss}" />
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="{x:Static vm:TagEditorDialog.TrackKeys}" FontSize="12" LineHeight="16" Foreground="{DynamicResource Secondary}" Margin="58,8,0,0" />
+            </StackPanel>
+          </Grid>
+          <!-- Other tags and new tags, Add tag, then the names of other apps' data, closed until asked for. -->
+          <StackPanel Margin="0,28,0,0">
+            <TextBlock Text="Other tags" FontSize="13" LineHeight="18" FontWeight="SemiBold" Margin="0,0,0,12" IsVisible="{Binding HasOthers}" />
+            <ItemsControl ItemsSource="{Binding Others}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><c:SpanGrid MinColumnWidth="150" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <Button Classes="plain addTag" Command="{Binding AddTagCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <c:Icon Data="{x:Static t:Icons.Plus}" Size="16" />
+                <TextBlock Text="Add tag" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <StackPanel IsVisible="{Binding HasAppData}" Margin="0,8,0,0">
+              <Button Name="AppDataButton" Classes="plain addTag appData" Classes.open="{Binding AppDataOpen}" Command="{Binding ToggleAppDataCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <c:Icon Data="{x:Static t:Icons.ChevronDown}" Size="16" />
+                  <TextBlock Text="Data from other apps" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <TextBlock Text="{Binding AppData}" IsVisible="{Binding AppDataOpen}" FontSize="13" LineHeight="18" TextWrapping="Wrap"
+                         Foreground="{DynamicResource Secondary}" Margin="22,4,0,0" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Border>
+</UserControl>

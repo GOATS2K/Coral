@@ -40,7 +40,9 @@ export function ToastHost() {
         onFocus={() => hold({ focus: true })} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) hold({ focus: false }) }}>
         {toast.artwork !== undefined && <Cover artwork={toast.artwork} alt="" size="small" className="toast-art" />}
         {toast.icon && <span className="toast-icon">{toast.icon}</span>}
-        {toast.detail ? <span className="lines">{toast.title !== undefined ? <b className="wrap"><span className="ttl">“{toast.title}”</span> {toast.text}</b> : <b>{toast.text}</b>}<span>{toast.detail}</span></span> : <b>{toast.text}</b>}
+        {toast.detail ? <span className="lines">{toast.title !== undefined ? <b className="wrap"><span className="ttl">“{toast.title}”</span> {toast.text}</b> : <b>{toast.text}</b>}<span>{toast.detail}</span></span> : toast.progress !== undefined
+          ? <span className="saving"><b>{toast.text}</b><span className="bar" role="progressbar" aria-label={toast.text} aria-valuenow={Math.round(toast.progress * 100)}><span style={{ width: `${toast.progress * 100}%` }} /></span></span>
+          : <b>{toast.text}</b>}
         {toast.undo && <button className="undo" onClick={() => { toast.undo?.(); setToast(null) }}>Undo</button>}
         {toast.action && <button className="toast-action" onClick={() => { toast.action?.onClick(); setToast(null) }}>{toast.action.label}</button>}
       </div>

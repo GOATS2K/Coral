@@ -86,7 +86,9 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
             var login = await CoralApi.Register(Server, username, Password, Handler);
             Password = "";
             if (!IsOpen) return;
-            if (Shell.SignedIn(Server, ServerAddress, login) is { } problem)
+            var problem = await Shell.SignedIn(Server, ServerAddress, login, stillOpen: () => IsOpen);
+            if (!IsOpen) return;
+            if (problem is not null)
             {
                 Message = problem;
                 return;

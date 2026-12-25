@@ -78,6 +78,8 @@ final class SignOutUITests: CoralUITestCase {
 
         XCTAssertTrue(app.textFields["server"].appears(within: 5), "no sign-in page")
         useUsernameAndPassword()
+        // The large header shrinks and the form moves up: a tap before that misses the field.
+        settle()
         app.textFields["username"].enter(user, in: app)
         typePassword(password)
         tapWhenReady(app.buttons["Sign in"], "Sign in")

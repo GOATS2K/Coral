@@ -22,6 +22,7 @@ public class TrackMemory(CoralDbContext context, IArtworkService artwork, IEmbed
         float? Aggressive, float? Relaxed, float? Happy, float? Valence, float? Energy);
     private record Play(Guid Id, Guid UserId, DateTime PlayedAt, Guid? DeviceId, Guid? PlaylistId, int? ListenedSeconds,
         Guid? SeedTrackId, Guid? SeedPlaylistId, DateTime CreatedAt);
+    private record PlayOf(Guid TrackId, Play Play);
     /// <summary>One user's favourite, or their choice to hide the track, and since when.</summary>
     private record ByUser(Guid UserId, DateTime At);
 
@@ -81,8 +82,10 @@ public class TrackMemory(CoralDbContext context, IArtworkService artwork, IEmbed
                 CreatedAt = o.CreatedAt, UpdatedAt = o.UpdatedAt,
             }));
             await SaveAndForget();
-            await context.Tracks.Where(t => ids.Contains(t.Id)).ExecuteDeleteAsync();
         }
+        // After all are written down: deleting a track takes it out of the plays it was the seed of
+        foreach (var ids in trackIds.Chunk(ChunkSize))
+            await context.Tracks.Where(t => ids.Contains(t.Id)).ExecuteDeleteAsync();
         await RememberEmptied(albumOf.ToLookup(p => p.Value, p => p.Key));
     }
 
@@ -169,10 +172,21 @@ public class TrackMemory(CoralDbContext context, IArtworkService artwork, IEmbed
     public static void GiveAnalysis(Track track, RememberedTrack from)
     {
         var was = Read<Analysis>(from.Analysis);
-        if (track.MusicalKey == null) (track.MusicalKey, track.MusicalKeySource) = (was.Key, was.KeySource);
-        if (track.Bpm == null) (track.Bpm, track.BpmSource) = (was.Bpm, was.BpmSource);
-        (track.MoodAggressive, track.MoodRelaxed, track.MoodHappy) = (was.Aggressive, was.Relaxed, was.Happy);
-        (track.Valence, track.Energy) = (was.Valence, was.Energy);
+        if (track.MusicalKey == null)
+        {
+            track.MusicalKey = was.Key;
+            track.MusicalKeySource = was.KeySource;
+        }
+        if (track.Bpm == null)
+        {
+            track.Bpm = was.Bpm;
+            track.BpmSource = was.BpmSource;
+        }
+        track.MoodAggressive = was.Aggressive;
+        track.MoodRelaxed = was.Relaxed;
+        track.MoodHappy = was.Happy;
+        track.Valence = was.Valence;
+        track.Energy = was.Energy;
     }
 
     // MARK: Recall
@@ -203,7 +217,7 @@ public class TrackMemory(CoralDbContext context, IArtworkService artwork, IEmbed
             var overrides = await context.RememberedTagOverrides.AsNoTracking().Where(o => ids.Contains(o.TrackId)).ToListAsync();
             var files = await context.Tracks.Where(t => ids.Contains(t.Id))
                 .Select(t => new { t.Id, t.AlbumId, t.AudioFile.FileSizeInBytes, t.AudioFile.UpdatedAt }).ToDictionaryAsync(t => t.Id);
-            var plays = tracks.SelectMany(t => Read<List<Play>>(t.Plays).Select(p => (TrackId: t.Id, Play: p))).Where(p => users.Contains(p.Play.UserId)).ToList();
+            var plays = tracks.SelectMany(t => Read<List<Play>>(t.Plays).Select(p => new PlayOf(t.Id, p))).Where(p => users.Contains(p.Play.UserId)).ToList();
             var seedIds = plays.Select(p => p.Play.SeedTrackId).OfType<Guid>().ToHashSet();
             var seeds = (await context.Tracks.Where(t => seedIds.Contains(t.Id)).Select(t => t.Id).ToListAsync()).ToHashSet();
             Guid? Still(Guid? id, HashSet<Guid> there) => id is { } i && there.Contains(i) ? id : null;

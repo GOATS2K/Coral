@@ -126,6 +126,27 @@ public class RemoveFolderTests
         }
     }
 
+    /// <summary>Older servers left the gap of a deleted row.</summary>
+    [AvaloniaFact]
+    public async Task GreyedRows_KeepTheirPlace_WhenPositionsHaveGaps()
+    {
+        var api = Make.Api();
+        var id = Guid.NewGuid();
+        var list = List(id, [Make.Track("One"), Make.Track("Two"), Make.Track("Three")], [0, 1, 6], Gone(5, "Near Dark"));
+        api.Playlist(id, Arg.Any<CancellationToken>()).Returns(list);
+        api.FavoriteTracks(Arg.Any<CancellationToken>()).Returns(list);
+        api.FavoriteAlbums(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<SimpleAlbumDto>>([]));
+        api.FavoriteArtists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ArtistListItemDto>>([]));
+        var ui = await ViewShell.Create(api, name: "gone-gaps");
+        var (playlist, favourites) = (new PlaylistPageViewModel(ui.Shell, id, "Late night"), new FavouritesPageViewModel(ui.Shell));
+        await playlist.Reload();
+        await favourites.Reload();
+        Assert.Equal(["One", "Two", "Near Dark", "Three"], playlist.Tracks.Select(r => r.Title));
+        Assert.Equal(["One", "Two", "Near Dark", "Three"], favourites.Tracks.Select(r => r.Title));
+        favourites.Tracks[3].PlayCommand.Execute(null);
+        Assert.Equal("Three", ui.Player.Current?.Track.Title);
+    }
+
     [AvaloniaFact]
     public async Task OnlyGreyedRows_PlayIsOff_InAPlaylistAndInFavourites()
     {

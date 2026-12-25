@@ -89,6 +89,7 @@ public class UserPlaylistService : IUserPlaylistService
             return null;
         }
 
+        playlist.Gone = await GoneTracks.Of(_context, playlistId);
         await FillMosaics([playlist]);
         var albumArtworks = await ArtworksByAlbum(playlist.Tracks.Select(t => t.Track.Album.Id));
         foreach (var entry in playlist.Tracks)

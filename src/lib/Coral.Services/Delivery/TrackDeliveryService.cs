@@ -418,7 +418,7 @@ public class TrackDeliveryService : ITrackDeliveryService
                 var playlistTrackIds = await _context.PlaylistTracks
                     .Where(pt => pt.PlaylistId == id)
                     .OrderBy(pt => pt.Position)
-                    .Select(pt => pt.TrackId)
+                    .Select(pt => pt.Track.Id)   // not of the tracks that are gone
                     .ToListAsync();
                 // a track can appear twice in a playlist; it downloads once
                 return playlistTrackIds.Distinct().ToList();

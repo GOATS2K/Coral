@@ -8,6 +8,9 @@ import UIKit
 @MainActor
 enum UITestProbe {
     static let enabled = ProcessInfo.processInfo.environment["CORAL_UITEST"] == "1"
+    /// CORAL_UITEST_NOTICES=stay (every UI test on CoralUITestCase): a notice stays until it is tapped or the next one
+    /// comes (NoticeStay). On a slow Mac, XCUITest's wait for the app to go idle can outlast a notice's few seconds.
+    static let noticesStay = enabled && ProcessInfo.processInfo.environment["CORAL_UITEST_NOTICES"] == "stay"
     private static var window: UIWindow?
     private static let view: UIView = {
         let v = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))

@@ -101,6 +101,7 @@ final class MoreLikeThisUITests: CoralUITestCase {
         settledShot("go-to-album-own-menu")
         playNext.tap()
         XCTAssertTrue(playNext.disappears(within: 5), "the menu stayed open")
+        closeNotice(app.staticTexts["Playing next"], "the Playing next notice")
         app.buttons["Play \(albumName)"].firstMatch.tap()
         openNowPlaying()
         let rows = app.buttons.matching(identifier: "similar-row")
@@ -146,8 +147,10 @@ final class MoreLikeThisUITests: CoralUITestCase {
         XCTAssertTrue(item(hide).appears(within: 5), "no Don't recommend in the track menu")
         shot("hidden-tracks-menu")
         item(hide).tap()
-        XCTAssertTrue(app.staticTexts[row].appears(within: 5), "no Hidden from recommendations notice")
+        let hidden = app.staticTexts[row]
+        XCTAssertTrue(hidden.appears(within: 5), "no Hidden from recommendations notice")
         shot("hidden-tracks-notice")
+        closeNotice(hidden, "the Hidden from recommendations notice")
         menus.element(boundBy: 0).tap()
         XCTAssertTrue(item(again).appears(within: 5), "the menu didn't flip to Recommend this track again")
         shot("hidden-tracks-menu-again")
@@ -163,6 +166,7 @@ final class MoreLikeThisUITests: CoralUITestCase {
         menus.element(boundBy: 1).tap()
         tapWhenReady(item(hide), "Don't recommend in the second track's menu")
         XCTAssertTrue(item(hide).disappears(within: 5), "the menu stayed open")
+        closeNotice(hidden, "the second Hidden from recommendations notice")
 
         openSettings()
         let settingsRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", row)).firstMatch
@@ -187,6 +191,7 @@ final class MoreLikeThisUITests: CoralUITestCase {
         item(again).tap()
         XCTAssertTrue(app.staticTexts["You’re offline"].appears(within: 3), "no offline banner")
         shot("hidden-tracks-offline-notice")
+        closeNotice(app.staticTexts["You’re offline"], "the offline banner")
         openSettings()
         XCTAssertTrue(settingsRow.appears(within: 5))
         shot("hidden-tracks-settings-offline")

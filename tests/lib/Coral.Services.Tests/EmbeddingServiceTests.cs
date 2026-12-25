@@ -51,6 +51,28 @@ public class EmbeddingServiceTests : IAsyncLifetime
         Assert.Equal([track], await _service.GetAllTrackIdsWithEmbeddingsAsync());
     }
 
+    [Fact]
+    public async Task SetAside_NoSearchFindsIt_AndItComesBackTheSame()
+    {
+        var (gone, stays) = (Guid.NewGuid(), Guid.NewGuid());
+        var embedding = Enumerable.Range(0, 1280).Select(i => (float)i).ToArray();
+        await _service.InsertEmbeddingAsync(gone, embedding);
+        await _service.InsertEmbeddingAsync(stays, embedding);
+        await _service.InsertFingerprintAsync(gone, new Coral.Inference.ChromaFingerprint([1, 2, 3], 1));
+        await _service.RecordFailedEmbeddingAsync(gone, "its drive was away");
+
+        await _service.SetAsideAsync([gone]);
+        await _service.SetAsideAsync([gone]);
+        Assert.Equal([stays], await _service.GetAllTrackIdsWithEmbeddingsAsync());
+        Assert.Empty(await _service.GetFingerprintedTrackIdsAsync(1));
+        Assert.False(await _service.HasFailedEmbeddingAsync(gone));
+
+        await _service.BringBackAsync([gone]);
+        await _service.BringBackAsync([gone]);
+        Assert.Equal(embedding, (await _service.GetEmbeddingsAsync([gone]))[gone]);
+        Assert.Equal([gone], await _service.GetFingerprintedTrackIdsAsync(1));
+    }
+
     private static float[] Near(Random random) =>
         Enumerable.Range(0, 1280).Select(_ => 1f + (float)(random.NextDouble() - 0.5)).ToArray();
 

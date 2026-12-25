@@ -66,6 +66,7 @@ export const keys = {
   mergePreview: (keep: string, merge: string[]) => ['merge-preview', keep, ...merge] as const,
   devices: ['devices'] as const,
   musicFolders: ['music-folders'] as const,
+  folderRemoval: (id: string) => ['folder-removal', id] as const,
   folderCount: (path: string) => ['folder-count', path] as const,
   directories: (path: string) => ['directories', path] as const,
   soundAnalysis: ['sound-analysis'] as const,
@@ -190,8 +191,8 @@ export async function libraryChanged(goneArtistIds: string[] = []) {
   for (const id of goneArtistIds) dropWhenUnobserved(keys.artist(id))
 }
 
-/** A scan finished: the library, the folders' counts and sound analysis. */
-export const scanFinished = () => Promise.all([libraryChanged(), mixesChanged(), invalidate(keys.musicFolders), invalidate(keys.soundAnalysis)])
+/** A scan or a removal finished: the library, playlists (their tracks come and go), the folders' counts and sound analysis. */
+export const scanFinished = () => Promise.all([libraryChanged(), playlistChanged(), mixesChanged(), invalidate(keys.musicFolders), invalidate(keys.soundAnalysis)])
 
 const batchRefresh = 3000
 const savedScans = new Set<string>()

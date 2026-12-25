@@ -2,6 +2,7 @@ using Coral.Database.Models;
 using Coral.Dto.Models;
 using Coral.Services.Helpers;
 using Coral.TestProviders;
+using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 using Xunit;
 
@@ -192,5 +193,37 @@ public class UserPlaylistServiceTests(DatabaseFixture fixture) : TransactionTest
         Assert.Equal(recommendations.Select(t => t.Id),
             (await Service.GetRecommendations(userId, playlist.Id, seed: 1))!.Select(t => t.Id));
         Assert.Null(await Service.GetRecommendations(await CreateUser("other"), playlist.Id));
+    }
+
+    [Fact]
+    public async Task ATrackThatIsGone_KeepsItsPlace_AndItsRowCanMoveAndGo()
+    {
+        var userId = await CreateUser("owner");
+        var db = TestDatabase;
+        var playlist = await Create(userId, "Late night", db.LilSouljah, db.Believe, db.Starlight);
+        db.Context.RememberedTracks.Add(new RememberedTrack
+        {
+            Id = db.Believe.Id, FilePath = "/usb/believe.flac", Title = "Believe", Artist = "Tatora", DurationInSeconds = 200, Analysis = "{}", Plays = "[]", HiddenBy = "[]",
+        });
+        await db.Context.SaveChangesAsync();
+        db.Context.ChangeTracker.Clear();
+        await db.Context.Tracks.Where(t => t.Id == db.Believe.Id).ExecuteDeleteAsync();
+
+        // Tracks and its counts are only what can play, as an app that doesn't know Gone needs
+        var now = (await Service.GetPlaylist(userId, playlist.Id))!;
+        Assert.Equal([db.LilSouljah.Id, db.Starlight.Id], TrackIds(now));
+        Assert.Equal([0, 2], now.Tracks.Select(t => t.Position));
+        Assert.Equal((2, db.LilSouljah.DurationInSeconds + db.Starlight.DurationInSeconds), (now.TrackCount, now.DurationInSeconds));
+        Assert.Equal(2, (await Service.GetPlaylists(userId)).Single().TrackCount);
+        var gone = Assert.Single(now.Gone);
+        Assert.Equal((db.Believe.Id, 1, "Believe", "Tatora", 200), (gone.TrackId, gone.Position, gone.Title, gone.Artist, gone.DurationInSeconds));
+
+        now = (await Service.MoveTrack(userId, playlist.Id, gone.Id, 0)).Playlist!;
+        Assert.Equal((0, 1, 2), (now.Gone.Single().Position, now.Tracks[0].Position, now.Tracks[1].Position));
+        now = (await Service.AddTracks(userId, playlist.Id, new AddPlaylistTracksRequest([db.Zusterliefde.Id]))).Playlist!;
+        Assert.Equal(3, now.Tracks.Last().Position);
+        now = (await Service.RemoveTrack(userId, playlist.Id, gone.Id)).Playlist!;
+        Assert.Empty(now.Gone);
+        AssertContiguous(now);
     }
 }

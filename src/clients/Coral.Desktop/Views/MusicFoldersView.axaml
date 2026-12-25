@@ -14,10 +14,10 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:FolderRow">
               <StackPanel>
-                <Button Classes="plain setRow" Height="NaN" MinHeight="52" Command="{Binding $parent[UserControl].((vm:MusicFoldersPageViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"
+                <Button Classes="plain setRow" Height="NaN" MinHeight="52" IsHitTestVisible="{Binding !Removing}" Focusable="{Binding !Removing}" Command="{Binding $parent[UserControl].((vm:MusicFoldersPageViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"
                         AutomationProperties.Name="{Binding Path}" AutomationProperties.HelpText="{Binding Detail}">
                   <DockPanel>
-                    <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" />
+                    <c:Icon DockPanel.Dock="Right" Data="{x:Static t:Icons.Chevron}" Size="16" Foreground="{DynamicResource Secondary}" Margin="8,0,0,0" IsVisible="{Binding !Removing}" />
                     <c:Icon Classes="lead" DockPanel.Dock="Left" Data="{x:Static t:Icons.Folder}" Size="20" />
                     <TextBlock DockPanel.Dock="Right" Classes="t13 dim num" Classes.missing="{Binding Missing}" Text="{Binding Detail}" VerticalAlignment="Center" Margin="12,0,0,0">
                       <TextBlock.Styles>

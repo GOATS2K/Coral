@@ -1,6 +1,6 @@
-import { skipToken, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useAtom, useAtomValue } from 'jotai'
-import type { Track } from '../api/client'
+import { api, get, type Track } from '../api/client'
 import { keys } from '../api/queries'
 import { trackArtists, trackArtwork } from '../lib/albums'
 import { formatRows } from '../lib/audioFormat'
@@ -67,13 +67,15 @@ export function TrackDetailsDialog() {
   )
 }
 
-/** What the server says about a track's file. The folder is there for admins only, the MD5 of the uncompressed audio for FLAC files. */
-interface TrackFile { fileName: string; sizeInBytes: number; folder?: string | null; audioMd5?: string | null }
-
-/** The format comes with the track, so it shows at once. The size, MD5, filename and folder follow from the server. */
+/**
+ * The format comes with the track, so it shows at once. The size, MD5 (FLAC files), filename and folder (admins) follow
+ * from the server, and are left out when it can't answer.
+ */
 function FileSection({ track }: { track: Track }) {
-  // Design only: the request is added when the server has it.
-  const { data: file } = useQuery<TrackFile>({ queryKey: keys.trackFile(track.id), queryFn: skipToken })
+  const { data: file } = useQuery({
+    queryKey: keys.trackFile(track.id),
+    queryFn: () => get(api.GET('/api/tracks/{trackId}/file-info', { params: { path: { trackId: track.id } } })),
+  })
   const rows = formatRows(track.format)
   if (file && file.sizeInBytes > 0) rows.push(['Size', bytes(file.sizeInBytes)])
   const names = file ? [['Audio MD5', file.audioMd5], ['Filename', file.fileName], ['Folder', file.folder]].filter(([, v]) => v) : []

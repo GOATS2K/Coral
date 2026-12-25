@@ -14,7 +14,7 @@ export function formatRows(f: Schemas['AudioFormatDto']): [label: string, value:
   const rows: [string, string | false | undefined][] = [
     ['Format', codec && `${names[codec] ?? codec.toUpperCase()} · ${isLossless(codec) ? 'Lossless' : 'Lossy'}`],
     ['Bitrate', f.bitrate > 0 && `${f.bitrate.toLocaleString('en-GB')} kbps`],
-    ['Sample rate', f.sampleRate > 0 && `${(f.sampleRate / 1000).toLocaleString('en-GB', { maximumFractionDigits: 1 })}kHz`],
+    ['Sample rate', f.sampleRate > 0 && `${(f.sampleRate / 1000).toLocaleString('en-GB', { maximumFractionDigits: 3 })}kHz`],
     ['Bit depth', !!f.bitDepth && `${f.bitDepth}-bit`],
     ['Channels', !!f.channels && (f.channels === 1 ? 'Mono' : f.channels === 2 ? 'Stereo' : `${f.channels}`)],
   ]

@@ -131,6 +131,7 @@ public partial class TagEditService
         var old = Directory.EnumerateFiles(folder)
             .Where(f => Path.GetFileNameWithoutExtension(f).Equals("cover", StringComparison.OrdinalIgnoreCase)
                         && AlbumArtworkSource.ImageExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+            .Order(StringComparer.Ordinal) // the disk lists them in any order
             .ToList();
         var path = name == null ? null
             : old.FirstOrDefault(f => Path.GetExtension(f).Equals(Path.GetExtension(name), StringComparison.OrdinalIgnoreCase))

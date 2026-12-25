@@ -167,6 +167,9 @@ public class AddMusicViewTests
                 var row = (Border)window.FocusManager!.GetFocusedElement()!;
                 Assert.Same(bad, row.DataContext);
                 Assert.Equal($"{bad.Path}. Coral can’t open this folder.", Avalonia.Automation.AutomationProperties.GetName(row));
+                var ring = row.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("problemRing"));
+                Assert.True(ring.IsEffectivelyVisible);
+                Assert.Same(window.FindResource(window.ActualThemeVariant, "Text"), ring.BorderBrush);
                 var list = row.FindAncestorOfType<ScrollViewer>()!;
                 await Gpus.Pump(() => row.TranslatePoint(default, list)!.Value.Y >= -0.5
                     && row.TranslatePoint(new Point(0, row.Bounds.Height), list)!.Value.Y <= list.Bounds.Height + 0.5);

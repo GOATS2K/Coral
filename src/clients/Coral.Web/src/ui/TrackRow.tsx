@@ -1,11 +1,14 @@
 import { useAtomValue } from 'jotai'
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Track } from '../api/client'
 import { trackArtwork } from '../lib/albums'
 import { duration } from '../lib/format'
 import { bpmLabel, bpmText, keyLabel, keyText } from '../lib/musicalKey'
 import { albumsAtom, keyNotationAtom, pausedAtom, showBpmAtom, showKeyAtom } from '../state/atoms'
+import { selectedTracksAtom } from '../state/tagEditor'
+import { clearPick, inPick, PickList, pickClick, pickedOf } from '../lib/picking'
+import { selectionMenu } from '../lib/menus'
 import { Cover } from './Cover'
 import { isMenuKey, openMenuAt, rowMenuProps, type MenuSpec } from '../state/menu'
 import { Bars, More, Play } from './icons'
@@ -40,6 +43,15 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
   const notation = useAtomValue(keyNotationAtom)
   const showKey = useAtomValue(showKeyAtom)
   const showBpm = useAtomValue(showBpmAtom)
+  // Rows picked with Ctrl/⌘-click and Shift-click (lib/picking)
+  const selected = useAtomValue(selectedTracksAtom).includes(track.id)
+  const list = useContext(PickList)
+  // A right-click on a picked row opens the pick's menu; anywhere else it clears the pick
+  const rowMenu = menu && (() => {
+    if (list && inPick(track)) return selectionMenu(pickedOf(list))
+    clearPick()
+    return menu()
+  })
   const key = keyText(track, notation)
   const label = keyLabel(track, notation)
   // Screen readers hear the key and BPM in the row's description: the row's own label is the title.
@@ -47,18 +59,27 @@ export function TrackRow({ track, number, subtitle, playing, onPlay, menu, lead,
   return (
     <div
       role="listitem"
-      className={`tr${playing ? ' playing' : ''} ${className}`}
-      onDoubleClick={clickToPlay ? undefined : onPlay}
+      className={`tr${playing ? ' playing' : ''}${selected ? ' selected' : ''} ${className}`}
+      aria-selected={selected || undefined}
+      onDoubleClick={clickToPlay ? undefined : (e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) onPlay() }}
+      // Shift and Ctrl/⌘ pick rows: no text selection from them
+      onMouseDown={(e) => { if (list && (e.shiftKey || e.ctrlKey || e.metaKey)) e.preventDefault() }}
+      onClickCapture={(e) => {
+        if (list && pickClick(e, track, list)) { e.preventDefault(); e.stopPropagation() }
+      }}
       onClick={clickToPlay ? (e) => { if (!(e.target as HTMLElement).closest('button, a')) onPlay() } : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && e.target === e.currentTarget) onPlay()
-        else if (menu && isMenuKey(e)) {
+        else if (e.key === ' ' && (e.ctrlKey || e.metaKey) && list) {
+          e.preventDefault()
+          pickClick({ ctrlKey: true, metaKey: false, shiftKey: false }, track, list)
+        } else if (rowMenu && isMenuKey(e)) {
           e.preventDefault()
           // Anchored at the row: the ··· is hidden on wide screens.
-          openMenuAt(menu(), e.currentTarget, e.currentTarget, true)
+          openMenuAt(rowMenu(), e.currentTarget, e.currentTarget, true)
         }
       }}
-      {...(menu ? rowMenuProps(menu) : {})}
+      {...(rowMenu ? rowMenuProps(rowMenu) : {})}
       tabIndex={0}
       aria-label={track.title}
       {...(description ? { 'aria-description': description } : {})}

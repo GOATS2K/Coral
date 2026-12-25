@@ -100,6 +100,8 @@ internal static class Make
                 var list = Found(ci.ArgAt<string>(1));
                 return Task.FromResult(new TrackPageDto { Total = list.Count, Tracks = list.Skip(ci.ArgAt<int>(2)).Take(ci.ArgAt<int>(3)).ToList() });
             });
+        api.TrackIds(Arg.Any<TrackSort>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult<IReadOnlyList<Guid>>(Found(ci.ArgAt<string>(1)).Skip(ci.ArgAt<int>(2)).Take(ci.ArgAt<int>(3)).Select(t => t.Id).ToList()));
         api.Shuffle(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(ci =>
             {

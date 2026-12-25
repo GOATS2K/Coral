@@ -78,6 +78,9 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     public bool UntilMusicPlays { get; init; }
     /// <summary>The can't-play banner: the pill opens the Play on menu (a quiet pill), and the banner stays while it's open.</summary>
     public bool OpensMenu { get; init; }
+    /// <summary>A bar under the text, from 0 to 1 (a save that runs), or null.</summary>
+    public double? Progress { get; init; }
+    public bool HasProgress => Progress is not null;
     /// <summary>The pill in the Pill fill: it opens a menu, or it is "Show log".</summary>
     public bool QuietPill { get => field || OpensMenu; init; }
 }
@@ -104,7 +107,7 @@ public sealed partial class ShellViewModel
     /// <summary>The menu for whatever a ··· or right-click came from, or null when it has none.</summary>
     public IReadOnlyList<MenuEntry>? MenuFor(object? source) => source switch
     {
-        TrackRowViewModel r => TrackMenu(r.Target),
+        TrackRowViewModel r => RowMenu(r),
         TuneRowViewModel r => r.Menu(),
         MixPageViewModel { Mix: { } m } => MixMenu(m),
         CardViewModel { Target: { } t } => MenuFor(t),
@@ -125,7 +128,7 @@ public sealed partial class ShellViewModel
     /// <summary>
     /// Track: Play next, Add to queue, Start radio, Add to playlist ›, favourite, then Go to album / Go to artist; a queue row
     /// swaps Add to queue for Remove from queue at the end; a playlist row ends with Remove from playlist. Before those,
-    /// Track details, Show in Explorer (music on this computer), Analyse again and Don’t recommend this track (or
+    /// Track details, Show in Explorer (music on this computer), for admins Edit tags and Analyse again, and Don’t recommend this track (or
     /// Recommend this track again).
     /// </summary>
     public IReadOnlyList<MenuEntry> TrackMenu(TrackTarget target)
@@ -160,6 +163,7 @@ public sealed partial class ShellViewModel
         menu.Add(MenuEntry.Separator);
         menu.Add(new("Track details", Icons.PianoKeys, () => ShowTrackDetails(t)));
         if (CanShowFiles) menu.Add(ShowFileEntry(t));
+        if (EditTagsEntry(() => Task.FromResult<IReadOnlyList<SimpleTrackDto>>([t]), null, AlbumArt(t.Album.Id, "Original")) is { } edit) menu.Add(edit);
         if (CanAnalyse(t)) menu.Add(new("Analyse again", Icons.Waveform, () => AnalyseTrack(t).Forget()));
         menu.Add(RecommendEntry(t));
         if (inQueue)
@@ -243,7 +247,7 @@ public sealed partial class ShellViewModel
 
     /// <summary>
     /// Album: Play next, Add to queue, Add to playlist ›, favourite, then Go to artist (a submenu with 2+), then Show in
-    /// Explorer (music on this computer) and for admins Analyse again.
+    /// Explorer (music on this computer) and for admins Edit tags and Analyse again.
     /// </summary>
     public IReadOnlyList<MenuEntry> AlbumMenu(AlbumTarget a)
     {
@@ -267,6 +271,8 @@ public sealed partial class ShellViewModel
         }
         if (CanShowFiles || (IsAdmin && !Offline)) menu.Add(MenuEntry.Separator);
         if (CanShowFiles) menu.Add(new(FileReveal.MenuLabel, Icons.Folder, () => ShowAlbumFile(a.Id, cover).Forget()));
+        if (EditTagsEntry(async () => SortedAlbumTracks(await Api!.Album(a.Id)), a.Name, Art(a.Artwork, large: true) ?? AlbumArt(a.Id, "Original")) is { } edit)
+            menu.Add(edit);
         if (IsAdmin && !Offline) menu.Add(new("Analyse again", Icons.Waveform, () => AnalyseAlbum(a, cover).Forget()));
         return menu;
     }
@@ -285,15 +291,21 @@ public sealed partial class ShellViewModel
         ];
     }
 
-    /// <summary>Playlist header ···: Rename, Add to queue, then Delete playlist.</summary>
-    public IReadOnlyList<MenuEntry> PlaylistMenu(PlaylistTarget p) =>
-    [
-        new("Rename", Icons.Rename, () => OpenRename(p.Id).Forget()),
-        new("Add to queue", Icons.AddToQueue, () => QueuePlaylist(p.Id).Forget()),
-        ..(HasDownloads ? [DownloadEntry(p)] : Array.Empty<MenuEntry>()),
-        MenuEntry.Separator,
-        new("Delete playlist", Icons.Trash, () => OpenDelete(p.Id, p.Name)) { Destructive = true },
-    ];
+    /// <summary>Playlist header ···: Rename, Add to queue, then for admins Edit tags, then Delete playlist.</summary>
+    public IReadOnlyList<MenuEntry> PlaylistMenu(PlaylistTarget p)
+    {
+        List<MenuEntry> menu =
+        [
+            new("Rename", Icons.Rename, () => OpenRename(p.Id).Forget()),
+            new("Add to queue", Icons.AddToQueue, () => QueuePlaylist(p.Id).Forget()),
+            ..(HasDownloads ? [DownloadEntry(p)] : Array.Empty<MenuEntry>()),
+            MenuEntry.Separator,
+        ];
+        if (EditTagsEntry(async () => (await Api!.Playlist(p.Id)).Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList(), p.Name, null) is { } edit)
+            menu.AddRange([edit, MenuEntry.Separator]);
+        menu.Add(new("Delete playlist", Icons.Trash, () => OpenDelete(p.Id, p.Name)) { Destructive = true });
+        return menu;
+    }
 
     private MenuEntry GoToArtist(IReadOnlyList<ArtistTarget> artists) => artists.Count > 1
         ? new("Go to artist", Icons.Person) { Children = artists.Select(a => new MenuEntry(a.Name, Icons.Person, () => OpenArtist(a.Id, a.Name))).ToList() }
@@ -314,8 +326,11 @@ public sealed partial class ShellViewModel
 
     // MARK: Actions
 
-    /// <summary>Play next / Add to queue, then the toast with Undo. <paramref name="moving"/>: a queue row's own entry.</summary>
-    private void QueueTracks(IReadOnlyList<SimpleTrackDto> tracks, bool next, Uri? cover, Guid? moving = null)
+    /// <summary>
+    /// Play next / Add to queue, then the toast with Undo. <paramref name="moving"/>: a queue row's own entry.
+    /// <paramref name="text"/>: the toast's text in place of "Playing next" or "Added to queue".
+    /// </summary>
+    private void QueueTracks(IReadOnlyList<SimpleTrackDto> tracks, bool next, Uri? cover, Guid? moving = null, string? text = null)
     {
         if (tracks.Count == 0) return;
         if (moving is { } id) Player.Remove(id);
@@ -324,7 +339,7 @@ public sealed partial class ShellViewModel
         var remote = Player.Remote is not null;
         var ids = next ? Player.PlayNext(items) : Player.Enqueue(items);
         if (started) return;
-        var text = next ? "Playing next" : "Added to queue";
+        text ??= next ? "Playing next" : "Added to queue";
         // Nothing added (this computer can't play) shows no toast, so the banner saying so stays; another
         // device's queue gets the toast without Undo (the ids are that device's, unknown here).
         if (remote) ShowToast(new ToastViewModel(cover, text, null));
@@ -664,6 +679,19 @@ public sealed partial class ShellViewModel
     private void CloseModal()
     {
         if (Modal is GpuOfferDialog or AddMusicWizard { Busy: true } or MusicFolderDialog { Busy: true }) return;
+        // The tag editor with typed values asks first; the question's Keep editing goes back to it as it was. A save
+        // that runs goes on, and its progress moves to a toast
+        if (Modal is TagEditorDialog { HasChanges: true, Busy: false } editor)
+        {
+            Modal = new ConfirmDialog("Discard your changes?", "", "Discard", () => { Modal = null; return Task.CompletedTask; }, "Keep editing", editor);
+            return;
+        }
+        // A question over the editor goes back to it
+        if ((Modal as ConfirmDialog)?.Back is { } back)
+        {
+            Modal = back;
+            return;
+        }
         // Quick search also drops its search in flight and a waiting Enter.
         if (Modal is QuickSearchViewModel quick) quick.Close();
         Modal = null;

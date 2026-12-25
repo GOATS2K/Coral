@@ -10,7 +10,7 @@ import { useCoverStyle, useServer } from '../lib/hooks'
 import { keys, loadArtist } from '../api/queries'
 import { albumMenu, trackMenu } from '../lib/menus'
 import * as engine from '../player/engine'
-import { contextAtom, currentAtom, pausedAtom } from '../state/atoms'
+import { contextAtom, currentAtom, pausedAtom, userAtom } from '../state/atoms'
 import { AlbumCard, Section } from '../ui/Cards'
 import { ArtistChooser } from '../ui/ArtistChooser'
 import { Cover } from '../ui/Cover'
@@ -57,6 +57,7 @@ function ReleaseDate({ date }: { date: ReleaseDateText }) {
 
 export function Album() {
   const { id = '' } = useParams()
+  const admin = useAtomValue(userAtom)?.role === 'Admin'
   const album = useServer(keys.album(id), async () => {
     const a = await get(api.GET('/api/albums/{albumId}', { params: { path: { albumId: id } } }))
     rememberAlbums([a])
@@ -92,7 +93,7 @@ export function Album() {
     <Page title={a.name} narrowTitle="" wash="cover" washHeight={640} coverUrl={art(a.artworks, 'small')} style={style}>
       <div className="hero top">
         <button type="button" className="art hero-cover" aria-label={`Cover of ${a.name}`} onClick={() => void openCover(a)}
-          onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.currentTarget.classList.add('over') } }} onDragLeave={(e) => e.currentTarget.classList.remove('over')}
+          onDragOver={(e) => { if (admin && e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.currentTarget.classList.add('over') } }} onDragLeave={(e) => e.currentTarget.classList.remove('over')}
           onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove('over'); void openCover(a, { dropped: e.dataTransfer.files[0] }) }}>
           <Cover artwork={a.artworks} alt="" className="hero-art" />
         </button>

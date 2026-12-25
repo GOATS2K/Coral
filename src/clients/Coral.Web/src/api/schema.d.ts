@@ -4,6 +4,24 @@
  */
 
 export interface paths {
+    "/api/albums/{albumId}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the album's cover can be saved. */
+        get: operations["AlbumCover"];
+        /** Replaces the album's cover, or removes it when no picture is sent. A result per file. */
+        put: operations["SaveAlbumCover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/albums": {
         parameters: {
             query?: never;
@@ -2164,6 +2182,9 @@ export interface components {
             /** Format: int32 */
             albumsWithOtherChoice?: number | null;
         };
+        AlbumCoverDto: {
+            folder: boolean;
+        };
         AlbumDto: {
             /** Format: uuid */
             id: string;
@@ -2378,6 +2399,8 @@ export interface components {
             currentPassword?: string | null;
             newPassword: string;
         };
+        /** @enum {string} */
+        CoverTarget: "Files" | "Folder" | "Coral";
         CreatePlaylistRequest: {
             name: string;
             description?: string | null;
@@ -3276,6 +3299,7 @@ export interface components {
             saved: number;
             canUndo: boolean;
             albumMoves: components["schemas"]["AlbumMoveDto"][];
+            saveId?: string | null;
         };
         TakeOverDto: {
             state: components["schemas"]["PlaybackStateDto"];
@@ -3429,6 +3453,87 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    AlbumCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                albumId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumCoverDto"];
+                };
+            };
+        };
+    };
+    SaveAlbumCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                albumId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    SaveTo?: components["schemas"]["CoverTarget"];
+                    /** Format: binary */
+                    Picture?: string;
+                    TrackIds?: string[];
+                    SaveId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsSaveResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     Albums: {
         parameters: {
             query?: {

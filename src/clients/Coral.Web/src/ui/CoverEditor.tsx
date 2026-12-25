@@ -1,10 +1,10 @@
 import { atom, getDefaultStore, useAtom, useAtomValue } from 'jotai'
 import { useEffect, useRef, useState } from 'react'
-import type { Album, Artwork } from '../api/client'
+import { api, get, type Album, type Artwork } from '../api/client'
 import { userAtom } from '../state/atoms'
 import { showToast } from '../state/toast'
-import { folderOffered, notSaved, saveCover, savedToast, type SaveTo } from '../lib/tagEditing'
-import { showNotSaved } from '../state/tagEditor'
+import { errorText, folderOffered, notSaved, saveCover, savedToast, type SaveTo } from '../lib/tagEditing'
+import { showNotSaved, tagEditorAtom } from '../state/tagEditor'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
 import * as I from './icons'
@@ -70,7 +70,7 @@ function CoverPicker({ artwork, change, set, take, problem, over, edit = true }:
   const input = useRef<HTMLInputElement>(null)
   const has = change === undefined ? !!artwork : change !== null
   const art = change ? <img src={change.url} alt="New cover" className="cv-art" /> : <Cover artwork={change === null ? null : artwork} alt="Cover" size="original" className="cv-art" />
-  if (!edit) return <div className="cv">{art}</div>
+  if (!edit) return <div className="cv">{art}{problem && <span className="cv-new" role="alert">{problem}</span>}</div>
   return (
     <div className="cv">
       <button type="button" className={`cv-frame${over ? ' over' : ''}`} aria-label={has ? 'Replace the cover' : 'Add a cover'} onClick={() => input.current?.click()}>
@@ -99,9 +99,10 @@ function CoverPicker({ artwork, change, set, take, problem, over, edit = true }:
 /**
  * The cover of an album: opened by a click on it, or by dropping a picture on it. Admins can replace it, always for
  * the whole album. fromTracks: how many of its tracks the tag editor has open; fewer than all says who gets the cover.
- * folder: the album is alone in its folder, so Folder is offered.
+ * folder: the album is alone in its folder, so Folder is offered. problem: the album could not be read, so its cover
+ * can only be looked at.
  */
-interface CoverView { album: Album; dropped?: File; fromTracks?: number; folder: boolean }
+interface CoverView { album: Pick<Album, 'id' | 'name' | 'artworks' | 'tracks'>; dropped?: File; fromTracks?: number; folder: boolean; problem?: string }
 const coverViewAtom = atom<CoverView | null>(null)
 export async function openCover(album: Album, from: { dropped?: File; fromTracks?: number } = {}) {
   const store = getDefaultStore()
@@ -109,19 +110,36 @@ export async function openCover(album: Album, from: { dropped?: File; fromTracks
   store.set(coverViewAtom, { album, ...from, folder: admin && await folderOffered(album.id).catch(() => false) })
 }
 
+/** From the tag editor, over it: the cover of its files' album. An error shows here, as a toast would be behind the editor. */
+export async function openEditorCover(albumId: string, name: string, artworks: Artwork | null | undefined, fromTracks: number) {
+  try {
+    await openCover(await get(api.GET('/api/albums/{albumId}', { params: { path: { albumId } } })), { fromTracks })
+  } catch (e) {
+    getDefaultStore().set(coverViewAtom, { album: { id: albumId, name, artworks: artworks!, tracks: [] }, folder: false, problem: errorText(e, 'Coral could not open the cover.') })
+  }
+}
+
+/** The tag editor under the cover view shows the new cover too. */
+async function refreshEditorCover(albumId: string) {
+  const store = getDefaultStore()
+  if (store.get(tagEditorAtom)?.albumId !== albumId) return
+  const { artworks } = await get(api.GET('/api/albums/{albumId}', { params: { path: { albumId } } }))
+  store.set(tagEditorAtom, (r) => (r?.albumId === albumId ? { ...r, artwork: artworks } : r))
+}
+
 export function CoverDialog({ saveTo, saveToValue }: { saveTo: (folder: boolean) => React.ReactNode; saveToValue: SaveTo }) {
   const [view, setView] = useAtom(coverViewAtom)
-  return view ? <Open key={view.album.id} view={view} saveTo={saveTo(view.folder)} to={saveToValue} close={() => setView(null)} /> : null
+  return view ? <Open key={view.album.id} view={view} saveTo={saveTo(view.folder)} to={saveToValue} close={() => setView((v) => (v === view ? null : v))} /> : null
 }
 
 function Open({ view, saveTo, to, close }: { view: CoverView; saveTo: React.ReactNode; to: SaveTo; close: () => void }) {
-  const admin = useAtomValue(userAtom)?.role === 'Admin'
+  const admin = useAtomValue(userAtom)?.role === 'Admin' && !view.problem
   const [change, set] = useState<CoverChange>()
   const [busy, setBusy] = useState(false)
   const { album } = view
   const total = album.tracks.length
   const whole = admin && view.fromTracks !== undefined && view.fromTracks < total && <p className="cv-whole">This cover is for all {total} tracks.</p>
-  const [problem, setProblem] = useState<string>()
+  const [problem, setProblem] = useState(view.problem)
   // In the dialog: a toast would be behind it
   const take = (file: File) => {
     if (admin) void readCover(file).then((c) => { setProblem(c ? undefined : 'This file is not a picture.'); if (c) set(c) })
@@ -147,11 +165,15 @@ function Open({ view, saveTo, to, close }: { view: CoverView; saveTo: React.Reac
       savedToast(result, 'cover')
       const failed = notSaved(result)
       if (failed.length) {
-        showNotSaved({ results: failed, saved: result.saved, saveInCoral: async () => savedToast(await saveCover(album.id, picture, 'coral'), 'cover') })
+        showNotSaved({ results: failed, saved: result.saved, saveInCoral: async (trackIds) => { savedToast(await saveCover(album.id, picture, 'coral', { trackIds, saveId: result.saveId }), 'cover'); void refreshEditorCover(album.id) } })
       }
+      void refreshEditorCover(album.id)
       close()
     } catch (e) {
-      showToast({ text: e instanceof Error ? e.message : 'Coral could not save the cover.' })
+      const text = errorText(e, 'Coral could not save the cover.')
+      // Closed while it saved: the dialog can't say it any more
+      if (getDefaultStore().get(coverViewAtom) === view) setProblem(text)
+      else showToast({ text })
     } finally {
       setBusy(false)
     }

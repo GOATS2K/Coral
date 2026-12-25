@@ -97,8 +97,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel
     /// <summary>Library's menu: where the music comes from, with a checkmark column. Switching deletes nothing.</summary>
     public IReadOnlyList<MenuEntry> LibraryMenu() =>
     [
-        new("This computer", null, () => { if (!Shell.UsesThisComputer) _ = Shell.SwitchToThisComputer(); }) { Checked = Shell.UsesThisComputer },
-        new("A Coral server", null, () => { if (Shell.UsesThisComputer) _ = Shell.SwitchToServer(); }) { Checked = !Shell.UsesThisComputer },
+        new("This computer", null, () => { if (!Shell.UsesThisComputer) Shell.SwitchToThisComputer().Forget(); }) { Checked = Shell.UsesThisComputer },
+        new("A Coral server", null, () => { if (Shell.UsesThisComputer) Shell.SwitchToServer().Forget(); }) { Checked = !Shell.UsesThisComputer },
     ];
 
     public Appearance Appearance
@@ -133,13 +133,13 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             await LoadAccount();
             if (load == _serverLoad) ServerRows = ServerRowsState.Loaded;
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] settings: {e.Message}");
+            Guard.Log("settings", e);
             if (load != _serverLoad) return;
             ServerRows = ServerRowsState.Unavailable;
             // Only the library in use goes offline: a closed one failing late says nothing about the new one.
-            if (e.Unreachable && Shell.Api == _openedOn) Shell.GoOffline();
+            if (e is CoralApiException { Unreachable: true } && Shell.Api == _openedOn) Shell.GoOffline();
         }
         finally
         {
@@ -158,9 +158,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel
             ServerVersion = BuildInfo.Text(v.Version, v.Commit, v.Date);
             ServerUpdate = UpdateVersion(v) is { } latest ? $"Server update available: {latest}" : "";
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] server version: {e.Message}");
+            Guard.Log("server version", e);
             ServerVersion = ServerVersionError(e);
             ServerUpdate = "";
         }
@@ -171,10 +171,10 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         CoralVersion.TryParse(v.Latest, out var latest) && CoralVersion.TryParse(v.Version, out var server)
         && latest.IsNewerThan(server) ? v.Latest!.Trim() : null;
 
-    internal static string ServerVersionError(CoralApiException e) => e switch
+    internal static string ServerVersionError(Exception e) => e switch
     {
-        { Unreachable: true } => "Offline",
-        { Status: System.Net.HttpStatusCode.NotFound } => "Older version",
+        CoralApiException { Unreachable: true } => "Offline",
+        CoralApiException { Status: System.Net.HttpStatusCode.NotFound } => "Older version",
         _ => "Unknown",
     };
 
@@ -189,6 +189,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel
         {
             var folders = Api.MusicFolders();
             var analysis = Api.SoundAnalysis();
+            await Task.WhenAll(devices, folders, analysis);
             Folders = (await folders).Count.ToString("N0");
             Analysis = $"{(await analysis).MaxConcurrentInstances} at once";
             // Manage artists is always there for admins; the value is the number of suggestions, if any.
@@ -295,18 +296,17 @@ public sealed partial class AccountPageViewModel(ShellViewModel shell) : PageVie
     [RelayCommand(CanExecute = nameof(CanChange))]
     private async Task ChangePassword()
     {
-        try
+        Error = null;
+        await Guard.Run(async () =>
         {
-            Error = null;
             await Api.ChangePassword(Current, New);
             Current = New = Repeat = "";
             Shell.ShowToast(new ToastViewModel(null, "Password changed", null));
-        }
-        catch (CoralApiException e)
+        }, "change the password", e =>
         {
-            Error = e.Unauthorized ? "The current password is wrong." : e.Message;
-            if (e.Unreachable) Shell.Failed(e);
-        }
+            Error = e is CoralApiException { Unauthorized: true } ? "The current password is wrong." : Guard.DialogText(e);
+            if (e is CoralApiException { Unreachable: true }) Shell.GoOffline();
+        });
     }
 
     partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(Initial));
@@ -409,15 +409,6 @@ internal static class FolderScans
     public static bool Busy(MusicFolderDto f) => Shown(f) is not null || f.ScanHeld == true;
 
     /// <summary>
-    /// A server older than the waiting scans (no scanHeld in the add's answer) lists a scan only once its files are
-    /// counted: after an add, its folders are read again for this long, so the row leaves "0 tracks".
-    /// </summary>
-    public static TimeSpan OlderServerWait { get; set; } = TimeSpan.FromSeconds(30);
-
-    /// <summary>Until when the folders are read again after <paramref name="added"/>: now, or later for an older server.</summary>
-    public static DateTime ReadUntil(MusicFolderDto added) => DateTime.UtcNow + (added.ScanHeld is null ? OlderServerWait : TimeSpan.Zero);
-
-    /// <summary>
     /// "1,234 tracks", "Waiting to scan", "Scanning", "Scanning · 12,400 files found" or "Scanning · 3,240 of 8,300".
     /// A server without phases gives "Scanning" until the files are counted.
     /// </summary>
@@ -434,9 +425,12 @@ internal static class FolderScans
 
 /// <summary>A music folder row: path, then its track count or its scan (<see cref="FolderScans.Detail"/>).</summary>
 /// <param name="Missing">On this computer, the folder can't be found: the detail reads "Can’t find this folder" in the error colour.</param>
-public sealed record FolderRow(string Path, string Detail, bool Missing = false);
+public sealed record FolderRow(MusicFolderDto Folder, string Detail, bool Missing = false)
+{
+    public string Path => Folder.Path;
+}
 
-/// <summary>Music folders: the folders, the add row (/path/to/music and Add), and "Scan all folders now".</summary>
+/// <summary>Music folders: the folders (a click opens "Music folder"), "Add a music folder", and "Scan all folders now".</summary>
 public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : PageViewModel(shell)
 {
     public override string Heading => "Music folders";
@@ -444,91 +438,41 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
     public override bool HasWash => false;
 
     public ObservableCollection<FolderRow> Folders { get; } = [];
-
-    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(AddCommand))] private string _newPath = "";
-    [ObservableProperty] private string? _message;
     private bool _watching;
-    private DateTime _readUntil;
 
     /// <summary>How often the rows are read while a scan runs; tests make it shorter.</summary>
     internal static TimeSpan WatchEvery { get; set; } = TimeSpan.FromSeconds(2);
 
-    /// <summary>The new-folder field's placeholder follows the server's OS (the neutral one until it answers).</summary>
-    [ObservableProperty] private string _folderPlaceholder = PlaceholderFor(null);
+    protected override async Task Load() => Show(await Api.MusicFolders());
 
-    /// <summary>The library is on this computer: the add row offers the system's folder picker, as setup does.</summary>
-    public bool CanPickFolder => Shell.UsesThisComputer;
-
-    /// <summary>
-    /// A path in the server OS's own form; the neutral one when the OS isn't known. On the user's own Linux computer
-    /// (<paramref name="here"/>) it is their music folder, not a server's.
-    /// </summary>
-    internal static string PlaceholderFor(DeviceOs? os, bool here = false) => os switch
+    /// <summary>The rows, place by place. While a scan runs or waits they follow it.</summary>
+    private void Show(IReadOnlyList<MusicFolderDto> folders)
     {
-        DeviceOs.Linux when here => "~/Music",
-        DeviceOs.Windows => @"C:\Music",
-        DeviceOs.MacOS => "/Users/you/Music",
-        DeviceOs.Linux => "/srv/music",
-        _ => "/path/to/music",
-    };
-
-    /// <summary>
-    /// The typed path as the server needs it. "~" is the user's home folder, which only means something for a server
-    /// on this computer (<paramref name="here"/>); the server itself doesn't know it.
-    /// </summary>
-    internal static string TypedPath(string typed, bool here)
-    {
-        var path = typed.Trim();
-        if (!here || path != "~" && !path.StartsWith("~/", StringComparison.Ordinal)) return path;
-        return Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path[1..]);
-    }
-
-    /// <summary>The server's OS from api/Onboarding/system-info; null when it can't be read.</summary>
-    internal static async Task<DeviceOs?> ServerOs(ICoralApi api)
-    {
-        try
+        while (Folders.Count > folders.Count) Folders.RemoveAt(Folders.Count - 1);
+        for (var i = 0; i < folders.Count; i++)
         {
-            // A test substitute answers null.
-            return (await api.SystemInfo())?.Os;
+            var row = Row(folders[i]);
+            if (i == Folders.Count) Folders.Add(row);
+            else if (Folders[i] != row) Folders[i] = row;
         }
-        catch (CoralApiException e)
-        {
-            Console.Error.WriteLine($"[Coral] system info: {e.Message}");
-            return null;
-        }
+        if (folders.Any(FolderScans.Busy) && !_watching) Watch().Forget();
     }
 
-    protected override async Task Load()
-    {
-        FolderPlaceholder = PlaceholderFor(await ServerOs(Api), CanPickFolder);
-        var folders = await Api.MusicFolders();
-        Folders.Clear();
-        foreach (var f in folders) Folders.Add(Row(f));
-        if ((folders.Any(FolderScans.Busy) || DateTime.UtcNow < _readUntil) && !_watching) _ = Watch();
-    }
+    /// <summary>Folders were added or changed: their rows show it before the next read.</summary>
+    internal void Changed(IReadOnlyList<MusicFolderDto> folders) =>
+        Show(Folders.Select(r => r.Folder).Where(f => folders.All(c => c.Id != f.Id)).Concat(folders)
+            .OrderBy(f => f.Path, StringComparer.Ordinal).ToList());
 
-    /// <summary>
-    /// The hub told of a scan: the rows follow it, also one started by another client. An older server lists a scan only
-    /// once its files are counted, and this is how its row leaves "0 tracks" then.
-    /// </summary>
+    /// <summary>The hub told of a scan: the rows follow it, also one started by another client.</summary>
     internal void ScanHeard()
     {
-        if (Shell.CurrentPage == this && !_watching) _ = Watch();
+        if (Shell.CurrentPage == this && !_watching) Watch().Forget();
     }
 
     /// <summary>A folder of the library on this computer that isn't on this disk reads "Can’t find this folder".</summary>
     private FolderRow Row(MusicFolderDto f) => Shell.MissingFolders.Contains(f.Path)
-        ? new FolderRow(f.Path, "Can’t find this folder", Missing: true)
-        : new FolderRow(f.Path, Detail(f));
-
-    /// <summary>The system's folder picker picked a folder: it is added at once.</summary>
-    public async Task AddPicked(string path)
-    {
-        NewPath = path;
-        await AddCommand.ExecuteAsync(null);
-    }
-
-    internal static string Detail(MusicFolderDto f) => FolderScans.Detail(f);
+        ? new FolderRow(f, "Can’t find this folder", Missing: true)
+        : new FolderRow(f, FolderScans.Detail(f));
 
     /// <summary>While a scan runs or waits and the page is open, the counts follow it.</summary>
     private async Task Watch()
@@ -540,8 +484,8 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
             {
                 await Task.Delay(WatchEvery);
                 var folders = await Api.MusicFolders();
-                for (var i = 0; i < folders.Count && i < Folders.Count; i++) Folders[i] = Row(folders[i]);
-                if (!folders.Any(FolderScans.Busy) && DateTime.UtcNow >= _readUntil) break;
+                Show(folders);
+                if (!folders.Any(FolderScans.Busy)) break;
             }
         }
         catch (CoralApiException e)
@@ -554,30 +498,19 @@ public sealed partial class MusicFoldersPageViewModel(ShellViewModel shell) : Pa
         }
     }
 
-    private bool CanAdd() => !string.IsNullOrWhiteSpace(NewPath);
+    [RelayCommand] private void Add() => Shell.OpenAddMusic();
 
-    [RelayCommand(CanExecute = nameof(CanAdd))]
-    private async Task Add()
+    /// <summary>A click on a folder: the choice for its albums without a name.</summary>
+    [RelayCommand]
+    private void Open(FolderRow row)
     {
-        Message = null;
-        try
+        MusicFolderDialog? dialog = null;
+        dialog = new MusicFolderDialog(Api, row.Folder, changed =>
         {
-            var folder = await Api.AddMusicFolder(TypedPath(NewPath, CanPickFolder));
-            NewPath = "";
-            _readUntil = FolderScans.ReadUntil(folder);
-            await Reload();
-            // The scan waits for the GPU answer; it starts once the offer closes.
-            if (folder is { GpuOffer: { } offer })
-                Shell.OpenGpuOffer(offer.DownloadBytes, GpuOfferStart.Offer, () =>
-                {
-                    if (Shell.CurrentPage == this) _ = Reload();
-                });
-        }
-        catch (CoralApiException e)
-        {
-            Message = e.Message;
-            if (e.Unreachable) Shell.Failed(e);
-        }
+            if (Shell.Modal == dialog) Shell.Modal = null;
+            Changed([changed]);
+        });
+        Shell.Modal = dialog;
     }
 
     [RelayCommand]
@@ -620,7 +553,7 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
         var gpu = Gpu.Load();
         Status = await Api.SoundAnalysis();
         AtOnce = Status.MaxConcurrentInstances;
-        if (Analysing) _ = Watch();
+        if (Analysing) Watch().Forget();
         await gpu;
     }
 
@@ -658,7 +591,7 @@ public sealed partial class SoundAnalysisPageViewModel(ShellViewModel shell) : P
     private void Change(int n)
     {
         AtOnce = n;
-        _ = Send(++_sendVersion, n);
+        Send(++_sendVersion, n).Forget();
     }
 
     private async Task Send(int version, int n)
@@ -734,12 +667,11 @@ public sealed partial class HiddenTracksPageViewModel(ShellViewModel shell) : Pa
             foreach (var e in list) Rows.Add(new HiddenTrackRow(e, Shell.Art(e.Artworks) ?? Shell.AlbumArt(e.Track.Album.Id), RecommendAgain));
             LoadFailed = false;
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
-            Console.Error.WriteLine($"[Coral] hidden tracks: {e.Message}");
             Rows.Clear();
             LoadFailed = true;
-            if (e.Unreachable) Shell.Failed(e);
+            Shell.Failed(e);
         }
         Changed();
     }
@@ -747,7 +679,7 @@ public sealed partial class HiddenTracksPageViewModel(ShellViewModel shell) : Pa
     /// <summary>The row leaves at once and the toast shows; Undo puts it back (a reload, so the order stays newest first).</summary>
     private async Task RecommendAgain(HiddenTrackRow row)
     {
-        if (!await Shell.RecommendAgain(row.Track, row.Cover, () => _ = Reload())) return;
+        if (!await Shell.RecommendAgain(row.Track, row.Cover, () => Reload().Forget())) return;
         Rows.Remove(row);
         Changed();
     }

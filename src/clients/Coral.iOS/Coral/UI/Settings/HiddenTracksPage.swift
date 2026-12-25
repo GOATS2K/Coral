@@ -42,6 +42,7 @@ struct HiddenTracksPage: View {
         guard let api = app.api else { return }
         do {
             let list = try await api.run { try await $0.excludedTracks().ok.body.json }
+            guard app.api === api else { return }
             items = list
             app.recommendations.sync(Set(list.map(\.track.id)))
             failed = false

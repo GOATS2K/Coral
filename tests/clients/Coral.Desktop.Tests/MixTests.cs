@@ -51,7 +51,7 @@ public class MixTests
                 Tune(1072, _tide) with { Maybe = true, Matches = [_tide, _pier, _water], End = 1300 }, Tune(1300, _pier) with { Maybe = true },
             ],
         };
-        _api.Mixes(Arg.Any<CancellationToken>()).Returns(_ => new MixListDto { Mixes = [new MixSummaryDto { TrackId = _mix.Track.Id, State = _mix.State }], Suggested = [] });
+        _api.Mixes(Arg.Any<CancellationToken>()).Returns(_ => new MixListDto { Mixes = [new MixSummaryDto { TrackId = _mix.Track.Id, State = _mix.State }], Suggested = [], InMixes = [_mix.Track.Id] });
         _api.Mix(_mix.Track.Id, Arg.Any<CancellationToken>()).Returns(_ => _mix);
         // As the server: an old revision is refused
         _api.SaveTunes(_mix.Track.Id, Arg.Any<MixTunesUpdateDto>(), Arg.Any<CancellationToken>()).Returns(call =>
@@ -343,7 +343,7 @@ public class MixTests
     public async Task TheAlbumOffersATracklist()
     {
         var album = Guid.NewGuid();
-        _api.Mixes(Arg.Any<CancellationToken>()).Returns(new MixListDto { Mixes = [], Suggested = [_mix.Track.Id] });
+        _api.Mixes(Arg.Any<CancellationToken>()).Returns(new MixListDto { Mixes = [], Suggested = [_mix.Track.Id], InMixes = [_mix.Track.Id] });
         _api.Album(album, Arg.Any<CancellationToken>()).Returns(new AlbumDto
         {
             Id = album, Name = "Night Ferry", Artists = [], Type = AlbumType.Album, Tracks = [_mix.Track.Simple()], Genres = [], ReleaseYear = 2025, Favorited = false, CreatedAt = DateTimeOffset.UnixEpoch,
@@ -404,6 +404,48 @@ public class MixTests
         }
         finally
         {
+            window.Close();
+        }
+    }
+
+    /// <summary>Another program can hold the clipboard, as happens on Windows.</summary>
+    [AvaloniaFact]
+    public async Task CopyWithALockedClipboard_SaysSo_AndTheDialogStays()
+    {
+        var ui = await ViewShell.Create(_api, name: "mix-copy");
+        var window = ui.Window();
+        Exception? escaped = null;
+        void Seen(object sender, DispatcherUnhandledExceptionEventArgs e)
+        {
+            e.Handled = true;
+            escaped = e.Exception;
+        }
+        Dispatcher.UIThread.UnhandledException += Seen;
+        try
+        {
+            var dialog = new TracklistTextDialog(ui.Shell, _mix.Track.Id, "Night Ferry Mix", "00:00 Odd Lantern - Slow Harbour");
+            ui.Shell.Modal = dialog;
+            await Until(() => window.GetVisualDescendants().OfType<TracklistDialogs>().Any(d => d.IsEffectivelyVisible));
+            var view = window.GetVisualDescendants().OfType<TracklistDialogs>().Single(d => d.IsEffectivelyVisible);
+            var asked = 0;
+            view.ClipboardOf = _ =>
+            {
+                asked++;
+                throw new System.Runtime.InteropServices.COMException("OpenClipboard failed", unchecked((int)0x800401D0));
+            };
+            var copy = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Copy");
+
+            copy.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Until(() => ui.Shell.Toast is not null);
+
+            Assert.Equal((1, "Something went wrong."), (asked, ui.Shell.Toast!.Text));
+            Assert.False(dialog.Copied);
+            Assert.Same(dialog, ui.Shell.Modal);
+            Assert.Null(escaped);
+        }
+        finally
+        {
+            Dispatcher.UIThread.UnhandledException -= Seen;
             window.Close();
         }
     }

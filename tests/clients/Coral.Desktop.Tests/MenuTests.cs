@@ -121,10 +121,10 @@ public class MenuTests
         Assert.DoesNotContain("Analyse again", Labels(_shell.AlbumMenu(album)));
 
         _shell.IsAdmin = true;
-        Assert.Equal(["—", "Track details", "Analyse again", "Don’t recommend this track"], Labels(_shell.TrackMenu(new TrackTarget(Make.Track("A")))).TakeLast(4));
+        Assert.Equal(["—", "Track details", "Edit tags", "Analyse again", "Don’t recommend this track"], Labels(_shell.TrackMenu(new TrackTarget(Make.Track("A")))).TakeLast(5));
         Assert.DoesNotContain("Analyse again", Labels(_shell.TrackMenu(new TrackTarget(Make.Track("Short", seconds: 30)))));
         Assert.DoesNotContain("Analyse again", Labels(_shell.TrackMenu(new TrackTarget(Make.Track("Long", seconds: 16 * 60)))));
-        Assert.Equal(["—", "Analyse again"], Labels(_shell.AlbumMenu(album)).TakeLast(2));
+        Assert.Equal(["—", "Edit tags", "Analyse again"], Labels(_shell.AlbumMenu(album)).TakeLast(3));
     }
 
     [Fact]

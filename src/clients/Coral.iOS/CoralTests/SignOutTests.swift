@@ -1,3 +1,4 @@
+@preconcurrency import ActivityKit
 import HTTPTypes
 import MediaPlayer
 import OpenAPIRuntime
@@ -8,134 +9,7 @@ import XCTest
 /// Task 488: Sign out stops the music and deletes the downloads, and only the session signed in now can sign the app
 /// out. No server: a fake transport answers every request, and mpv's events are fed by hand.
 @MainActor
-final class SignOutTests: XCTestCase {
-    /// Notes each request's operation and answers with what the test sets.
-    final class FakeServer: ClientTransport {
-        private struct State { var calls: [String] = []; var status: [String: Int] = [:]; var held: Set<String> = []; var bodies: [String: String] = [:]; var paths: [String: [String]] = [:] }
-        private let state = Mutex(State())
-        var calls: [String] { state.withLock { $0.calls } }
-        /// The paths this operation was called with, in order.
-        func paths(_ operation: String) -> [String] { state.withLock { $0.paths[operation] ?? [] } }
-        /// From now on this operation gets this code.
-        func answer(_ operation: String, _ status: Int, body: String = "") { state.withLock { $0.status[operation] = status; $0.bodies[operation] = body } }
-        /// This operation is not answered until `release`.
-        func hold(_ operation: String) { state.withLock { _ = $0.held.insert(operation) } }
-        func release(_ operation: String) { state.withLock { _ = $0.held.remove(operation) } }
-
-        func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
-            state.withLock { $0.calls.append(operationID); $0.paths[operationID, default: []].append(request.path ?? "") }
-            while state.withLock({ $0.held.contains(operationID) || $0.held.contains("*") }) { try await Task.sleep(for: .milliseconds(5)) }
-            let (code, text) = state.withLock { ($0.status[operationID] ?? 204, $0.bodies[operationID] ?? "") }
-            return (HTTPResponse(status: .init(code: code), headerFields: text.isEmpty ? [:] : [.contentType: "application/json"]),
-                    text.isEmpty ? nil : HTTPBody(text))
-        }
-    }
-
-    /// A hub that keeps what it is told.
-    final class FakeHub: PlaybackHub {
-        var calls: [(target: String, args: [any Encodable])] = []
-        var stopped = 0
-        var answers = true
-        override var fresh: Bool { true }
-        override func invoke(_ target: String, _ args: any Encodable...) async throws -> Data {
-            calls.append((target, args))
-            while !answers, stopped == 0 { try await Task.sleep(for: .milliseconds(5)) }
-            if stopped > 0 { throw HubError(message: "Disconnected", lostConnection: true) }
-            return Data("null".utf8)
-        }
-        override func stop() { stopped += 1 }
-    }
-
-    private static let keys = ["server", "username", "deviceId", "localSignIn", "authLog"]
-    private var saved: [String: Any] = [:]
-    private var savedTokens: [String: String] = [:]
-    private var root: URL!
-    private var folder: URL { root.appending(path: "Downloads", directoryHint: .isDirectory) }
-    private var marks: UserDefaults!
-    private var server: FakeServer!
-    private var transfers: FakeTransport!
-    private var store: DownloadStore!
-    private var app: AppModel!
-    private var player: Player!
-    private var remote: RemoteControl!
-
-    override func setUp() async throws {
-        for k in Self.keys { saved[k] = UserDefaults.standard.object(forKey: k); UserDefaults.standard.removeObject(forKey: k) }
-        for k in ["token", "refreshToken"] { savedTokens[k] = Keychain.get(k); Keychain.set(nil, for: k) }
-        root = FileManager.default.temporaryDirectory.appending(path: "SignOutTests-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        marks = UserDefaults(suiteName: root.lastPathComponent)
-        server = FakeServer()
-        await launch()
-    }
-
-    /// A fresh app on the same folder, as after a relaunch.
-    private func launch(running: [RunningDownload] = []) async {
-        transfers = FakeTransport()
-        transfers.tasks = running
-        store = DownloadStore(database: root.appending(path: "Coral.sqlite"), folder: folder)
-        app = AppModel(store: nil, downloads: Downloads(store: store, folder: folder, transport: transfers, defaults: marks),
-                       transport: server)
-        player = Player(silentOutput: FakeSilentOutput())
-        remote = RemoteControl(player: player)
-        player.app = app; remote.app = app; app.player = player; app.remote = remote; app.reachability.remote = remote
-        player.autoplay = false
-        await app.downloads.ready()
-        try? await Task.sleep(for: .milliseconds(200))  // mpv's first events
-    }
-
-    override func tearDown() async throws {
-        server.release("*")
-        await app.downloads.ready()
-        await store.close()
-        app = nil; player = nil; remote = nil
-        for k in Self.keys { UserDefaults.standard.set(saved[k], forKey: k) }
-        for k in ["token", "refreshToken"] { Keychain.set(savedTokens[k], for: k) }
-        marks.removePersistentDomain(forName: root.lastPathComponent)
-        try? FileManager.default.removeItem(at: root)
-    }
-
-    // MARK: Helpers
-
-    private static let userA = "0a000000-0000-0000-0000-00000000000a", userB = "0b000000-0000-0000-0000-00000000000b"
-
-    private func signIn(id: String = userA, name: String = "anna", token: String = "t1", at url: String = "http://one.test") throws {
-        let json = """
-            {"user":{"id":"\(id)","username":"\(name)","role":"User","hasPassword":true},
-             "deviceId":"0d000000-0000-0000-0000-00000000000d","accessToken":"\(token)","refreshToken":"r-\(token)"}
-            """
-        try app.start(JSONDecoder().decode(LoginResponse.self, from: Data(json.utf8)), at: XCTUnwrap(URL(string: url)), local: false)
-    }
-
-    private func play(seconds: Double = 5) {
-        player.play(tracks: [PlayerNowPlayingTests.track(1), PlayerNowPlayingTests.track(2)], from: "Test")
-        hear(seconds)
-    }
-
-    private func hear(_ seconds: Double) {
-        player.handleForTesting(.pause(false))
-        for t in stride(from: 0, through: seconds + 0.25, by: 0.25) { player.handleForTesting(.timePos(t)) }
-    }
-
-    private func eventually(_ what: String, _ condition: () -> Bool) async {
-        let end = Date().addingTimeInterval(3)
-        while !condition(), Date() < end { try? await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(condition(), what)
-    }
-
-    private var log: [String] { (UserDefaults.standard.stringArray(forKey: "authLog") ?? []).map { String($0.split(separator: " ", maxSplits: 1).last ?? "") } }
-
-    private func assertPlayerEmpty() {
-        XCTAssertTrue(player.queue.isEmpty)
-        XCTAssertNil(player.index)
-        XCTAssertNil(player.current)
-        XCTAssertNil(player.publishedNowPlaying)
-        XCTAssertNil(MPNowPlayingInfoCenter.default().nowPlayingInfo)
-        XCTAssertTrue(player.paused)
-        XCTAssertNil(player.playId)
-        XCTAssertTrue(player.recommendations.isEmpty)
-    }
-
+final class SignOutTests: SignOutTestCase {
     // MARK: Music
 
     func testSignOutStopsTheMusicAndClearsThePlayer() throws {
@@ -247,6 +121,44 @@ final class SignOutTests: XCTestCase {
         XCTAssertEqual(app.downloads.account.userId, Self.userB)
     }
 
+    // MARK: The library
+
+    func testTheLibraryLoadsAfterASignOutDuringALoad() async throws {
+        let (oldAnswer, answerOld) = AsyncStream<Never>.makeStream(), (newAnswer, answerNew) = AsyncStream<Never>.makeStream()
+        let asked = Mutex<[String]>([])
+        try signIn()
+        let old = Task {
+            await app.loadLibrary {
+                asked.withLock { $0.append("old") }
+                for await _ in oldAnswer {}
+                return .init(albums: [LibraryStoreTests.album("old")], artists: nil)
+            }
+        }
+        await eventually("the old session's load didn't start") { asked.withLock { $0 } == ["old"] }
+        app.signOut()
+        try signIn(id: Self.userB, name: "bo", token: "t2")
+        let new = Task {
+            await app.loadLibrary {
+                asked.withLock { $0.append("new") }
+                for await _ in newAnswer {}
+                return .init(albums: [LibraryStoreTests.album("new")], artists: nil)
+            }
+        }
+        await eventually("the new session's load didn't start") { asked.withLock { $0 } == ["old", "new"] }
+
+        answerOld.finish()
+        let oldLoaded = await old.value
+        XCTAssertFalse(oldLoaded)
+        XCTAssertTrue(app.albums.isEmpty, "the old session's albums are shown")
+        XCTAssertTrue(app.catalog.loading, "the old load's end marked the new one as finished")
+
+        answerNew.finish()
+        let newLoaded = await new.value
+        XCTAssertTrue(newLoaded)
+        XCTAssertEqual(app.albums.map(\.id), ["new"])
+        XCTAssertFalse(app.catalog.loading)
+    }
+
     // MARK: Play on
 
     func testTheLastReportSaysPausedAndDisconnectDoesNotCutItOff() async throws {
@@ -336,7 +248,7 @@ final class SignOutTests: XCTestCase {
         XCTAssertTrue(app.downloads.flights.isEmpty)
         await app.downloads.ready()
         XCTAssertEqual(files, ["notes.txt"])
-        XCTAssertFalse(app.downloads.account.deleting)
+        XCTAssertNil(app.downloads.account.deleting)
         let rows = await store.load().items
         XCTAssertTrue(rows.isEmpty)
     }
@@ -350,7 +262,7 @@ final class SignOutTests: XCTestCase {
         app.signOut()
         XCTAssertNil(app.api)
         XCTAssertTrue(transfers.cancelledAll)
-        XCTAssertTrue(app.downloads.account.deleting)
+        XCTAssertNotNil(app.downloads.account.deleting)
         await assertDownloadsGone()
         await eventually("no logout") { server.calls.contains("Logout") }
         XCTAssertEqual(server.calls.filter { ["CancelSyncJob", "Logout"].contains($0) }, ["CancelSyncJob", "Logout"])
@@ -361,7 +273,7 @@ final class SignOutTests: XCTestCase {
         try await download()
         // As the app is closed right after Sign out: the mark is saved, and nothing is deleted yet.
         await store.close()
-        DownloadsAccount(defaults: marks).mark(deleting: true)
+        PhoneAccount(defaults: marks).mark(deleting: .rowsAndFiles)
         let tag = DownloadTag(item: "track:\(Self.track(1).id)", track: Self.track(2).id, container: "flac")
         await launch(running: [RunningDownload(id: 7, tag: tag, bytes: 5)])
         await eventually("the saved session didn't use the fake server") { server.calls.contains("GetCurrentUser") }
@@ -411,7 +323,7 @@ final class SignOutTests: XCTestCase {
 
     func testWhoseDownloadsTheyAre() {
         func other(_ savedId: String?, _ lastName: String?) -> Bool {
-            let account = DownloadsAccount(defaults: marks)
+            let account = PhoneAccount(defaults: marks)
             if let savedId { account.save(savedId) } else { account.forget() }
             return account.isOther(id: "a", name: "anna", lastName: lastName)
         }
@@ -492,5 +404,83 @@ final class SignOutTests: XCTestCase {
         await eventually("never started") { transfers.started.count == before + 1 }
         let rows = await store.load().items
         XCTAssertEqual(rows.count, 1, "the new download's row")
+    }
+
+    // MARK: A delete that takes long (task 504)
+
+    /// Track 1 on the phone, Sign out, then bo's first download, while the files are still being deleted.
+    private func queueDuringTheDelete() async throws -> () -> Void {
+        try signIn()
+        try await download()
+        let go = Atomic(false)
+        transfers.ending = { while !go.load(ordering: .relaxed) { try? await Task.sleep(for: .milliseconds(5)) } }
+        app.signOut()
+        try signIn(id: Self.userB, name: "bo", token: "t2")
+        app.downloads.download(track: Self.track(3), artwork: nil, quality: "original")
+        return { go.store(true, ordering: .relaxed) }
+    }
+
+    func testADownloadQueuedDuringTheDeleteIsThereAfterARelaunch() async throws {
+        let finish = try await queueDuringTheDelete()
+        await eventually("the rows aren't gone") { app.account.deleting == .files }
+        _ = await store.flush()
+        XCTAssertEqual(files.count, 2, "the files are gone already")
+        // Coral is closed now, and opened again.
+        let old = store!, oldLibrary = library!
+        await launch()
+        XCTAssertEqual(app.downloads.items.map(\.scopeId), [Self.track(3).id])
+        XCTAssertEqual(files, ["notes.txt"])
+        XCTAssertNil(app.account.deleting)
+        finish()
+        await old.close()
+        await oldLibrary.close()
+    }
+
+    /// Two deletes at once: the first one's end doesn't clear the second one's mark.
+    func testTheLastDeleteClearsTheMark() async throws {
+        let finish = try await queueDuringTheDelete()
+        app.downloads.removeAll()
+        XCTAssertEqual(app.account.deleting, .rowsAndFiles)
+        finish()
+        await assertDownloadsGone()
+    }
+
+    // MARK: Live Activity (task 504)
+
+    /// A download whose cover is still loading. Returns a function that lets the cover come.
+    private func downloadWithASlowCover() throws -> () -> Void {
+        try signIn()
+        let d = app.downloads, go = Atomic(false)
+        d.live.loadCover = { _ in
+            while !go.load(ordering: .relaxed) { try? await Task.sleep(for: .milliseconds(5)) }
+            return nil
+        }
+        let cover = Artwork(small: "/c.png", medium: "/c.png", original: "/c.png", colors: [])
+        d.download(track: Self.track(1), artwork: cover, quality: "original")
+        return { go.store(true, ordering: .relaxed) }
+    }
+
+    func testNoActivityComesAfterSignOut() async throws {
+        let coverComes = try downloadWithASlowCover()
+        app.downloads.live.wake()
+        try await Task.sleep(for: .milliseconds(100))
+        app.signOut()
+        await app.downloads.ready()
+        coverComes()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(app.downloads.live.last)
+        XCTAssertTrue(Activity<DownloadActivityAttributes>.activities.filter { $0.activityState == .active }.isEmpty)
+    }
+
+    /// The same for an update that the download session asked for.
+    func testNoActivityComesFromALateRefresh() async throws {
+        let coverComes = try downloadWithASlowCover(), live = app.downloads.live
+        let refresh = Task { await live.refresh() }
+        try await Task.sleep(for: .milliseconds(100))
+        app.signOut()
+        await app.downloads.ready()
+        coverComes()
+        await refresh.value
+        XCTAssertNil(live.last)
     }
 }

@@ -24,10 +24,12 @@ public record SetUserRoleRequest(UserRole Role);
 public class UsersController : ControllerBase
 {
     private readonly IUserService _userService;
+    private readonly LibraryHubAdmins _hubAdmins;
 
-    public UsersController(IUserService userService)
+    public UsersController(IUserService userService, LibraryHubAdmins hubAdmins)
     {
         _userService = userService;
+        _hubAdmins = hubAdmins;
     }
 
     [HttpGet]
@@ -76,6 +78,7 @@ public class UsersController : ControllerBase
     public async Task<ActionResult<UserDto>> SetUserRole(Guid userId, [FromBody] SetUserRoleRequest request)
     {
         var outcome = await _userService.SetRoleAsync(userId, request.Role);
+        if (outcome == SetRoleOutcome.Updated) _hubAdmins.RoleChanged(userId, request.Role == UserRole.Admin);
         return outcome switch
         {
             SetRoleOutcome.NotFound => NotFound(new ApiError("User not found.")),

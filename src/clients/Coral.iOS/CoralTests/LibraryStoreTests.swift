@@ -52,7 +52,7 @@ final class LibraryStoreTests: XCTestCase {
         return t
     }
 
-    nonisolated private static func album(_ id: String, name: String? = nil, created: Double = 0) -> Album {
+    nonisolated static func album(_ id: String, name: String? = nil, created: Double = 0) -> Album {
         Album(id: id, name: name ?? "Album \(id)", artists: [.init(id: "ar1", name: "ar1", favorited: false)], releaseYear: 2021,
               createdAt: Date(timeIntervalSince1970: created), favorited: false)
     }
@@ -60,7 +60,7 @@ final class LibraryStoreTests: XCTestCase {
     nonisolated private static func detail(_ id: String, tracks: [Int]) -> AlbumDetail {
         let a = album(id)
         return AlbumDetail(id: id, name: a.name, artists: a.artists, _type: a._type, releaseYear: a.releaseYear, artworks: nil,
-                           createdAt: a.createdAt, favorited: false, tracks: tracks.map { track($0, album: id) }, genres: [])
+                           createdAt: a.createdAt, favorited: false, genres: [], tracks: tracks.map { track($0, album: id) })
     }
 
     nonisolated private static func artist(_ id: String, name: String? = nil, releases: Int32 = 1) -> ArtistListItem {
@@ -319,7 +319,7 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(l.pinned, ["/art/1/medium"])
     }
 
-    func testSignOutClearsTheLibraryAndKeepsTheHistory() async {
+    func testA401ClearsTheLibraryAndKeepsTheHistory() async {
         let s = store()
         _ = await s.load()
         s.send(.played(Self.track(1), at: 10))
@@ -334,6 +334,41 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertTrue(l.details.isEmpty); XCTAssertTrue(l.albums.isEmpty); XCTAssertNil(l.artists)
         XCTAssertNil(l.playlists); XCTAssertTrue(l.playlistDetails.isEmpty)
         XCTAssertEqual(l.history.songs, ["t1": 1])
+    }
+
+    /// Also an old `history` default that can't be read, so no later build brings it back.
+    func testClearingTheHistory() async throws {
+        defaults.set(Data("no history".utf8), forKey: History.key)
+        let s = store()
+        s.send(.played(Self.track(1), at: 10))
+        let before = await s.load()
+        XCTAssertEqual(before.history.songs, ["t1": 1])
+        s.send(.clearHistory)
+        let l = await relaunch(s).load()
+        XCTAssertTrue(l.history.songs.isEmpty); XCTAssertTrue(l.history.albums.isEmpty); XCTAssertTrue(l.history.artists.isEmpty)
+        XCTAssertNil(l.history.lastAlbum)
+        XCTAssertNil(defaults.data(forKey: History.key))
+    }
+
+    /// On a new phone both stores open the new database at the same moment. Neither may fail: it would save nothing until
+    /// the next launch.
+    func testBothStoresOpenANewDatabaseAtOnce() async {
+        for n in 0..<25 {
+            let file = root.appending(path: "New-\(n).sqlite")
+            let downloads = DownloadStore(database: file, folder: root)
+            let library = LibraryStore(database: file, offline: offline, defaults: suite)
+            library.send(.played(Self.track(1), at: 10))
+            async let first = downloads.load()
+            async let second = library.load()
+            let (_, l) = await (first, second)
+            XCTAssertEqual(l.history.songs, ["t1": 1], "database \(n)")
+            let writes = await downloads.flush().writes
+            downloads.send(.landed(.init(track: "t1", container: "flac", size: 1)))
+            let after = await downloads.flush().writes
+            XCTAssertEqual(after, writes + 1, "database \(n)")
+            await downloads.close()
+            await library.close()
+        }
     }
 
     func testPruneKeepsDownloadedAndRecentAlbums() async {
@@ -466,6 +501,49 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertNil(app.playlists.list, "the old account's playlists stay gone")
         let l = await s.load()
         XCTAssertEqual(l.albums.map(\.id), albums.map(\.id), "every album row is written again")
+    }
+
+    // MARK: Tracks hidden from recommendations
+
+    func testHiddenTracksComeBackAfterARelaunchAndFollowEachChange() async {
+        let s = store()
+        s.send(.hidden(["t1", "t2"]))
+        let before = await s.flush().changes
+        s.send(.hidden(["t1", "t2"]))
+        do { let v = await s.flush().changes; XCTAssertEqual(v, before, "the same list writes no row") }
+        s.send(.hidden(["t2", "t3"]))
+        do { let v = await s.flush().changes - before; XCTAssertEqual(v, 2, "one row in, one row out") }
+        s.send(.hide("t4", true))
+        s.send(.hide("t2", false))
+        // A launch with no server.
+        let app = AppModel(store: await relaunch(s))
+        await app.catalog.restoring?.value
+        XCTAssertEqual(app.recommendations.hidden, ["t3", "t4"])
+    }
+
+    func testTheServersHiddenTracksWinOverTheSavedOnes() async {
+        let s = store()
+        s.send(.hidden(["old"]))
+        let app = AppModel(store: s)
+        app.recommendations.sync(["new"])
+        await app.catalog.restoring?.value
+        XCTAssertEqual(app.recommendations.hidden, ["new"])
+        let l = await s.load()
+        XCTAssertEqual(l.hidden, ["new"])
+    }
+
+    func testSignOutClearsTheHiddenTracks() async {
+        let s = store()
+        s.send(.hidden(["t1"]))
+        // It comes while the launch still loads.
+        let app = AppModel(store: s)
+        await Task.yield()
+        app.recommendations.reset()
+        app.forgetLibrary()
+        await app.catalog.restoring?.value
+        XCTAssertTrue(app.recommendations.hidden.isEmpty)
+        let l = await s.load()
+        XCTAssertTrue(l.hidden.isEmpty)
     }
 
     func testAFailedArtistListKeepsTheLastOne() async {

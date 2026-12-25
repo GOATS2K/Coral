@@ -13,12 +13,14 @@ export type PlaylistSummary = Schemas['PlaylistSummaryDto']
 export type Playlist = Schemas['PlaylistDto']
 export type User = Schemas['UserDto']
 
-/** An API failure, carrying the server's ApiError message when there is one. */
+/** An API failure, carrying the server's ApiError message when there is one, and its data. */
 export class APIError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  readonly data: unknown
+  constructor(status: number, message: string, data?: unknown) {
     super(message)
     this.status = status
+    this.data = data
   }
 }
 
@@ -51,13 +53,15 @@ const errors: Middleware = {
     if (response.ok) return undefined
     if (response.status === 401 && !schemaPath.startsWith('/api/Auth/') && sentIn.get(request) === session) onUnauthorized?.()
     let message = `The server answered with an error (${response.status}).`
+    let data: unknown
     try {
-      const body = (await response.clone().json()) as { error?: string; message?: string }
+      const body = (await response.clone().json()) as { error?: string; message?: string; data?: unknown }
       message = body.error ?? body.message ?? message
+      data = body.data
     } catch {
       // not JSON
     }
-    throw new APIError(response.status, message)
+    throw new APIError(response.status, message, data)
   },
 }
 

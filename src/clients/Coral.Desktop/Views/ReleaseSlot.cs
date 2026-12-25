@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
+using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
@@ -51,7 +52,7 @@ public sealed class ReleaseSlot : Decorator
     private void Update()
     {
         if (Release is not { } release) return;
-        if (Within(LoadAhead) && this.FindAncestorOfType<ArtistView>()?.DataContext is ArtistPageViewModel page) _ = page.LoadBlock(release);
+        if (Within(LoadAhead) && this.FindAncestorOfType<ArtistView>()?.DataContext is ArtistPageViewModel page) page.LoadBlock(release).Forget();
         var draw = Within(DrawAhead);
         if (draw && Child != _view)
         {

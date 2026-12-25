@@ -145,6 +145,13 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/history/recent`.
     /// - Remark: Generated from `#/paths//api/history/recent/get(RecentlyPlayed)`.
     func recentlyPlayed(_ input: Operations.RecentlyPlayed.Input) async throws -> Operations.RecentlyPlayed.Output
+    /// The albums the current user played most.
+    ///
+    /// Ranked by the user's plays of each album's tracks, summed, counting only plays the user listened to for half the track or 4 minutes (plays without a listened time count); ties broken by the most recent play. Empty when the user has no history. limit is 1-100.
+    ///
+    /// - Remark: HTTP `GET /api/history/albums/most-played`.
+    /// - Remark: Generated from `#/paths//api/history/albums/most-played/get(MostPlayedAlbums)`.
+    func mostPlayedAlbums(_ input: Operations.MostPlayedAlbums.Input) async throws -> Operations.MostPlayedAlbums.Output
     /// Every music folder with its track count, last check and running scan, by path.
     ///
     /// - Remark: HTTP `GET /api/music-folders`.
@@ -252,9 +259,16 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/stream/tracks/{trackId}`.
     /// - Remark: Generated from `#/paths//api/stream/tracks/{trackId}/get(GetStream)`.
     func getStream(_ input: Operations.GetStream.Input) async throws -> Operations.GetStream.Output
-    /// - Remark: HTTP `GET /api/tracks`.
-    /// - Remark: Generated from `#/paths//api/tracks/get(Tracks)`.
-    func tracks(_ input: Operations.Tracks.Input) async throws -> Operations.Tracks.Output
+    /// One page of the Tracks list, sorted and found on the server, with the total for this Find.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/page`.
+    /// - Remark: Generated from `#/paths//api/tracks/page/get(TrackPage)`.
+    func trackPage(_ input: Operations.TrackPage.Input) async throws -> Operations.TrackPage.Output
+    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/shuffle`.
+    /// - Remark: Generated from `#/paths//api/tracks/shuffle/get(Shuffle)`.
+    func shuffle(_ input: Operations.Shuffle.Input) async throws -> Operations.Shuffle.Output
     /// - Remark: HTTP `GET /api/tracks/{trackId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/recommendations/get(RecommendationsForTrack)`.
     func recommendationsForTrack(_ input: Operations.RecommendationsForTrack.Input) async throws -> Operations.RecommendationsForTrack.Output
@@ -624,6 +638,21 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// The albums the current user played most.
+    ///
+    /// Ranked by the user's plays of each album's tracks, summed, counting only plays the user listened to for half the track or 4 minutes (plays without a listened time count); ties broken by the most recent play. Empty when the user has no history. limit is 1-100.
+    ///
+    /// - Remark: HTTP `GET /api/history/albums/most-played`.
+    /// - Remark: Generated from `#/paths//api/history/albums/most-played/get(MostPlayedAlbums)`.
+    internal func mostPlayedAlbums(
+        query: Operations.MostPlayedAlbums.Input.Query = .init(),
+        headers: Operations.MostPlayedAlbums.Input.Headers = .init()
+    ) async throws -> Operations.MostPlayedAlbums.Output {
+        try await mostPlayedAlbums(Operations.MostPlayedAlbums.Input(
+            query: query,
+            headers: headers
+        ))
+    }
     /// Every music folder with its track count, last check and running scan, by path.
     ///
     /// - Remark: HTTP `GET /api/music-folders`.
@@ -877,10 +906,31 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// - Remark: HTTP `GET /api/tracks`.
-    /// - Remark: Generated from `#/paths//api/tracks/get(Tracks)`.
-    internal func tracks(headers: Operations.Tracks.Input.Headers = .init()) async throws -> Operations.Tracks.Output {
-        try await tracks(Operations.Tracks.Input(headers: headers))
+    /// One page of the Tracks list, sorted and found on the server, with the total for this Find.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/page`.
+    /// - Remark: Generated from `#/paths//api/tracks/page/get(TrackPage)`.
+    internal func trackPage(
+        query: Operations.TrackPage.Input.Query = .init(),
+        headers: Operations.TrackPage.Input.Headers = .init()
+    ) async throws -> Operations.TrackPage.Output {
+        try await trackPage(Operations.TrackPage.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/shuffle`.
+    /// - Remark: Generated from `#/paths//api/tracks/shuffle/get(Shuffle)`.
+    internal func shuffle(
+        query: Operations.Shuffle.Input.Query = .init(),
+        headers: Operations.Shuffle.Input.Headers = .init()
+    ) async throws -> Operations.Shuffle.Output {
+        try await shuffle(Operations.Shuffle.Input(
+            query: query,
+            headers: headers
+        ))
     }
     /// - Remark: HTTP `GET /api/tracks/{trackId}/recommendations`.
     /// - Remark: Generated from `#/paths//api/tracks/{trackId}/recommendations/get(RecommendationsForTrack)`.

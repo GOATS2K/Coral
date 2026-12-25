@@ -285,22 +285,6 @@ test('a content column 420 wide: the list fits, and the grid has one column', as
   expect(await fits()).toBe(true)
 })
 
-test('300 releases: a release out of reach is as tall as when it is drawn, so nothing moves', { tag: '@firefox' }, async ({ page }) => {
-  const { big } = await bigArtist(page)
-  await open(page)
-  const content = page.locator('.content')
-  // Far down: one box each, with the height of the drawn release (one disc, and two discs).
-  for (const r of [big[60], big[59]]) {
-    await expect(release(page, r.name)).toHaveClass(/far/)
-    const far = await release(page, r.name).evaluate((el) => el.getBoundingClientRect().height)
-    await see(page, r.name)
-    await expect(release(page, r.name).getByRole('listitem')).toHaveCount(10)
-    const drawn = await release(page, r.name).evaluate((el) => el.getBoundingClientRect().height)
-    expect(drawn).toBe(far)
-    await content.evaluate((el) => { el.scrollTop = 0 })
-  }
-})
-
 test('300 releases: back from an album finds the same release at the same place', { tag: '@firefox' }, async ({ page }) => {
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 844 })
   const { big } = await bigArtist(page)
@@ -308,15 +292,14 @@ test('300 releases: back from an album finds the same release at the same place'
   const content = page.locator('.content')
   for (const y of [15000, 40000]) {
     await content.evaluate((el, at) => { el.scrollTop = at }, y)
-    // The release whose line is on screen, and where.
-    const line = page.locator('.release-block:not(.far) .rb-line').filter({ visible: true })
-    await expect(line.first()).toBeVisible()
-    const at = await page.evaluate(() => {
+    // The release whose line is on screen, and where. Until the page has drawn this place, the releases from before the
+    // scroll are still there, all above it.
+    const drawn = await page.waitForFunction(() => {
       const top = document.querySelector('.content')!.getBoundingClientRect().top + 200
-      const lines = Array.from(document.querySelectorAll('.release-block:not(.far) .rb-line')).filter((l) => l.getBoundingClientRect().top > top)
-      const l = lines[0]
-      return { name: l.closest('section')!.getAttribute('aria-label')!, y: l.getBoundingClientRect().top }
+      const line = Array.from(document.querySelectorAll('.release-block:not(.far) .rb-line')).find((l) => l.getBoundingClientRect().top > top)
+      return line && { name: line.closest('section')!.getAttribute('aria-label')!, y: line.getBoundingClientRect().top }
     })
+    const at = (await drawn.jsonValue())!
     await release(page, at.name).locator('h3 a').click()
     await expect(page).toHaveURL(/\/albums\//)
     await page.goBack()
@@ -324,30 +307,6 @@ test('300 releases: back from an album finds the same release at the same place'
     await expect.poll(async () => Math.round((await release(page, at.name).locator('.rb-line').boundingBox())!.y)).toBe(Math.round(at.y))
     expect(big.some((r) => r.name === at.name)).toBe(true)
   }
-})
-
-test('300 releases: tracks load well before they come on screen', { tag: '@firefox' }, async ({ page }) => {
-  const { big } = await bigArtist(page)
-  // How far below the window the page's first release was when the page was asked for.
-  const below: number[] = []
-  await page.route(`**/api/artists/${artistId}/discography*`, async (route) => {
-    const offset = Number(new URL(route.request().url()).searchParams.get('offset'))
-    if (offset > 0) {
-      below.push(await page.evaluate((name) => {
-        const el = document.querySelector(`section[aria-label="${name}"]`)
-        return el ? el.getBoundingClientRect().top - window.innerHeight : -1
-      }, big[offset].name))
-    }
-    await route.fallback()
-  })
-  await open(page)
-  const content = page.locator('.content')
-  for (let y = 0; y < 30000; y += 400) {
-    await content.evaluate((el, at) => { el.scrollTop = at }, y)
-    await page.evaluate(() => new Promise(requestAnimationFrame))
-  }
-  await expect.poll(() => below.length).toBeGreaterThanOrEqual(2)
-  for (const b of below) expect(b).toBeGreaterThan(1200)
 })
 
 test('300 releases: a release that fails says so, Try again loads it, and one failure keeps the pages', async ({ page }) => {

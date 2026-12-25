@@ -53,10 +53,17 @@ public partial class MainWindow : Window
         // capture once the menu is up un-presses it (Button.OnPointerCaptureLost).
         AddHandler(PointerPressedEvent, (_, e) => _pressing = e.Pointer, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, OnSideButton, RoutingStrategies.Tunnel, handledEventsToo: true);
+        // Ctrl/⌘-click and Shift-click pick track rows, ahead of the row's own press, so they never play.
+        AddHandler(PointerPressedEvent, OnRowPressed, RoutingStrategies.Tunnel);
         AddHandler(Gestures.HoldingEvent, (_, e) =>
         {
             if (e is { HoldingState: HoldingState.Started, Handled: true }) _pressing?.Capture(null);
         }, handledEventsToo: true);
+        // Esc clears picked rows; a dialog's Esc is handled first.
+        KeyDown += (_, e) =>
+        {
+            if (!e.Handled && e.Key == Key.Escape && Shell?.ClearPick() == true) e.Handled = true;
+        };
         // Esc takes a banner that stays (went offline) away; a dialog's Esc is handled first.
         KeyDown += (_, e) =>
         {
@@ -75,6 +82,15 @@ public partial class MainWindow : Window
                 : e is { Key: Key.None, PhysicalKey: PhysicalKey.BrowserForward } ? Key.BrowserForward
                 : e.Key;
             if (e.Key == Key.Space) _spaceTaken = false;
+            // Ctrl/⌘+Space on a focused track row adds or removes it from the pick.
+            if (e.Key == Key.Space && e.KeyModifiers == ShellViewModel.PickModifier && !typing
+                && FocusManager?.GetFocusedElement() is Button { DataContext: TrackRowViewModel row } focused && focused.Classes.Contains("tr")
+                && shell.PickClick(row, focused.FindAncestorOfType<ItemsControl>()?.ItemsSource, ShellViewModel.PickModifier))
+            {
+                e.Handled = true;
+                _spaceTaken = true;
+                return;
+            }
             // Ctrl + and Ctrl − zoom, also while typing: no text field uses them.
             if (shell.HandleZoomKey(e.Key, e.KeySymbol, e.KeyModifiers))
             {
@@ -180,7 +196,7 @@ public partial class MainWindow : Window
             OpenWhereItWas(shell.Prefs.Window);
             UpdateLayoutMode();
             // The library on this computer: its folders come from the system's folder picker.
-            shell.PickFolder = () => FolderPicker.Pick(StorageProvider);
+            shell.PickFolders = () => FolderPicker.PickSeveral(StorageProvider);
             shell.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ShellViewModel.Modal)) QuickSearchFocus(shell.Modal);
@@ -441,6 +457,17 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>A left press on a track row: with Ctrl/⌘ or Shift it picks and the row doesn't press (no play); a plain one clears the pick.</summary>
+    private void OnRowPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (Shell is not { } shell || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if ((e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is not { DataContext: TrackRowViewModel row } button
+            || !button.Classes.Contains("tr")) return;
+        if (!shell.PickClick(row, button.FindAncestorOfType<ItemsControl>()?.ItemsSource, e.KeyModifiers)) return;
+        button.Focus(NavigationMethod.Pointer);
+        e.Handled = true;
+    }
+
     private static bool IsMenuSource(Control c) =>
         c.Classes.Contains("menuSource") || c is Button && (c.Classes.Contains("tr") || c.Classes.Contains("card") || c.Classes.Contains("cell") || c.Classes.Contains("lr"));
 
@@ -698,7 +725,8 @@ public partial class MainWindow : Window
             CloseToDock();
             return;
         }
-        SavePlace();
+        // Caught here: the error net keeps the app running, and then no window could be closed.
+        Services.Guard.Attempt(SavePlace, "saving the window's place");
     }
 
     private void CloseToDock()

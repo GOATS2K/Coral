@@ -474,11 +474,13 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
         var albums = Api.FavoriteAlbums();
         var artists = Api.FavoriteArtists();
         await Task.WhenAll(tracks, albums, artists);
-        _tracks = tracks.Result.Tracks.OrderBy(t => t.Position).Select(t => t.Track).ToList();
-        var rows = _tracks.Select((t, i) => new TrackRowViewModel(t, i, t.ArtistLine(), Shell.AlbumArt(t.Album.Id),
-            () => Shell.Play(_tracks, i, new PlaybackContext(PlaybackContextKind.Favourites, Guid.Empty)))).ToList();
-        // Lowest position first, so each lands on its place among all rows
-        foreach (var g in (tracks.Result.Gone ?? []).OrderBy(g => g.Position)) rows.Insert(Math.Min(g.Position, rows.Count), TrackRowViewModel.OfGone(g, g.Position, Shell));
+        var entries = tracks.Result.Tracks.OrderBy(t => t.Position).ToList();
+        _tracks = entries.Select(t => t.Track).ToList();
+        // By position, which can have gaps: a greyed row goes between the tracks around it
+        var rows = entries.Select((e, i) => new PlacedRow(e.Position, new TrackRowViewModel(e.Track, i, e.Track.ArtistLine(), Shell.AlbumArt(e.Track.Album.Id),
+                () => Shell.Play(_tracks, i, new PlaybackContext(PlaybackContextKind.Favourites, Guid.Empty)))))
+            .Concat((tracks.Result.Gone ?? []).Select(g => new PlacedRow(g.Position, TrackRowViewModel.OfGone(g, g.Position, Shell))))
+            .OrderBy(r => r.Position).Select(r => r.Row).ToList();
         AllGone = _tracks.Count == 0 && rows.Count > 0;
         Tracks.ShowInstead(rows);
         _albums = albums.Result.Select(a => Shell.AlbumCard(a)).ToList();
@@ -490,6 +492,8 @@ public sealed partial class FavouritesPageViewModel(ShellViewModel shell) : Page
         Resort();
         PlayerChanged();
     }
+
+    private sealed record PlacedRow(int Position, TrackRowViewModel Row);
 
     public override void Resort()
     {

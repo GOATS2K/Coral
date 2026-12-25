@@ -32,11 +32,11 @@ import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 
 /** Rows with 40px art, title, artist and duration (Playlist, Favourites, Tracks). */
-function TrackList({ tracks, context, all, menuFor, onPlay, gone = [], goneMenu: menuForGone }: {
+function TrackList({ tracks, context, all, menuFor, onPlay, positions = [], gone = [], goneMenu: menuForGone }: {
   tracks: Track[]; context: { kind: 'playlist' | 'favourites' | 'tracks'; id: string }; all?: Track[]; menuFor?: (t: Track, i: number) => MenuSpec
   onPlay?: (i: number) => void
-  /** The greyed rows, by position, and their menu. */
-  gone?: GoneTrack[]; goneMenu?: (t: GoneTrack) => MenuSpec
+  /** Each track's place in the stored list, which can have gaps. The greyed rows go between them, with their menu. */
+  positions?: number[]; gone?: GoneTrack[]; goneMenu?: (t: GoneTrack) => MenuSpec
 }) {
   const current = useAtomValue(currentAtom)
   const playing = useAtomValue(contextAtom)
@@ -46,8 +46,8 @@ function TrackList({ tracks, context, all, menuFor, onPlay, gone = [], goneMenu:
     <TrackRow key={`${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
       onPlay={() => onPlay ? onPlay(i) : engine.playTracks(queue, i, context)} menu={() => menuFor ? menuFor(t, i) : trackMenu(t)} />
   ))
-  // Lowest position first, so each lands on its place among all rows.
-  if (menuForGone) for (const g of gone) rows.splice(g.position, 0, <GoneRow key={g.id} track={g} menu={() => menuForGone(g)} />)
+  // Lowest position first: after the tracks before it and the greyed rows already in.
+  if (menuForGone) gone.forEach((g, i) => rows.splice(positions.filter((p) => p < g.position).length + i, 0, <GoneRow key={g.id} track={g} menu={() => menuForGone(g)} />))
   return (
     <PickList.Provider value={tracks}>
     <div role="list" className="tracks">
@@ -86,7 +86,7 @@ export function Playlist() {
             onShuffle={() => engine.playTracks(tracks, 0, { kind: 'playlist', id: p.id }, true)} />
         </div>
       </div>
-      <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }} gone={gone} goneMenu={(t) => goneMenu(t, p.id)}
+      <TrackList tracks={tracks} context={{ kind: 'playlist', id: p.id }} positions={entries.map((x) => x.position)} gone={gone} goneMenu={(t) => goneMenu(t, p.id)}
         menuFor={(t, i) => trackMenu(t, { playlist: { id: p.id, entryId: entries[i].id } })} />
       {tracks.length > 0 && <PlaylistMoreLikeThis playlist={p} trackCount={tracks.length} />}
     </Page>
@@ -225,7 +225,8 @@ export function Favourites() {
   const tracks = useServer(keys.favourite('tracks'), () => get(api.GET('/api/favorites/tracks')))
   const albums = useServer(keys.favourite('albums'), async () => remember(await get(api.GET('/api/favorites/albums'))))
   const artists = useServer(keys.favourite('artists'), () => get(api.GET('/api/favorites/artists')))
-  const list = useMemo(() => [...(tracks.data?.tracks ?? [])].sort((a, b) => a.position - b.position).map((x) => x.track), [tracks.data])
+  const entries = useMemo(() => [...(tracks.data?.tracks ?? [])].sort((a, b) => a.position - b.position), [tracks.data])
+  const list = useMemo(() => entries.map((x) => x.track), [entries])
   const gone = tracks.data?.gone ?? []
   // A tab is empty once its list has loaded with nothing in it: the chips stay, Play and Shuffle go.
   const shown = { Tracks: tracks.data && list.length + gone.length, Albums: albums.data?.length, Artists: artists.data?.length }[tab]
@@ -240,7 +241,7 @@ export function Favourites() {
         {!empty && <PlayShuffle tracks={list} context={{ kind: 'favourites', id: 'favourites' }} off={!list.length && gone.length > 0} />}
       </div>
       {empty && <EmptyLine>{favEmpty[tab]}</EmptyLine>}
-      {tab === 'Tracks' && <TrackList tracks={list} context={{ kind: 'favourites', id: 'favourites' }} gone={gone} goneMenu={(t) => goneMenu(t)} />}
+      {tab === 'Tracks' && <TrackList tracks={list} context={{ kind: 'favourites', id: 'favourites' }} positions={entries.map((x) => x.position)} gone={gone} goneMenu={(t) => goneMenu(t)} />}
       {tab === 'Albums' && <div className="cards wrap">{(albums.data ?? []).map((a) => <AlbumCard key={a.id} album={a} />)}</div>}
       {tab === 'Artists' && (
         <div className="artist-grid">{[...(artists.data ?? [])].sort((a, b) => byName(a.name, b.name)).map((a) => <ArtistCell key={a.id} id={a.id} name={a.name} releases={a.releaseCount} favorited={a.favorited} />)}</div>

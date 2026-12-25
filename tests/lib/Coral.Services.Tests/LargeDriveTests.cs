@@ -24,6 +24,9 @@ public class LargeDriveTests : IDisposable
 
     private static string Id(string kind, string n) => $"'{kind}-0000-4000-8000-' || printf('%012X', {n})";
 
+    /// <summary>Each play was recommended from a track far away in the list, which is written down in another part of it.</summary>
+    private static readonly string Seed = $"(n * 7919 + 1) % {Tracks}";
+
     [Fact]
     public async Task EveryTrackIsRemembered_AndGetsItsPlayBack()
     {
@@ -50,7 +53,7 @@ public class LargeDriveTests : IDisposable
             CREATE TABLE N AS WITH RECURSIVE x(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM x WHERE n < {Tracks - 1}) SELECT n FROM x;
             INSERT INTO AudioMetadata (Id, Bitrate, Codec, SampleRate) VALUES ({Id("99999999", "0")}, 900, 'FLAC', 44100);
             {tracks}
-            INSERT INTO TrackPlays (Id, UserId, TrackId, PlayedAt) SELECT {Id("FFFFFFFF", "n")}, '{user.ToString().ToUpperInvariant()}', {Id("BBBBBBBB", "n")}, '2026-05-01 12:00:00' FROM N;
+            INSERT INTO TrackPlays (Id, UserId, TrackId, PlayedAt, SeedTrackId) SELECT {Id("FFFFFFFF", "n")}, '{user.ToString().ToUpperInvariant()}', {Id("BBBBBBBB", "n")}, '2026-05-01 12:00:00', {Id("BBBBBBBB", Seed)} FROM N;
             INSERT INTO PlaylistTracks (Id, PlaylistId, TrackId, Position) SELECT {Id("CCCCCCCC", "n")}, '{list.ToString().ToUpperInvariant()}', {Id("BBBBBBBB", "n")}, n FROM N;
             """);
         var (artwork, embeddings) = (Substitute.For<IArtworkService>(), Substitute.For<IEmbeddingService>());
@@ -67,5 +70,7 @@ public class LargeDriveTests : IDisposable
         await memory.RecallAlbumsAndArtists();
         Assert.Equal((Tracks, 0, 0), (await db.TrackPlays.CountAsync(), await db.RememberedTracks.CountAsync(), await db.RememberedAlbums.CountAsync()));
         Assert.Empty(await GoneTracks.Of(db, list));
+        Assert.Equal(Tracks, await db.Database.SqlQueryRaw<int>(
+            $"SELECT count(*) AS Value FROM N JOIN TrackPlays p ON p.TrackId = {Id("BBBBBBBB", "n")} WHERE p.SeedTrackId = {Id("BBBBBBBB", Seed)}").SingleAsync());
     }
 }

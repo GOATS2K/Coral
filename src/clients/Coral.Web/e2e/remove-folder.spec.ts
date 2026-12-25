@@ -51,9 +51,9 @@ test('one track, no tracks, and a failure', async ({ page, server }) => {
 })
 
 /** "Night Drive" with the tracks at these places gone. The last one's file alone is. */
-async function withGone(page: Page, gone: number[]) {
+async function withGone(page: Page, gone: number[], positions = [0, 1, 2]) {
   const tracks = albums[0].tracks.slice(0, 3)
-  const entry = (i: number) => ({ id: `00000000-0000-4000-8000-0000000e000${i}`, position: i, addedAt: '2026-12-10T12:00:00Z' })
+  const entry = (i: number) => ({ id: `00000000-0000-4000-8000-0000000e000${i}`, position: positions[i], addedAt: '2026-12-10T12:00:00Z' })
   const removed: string[] = []
   const list = () => {
     const at = tracks.map((track, i) => ({ track, i, ...entry(i) })).filter((e) => !removed.includes(e.id))
@@ -103,6 +103,17 @@ test('a track that is gone keeps its place, greyed, and playing skips it', async
   await expect(page.getByRole('menuitem')).toHaveText(['Remove from playlist'])
   await page.getByRole('menuitem').click()
   await expect(rows).toHaveCount(2)
+})
+
+test('a greyed row keeps its place when positions have gaps', async ({ page }) => {
+  // Older servers left the gap of a deleted row
+  const tracks = await withGone(page, [1], [0, 5, 6])
+  for (const path of [`/playlists/${playlistId}`, '/favourites']) {
+    await page.goto(path)
+    const rows = page.locator('.tracks .tr')
+    await expect(rows).toHaveCount(3)
+    for (const [i, t] of tracks.entries()) await expect(rows.nth(i)).toHaveAccessibleName(t.title)
+  }
 })
 
 test('Next goes past a greyed row', async ({ page, isMobile }) => {

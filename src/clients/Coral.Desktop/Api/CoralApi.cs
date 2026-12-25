@@ -52,6 +52,8 @@ public interface ICoralApi
     Task<IReadOnlyList<TrackDto>> AllTracks(CancellationToken ct = default);
     /// <summary>One page of the Tracks list, sorted and found on the server, with the total for this Find.</summary>
     Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default);
+    /// <summary>The ids of a range of the Tracks list, in its sort and Find: a pick over rows not loaded.</summary>
+    Task<IReadOnlyList<Guid>> TrackIds(TrackSort sort, string find, int offset, int count, CancellationToken ct = default);
     /// <summary>
     /// Up to <paramref name="limit"/> tracks in random order. Empty Find: the library without tracks over 20 minutes
     /// and hidden tracks; else exactly the Tracks list's matches.
@@ -156,6 +158,22 @@ public interface ICoralApi
     /// <summary>Analyse again (admins): key, BPM and mood. Answers how many tracks are queued.</summary>
     Task<AnalysisQueuedDto> AnalyseTrack(Guid trackId, CancellationToken ct = default);
     Task<AnalysisQueuedDto> AnalyseAlbum(Guid albumId, CancellationToken ct = default);
+
+    // The tag editor (admins; others get 403).
+    /// <summary>The tags of the tracks, in the order asked for.</summary>
+    Task<IReadOnlyList<TrackTagsDto>> ReadTags(IReadOnlyList<Guid> trackIds, CancellationToken ct = default);
+    /// <summary>One save, one undo, a result per file. A tag not sent stays; "" removes it.</summary>
+    /// <param name="remember">False for "Save in Coral" in the not-saved dialog: where the next save goes stays.</param>
+    Task<TagsSaveResultDto> SaveTags(IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken ct = default, bool remember = true);
+    /// <summary>The main artists, guests and remixers Coral reads from an artist and a title, as the scan will.</summary>
+    Task<IReadOnlyList<CreditDto>> PreviewCredits(string? artist, string? title, CancellationToken ct = default);
+    /// <summary>Takes back the user's last save of tags.</summary>
+    Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default);
+    /// <summary>How far the user's save is ("38 of 200"), or null when none runs.</summary>
+    Task<SaveProgressDto?> SaveProgress(CancellationToken ct = default);
+    /// <summary>Where changes go and the recent templates; never cached.</summary>
+    Task<TagEditorSettingsDto> TagEditorSettings(CancellationToken ct = default);
+    Task SaveTagEditorSettings(TagEditorSettingsDto settings, CancellationToken ct = default);
 
     // Downloads
     /// <summary>Plans a download: the job lists each track with its signed link and size.</summary>
@@ -422,6 +440,9 @@ public sealed class CoralApi : ICoralApi
     public Task<TrackPageDto> TrackPage(TrackSort sort, string find, int offset, int limit, CancellationToken ct = default) =>
         Get<TrackPageDto>($"api/tracks/page?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&limit={limit}", ct);
 
+    public Task<IReadOnlyList<Guid>> TrackIds(TrackSort sort, string find, int offset, int count, CancellationToken ct = default) =>
+        Get<IReadOnlyList<Guid>>($"api/tracks/ids?sort={sort}&find={Uri.EscapeDataString(find)}&offset={offset}&count={count}", ct);
+
     public Task<IReadOnlyList<SimpleTrackDto>> Shuffle(string find, int limit, CancellationToken ct = default) =>
         Get<IReadOnlyList<SimpleTrackDto>>($"api/tracks/shuffle?find={Uri.EscapeDataString(find)}&limit={limit}", ct);
 
@@ -660,6 +681,30 @@ public sealed class CoralApi : ICoralApi
 
     public async Task<IReadOnlyList<ArtistListItemDto>> SearchArtists(string query, int limit, CancellationToken ct = default) =>
         (await Get<ArtistListItemDtoPaginatedQuery>($"api/artists?search={Uri.EscapeDataString(query)}&limit={limit}", ct)).Data;
+
+    // MARK: Tag editor
+
+    public Task<IReadOnlyList<TrackTagsDto>> ReadTags(IReadOnlyList<Guid> trackIds, CancellationToken ct = default) =>
+        Call<IReadOnlyList<TrackTagsDto>>(HttpMethod.Post, "api/tracks/tags/read", new TrackIdsRequestDto { TrackIds = trackIds }, ct);
+
+    public Task<TagsSaveResultDto> SaveTags(IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken ct = default, bool remember = true) =>
+        Call<TagsSaveResultDto>(HttpMethod.Patch, "api/tracks/tags", new TagsBatchSaveDto { Tracks = changes, SaveTo = saveTo, Remember = remember }, ct);
+
+    public Task<IReadOnlyList<CreditDto>> PreviewCredits(string? artist, string? title, CancellationToken ct = default) =>
+        Call<IReadOnlyList<CreditDto>>(HttpMethod.Post, "api/tracks/tags/credits/preview", new CreditsRequestDto { Artist = artist, Title = title }, ct);
+
+    public Task<TagsSaveResultDto> UndoTags(CancellationToken ct = default) =>
+        Call<TagsSaveResultDto>(HttpMethod.Post, "api/tracks/tags/undo", null, ct);
+
+    public Task<SaveProgressDto?> SaveProgress(CancellationToken ct = default) =>
+        Authorized(() => new HttpRequestMessage(HttpMethod.Get, "api/tracks/tags/progress"),
+            async r => r.StatusCode == System.Net.HttpStatusCode.NoContent ? null : await Read<SaveProgressDto?>(r, ct), ct);
+
+    public Task<TagEditorSettingsDto> TagEditorSettings(CancellationToken ct = default) =>
+        Call<TagEditorSettingsDto>(HttpMethod.Get, "api/tracks/tags/settings", null, ct);
+
+    public Task SaveTagEditorSettings(TagEditorSettingsDto settings, CancellationToken ct = default) =>
+        Send(() => Request(HttpMethod.Put, "api/tracks/tags/settings", settings), ct);
 
     // MARK: Plumbing
 

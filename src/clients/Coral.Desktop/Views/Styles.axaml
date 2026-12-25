@@ -764,6 +764,10 @@
   <Style Selector="Button.tr.menuOpen :is(Control).restOnly">
     <Setter Property="IsVisible" Value="False" />
   </Style>
+  <!-- A picked row (Ctrl/⌘-click, Shift-click): the Pill fill, also on hover and while its menu is open. -->
+  <Style Selector="Button.tr.picked">
+    <Setter Property="Background" Value="{DynamicResource Pill}" />
+  </Style>
   <Style Selector="Button.cell.menuOpen, Button.lr.menuOpen">
     <Setter Property="Background" Value="{DynamicResource RowHover}" />
   </Style>

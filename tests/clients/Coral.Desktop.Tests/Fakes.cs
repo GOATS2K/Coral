@@ -13,6 +13,7 @@ internal sealed class FakeEngine : IAudioEngine
     public List<Uri> Playlist { get; } = [];
 
     public ChannelReader<EngineEvent> Events => _events.Reader;
+    public void Raise(EngineEvent e) => _events.Writer.TryWrite(e);
 
     /// <summary>Entries a later Replace took the place of (<see cref="IAudioEngine.IsReplaced"/>).</summary>
     public HashSet<long> Replaced { get; } = [];

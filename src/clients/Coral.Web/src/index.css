@@ -994,7 +994,7 @@ dialog.dlg.wizard { width: 520px; margin-top: 120px; }
 .td-meter > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .td-empty { margin: 0; font-size: 15px; line-height: 22px; color: var(--secondary); }
 .td-pct { width: 40px; text-align: right; }
-/* A filename or a folder: the whole text under its label, on as many lines as it needs. */
+/* A filename, a folder or an MD5: the whole text under its label, on as many lines as it needs. */
 .td-row.td-long { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; height: auto; padding: 12px 16px; line-height: 20px; }
 .td-long dd { display: block; overflow-wrap: anywhere; user-select: text; font-size: 13px; line-height: 18px; }
 /* The title, × and track stay; the lists scroll under them, with the scroll bar at the dialog's edge. */

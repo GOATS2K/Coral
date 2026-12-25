@@ -67,16 +67,16 @@ export function TrackDetailsDialog() {
   )
 }
 
-/** What the server says about a track's file. The folder is there for admins only. */
-interface TrackFile { fileName: string; sizeInBytes: number; folder?: string | null }
+/** What the server says about a track's file. The folder is there for admins only, the MD5 of the uncompressed audio for FLAC files. */
+interface TrackFile { fileName: string; sizeInBytes: number; folder?: string | null; audioMd5?: string | null }
 
-/** The format comes with the track, so it shows at once. The size, filename and folder follow from the server. */
+/** The format comes with the track, so it shows at once. The size, filename, folder and MD5 follow from the server. */
 function FileSection({ track }: { track: Track }) {
   // Design only: the request is added when the server has it.
   const { data: file } = useQuery<TrackFile>({ queryKey: keys.trackFile(track.id), queryFn: skipToken })
   const rows = formatRows(track.format)
   if (file && file.sizeInBytes > 0) rows.push(['Size', bytes(file.sizeInBytes)])
-  const names = file ? [['Filename', file.fileName], ['Folder', file.folder]].filter(([, v]) => v) : []
+  const names = file ? [['Filename', file.fileName], ['Folder', file.folder], ['Audio MD5', file.audioMd5]].filter(([, v]) => v) : []
   if (!rows.length && !names.length) return null
   return (
     <>

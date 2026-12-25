@@ -409,7 +409,8 @@ public class HistoryService : IHistoryService
         return recommendations;
     }
 
-    public static string AlbumRecommendationsCacheKey(Guid albumId) => $"album_recs:{albumId}";
+    /// <summary>The answers hold the albums' artwork addresses, so a changed cover makes new keys.</summary>
+    public static string AlbumRecommendationsCacheKey(Guid albumId) => $"album_recs:{ArtworkService.CoversChanged}:{albumId}";
 
     public async Task<List<SimpleAlbumDto>> GetMostPlayedAlbums(Guid userId, int limit)
     {

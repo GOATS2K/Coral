@@ -445,6 +445,7 @@ The menu look, with a checkmark column. The check column is 18 wide and stays em
   - Centred as the toast is: on the window, over Play. Its bottom is 108 from the window bottom. Padding 12 12 12 16 with a button, 12 16 without. Gap 12, at most 520 wide (the desktop can't-play banner 560, so its second line stays on one line), r12, the toast's floating glass. It grows past 48px when needed.
   - The glyph is 20px, secondary. First line 15/20 600, second line 13/18 secondary.
   - The button is a 32px pill, padding 0 16, full radius, 13/600, 8 from the text. "Play here" uses the Accent fill. "Play on…" uses the Pill fill.
+  - Desktop: a toast with a glyph and a pill can have one line ("Something went wrong."). It is 48px high with the banner's sides: padding 8 8 8 16.
   - A long title wraps the first line to at most two lines. If it still doesn’t fit, only the title shortens with "…", so the rest of the line always shows (for example "For Your Sampling Pleasure A. B… isn’t downloaded"). Use the full title, including "(feat. …)".
 
 ### Dialogs
@@ -1132,6 +1133,16 @@ When the audio engine (libmpv) doesn't load (the DLL is missing, broken or the w
   - **LoadFailed:** title "Coral can’t load libmpv". Body: "Coral needs libmpv to play music. It didn’t load, so music can’t play on this computer. You can browse and play on your other devices." Box: the path, then a plain reason ("It was built for a different processor." / "It’s missing a library it needs." / "The system blocked it."). The raw loader text goes to the log only. An unrecognised error shows the path alone. A missing symbol (an older libmpv) gives the reason "It’s an older version Coral can’t use."
   - **StartFailed:** title "Coral can’t start libmpv". Body: "Coral needs libmpv to play music. It didn’t start, so music can’t play on this computer. You can browse and play on your other devices." Box: "libmpv said" / the mpv error string. With no error string, the box is the single line "It couldn’t create a player."
 - **Buttons:** "Show log" (glass) opens the log folder with coral-desktop.log selected, and the dialog stays open. "Continue" (accent) closes it. Enter and Esc close it, and focus starts on Continue.
+
+### Errors
+
+For an error nobody expected. A failed click has its own words ("Couldn’t reach the server.").
+- All three are toasts with the 20px warning glyph and a "Show log" pill in the Pill fill, which shows coral-desktop.log selected in its folder. No stack traces on screen.
+- **Error in the window:** "Something went wrong." for 4 seconds. The app goes on. The same error shows it once per run.
+- **Next start after a crash:** "Coral closed unexpectedly". It stays until Show log, Esc or music plays. A kill or a power cut shows nothing.
+- **Settings can’t be read:** "Coral can’t read your settings" / "Coral now uses the default settings.". It stays the same way.
+- **Coral can’t open its window:** the system’s message box, titled "Coral can’t start": "Coral can’t write to this folder: <path>" or "Something went wrong. The log is here: <path>".
+- Desktop toasts show over every page, sign-in and setup too, and over an open dialog.
 
 ### Not on desktop yet
 

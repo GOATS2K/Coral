@@ -25,11 +25,20 @@ final class UnsentPlaysTests: SignOutTestCase {
         try signIn()
         for r in requests { app.unsent.add(UnsentPlay(r, seconds: heard)) }
         await app.unsent.send(try XCTUnwrap(app.api))
-        // Signing in sends too. Both must have failed before the plays get through again.
-        await eventually("sent once only") { starts.count == before + 2 }
-        try? await Task.sleep(for: .milliseconds(50))
+        await eventually("not tried") { starts.count >= before + 2 }
+        try await quiet()
         XCTAssertEqual(app.unsent.plays.count, requests.count)
         server.rule(nil)
+    }
+
+    /// Signing in sends too, and two failures can make the app offline until a probe answers, which sends again. All of that
+    /// must have failed before the plays get through.
+    private func quiet() async throws {
+        var seen = 0
+        while seen != starts.count || app.offline {
+            seen = starts.count
+            try await Task.sleep(for: .milliseconds(150))
+        }
     }
 
     private func send() async throws { await app.unsent.send(try XCTUnwrap(app.api)) }
@@ -48,6 +57,7 @@ final class UnsentPlaysTests: SignOutTestCase {
         play(seconds: 5)
         player.handleForTesting(.pause(true))
         await eventually("not kept with its seconds") { app.unsent.plays.first?.seconds == 5 }
+        try await quiet()
         let id = try XCTUnwrap(player.playId).hub
         let failed = starts.count
         let saved = await rows()

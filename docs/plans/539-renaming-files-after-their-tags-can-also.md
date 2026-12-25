@@ -92,8 +92,15 @@ One rule, for making a folder, Undo and recovery. Walk up from the wanted folder
 - That folder is empty, and Coral has tracks in it: away. An unplugged drive leaves such a folder.
 - Otherwise the missing folder may be made.
 
-For the forward move "away" gives `Unreachable`, and the file keeps its name. After a crash, a file at neither end waits when
-its folder is away. It does not count as gone.
+For the forward move "away" gives `Unreachable`, and the file keeps its name.
+
+Recovery asks about the file first and about the folder last:
+
+1. The file is at one of the step's two ends, with the size and time written down: that end is where it is. Nothing is away.
+   An old folder that is empty because its last file just left is therefore normal, also while the database still has the
+   track there.
+2. The file is at neither end, and the folder of one of them is away: the operation waits.
+3. The file is at neither end, and no folder is away: the file is gone. The operation ends without it and blocks nobody.
 
 ### The move
 
@@ -115,19 +122,26 @@ Track ids stay, so plays, favourites, playlists and analysis stay.
 
 - Undo runs the steps in reverse: the image, then the files. It makes the old folder again when the rule above allows it, and
   the folders it empties go.
-- After a crash the operation goes back, as in #537. The check "can its folder be reached" uses the rule above, since Coral
-  may have removed the old folder itself.
+- After a crash each step is matched with the disk in the order above, and the paths in the database follow. Then the
+  operation goes back, as in #537. The empty-folder rule is asked only after that, so the old folder that the stop left empty
+  counts as reachable and the file goes back into it.
 
 ### Moving and removing a music folder
 
 - Both run in ScanWorker's one queue, so they never overlap. No lock.
 - `DELETE` marks the folder before its job runs. A move that starts in between is refused with the existing line "Coral
   doesn’t have this music folder."
-- **A stop in the middle of a move, then the drive goes away, then the folder is removed.** Two things go wrong today: the
-  operation stays open and blocks every later tag save of that user, and the file is at a path that nobody remembers. So the
-  operation is put aside in the journal under an id of its own. When the folder is added again it goes back before the scan:
-  the file returns to its old path, and #505 gives the track back with its plays. For this the file goes back also when the
-  database has neither of its paths.
+- **A stop in the middle of a move, then the drive goes away, then the folder is removed.** Without a change, the open
+  operation would block every later tag save of that user. So it is put aside in the journal under an id of its own. When the
+  folder is added again, ScanWorker recovers it before the scan reads the folder.
+- **What #505 remembers moves with the file.** In that case the tracks are remembered at mixed paths: files that moved before
+  the stop at the new one, the file of the stop at the old one. So a step changes the path everywhere in one transaction:
+  in `AudioFiles`, and in `RememberedTracks` for the same track id, or for the same path and size. The album key follows in
+  both places too (`Album.GroupKey` and `RememberedAlbum.GroupKey`). Another file's memory at that path stays as it is.
+  - The recovery then moves each file back and its memory with it. The scan finds every file where its memory says.
+  - An Undo that was cut off goes on in the same way.
+  - A step may run when the track is in the library or in the memory at the file's path. When it is in neither, the file stays.
+  - The same holds without a removal, when a scan remembers the tracks of an unplugged drive inside a music folder.
 
 ## Files
 
@@ -155,9 +169,14 @@ Server, real files in a temporary music folder:
   same for Undo.
 - Another drive (`/dev/shm` on Linux, skipped elsewhere): the file stays, and there is no copy.
 - A stop after the rename and before the database, once for a move and once for its Undo: the next start puts it right.
+- The same stop on the only file of a folder: the old folder is empty and the database has the track there. The next start
+  puts the file back, a tag save works after it, and a scan loses no track. A file deleted meanwhile from
+  a folder with other files blocks nobody.
 - `DELETE` before a waiting move: refused. A move that waits before `DELETE`: it ends first, then the folder leaves.
   Added again: everything is back at the new paths.
-- The stop, away, removed, added again case: a tag save works meanwhile, and the plays come back.
+- Three files, a stop at the second, drive away, folder removed: a tag save works meanwhile. Added again and scanned: all
+  three have their ids, plays, favourites and playlist places, and the album its id. Once for a move, once for its Undo, and
+  once with an unplugged drive and no removal. Another file's memory at one of the paths is unchanged.
 
 Web: unit cases in `templates.json` (folders, `\`, "AC/DC", empty parts). Playwright, phone and desktop: move and Undo with
 the folder sent, several folders, a file that stays, "Album folder", the error, no headings without `/`.
@@ -180,6 +199,8 @@ Known limits:
 
 - A template that changes only the case of a folder's name changes nothing.
 - A file without a disc number that leaves `CD2` has no disc number any more. Coral read it from the folder.
+- After a stop, somebody deletes the moved file and its folder is empty then: this looks like a drive that is away, so the
+  operation waits. It ends when the file is back or the music folder is removed.
 - An empty drive folder that Coral has no tracks in looks like any empty folder.
 
 ## Next tasks
@@ -188,5 +209,5 @@ Known limits:
 
 ## Size
 
-About 330 lines of app code: 210 on the server, 75 in the web app (25 written, on this branch), 45 in the desktop app.
+About 350 lines of app code: 230 on the server, 75 in the web app (25 written, on this branch), 45 in the desktop app.
 Generated files are not counted.

@@ -137,6 +137,21 @@ enum TestLibrary {
         return token
     }
 
+    /// Another user of the test server, made through the API: the name and the password. Skips when the token's user may
+    /// not add users.
+    static func secondUser(_ env: [String: String]) throws -> (user: String, password: String) {
+        let user = "second-\(Int.random(in: 1000...9999))", password = "second-password"
+        guard let s = env["CORAL_TEST_SERVER"], let server = URL(string: s), let token = sessionToken(env) else { throw XCTSkip(needsServer) }
+        var request = URLRequest(url: server.appending(path: "api/users"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["username": user, "password": password, "role": "User"])
+        // 201: made.
+        guard (TestHTTP.send(request).response as? HTTPURLResponse)?.statusCode == 201 else { throw XCTSkip("Couldn't add a second user to this server.") }
+        return (user, password)
+    }
+
     /// A new password session through the API: its access and refresh token, for a test of the session itself
     /// (CORAL_UITEST_SESSION_*, AppModel). Nil without CORAL_TEST_SERVER and CORAL_TEST_PASSWORD.
     static func passwordSession(_ env: [String: String]) -> PasswordSession? {

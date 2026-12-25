@@ -12,8 +12,10 @@ final class LibraryStore: Sendable {
     enum Change: Sendable {
         /// A track started: its play counts, its album's time and the last album.
         case played(Track, at: Double)
-        /// `-uitest-reset`: no history.
+        /// Sign out: no history.
         case clearHistory
+        /// The server's history (albums and artists): for each count the higher number stays.
+        case mergeHistory(History)
         /// An album page loaded new details.
         case detail(AlbumDetail, opened: Double)
         /// An album page loaded the details it already had.
@@ -150,7 +152,9 @@ extension RowDiff where T: Equatable {
 final class LibraryOwner {
     let path: URL
     let offline: URL
-    let defaultsSuite: String?
+    private let defaultsSuite: String?
+    /// Where older builds kept the history.
+    var defaults: UserDefaults? { defaultsSuite.map { UserDefaults(suiteName: $0) } ?? .standard }
     private var db: Database?
     private var opened = false
     private var stats = LibraryStore.Stats()
@@ -175,6 +179,8 @@ final class LibraryOwner {
             db = nil
             k.resume()
         case .change(let ch):
+            // An old history the import couldn't read or remove: a later launch would bring it back.
+            if case .clearHistory = ch { defaults?.removeObject(forKey: History.key) }
             guard let db = open() else { return }
             stats.writes += 1
             if pthread_main_np() != 0 { stats.writesOnMain += 1 }
@@ -328,6 +334,8 @@ final class LibraryOwner {
             try setValue("last_album", Data(t.album.id.utf8), db)
         case .clearHistory:
             try db.exec("DELETE FROM played_track; DELETE FROM played_album; DELETE FROM played_artist; DELETE FROM library_value WHERE key = 'last_album'")
+        case .mergeHistory(let h):
+            try merge(h, db)
         case .detail(let d, let opened):
             try db.run("INSERT OR REPLACE INTO album_detail (album_id, detail, opened) VALUES (?, ?, ?)",
                        .text(d.id), .blob(try encoder.encode(d)), .double(opened))
@@ -366,6 +374,18 @@ final class LibraryOwner {
         case .clearPlaylists:
             try db.exec("DELETE FROM playlist_entry; DELETE FROM playlist; DELETE FROM playlist_summary; DELETE FROM library_value WHERE key IN ('playlists_saved', 'favourites')")
         }
+    }
+
+    private func merge(_ h: History, _ db: Database) throws {
+        let album = try db.prepare("""
+            INSERT INTO played_album (album_id, plays, last_played) VALUES (?, ?, ?)
+            ON CONFLICT(album_id) DO UPDATE SET plays = MAX(plays, excluded.plays),
+                last_played = MAX(COALESCE(last_played, 0), COALESCE(excluded.last_played, 0))
+            """)
+        for (id, n) in h.albums { try album.run([.text(id), .int(Int64(n)), h.albumPlayed[id].map { .double($0) } ?? .null]) }
+        let artist = try db.prepare("INSERT INTO played_artist (artist_id, plays) VALUES (?, ?) ON CONFLICT(artist_id) DO UPDATE SET plays = MAX(plays, excluded.plays)")
+        for (id, n) in h.artists { try artist.run([.text(id), .int(Int64(n))]) }
+        if let last = h.lastAlbum, try value("last_album", db) == nil { try setValue("last_album", Data(last.utf8), db) }
     }
 
     /// A playlist's header row, and only its entry rows that changed (compared by their bytes).

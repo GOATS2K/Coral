@@ -85,6 +85,12 @@ final class AppModel {
 
     /// What was played on this phone, and Home's lists from it.
     let listening: Listening
+    /// Brings the history back from the server after sign-in.
+    @ObservationIgnored private let listeningRestore = ListeningRestore()
+    @ObservationIgnored private var historyClears = 0
+
+    /// Whose data is on the phone.
+    var account: PhoneAccount { downloads.account }
 
     /// The title a page shows in its navigation bar, and that the page above it carries on its back button (HIG).
     func title(_ r: Route) -> String {
@@ -138,13 +144,14 @@ final class AppModel {
         library.app = self
         trackShuffle.app = self
         offlineLibrary.app = self
+        listeningRestore.app = self
         #if DEBUG
         if CommandLine.arguments.contains("-uitest-reset") {
             Keychain.set(nil, for: "token")
             UserDefaults.standard.removeObject(forKey: "server")
             UserDefaults.standard.removeObject(forKey: "username")
             UserDefaults.standard.removeObject(forKey: "localSignIn")
-            self.downloads.account.forget()
+            account.forget()
             // Every test starts with Downloaded only off online, and on offline.
             for k in ["albumsDownloadedOnly", "artistsDownloadedOnly", "playlistsDownloadedOnly", "searchDownloadedOnly"] {
                 UserDefaults.standard.removeObject(forKey: k)
@@ -155,7 +162,9 @@ final class AppModel {
                 UserDefaults.standard.removeObject(forKey: k)
             }
             server = ""; username = ""
-            listening.reset()
+            clearHistory()
+            // The tests start with no history, also after a sign-in.
+            account.mark(historyMissing: false)
             // Every test starts with nothing on the phone; the tests that need a download make their own.
             self.downloads.removeAll()
         }
@@ -198,13 +207,15 @@ final class AppModel {
     /// Loads the saved library off the main thread and shows it in one step: the history first (the album order
     /// reads it), then the album and artist lists (signed in only, as before), the details and the playlists.
     private func restore() {
+        // Coral closed right after Sign out: the history goes before it is loaded.
+        if account.clearingHistory { clearHistory() }
         guard let store else { restored = true; return }
         // A sign-out during the load deletes these rows: the old account's lists and playlists are then not shown or
-        // kept as the next sign-in's base. (The history stays on sign-out, so it always applies.)
-        let generation = catalog.libraryGeneration
+        // kept as the next sign-in's base. The history stays after a 401, so it has its own check.
+        let generation = catalog.libraryGeneration, clears = listening.clears
         catalog.restoring = Task {
             let l = await store.load()
-            listening.apply(l.history)
+            if clears == listening.clears { listening.apply(l.history) }
             await catalog.restore(albums: l.albums, artists: l.artists, signedIn: api != nil, generation: generation)
             if generation == catalog.libraryGeneration {
                 offlineLibrary.apply(details: l.details, pinned: l.pinned)
@@ -250,8 +261,17 @@ final class AppModel {
     func start(_ res: LoginResponse, at url: URL, local: Bool) throws {
         let defaults = UserDefaults.standard
         guard let token = res.accessToken else { throw APIError.server("Couldn’t sign in. Try again.") }
-        // Before anything of the new session: downloads a 401 left here can belong to another account.
-        downloads.signedIn(id: res.user.id, name: res.user.username, lastName: defaults.string(forKey: "username"))
+        // Before anything of the new session: what a 401 left here can belong to another account.
+        let lastName = defaults.string(forKey: "username") ?? ""
+        if account.isOther(id: res.user.id, name: res.user.username, lastName: lastName) {
+            AuthLog.add("another account: deleting the earlier one's data")
+            downloads.removeAll()
+            clearHistory()
+        } else if account.userId == nil, lastName.isEmpty {
+            // The first sign-in on this phone.
+            account.mark(historyMissing: true)
+        }
+        account.save(res.user.id)
         recommendations.reset()
         Keychain.set(token, for: "token")
         Keychain.set(res.refreshToken, for: "refreshToken")
@@ -266,23 +286,41 @@ final class AppModel {
         downloads.resume()
     }
 
-    /// Sign out in Settings: ends the session and deletes the downloads.
-    func signOut() { endSession(deletingDownloads: true) }
+    /// Sign out in Settings: ends the session, and deletes the downloads and the listening history.
+    func signOut() { endSession(deletingData: true) }
 
-    /// The server ended the session (a 401). The downloads stay for the same account; another one that signs in
-    /// deletes them (`start`).
-    func sessionEnded() { endSession(deletingDownloads: false) }
+    /// The server ended the session (a 401). The downloads and the history stay for the same account; another one that
+    /// signs in deletes them (`start`).
+    func sessionEnded() { endSession(deletingData: false) }
+
+    /// The account's history goes, here and in the store: what was played and the recent searches. The mark stays
+    /// until the rows are gone.
+    private func clearHistory() {
+        account.mark(clearingHistory: true)
+        account.mark(historyMissing: true)
+        listening.clear()
+        catalog.historyChanged()
+        RecentSearches.clear()
+        historyClears += 1
+        let this = historyClears
+        Task {
+            _ = await store?.flush()
+            if this == historyClears { account.mark(clearingHistory: false) }
+        }
+    }
 
     /// The app is signed out when this returns. What was heard is sent after it, before the server's session ends;
     /// nobody waits for that, so a server that never answers changes nothing here.
-    private func endSession(deletingDownloads: Bool) {
+    private func endSession(deletingData: Bool) {
         guard let api else { return }
         AuthLog.add("sign out")
         session = nil
         // Play on first: its last report has the queue and the position.
         remote?.leave()
         let reports = player?.signedOut()
-        let jobs = deletingDownloads ? downloads.deleteAll() : nil
+        let jobs = deletingData ? downloads.deleteAll() : nil
+        listeningRestore.stop()
+        if deletingData { clearHistory() }
         favourites.reset()
         recommendations.reset()
         analysisNotice.reset()
@@ -332,7 +370,7 @@ final class AppModel {
             guard self.api === api else { return }
             role = user?.role
             // An app updated from a version that didn't save it.
-            if let user, downloads.account.userId == nil { downloads.account.save(user.id) }
+            if let user, account.userId == nil { account.save(user.id) }
         }
         let loaded = await catalog.loadLibrary {
             let all = try await api.run { try await $0.allAlbums().ok.body.json }
@@ -345,6 +383,7 @@ final class AppModel {
         guard loaded else { return }
         Task { await offlineLibrary.sync() }
         Task { await recommendations.load() }
+        listeningRestore.run()
     }
 
     // Offline, everything stays listed; what has no files on the phone is greyed (.4) and doesn't play.

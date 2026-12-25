@@ -146,6 +146,19 @@ test('problems show at their folders, and the list stays', async ({ page, server
   await expect(list(page)).toHaveCount(3)
 })
 
+test('Enter on “Unknown Album” adds the folder in the field', { tag: '@firefox' }, async ({ page, server }) => {
+  await pickFolders(page, '/music')
+  await field(page).fill('/srv')
+  await wizard(page).getByRole('radio', { name: 'Unknown Album' }).check()
+  await page.keyboard.press('Enter')
+  await expect(list(page)).toHaveCount(2)
+  await expect(field(page)).toHaveValue('')
+  expect(server.batches).toEqual([])
+  await button(page, 'Done').click()
+  await expect(wizard(page)).toHaveCount(0)
+  expect(server.batches[0]).toContainEqual({ path: '/srv', albumsWithoutName: 'UnknownAlbum' })
+})
+
 for (const added of [true, false]) {
   test(`Done gets no answer and the folders are ${added ? '' : 'not '}in Coral`, async ({ page, server }) => {
     await pickFolders(page, '/music')
@@ -275,6 +288,11 @@ test('a text selection that ends outside keeps the wizard; a press outside close
   await page.mouse.move(2, box.y + box.height / 2, { steps: 5 })
   await page.mouse.up()
   await expect(field(page)).toHaveValue('/srv/Music')
+  await expect(list(page)).toHaveCount(1)
+  // The dialog's own edge, inside its box
+  const edge = await wizard(page).boundingBox()
+  if (!edge) throw new Error('no dialog')
+  for (const [x, y] of [[8, 8], [edge.width - 8, edge.height - 8], [8, edge.height / 2]]) await page.mouse.click(edge.x + x, edge.y + y)
   await expect(list(page)).toHaveCount(1)
   await page.mouse.click(4, 4)
   await expect(wizard(page)).toHaveCount(0)

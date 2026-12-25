@@ -50,11 +50,11 @@ function YourFolders({ picked, refused, onRemove }: { picked: PickedFolder[]; re
   )
 }
 
-function NameChoice({ value, set }: { value: Names; set: (v: Names) => void }) {
+function NameChoice({ value, set, onKeyDown }: { value: Names; set: (v: Names) => void; onKeyDown?: (e: KeyboardEvent) => void }) {
   return (
     <>
       <p className="dlg-label" id="af-names">Albums without a name</p>
-      <div role="radiogroup" aria-labelledby="af-names" className="dlg-choices">
+      <div role="radiogroup" aria-labelledby="af-names" className="dlg-choices" onKeyDown={onKeyDown}>
         {([['FolderName', 'Use the folder’s name', 'Such as “Downloads”'], ['UnknownAlbum', 'Unknown Album', 'One for each artist']] as const).map(([v, label, rel]) => (
           <label key={v} className={`dlg-choice${value === v ? ' on' : ''}`}>
             <input type="radio" name="names" data-no-focus="" checked={value === v} onChange={() => set(v)} />
@@ -71,7 +71,7 @@ function Content({ m }: { m: AddMusic }) {
   // Another folder's list starts at its top.
   const browse = useRef<HTMLDivElement>(null)
   useEffect(() => { browse.current?.scrollTo(0, 0) }, [dirs])
-  // Enter adds the folder. With an empty field it is Done, but never for an Enter held down since the add.
+  // Enter adds the folder, in the field and on the choice for its albums. With an empty field it is Done, but never for an Enter held down since the add.
   const enter = (e: KeyboardEvent) => {
     if (e.key !== 'Enter' || (!m.path.trim() && !e.repeat)) return
     e.preventDefault()
@@ -97,7 +97,7 @@ function Content({ m }: { m: AddMusic }) {
         {dirs?.length === 0 && <p className="af-none">No folders in here.</p>}
         {m.dirsError && <p className="af-none" role="status">{m.dirsError}</p>}
       </div>
-      {picking && <NameChoice value={m.names} set={m.setNames} />}
+      {picking && <NameChoice value={m.names} set={m.setNames} onKeyDown={enter} />}
     </>
   )
 }

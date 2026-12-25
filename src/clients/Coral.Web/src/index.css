@@ -1424,6 +1424,30 @@ body.resizing .app * { backdrop-filter: none !important; }
 .te-keys { margin: 8px 0 0; padding-left: 74px; font-size: 12px; line-height: 16px; color: var(--secondary); }
 @media (max-width: 767px) { .te-keys { display: none; } }
 
+/* MARK: The cover, shown and replaced */
+.cv { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.cv-art { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
+div.cv-art { display: grid; place-items: center; }
+.cv-frame, .cv > .cv-art { position: relative; width: 400px; max-width: 100%; aspect-ratio: 1; height: auto; border-radius: 8px; box-shadow: var(--shadow-4); }
+.cv-hint { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: 8px; background: rgba(10, 13, 17, .62); color: #fff; font-size: 15px; font-weight: 600; opacity: 0; transition: opacity .15s; }
+.cv-frame:hover .cv-hint, .cv-frame:focus-visible .cv-hint, .cv-frame.over .cv-hint { opacity: 1; }
+.cv-frame.over { outline: 3px solid var(--accent); outline-offset: 4px; }
+.cv-under { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; min-height: 32px; }
+.cv-new { font-size: 13px; line-height: 18px; color: var(--secondary); }
+.cv-whole { margin: -8px 0 16px; font-size: 13px; line-height: 18px; color: var(--secondary); }
+dialog.dlg.cover-view { width: min(760px, calc(100dvh - 196px)); margin: auto; padding: 24px; }
+.cover-view .cv-frame, .cover-view .cv > .cv-art { width: 100%; box-shadow: none; }
+.hero > .art.hero-cover { padding: 0; overflow: hidden; }
+.hero-cover .hero-art { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.hero-cover div.hero-art { display: grid; place-items: center; }
+.hero > .art.hero-cover.over { outline: 3px solid var(--accent); outline-offset: 4px; }
+/* Room for the line that says who gets the cover */
+dialog.dlg.cover-view:has(.cv-whole) { width: min(760px, calc(100dvh - 222px)); }
+/* Here the cover is to be looked at: only a picture held over it darkens it. Replace is right below. */
+.cover-view .cv-frame:not(.over) .cv-hint { opacity: 0; }
+/* Narrow: Save to has a line of its own above the buttons, and so has what is wrong with a file. */
+@media (max-width: 767px) { .cover-view .dlg-buttons { flex-wrap: wrap; } .cv-under [role="alert"] { flex: 1 0 100%; text-align: center; } .cover-view .dlg-aside { flex: 1 0 100%; margin: 0 0 4px; } }
+
 /* MARK: Adding a music folder */
 /* A long path: its start is cut (right to left puts the dots there). The folder's name is always whole, and wraps. */
 .folder-path { position: relative; display: flex; flex: 1; min-width: 0; }

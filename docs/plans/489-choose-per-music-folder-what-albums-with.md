@@ -135,6 +135,7 @@ rows of the moved tracks and albums are written once at the end: the search trig
 each row. On a made-up library of the user's size (28,752 tracks, 5,052 albums, 1,948 loose files in 180 folders, 40,000
 labels and genres) a switch takes about 7 s, and a scan's end with nothing new takes as long as before (`AlbumNamesSpeedTests`,
 which checks the query plans).
+Task 507 made the triggers fast, so the search rows are now written through them.
 
 ## API
 

@@ -1,5 +1,6 @@
 using Coral.Dto.Mapping;
 using Coral.Database;
+using Coral.Database.Migrations;
 using Coral.Database.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -582,8 +583,8 @@ public class TestDatabase
 
         Context.SaveChanges();
 
-        // Populate SearchText and FTS tables after initial data is saved
-        PopulateSearchTextAndFts();
+        // The triggers fill the search tables
+        PopulateSearchText();
     }
 
     public void Dispose()
@@ -599,51 +600,12 @@ public class TestDatabase
         Context.Database.ExecuteSqlRaw("CREATE VIRTUAL TABLE IF NOT EXISTS AlbumSearch USING fts5(id UNINDEXED, search_text);");
         Context.Database.ExecuteSqlRaw("CREATE VIRTUAL TABLE IF NOT EXISTS ArtistSearch USING fts5(id UNINDEXED, search_text);");
 
-        // Create triggers for FTS sync
-        Context.Database.ExecuteSqlRaw(@"
-            CREATE TRIGGER IF NOT EXISTS Tracks_fts_ai AFTER INSERT ON Tracks BEGIN
-                INSERT INTO TrackSearch(id, search_text) VALUES (new.Id, new.SearchText);
-            END;");
-        Context.Database.ExecuteSqlRaw(@"
-            CREATE TRIGGER IF NOT EXISTS Tracks_fts_ad AFTER DELETE ON Tracks BEGIN
-                DELETE FROM TrackSearch WHERE id = old.Id;
-            END;");
-        Context.Database.ExecuteSqlRaw(@"
-            CREATE TRIGGER IF NOT EXISTS Tracks_fts_au AFTER UPDATE OF SearchText ON Tracks BEGIN
-                DELETE FROM TrackSearch WHERE id = old.Id;
-                INSERT INTO TrackSearch(id, search_text) VALUES (new.Id, new.SearchText);
-            END;");
-
-        Context.Database.ExecuteSqlRaw(@"
-            CREATE TRIGGER IF NOT EXISTS Albums_fts_ai AFTER INSERT ON Albums BEGIN
-                INSERT INTO AlbumSearch(id, search_text) VALUES (new.Id, new.SearchText);
-            END;");
-        Context.Database.ExecuteSqlRaw(@"
-            CREATE TRIGGER IF NOT EXISTS Albums_fts_ad AFTER DELETE ON Albums BEGIN
-                DELETE FROM AlbumSearch WHERE id = old.Id;
-            END;");
-        Context.Database.ExecuteSqlRaw(@"
-            CREATE TRIGGER IF NOT EXISTS Albums_fts_au AFTER UPDATE OF SearchText ON Albums BEGIN
-                DELETE FROM AlbumSearch WHERE id = old.Id;
-                INSERT INTO AlbumSearch(id, search_text) VALUES (new.Id, new.SearchText);
-            END;");
-
-        Context.Database.ExecuteSqlRaw(@"
-            CREATE TRIGGER IF NOT EXISTS Artists_fts_ai AFTER INSERT ON Artists BEGIN
-                INSERT INTO ArtistSearch(id, search_text) VALUES (new.Id, new.SearchText);
-            END;");
-        Context.Database.ExecuteSqlRaw(@"
-            CREATE TRIGGER IF NOT EXISTS Artists_fts_ad AFTER DELETE ON Artists BEGIN
-                DELETE FROM ArtistSearch WHERE id = old.Id;
-            END;");
-        Context.Database.ExecuteSqlRaw(@"
-            CREATE TRIGGER IF NOT EXISTS Artists_fts_au AFTER UPDATE OF SearchText ON Artists BEGIN
-                DELETE FROM ArtistSearch WHERE id = old.Id;
-                INSERT INTO ArtistSearch(id, search_text) VALUES (new.Id, new.SearchText);
-            END;");
+        // Their triggers, as the app's migration makes them
+        foreach (var sql in _20261225134249_SearchRows.Create())
+            Context.Database.ExecuteSqlRaw(sql);
     }
 
-    private void PopulateSearchTextAndFts()
+    private void PopulateSearchText()
     {
         // Populate SearchText for Artists
         Context.Database.ExecuteSqlRaw("UPDATE Artists SET SearchText = LOWER(Name);");
@@ -673,10 +635,5 @@ public class TestDatabase
                 COALESCE((SELECT ReleaseYear FROM Albums WHERE Id = Tracks.AlbumId), '') || ' ' ||
                 COALESCE((SELECT Name FROM Genres WHERE Id = Tracks.GenreId), '')
             );");
-
-        // Populate FTS tables
-        Context.Database.ExecuteSqlRaw("INSERT INTO ArtistSearch(id, search_text) SELECT Id, SearchText FROM Artists;");
-        Context.Database.ExecuteSqlRaw("INSERT INTO AlbumSearch(id, search_text) SELECT Id, SearchText FROM Albums;");
-        Context.Database.ExecuteSqlRaw("INSERT INTO TrackSearch(id, search_text) SELECT Id, SearchText FROM Tracks;");
     }
 }

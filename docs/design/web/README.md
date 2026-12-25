@@ -1139,7 +1139,7 @@ When the audio engine (libmpv) doesn't load (the DLL is missing, broken or the w
 For an error nobody expected. A failed click has its own words ("Couldn’t reach the server.").
 - All three are toasts with the 20px warning glyph and a "Show log" pill in the Pill fill, which shows coral-desktop.log selected in its folder. No stack traces on screen.
 - **Error in the window:** "Something went wrong." for 4 seconds. The app goes on. The same error shows it once per run.
-- **Next start after a crash:** "Coral closed unexpectedly". It stays until Show log, Esc or music plays. A kill or a power cut shows nothing.
+- **Next start after a crash:** "Coral closed unexpectedly". It stays until Show log, Esc or music plays on this computer (another device’s music leaves it). A kill or a power cut shows nothing.
 - **Settings can’t be read:** "Coral can’t read your settings" / "Coral now uses the default settings.". It stays the same way.
 - **Coral can’t open its window:** the system’s message box, titled "Coral can’t start": "Coral can’t write to this folder: <path>" or "Something went wrong. The log is here: <path>".
 - Desktop toasts show over every page, sign-in and setup too, and over an open dialog.

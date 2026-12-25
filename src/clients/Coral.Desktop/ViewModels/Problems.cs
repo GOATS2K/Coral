@@ -18,7 +18,7 @@ public static class Problems
     /// <summary>An error the app survived.</summary>
     public static ToastViewModel ErrorToast(Action showLog) => Toast(Guard.Unexpected, showLog);
 
-    /// <summary>The last run ended in a crash: stays until the user clicks, presses Esc or plays something.</summary>
+    /// <summary>The last run ended in a crash: stays until the user clicks, presses Esc or plays music on this computer.</summary>
     public static ToastViewModel ClosedToast(Action showLog) => Toast(Closed, showLog, sticky: true);
 
     /// <summary>The settings file is damaged or can't be opened.</summary>
@@ -32,5 +32,6 @@ public static class Problems
         PillAction = showLog,
         QuietPill = true,
         Sticky = sticky,
+        UntilMusicPlays = sticky,
     };
 }

@@ -17,6 +17,8 @@ I opened the web app on the test library (`http://coral:5000`) at 1280 × 800 an
 
 - Track details has a File section, last in the dialog: format, bitrate, sample rate, bit depth, channels, size and the
   full filename. Admins also see the folder.
+- FLAC files also show the MD5 checksum of the uncompressed audio, as foobar does. Every signed-in user sees it.
+- The longest filename in the test library (96 characters) fits on one line on big screens. The folder can wrap.
 - The format says "Lossless" or "Lossy".
 - A value Coral doesn't know has no row.
 - The folder and the full path never leave the server for a user who isn't an admin.
@@ -27,19 +29,26 @@ I opened the web app on the test library (`http://coral:5000`) at 1280 × 800 an
 ### Server
 
 - New `GET /api/tracks/{trackId}/file-info` for every signed-in user. It answers `TrackFileInfoDto`:
-  `fileName`, `sizeInBytes`, and `folder` (null unless the user is an admin).
+  `fileName`, `sizeInBytes`, `audioMd5`, and `folder` (null unless the user is an admin).
+- `audioMd5` is read from the FLAC file's header (STREAMINFO, also after an ID3 tag) when Track details opens: 32 capital
+  letters and digits. No database change and no new scan. All 283 FLAC files in the test library have one. It is null for
+  other formats, for an all-zero MD5 (the encoder wrote none), and for a file that can't be read.
 - The role is read from the database on each request, as `AdminOnly` does, so a role change counts at once.
 - 404 "This track isn’t in the library." for an unknown track, as `/file` does.
-- One query for one track, only when Track details opens. It selects the path and the size, nothing else.
+- One query for one track, only when Track details opens. It selects the path, the size and
+  the codec, nothing else.
 - `/file` stays as it is, admins only. Opening it to everyone would make its `path` optional, which breaks the desktop app.
 - The format is not in the answer. Every app has it with the track.
 
 ### Web
 
-- `TrackDetails.tsx`: the File section. Format to channels show at once. Size, filename and folder follow from the
-  request. When it fails or the app is offline, those rows are left out.
+- `TrackDetails.tsx`: the File section. Format to channels show at once. Size, Audio MD5, filename and folder
+  follow from the request. When it fails or the app is offline, those rows are left out.
 - The title, × and the track's name stay in place and the lists scroll under them. The dialog is taller than an 800 px
   window now. Format and bitrate show without scrolling.
+- The order at the end is Size, Audio MD5, Filename, Folder, so the rows that can wrap are together.
+- The dialog is 720 px wide on big screens (it was 420), as the tracklist dialog is. On phones, and for even longer
+  filenames, the filename still wraps so all of it shows.
 - `lib/audioFormat.ts`: the codec names, the lossless list (moved from `player/stream.ts`) and the text of each value.
 
 The design is in this commit. Its query has no request yet. For the screenshots I put real values from the test
@@ -56,6 +65,7 @@ library's database in the query cache.
 | Row | — → Bit depth: "16-bit" |
 | Row | — → Channels: "Mono", "Stereo", or the number ("6") |
 | Row | — → Size: "32 MB" |
+| Row, FLAC only | — → Audio MD5: "6EB5A6A61A7B57189FDC0D287554E09F" |
 | Row | — → Filename: the full name |
 | Row, admins only | — → Folder: the folder's full path |
 
@@ -66,22 +76,28 @@ AAC, PCM, Opus, Vorbis, WavPack, APE, DSD, WMA. Any other codec shows in capital
 
 - `src/lib/Coral.Dto/Models/TrackFileInfoDto.cs` (new)
 - `src/lib/Coral.Services/LibraryService.cs` (and `ILibraryService`): the query
+- `src/lib/Coral.Services/FlacHeader.cs` (new): reads the MD5 from a FLAC file's header
 - `src/server/Coral.Api/Controllers/TracksController.cs`: the endpoint
 - Written by the build and the scripts: `openapi.json`, `schema.d.ts`, Desktop's `Models.g.cs`
 - `src/clients/Coral.Web/src/ui/TrackDetails.tsx`, `src/lib/audioFormat.ts` (new), `src/player/stream.ts`,
   `src/api/queries.ts`, `src/index.css`
-- `docs/design/web/README.md`: the File section, and the exception to "No file specs in the UI"
+- `docs/design/web/README.md`: the File section, the dialog's width, and the exception to "No file specs in the UI"
 
 ## How I will test it
 
 - **Server** (`TrackFileControllerTests`): an admin gets the folder. A user gets `folder: null`, and the whole JSON answer
   holds no part of the path but the filename. A user who was an admin until a moment ago gets none. An unknown track is 404.
+- **Audio MD5** (`tests/lib/Coral.Services.Tests/FlacHeaderTests.cs`): a FLAC file, one with an ID3 tag before it, an
+  all-zero MD5, a file that is cut short, and a missing file. MP3 and AAC files give null.
+- **Audio MD5 on the test library:** "Ascent (feat. Linguistics & Charlie P)" gives `6EB5A6A61A7B57189FDC0D287554E09F` and
+  "Music Talks" gives `39B7A18C4BFC02DC258FCE48502804EB`, the values from the user.
 - **Real API:** the branch's server on a copy of the test library, signed in as an admin and as a user. `/file` is still
   403 for the user. The album and track list answers have the same bytes as on main.
 - **Web unit tests** (`tests/clients/Coral.Web.Tests/audioFormat.test.ts`): every codec's name and Lossless or Lossy, 44.1,
   48, 88.2 and 96 kHz, mono, stereo and 6 channels, unknown values.
 - **Web browser tests** (`e2e/track-file.spec.ts`, phone and desktop size): FLAC, MP3, AAC, a 255-character filename with
-  no spaces, admin and user, a failed request, scrolling with the mouse and the keyboard with × still in view. The
+  no spaces, admin and user, a failed request, no Audio MD5 row for MP3 and AAC. At 1280 px a 96-character filename is on
+  one line. At phone size it wraps with no sideways scroll. Also scrolling with the mouse and the keyboard with × still in view. The
   scrolling test also runs in Firefox. `key-bpm.spec.ts` changes, because the dialog has more rows.
 - **Look at it** in Chromium and Firefox, dark and light. ESLint, and the server's tests.
 
@@ -100,5 +116,11 @@ AAC, PCM, Opus, Vorbis, WavPack, APE, DSD, WMA. Any other codec shows in capital
 
 ## Size
 
-About 150 lines of app code: 45 on the server, 105 in the web app (most of it is in this commit). The generated files
+About 180 lines of app code: 75 on the server, 105 in the web app (most of it is in this commit). The generated files
 are not counted.
+
+## Answered by the user
+
+- FLAC files show the MD5 of the uncompressed audio.
+- It goes above Filename, so rows that wrap and rows that don't are not mixed.
+- The dialog is wide enough that the filename doesn't wrap. The folder can.

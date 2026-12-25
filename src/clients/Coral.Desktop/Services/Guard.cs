@@ -59,14 +59,15 @@ internal static class Guard
     public static void Log(string what, Exception e) => Console.Error.WriteLine($"[Coral] {what}: {e}");
 
     /// <summary>What a toast or a page says about <paramref name="e"/>.</summary>
-    public static string Text(Exception e) => e switch
+    /// <param name="unexpected">The action's own line for an error that has none.</param>
+    public static string Text(Exception e, string unexpected = Unexpected) => e switch
     {
         CoralApiException { Unreachable: true } => "Couldn’t reach the server.",
         CoralApiException => e.Message,
         IOException io when VelopackUpdater.IsDiskFull(io) => "This computer is out of space.",
-        _ => Unexpected,
+        _ => unexpected,
     };
 
     /// <summary>What a dialog says: its line has room for what to check when the server can't be reached.</summary>
-    public static string DialogText(Exception e) => e is CoralApiException ? e.Message : Text(e);
+    public static string DialogText(Exception e, string unexpected = Unexpected) => e is CoralApiException ? e.Message : Text(e, unexpected);
 }

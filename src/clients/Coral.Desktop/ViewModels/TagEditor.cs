@@ -316,10 +316,10 @@ public sealed partial class TagEditorDialog : ObservableObject
     /// <summary>The shell's toast for a save or a rename that fails with the editor closed or behind another dialog.</summary>
     public Action<string>? FailedElsewhere { get; init; }
 
-    private void Failed(string what, Exception e)
+    private void Failed(string what, Exception e, string unexpected = Guard.Unexpected)
     {
         Guard.Log(what, e);
-        Error = Guard.DialogText(e);
+        Error = Guard.DialogText(e, unexpected);
         FailedElsewhere?.Invoke(Error);
     }
 

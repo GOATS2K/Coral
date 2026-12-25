@@ -279,6 +279,28 @@ public partial class TagEditorViewTests
         Assert.Null(app.Shell.Modal);
     }
 
+    /// <summary>An error without a line for the user: the check and the rename say what did not work.</summary>
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnUnexpectedErrorSaysTheFilesWereNotRenamed(bool rename)
+    {
+        using var app = await Names.Open();
+        if (rename)
+        {
+            app.Rename = _ => Task.FromException<TagsSaveResultDto>(new InvalidOperationException("boom"));
+            await app.ToNames();
+            app.RenameFiles.Command!.Execute(null);
+        }
+        else
+        {
+            app.Check = _ => Task.FromException<NamesCheckDto>(new InvalidOperationException("boom"));
+            Press(app.Window, "Tag to filename");
+        }
+        await Pump(() => Texts(app.Window).Contains("Coral could not rename the files."));
+        Assert.Contains("Coral could not rename the files.", Texts(app.Window));
+    }
+
     /// <summary>With nothing typed the editor closes, and a failure says why in a toast in place of the progress. The same for a tag save.</summary>
     [AvaloniaTheory]
     [InlineData(true)]

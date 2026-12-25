@@ -17,6 +17,8 @@ public sealed record NameNote(string Text, bool Warning = false, bool Error = fa
 /// <summary>Tag to filename: in place of the fields, a template and every file's new name before anything changes.</summary>
 public sealed partial class TagEditorDialog
 {
+    private const string NotRenamed = "Coral could not rename the files.";
+
     /// <summary>A file with the name the template gives it. Keeps: why its name stays.</summary>
     private sealed record Named(TagFile File, TagTemplate.WriteResult New, string? Keeps)
     {
@@ -134,7 +136,7 @@ public sealed partial class TagEditorDialog
         catch (Exception e) when (!mine.IsCancellationRequested)
         {
             Guard.Log("check new file names", e);
-            Error = Guard.DialogText(e);
+            Error = Guard.DialogText(e, NotRenamed);
         }
     }
 
@@ -233,7 +235,7 @@ public sealed partial class TagEditorDialog
         }
         catch (Exception e)
         {
-            Failed("rename files", e);
+            Failed("rename files", e, NotRenamed);
             // Some may have their new names already, for example when the answer got lost
             NamesChanged().Forget();
         }

@@ -1582,6 +1582,7 @@ public partial class IndexerService : IIndexerService
         var missingFiles = indexedFiles
             .Where(f => (!onDisk.Contains(f.FilePath) && !renamed.Contains(f.Id)) || secondCopies.Contains(f.Id))
             .ToList();
+        // A whole drive can be missing: EF.Parameter sends the list as one parameter, as SQLite takes 32,766
         var missingFileIds =  missingFiles.Select(f => f.Id).ToList();
 
         if (!missingFiles.Any()) return [];
@@ -1590,7 +1591,7 @@ public partial class IndexerService : IIndexerService
         // in this scan (IndexDirectoryGroups), and marked as not read in the database first, so a scan stopped before
         // that reads them on the next one.
         var looseFolders = (await _context.Tracks.AsNoTracking()
-                .Where(t => missingFileIds.Contains(t.AudioFile.Id) && t.OwnAlbumTagged == false)
+                .Where(t => EF.Parameter(missingFileIds).Contains(t.AudioFile.Id) && t.OwnAlbumTagged == false)
                 .Select(t => t.AudioFile.FilePath)
                 .ToListAsync())
             .Select(path => Path.GetDirectoryName(path)!)
@@ -1598,23 +1599,23 @@ public partial class IndexerService : IIndexerService
         foreach (var folder in looseFolders)
         {
             var others = await StoredLooseFiles(folder);
-            await _context.AudioFiles.Where(f => others.Contains(f.FilePath) && !missingFileIds.Contains(f.Id))
+            await _context.AudioFiles.Where(f => others.Contains(f.FilePath) && !EF.Parameter(missingFileIds).Contains(f.Id))
                 .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, DateTime.MinValue));
         }
         _looseFoldersToRead.UnionWith(looseFolders);
 
         var trackIds = await _context.Tracks
-            .Where(t => missingFileIds.Contains(t.AudioFile.Id))
+            .Where(t => EF.Parameter(missingFileIds).Contains(t.AudioFile.Id))
             .Select(t => t.Id)
             .ToListAsync();
         // The drive of a folder in here may only be unplugged: remembered, the tracks come back with it. A second copy
         // of a path isn't: its track is still here under another id.
-        var copies = await _context.Tracks.Where(t => secondCopies.Contains(t.AudioFile.Id)).Select(t => t.Id).ToListAsync();
+        var copies = await _context.Tracks.Where(t => EF.Parameter(secondCopies).Contains(t.AudioFile.Id)).Select(t => t.Id).ToListAsync();
         var withMusic = onDisk.Where(DirectoryScanner.IsAudioPath).Select(Path.GetDirectoryName).ToHashSet(StringComparer.Ordinal);
         await using (var transaction = _context.Database.CurrentTransaction == null ? await _context.Database.BeginTransactionAsync() : null)
         {
-            await _context.PlaylistTracks.Where(p => copies.Contains(p.TrackId)).ExecuteDeleteAsync();
-            await _context.Tracks.Where(t => copies.Contains(t.Id)).ExecuteDeleteAsync();
+            await _context.PlaylistTracks.Where(p => EF.Parameter(copies).Contains(p.TrackId)).ExecuteDeleteAsync();
+            await _context.Tracks.Where(t => EF.Parameter(copies).Contains(t.Id)).ExecuteDeleteAsync();
             await _memory.Remember(trackIds.Except(copies).ToList(), path => withMusic.Contains(Path.GetDirectoryName(path)));
             if (transaction != null) await transaction.CommitAsync();
         }
@@ -1630,7 +1631,7 @@ public partial class IndexerService : IIndexerService
 
         // Finally, delete the missing file entries
         await _context.AudioFiles
-            .Where(f => missingFileIds.Contains(f.Id))
+            .Where(f => EF.Parameter(missingFileIds).Contains(f.Id))
             .ExecuteDeleteAsync();
         
         return missingFiles.Select(m => new IndexEvent(IndexerOperation.Delete, m.FilePath, null)).ToList();

@@ -27,6 +27,8 @@ public class TrackMemory(CoralDbContext context, IArtworkService artwork, IEmbed
 
     private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json)!;
 
+    // Lists here can be longer than the 32,766 parameters SQLite takes, one for each id: EF.Parameter sends a list as one.
+
     // MARK: Remember
 
     /// <summary>
@@ -88,7 +90,7 @@ public class TrackMemory(CoralDbContext context, IArtworkService artwork, IEmbed
     private async Task RememberEmptied(ILookup<Guid, Guid> tracksOf)
     {
         var albumIds = tracksOf.Select(g => g.Key).ToList();
-        var albums = await context.Albums.IgnoreQueryFilters().AsNoTracking().Where(a => albumIds.Contains(a.Id) && !a.Tracks.Any())
+        var albums = await context.Albums.IgnoreQueryFilters().AsNoTracking().Where(a => EF.Parameter(albumIds).Contains(a.Id) && !a.Tracks.Any())
             .Select(a => new { Album = a, Users = a.Favorites.Select(f => new ByUser(f.UserId, f.CreatedAt)).ToList() }).ToListAsync();
         context.RememberedAlbums.AddRange(albums.Select(a => new RememberedAlbum
         {
@@ -236,33 +238,48 @@ public class TrackMemory(CoralDbContext context, IArtworkService artwork, IEmbed
     /// <summary>At a scan's end, when tracks have their albums: the added dates and favourites of albums and artists.</summary>
     public async Task RecallAlbumsAndArtists()
     {
+        // A removed folder may never come back: these run at the end of every scan, so few queries whatever is remembered
         var users = await Ids(context.Users);
-        foreach (var album in await context.RememberedAlbums.AsNoTracking()
-            .Where(r => context.Albums.Any(a => a.Id == r.Id) || context.Tracks.Any(t => r.TrackIds.Contains(t.Id))).ToListAsync())
+        var albums = await context.RememberedAlbums.AsNoTracking().ToListAsync();
+        var there = (await context.Albums.Where(a => context.RememberedAlbums.Any(r => r.Id == a.Id)).Select(a => a.Id).ToListAsync()).ToHashSet();
+        var trackIds = albums.Where(a => !there.Contains(a.Id)).SelectMany(a => a.TrackIds).ToList();
+        var albumOf = trackIds.Count == 0 ? [] : await context.Tracks.Where(t => EF.Parameter(trackIds).Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.AlbumId);
+        var back = new List<Guid>();
+        foreach (var album in albums)
         {
             // The same album made again, or the one most of its tracks are on now (joined albums get new ids)
-            var id = await context.Albums.Where(a => a.Id == album.Id).Select(a => (Guid?)a.Id).FirstOrDefaultAsync()
-                ?? await context.Tracks.Where(t => album.TrackIds.Contains(t.Id)).GroupBy(t => t.AlbumId)
-                    .OrderByDescending(g => g.Count()).Select(g => (Guid?)g.Key).FirstOrDefaultAsync();
+            var id = there.Contains(album.Id) ? album.Id
+                : album.TrackIds.Where(albumOf.ContainsKey).GroupBy(t => albumOf[t]).MaxBy(g => g.Count())?.Key;
             if (id is not { } albumId) continue;
-            await context.Albums.Where(a => a.Id == albumId && a.CreatedAt > album.CreatedAt)
-                .ExecuteUpdateAsync(set => set.SetProperty(a => a.CreatedAt, album.CreatedAt));
+            back.Add(album.Id);
+            // The same album was made with its date (AlbumRedirects.OldAlbums)
+            if (albumId != album.Id)
+                await context.Albums.Where(a => a.Id == albumId && a.CreatedAt > album.CreatedAt)
+                    .ExecuteUpdateAsync(set => set.SetProperty(a => a.CreatedAt, album.CreatedAt));
+            if (Read<List<ByUser>>(album.FavoritedBy) is not { Count: > 0 } favorites) continue;
             var have = await context.FavoriteAlbums.IgnoreQueryFilters().Where(f => f.AlbumId == albumId).Select(f => f.UserId).ToListAsync();
-            context.FavoriteAlbums.AddRange(Read<List<ByUser>>(album.FavoritedBy).Where(f => users.Contains(f.UserId) && !have.Contains(f.UserId))
+            context.FavoriteAlbums.AddRange(favorites.Where(f => users.Contains(f.UserId) && !have.Contains(f.UserId))
                 .Select(f => new FavoriteAlbum { Id = Guid.NewGuid(), AlbumId = albumId, UserId = f.UserId, CreatedAt = f.At }));
-            context.RememberedAlbums.Remove(album);
             await SaveAndForget();
         }
-        foreach (var artist in await context.RememberedArtists.AsNoTracking().Where(r => context.Artists.Any(a => a.Id == r.Id || a.Name == r.Name)).ToListAsync())
+        await context.RememberedAlbums.Where(a => EF.Parameter(back).Contains(a.Id)).ExecuteDeleteAsync();
+
+        var artists = await context.RememberedArtists.AsNoTracking().ToListAsync();
+        var names = artists.Select(a => a.Name).ToList();
+        var byName = artists.Count == 0 ? [] : (await context.Artists.Where(a => EF.Parameter(names).Contains(a.Name)).Select(a => new { a.Id, a.Name }).ToListAsync())
+            .GroupBy(a => a.Name).ToDictionary(g => g.Key, g => g.First().Id);
+        back.Clear();
+        foreach (var artist in artists)
         {
-            var artistId = await context.Artists.Where(a => a.Id == artist.Id || a.Name == artist.Name)
-                .OrderByDescending(a => a.Id == artist.Id).Select(a => a.Id).FirstAsync();
+            if (!byName.TryGetValue(artist.Name, out var artistId)) continue;
+            back.Add(artist.Id);
+            if (Read<List<ByUser>>(artist.FavoritedBy) is not { Count: > 0 } favorites) continue;
             var have = await context.FavoriteArtists.IgnoreQueryFilters().Where(f => f.ArtistId == artistId).Select(f => f.UserId).ToListAsync();
-            context.FavoriteArtists.AddRange(Read<List<ByUser>>(artist.FavoritedBy).Where(f => users.Contains(f.UserId) && !have.Contains(f.UserId))
+            context.FavoriteArtists.AddRange(favorites.Where(f => users.Contains(f.UserId) && !have.Contains(f.UserId))
                 .Select(f => new FavoriteArtist { Id = Guid.NewGuid(), ArtistId = artistId, UserId = f.UserId, CreatedAt = f.At }));
-            context.RememberedArtists.Remove(artist);
             await SaveAndForget();
         }
+        await context.RememberedArtists.Where(a => EF.Parameter(back).Contains(a.Id)).ExecuteDeleteAsync();
     }
 
     private static async Task<HashSet<Guid>> Ids<T>(IQueryable<T> rows) where T : BaseTable =>

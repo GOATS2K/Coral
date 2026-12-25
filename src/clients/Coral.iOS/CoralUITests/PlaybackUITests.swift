@@ -170,7 +170,8 @@ final class PlaybackUITests: CoralUITestCase {
         tapButton("Cancel", timeout: 5)
         openNowPlaying()
         // Now playing on a radio: Playing from under Up next; it opens the playing track's album.
-        let from = app.buttons["Playing from \(seed) radio"]
+        // The page's title, above the scroll view, has the same label.
+        let from = app.scrollViews.buttons["Playing from \(seed) radio"]
         for _ in 0..<4 where !(from.exists && from.isHittable) { app.swipeUp() }
         XCTAssertTrue(from.appears(within: 5), "no Playing from line")
         shot("radio-now-playing")

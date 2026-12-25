@@ -198,7 +198,7 @@ function mixRoutes(server: MockServer): Routes {
   const changed = { status: 409 }
   return [
     ['GET', new RegExp(`^/api/albums/${mixAlbum.id}$`), () => ({ json: mixAlbum })],
-    ['GET', /^\/api\/mixes$/, () => ({ json: { mixes: server.mix ? [{ trackId: mixTrack.id, state: server.mix.state }] : [], suggested: server.mix || server.offerHidden ? [] : [mixTrack.id] } satisfies S['MixListDto'] })],
+    ['GET', /^\/api\/mixes$/, () => ({ json: { mixes: server.mix ? [{ trackId: mixTrack.id, state: server.mix.state }] : [], suggested: server.mix || server.offerHidden ? [] : [mixTrack.id], inMixes: server.offerHidden && !server.mix ? [] : [mixTrack.id] } satisfies S['MixListDto'] })],
     ['GET', /^\/api\/mixes\/([^/]+)$/, () => server.mix ? { json: server.mix } : { status: 404 }],
     ['POST', /^\/api\/mixes$/, () => { server.mix = server.removedMix ?? mixOf([], { state: 'Searching' }); return { status: 202 } }],
     ['POST', /^\/api\/mixes\/([^/]+)\/find$/, () => { server.mix = { ...server.mix!, state: 'Searching' }; return { status: 202 } }],

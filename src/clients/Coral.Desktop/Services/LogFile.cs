@@ -22,6 +22,10 @@ public sealed class LogFile : IDisposable
     /// <summary>The file the running app logs to (the default one until <see cref="Open"/> is called).</summary>
     public static string CurrentPath { get; private set; } = System.IO.Path.Combine(DefaultDirectory, "coral-desktop.log");
 
+    /// <summary>Where <see cref="Launch"/> writes.</summary>
+    public static string LaunchesPath => LaunchesIn(DefaultDirectory);
+    private static string LaunchesIn(string directory) => System.IO.Path.Combine(directory, "coral-desktop.launches.log");
+
     public string Path { get; }
     public long MaxBytes { get; }
 
@@ -112,7 +116,7 @@ public sealed class LogFile : IDisposable
         {
             var dir = directory ?? DefaultDirectory;
             Directory.CreateDirectory(dir);
-            using var file = new FileStream(System.IO.Path.Combine(dir, "coral-desktop.launches.log"), FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+            using var file = new FileStream(LaunchesIn(dir), FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
             using var writer = new StreamWriter(file, new UTF8Encoding(false));
             writer.WriteLine($"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz} {line}");
         }

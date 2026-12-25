@@ -27,7 +27,13 @@ public static class SnapshotApp
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
-        .WithInterFont();
+        .WithInterFont()
+        // As the app has it, so a test fails when an error gets this far (ErrorNetCheck).
+        .AfterSetup(_ =>
+        {
+            ErrorNet.Attach(Dispatcher.UIThread);
+            ErrorNet.WindowOpened();
+        });
 }
 
 /// <summary>The headless Avalonia session can't share the process with tests running in parallel.</summary>

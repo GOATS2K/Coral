@@ -698,7 +698,8 @@ public partial class MainWindow : Window
             CloseToDock();
             return;
         }
-        SavePlace();
+        // Caught here: the error net keeps the app running, and then no window could be closed.
+        Services.Guard.Attempt(SavePlace, "saving the window's place");
     }
 
     private void CloseToDock()

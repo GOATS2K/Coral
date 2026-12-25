@@ -615,6 +615,8 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         }
         var sort = SortNow;
         var query = _query;
+        // Another sort or Find puts other tracks at the picked rows
+        Shell.ClearPick();
         var first = await Api.TrackPage(sort, query, 0, PageSize);
         if (gen != _generation) return;
         _offline = null;
@@ -626,6 +628,44 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         if (query.Length == 0) CountLine = ModelExtensions.Count(first.Total, "track");
         Tracks.ShowInstead(_rows.Select((t, i) => Row(t ?? Unloaded, i)).ToList());
         PlayerChanged();
+    }
+
+    /// <summary>
+    /// The tracks at these rows of the list, in its order, also rows not loaded. <paramref name="limit"/> (the queue's
+    /// 500): the first ones as whole tracks, loaded by page. No limit (Add to playlist, Edit tags, which need only the
+    /// ids): loaded rows as they are and the others by id, from GET /api/tracks/ids.
+    /// </summary>
+    public async Task<IReadOnlyList<SimpleTrackDto>> PickedTracks(IReadOnlyList<int> indexes, int? limit)
+    {
+        var wanted = indexes.Where(i => i >= 0 && i < _rows.Length).Order().Take(limit ?? int.MaxValue).ToList();
+        var result = new SimpleTrackDto?[wanted.Count];
+        // Runs of rows next to each other that haven't loaded: one call each
+        var runs = new List<(int Start, int Count, int At)>();
+        for (var k = 0; k < wanted.Count; k++)
+        {
+            if (_rows[wanted[k]] is { } loaded) { result[k] = loaded; continue; }
+            if (runs.Count > 0 && runs[^1].Start + runs[^1].Count == wanted[k] && runs[^1].At + runs[^1].Count == k)
+                runs[^1] = (runs[^1].Start, runs[^1].Count + 1, runs[^1].At);
+            else
+                runs.Add((wanted[k], 1, k));
+        }
+        foreach (var (start, count, at) in runs)
+        {
+            if (limit is null)
+            {
+                var ids = await Api.TrackIds(_sort, _query, start, count);
+                for (var j = 0; j < ids.Count && j < count; j++) result[at + j] = Unloaded with { Id = ids[j] };
+            }
+            else
+            {
+                for (var done = 0; done < count; done += 600)
+                {
+                    var page = await Api.TrackPage(_sort, _query, start + done, Math.Min(600, count - done));
+                    for (var j = 0; j < page.Tracks.Count; j++) result[at + done + j] = page.Tracks[j];
+                }
+            }
+        }
+        return result.OfType<SimpleTrackDto>().ToList();
     }
 
     /// <summary>A row was shown: load its page if it hasn't loaded.</summary>

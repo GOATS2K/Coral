@@ -21,7 +21,7 @@ namespace Coral.Desktop.Tests;
 /// filename. With CORAL_VIEW_OUT set, each frame is saved.
 /// </summary>
 [Collection(nameof(Snapshots))]
-public class TagEditorViewTests
+public partial class TagEditorViewTests
 {
     private static readonly string? Out = Environment.GetEnvironmentVariable("CORAL_VIEW_OUT");
     private static readonly Guid AlbumId = Guid.NewGuid();

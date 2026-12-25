@@ -30,13 +30,20 @@ public sealed class FolderCounter : IDisposable
 
     private readonly ConcurrentDictionary<string, Count> _counts = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _stopped = new();
+    private readonly TimeProvider _time;
+    private readonly Func<string, Action, CancellationToken, IEnumerable<FileInfo>> _list;
 
     public FolderCounter() : this(TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1))
     {
     }
 
-    public FolderCounter(TimeSpan stopAfter, TimeSpan keepFor)
+    /// <param name="time">Says how long ago somebody asked.</param>
+    /// <param name="list">Lists the folder (<see cref="FolderFiles.AllForACount"/>).</param>
+    public FolderCounter(TimeSpan stopAfter, TimeSpan keepFor, TimeProvider? time = null,
+        Func<string, Action, CancellationToken, IEnumerable<FileInfo>>? list = null)
     {
+        _time = time ?? TimeProvider.System;
+        _list = list ?? FolderFiles.AllForACount;
         _stopAfter = stopAfter;
         _keepFor = keepFor;
     }
@@ -53,7 +60,7 @@ public sealed class FolderCounter : IDisposable
                 _counts.TryRemove(new KeyValuePair<string, Count>(key, old));
         }
 
-        var started = new Count();
+        var started = new Count(_time);
         var count = _counts.GetOrAdd(path, started);
         count.Asked();
         if (ReferenceEquals(count, started))
@@ -77,7 +84,7 @@ public sealed class FolderCounter : IDisposable
                 count.End(MusicFolderChecks.NotFound);
                 return;
             }
-            foreach (var file in FolderFiles.AllForACount(folder, Rest, stop.Token))
+            foreach (var file in _list(folder, Rest, stop.Token))
             {
                 if (DirectoryScanner.IsAudioPath(file.Name))
                     count.Add();
@@ -117,10 +124,10 @@ public sealed class FolderCounter : IDisposable
     public void Dispose() => _stopped.Cancel();
 
     /// <summary>One count. Its thread writes what it found; requests read it and say when they asked.</summary>
-    private sealed class Count
+    private sealed class Count(TimeProvider time)
     {
         private readonly ListingCount _found = new();
-        private long _askedAt = Stopwatch.GetTimestamp();
+        private long _askedAt = time.GetTimestamp();
         private volatile Ending? _ending;
 
         private sealed record Ending(string? Error);
@@ -128,9 +135,9 @@ public sealed class FolderCounter : IDisposable
         public int Found => _found.Value;
         public bool Done => _ending != null;
         public string? Error => _ending?.Error;
-        public TimeSpan SinceAsked => Stopwatch.GetElapsedTime(Volatile.Read(ref _askedAt));
+        public TimeSpan SinceAsked => time.GetElapsedTime(Volatile.Read(ref _askedAt));
 
-        public void Asked() => Volatile.Write(ref _askedAt, Stopwatch.GetTimestamp());
+        public void Asked() => Volatile.Write(ref _askedAt, time.GetTimestamp());
         public void Add() => _found.Add();
         public void End(string? error) => _ending = new Ending(error);
     }

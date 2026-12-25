@@ -126,6 +126,8 @@ public interface ICoralApi
     /// </summary>
     Task<MusicFoldersAddedDto> AddMusicFolders(AddMusicFoldersRequest request, CancellationToken ct = default);
     /// <summary>What albums without a name are called in a folder.</summary>
+    Task<FolderRemoval> CountRemoval(Guid id, CancellationToken ct = default);
+    Task RemoveMusicFolder(Guid id, CancellationToken ct = default);
     Task<MusicFolderDto> ChangeMusicFolder(Guid id, AlbumsWithoutName albumsWithoutName, CancellationToken ct = default);
     /// <summary>The music in a folder that isn't added yet. Ask again once a second until it is done.</summary>
     Task<FolderCount> CountMusic(string path, CancellationToken ct = default);
@@ -608,6 +610,12 @@ public sealed class CoralApi : ICoralApi
 
     public Task<MusicFoldersAddedDto> AddMusicFolders(AddMusicFoldersRequest request, CancellationToken ct = default) =>
         Call<MusicFoldersAddedDto>(HttpMethod.Post, "api/music-folders/batch", request, ct);
+
+    public Task<FolderRemoval> CountRemoval(Guid id, CancellationToken ct = default) =>
+        Get<FolderRemoval>($"api/music-folders/{id}/removal", ct);
+
+    public Task RemoveMusicFolder(Guid id, CancellationToken ct = default) =>
+        Send(() => new HttpRequestMessage(HttpMethod.Delete, $"api/music-folders/{id}"), ct);
 
     public Task<MusicFolderDto> ChangeMusicFolder(Guid id, AlbumsWithoutName albumsWithoutName, CancellationToken ct = default) =>
         Call<MusicFolderDto>(HttpMethod.Patch, $"api/music-folders/{id}", new ChangeMusicFolderRequest { AlbumsWithoutName = albumsWithoutName }, ct);

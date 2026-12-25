@@ -15,7 +15,7 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225134249_SearchRows";
+    public override string LastMigrationId => "20261225151235_PlaylistRowsOutliveTracks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -782,6 +782,9 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("LooseFilesPending")
                     .HasColumnType("INTEGER");
 
+                b.Property<bool>("Removing")
+                    .HasColumnType("INTEGER");
+
                 b.Property<bool>("ScanHeld")
                     .HasColumnType("INTEGER");
 
@@ -892,6 +895,184 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("RecordLabels");
+            });
+
+        modelBuilder.Entity("Coral.Database.Models.RememberedAlbum", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<int?>("DiscTotal")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("FavoritedBy")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("GroupKey")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("ReleaseYear")
+                    .HasColumnType("INTEGER");
+
+                b.PrimitiveCollection<string>("TrackIds")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("TrackTotal")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.HasKey("Id");
+
+                b.ToTable("RememberedAlbums");
+            });
+
+        modelBuilder.Entity("Coral.Database.Models.RememberedArtist", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<string>("FavoritedBy")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.HasKey("Id");
+
+                b.ToTable("RememberedArtists");
+            });
+
+        modelBuilder.Entity("Coral.Database.Models.RememberedTagOverride", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<string>("FileValue")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("TrackId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<string>("Value")
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("WritePending")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TrackId");
+
+                b.ToTable("RememberedTagOverrides");
+            });
+
+        modelBuilder.Entity("Coral.Database.Models.RememberedTrack", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Analysis")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Artist")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.Property<int>("DurationInSeconds")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("FileArtist")
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("FileGone")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("FilePath")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<decimal>("FileSizeInBytes")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("FileTitle")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("FileWrittenAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("HiddenBy")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Plays")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FilePath");
+
+                b.ToTable("RememberedTracks");
             });
 
         modelBuilder.Entity("Coral.Database.Models.SkippedFile", b =>
@@ -1536,7 +1717,8 @@ partial class CoralDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("TrackId")
                     .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                    .IsRequired()
+                    .ExcludeForeignKeyFromMigrations(true);
 
                 b.Navigation("Playlist");
 

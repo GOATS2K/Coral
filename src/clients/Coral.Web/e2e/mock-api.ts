@@ -155,7 +155,7 @@ function entry(trackId: string, position: number): S['PlaylistTrackDto'] {
 function newPlaylist(): S['PlaylistDto'] {
   return {
     id: playlistId, name: 'Night Drive', description: '', trackCount: 1, durationInSeconds: 4, artworks: [],
-    createdAt: '2026-12-10T12:00:00Z', updatedAt: '2026-12-10T12:00:00Z', tracks: [entry(albums[0].tracks[0].id, 0)],
+    createdAt: '2026-12-10T12:00:00Z', updatedAt: '2026-12-10T12:00:00Z', tracks: [entry(albums[0].tracks[0].id, 0)], gone: [],
   }
 }
 /** The server's answer: positions in order, the count and length from the entries. */
@@ -299,7 +299,7 @@ function newFolder(f: S['AddMusicFolderRequest'], held: boolean, i: number): S['
   const id = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
   return {
     id, path: f.path, trackCount: 0, lastScan: '0001-01-01T00:00:00', albumsWithoutName: f.albumsWithoutName ?? 'FolderName',
-    scanHeld: held, pendingScan: held ? undefined : scanOf(id, { phase: 'Waiting' }),
+    removing: false, scanHeld: held, pendingScan: held ? undefined : scanOf(id, { phase: 'Waiting' }),
   }
 }
 
@@ -357,6 +357,13 @@ function userRoutes(server: MockServer): Routes {
       const changed: S['MusicFolderDto'] = { ...folder, ...(body as S['ChangeMusicFolderRequest']), pendingScan: scanOf(folder.id, { phase: 'Waiting', trigger: 'Manual' }) }
       server.folders = server.folders.map((f) => f.id === changed.id ? changed : f)
       return { json: changed }
+    }],
+    ['GET', /^\/api\/music-folders\/([^/]+)\/removal$/, () => ({ json: server.removal })],
+    // The folder reads removing until the test takes it out of server.folders.
+    ['DELETE', /^\/api\/music-folders\/([^/]+)$/, (m) => {
+      if (!server.folders.some((f) => f.id === m[1])) return { status: 404, json: { error: 'Coral doesn’t have this music folder.' } }
+      server.folders = server.folders.map((f) => f.id === m[1] ? { ...f, removing: true } : f)
+      return { status: 202 }
     }],
     ['GET', /^\/api\/music-folders$/, () => ({ json: server.folders })],
     // The NVIDIA GPU files: server.gpu is the status; server.gpuCalls lists the actions in order.
@@ -448,6 +455,8 @@ export class MockServer {
   os: S['OperatingSystem'] = 'Linux'
   /** The counts asked for, in order. `counting` keeps them from ending. */
   counted: string[] = []
+  /** What GET /api/music-folders/{id}/removal answers. */
+  removal: S['FolderRemoval'] = { tracks: 596, albums: 31 }
   counting = false
   countErrors: Record<string, string> = {}
   /** The batch calls (Done), and the problems the next ones answer. */

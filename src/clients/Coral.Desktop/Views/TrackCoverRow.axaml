@@ -7,7 +7,7 @@
              x:Class="Coral.Desktop.Views.TrackCoverRow"
              x:DataType="vm:TrackRowViewModel">
   <!-- A 52px row with 40px art (Artist's most played, Search, Queue); the playing one shows bars over its art. -->
-  <Button AutomationProperties.Name="{Binding Title}" Classes="plain tr" Classes.dragging="{Binding Dragging}" Classes.picked="{Binding Picked}" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
+  <Button AutomationProperties.Name="{Binding Title}" Classes="plain tr" Classes.dragging="{Binding Dragging}" Classes.picked="{Binding Picked}" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}" ToolTip.Tip="{Binding GoneText}">
     <AutomationProperties.HelpText>
       <MultiBinding Converter="{x:Static c:Converters.RowDescription}">
         <Binding Path="Track" />
@@ -18,7 +18,7 @@
       </MultiBinding>
     </AutomationProperties.HelpText>
     <!-- No ColumnSpacing: Grid adds it after an empty Leading column too, which pushed the art 16 right. -->
-    <Grid ColumnDefinitions="Auto,40,*,Auto">
+    <Grid ColumnDefinitions="Auto,40,*,Auto" Opacity="{Binding Gone, Converter={x:Static c:Converters.DimWhen}}">
       <ContentPresenter Grid.Column="0" Content="{Binding $parent[v:TrackCoverRow].Leading}" Margin="0,0,16,0"
                         IsVisible="{Binding $parent[v:TrackCoverRow].Leading, Converter={x:Static ObjectConverters.IsNotNull}}" />
       <Panel Grid.Column="1" Width="40" Height="40">

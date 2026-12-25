@@ -1,6 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { api, get, type Schemas } from '../api/client'
-import { foldersAdded } from '../api/queries'
+import { foldersAdded, foldersChanged, keys } from '../api/queries'
 import { lastPart, splitPath, useAddMusic, type AddMusic, type Names, type PickedFolder } from '../lib/addMusic'
 import { plural } from '../lib/format'
 import { Dialog } from './Dialog'
@@ -129,7 +130,7 @@ export function SetupMusic({ m, onLater }: { m: AddMusic; onLater: () => void })
 }
 
 /** A folder that is in Coral: the choice for its albums without a name, opened by a click on its row. */
-export function FolderOptions({ folder, onClose }: { folder: Schemas['MusicFolderDto']; onClose: () => void }) {
+export function FolderOptions({ folder, onClose, onRemove }: { folder: Schemas['MusicFolderDto']; onClose: () => void; onRemove: () => void }) {
   const [names, setNames] = useState(folder.albumsWithoutName)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -146,10 +147,45 @@ export function FolderOptions({ folder, onClose }: { folder: Schemas['MusicFolde
   }
   return (
     <Dialog title="Music folder" className="add-folder" onCancel={busy ? ignore : onClose} confirm="Save" busy={busy}
-      confirmDisabled={names === folder.albumsWithoutName} onConfirm={() => void save()}>
+      confirmDisabled={names === folder.albumsWithoutName} onConfirm={() => void save()}
+      aside={<button type="button" className="dlg-remove" disabled={busy} onClick={onRemove}>Remove folder</button>}>
       <p className="af-path"><I.Folder size={18} /><FolderPath path={folder.path} /></p>
       <NameChoice value={names} set={setNames} />
       {error && <p className="dlg-note error" role="alert">{error}</p>}
+    </Dialog>
+  )
+}
+
+/** Asks before a folder leaves Coral, with what goes. Remove is off until Coral has counted. */
+export function RemoveFolder({ folder, onClose, onCancel }: { folder: Schemas['MusicFolderDto']; onClose: () => void; onCancel: () => void }) {
+  const params = { params: { path: { id: folder.id } } }
+  const count = useQuery({ queryKey: keys.folderRemoval(folder.id), queryFn: () => get(api.GET('/api/music-folders/{id}/removal', params)), staleTime: 0, gcTime: 0 })
+  const [failed, setFailed] = useState<unknown>()
+  const [busy, setBusy] = useState(false)
+  const removal = count.data
+  const problem = failed ?? count.error
+  const remove = async () => {
+    setBusy(true)
+    setFailed(undefined)
+    try {
+      await get(api.DELETE('/api/music-folders/{id}', params))
+      await foldersChanged()
+      onClose()
+    } catch (e) {
+      setFailed(e)
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog title="Remove this folder?" className="remove-folder" destructive confirm="Remove" confirmDisabled={!removal} busy={busy}
+      onConfirm={() => void remove()} onCancel={busy ? ignore : onCancel}>
+      <p className="af-path"><I.Folder size={18} /><FolderPath path={folder.path} /></p>
+      <p className="dlg-body">
+        {!!removal?.tracks && `${plural(removal.tracks, 'track')}${removal.albums ? ` and ${plural(removal.albums, 'album')}` : ''} ${removal.tracks + removal.albums === 1 ? 'leaves' : 'leave'} Coral. In playlists ${removal.tracks === 1 ? 'the track stays' : 'the tracks stay'}, greyed out. `}
+        The files stay on the disk.
+      </p>
+      {!!removal?.tracks && <p className="dlg-body">Everything comes back when you add the folder again.</p>}
+      {problem != null && <p className="dlg-note error" role="alert">{problem instanceof Error ? problem.message : 'Something went wrong.'}</p>}
     </Dialog>
   )
 }

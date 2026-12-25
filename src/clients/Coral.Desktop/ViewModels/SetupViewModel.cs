@@ -246,6 +246,7 @@ public sealed partial class SetupViewModel(ShellViewModel shell, Uri server, str
     /// Step 1 reads the status: still not set up → the form; set up meanwhile → the sign-in page. Step 2 reloads the
     /// folders: they answer → the form.
     /// </summary>
+    // Can't fail: its own catch logs every error, and it runs again by itself.
     [RelayCommand]
     private async Task TryAgain()
     {

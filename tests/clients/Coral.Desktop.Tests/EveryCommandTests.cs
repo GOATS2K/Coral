@@ -70,10 +70,13 @@ public class EveryCommandTests
                 foreach (var command in Acts(dialog, dialog.GetType().Name).Select(a => a.Name).Distinct())
                     foreach (var fault in Enum.GetValues<Fault>())
                     {
-                        world.Heal();
-                        world.Shell.Modal = dialog;
+                        // A new dialog each time: a command can move it to another step.
+                        world = await World.Open(page);
+                        world.Acts().First(a => a.Name == act).Run();
+                        await Pump();
+                        dialog = world.Shell.Modal!;
                         seen.At = $"{command}, opened by {act}, {fault}";
-                        await seen.Run(world, Acts(dialog, dialog.GetType().Name).FirstOrDefault(a => a.Name == command), fault, mustRun: false);
+                        await seen.Run(world, Acts(dialog, dialog.GetType().Name).FirstOrDefault(a => a.Name == command), fault);
                     }
             }
             seen.Collect();
@@ -86,7 +89,7 @@ public class EveryCommandTests
     private sealed record Act(string Name, object Owner, Func<bool> Can, Action Run);
 
     /// <summary>A signed-in shell with a page open and music playing.</summary>
-    private sealed record World(ViewShell Ui, ICoralApi Works, FailingApi Api, object Root)
+    private sealed record World(ViewShell Ui, FailingApi Api, object Root)
     {
         public ShellViewModel Shell => Ui.Shell;
 
@@ -97,7 +100,7 @@ public class EveryCommandTests
             ui.Shell.ApiHandler = control.Http;
             ui.Shell.IsAdmin = true;
             ui.Shell.Play((List<SimpleTrackDto>)FailingApi.Any(typeof(List<SimpleTrackDto>))!, 0, null);
-            var world = new World(ui, api, control, ui.Shell);
+            var world = new World(ui, control, ui.Shell);
             if (page is not null)
             {
                 var make = page.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).MaxBy(c => c.GetParameters().Length)!;
@@ -113,12 +116,6 @@ public class EveryCommandTests
         {
             Api.Fault = fault;
             if (fault == Fault.NoSession) Shell.Api = null;
-        }
-
-        public void Heal()
-        {
-            Api.Fault = null;
-            Shell.Api = Works;
         }
 
         public IReadOnlyList<Act> Acts() => EveryCommandTests.Acts(Root, Root is ShellViewModel ? "Shell" : Root.GetType().Name);
@@ -199,13 +196,24 @@ public class EveryCommandTests
             TaskScheduler.UnobservedTaskException += Unobserved;
         }
 
-        public async Task Run(World world, Act? act, Fault? fault, bool mustRun = true)
+        public async Task Run(World world, Act? act, Fault? fault)
         {
-            if (act is null) return;
-            if (!act.Can()) Fill(act.Owner);
+            if (act is null)
+            {
+                Add($"{At} is gone: it can't be run.");
+                return;
+            }
+            if (!act.Can())
+            {
+                Fill(act.Owner);
+                await Prepare(act);
+            }
             var can = act.Can();
-            if (!can && mustRun) Add($"{At} can't run: fill its form here, or leave it out with a reason.");
-            if (!can) return;
+            if (!can)
+            {
+                Add($"{At} can't run: fill its form here, or leave it out with a reason.");
+                return;
+            }
             if (fault is { } f) world.Break(f);
             try
             {
@@ -222,6 +230,25 @@ public class EveryCommandTests
         private static void Fill(object form)
         {
             foreach (var p in form.GetType().GetProperties().Where(p => p.PropertyType == typeof(string) && p.SetMethod is { IsPublic: true })) p.SetValue(form, "name");
+        }
+
+        /// <summary>Forms that need more than text before a button can be pressed.</summary>
+        private static async Task Prepare(Act act)
+        {
+            if (act.Owner is MergeWizardDialog wizard)
+            {
+                await wizard.Searched();
+                foreach (var artist in wizard.Matches.ToList()) wizard.TickCommand.Execute(artist);
+                // Next asks the server from step 2 on, and Merge is on step 3.
+                do
+                {
+                    wizard.NextCommand.Execute(null);
+                    await Pump();
+                } while (!act.Can() && wizard.NextCommand.CanExecute(null));
+            }
+            else if (act.Owner is TracklistTextDialog)
+                // The dialog reads the text on the server first.
+                for (var i = 0; i < 100 && !act.Can(); i++) await Task.Delay(10);
         }
 
         public void Collect()

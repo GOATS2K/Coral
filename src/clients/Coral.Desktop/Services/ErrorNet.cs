@@ -83,8 +83,15 @@ internal static class ErrorNet
         return count == 1;
     }
 
-    /// <summary>The same error: its type and where it came from. The message can differ (a time, a name).</summary>
-    private static string KeyOf(Exception e) => $"{e.GetType()}\n{e.StackTrace}";
+    /// <summary>
+    /// The same error: its type and where it came from, with the ones inside it. An unobserved task's error is an
+    /// AggregateException that was never thrown, so only what is inside has a stack. The message can differ (a time, a name).
+    /// </summary>
+    private static string KeyOf(Exception e)
+    {
+        IEnumerable<Exception> inside = e is AggregateException several ? several.InnerExceptions : e.InnerException is { } one ? [one] : [];
+        return string.Join("\n--- inside:\n", inside.Select(KeyOf).Prepend($"{e.GetType()}\n{e.StackTrace}"));
+    }
 
     /// <summary>A failed task nobody looked at. The dispatcher keeps each error in a task too, and those are in the log already.</summary>
     public static void Unobserved(AggregateException e)

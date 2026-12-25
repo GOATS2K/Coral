@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Coral.Desktop.ViewModels"
+             xmlns:c="using:Coral.Desktop.Views.Controls"
+             xmlns:t="using:Coral.Desktop.Theme"
+             x:Class="Coral.Desktop.Views.CoverView"
+             x:DataType="vm:CoverDialog">
+  <!-- An album's cover, large, as Coral.Web's: up to 712 square under the album's title, then Replace and Remove, or
+       what is new with Undo; with a change, Save to at the left of Cancel and Save cover. -->
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:Choice">
+      <Button Classes="plain appearance" Classes.on="{Binding On}" Content="{Binding Label}" Command="{Binding PickCommand}" />
+    </DataTemplate>
+  </UserControl.DataTemplates>
+  <Border Name="Root" Classes="dialog" Padding="24" VerticalAlignment="Center">
+    <StackPanel>
+      <DockPanel Margin="0,0,0,16">
+        <Button DockPanel.Dock="Right" Classes="plain closeCircle cancel" ToolTip.Tip="Close" AutomationProperties.Name="Close" Margin="12,0,0,0"
+                Command="{Binding $parent[UserControl;1].((vm:ShellViewModel)DataContext).CloseModalCommand}" IsVisible="{Binding !HasChange}">
+          <c:Icon Data="{x:Static t:Icons.Close}" Size="16" />
+        </Button>
+        <TextBlock Classes="h2" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      </DockPanel>
+      <TextBlock Classes="t13 dim" Text="{Binding WholeLine}" LineHeight="18" Margin="0,-8,0,16" IsVisible="{Binding HasWholeLine}" />
+
+      <Panel Name="Picture" HorizontalAlignment="Center">
+        <Button Name="PictureButton" Classes="plain" CornerRadius="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch"
+                Click="OnPick" IsHitTestVisible="{Binding CanPick}" Focusable="{Binding CanEdit}" AutomationProperties.Name="{Binding PictureName}">
+          <Border CornerRadius="8" ClipToBounds="True">
+            <Panel>
+              <c:Cover Source="{Binding ShownCover}" Whole="True" Radius="8" Edge="{DynamicResource ArtEdge}" IsVisible="{Binding !HasNew}" />
+              <Image Source="{Binding New.Picture, FallbackValue={x:Null}}" Stretch="Uniform" IsVisible="{Binding HasNew}" AutomationProperties.Name="New cover" />
+              <!-- A picture held over the window. -->
+              <Border Background="#9E0A0D11" IsVisible="{Binding Over}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                  <c:Icon Data="{x:Static t:Icons.Rename}" Size="20" Foreground="White" />
+                  <TextBlock Text="Drop it here" FontSize="15" FontWeight="SemiBold" Foreground="White" />
+                </StackPanel>
+              </Border>
+            </Panel>
+          </Border>
+        </Button>
+        <Border Classes="dropRing" Classes.over="{Binding Over}" />
+      </Panel>
+
+      <StackPanel Name="Under" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12" MinHeight="32" Margin="0,16,0,0" IsVisible="{Binding HasUnder}" IsEnabled="{Binding !Busy}">
+        <TextBlock Classes="num t13 dim" Text="{Binding Line}" LineHeight="18" VerticalAlignment="Center" TextWrapping="Wrap" IsVisible="{Binding HasLine}" />
+        <Button Name="ReplaceButton" Classes="plain smallPill" Content="{Binding ReplaceLabel}" Click="OnPick" IsVisible="{Binding ShowsPick}" />
+        <Button Classes="plain smallPill" Content="Remove" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}" />
+        <Button Classes="plain smallPill" Content="Undo" Command="{Binding UndoCommand}" IsVisible="{Binding HasChange}" />
+      </StackPanel>
+
+      <DockPanel Margin="0,20,0,0" IsVisible="{Binding HasChange}" IsEnabled="{Binding !Busy}">
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <TextBlock Classes="t13 dim" Text="Save to" VerticalAlignment="Center" />
+          <Border CornerRadius="17" Padding="2" Background="{DynamicResource Pill}">
+            <ItemsControl ItemsSource="{Binding SaveToChoices}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </Border>
+        </StackPanel>
+        <c:DialogButtons>
+          <Button Classes="plain dlgButton cancel" Content="Cancel" Command="{Binding $parent[UserControl;1].((vm:ShellViewModel)DataContext).CloseModalCommand}" />
+          <Button Name="SaveButton" Classes="plain dlgButton primary" Classes.busy="{Binding Busy}" Command="{Binding SaveCommand}" AutomationProperties.Name="Save cover">
+            <Panel>
+              <TextBlock Classes="label" Text="Save cover" />
+              <Arc Classes="spinner" Width="18" Height="18" Stroke="{DynamicResource OnAccent}" StrokeThickness="2" IsVisible="{Binding Busy}" />
+            </Panel>
+          </Button>
+        </c:DialogButtons>
+      </DockPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

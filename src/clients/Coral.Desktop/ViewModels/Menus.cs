@@ -674,11 +674,12 @@ public sealed partial class ShellViewModel
     [ObservableProperty] private object? _modal;
 
     /// <summary>Esc, the scrim and Cancel. The GPU offer answers only from its own buttons, and a wizard that adds
-    /// folders waits for the answer.</summary>
+    /// folders and a cover save wait for the answer.</summary>
     [RelayCommand]
     private void CloseModal()
     {
-        if (Modal is GpuOfferDialog or AddMusicWizard { Busy: true } or MusicFolderDialog { Busy: true } or RemoveFolderDialog { Busy: true }) return;
+        if (Modal is GpuOfferDialog or AddMusicWizard { Busy: true } or MusicFolderDialog { Busy: true } or RemoveFolderDialog { Busy: true }
+            or CoverDialog { Busy: true }) return;
         // The tag editor with typed values asks first; the question's Keep editing goes back to it as it was. A save
         // that runs goes on, and its progress moves to a toast
         if (Modal is TagEditorDialog { HasChanges: true, Busy: false } editor)
@@ -686,8 +687,8 @@ public sealed partial class ShellViewModel
             Modal = new ConfirmDialog("Discard your changes?", "", "Discard", () => { Modal = null; return Task.CompletedTask; }, "Keep editing", editor);
             return;
         }
-        // A question over another dialog goes back to it
-        if (((Modal as ConfirmDialog)?.Back ?? (Modal as RemoveFolderDialog)?.Back) is { } back)
+        // A question or a cover over another dialog goes back to it
+        if ((Modal as IDialogOver)?.Back is { } back)
         {
             Modal = back;
             return;

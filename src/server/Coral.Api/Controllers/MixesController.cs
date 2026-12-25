@@ -13,9 +13,29 @@ namespace Coral.Api.Controllers;
 public class MixesController(IMixService mixes) : ControllerBase
 {
     [HttpGet]
-    [EndpointSummary("The mixes that have a tracklist, and the long tracks that look like a mix.")]
+    [EndpointSummary("The mixes that have a tracklist, and the long tracks that look like a mix. With the ids of every track in Mixes.")]
     [ProducesResponseType<MixListDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<MixListDto>> Mixes() => Ok(await mixes.List());
+
+    [HttpGet("tracks")]
+    [EndpointSummary("One page of the tracks in Mixes, longest first, with the total: tracks of 30 minutes or longer without a " +
+        "genre of speech, unless a user said yes or no. A tracklist counts as yes.")]
+    [ProducesResponseType<MixPageDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<MixPageDto>> MixTracks(int offset = 0, int limit = 200) =>
+        Ok(await mixes.Page(Math.Max(offset, 0), Math.Clamp(limit, 1, 600)));
+
+    [HttpPut("tracks")]
+    [EndpointSummary("Puts tracks in Mixes or takes them out: all or none. A tracklist stays stored and comes back with its track.")]
+    [ProducesResponseType<MixMarkedDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<MixMarkedDto>> MarkMixes(MixMarkDto mark)
+    {
+        var answer = await mixes.Mark(mark.TrackIds, mark.IsMix);
+        return answer.Outcome == MixOutcome.TooShort
+            ? BadRequest(new ApiError("Only tracks over 15 minutes can be in Mixes."))
+            : Answer(answer.Outcome, Ok(answer.Marked));
+    }
 
     [HttpGet("{trackId}")]
     [EndpointSummary("A mix with its tracklist.")]

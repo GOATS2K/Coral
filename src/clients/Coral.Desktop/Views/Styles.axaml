@@ -764,6 +764,10 @@
   <Style Selector="Button.tr.menuOpen :is(Control).restOnly">
     <Setter Property="IsVisible" Value="False" />
   </Style>
+  <!-- A picked row (Ctrl/⌘-click, Shift-click): the Pill fill, also on hover and while its menu is open. -->
+  <Style Selector="Button.tr.picked">
+    <Setter Property="Background" Value="{DynamicResource Pill}" />
+  </Style>
   <Style Selector="Button.cell.menuOpen, Button.lr.menuOpen">
     <Setter Property="Background" Value="{DynamicResource RowHover}" />
   </Style>
@@ -1285,26 +1289,6 @@
   </Style>
   <Style Selector="Border.authGroup TextBox.bare">
     <Setter Property="FontSize" Value="17" />
-  </Style>
-  <!-- Setup's folder rows: 56 tall, the path 17px, the count 13px tabular in the wash's secondary. -->
-  <Style Selector="Border.authGroup Border.field.folder">
-    <Setter Property="Height" Value="56" />
-  </Style>
-  <Style Selector="Border.authGroup TextBlock.folderCount">
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="Foreground" Value="{DynamicResource SignIn.Secondary}" />
-  </Style>
-  <!-- Setup's text "Add": 17/600 in Coral's text colour, 40 tall, padding 0 12; .4 while disabled. -->
-  <Style Selector="Button.authAdd">
-    <Setter Property="Height" Value="40" />
-    <Setter Property="Padding" Value="12,0" />
-    <Setter Property="FontSize" Value="17" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{DynamicResource BrandNav}" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
-  </Style>
-  <Style Selector="Button.authAdd:disabled">
-    <Setter Property="Opacity" Value="0.4" />
   </Style>
   <!-- Setup's step indicator: the active step a 20×6 pill in Coral's text colour, the other a round 6px dot. -->
   <Style Selector="Border.step">

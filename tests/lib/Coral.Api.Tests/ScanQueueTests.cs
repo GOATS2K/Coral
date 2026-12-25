@@ -102,7 +102,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
     {
         _connection.Open();
         var hub = Substitute.For<IHubContext<LibraryHub, ILibraryHubClient>>();
-        hub.Clients.All.Returns(_client);
+        hub.Clients.AllExcept(Arg.Any<IReadOnlyList<string>>()).Returns(_client);
         var indexer = Substitute.For<IIndexerService>();
         indexer.IndexDirectoryGroups(Arg.Any<IAsyncEnumerable<DirectoryGroup>>(), Arg.Any<MusicLibrary>(), Arg.Any<CancellationToken>())
             .Returns(AsyncEnumerable.Empty<IndexEvent>());
@@ -113,6 +113,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
             .AddLogging()
             .AddDbContext<CoralDbContext>(o => o.UseSqlite(_connection))
             .AddSingleton(hub)
+            .AddSingleton<LibraryHubAdmins>()
             .AddSingleton<ScanReporter>()
             .AddSingleton<IScanReporter>(sp => sp.GetRequiredService<ScanReporter>())
             .AddSingleton<IScanQueueListener>(sp => sp.GetRequiredService<ScanReporter>())
@@ -241,6 +242,34 @@ public sealed class ScanQueueTests : IAsyncDisposable
         Assert.Empty(Reporter.GetActiveScans());
         Assert.Null((await Folder(first)).PendingScan);
         Assert.Equal(2, _client.Completed.Count);
+    }
+
+    /// <summary>
+    /// The tag editor's work runs in the scan worker's queue: queued behind a scan, it waits until the scan has ended,
+    /// so no scan ever runs beside a rename or its Undo; and it never shows as a scan.
+    /// </summary>
+    [Fact]
+    public async Task TagEditorWork_WaitsForTheScanBeforeIt_AndShowsNoScan()
+    {
+        var library = await AddLibrary("/music/tagging");
+        var id = await Queue(library);
+        var ran = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Channel.Queue(new ScanJob(new MusicLibrary { LibraryPath = "" }, ScanType.Tagging, Work: _ =>
+        {
+            ran.SetResult();
+            return Task.CompletedTask;
+        }));
+
+        StartWorker();
+        var listing = _listing.For(library.LibraryPath);
+        await listing.Started.Task.WaitAsync(Timeout);
+        Assert.False(ran.Task.IsCompleted);
+
+        listing.End.SetResult(null);
+        await Ended(id);
+        await ran.Task.WaitAsync(Timeout);
+        Assert.Empty(Reporter.GetActiveScans());
+        Assert.Single(_client.Completed);
     }
 
     [Fact]

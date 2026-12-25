@@ -1,14 +1,14 @@
 import { useAtomValue } from 'jotai'
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from '../lib/device'
-import { api, APIError, get, unreachableMessage } from '../api/client'
+import { api, APIError, get } from '../api/client'
 import { signingIn } from '../lib/signOut'
 import { coral, coverVars } from '../lib/color'
-import { folderStatus, useFolderPlaceholder, useMusicFolders } from '../lib/folders'
+import { useAddMusic } from '../lib/addMusic'
 import { isLightAtom } from '../state/atoms'
 import { reachable } from '../state/net'
 import { proxyLine } from '../ui/States'
-import { GpuOffer } from '../ui/GpuOffer'
+import { SetupMusic } from '../ui/AddFolder'
 
 /** Sign in: a centred column on the coral Wash with one glass field group and a 50px button. */
 function Column({ wide, children }: { wide?: boolean; children: ReactNode }) {
@@ -42,10 +42,11 @@ function CantReach({ onBack }: { onBack: () => void }) {
     setTrying(false)
     if (ok) onBack()
   }
+  const retry = useEffectEvent(() => void reachable().then((ok) => { if (ok) onBack() }))
   useEffect(() => {
-    const t = setInterval(() => void reachable().then((ok) => { if (ok) onBack() }), 10_000)
+    const t = setInterval(() => retry(), 10_000)
     return () => clearInterval(t)
-  }, [onBack])
+  }, [])
   return (
     <div className="auth-cant" role="alert">
       <h2>Can’t reach Coral</h2>
@@ -76,13 +77,6 @@ const EyeIcon = () => (
 const WarnIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4l9 16H3z" /><path d="M12 10v4.5M12 17.5h.01" /></svg>
 )
-const FolderIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /></svg>
-)
-const PlusIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-)
-
 
 function Credentials({ username, password, setUsername, setPassword, error }: {
   username: string; password: string; setUsername: (s: string) => void; setPassword: (s: string) => void; error?: boolean
@@ -256,52 +250,15 @@ export function Setup({ onDone }: { onDone: () => void }) {
   )
 }
 
+/** Step 2. The wizard's state lives here, so the picked folders are still there when the server is back. */
 function AddMusic({ onDone }: { onDone: () => void }) {
-  const { folders, reload } = useMusicFolders()
-  // The add's gpuOffer: Coral asks about the GPU before the scan starts.
-  const [offer, setOffer] = useState<number | null>(null)
-  const placeholder = useFolderPlaceholder()
-  const [path, setPath] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [down, setDown] = useState(false)
-  const add = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!path.trim()) return
-    try {
-      const added = await get(api.POST('/api/music-folders', { body: { path: path.trim() } }))
-      if (added.gpuOffer) setOffer(added.gpuOffer.downloadBytes)
-      setPath('')
-      setError(null)
-      reload()
-    } catch (err) {
-      if (isUnreachable(err)) { setDown(true); return }
-      setError(err instanceof Error ? err.message : String(err))
-    }
-  }
-  // First run has no offline card: a scan's polling that can't reach the server shows this screen, also with folders shown.
-  if (down || folders.lastError === unreachableMessage) return <Column wide><CantReach onBack={() => { setDown(false); folders.reload() }} /></Column>
+  const m = useAddMusic(onDone, { setup: true })
+  if (m.down) return <Column wide><CantReach onBack={() => void m.back()} /></Column>
   return (
     <Column wide>
       <Steps step={2} />
       <h2 className="auth-h2">Add your music</h2>
-      <form className="auth-group" style={{ overflow: 'hidden' }} onSubmit={(e) => void add(e)}>
-        {(folders.data ?? []).map((f) => (
-          <div key={f.id} className="auth-row folder">
-            <span className="ico"><FolderIcon /></span>
-            <span className="ell" style={{ flex: 1 }}>{f.path}</span>
-            <span className="num count">{folderStatus(f)}</span>
-          </div>
-        ))}
-        <label className="auth-row folder" style={{ paddingRight: 8 }}>
-          <span className="ico"><PlusIcon /></span>
-          <input placeholder={placeholder} aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} />
-          <button className="auth-add" disabled={!path.trim()}>Add</button>
-        </label>
-      </form>
-      {error && <p role="alert" className="auth-error">{error}</p>}
-      <div style={{ height: 20 }} />
-      <button className="auth-button" onClick={onDone}>Done</button>
-      {offer !== null && <GpuOffer downloadBytes={offer} onClose={() => { setOffer(null); reload() }} />}
+      <SetupMusic m={m} onLater={onDone} />
     </Column>
   )
 }

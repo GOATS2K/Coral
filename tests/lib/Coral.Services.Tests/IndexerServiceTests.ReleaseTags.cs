@@ -325,7 +325,7 @@ public partial class IndexerServiceTests
         Assert.Equal(hashes, files.Take(2).Select(f => new { Hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f))), Written = File.GetLastWriteTimeUtc(f) }).ToList());
         Assert.All(await context.Tracks.Where(t => t.AlbumId == albumId && t.Title != "Moon 2").Select(t => t.OwnAlbumTagged).ToListAsync(),
             tagged => Assert.True(tagged));
-        // TrackSearch was filled once, and its update trigger is back
+        // TrackSearch has one row for each track
         Assert.Equal(await context.Tracks.CountAsync(),
             await context.Database.SqlQueryRaw<int>("SELECT count(*) AS Value FROM TrackSearch").SingleAsync());
         var byLabel = await context.Database

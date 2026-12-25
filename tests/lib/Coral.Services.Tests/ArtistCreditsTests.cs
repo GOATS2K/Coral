@@ -48,4 +48,83 @@ public class ArtistCreditsTests
             [new ArtistCredit("Pola", ArtistRole.Main), new ArtistCredit("Bryson", ArtistRole.Main)],
             ArtistCredits.Parse("Pola & Bryson, Pola", "Song"));
     }
+
+    // MARK: "feat." always means a guest
+
+    private static ArtistCredit Main(string name) => new(name, ArtistRole.Main);
+    private static ArtistCredit Guest(string name) => new(name, ArtistRole.Guest);
+    private static ArtistCredit Remixer(string name) => new(name, ArtistRole.Remixer);
+
+    [Theory]
+    [InlineData("Song (feat. Mid)")]
+    [InlineData("Song (ft. Mid)")]
+    [InlineData("Song (featuring Mid)")]
+    [InlineData("Song [feat. Mid]")]
+    [InlineData("Song [Ft. Mid]")]
+    [InlineData("Song feat. Mid")]
+    [InlineData("Song ft. Mid")]
+    [InlineData("Song featuring Mid")]
+    public void Parse_FeatInTheTitle_IsAGuest(string title)
+    {
+        Assert.Equal([Main("Zed"), Guest("Mid")], ArtistCredits.Parse("Zed", title));
+    }
+
+    [Fact]
+    public void Parse_BareFeatThenARemix_GivesAGuestAndARemixer()
+    {
+        Assert.Equal([Main("Zed"), Guest("Mid"), Remixer("Beta")], ArtistCredits.Parse("Zed", "Song feat. Mid (Beta Remix)"));
+    }
+
+    [Fact]
+    public void Parse_BracketsInsideAGuestsName_Stay()
+    {
+        Assert.Equal([Main("Zed"), Guest("Mid (UK)")], ArtistCredits.Parse("Zed", "Song (feat. Mid (UK))"));
+    }
+
+    [Fact]
+    public void Parse_FeatInTheArtistTag_MakesAGuest()
+    {
+        Assert.Equal([Main("Zed"), Guest("Mid")], ArtistCredits.Parse("Zed feat. Mid", "Song"));
+        Assert.Equal([Main("Zed"), Guest("Mid")], ArtistCredits.Parse("Zed ft. Mid", "Song"));
+        Assert.Equal([Main("Zed"), Guest("Mid")], ArtistCredits.Parse("Zed featuring Mid", "Song"));
+    }
+
+    [Fact]
+    public void Parse_TwoMainsAndAFeat_InTheArtistTag()
+    {
+        Assert.Equal([Main("Zed"), Main("Alpha"), Guest("Mid")], ArtistCredits.Parse("Zed & Alpha feat. Mid", "Song"));
+    }
+
+    [Fact]
+    public void Parse_SameGuestInTagAndTitle_IsCreditedOnce()
+    {
+        Assert.Equal([Main("Zed"), Guest("Mid")], ArtistCredits.Parse("Zed feat. Mid", "Song (feat. Mid)"));
+    }
+
+    [Theory]
+    [InlineData("Defeated")]
+    [InlineData("Left Behind")]
+    [InlineData("Swift Feather")]
+    [InlineData("Soft Lights")]
+    [InlineData("Feature Length")]
+    public void Parse_WordsThatOnlyHoldFeat_AreLeftAlone(string title)
+    {
+        Assert.Equal([Main("Zed")], ArtistCredits.Parse("Zed", title));
+        Assert.Equal([Main(title)], ArtistCredits.Parse(title, "Song"));
+    }
+
+    [Fact]
+    public void Parse_FeatWithoutADotOutsideBrackets_IsLeftAlone()
+    {
+        Assert.Equal([Main("Zed")], ArtistCredits.Parse("Zed", "Song feat Mid"));
+    }
+
+    [Fact]
+    public void Parse_NeverSplitNameWithFeat_StaysWhole()
+    {
+        var rules = new ArtistNameRules(["Band feat. Choir"], new Dictionary<string, string>());
+
+        Assert.Equal([Main("Band feat. Choir")], ArtistCredits.Parse("Band feat. Choir", "Song", rules));
+        Assert.Equal([Main("Band feat. Choir"), Guest("Mid")], ArtistCredits.Parse("Band feat. Choir feat. Mid", "Song", rules));
+    }
 }

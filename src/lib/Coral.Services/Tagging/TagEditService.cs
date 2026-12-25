@@ -1,0 +1,599 @@
+using System.Globalization;
+using System.Text.Json;
+using Coral.Database;
+using Coral.Database.Models;
+using Coral.Dto.Models;
+using Coral.Services.Indexer;
+using Coral.Services.RemoteControl;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace Coral.Services.Tagging;
+
+/// <summary>A track the editor works on: its file, music folder, and tags as Coral shows them.</summary>
+public record EditedTrack(Track Track, string Path, string LibraryRoot, Dictionary<string, string> FileTags,
+    Dictionary<string, TagOverride> Overrides, bool Writable, string? NotWritable)
+{
+    /// <summary>The tags as Coral shows them: the file's, with the Coral-only values in their place.</summary>
+    public Dictionary<string, string> Shown()
+    {
+        var shown = new Dictionary<string, string>(FileTags);
+        foreach (var (key, row) in Overrides)
+        {
+            if (row.Value == null)
+                shown.Remove(key);
+            else
+                shown[key] = row.Value;
+        }
+        return shown;
+    }
+}
+
+/// <summary>
+/// The tag editor's work: reading tags, saving them into the files or only into Coral, waiting writes and undo. Everything that changes a file runs on <see cref="TagWriteQueue"/>, one at a time.
+/// </summary>
+public partial class TagEditService(
+    CoralDbContext context,
+    TagWriter writer,
+    TagWriteQueue queue,
+    PlayingTracks playing,
+    ILibraryRefresh refresh,
+    TagUndoStore undo,
+    TagSteps steps,
+    ILogger<TagEditService> logger,
+    TagSaveProgress? progress = null)
+{
+    private readonly TagSaveProgress _progress = progress ?? new TagSaveProgress();
+
+    /// <summary>How far the user's save is, or null when none runs.</summary>
+    public SaveProgressDto? Progress(Guid userId) => _progress.Of(userId);
+
+    public const string ReadOnlyReason = "This file is read-only.";
+    public const string DriveGoneReason = "Coral cannot reach this file's drive.";
+    public const string FormatReason = "Coral cannot write this type of file.";
+    public const string ChangedReason = "This file changed since you opened it.";
+    public const string CheckReason = "The check failed. The file is not changed.";
+    public const string OutsideReason = "This file is outside the music folder.";
+    public const string InUseReason = "This file is in use.";
+    public const string NoAccessReason = "Coral may not change files in this folder.";
+    public const string CannotReadReason = "Coral may not read this file.";
+
+    /// <summary>A waiting row's file value when the file couldn't be read: the user's value is written as it is.</summary>
+    internal const string UnknownFileValue = "\u0000";
+    public const string FormReason = "Coral cannot write the tags of this file.";
+
+    // MARK: Reading
+
+    /// <summary>The tracks with their files' tags and their Coral-only values; missing ids are left out.</summary>
+    public async Task<List<EditedTrack>> Load(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var trackIds = ids.Distinct().ToList();
+        var tracks = await context.Tracks
+            .Include(t => t.AudioFile).ThenInclude(f => f.Library)
+            .Where(t => trackIds.Contains(t.Id))
+            .ToListAsync(cancellationToken);
+        var overrides = await TagOverrideStore.ForTracks(context, trackIds, cancellationToken);
+        var order = trackIds.Select((id, i) => new { id, i }).ToDictionary(x => x.id, x => x.i);
+        return tracks.OrderBy(t => order[t.Id]).Select(t =>
+        {
+            var path = t.AudioFile.FilePath;
+            var (tags, writable, reason) = ReadFile(path);
+            // Reached through a link out of the music folder: nothing is written there
+            if (writable && !LibraryPaths.IsInside(path, t.AudioFile.Library.LibraryPath))
+                (writable, reason) = (false, OutsideReason);
+            return new EditedTrack(t, path, t.AudioFile.Library.LibraryPath, tags, overrides.GetValueOrDefault(t.Id) ?? [], writable, reason);
+        }).ToList();
+    }
+
+    public async Task<TrackTagsDto?> GetTags(Guid trackId, CancellationToken cancellationToken)
+    {
+        var track = (await Load([trackId], cancellationToken)).SingleOrDefault();
+        if (track == null)
+            return null;
+        FileTags? file = null;
+        try
+        {
+            file = File.Exists(track.Path) ? TagWriter.Read(track.Path) : null;
+        }
+        catch (Exception e) when (e is UnsupportedTagFormatException or InvalidDataException or IOException)
+        {
+            // Read through ATL below
+        }
+
+        var counts = file?.Tags.ToDictionary(t => t.Key, t => t.Count) ?? [];
+        var tags = track.FileTags.Select(t => new TagValueDto(t.Key, t.Value, false, null, counts.GetValueOrDefault(t.Key, 1))).ToList();
+        foreach (var (key, row) in track.Overrides)
+        {
+            var index = tags.FindIndex(t => t.Key == key);
+            var value = new TagValueDto(key, row.Value, true, row.FileValue);
+            if (index >= 0)
+                tags[index] = value;
+            else
+                tags.Add(value);
+        }
+        var appData = file?.AppData.Select(a => new AppDataDto(a.Name, a.Data.Length)).ToList() ?? [];
+        var folder = Path.GetRelativePath(track.LibraryRoot, Path.GetDirectoryName(track.Path)!).Replace('\\', '/');
+        return new TrackTagsDto(trackId, Path.GetFileName(track.Path), folder == "." ? "" : folder,
+            Path.GetExtension(track.Path).TrimStart('.').ToUpperInvariant(), track.Writable, track.NotWritable, tags, appData,
+            Stamp(track.Path));
+    }
+
+    /// <summary>The file's tags by key; for a type Coral doesn't write, as ATL reads them.</summary>
+    private static (Dictionary<string, string> Tags, bool Writable, string? Reason) ReadFile(string path)
+    {
+        if (!File.Exists(path))
+            return ([], false, Directory.Exists(Path.GetDirectoryName(path)) ? ChangedReason : DriveGoneReason);
+        try
+        {
+            var read = TagWriter.Read(path);
+            if (read != null)
+            {
+                var cannot = TagWriter.CannotWrite(path);
+                return (Dictionary(read.Tags), cannot == null, cannot is { } outcome ? Reason(outcome) : null);
+            }
+        }
+        catch (Exception e) when (e is UnsupportedTagFormatException or InvalidDataException or EndOfStreamException)
+        {
+            // A form Coral doesn't write: shown as ATL reads it
+            return (SafeAtlView(path), false, FormReason);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Coral may not read it (permissions): an error for this file, never a wait
+            return ([], false, CannotReadReason);
+        }
+        catch (IOException)
+        {
+            // Held by another program: it waits, and the others go on
+            return ([], false, InUseReason);
+        }
+        return (SafeAtlView(path), false, TypeReason(path));
+    }
+
+    /// <summary>"M4A files can only be saved in Coral.": the types a later task writes; others can't be written.</summary>
+    public static string TypeReason(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".m4a" or ".mp4" or ".aac" => OnlyInCoral("M4A"),
+            ".wav" => OnlyInCoral("WAV"),
+            ".aif" or ".aiff" => OnlyInCoral("AIFF"),
+            _ => FormatReason,
+        };
+
+    public static string OnlyInCoral(string type) => $"{type} files can only be saved in Coral.";
+
+    private static Dictionary<string, string> SafeAtlView(string path)
+    {
+        try
+        {
+            return AtlView(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    private static Dictionary<string, string> Dictionary(IEnumerable<TagEntry> tags)
+    {
+        var result = new Dictionary<string, string>();
+        foreach (var tag in tags)
+            result.TryAdd(tag.Key, tag.Value);
+        return result;
+    }
+
+    /// <summary>A file of a type Coral doesn't write, as ATL reads it, keyed as the editor names tags.</summary>
+    private static Dictionary<string, string> AtlView(string path) => AtlFile.Read(path, AtlView);
+
+    private static Dictionary<string, string> AtlView(ATL.Track t)
+    {
+        var tags = new Dictionary<string, string>();
+        void Add(string key, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+                tags.TryAdd(key, value.Trim());
+        }
+        Add(TagKeys.Title, t.Title);
+        Add(TagKeys.Artist, t.Artist);
+        Add(TagKeys.Album, t.Album);
+        Add(TagKeys.AlbumArtist, t.AlbumArtist);
+        Add(TagKeys.Date, t.Year is > 0 ? t.Date is { } d && (d.Month != 1 || d.Day != 1) ? d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : t.Year.Value.ToString(CultureInfo.InvariantCulture) : null);
+        Add(TagKeys.Genre, t.Genre);
+        Add(TagKeys.Label, t.Publisher);
+        Add(TagKeys.CatalogNumber, t.CatalogNumber);
+        // ATL gives 0 for a number the file doesn't have: shown empty
+        string? Number(int? n) => n is > 0 ? n.Value.ToString(CultureInfo.InvariantCulture) : null;
+        Add(TagKeys.Track, t.TrackNumberStr is "0" ? null : t.TrackNumberStr);
+        Add(TagKeys.TrackTotal, Number(t.TrackTotal));
+        Add(TagKeys.Disc, Number(t.DiscNumber));
+        Add(TagKeys.DiscTotal, Number(t.DiscTotal));
+        Add(TagKeys.Bpm, t.BPM is > 0 ? t.BPM.Value.ToString(CultureInfo.InvariantCulture) : null);
+        Add(TagKeys.Isrc, t.ISRC);
+        Add(TagKeys.Comment, t.Comment);
+        foreach (var (key, value) in t.AdditionalFields)
+        {
+            if (!AppDataDetector.IsAppData(value) && !value.Contains('\0'))
+                Add(TagKeys.Normalize(key) is "initialkey" or "tkey" ? TagKeys.Key : TagKeys.Normalize(key), value);
+        }
+        return tags;
+    }
+
+    /// <summary>The file's state as a token: its size and time of last write.</summary>
+    public static string Stamp(string path)
+    {
+        if (!File.Exists(path))
+            return "";
+        var stamp = FileStamp.Of(path);
+        return $"{stamp.Length}:{stamp.LastWriteUtc.Ticks}";
+    }
+
+    private static FileStamp? ParseStamp(string? stamp)
+    {
+        var parts = stamp?.Split(':');
+        return parts is [var length, var ticks] && long.TryParse(length, out var l) && long.TryParse(ticks, out var t)
+            ? new FileStamp(l, new DateTime(t, DateTimeKind.Utc))
+            : null;
+    }
+
+    // MARK: Saving
+
+    /// <summary>Saves tags: into the files, or only into Coral. One save, one undo, a result per file.</summary>
+    /// <param name="remember">False for "Save in Coral" in the not-saved dialog: it doesn't change where the next save goes.</param>
+    public async Task<TagsSaveResultDto> Save(Guid userId, IReadOnlyList<TrackTagsChangeDto> changes, SaveTarget saveTo,
+        CancellationToken cancellationToken, bool remember = true)
+    {
+        var wanted = changes.GroupBy(c => c.TrackId).Select(g => g.Last()).ToList();
+        foreach (var change in wanted)
+        {
+            foreach (var key in change.Tags.Keys)
+            {
+                if (!TagKeys.IsValidName(key))
+                    throw new ArgumentException($"\"{key}\" cannot be the name of a tag.");
+            }
+        }
+        if (remember)
+            await RememberSaveTo(userId, saveTo == SaveTarget.Coral ? SaveTarget.Coral : SaveTarget.Files, cancellationToken);
+
+        var ids = wanted.Select(w => w.TrackId).ToList();
+        var albums = await AlbumsOf(ids);
+        try
+        {
+            var result = await queue.Run(ct => Guarded(userId,
+                () => saveTo == SaveTarget.Coral ? SaveInCoral(userId, wanted, ct) : SaveInFiles(userId, wanted, ct), ct));
+            await refresh.Refresh(ids, CancellationToken.None);
+            return result with { AlbumMoves = await AlbumMoves(albums) };
+        }
+        finally
+        {
+            _progress.Done(userId);
+        }
+    }
+
+    /// <summary>The album of each track, before a save.</summary>
+    private Task<Dictionary<Guid, Guid>> AlbumsOf(IReadOnlyCollection<Guid> trackIds) =>
+        context.Tracks.AsNoTracking().Where(t => trackIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.AlbumId);
+
+    /// <summary>
+    /// After a save and its scan: each album the save left without its tracks, and the album most of them are on now.
+    /// An album that still exists keeps its page. The scan leaves a redirect from the old id (AlbumRedirects).
+    /// </summary>
+    private async Task<List<AlbumMoveDto>> AlbumMoves(Dictionary<Guid, Guid> before)
+    {
+        var now = await AlbumsOf(before.Keys);
+        var moves = new List<AlbumMoveDto>();
+        foreach (var old in before.GroupBy(b => b.Value))
+        {
+            var to = old.Where(t => now.ContainsKey(t.Key)).GroupBy(t => now[t.Key]).MaxBy(g => g.Count())?.Key;
+            if (to is not { } target || target == old.Key)
+                continue;
+            if (await context.Albums.AnyAsync(a => a.Id == old.Key))
+                continue;
+            moves.Add(new AlbumMoveDto(old.Key, target));
+        }
+        return moves;
+    }
+
+    private static Dictionary<string, string?> Normalize(Dictionary<string, string?> tags) =>
+        tags.ToDictionary(t => TagKeys.Normalize(t.Key), t => string.IsNullOrWhiteSpace(t.Value) ? null : t.Value.Trim());
+
+    private async Task<TagsSaveResultDto> SaveInCoral(Guid userId, List<TrackTagsChangeDto> changes, CancellationToken cancellationToken)
+    {
+        var tracks = await Load(changes.Select(c => c.TrackId).ToList(), cancellationToken);
+        var record = undo.Begin(userId);
+        var results = new List<FileResultDto>();
+        foreach (var track in tracks)
+        {
+            var change = Normalize(changes.First(c => c.TrackId == track.Track.Id).Tags);
+            foreach (var (key, value) in change)
+                SetOverride(track, key, value, pending: false, record);
+            results.Add(new FileResultDto(track.Track.Id, Path.GetFileName(track.Path), FileOutcome.Saved, null, false));
+        }
+        // The rows as they were, written down before the database changes: a start takes a cut-off save back
+        steps.Journal(userId, record);
+        await context.SaveChangesAsync(cancellationToken);
+        Finish(userId, record);
+        return new TagsSaveResultDto(results, results.Count, true);
+    }
+
+    /// <summary>Sets a Coral-only value; one that equals the file's own value removes the row.</summary>
+    private void SetOverride(EditedTrack track, string key, string? value, bool pending, TagOperation record)
+    {
+        var fileValue = track.FileTags.GetValueOrDefault(key);
+        track.Overrides.TryGetValue(key, out var row);
+        record.Overrides.Add(row == null
+            ? new UndoOverride(track.Track.Id, key, false, null, null, false)
+            : new UndoOverride(track.Track.Id, key, true, row.Value, row.FileValue, row.WritePending));
+        if (row == null && value == fileValue)
+            return;
+        if (row != null && value == (row.WritePending ? row.FileValue : fileValue) && !pending)
+        {
+            context.TagOverrides.Remove(row);
+            track.Overrides.Remove(key);
+            return;
+        }
+        if (row == null)
+        {
+            row = new TagOverride { TrackId = track.Track.Id, Key = key, FileValue = fileValue };
+            context.TagOverrides.Add(row);
+            track.Overrides[key] = row;
+        }
+        row.Value = value;
+        // A second save while a write waits keeps the file's value of the first: it tells what another app changed
+        row.WritePending = pending;
+        if (pending && !record.Waiting.Contains(track.Track.Id))
+            record.Waiting.Add(track.Track.Id);
+        row.UpdatedAt = DateTime.UtcNow;
+    }
+
+    private async Task<TagsSaveResultDto> SaveInFiles(Guid userId, List<TrackTagsChangeDto> changes, CancellationToken cancellationToken)
+    {
+        var tracks = await Load(changes.Select(c => c.TrackId).ToList(), cancellationToken);
+        var record = undo.Begin(userId);
+        var results = new List<FileResultDto>();
+        foreach (var track in tracks)
+        {
+            _progress.Set(userId, SaveKind.Tags, results.Count, tracks.Count);
+            // A step that fails reaches the guard, and the whole save goes back (a file Coral may not read says so alone)
+            await SaveOneFile(userId, record, track, changes.First(c => c.TrackId == track.Track.Id), results, cancellationToken);
+        }
+        _progress.Set(userId, SaveKind.Tags, results.Count, tracks.Count);
+        steps.Journal(userId, record);
+        await context.SaveChangesAsync(cancellationToken);
+        Finish(userId, record);
+        var saved = results.Count(r => r.Outcome != FileOutcome.NotSaved);
+        return new TagsSaveResultDto(results, saved, saved > 0);
+    }
+
+    private async Task SaveOneFile(Guid userId, TagOperation record, EditedTrack track, TrackTagsChangeDto change, List<FileResultDto> results,
+        CancellationToken cancellationToken)
+    {
+        var tags = Normalize(change.Tags);
+        var name = Path.GetFileName(track.Path);
+        if (track.NotWritable == InUseReason)
+        {
+            // Held by another program, so its tags can't be read now: it waits, and the user's values are
+            // written whatever the file holds when it is free
+            Wait(track, tags, record);
+            foreach (var key in tags.Keys)
+            {
+                if (track.Overrides.TryGetValue(key, out var row))
+                    row.FileValue = UnknownFileValue;
+            }
+            results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
+            return;
+        }
+        if (!track.Writable)
+        {
+            results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, track.NotWritable ?? FormatReason, true));
+            return;
+        }
+        // A file a device has open, or that waits already, is written when it is free: it counts as saved
+        if (playing.IsPlaying(track.Track.Id) || track.Overrides.Values.Any(o => o.WritePending))
+        {
+            Wait(track, tags, record);
+            results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
+            return;
+        }
+
+        var written = await SwapIn(userId, record, track, new TagChanges(tags), ParseStamp(change.Stamp), cancellationToken);
+        switch (written.Outcome)
+        {
+            case TagWriteOutcome.Written:
+                // The file holds the value now: a Coral-only value of the same tag goes
+                foreach (var key in tags.Keys)
+                {
+                    if (track.Overrides.Remove(key, out var row))
+                    {
+                        record.Overrides.Add(new UndoOverride(track.Track.Id, key, true, row.Value, row.FileValue, row.WritePending));
+                        context.TagOverrides.Remove(row);
+                    }
+                }
+                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Saved, null, false));
+                break;
+            case TagWriteOutcome.InUse:
+                Wait(track, tags, record);
+                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.Waiting, null, false));
+                break;
+            default:
+                results.Add(new FileResultDto(track.Track.Id, name, FileOutcome.NotSaved, Reason(written), true));
+                break;
+        }
+    }
+
+    private void Wait(EditedTrack track, Dictionary<string, string?> tags, TagOperation record)
+    {
+        foreach (var (key, value) in tags)
+            SetOverride(track, key, value, pending: true, record);
+    }
+
+    /// <summary>The reason a write gives; a type Coral writes in a form it doesn't says so, not "this type".</summary>
+    public static string Reason(TagWriteResult result) =>
+        result.Outcome == TagWriteOutcome.FormatLeftOut && result.Detail != null ? FormReason : Reason(result.Outcome);
+
+    public static string Reason(TagWriteOutcome outcome) => outcome switch
+    {
+        TagWriteOutcome.ReadOnly => ReadOnlyReason,
+        TagWriteOutcome.NoAccess => NoAccessReason,
+        TagWriteOutcome.CannotRead => CannotReadReason,
+        TagWriteOutcome.DriveGone => DriveGoneReason,
+        TagWriteOutcome.FormatLeftOut => FormatReason,
+        TagWriteOutcome.ChangedSince => ChangedReason,
+        _ => CheckReason,
+    };
+
+    // MARK: Waiting writes
+
+    /// <summary>
+    /// Writes the files that wait, when no device has them open. A file another app changed meanwhile is read again:
+    /// only the user's tags are written, and a tag the other app changed too keeps the file's value.
+    /// </summary>
+    public async Task WriteWaiting(IReadOnlyCollection<Guid>? trackIds, CancellationToken cancellationToken)
+    {
+        var pending = context.TagOverrides.Where(o => o.WritePending);
+        if (trackIds != null)
+            pending = pending.Where(o => trackIds.Contains(o.TrackId));
+        var ids = await pending.Select(o => o.TrackId).Distinct().ToListAsync(cancellationToken);
+
+        var written = new List<Guid>();
+        foreach (var track in await Load(ids.Where(id => !playing.IsPlaying(id)).ToList(), cancellationToken))
+        {
+            // One file that fails never stops the others
+            bool done;
+            try
+            {
+                done = await WriteOneWaiting(track, cancellationToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogWarning(e, "Coral could not write the waiting changes of {Path}; it tries again later", track.Path);
+                done = false;
+            }
+            if (done)
+                written.Add(track.Track.Id);
+        }
+        await context.SaveChangesAsync(cancellationToken);
+        await refresh.Refresh(written, cancellationToken, wait: false);
+    }
+
+    /// <summary>
+    /// A waiting write runs as an operation of Coral's own, so a cut-off one goes back at start without
+    /// touching the user's save. Once done, its step joins the save that made it wait, whose Undo then takes it back.
+    /// </summary>
+    private async Task<TagWriteResult> RunWaiting(Guid trackId, Func<TagOperation, Task<(TagWriteResult Result, TagStep? Step)>> run)
+    {
+        // Coral's own operation goes on or back first, like a user's, and a failed step is recovered at once
+        var (result, step, operation) = await Guarded(Guid.Empty, async () =>
+        {
+            var waiting = undo.Begin(Guid.Empty);
+            var (written, done) = await run(waiting);
+            Finish(Guid.Empty, waiting);
+            return (written, done, waiting);
+        }, CancellationToken.None);
+        if (result.Ok && step is { State: TagStepState.Done })
+        {
+            var owner = undo.All().Where(r => r.UserId != Guid.Empty && !r.Record.IsUndo && r.Record.Waiting.Contains(trackId))
+                .OrderByDescending(r => r.Record.At).FirstOrDefault();
+            if (owner.Record is { } save)
+            {
+                // Its kept tag goes into the save's folder with it
+                if (step.KeptTag != null && File.Exists(undo.FileIn(Guid.Empty, operation, step.KeptTag)))
+                    File.Copy(undo.FileIn(Guid.Empty, operation, step.KeptTag), undo.FileIn(owner.UserId, save, step.KeptTag), overwrite: true);
+                save.Steps.Add(step);
+                steps.Journal(owner.UserId, save);
+            }
+        }
+        return result;
+    }
+
+    private async Task<bool> WriteOneWaiting(EditedTrack track, CancellationToken cancellationToken)
+    {
+        var rows = track.Overrides.Values.Where(o => o.WritePending).ToList();
+        var changes = new Dictionary<string, string?>();
+        var fileWon = new List<string>();
+        foreach (var row in rows)
+        {
+            if (row.FileValue == UnknownFileValue || track.FileTags.GetValueOrDefault(row.Key) == row.FileValue)
+                changes[row.Key] = row.Value;
+            else
+                fileWon.Add(row.Key);
+        }
+        if (fileWon.Count > 0)
+            logger.LogInformation("Another app changed {Tags} of {Path} while Coral's write waited; the file's values stay", string.Join(", ", fileWon), track.Path);
+
+        if (changes.Count == 0)
+        {
+            context.TagOverrides.RemoveRange(rows);
+            return true;
+        }
+
+        var result = await RunWaiting(track.Track.Id, async operation =>
+        {
+            var written = await SwapIn(Guid.Empty, operation, track, new TagChanges(changes), null, cancellationToken);
+            return (written, operation.Steps.LastOrDefault(s => s.TrackId == track.Track.Id));
+        });
+        if (result.Outcome is TagWriteOutcome.InUse or TagWriteOutcome.ChangedSince)
+            return false;
+        if (!result.Ok)
+        {
+            // It can't be written any more (read-only now, a drive gone): the change stays in Coral
+            logger.LogWarning("Coral could not write the waiting changes of {Path} ({Outcome}); they stay in Coral", track.Path, result.Outcome);
+            foreach (var row in rows)
+                row.WritePending = false;
+        }
+        else
+            context.TagOverrides.RemoveRange(rows);
+        return true;
+    }
+
+    // MARK: Settings
+
+    public async Task<TagEditorSettingsDto> Settings(Guid userId, CancellationToken cancellationToken)
+    {
+        var row = await context.TagEditorSettings.FirstOrDefaultAsync(s => s.UserId == userId, cancellationToken);
+        return row == null
+            ? new TagEditorSettingsDto(SaveTarget.Files, [])
+            : new TagEditorSettingsDto(row.SaveTo == "coral" ? SaveTarget.Coral : SaveTarget.Files,
+                JsonSerializer.Deserialize<List<string>>(row.RecentNameTemplates) ?? []);
+    }
+
+    public async Task<TagEditorSettingsDto> SaveSettings(Guid userId, TagEditorSettingsDto settings, CancellationToken cancellationToken)
+    {
+        var row = await SettingsRow(userId, cancellationToken);
+        row.SaveTo = settings.SaveTo == SaveTarget.Coral ? "coral" : "files";
+        row.RecentNameTemplates = JsonSerializer.Serialize(Recent(settings.RecentNameTemplates));
+        await context.SaveChangesAsync(cancellationToken);
+        return await Settings(userId, cancellationToken);
+    }
+
+    private const int RecentCount = 10;
+
+    private static List<string> Recent(IEnumerable<string> templates) =>
+        templates.Where(t => !string.IsNullOrWhiteSpace(t)).Distinct().Take(RecentCount).ToList();
+
+    private async Task<TagEditorSetting> SettingsRow(Guid userId, CancellationToken cancellationToken)
+    {
+        var row = await context.TagEditorSettings.FirstOrDefaultAsync(s => s.UserId == userId, cancellationToken);
+        if (row == null)
+        {
+            row = new TagEditorSetting { UserId = userId };
+            context.TagEditorSettings.Add(row);
+        }
+        return row;
+    }
+
+    private async Task RememberSaveTo(Guid userId, SaveTarget saveTo, CancellationToken cancellationToken)
+    {
+        var row = await SettingsRow(userId, cancellationToken);
+        row.SaveTo = saveTo == SaveTarget.Coral ? "coral" : "files";
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    // MARK: Previews
+
+    /// <summary>The guests and remixers Coral reads from an artist and a title, as the scan will.</summary>
+    public async Task<List<CreditDto>> Credits(string? artist, string? title, CancellationToken cancellationToken)
+    {
+        var rules = await ArtistNameRules.Load(context, cancellationToken);
+        return ArtistCredits.Parse(artist, title, rules).Select(c => new CreditDto(c.Name, c.Role.ToString())).ToList();
+    }
+}

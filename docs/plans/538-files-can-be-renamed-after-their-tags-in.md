@@ -16,7 +16,7 @@ toast gives the old names back.
 
 ## What comes from #537 (PR #408)
 
-I read its whole branch and its plan. No part was missing. The build starts after its merge, with main merged in, and uses:
+Merged into main as `204c1a49`. The build uses:
 
 - `POST /api/tracks/names/check`, `PATCH /api/tracks/names`, and Undo with `POST /api/tracks/tags/undo`.
 - `TrackNameDto`, `TrackNamesDto`, `NamesCheckDto` and `NameProblem`, already in its `Models.g.cs`.
@@ -38,7 +38,7 @@ until the build. The screenshots have the test library's real albums, with the l
 
 ### Copy
 
-Every line is #537's. Its line about .cue files is left out: they are not relevant to this change.
+Every line is #537's.
 
 | Before | After |
 |---|---|
@@ -77,7 +77,6 @@ Every line is #537's. Its line about .cue files is left out: they are not releva
 **The check.** It goes out 250 ms after the last key.
 
 - "Rename" is off until the answer for exactly these names is there. An answer for older names is dropped.
-- The app ignores `cueFiles` in the answer.
 - When it fails, the reason shows above the buttons and the button stays off. The next key or template asks again.
 
 **A name shown is always the server's.** The list says "Now …", so it needs the files as they are.
@@ -122,15 +121,14 @@ Every line is #537's. Its line about .cue files is left out: they are not releva
   - `ViewModels/Menus.cs` (`CloseModal`): the question while a rename runs
   - `Api/CoralApi.cs`: `CheckNames`, `RenameFiles`
   - `Views/TagEditorView.axaml(.cs)`, `Views/Styles.axaml` (the accent edge), `Views/ModalLayer.axaml.cs` (Enter)
-- `docs/design/web/README.md`: "(web)" goes from Tag to filename, and "Desktop:" says where an error shows and that there is
-  no line about .cue files.
+- `docs/design/web/README.md`: "(web)" goes from Tag to filename, and "Desktop:" says where an error shows.
   `docs/plans/tag-editor.md`: the same.
 
 ## Tests
 
 `TagTemplateTests` (`Coral.Services.Tests`): the shared `write` cases, and each error of a template.
 
-`TagEditorViewTests`, on the real views and the fake API:
+`TagEditorViewTests.Names.cs`, on the real views and the fake API:
 
 - Open, change the template, rename: the names sent are the names shown. Then the toast, and Undo.
 - The button is off before the answer, after a new key, and after a check that fails. A late answer for old names changes

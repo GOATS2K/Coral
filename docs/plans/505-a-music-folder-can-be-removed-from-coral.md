@@ -1,7 +1,7 @@
 # 505: a music folder can be removed from Coral
 
-This plan covers removing a folder, in the web and desktop apps. Taking a smaller folder into its parent is useful on
-its own, so it is under "Next tasks".
+This plan covers removing a folder, and combining a folder with its parent when the parent is added. Both are for the
+web and desktop apps.
 
 ## In the app now
 
@@ -27,11 +27,13 @@ and plays with it. It is replaced.
 
 - An admin can remove a music folder. Coral asks first, with the number of tracks and albums.
 - No file on the disk is deleted or changed.
-- Coral remembers what belonged to the tracks. It returns when their files are in Coral again.
+- Coral remembers what belonged to the tracks. It returns when the same files are in Coral again.
+- Adding a parent of a folder in Coral offers to combine them. Ids, dates, plays and playlists stay as they are.
 
 ## What happens to what
 
-"Back" means: the same folder is added again, or a parent of it, and the files have the same paths.
+"Back" means: the same folder is added again, or a parent of it, and the files are the same ones at the same paths (see
+"The same file").
 
 | | When the folder is removed | Back? |
 |---|---|---|
@@ -42,7 +44,8 @@ and plays with it. It is replaced.
 | Hidden tracks | Leave the list | Yes |
 | Tracklists of mixes | Kept in the database, as today when a file is gone. Lines that name a track of the folder keep their text | Yes, and the lines find their track |
 | Tags saved only in Coral | Leave with the track | Yes, before the file is read, so the scan uses them |
-| Tag changes waiting to go into a file | Stop. Coral writes nothing to a removed folder | They wait again |
+| Tag changes waiting to go into a file | Stop. Coral writes nothing to a removed folder | They wait again if the file did not change at all. Else they stay as tags saved only in Coral, and nothing is written |
+| A cover saved only in Coral (#535) | The picture stays in Covers | Yes |
 | Track ids | | The same, so downloads and links work |
 | Album and artist ids, added dates | | The same. An album that Coral joined from several gets its favourites and date, and may get a new id |
 | Sound analysis (embedding, key, BPM, mood) | Leaves recommendations | Yes. The tracks are not analysed again |
@@ -61,13 +64,40 @@ stays deleted. The same goes for a user.
 **Remembering.** One new class, `TrackMemory`, with two operations:
 
 - `Remember(trackIds)` copies the table's items above to new tables, before the tracks are deleted, in the same
-  transaction. `RememberedTracks`: the track's id, path and dates, and one JSON column for the rest.
+  transaction. `RememberedTracks`: the track's id, path, size, length, write time and dates, its artist tag and title,
+  and one JSON column for plays, playlist places and the rest. `RememberedTagOverrides`: the tags saved only in Coral,
+  in the same columns as `TagOverrides`. They have their own table, so others can ask which are remembered.
   `RememberedAlbums` and `RememberedArtists`: id, key or name, added date and the users whose favourite it was.
 - `Recall` gives things back during a scan. `CreateTrackBulk`, `GetAlbumBulk` and `GetArtistBulk` ask it for the old id
   and date. Plays, playlist places and the rest go back once the batch is saved. The memory of a track is deleted in
   that transaction, so a stopped scan goes on without doubles.
 
-The tracks are matched by full path, so a parent folder brings everything back too.
+The tracks are found by full path, so a parent folder brings everything back too.
+
+**The same file.** A path alone is not enough: another "01 - Track 1.mp3" can be there later. A memory is used only when
+the path and the length are equal, and also one of these:
+
+- the size is equal, or
+- the artist tag and the title are equal and neither is empty (another app changed other tags meanwhile).
+
+Any other file is a new track and gets nothing: no plays, places, analysis or tags. The memory stays for its own file.
+Two files can have a memory at one path, as with two drives used at one mount point.
+
+A waiting tag change is written later only if size and write time are also equal. `WriteOneWaiting` can't check this: it
+writes when the file's old value is unknown, or when both values are empty. In all other cases `Recall` turns the
+waiting mark off, and the change stays in Coral.
+
+**No time limit.** The question says that plays come back, and a drive can be away for years. The check above is what
+keeps an old memory from a wrong file, and a time limit would not. An entry is about 1 KB plus its plays.
+
+**Covers saved only in Coral.** #535 keeps one as a `_cover` tag row, and at start deletes every picture in Covers that no
+row or undo record names. A remembered row must count too. #535 is not on main yet:
+
+- `TagOverrideStore` gets one method that lists the `_cover` values of both tables, `TagOverrides` and
+  `RememberedTagOverrides`. The cleanup uses it.
+- The task that merges second connects the two. If that is this one, it changes the cleanup. If it is #535, its cleanup
+  must call this method.
+- Removing a folder deletes the albums' generated covers. It leaves a picture that a remembered row names.
 
 **Why a copy, and no "hidden" mark on the folder.** With a mark, every query for tracks, albums, search, counts and
 history must leave them out, and one that forgets shows music that can't play. With a copy, all reads stay as they are.
@@ -91,15 +121,37 @@ and playlist places. This also helps when a file is deleted and restored.
 
 An album with tracks in another folder stays, and is left out of the number.
 
+**Combining.** Adding "Music" with "Music/House" in Coral:
+
+1. Done answers `ContainsMusicFolder` as today, now with the paths of the folders inside. The row offers "Combine".
+2. The next Done sends those paths back as `combineWith`. The server refuses again if a folder inside is not among them,
+   so a folder that somebody else added meanwhile is never taken in without asking.
+3. In one transaction the server adds "Music" and marks House (`MusicLibrary.CombinesInto`). House leaves the list at
+   once, and its tracks count for "Music". Its running scan stops.
+4. The first scan of "Music" starts by moving House's rows: audio files and skipped files get the new folder, unfinished
+   work marks go along, and House's row is deleted. This is one transaction in ScanWorker, so nothing scans beside it. A
+   restart does it then.
+5. The scan goes on and finds the new files. House's files are known already. Tracks and albums are never deleted or
+   made again, so ids, dates, plays, playlists and analysis are untouched.
+
+House's albums without a name stay as they are. The choice in the wizard is for new files, and for a file of House once
+it changes. `Music folder` can regroup all of them later, as today. When a GPU answer holds the scan, House's tracks can
+be played meanwhile.
+
+A folder that was one drive is now inside a parent. Its unplugged drive is covered by the memory, which is why combining
+comes with removing.
+
 ## API
 
-Two calls are missing today, and one field. All are additions, so `VERSION` (2.1.0, not released) stays.
+Two calls and some fields are missing today. All are additions, so `VERSION` (2.1.0, not released) stays.
 
 - `GET /api/music-folders/{id}/removal` → `FolderRemoval { tracks, albums }`. `album-counts` does not fit: it includes
   albums that have tracks in another folder, and answers 404 before the first scan.
 - `DELETE /api/music-folders/{id}` → 202, or 404 with "Coral doesn’t have this music folder." (existing line). Admins
   only, as the rest of the controller. A second call answers 202 again.
 - `MusicFolderDto.removing`.
+- `POST /api/music-folders/batch`: `combineWith` (paths) for each folder, and `folders` (paths) in a `FolderProblem` with
+  `ContainsMusicFolder`. A client that sends no `combineWith` gets the same refusal as today.
 
 `PATCH` answers 404 for a folder that is being removed. Adding it at that moment answers `AlreadyAdded`, as today.
 
@@ -112,6 +164,9 @@ Designed in code on this branch and not wired: nothing opens the new parts yet.
   (destructive). Focus starts on Cancel. Cancel and Esc go back to "Music folder". Remove is off until the numbers are
   there. A folder with no tracks shows only the files line. An error shows above the buttons.
 - **The row** reads "Removing" and can't be opened until the folder is gone. The page asks every 2 seconds, as for scans.
+- **"Add your music"**: a folder that contains one of Coral's has a small "Combine" pill under the server's line. After
+  the click the line says what happens, in the secondary colour, and the focus goes to Done. ✕ takes the folder off the
+  list. Nothing is combined before Done.
 - The library pages load again when the removal ends, through the same hub event as a scan's end.
 - A track of the folder that is playing stops as it does today when its file is gone. The queue goes on.
 
@@ -127,17 +182,21 @@ Designed in code on this branch and not wired: nothing opens the new parts yet.
 | Dialog, second text | — | Plays, favourites and playlists come back when you add the folder again. |
 | Dialog, buttons | — | Cancel / Remove |
 | Folder row | 596 tracks | Removing |
+| "Your folders", a parent of House | Coral already has /music/House, which is inside this folder. | The same line, and the button "Combine" |
+| The same, several folders inside | Coral already has /music/House, which is inside this folder. | Coral already has 3 folders inside this folder. |
+| After "Combine" | — | Coral combines it with House. Plays, favourites and playlists stay. |
+| After "Combine", several | — | Coral combines it with 3 folders. Plays, favourites and playlists stay. |
 
 ## Files
 
-- `src/lib/Coral.Database.Models`: `RememberedTrack.cs`, `RememberedAlbum.cs`, `RememberedArtist.cs` (new),
-  `MusicLibrary.cs`. `src/lib/Coral.Database`: the context and one migration.
+- `src/lib/Coral.Database.Models`: `RememberedTrack.cs`, `RememberedTagOverride.cs`, `RememberedAlbum.cs`,
+  `RememberedArtist.cs` (new), `MusicLibrary.cs`. `src/lib/Coral.Database`: the context and one migration.
 - `src/lib/Coral.Services/Indexer/TrackMemory.cs` (new), `IndexerService.cs`, `EmbeddingService.cs`,
   `TagOverrideStore.cs`, `TagEditService.Steps.cs` (Undo leaves files outside the music folders alone),
-  `LibraryService.cs`, `ScanChannel.cs`.
+  `LibraryService.cs`, `MusicFolderChecks.cs`, `ScanChannel.cs`.
 - `src/server/Coral.Api`: `MusicFoldersController.cs`, `ScanWorker.cs`, `openapi.json` (from the build).
-- Web: `AddFolder.tsx`, `Settings.tsx`, `folders.ts`, `index.css` (started), `queries.ts`, `schema.d.ts` (generated).
-- Desktop: `AddMusic.cs`, `ModalLayer.axaml`, `MusicFoldersView.axaml`, `Settings.cs`, `Styles.axaml` (started),
+- Web: `AddFolder.tsx`, `addMusic.ts`, `Settings.tsx`, `folders.ts`, `index.css` (started), `queries.ts`, `schema.d.ts` (generated).
+- Desktop: `AddMusic.cs`, `AddMusicView.axaml`, `ModalLayer.axaml`, `MusicFoldersView.axaml`, `Settings.cs`, `Styles.axaml` (started),
   `CoralApi.cs`, `Menus.cs`, `LibraryScans.cs`, `Models.g.cs` (generated).
 - `docs/design/web/README.md`: the dialog, the button and the row.
 
@@ -146,10 +205,17 @@ Designed in code on this branch and not wired: nothing opens the new parts yet.
 - **Services:** remove and add again, one test for each row of the table, with two users. Playlists unchanged, changed
   and deleted meanwhile, and one with the same track twice. Back through a parent folder. An album in two folders.
 - **Files:** every file's bytes and write time are the same after removing and adding again.
+- **Another file at the same path:** other length, other size with other or empty tags: a new track with nothing of the old
+  one. The first file put back gets its own memory. Changed tags of the same file: everything returns.
+- **Waiting tag changes:** with an unknown old value and with empty values, a different file and a changed file keep their
+  bytes.
+- **Covers (#535):** remove, restart, add again: the picture is there. The same with an unplugged drive.
+- **Combining:** ids, dates, plays, places, favourites and embeddings are equal before and after. One and three folders
+  inside, one added between the two Dones, during a scan of House, after a restart, and with the drive of House unplugged.
 - **Unplugged:** the case from "In the app now", which fails on main. Removing while the folder is missing.
 - **Stops:** cancelled between batches while coming back, and restarted while removing. No doubles, nothing missing.
 - **API:** the calls, 404, not an admin, a removal while this folder scans, and while another does.
-- **Web e2e:** numbers, Cancel, Remove, error, "Removing", phone and desktop. **Desktop:** the same as view tests.
+- **Web e2e:** numbers, Cancel, Remove, error, "Removing", Combine, phone and desktop. **Desktop:** the same as view tests.
 - **Speed:** 50,000 tracks with 200,000 plays, removed and back. I will report the times.
 - **By hand:** on a copy of the test library, in both apps.
 
@@ -157,18 +223,13 @@ Designed in code on this branch and not wired: nothing opens the new parts yet.
 
 None that block the build. I assumed:
 
-- Memories stay in the database with no time limit. They are small.
 - iOS has no Music folders page, so it does not change.
 
 ## Next tasks
 
-1. **Take a smaller folder into its parent.** Adding "Music" with "Music/House" in Coral offers to take House in. The
-   files move to the new folder's row in the database, with ids, dates, plays and playlists untouched. The wizard needs a
-   new state for this, designed first. It should come after this task: an unplugged drive inside the parent is only safe
-   with the memory. Until then, removing "Music/House" and adding "Music" brings everything back.
-2. **A folder that moved** to another path or drive letter gets its memory back by file name, size and length.
+- **A folder that moved** to another path or drive letter gets its memory back by file name, size and length.
 
 ## Size
 
-About 800 lines of app code: server 600, web 80, desktop 120. Without tests, the migration and generated files. About 100
-of them are on this branch.
+About 1,050 lines of app code: server 780, web 110, desktop 160. Without tests, the migration and generated files. About
+150 of them are on this branch.

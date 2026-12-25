@@ -10,7 +10,12 @@ type Problem = Schemas['FolderProblem']
 export type Names = Schemas['AlbumsWithoutName']
 
 /** A folder picked in the wizard. Coral only counts its tracks; nothing is added before Done. */
-export interface PickedFolder { path: string; names: Names; tracks: number; counted: boolean; error?: string }
+export interface PickedFolder { path: string; names: Names; tracks: number; counted: boolean; error?: string
+  /** The folders of Coral inside this one, which it can be combined with. */
+  inside?: string[]
+  /** The user chose Combine: Done takes the folders inside into this one. */
+  combined?: boolean
+}
 
 /** A path as it is typed or pasted: Windows' "Copy as path" puts quotation marks around it. */
 const typedPath = (p: string) => p.trim().replace(/^"(.*)"$/, '$1').trim()

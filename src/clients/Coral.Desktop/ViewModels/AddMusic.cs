@@ -18,9 +18,19 @@ public sealed partial class PickedFolder(string path, AlbumsWithoutName names) :
     /// <summary>Why its tracks couldn't be counted.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Error), nameof(HasError), nameof(Spoken))] private string? _countFailed;
 
+    /// <summary>The folders of Coral inside this one, which it can be combined with.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanCombine), nameof(CombineNote))] private IReadOnlyList<string> _inside = [];
+    /// <summary>The user chose Combine: Done takes the folders inside into this one.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanCombine), nameof(CombineNote), nameof(Error), nameof(HasError), nameof(Spoken))] private bool _combined;
+    public bool CanCombine => Inside.Count > 0 && !Combined;
+    public string? CombineNote => Combined && Inside.Count > 0
+        ? $"Coral combines it with {(Inside.Count == 1 ? System.IO.Path.GetFileName(Inside[0].Replace('\\', '/').TrimEnd('/')) : $"{Inside.Count} folders")}. Plays, favourites and playlists stay."
+        : null;
+    [RelayCommand] private void Combine() => Combined = true;
+
     /// <summary>"Counting · 3,165", then "4,009 tracks".</summary>
     public string Detail => Count is { Done: true } c ? ModelExtensions.Count(c.Found, "track") : $"Counting · {Count?.Found ?? 0:N0}";
-    public string? Error => Problem?.Message ?? Count?.Error ?? CountFailed;
+    public string? Error => (Combined ? null : Problem?.Message) ?? Count?.Error ?? CountFailed;
     public bool HasError => Error is not null;
     /// <summary>What screen readers say when the row gets the focus.</summary>
     public string Spoken => HasError ? $"{Path}. {Error}" : Path;

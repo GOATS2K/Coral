@@ -106,6 +106,7 @@ public sealed partial class ShellViewModel : ObservableObject
         var scratch = Path.Combine(sessions.Folder, "downloads");
         Downloads = downloads ?? new DownloadStore(() => Api, scratch, scratch);
         Player.LocalFile = Downloads.Local;
+        Player.FindFile = Downloads.FindFile;
         RecentSearches = new RecentSearches(this);
         DownloadMarks.Blocked = ShowNotDownloaded;
         // A filtered screen picks up music as it lands on (or leaves) this computer.

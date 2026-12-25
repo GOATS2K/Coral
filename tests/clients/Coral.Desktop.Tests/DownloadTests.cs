@@ -166,8 +166,9 @@ public class DownloadTests : IDisposable
         await Until(() => _store.State(DownloadScope.Album, id) == DownloadState.Downloaded);
 
         var folder = Path.Combine(_root, "elsewhere");
-        _store.MoveTo(folder);
+        await _store.MoveTo(folder);
         Assert.Equal(folder, _store.Location);
+        await Until(() => _store.Local(t.Id)?.StartsWith(folder) == true);
         Assert.StartsWith(folder, _store.Local(t.Id));
         Assert.Equal(DownloadState.Downloaded, _store.State(DownloadScope.Album, id));
     }
@@ -185,7 +186,7 @@ public class DownloadTests : IDisposable
         var blocker = Path.Combine(_root, "a-file");
         File.WriteAllText(blocker, "");
 
-        Assert.NotNull(_store.MoveTo(Path.Combine(blocker, "music")));
+        Assert.NotNull(await _store.MoveTo(Path.Combine(blocker, "music")));
         Assert.Equal(before, _store.Location);
         Assert.StartsWith(before, _store.Local(t.Id));
     }
@@ -214,7 +215,7 @@ public class DownloadTests : IDisposable
 
     /// <summary>A folder Coral can't write, and a custom one: the line stays until the next Change…; Use default moves back.</summary>
     [AvaloniaFact]
-    public void AnUnwritableChoiceSaysSoUntilTheNextChange()
+    public async Task AnUnwritableChoiceSaysSoUntilTheNextChange()
     {
         var page = new DownloadsPageViewModel(_shell);
         Assert.True(page.HasUseDefault); // the tests' folder isn't ~/Music/Coral
@@ -224,10 +225,12 @@ public class DownloadTests : IDisposable
         File.WriteAllText(blocker, "");
 
         page.ChangeLocation(Path.Combine(blocker, "x", "Coral") + Path.DirectorySeparatorChar);
+        await Until(() => page.HasLocationError);
         Assert.Equal("Coral can’t write to “Coral”. Choose another folder.", page.LocationError);
         Assert.Equal(Path.Combine(_root, "music"), _store.Location);
 
         page.ChangeLocation(Path.Combine(_root, "elsewhere"));
+        await Until(() => !page.HasLocationError);
         Assert.Null(page.LocationError);
         Assert.Equal(Path.Combine(_root, "elsewhere"), _store.Location);
     }
@@ -362,14 +365,16 @@ public class DownloadTests : IDisposable
 
     /// <summary>The line for a folder Coral can't write stays until the next Change, across pages.</summary>
     [AvaloniaFact]
-    public void TheUnwritableLineOutlivesThePage()
+    public async Task TheUnwritableLineOutlivesThePage()
     {
         Directory.CreateDirectory(_root);
         var blocker = Path.Combine(_root, "Shared");
         File.WriteAllText(blocker, "");
         new DownloadsPageViewModel(_shell).ChangeLocation(Path.Combine(blocker, "x"));
+        await Until(() => _store.Refused is not null);
         Assert.Equal("Coral can’t write to “x”. Choose another folder.", new DownloadsPageViewModel(_shell).LocationError);
         new DownloadsPageViewModel(_shell).ChangeLocation(Path.Combine(_root, "fine"));
+        await Until(() => _store.Refused is null);
         Assert.Null(new DownloadsPageViewModel(_shell).LocationError);
     }
 
@@ -700,6 +705,7 @@ public class DownloadTests : IDisposable
         try
         {
             new DownloadsPageViewModel(ui.Shell).UseDefaultCommand.Execute(null);
+            await Until(() => toasts.Count > 0);
             Assert.Equal("Something went wrong.", Assert.Single(toasts));
             Assert.Equal(music, store.Location);
             Assert.Null(ui.Shell.Prefs.DownloadLocation);

@@ -11,7 +11,7 @@ public class OnThisComputer : ICollectionFixture<FirstStart>;
 /// <summary>
 /// The app's first start on the empty data folder, once for all tests, through the shell as the user does it: the
 /// choice, "Use this computer" while another built-in server holds the folder (the problem), then again with the
-/// folder free: the owner signs in, the folder picker adds tests/Content, and Home shows its albums. Then the app closes.
+/// folder free: the owner signs in, the wizard adds tests/Content, and Home shows its albums. Then the app closes.
 /// </summary>
 public sealed class FirstStart : IAsyncLifetime
 {
@@ -55,6 +55,11 @@ public sealed class FirstStart : IAsyncLifetime
         await shell.Welcome!.TryAgainCommand.ExecuteAsync(null);
         SignedInOnThisComputer = shell is { IsSignedIn: true, UsesThisComputer: true, ShowsWelcome: false };
         BuiltIn = shell.OnThisComputer;
+        // The empty library opens the wizard over Home: the folder window, Add, Done.
+        var wizard = (AddMusicWizard)shell.Modal!;
+        await wizard.ChooseFoldersCommand.ExecuteAsync(null);
+        wizard.AddCommand.Execute(null);
+        await wizard.DoneCommand.ExecuteAsync(null);
         Owner = await shell.Api!.Me();
         Albums = await EmbeddedTests.Library.WaitForAlbums(shell.Api!);
         var home = shell.CurrentPage as HomePageViewModel;

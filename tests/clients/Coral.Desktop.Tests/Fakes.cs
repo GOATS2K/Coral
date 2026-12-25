@@ -100,6 +100,8 @@ internal static class Make
                 var list = Found(ci.ArgAt<string>(1));
                 return Task.FromResult(new TrackPageDto { Total = list.Count, Tracks = list.Skip(ci.ArgAt<int>(2)).Take(ci.ArgAt<int>(3)).ToList() });
             });
+        api.TrackIds(Arg.Any<TrackSort>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult<IReadOnlyList<Guid>>(Found(ci.ArgAt<string>(1)).Skip(ci.ArgAt<int>(2)).Take(ci.ArgAt<int>(3)).Select(t => t.Id).ToList()));
         api.Shuffle(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(ci =>
             {
@@ -132,8 +134,14 @@ internal static class Make
             .Returns(Task.FromResult(new UserDto { Id = Guid.NewGuid(), Username = "tester", Role = admin ? UserRole.Admin : UserRole.User, HasPassword = true }));
         api.Playlists(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PlaylistSummaryDto>>([]));
         api.ExcludedTracks(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ExcludedTrackDto>>([]));
-        api.Mixes(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new MixListDto { Mixes = [], Suggested = [] }));
+        api.Mixes(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new MixListDto { Mixes = [], Suggested = [], InMixes = [] }));
         ServeTracks(api, []);
+        // The wizard that adds music: an empty disk, and counts that are done.
+        api.RootDirectories(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<string>>([]));
+        api.ListDirectories(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<string>>([]));
+        api.SystemInfo(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new SystemInfoDto { CpuCores = 4, MaxConcurrentInstances = 2, Os = DeviceOs.Linux }));
+        api.CountMusic(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult(new FolderCount { Path = ci.ArgAt<string>(0), Found = 4_009, Done = true }));
         api.Devices(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DeviceDto>>([]));
         api.LogPlay(Arg.Any<LogPlayRequest>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         api.UpdatePlay(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);

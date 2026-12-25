@@ -120,7 +120,7 @@ public class SignOutDownloadsTests : IDisposable
     {
         ShellViewModel? shell = null;
         var player = new Player(new FakeEngine(), () => shell?.Api) { Autoplay = false };
-        var store = new DownloadStore(() => shell?.Api, Music, _root, _server) { DeleteRetry = TimeSpan.FromMilliseconds(100) };
+        var store = new DownloadStore(() => shell?.Api, Music, new WatchedFiles(_root) { Saved = index => _saved = index }, _server, TimeProvider.System) { DeleteRetry = TimeSpan.FromMilliseconds(100) };
         shell = new ShellViewModel(player, new SessionStore(_root), null, new PreferencesStore(_root), store) { ApiHandler = _server };
         shell.SignIn.Handler = _server;
         return shell;
@@ -757,7 +757,9 @@ public class SignOutDownloadsTests : IDisposable
     private void ForgetOwner() =>
         File.WriteAllText(Index, JsonSerializer.Serialize(JsonSerializer.Deserialize<DownloadIndex>(File.ReadAllText(Index), CoralApi.Json)! with { Owner = null, Deleting = null }, CoralApi.Json));
 
-    private int DeletingInIndex() => JsonSerializer.Deserialize<DownloadIndex>(File.ReadAllText(Index), CoralApi.Json)!.Deleting!.Count;
+    private volatile DownloadIndex? _saved;
+    /// <summary>How many files downloads.json, as an app last saved it, still has to delete.</summary>
+    private int DeletingInIndex() => _saved!.Deleting!.Count;
 
     [AvaloniaFact]
     public async Task ASavedSessionBecomesTheOwner()

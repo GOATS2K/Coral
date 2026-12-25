@@ -18,6 +18,7 @@ import { Cover } from '../ui/Cover'
 import * as I from '../ui/icons'
 import { SearchField } from '../ui/SearchField'
 import { Page } from '../ui/Shell'
+import { PickList } from '../lib/picking'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { LoadError } from '../ui/States'
 
@@ -211,10 +212,13 @@ function Matches({ list, q, type, back, onVisit }: { list: string; q: string; ty
   const now = useRef({ rows, total })
   useEffect(() => { now.current = { rows, total } }, [rows, total])
   const play = useCallback((index: number) => playMatches(q, index, around(now.current.rows as Row<Track>[], index), now.current.total ?? 0), [q])
+  const picks = useMemo(() => (type === 'Tracks' ? rows.map((r) => r.item as Track) : []), [type, rows])
   if (total === 0) return <NoResults q={q} />
   return (
     <>
       {total !== undefined && <p className="count num">{plural(total, noun[type])}</p>}
+      {/* Ctrl/⌘- and Shift-click pick among the matches loaded */}
+      <PickList.Provider value={picks}>
       <div ref={box} style={near.style} onFocus={onFocus} onBlur={onBlur} onKeyDown={onKeyDown} {...(type === 'Tracks' ? { role: 'list', className: 'tracks' } : { className: 'cards wrap' })}>
         {type === 'Tracks' && (drawn as Row<Schemas['TrackDto']>[]).map(({ item: t, index }) => (
           <TrackMatch key={t.id} track={t} index={index} of={total ?? 0} playing={current?.track.id === t.id} onPlay={play} style={styleOf(t.id)} />
@@ -222,6 +226,7 @@ function Matches({ list, q, type, back, onVisit }: { list: string; q: string; ty
         {type === 'Albums' && (drawn as Row<SimpleAlbum>[]).map(({ item }) => <AlbumMatch key={item.id} album={item} style={styleOf(item.id)} />)}
         {type === 'Artists' && (drawn as Row<Schemas['SimpleArtistDto']>[]).map(({ item }) => <ArtistMatch key={item.id} artist={item} style={styleOf(item.id)} />)}
       </div>
+      </PickList.Provider>
       {error && <LoadError message={error} retrying={last.isFetching} onRetry={retry} />}
       {sentinel}
     </>

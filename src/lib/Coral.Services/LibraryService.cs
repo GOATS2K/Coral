@@ -18,10 +18,13 @@ namespace Coral.Services
         /// <summary>The tracks with these ids that exist, by id.</summary>
         public Task<Dictionary<Guid, SimpleTrackDto>> GetTracksById(IEnumerable<Guid> trackIds);
         public Task<Track?> GetTrack(Guid trackId);
+        /// <summary>The track's file, without the track. Null: no such track.</summary>
+        public Task<TrackFile?> GetTrackFile(Guid trackId);
         public Task<TrackDto?> GetTrackDto(Guid trackId);
         public IAsyncEnumerable<TrackDto> GetTracks();
         /// <summary>One page of the Tracks list: sorted and found as Coral.Web does (<see cref="TrackListOrder"/>).</summary>
         public Task<TrackPageDto> GetTrackPage(TrackSort sort, string? find, int offset, int limit);
+        public Task<List<Guid>> GetTrackIds(TrackSort sort, string? find, int offset, int count);
         /// <summary>
         /// Up to <paramref name="limit"/> tracks in random order. No Find text: every track up to 20 minutes the user
         /// hasn't hidden. With Find text: exactly the Tracks list's matches.
@@ -131,6 +134,11 @@ namespace Coral.Services
                 .FirstOrDefaultAsync(t => t.Id == trackId);
         }
 
+        public Task<TrackFile?> GetTrackFile(Guid trackId) => _context.Tracks
+            .Where(t => t.Id == trackId)
+            .Select(t => new TrackFile(t.AudioFile.FilePath, (long)t.AudioFile.FileSizeInBytes, t.AudioFile.Codec))
+            .FirstOrDefaultAsync();
+
         public async Task<TrackDto?> GetTrackDto(Guid trackId)
         {
             var track = await _context.Tracks.Where(t => t.Id == trackId)
@@ -196,6 +204,13 @@ namespace Coral.Services
             var sorted = TrackListOrder.Sort((await ListKeys()).Where(TrackListOrder.Matches(find)), sort);
             var ids = sorted.Skip(Math.Max(offset, 0)).Take(limit).Select(t => t.Id).ToList();
             return new TrackPageDto { Total = sorted.Count, Tracks = await LoadInOrder(ids) };
+        }
+
+        /// <summary>The ids of a range of the Tracks list, in the same sort and Find as its pages (a Shift range).</summary>
+        public async Task<List<Guid>> GetTrackIds(TrackSort sort, string? find, int offset, int count)
+        {
+            var sorted = TrackListOrder.Sort((await ListKeys()).Where(TrackListOrder.Matches(find)), sort);
+            return sorted.Skip(Math.Max(offset, 0)).Take(count).Select(t => t.Id).ToList();
         }
 
         public async Task<List<SimpleTrackDto>> GetShuffle(string? find, int limit)

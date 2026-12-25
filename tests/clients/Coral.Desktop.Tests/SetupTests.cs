@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Avalonia.Headless.XUnit;
 using Coral.Desktop.Api;
 using Coral.Desktop.ViewModels;
 
@@ -29,8 +30,8 @@ public class SetupTests
         public string? Os { get; set; } = "Linux";
         public List<MusicFolderDto> Folders { get; } = [];
         public ConcurrentQueue<string> Asked { get; } = new();
-        /// <summary>A server before the waiting scans: no scanHeld, and a scan listed only once it is counted.</summary>
-        public bool OlderServer { get; set; }
+        /// <summary>Done's answer is lost: the folders are added, or not.</summary>
+        public bool? LostAndAdded { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -54,16 +55,34 @@ public class SetupTests
                         : Json(HttpStatusCode.OK, $$"""{"cpuCores":4,"maxConcurrentInstances":2,"os":"{{Os}}"}""");
                 case ("GET", "/api/music-folders"):
                     return Json(HttpStatusCode.OK, JsonSerializer.Serialize(Folders));
-                case ("POST", "/api/music-folders"):
-                    var folder = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct)).RootElement.GetProperty("path").GetString()!;
-                    if (folder.Contains("missing")) return Json(HttpStatusCode.BadRequest, """{"error":"That folder doesn't exist on the server."}""");
-                    var dto = new MusicFolderDto
+                case ("GET", "/api/Onboarding/root-directories"):
+                    return Json(HttpStatusCode.OK, """["/"]""");
+                case ("GET", "/api/Onboarding/list-directories"):
+                    return Json(HttpStatusCode.OK, """["/srv/music"]""");
+                case ("GET", "/api/music-folders/count"):
+                    return Json(HttpStatusCode.OK, """{"path":"x","found":10,"done":true}""");
+                case ("POST", "/api/music-folders/batch"):
+                    var asked = JsonSerializer.Deserialize<AddMusicFoldersRequest>(await request.Content!.ReadAsStringAsync(ct))!.Folders;
+                    if (asked.FirstOrDefault(f => f.Path.Contains("missing")) is { } gone)
+                        return Json(HttpStatusCode.BadRequest, JsonSerializer.Serialize(new FolderProblemListApiError
+                        {
+                            Error = "No folder was added.",
+                            Data = [new FolderProblem { Path = gone.Path, Reason = FolderProblemReason.NotFound, Message = "That folder doesn't exist on the server." }],
+                        }));
+                    var folders = asked.Select(f => new MusicFolderDto
                     {
-                        Id = Guid.NewGuid(), Path = folder, TrackCount = 0, LastScan = DateTimeOffset.UnixEpoch, Scan = Scanning(folder, 3), ScanHeld = OlderServer ? null : false,
-                        GpuOffer = folder.Contains("big") ? new GpuOfferDto { DownloadBytes = 1_800_000_000 } : null,
-                    };
-                    Folders.Add(dto with { GpuOffer = null, Scan = OlderServer ? null : dto.Scan });
-                    return Json(HttpStatusCode.Created, JsonSerializer.Serialize(dto));
+                        Id = Guid.NewGuid(), Path = f.Path, TrackCount = 0, LastScan = DateTimeOffset.UnixEpoch, Scan = Scanning(f.Path, 3), ScanHeld = false,
+                    }).ToList();
+                    if (LostAndAdded != false) Folders.AddRange(folders);
+                    if (LostAndAdded is not null)
+                    {
+                        Down = true;
+                        throw new HttpRequestException("Connection reset");
+                    }
+                    return Json(HttpStatusCode.Created, JsonSerializer.Serialize(new MusicFoldersAddedDto
+                    {
+                        Folders = folders, GpuOffer = asked.Any(f => f.Path.Contains("big")) ? new GpuOfferDto { DownloadBytes = 1_800_000_000 } : null,
+                    }));
                 default:
                     return new HttpResponseMessage(HttpStatusCode.NotFound);
             }
@@ -74,12 +93,6 @@ public class SetupTests
             RequestId = Guid.NewGuid(), LibraryId = Guid.NewGuid(), LibraryName = name, ExpectedTracks = 10, TracksAdded = done,
             TracksUpdated = 0, TracksDeleted = 0, TracksSkipped = 0, EmbeddingsCompleted = 0, StartedAt = DateTimeOffset.UnixEpoch, IsFailed = false,
         };
-
-        /// <summary>Every scan finishes with 10 tracks.</summary>
-        public void FinishScans()
-        {
-            for (var i = 0; i < Folders.Count; i++) Folders[i] = Folders[i] with { Scan = null, TrackCount = 10 };
-        }
 
         private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
             new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
@@ -115,7 +128,6 @@ public class SetupTests
         await Page.SubmitCommand.ExecuteAsync(null);
         var setup = Assert.IsType<SetupViewModel>(_shell.Setup);
         setup.RetryEvery = TimeSpan.FromHours(1);
-        setup.WatchEvery = TimeSpan.FromMilliseconds(20);
         return setup;
     }
 
@@ -254,140 +266,124 @@ public class SetupTests
         Assert.Equal("This server isn’t set up yet.", Page.Note);
     }
 
-    [Fact]
-    public async Task OnThisComputerTheFolderPickerAdds()
+    /// <summary>Types a path and presses Enter.</summary>
+    private static AddMusicWizard Pick(SetupViewModel setup, string path)
     {
-        var setup = await AtStep2(Local);
-        Assert.True(setup.CanPickFolder);
-        Assert.Equal("~/Music", setup.FolderPlaceholder);
-
-        await setup.AddPicked("/home/me/Music");
-        Assert.Equal(["/home/me/Music"], setup.Folders.Select(f => f.Path));
-        Assert.Equal("Scanning · 3 of 10", setup.Folders[0].Detail);
+        var music = Assert.IsType<AddMusicWizard>(setup.Music);
+        music.Path = path;
+        music.Enter();
+        return music;
     }
 
-    [Theory]
-    [InlineData("Windows", @"C:\Music")]
-    [InlineData("MacOS", "/Users/you/Music")]
-    [InlineData("Linux", "/srv/music")]
-    [InlineData(null, "/path/to/music")]
-    public async Task OnAnotherComputerThePlaceholderFollowsItsOs(string? os, string placeholder)
+    /// <summary>A server that runs on this computer, such as Docker, has its own folders too: its list, no picker.</summary>
+    [AvaloniaTheory]
+    [InlineData(Local)]
+    [InlineData(Remote)]
+    public async Task EveryServerListsItsOwnFolders(string server)
     {
-        _server.Os = os;
+        var setup = await AtStep2(server);
+        var music = setup.Music!;
+        Assert.False(music.UsesPicker);
+        await Gpus.Pump(() => music.Directories.Count > 0);
+        Assert.Equal("/", Assert.Single(music.Directories).Path);
+        // "~" goes to the server as it is typed.
+        Assert.Equal("~/Music", Assert.Single(Pick(setup, " ~/Music ").Picked).Path);
+    }
+
+    [AvaloniaFact]
+    public async Task DoneAddsAndOpensHome()
+    {
         var setup = await AtStep2(Remote);
-        Assert.False(setup.CanPickFolder);
-        Assert.Equal(placeholder, setup.FolderPlaceholder);
+        var music = Pick(setup, " /srv/music ");
+        Assert.Equal("", music.Path);
+        Assert.Empty(_server.Folders);
+        await music.DoneCommand.ExecuteAsync(null);
+        Assert.Equal("/srv/music", Assert.Single(_server.Folders).Path);
+        Assert.Null(_shell.Setup);
+        Assert.IsType<HomePageViewModel>(_shell.CurrentPage);
+    }
+
+    [AvaloniaFact]
+    public async Task AProblemShowsAtItsFolder()
+    {
+        var setup = await AtStep2(Remote);
+        Pick(setup, "/srv/music");
+        var music = Pick(setup, "/srv/missing");
+        await music.DoneCommand.ExecuteAsync(null);
+        Assert.Equal([null, "That folder doesn't exist on the server."], music.Picked.Select(f => f.Error));
+        Assert.Null(music.Message);
+        Assert.Same(setup, _shell.Setup);
         Assert.False(setup.Down);
     }
 
-    /// <summary>The example works when it is typed: the server doesn't know "~".</summary>
-    [Fact]
-    public async Task OnThisComputerTildeIsTheHomeFolder()
-    {
-        var setup = await AtStep2(Local);
-        setup.NewPath = " ~/Music ";
-        await setup.AddCommand.ExecuteAsync(null);
-        Assert.Equal(Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "/Music"), Assert.Single(setup.Folders).Path);
-        Assert.Equal("", setup.NewPath);
-    }
-
-    /// <summary>Settings › Music folders uses the same: elsewhere "~" goes to the server as it is typed.</summary>
-    [Fact]
-    public void TildeMeansNothingOnAnotherComputer()
-    {
-        Assert.Equal("~/Music", MusicFoldersPageViewModel.TypedPath(" ~/Music ", here: false));
-        Assert.Equal("/srv/~x", MusicFoldersPageViewModel.TypedPath("/srv/~x", here: true));
-        Assert.Equal("~other/Music", MusicFoldersPageViewModel.TypedPath("~other/Music", here: true));
-    }
-
-    [Fact]
-    public async Task AddShowsTheScanUntilItEnds()
+    [AvaloniaFact]
+    public async Task ALargeFolderOpensTheGpuOfferOverHome()
     {
         var setup = await AtStep2(Remote);
-        setup.NewPath = " /srv/music ";
-        await setup.AddCommand.ExecuteAsync(null);
-        Assert.Equal("", setup.NewPath);
-        Assert.Equal("Scanning · 3 of 10", Assert.Single(setup.Folders).Detail);
-
-        _server.FinishScans();
-        await setup.Watching.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal("10 tracks", Assert.Single(setup.Folders).Detail);
-    }
-
-    [Fact]
-    public async Task AnOlderServersScan_ShowsOnceCounted_WithoutOpeningTheStepAgain()
-    {
-        _server.OlderServer = true;
-        var setup = await AtStep2(Remote);
-        setup.NewPath = "/srv/music";
-        await setup.AddCommand.ExecuteAsync(null);
-        // Its files aren't counted yet: an older server lists no scan, and no hub tells this step of it
-        Assert.Equal("0 tracks", Assert.Single(setup.Folders).Detail);
-
-        _server.Folders[0] = _server.Folders[0] with { Scan = FakeServer.Scanning("/srv/music", 3) };
-        await Until(() => setup.Folders[0].Detail == "Scanning · 3 of 10");
-        _server.FinishScans();
-        await Until(() => setup.Folders[0].Detail == "10 tracks");
-    }
-
-    private static async Task Until(Func<bool> done)
-    {
-        for (var i = 0; i < 250 && !done(); i++) await Task.Delay(20);
-        Assert.True(done());
-    }
-
-    [Fact]
-    public async Task AServerErrorShowsItsLine()
-    {
-        var setup = await AtStep2(Remote);
-        setup.NewPath = "/srv/missing";
-        await setup.AddCommand.ExecuteAsync(null);
-        Assert.Equal("That folder doesn't exist on the server.", setup.Message);
-        Assert.Equal("/srv/missing", setup.NewPath);
-        Assert.Empty(setup.Folders);
-        Assert.False(setup.Down);
-    }
-
-    [Fact]
-    public async Task ALargeFolderOpensTheGpuOffer()
-    {
-        var setup = await AtStep2(Remote);
-        // The held-scan check after sign-in can't open its own offer here (no GPU status on the fake).
-        setup.NewPath = "/srv/big";
-        await setup.AddCommand.ExecuteAsync(null);
+        await Pick(setup, "/srv/big").DoneCommand.ExecuteAsync(null);
         var offer = Assert.IsType<GpuOfferDialog>(_shell.Modal);
         Assert.Contains("1.8 GB", offer.Body);
-        Assert.Same(setup, _shell.Setup);
+        Assert.Null(_shell.Setup);
         offer.Stop();
     }
 
-    [Fact]
-    public async Task Step2ServerGoneKeepsThePath()
+    [AvaloniaFact]
+    public async Task Step2ServerGoneKeepsTheFoldersAndThePath()
     {
         var setup = await AtStep2(Remote);
+        var music = Pick(setup, "/srv/music");
+        await Gpus.Pump(() => music.Picked[0].Counted);
         _server.Down = true;
-        setup.NewPath = "/srv/music/flac";
-        await setup.AddCommand.ExecuteAsync(null);
-        Assert.True(setup.Down);
+        music.Path = "/srv/music/flac";
+        await Gpus.Pump(() => setup.Down); // the folder list asks
         Assert.False(setup.IsMusicForm);
-        Assert.Equal("/srv/music/flac", setup.NewPath);
 
         _server.Down = false;
         await setup.TryAgainCommand.ExecuteAsync(null);
         Assert.False(setup.Down);
         Assert.True(setup.IsMusicForm);
-        Assert.Equal("/srv/music/flac", setup.NewPath);
+        Assert.Equal("/srv/music/flac", music.Path);
+        Assert.Equal("/srv/music", Assert.Single(music.Picked).Path);
     }
 
-    [Fact]
-    public async Task DoneOpensHome()
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DoneWithNoAnswerLooksAgainWhenTheServerIsBack(bool added)
     {
         var setup = await AtStep2(Remote);
-        setup.DoneCommand.Execute(null);
+        var music = Pick(setup, "/srv/music");
+        _server.LostAndAdded = added;
+        await music.DoneCommand.ExecuteAsync(null);
+        Assert.True(setup.Down);
+        await setup.TryAgainCommand.ExecuteAsync(null);
+        Assert.True(setup.Down);
+
+        _server.Down = false;
+        await setup.TryAgainCommand.ExecuteAsync(null);
+        if (added)
+        {
+            Assert.Null(_shell.Setup);
+            Assert.IsType<HomePageViewModel>(_shell.CurrentPage);
+            return;
+        }
+        Assert.Same(setup, _shell.Setup);
+        Assert.True(setup.IsMusicForm);
+        Assert.Null(music.Message);
+        Assert.True(music.DoneCommand.CanExecute(null));
+    }
+
+    [AvaloniaFact]
+    public async Task AddMusicLaterOpensHomeAndAddsNothing()
+    {
+        var setup = await AtStep2(Remote);
+        Pick(setup, "/srv/music");
+        setup.LaterCommand.Execute(null);
         Assert.Null(_shell.Setup);
         Assert.True(_shell.IsSignedIn);
         Assert.False(_shell.ShowsSignIn);
         Assert.IsType<HomePageViewModel>(_shell.CurrentPage);
+        Assert.Empty(_server.Folders);
     }
 
     [Fact]

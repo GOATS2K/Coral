@@ -24,6 +24,7 @@ import { HeroButtons } from '../ui/Hero'
 import * as I from '../ui/icons'
 import { AlbumRow, ArtistCell, PlayShuffle, SortMenu, ViewSwitch } from '../ui/Library'
 import { Page } from '../ui/Shell'
+import { clearPick, PickList } from '../lib/picking'
 import { TrackRow, TrackSubtitle } from '../ui/TrackRow'
 import { EmptyLine, LoadError, PageState, RowsSkeleton } from '../ui/States'
 
@@ -39,12 +40,14 @@ function TrackList({ tracks, context, all, menuFor, onPlay }: {
   const queue = all ?? tracks
   const here = playing?.kind === context.kind && playing.id === context.id
   return (
+    <PickList.Provider value={tracks}>
     <div role="list" className="tracks">
       {tracks.map((t, i) => (
         <TrackRow key={`${t.id}-${i}`} track={t} playing={current?.track.id === t.id && (here || !playing)} subtitle={<TrackSubtitle track={t} />}
           onPlay={() => onPlay ? onPlay(i) : engine.playTracks(queue, i, context)} menu={() => menuFor ? menuFor(t, i) : trackMenu(t)} />
       ))}
     </div>
+    </PickList.Provider>
   )
 }
 
@@ -148,6 +151,7 @@ function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; tr
         <button className="ib glass" aria-label="New recommendations" title="New recommendations" onClick={refresh}><I.Refresh size={18} /></button>
       </div>
       {!list.length && <EmptyLine>Coral hasn’t analysed these tracks yet.</EmptyLine>}
+      <PickList.Provider value={list.slice(0, n)}>
       <div role="list" className="tracks">
         {list.slice(0, n).map((t) => {
           const done = added.has(t.id)
@@ -164,6 +168,7 @@ function PlaylistMoreLikeThis({ playlist, trackCount }: { playlist: Playlist; tr
           )
         })}
       </div>
+      </PickList.Provider>
       {list.length > n && n < recsMax && <button className="pill text showmore" onClick={() => setN(n + recsStep)}>Show more</button>}
     </section>
   )
@@ -297,6 +302,8 @@ export function Tracks() {
     return () => clearTimeout(t)
   }, [find])
   const by = serverSort[sort as keyof typeof serverSort] ?? 'Title'
+  // Another sort or Find puts other tracks at the picked rows
+  useEffect(() => clearPick(), [by, query])
   const pages = useInfiniteQuery({
     queryKey: [...keys.tracks, by, query],
     queryFn: ({ pageParam }) => get(api.GET('/api/tracks/page', { params: { query: { sort: by, find: query || undefined, offset: pageParam, limit: 200 } } })),

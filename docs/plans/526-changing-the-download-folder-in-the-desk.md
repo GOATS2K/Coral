@@ -55,7 +55,19 @@ wherever its file is.
 3. Rename it to its final name.
 4. Delete the old file. If that fails (Windows, a playing file), its path goes into `Deleting`, as #495 does.
 
-This works from any step after a restart, so the worker saves nothing for each file.
+This works from any step after a restart, so the worker saves nothing for a file that moved. Only a failed step 4 is saved.
+
+**A path in `Deleting` is not there, and nothing is written to it.** The list gives out no move for a file while its path in
+the new folder, or the `.part` of it, is in `Deleting`. So step 1 never sees such a file. The move waits until the file is
+deleted and the saved list no longer names it, as a new download does today. Until then the track plays from the old folder.
+
+Example on Windows: x plays while it moves from A to B. B/x is whole, and A/x waits in `Deleting`. The user changes back to A:
+1. A/x doesn't count, also when its size is right. B/x stays, and x plays from B.
+2. The player lets go of A/x. The next try deletes it, and the list is saved without it.
+3. B/x moves to A by the four steps.
+
+A restart at any point goes on the same way, because `Deleting` and `Folders` are in the same file. `Take` took such a path
+off the list, so the moved file could overwrite it. Waiting replaces it, so there is one rule for downloads and moves.
 
 **The `.part` is always deleted before it is written, for downloads too.** After a crash it can be a second name for the
 full file, and writing into it would destroy that file.
@@ -85,13 +97,18 @@ full file, and writing into it would destroy that file.
 
 At a Change… to a folder that is not in `Folders`, a listed name can be there already, for example half a file from today's
 version. It counts as whole when it has the size Coral saved for the track. Otherwise it goes into `Deleting`, and that
-track moves or downloads after it is gone. Other files are left alone.
+track moves or downloads after it is gone. A path that is in `Deleting` already gets no size check: it stays there and goes.
+Other files are left alone.
 
 ### Two paths to one folder
 
 `Z:\Music` and `\\nas\music`, a link, or other capitals can be the same folder. Then step 4 would delete the only copy. So
 before Coral treats a name in both folders as two files, and at each Change…, it writes its small test file in one folder and
 looks for it in the other. If it is there, the two are one folder, and nothing moves or is deleted.
+
+`Deleting` can name a file by the other path too. So a Change… also compares the new folder with the folders of the paths in
+`Deleting`, and uses the path that is known already. A folder that was away then is compared before the delete: when a listed
+file with the same name is in the folder in use and the two are one folder, the path leaves `Deleting` and the file stays.
 
 ### Playing
 
@@ -107,7 +124,7 @@ All in `src/clients/Coral.Desktop`:
 |---|---|
 | `Services/DownloadFolders.cs` (new) | The folders, the names in each, and where a file is. No disk. Moved out of `DownloadList` |
 | `Services/DownloadMove.cs` (new) | Moves files by the four steps and says how each ended, as `DownloadTransfer` does for a download |
-| `Services/DownloadList.cs` | Next gives move and read jobs. `Clear` and `Remove` name the paths in all folders. `Take` and `Moved` go |
+| `Services/DownloadList.cs` | Next gives move and read jobs. `Clear` and `Remove` name the paths in all folders. No move to a path in `Deleting`. `Take` and `Moved` go |
 | `Services/DownloadWorker.cs` | `MoveTo` gets short: check, save, show. Runs the two jobs |
 | `Services/DownloadFiles.cs` | Link, copy, `.part` deleted before it is made, "is this the same folder" |
 | `Services/DownloadModels.cs` | `Folders` in the index |
@@ -124,16 +141,18 @@ No server change and no new endpoint. **Copy:** no line is added or changed.
 a copy also stops with half its bytes. Each time a new store starts on the same folders and works until it waits. This runs for:
 - a move, a second Change… to a third folder, a Change… back to the first
 - a sign-out, another account, Remove of an album and of a track, each during the move
+- a Change… from A to B where the old file can't be deleted, then back to A. The file is freed before the Change… back, after it,
+  or only after a restart
 - each of them with links (same drive) and with copies (another drive)
 
 Checked **at the stop:** each listed track has a full file under its final name, and no cut file has a final name.
-Checked **at the end:** each listed track is whole in exactly one place, the folder in use. Removed tracks are nowhere. No
+Checked **at the end:** each listed track is whole in exactly one place, the folder in use. `Deleting` is empty. Removed tracks are nowhere. No
 `.part` is left. A file of the user's own is unchanged. The server got no request for a track that was already here.
 
 **Also:**
 - Random orders of commands, stops and restarts with a fixed seed, with the same checks.
 - Old folder away at a start, during a move and at a sign-out, then back. New folder away and full.
-- Half a file and a full file already in the new folder. A link to the same folder. A crash with a `.part` that is a link.
+- Half a file and a full file already in the new folder. A link to the same folder, also when `Deleting` names a file in it. A crash with a `.part` that is a link.
 - The same track as FLAC and as AAC: each file is asked for once.
 - The next track moves after mpv got its path: it plays and is not skipped.
 - `TheWindowsThreadNeverTouchesTheDisk` with commands during a slow move. Change… returns before the first file has moved.
@@ -143,6 +162,9 @@ Checked **at the end:** each listed track is whole in exactly one place, the fol
 **Tests that change:** `MoveTo` gets an `await`, and checks for moved files wait for them. In `DownloadWorkerTests`,
 `AssertOnlyMoves` and the waits in `AMoveWaitsFor…` describe today's one long move. They become "a move never runs
 beside a download or a delete".
+
+`AMovedFileIsNotTakenForTheOldOne` (`SignOutDownloadsTests`) expects `Deleting` to be empty right after the Change… back. It
+will expect the track to stay whole in the other folder until the old file is gone, and then to be in the folder in use.
 
 **Not covered here:** Windows and macOS. CI runs the desktop tests on Linux only.
 

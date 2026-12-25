@@ -8,11 +8,10 @@ namespace Coral.Services.Indexer;
 public record ArtistCredit(string Name, ArtistRole Role);
 
 /// <summary>Reads the credits of a track from its artist tag and title.</summary>
-public static class ArtistCredits
+public static partial class ArtistCredits
 {
     private const string UnknownArtist = "Unknown Artist";
     private static readonly Regex RemixerParsingRegex = RegexPatterns.RemixerParsing();
-    private static readonly Regex FeaturingArtistParsingRegex = RegexPatterns.FeaturingArtistParsing();
     private static readonly string[] SplitSeparators = [",", "&", ";", " x ", " feat. ", " ft. ", " Feat. ", " Ft. "];
 
     /// <summary>
@@ -26,7 +25,12 @@ public static class ArtistCredits
         title ??= string.Empty;
         rules ??= ArtistNameRules.None;
         var credits = new List<ArtistCredit>();
-        credits.AddRange(Split(artistTag ?? string.Empty, rules).Select(name => new ArtistCredit(name, ArtistRole.Main)));
+
+        // "A feat. B" in the artist tag: A is the main artist, B a guest
+        var (main, tagGuests) = SplitFeaturing(artistTag ?? string.Empty, rules);
+        credits.AddRange(Split(main, rules).Select(name => new ArtistCredit(name, ArtistRole.Main)));
+        if (tagGuests.Length > 0)
+            credits.AddRange(Split(tagGuests, rules).Select(name => new ArtistCredit(name, ArtistRole.Guest)));
 
         var featuring = ParseFeaturingArtists(title);
         if (!string.IsNullOrEmpty(featuring))
@@ -40,8 +44,51 @@ public static class ArtistCredits
             credits.AddRange(Split(remixers, rules).Select(name => new ArtistCredit(name, ArtistRole.Remixer)));
         }
 
-        return credits.Distinct().ToList();
+        // A name credited as main and as guest is main
+        var result = new List<ArtistCredit>();
+        foreach (var credit in credits)
+        {
+            if (!result.Contains(credit) && !(credit.Role == ArtistRole.Guest && result.Any(c => c.Name == credit.Name && c.Role == ArtistRole.Main)))
+                result.Add(credit);
+        }
+        return result;
     }
+
+    /// <summary>
+    /// An artist tag in its main part and its guests: "A &amp; B feat. C" gives "A &amp; B" and "C". A never-split
+    /// name that holds "feat." stays whole.
+    /// </summary>
+    private static (string Main, string Guests) SplitFeaturing(string artistTag, ArtistNameRules rules)
+    {
+        foreach (Match match in FeaturingInText().Matches(artistTag))
+        {
+            if (InsideNeverSplit(artistTag, match.Index, rules))
+                continue;
+            return (artistTag[..match.Index].Trim(), artistTag[(match.Index + match.Length)..].Trim());
+        }
+        return (artistTag, string.Empty);
+    }
+
+    private static bool InsideNeverSplit(string text, int index, ArtistNameRules rules)
+    {
+        foreach (var name in rules.NeverSplit)
+        {
+            for (var at = FindWhole(text, name); at >= 0; at = at + 1 < text.Length ? FindWhole(text, name, at + 1) : -1)
+            {
+                if (index >= at && index < at + name.Length)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    // " feat. ", " ft. " (with the dot) or " featuring ": words that only hold "feat" or "ft" (Defeated, Left) don't count
+    [GeneratedRegex(@"\s+(?:feat\.|ft\.|featuring)\s+", RegexOptions.IgnoreCase)]
+    private static partial Regex FeaturingInText();
+
+    // "(feat. X)", "[ft X]", "(featuring X)": the dot may be left out inside brackets, as before
+    [GeneratedRegex(@"[(\[](?:feat|ft|featuring)\.?\s+", RegexOptions.IgnoreCase)]
+    private static partial Regex FeaturingInBrackets();
 
     private static IEnumerable<string> Split(string artists, ArtistNameRules rules)
     {
@@ -91,20 +138,7 @@ public static class ArtistCredits
     /// <summary>
     /// The part of an artist tag before any "feat." credit: "Pola &amp; Bryson feat. X" gives "Pola &amp; Bryson".
     /// </summary>
-    internal static string MainPart(string artistTag)
-    {
-        var cut = artistTag.Length;
-        foreach (var separator in FeaturingSeparators)
-        {
-            var index = artistTag.IndexOf(separator, StringComparison.OrdinalIgnoreCase);
-            if (index >= 0 && index < cut)
-                cut = index;
-        }
-
-        return artistTag[..cut].Trim();
-    }
-
-    private static readonly string[] FeaturingSeparators = [" feat. ", " ft. "];
+    internal static string MainPart(string artistTag) => SplitFeaturing(artistTag, ArtistNameRules.None).Main.Trim();
 
     /// <summary>The names a part of a tag is credited as: split by the separators, then the rules applied.</summary>
     internal static List<string> SplitNames(string artists, ArtistNameRules? rules = null) =>
@@ -117,9 +151,33 @@ public static class ArtistCredits
         return remixerMatch.LastOrDefault()?.Value.Trim();
     }
 
-    private static string? ParseFeaturingArtists(string title)
+    /// <summary>
+    /// The guests a title names: "(feat. X)", "[feat. X]", or "feat. X" without brackets, which ends where a bracket
+    /// starts ("Song feat. X (Y Remix)": X). Brackets inside a guest's name stay ("(feat. X (UK))": "X (UK)").
+    /// </summary>
+    internal static string? ParseFeaturingArtists(string title)
     {
-        var featuringMatch = FeaturingArtistParsingRegex.Match(title);
-        return featuringMatch.Groups.Values.LastOrDefault()?.Value.Trim();
+        var bracketed = FeaturingInBrackets().Match(title);
+        var bare = FeaturingInText().Match(title);
+        if (bracketed.Success && (!bare.Success || bracketed.Index < bare.Index))
+        {
+            var start = bracketed.Index + bracketed.Length;
+            var depth = 1;
+            for (var i = start; i < title.Length; i++)
+            {
+                if (title[i] is '(' or '[')
+                    depth++;
+                else if (title[i] is ')' or ']' && --depth == 0)
+                    return title[start..i].Trim();
+            }
+            return title[start..].Trim();
+        }
+        if (bare.Success)
+        {
+            var start = bare.Index + bare.Length;
+            var end = title.IndexOfAny(['(', '['], start);
+            return (end < 0 ? title[start..] : title[start..end]).Trim();
+        }
+        return null;
     }
 }

@@ -90,7 +90,7 @@
             <TextBlock Classes="t13 b pageDim" Text="{Binding DiscHeader}" IsVisible="{Binding HasDiscHeader}"
                        Height="32" Padding="0,7" Margin="{Binding DiscHeaderMargin}" AutomationProperties.HeadingLevel="3" />
             <!-- Padding 4 and a 32 px number column: the titles sit where a 12 padding and a 24 column put them. -->
-            <Button AutomationProperties.Name="{Binding Title}" Classes="plain tr" Padding="4,0,12,0" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
+            <Button AutomationProperties.Name="{Binding Title}" Classes="plain tr" Classes.picked="{Binding Picked}" Padding="4,0,12,0" Command="{Binding PlayCommand}" c:Offline.Target="{Binding Target}">
               <AutomationProperties.HelpText>
                 <MultiBinding Converter="{x:Static c:Converters.RowDescription}">
                   <Binding Path="Track" />

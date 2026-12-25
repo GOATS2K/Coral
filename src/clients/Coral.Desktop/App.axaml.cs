@@ -22,6 +22,15 @@ public partial class App : Application
     /// <summary>Set by Program when this process is the one Coral (<see cref="SingleInstance"/>); null in tests.</summary>
     internal static SingleInstance? Instance { get; set; }
 
+    /// <summary>How the run before this one ended, when it didn't close normally (<see cref="RunMark"/>).</summary>
+    internal static Run? LastRun { get; set; }
+
+    /// <summary>This run's mark; null in tests.</summary>
+    internal static RunMark? Mark { get; set; }
+
+    /// <summary>The settings store Program has read already: it knows whether that worked.</summary>
+    internal static PreferencesStore? Preferences { get; set; }
+
     /// <summary>What Program still has open at the end: the log and the one-Coral-per-user lock.</summary>
     internal static Action? CloseFiles { get; set; }
 
@@ -39,13 +48,15 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            Avalonia.Logging.Logger.Sink = new ErrorNet.AvaloniaLog(Avalonia.Logging.Logger.Sink);
+            ErrorNet.Attach(Dispatcher.UIThread);
             var lighting = new Lighting(this);
             ShellViewModel? shell = null;
             Startup("Avalonia ready");
             _engine = CreateEngine();
             Startup(_engine is NoAudioEngine ? "audio engine skipped (unavailable)" : "audio engine loaded");
             var player = new Player(_engine, () => shell?.Api);
-            var preferences = new PreferencesStore();
+            var preferences = Preferences ?? new PreferencesStore();
             var downloads = new DownloadStore(() => shell?.Api, preferences.Load().DownloadLocation);
             DownloadStore.Current = downloads;
             Services.AppData.MoveOldCache();
@@ -69,14 +80,32 @@ public partial class App : Application
             }));
             // The OS media controls (media keys, Windows' flyout, macOS Now Playing), once the window has a handle.
             MediaSessionBridge? media = null;
-            main.Opened += (_, _) => Startup("main window shown");
+            // First at every way out: from here an error is no crash to tell the user about.
+            desktop.Exit += (_, _) =>
+            {
+                ErrorNet.Closing();
+                Mark?.End();
+            };
+            ErrorNet.Repair = () => WindowRepair.Start(() => desktop.Windows);
+            ErrorNet.Show = () => shell.ShowToast(Problems.ErrorToast(ShowLog));
+            var opened = false;
+            main.Opened += (_, _) =>
+            {
+                Startup("main window shown");
+                if (opened) return; // it opens again after a close on macOS
+                opened = true;
+                ErrorNet.WindowOpened();
+                TellAboutTheLastRun(shell).Forget();
+                if (preferences.Failed) shell.ShowToast(Problems.SettingsToast(ShowLog));
+            };
             main.Opened += (_, _) => media ??= new MediaSessionBridge(player, MediaSessions.Create(main), t => shell.AlbumArt(t.Album.Id, "Medium"), ImageStore.Shared.Bytes,
                 async album => shell.Api is { } api ? (await api.Album(album)).ArtistLine() : null);
             desktop.ShutdownRequested += (_, _) =>
             {
+                // Each caught here: the error net keeps the app running, and then Coral could not be closed.
                 // The play heard here, if the server answers fast. A play past its threshold was reported already.
-                player.EndPlayNow(TimeSpan.FromMilliseconds(500));
-                media?.Dispose();
+                Guard.Attempt(() => player.EndPlayNow(TimeSpan.FromMilliseconds(500)), "ending the play");
+                Guard.Attempt(() => media?.Dispose(), "closing the media controls");
             };
             // Every way out comes by here. A restart from inside Coral and SIGTERM don't raise ShutdownRequested.
             desktop.Exit += (_, _) => _engine?.Dispose();
@@ -116,14 +145,14 @@ public partial class App : Application
                 SaveChecked = at => Dispatcher.UIThread.Post(() => shell.SavePrefs(shell.Prefs with { UpdateChecked = at })),
                 ServerVersion = shell.UpdateServerVersion,
                 Expected = resume?.Expected,
-                OpenRelease = url => Dispatcher.UIThread.Post(() => _ = main.Launcher.LaunchUriAsync(new Uri(url))),
+                OpenRelease = url => Dispatcher.UIThread.Post(() => main.Launcher.LaunchUriAsync(new Uri(url)).Forget()),
                 // Only from the Restart button.
                 Restart = release => Dispatcher.UIThread.Post(() => CloseToRestart(release.Version)),
             });
-            desktop.ShutdownRequested += (_, _) => _ = _updates.DisposeAsync().AsTask();
+            desktop.ShutdownRequested += (_, _) => _updates.DisposeAsync().AsTask().Forget();
             if (!OperatingSystem.IsWindows()) desktop.Exit += (_, e) => EndHere(e.ApplicationExitCode);
-            _ = player.Run();
-            _ = shell.Start();
+            player.Run().Forget();
+            shell.Start().Forget();
         }
         base.OnFrameworkInitializationCompleted();
     }
@@ -179,6 +208,30 @@ public partial class App : Application
             // With a window open, macOS itself brings it forward (or out of the Dock).
             if (e.Kind == ActivationKind.Reopen && main is { IsVisible: false, ShowsMiniPlayer: false }) main.ShowAgain();
         };
+    }
+
+    private static void ShowLog() => FileReveal.Show(LogFile.CurrentPath);
+
+    /// <summary>macOS writes its crash report some seconds after the crash, and the user may start Coral at once.</summary>
+    private static readonly TimeSpan LateRecord = TimeSpan.FromSeconds(10);
+
+    /// <summary>One message when the last run ended in a crash. Without proof of one, only a line in the log.</summary>
+    private static async Task TellAboutTheLastRun(ShellViewModel shell)
+    {
+        if (LastRun is not { } run) return;
+        LastRun = null;
+        if (!run.Crashed)
+        {
+            var record = await CrashRecords.Find(run);
+            if (record is null)
+            {
+                await Task.Delay(LateRecord);
+                record = await CrashRecords.Find(run);
+            }
+            Console.Error.WriteLine($"[Coral] the last run (process {run.ProcessId}, started {run.Started}) didn't close normally: {record ?? "no crash record"}");
+            if (record is null) return;
+        }
+        shell.ShowToast(Problems.ClosedToast(ShowLog));
     }
 
     /// <summary>A startup step and how long after launch it came (the log otherwise says nothing until the window).</summary>

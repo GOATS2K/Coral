@@ -1,9 +1,12 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, type ReactNode } from 'react'
 import { Close } from './icons'
+
+/** The open dialogs, the top one last: Esc is for that one. */
+const openDialogs: HTMLDialogElement[] = []
 
 /**
  * The shared dialog: 420px, r16, title 22/700, body, pill buttons on the right. A native modal <dialog>,
- * so focus is trapped and Esc cancels; Enter confirms through the form. Focus goes to the field, or to Cancel.
+ * so focus is trapped; Esc cancels, and Enter confirms through the form. Focus goes to the field, or to Cancel.
  */
 export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmDisabled, destructive, busy, step, onBack, aside, className, onClose, single, cancelLabel, onDismiss }: {
   title: string; children?: ReactNode; onCancel: () => void; onConfirm?: () => void
@@ -21,24 +24,54 @@ export function Dialog({ title, children, onCancel, onConfirm, confirm, confirmD
 }) {
   const dismiss = onDismiss ?? onCancel
   const ref = useRef<HTMLDialogElement>(null)
+  // Its own id: a question can open over another dialog
+  const titleId = useId()
+  // Only a press that starts on the backdrop closes: a text selection that ends there does not.
+  const pressedOutside = useRef(false)
+  // Esc as a key, before the browser's own handling: the browser closes the dialog on a second Esc, whatever the first
+  // one's cancel event said. On the document, since the focus is on the page while the pressed button is disabled.
+  const escape = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || ref.current !== openDialogs.at(-1)) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    dismiss()
+  })
+  useEffect(() => {
+    const d = ref.current
+    if (!d) return
+    const onKey = (e: KeyboardEvent) => escape(e)
+    openDialogs.push(d)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      openDialogs.splice(openDialogs.indexOf(d), 1)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [])
   useEffect(() => {
     const d = ref.current
     if (!d || d.open) return
     d.showModal()
-    const field = d.querySelector<HTMLInputElement>('input')
+    const field = d.querySelector<HTMLInputElement>('input:not([data-no-focus])')
     if (field) { field.focus(); field.select() } else d.querySelector<HTMLButtonElement>('.dlg-cancel, .dlg-close')?.focus()
   }, [])
   return (
-    <dialog ref={ref} className={`dlg${className ? ` ${className}` : ''}`} aria-labelledby="dlg-title" onCancel={(e) => { e.preventDefault(); dismiss() }}
-      onClick={(e) => { if (e.target === e.currentTarget) dismiss() }}>
+    <dialog ref={ref} className={`dlg${className ? ` ${className}` : ''}`} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); dismiss() }}
+      // The browser closed it (Back on Android): it stays open until the page takes it away.
+      onClose={() => ref.current?.showModal()}
+      onPointerDown={(e) => {
+        // The dialog's own padding has the dialog as its target too, so the place decides.
+        const box = e.currentTarget.getBoundingClientRect()
+        pressedOutside.current = e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom
+      }}
+      onClick={(e) => { if (e.target === e.currentTarget && pressedOutside.current) dismiss() }}>
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); if (!confirmDisabled && !busy) onConfirm?.() }}>
         {step && <p className="dlg-step">{step}</p>}
         {onClose ? (
           <div className="dlg-head">
-            <h2 id="dlg-title">{title}</h2>
+            <h2 id={titleId}>{title}</h2>
             <button type="button" className="ib glass dlg-close" aria-label="Close" onClick={onClose}><Close size={16} /></button>
           </div>
-        ) : <h2 id="dlg-title">{title}</h2>}
+        ) : <h2 id={titleId}>{title}</h2>}
         {children}
         {!onClose && <div className="dlg-buttons">
           {aside && <span className="dlg-aside">{aside}</span>}

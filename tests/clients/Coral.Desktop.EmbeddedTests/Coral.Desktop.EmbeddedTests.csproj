@@ -28,6 +28,7 @@
 		<!-- Also directly: the standalone server child runs Coral.Api.dll from this output folder. -->
 		<ProjectReference Include="..\..\..\src\server\Coral.Api\Coral.Api.csproj" />
 		<Using Include="Xunit" />
+		<Compile Include="..\Coral.Desktop.Tests\ErrorNetCheck.cs" Link="ErrorNetCheck.cs" />
 	</ItemGroup>
 
 	<Target Name="CopyTestData" AfterTargets="AfterBuild">

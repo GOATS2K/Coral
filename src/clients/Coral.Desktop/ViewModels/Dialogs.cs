@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -26,14 +27,7 @@ public sealed partial class PlaylistNameDialog(string title, string confirmLabel
     private async Task Confirm()
     {
         Error = null;
-        try
-        {
-            await confirm(Name.Trim());
-        }
-        catch (CoralApiException e)
-        {
-            Error = e.Message;
-        }
+        await Guard.Run(() => confirm(Name.Trim()), Title, e => Error = Guard.DialogText(e));
     }
 }
 
@@ -53,15 +47,7 @@ public sealed partial class RenameDeviceDialog(string name, Func<string?, Task> 
     private async Task Save()
     {
         Error = null;
-        try
-        {
-            await save(string.IsNullOrWhiteSpace(Name) ? null : Name.Trim());
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Console.Error.WriteLine($"[Coral] rename this computer: {e.Message}");
-            Error = Failed;
-        }
+        await Guard.Run(() => save(string.IsNullOrWhiteSpace(Name) ? null : Name.Trim()), "rename this computer", _ => Error = Failed);
     }
 }
 
@@ -161,12 +147,21 @@ public sealed partial class AudioEngineDialog(AudioEngineFailure failure, Action
     [RelayCommand] private void ShowLog() => showLog();
 }
 
-/// <summary>Delete: "Delete &lt;name&gt;?", the iOS body, Cancel and a destructive button.</summary>
-public sealed partial class ConfirmDialog(string title, string body, string confirmLabel, Func<Task> confirm) : ObservableObject
+/// <summary>
+/// Delete: "Delete &lt;name&gt;?", the iOS body, Cancel and a destructive button. A question over another dialog
+/// (Discard your changes?) names its Cancel and goes back to that dialog with <paramref name="back"/>.
+/// </summary>
+public sealed partial class ConfirmDialog(string title, string body, string confirmLabel, Func<Task> confirm, string cancelLabel = "Cancel", object? back = null)
+    : ObservableObject
 {
     public string Title { get; } = title;
     public string Body { get; } = body;
+    public bool HasBody => Body.Length > 0;
     public string ConfirmLabel { get; } = confirmLabel;
+    public string CancelLabel { get; } = cancelLabel;
+
+    /// <summary>The dialog that Cancel and Esc go back to, or null to close.</summary>
+    public object? Back { get; } = back;
 
     [ObservableProperty] private string? _error;
 
@@ -174,14 +169,7 @@ public sealed partial class ConfirmDialog(string title, string body, string conf
     private async Task Confirm()
     {
         Error = null;
-        try
-        {
-            await confirm();
-        }
-        catch (CoralApiException e)
-        {
-            Error = e.Message;
-        }
+        await Guard.Run(confirm, ConfirmLabel, e => Error = Guard.DialogText(e));
     }
 }
 

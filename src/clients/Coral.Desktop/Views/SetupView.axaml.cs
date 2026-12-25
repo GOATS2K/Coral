@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
-using Avalonia.Platform.Storage;
 
 namespace Coral.Desktop.Views;
 
@@ -16,12 +15,6 @@ public partial class SetupView : UserControl
         PropertyChanged += (_, e) =>
         {
             if (e.Property == IsVisibleProperty) FocusUsername();
-        };
-        // A server on this computer: the system's folder picker adds the folder it picks.
-        this.FindControl<Button>("PickFolder")!.Click += async (_, _) =>
-        {
-            if (DataContext is not ViewModels.SetupViewModel vm || TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage) return;
-            if (await FolderPicker.Pick(storage) is { } path) await vm.AddPicked(path);
         };
     }
 

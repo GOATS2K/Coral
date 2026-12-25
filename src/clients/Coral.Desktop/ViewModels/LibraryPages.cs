@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Coral.Desktop.Api;
 using Coral.Desktop.Playback;
+using Coral.Desktop.Services;
 
 namespace Coral.Desktop.ViewModels;
 
@@ -140,7 +141,8 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         _details = $"Playlist · {ModelExtensions.Count(p.TrackCount, "track")}" + (p.TrackCount > 0 ? $" · {ModelExtensions.Length(p.DurationInSeconds)}" : "");
         if (Shell.HasDownloads && Download is null)
         {
-            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Playlist, Id, () => _ = DownloadThis(), () => _tracks)
+            Download = new PageDownload(Shell.Downloads, Services.DownloadScope.Playlist, Id, () => DownloadThis().Forget(),
+                () => Shell.StopDownload(Services.DownloadScope.Playlist, Id), () => _tracks)
             {
                 OfflineClick = Shell.ShowOfflineDownload,
             };
@@ -227,12 +229,12 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
             Mosaic = Shell.Mosaic(p.Artworks);
             await Shell.LoadSidebar();
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
+            Guard.Log("move in a playlist", e);
             _dropped = _moveVersion;
             ShowEntries(_saved);
-            Shell.Failed(e);
-            Shell.ShowToast(new ToastViewModel(Shell.AlbumArt(entry.Track.Album.Id), $"Couldn’t move {entry.Track.Title}", null));
+            Shell.Tell(e, $"Couldn’t move {entry.Track.Title}", Shell.AlbumArt(entry.Track.Album.Id));
         }
     }
 
@@ -274,10 +276,10 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
             RecommendationsLoaded = true;
             RefreshMoreLikeThis();
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
+            Guard.Log("playlist recommendations", e);
             if (fetch != _recommendationsFetch) return;
-            Console.Error.WriteLine($"[Coral] playlist recommendations: {e.Message}");
             _recommendationsAsked = false;
             RecommendationsLoaded = false;
         }
@@ -322,6 +324,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
     }
 
     /// <summary>The refresh circle ("New recommendations"): asks again; ✓ rows go and the list is back to 10.</summary>
+    // Can't fail: FetchRecommendations logs every error, and the section hides.
     [RelayCommand]
     private Task RefreshRecommendations() => Extras = FetchRecommendations();
 
@@ -338,7 +341,7 @@ public sealed partial class PlaylistPageViewModel : PageViewModel
         }, () => row.Added = false);
     }
 
-    private async Task DownloadThis() => Shell.DownloadPlaylist(await Api.Playlist(Id));
+    private Task DownloadThis() => Shell.Guarded(async () => Shell.DownloadPlaylist(await Api.Playlist(Id)));
 
     /// <summary>Offline with nothing here downloaded: Play and Shuffle (dimmed) say so instead.</summary>
     private bool NothingToPlay()
@@ -576,7 +579,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
 
     private TrackSort SortNow => CurrentSort switch { "Artist" => TrackSort.Artist, "Album" => TrackSort.Album, _ => TrackSort.Title };
 
-    partial void OnFindChanged(string value) => _ = FindLater(value);
+    partial void OnFindChanged(string value) => FindLater(value).Forget();
 
     /// <summary>Find asks the server once typing stops for 250 ms.</summary>
     private async Task FindLater(string value)
@@ -588,7 +591,7 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         await Requery();
     }
 
-    public override void Resort() => _ = Requery();
+    public override void Resort() => Requery().Forget();
 
     private async Task Requery()
     {
@@ -612,6 +615,8 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         }
         var sort = SortNow;
         var query = _query;
+        // Another sort or Find puts other tracks at the picked rows
+        Shell.ClearPick();
         var first = await Api.TrackPage(sort, query, 0, PageSize);
         if (gen != _generation) return;
         _offline = null;
@@ -625,12 +630,50 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         PlayerChanged();
     }
 
+    /// <summary>
+    /// The tracks at these rows of the list, in its order, also rows not loaded. <paramref name="limit"/> (the queue's
+    /// 500): the first ones as whole tracks, loaded by page. No limit (Add to playlist, Edit tags, which need only the
+    /// ids): loaded rows as they are and the others by id, from GET /api/tracks/ids.
+    /// </summary>
+    public async Task<IReadOnlyList<SimpleTrackDto>> PickedTracks(IReadOnlyList<int> indexes, int? limit)
+    {
+        var wanted = indexes.Where(i => i >= 0 && i < _rows.Length).Order().Take(limit ?? int.MaxValue).ToList();
+        var result = new SimpleTrackDto?[wanted.Count];
+        // Runs of rows next to each other that haven't loaded: one call each
+        var runs = new List<(int Start, int Count, int At)>();
+        for (var k = 0; k < wanted.Count; k++)
+        {
+            if (_rows[wanted[k]] is { } loaded) { result[k] = loaded; continue; }
+            if (runs.Count > 0 && runs[^1].Start + runs[^1].Count == wanted[k] && runs[^1].At + runs[^1].Count == k)
+                runs[^1] = (runs[^1].Start, runs[^1].Count + 1, runs[^1].At);
+            else
+                runs.Add((wanted[k], 1, k));
+        }
+        foreach (var (start, count, at) in runs)
+        {
+            if (limit is null)
+            {
+                var ids = await Api.TrackIds(_sort, _query, start, count);
+                for (var j = 0; j < ids.Count && j < count; j++) result[at + j] = Unloaded with { Id = ids[j] };
+            }
+            else
+            {
+                for (var done = 0; done < count; done += 600)
+                {
+                    var page = await Api.TrackPage(_sort, _query, start + done, Math.Min(600, count - done));
+                    for (var j = 0; j < page.Tracks.Count; j++) result[at + done + j] = page.Tracks[j];
+                }
+            }
+        }
+        return result.OfType<SimpleTrackDto>().ToList();
+    }
+
     /// <summary>A row was shown: load its page if it hasn't loaded.</summary>
     public void Shown(int index)
     {
         if (_offline is not null || index < 0 || index >= _rows.Length || _rows[index] is not null) return;
         var page = index / PageSize;
-        if (_asked.Add(page)) _ = LoadPage(page, _generation);
+        if (_asked.Add(page)) LoadPage(page, _generation).Forget();
     }
 
     private async Task LoadPage(int page, int gen)
@@ -649,11 +692,11 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
                 Tracks[i].IsPlaying = r.Tracks[j].Id == current;
             }
         }
-        catch (CoralApiException e)
+        catch (Exception e)
         {
             // Shown again, it asks again.
             if (gen == _generation) _asked.Remove(page);
-            Console.Error.WriteLine($"[Coral] Tracks page {page}: {e.Message}");
+            Guard.Log($"Tracks page {page}", e);
         }
     }
 
@@ -693,8 +736,8 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         var sort = _sort;
         var query = _query;
         var from = Math.Max(0, index - ShellViewModel.QueueBefore);
-        _ = Shell.PlayFromServer(async () => (await Api.TrackPage(sort, query, from, index - from + ShellViewModel.QueueMax)).Tracks,
-            index - from, Ctx, shuffleOff: false);
+        Shell.PlayFromServer(async () => (await Api.TrackPage(sort, query, from, index - from + ShellViewModel.QueueMax)).Tracks,
+            index - from, Ctx, shuffleOff: false, failed: "Can’t play. Try again.").Forget();
     }
 
     [RelayCommand]
@@ -722,7 +765,8 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         }
         // Random tracks for the Find text the shown list is for (typing waits 250 ms).
         var query = _query;
-        await Shell.PlayFromServer(() => Api.Shuffle(query, ShellViewModel.QueueMax), 0, Ctx, shuffleOff: true);
+        await Shell.PlayFromServer(() => Api.Shuffle(query, ShellViewModel.QueueMax), 0, Ctx, shuffleOff: true,
+            failed: "Can’t shuffle. Try again.");
     }
 
     /// <summary>The hidden tracks as last read (offline, from the cache); none when there is no copy.</summary>
@@ -732,8 +776,9 @@ public sealed partial class TracksPageViewModel(ShellViewModel shell) : PageView
         {
             return (await Api.ExcludedTracks()).Select(e => e.Track.Id).ToHashSet();
         }
-        catch (CoralApiException)
+        catch (Exception e)
         {
+            Guard.Log("hidden tracks", e);
             return [];
         }
     }

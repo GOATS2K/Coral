@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Coral.Desktop.Services;
 using Coral.Desktop.ViewModels;
 
 namespace Coral.Desktop.Views;
@@ -16,9 +17,14 @@ public partial class DownloadsView : UserControl
     }
 
     /// <summary>Location's Change…: the system folder picker.</summary>
-    private async void OnChangeLocation(object? sender, RoutedEventArgs e)
+    private void OnChangeLocation(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not DownloadsPageViewModel vm || TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage) return;
+        if (DataContext is DownloadsPageViewModel vm && TopLevel.GetTopLevel(this)?.StorageProvider is { } storage)
+            vm.Shell.Guarded(() => ChangeLocation(vm, storage)).Forget();
+    }
+
+    private static async Task ChangeLocation(DownloadsPageViewModel vm, IStorageProvider storage)
+    {
         var start = await storage.TryGetFolderFromPathAsync(vm.Store.Location);
         var picked = await FolderPicker.Pick(storage, new FolderPickerOpenOptions
         {

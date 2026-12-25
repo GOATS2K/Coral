@@ -12,8 +12,14 @@ final class LibraryStore: Sendable {
     enum Change: Sendable {
         /// A track started: its play counts, its album's time and the last album.
         case played(Track, at: Double)
-        /// `-uitest-reset`: no history.
+        /// Sign out: no history, and no unsent plays.
         case clearHistory
+        /// The server's history (albums and artists): for each count the higher number stays.
+        case mergeHistory(History)
+        /// A play the server doesn't have yet, or more seconds of it.
+        case unsentPlay(SavedPlay)
+        /// The server has the play with this id, or refused it.
+        case removeUnsentPlay(String)
         /// An album page loaded new details.
         case detail(AlbumDetail, opened: Double)
         /// An album page loaded the details it already had.
@@ -31,10 +37,24 @@ final class LibraryStore: Sendable {
         case clearLibrary
         /// Sign out: the playlists and the favourites summary go.
         case clearPlaylists
+        /// The server's list of tracks hidden from recommendations.
+        case hidden(Set<String>)
+        /// One track was hidden, or is recommended again.
+        case hide(String, Bool)
+        /// Sign out: the hidden tracks go.
+        case clearHidden
+    }
+
+    /// A row of `UnsentPlays`.
+    struct SavedPlay: Sendable {
+        var request: Components.Schemas.LogPlayRequest
+        var seconds: Int
     }
 
     struct Loaded: Sendable {
         var history = History()
+        /// Oldest first.
+        var unsent: [SavedPlay] = []
         var details: [String: AlbumDetail] = [:]
         var albums: [Album] = []
         /// nil when no artist list was ever saved (an older server, or none loaded yet).
@@ -44,6 +64,8 @@ final class LibraryStore: Sendable {
         var favourites: Components.Schemas.FavoritesSummaryDto?
         var playlistDetails: [String: Playlist] = [:]
         var pinned: Set<String> = []
+        /// The tracks hidden from recommendations.
+        var hidden: Set<String> = []
     }
 
     /// For tests: what the writes did.
@@ -142,7 +164,9 @@ extension RowDiff where T: Equatable {
 final class LibraryOwner {
     let path: URL
     let offline: URL
-    let defaultsSuite: String?
+    private let defaultsSuite: String?
+    /// Where older builds kept the history.
+    var defaults: UserDefaults? { defaultsSuite.map { UserDefaults(suiteName: $0) } ?? .standard }
     private var db: Database?
     private var opened = false
     private var stats = LibraryStore.Stats()
@@ -167,6 +191,8 @@ final class LibraryOwner {
             db = nil
             k.resume()
         case .change(let ch):
+            // An old history the import couldn't read or remove: a later launch would bring it back.
+            if case .clearHistory = ch { defaults?.removeObject(forKey: History.key) }
             guard let db = open() else { return }
             stats.writes += 1
             if pthread_main_np() != 0 { stats.writesOnMain += 1 }
@@ -183,6 +209,7 @@ final class LibraryOwner {
         CREATE TABLE IF NOT EXISTS played_track (track_id TEXT PRIMARY KEY, plays INTEGER NOT NULL, track BLOB);
         CREATE TABLE IF NOT EXISTS played_album (album_id TEXT PRIMARY KEY, plays INTEGER NOT NULL, last_played REAL);
         CREATE TABLE IF NOT EXISTS played_artist (artist_id TEXT PRIMARY KEY, plays INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS unsent_play (id TEXT PRIMARY KEY, request BLOB NOT NULL, seconds INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS album_detail (album_id TEXT PRIMARY KEY, detail BLOB NOT NULL, opened REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS library_album (album_id TEXT PRIMARY KEY, position INTEGER NOT NULL, album BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS library_artist (artist_id TEXT PRIMARY KEY, position INTEGER NOT NULL, artist BLOB NOT NULL);
@@ -192,6 +219,7 @@ final class LibraryOwner {
             playlist_id TEXT NOT NULL REFERENCES playlist(playlist_id) ON DELETE CASCADE, entry_id TEXT NOT NULL,
             position INTEGER NOT NULL, entry BLOB NOT NULL, PRIMARY KEY (playlist_id, entry_id));
         CREATE TABLE IF NOT EXISTS pinned_cover (path TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS hidden_track (track_id TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS library_value (key TEXT PRIMARY KEY, value BLOB NOT NULL);
         INSERT OR IGNORE INTO store_version (store, version) VALUES ('library', 1);
         """
@@ -221,6 +249,9 @@ final class LibraryOwner {
         var l = LibraryStore.Loaded()
         do {
             l.history = try loadHistory(db)
+            for (blob, seconds) in try db.query("SELECT request, seconds FROM unsent_play ORDER BY rowid", row: { ($0.blob(0), $0.int(1) ?? 0) }) {
+                if let blob, let r = SavedJSON.decode(Components.Schemas.LogPlayRequest.self, from: blob) { l.unsent.append(.init(request: r, seconds: seconds)) } else { log.error("unsent play not read") }
+            }
             for (id, blob) in try db.query("SELECT album_id, detail FROM album_detail", row: { ($0.text(0) ?? "", $0.blob(1)) }) {
                 if let blob, let d = SavedJSON.decode(AlbumDetail.self, from: blob) { l.details[id] = d } else { log.error("album detail \(id, privacy: .public) not read") }
             }
@@ -242,11 +273,14 @@ final class LibraryOwner {
                 l.playlistDetails[id] = p
             }
             l.pinned = Set(try db.query("SELECT path FROM pinned_cover") { $0.text(0) ?? "" })
+            l.hidden = try hidden(db)
         } catch {
             log.error("load failed: \(String(describing: error), privacy: .public)")
         }
         return l
     }
+
+    private func hidden(_ db: Database) throws -> Set<String> { Set(try db.query("SELECT track_id FROM hidden_track") { $0.text(0) ?? "" }) }
 
     private func loadHistory(_ db: Database) throws -> History {
         var h = History()
@@ -315,7 +349,17 @@ final class LibraryOwner {
             }
             try setValue("last_album", Data(t.album.id.utf8), db)
         case .clearHistory:
-            try db.exec("DELETE FROM played_track; DELETE FROM played_album; DELETE FROM played_artist; DELETE FROM library_value WHERE key = 'last_album'")
+            try db.exec("""
+                DELETE FROM played_track; DELETE FROM played_album; DELETE FROM played_artist; DELETE FROM unsent_play;
+                DELETE FROM library_value WHERE key = 'last_album'
+                """)
+        case .mergeHistory(let h):
+            try merge(h, db)
+        case .unsentPlay(let p):
+            try db.run("INSERT INTO unsent_play (id, request, seconds) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET seconds = excluded.seconds",
+                       .text(p.request.id ?? ""), .blob(try encoder.encode(p.request)), .int(Int64(p.seconds)))
+        case .removeUnsentPlay(let id):
+            try db.run("DELETE FROM unsent_play WHERE id = ?", .text(id))
         case .detail(let d, let opened):
             try db.run("INSERT OR REPLACE INTO album_detail (album_id, detail, opened) VALUES (?, ?, ?)",
                        .text(d.id), .blob(try encoder.encode(d)), .double(opened))
@@ -341,9 +385,31 @@ final class LibraryOwner {
             for p in paths { try s.run([.text(p)]) }
         case .clearLibrary:
             try db.exec("DELETE FROM library_album; DELETE FROM library_artist; DELETE FROM album_detail; DELETE FROM library_value WHERE key = 'artists_saved'")
+        case .hidden(let ids):
+            let stored = try hidden(db)
+            for id in ids.subtracting(stored) { try db.run("INSERT INTO hidden_track (track_id) VALUES (?)", .text(id)) }
+            for id in stored.subtracting(ids) { try db.run("DELETE FROM hidden_track WHERE track_id = ?", .text(id)) }
+        case .hide(let id, true):
+            try db.run("INSERT OR IGNORE INTO hidden_track (track_id) VALUES (?)", .text(id))
+        case .hide(let id, false):
+            try db.run("DELETE FROM hidden_track WHERE track_id = ?", .text(id))
+        case .clearHidden:
+            try db.exec("DELETE FROM hidden_track")
         case .clearPlaylists:
             try db.exec("DELETE FROM playlist_entry; DELETE FROM playlist; DELETE FROM playlist_summary; DELETE FROM library_value WHERE key IN ('playlists_saved', 'favourites')")
         }
+    }
+
+    private func merge(_ h: History, _ db: Database) throws {
+        let album = try db.prepare("""
+            INSERT INTO played_album (album_id, plays, last_played) VALUES (?, ?, ?)
+            ON CONFLICT(album_id) DO UPDATE SET plays = MAX(plays, excluded.plays),
+                last_played = MAX(COALESCE(last_played, 0), COALESCE(excluded.last_played, 0))
+            """)
+        for (id, n) in h.albums { try album.run([.text(id), .int(Int64(n)), h.albumPlayed[id].map { .double($0) } ?? .null]) }
+        let artist = try db.prepare("INSERT INTO played_artist (artist_id, plays) VALUES (?, ?) ON CONFLICT(artist_id) DO UPDATE SET plays = MAX(plays, excluded.plays)")
+        for (id, n) in h.artists { try artist.run([.text(id), .int(Int64(n))]) }
+        if let last = h.lastAlbum, try value("last_album", db) == nil { try setValue("last_album", Data(last.utf8), db) }
     }
 
     /// A playlist's header row, and only its entry rows that changed (compared by their bytes).

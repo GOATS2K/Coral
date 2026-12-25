@@ -24,6 +24,23 @@ public static class AtlFile
     /// <summary>The file read as <c>new ATL.Track(path)</c> would read it, with whole reads; no file stays open.</summary>
     public static Track Read(string path) => Read(path, new WholeReadFile(path));
 
+    /// <summary>
+    /// Reads the file and uses the track, then closes the file again: a property ATL reads late (pictures, some fields)
+    /// opens it again, and on Windows a file left open can't be moved or deleted.
+    /// </summary>
+    public static T Read<T>(string path, Func<Track, T> use)
+    {
+        var file = new WholeReadFile(path);
+        try
+        {
+            return use(Read(path, file));
+        }
+        finally
+        {
+            file.Release();
+        }
+    }
+
     /// <summary>The same, over another stream (tests give one that returns portions).</summary>
     internal static Track Read(string path, WholeReadFile file)
     {
@@ -79,7 +96,15 @@ public static class AtlFile
     /// members this reads: <see cref="DateTextReadable"/> then says false.
     /// </summary>
     public static string? DateText(Track track) =>
-        DateReaders(track).Select(DateText).FirstOrDefault(text => text != null);
+        DateOverrides.TryGetValue(track, out var date)
+            ? (date.Length == 0 ? null : date)
+            : DateReaders(track).Select(DateText).FirstOrDefault(text => text != null);
+
+    /// <summary>
+    /// A date changed only in Coral (the tag editor), as typed ("2021-05-14"; empty: removed), for a track as the scan
+    /// read it: <see cref="DateText(Track)"/> gives it in place of the file's (Tagging.AtlOverrides sets it).
+    /// </summary>
+    internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Track, string> DateOverrides = new();
 
     private static string? DateText(MetaDataHolder tag)
     {

@@ -81,6 +81,18 @@ struct OfflineInfo: View {
     }
 }
 
+/// How long a passing notice (the toast, the queue notice, the Play on banner) stays before it goes.
+enum NoticeStay {
+    /// Waits `time`. In a UI test (UITestProbe.noticesStay) it waits until the notice is closed or the next one comes:
+    /// both end the notice's task.
+    static func wait(_ time: Duration) async {
+        #if DEBUG
+        let time = await UITestProbe.noticesStay ? .seconds(24 * 60 * 60) : time
+        #endif
+        try? await Task.sleep(for: time)
+    }
+}
+
 /// A banner: .lg glass, radius 20, 16pt from the sides, its bottom edge 180pt up the screen (above
 /// the mini player and tab bar), gone after three seconds.
 struct ToastView: View {
@@ -107,7 +119,7 @@ struct ToastView: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: t.id) {
                 UIAccessibility.post(notification: .announcement, argument: [t.title, t.detail].compactMap { $0 }.joined(separator: ". "))
-                try? await Task.sleep(for: .seconds(3))
+                await NoticeStay.wait(.seconds(3))
                 if app.nav.toast?.id == t.id { withAnimation(Theme.ease) { app.nav.toast = nil } }
             }
             .onTapGesture { withAnimation(Theme.ease) { app.nav.toast = nil } }
@@ -126,7 +138,7 @@ struct QueueNoticeView: View {
     var body: some View {
         if let n = app.nav.queueNotice {
             HStack(spacing: 10) {
-                Cover(url: app.api?.url(n.artwork?.small), radius: 16).frame(width: 32, height: 32).clipShape(Circle())
+                if n.cover { Cover(url: app.api?.url(n.artwork?.small), radius: 16).frame(width: 32, height: 32).clipShape(Circle()) }
                 // Long playlist names truncate past ~220pt. The hidden-track notice's line is whole.
                 Text(n.text).font(.subheadline.weight(.semibold)).lineLimit(1)
                     .frame(maxWidth: n.wide ? nil : 220, alignment: .leading)
@@ -142,16 +154,20 @@ struct QueueNoticeView: View {
                     .font(.subheadline).foregroundStyle(accent.litText)
                 }
             }
-            .padding(.leading, 6).padding(.trailing, 18).frame(height: 44)
+            .padding(.leading, n.cover ? 6 : 18).padding(.trailing, 18).frame(height: 44)
             .background(Capsule().fill(.regularMaterial))
             .overlay(Capsule().strokeBorder(Theme.edge, lineWidth: 1))
             .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: n.id) {
                 UIAccessibility.post(notification: .announcement, argument: n.text)
-                try? await Task.sleep(for: .seconds(4))
+                await NoticeStay.wait(.seconds(4))
                 if app.nav.queueNotice?.id == n.id { withAnimation(Theme.ease) { app.nav.queueNotice = nil } }
             }
+            #if DEBUG
+            // A notice that stays in a UI test closes with a tap, as the toast and the banner always do.
+            .onTapGesture { if UITestProbe.noticesStay { withAnimation(Theme.ease) { app.nav.queueNotice = nil } } }
+            #endif
         }
     }
 }
@@ -359,7 +375,7 @@ struct RemoteBannerView: View {
             .task(id: b.id) {
                 UIAccessibility.post(notification: .announcement, argument: [b.title, b.detail].compactMap { $0 }.joined(separator: ". "))
                 guard !b.sticky else { return }
-                try? await Task.sleep(for: .seconds(4))
+                await NoticeStay.wait(.seconds(4))
                 if remote.banner?.id == b.id { withAnimation(Theme.ease) { remote.banner = nil } }
             }
             // A tap dismisses a passing banner; went offline only goes with Play here or a swipe.

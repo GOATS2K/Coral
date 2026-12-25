@@ -25,13 +25,16 @@ internal sealed partial class X11Connection : IDisposable
     {
         if (text is null)
         {
+            // Can't fail: an int from X11, no task.
             _ = XDeleteProperty(_display, window, Atom(property));
             return;
         }
         var bytes = Encoding.UTF8.GetBytes(text);
+        // Can't fail: an int from X11, no task.
         _ = XChangeProperty(_display, window, Atom(property), Atom("UTF8_STRING"), FormatBytes, PropModeReplace, bytes, bytes.Length);
     }
 
+    // Can't fail: an int from X11, no task.
     public void Dispose() => _ = XCloseDisplay(_display);
 
     /// <summary>X's number for a name.</summary>

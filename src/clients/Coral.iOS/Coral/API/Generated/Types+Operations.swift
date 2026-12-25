@@ -5936,6 +5936,238 @@ internal enum Operations {
             }
         }
     }
+    /// The albums the current user played most.
+    ///
+    /// Ranked by the user's plays of each album's tracks, summed, counting only plays the user listened to for half the track or 4 minutes (plays without a listened time count); ties broken by the most recent play. Empty when the user has no history. limit is 1-100.
+    ///
+    /// - Remark: HTTP `GET /api/history/albums/most-played`.
+    /// - Remark: Generated from `#/paths//api/history/albums/most-played/get(MostPlayedAlbums)`.
+    internal enum MostPlayedAlbums {
+        internal static let id: Swift.String = "MostPlayedAlbums"
+        internal struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/history/albums/most-played/GET/query`.
+            internal struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/history/albums/most-played/GET/query/limit`.
+                internal var limit: Swift.Int32?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - limit:
+                internal init(limit: Swift.Int32? = nil) {
+                    self.limit = limit
+                }
+            }
+            internal var query: Operations.MostPlayedAlbums.Input.Query
+            /// - Remark: Generated from `#/paths/api/history/albums/most-played/GET/header`.
+            internal struct Headers: Sendable, Hashable {
+                internal var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.MostPlayedAlbums.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                internal init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.MostPlayedAlbums.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            internal var headers: Operations.MostPlayedAlbums.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            internal init(
+                query: Operations.MostPlayedAlbums.Input.Query = .init(),
+                headers: Operations.MostPlayedAlbums.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        internal enum Output: Sendable, Hashable {
+            internal struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/history/albums/most-played/GET/responses/200/content`.
+                internal enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/history/albums/most-played/GET/responses/200/content/application\/json`.
+                    case json([Components.Schemas.SimpleAlbumDto])
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    internal var json: [Components.Schemas.SimpleAlbumDto] {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                internal var body: Operations.MostPlayedAlbums.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                internal init(body: Operations.MostPlayedAlbums.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// OK
+            ///
+            /// - Remark: Generated from `#/paths//api/history/albums/most-played/get(MostPlayedAlbums)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.MostPlayedAlbums.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            internal var ok: Operations.MostPlayedAlbums.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            internal struct BadRequest: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/history/albums/most-played/GET/responses/400/content`.
+                internal enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/history/albums/most-played/GET/responses/400/content/application\/json`.
+                    case json(Components.Schemas.ApiError)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    internal var json: Components.Schemas.ApiError {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                internal var body: Operations.MostPlayedAlbums.Output.BadRequest.Body
+                /// Creates a new `BadRequest`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                internal init(body: Operations.MostPlayedAlbums.Output.BadRequest.Body) {
+                    self.body = body
+                }
+            }
+            /// Bad Request
+            ///
+            /// - Remark: Generated from `#/paths//api/history/albums/most-played/get(MostPlayedAlbums)/responses/400`.
+            ///
+            /// HTTP response code: `400 badRequest`.
+            case badRequest(Operations.MostPlayedAlbums.Output.BadRequest)
+            /// The associated value of the enum case if `self` is `.badRequest`.
+            ///
+            /// - Throws: An error if `self` is not `.badRequest`.
+            /// - SeeAlso: `.badRequest`.
+            internal var badRequest: Operations.MostPlayedAlbums.Output.BadRequest {
+                get throws {
+                    switch self {
+                    case let .badRequest(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "badRequest",
+                            response: self
+                        )
+                    }
+                }
+            }
+            internal struct Unauthorized: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/history/albums/most-played/GET/responses/401/content`.
+                internal enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/history/albums/most-played/GET/responses/401/content/application\/json`.
+                    case json(Components.Schemas.ApiError)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    internal var json: Components.Schemas.ApiError {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                internal var body: Operations.MostPlayedAlbums.Output.Unauthorized.Body
+                /// Creates a new `Unauthorized`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                internal init(body: Operations.MostPlayedAlbums.Output.Unauthorized.Body) {
+                    self.body = body
+                }
+            }
+            /// Unauthorized
+            ///
+            /// - Remark: Generated from `#/paths//api/history/albums/most-played/get(MostPlayedAlbums)/responses/401`.
+            ///
+            /// HTTP response code: `401 unauthorized`.
+            case unauthorized(Operations.MostPlayedAlbums.Output.Unauthorized)
+            /// The associated value of the enum case if `self` is `.unauthorized`.
+            ///
+            /// - Throws: An error if `self` is not `.unauthorized`.
+            /// - SeeAlso: `.unauthorized`.
+            internal var unauthorized: Operations.MostPlayedAlbums.Output.Unauthorized {
+                get throws {
+                    switch self {
+                    case let .unauthorized(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unauthorized",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        internal enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            internal init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            internal var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            internal static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
     /// Every music folder with its track count, last check and running scan, by path.
     ///
     /// - Remark: HTTP `GET /api/music-folders`.
@@ -6807,6 +7039,57 @@ internal enum Operations {
                     default:
                         try throwUnexpectedResponseStatus(
                             expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            internal struct Forbidden: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/Onboarding/music-libraries/GET/responses/403/content`.
+                internal enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/Onboarding/music-libraries/GET/responses/403/content/application\/json`.
+                    case json(Components.Schemas.ApiError)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    internal var json: Components.Schemas.ApiError {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                internal var body: Operations.MusicLibraries.Output.Forbidden.Body
+                /// Creates a new `Forbidden`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                internal init(body: Operations.MusicLibraries.Output.Forbidden.Body) {
+                    self.body = body
+                }
+            }
+            /// Forbidden
+            ///
+            /// - Remark: Generated from `#/paths//api/Onboarding/music-libraries/get(MusicLibraries)/responses/403`.
+            ///
+            /// HTTP response code: `403 forbidden`.
+            case forbidden(Operations.MusicLibraries.Output.Forbidden)
+            /// The associated value of the enum case if `self` is `.forbidden`.
+            ///
+            /// - Throws: An error if `self` is not `.forbidden`.
+            /// - SeeAlso: `.forbidden`.
+            internal var forbidden: Operations.MusicLibraries.Output.Forbidden {
+                get throws {
+                    switch self {
+                    case let .forbidden(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "forbidden",
                             response: self
                         )
                     }
@@ -10379,20 +10662,25 @@ internal enum Operations {
                 internal var codecs: Swift.String?
                 /// - Remark: Generated from `#/paths/api/stream/tracks/{trackId}/GET/query/quality`.
                 internal var quality: Swift.String?
+                /// - Remark: Generated from `#/paths/api/stream/tracks/{trackId}/GET/query/start`.
+                internal var start: Swift.Int32?
                 /// Creates a new `Query`.
                 ///
                 /// - Parameters:
                 ///   - delivery:
                 ///   - codecs:
                 ///   - quality:
+                ///   - start:
                 internal init(
                     delivery: Swift.String? = nil,
                     codecs: Swift.String? = nil,
-                    quality: Swift.String? = nil
+                    quality: Swift.String? = nil,
+                    start: Swift.Int32? = nil
                 ) {
                     self.delivery = delivery
                     self.codecs = codecs
                     self.quality = quality
+                    self.start = start
                 }
             }
             internal var query: Operations.GetStream.Input.Query
@@ -10711,42 +10999,79 @@ internal enum Operations {
             }
         }
     }
-    /// - Remark: HTTP `GET /api/tracks`.
-    /// - Remark: Generated from `#/paths//api/tracks/get(Tracks)`.
-    internal enum Tracks {
-        internal static let id: Swift.String = "Tracks"
+    /// One page of the Tracks list, sorted and found on the server, with the total for this Find.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/page`.
+    /// - Remark: Generated from `#/paths//api/tracks/page/get(TrackPage)`.
+    internal enum TrackPage {
+        internal static let id: Swift.String = "TrackPage"
         internal struct Input: Sendable, Hashable {
-            /// - Remark: Generated from `#/paths/api/tracks/GET/header`.
+            /// - Remark: Generated from `#/paths/api/tracks/page/GET/query`.
+            internal struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/tracks/page/GET/query/sort`.
+                internal var sort: Components.Schemas.TrackSort?
+                /// - Remark: Generated from `#/paths/api/tracks/page/GET/query/find`.
+                internal var find: Swift.String?
+                /// - Remark: Generated from `#/paths/api/tracks/page/GET/query/offset`.
+                internal var offset: Swift.Int32?
+                /// - Remark: Generated from `#/paths/api/tracks/page/GET/query/limit`.
+                internal var limit: Swift.Int32?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - sort:
+                ///   - find:
+                ///   - offset:
+                ///   - limit:
+                internal init(
+                    sort: Components.Schemas.TrackSort? = nil,
+                    find: Swift.String? = nil,
+                    offset: Swift.Int32? = nil,
+                    limit: Swift.Int32? = nil
+                ) {
+                    self.sort = sort
+                    self.find = find
+                    self.offset = offset
+                    self.limit = limit
+                }
+            }
+            internal var query: Operations.TrackPage.Input.Query
+            /// - Remark: Generated from `#/paths/api/tracks/page/GET/header`.
             internal struct Headers: Sendable, Hashable {
-                internal var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.Tracks.AcceptableContentType>]
+                internal var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.TrackPage.AcceptableContentType>]
                 /// Creates a new `Headers`.
                 ///
                 /// - Parameters:
                 ///   - accept:
-                internal init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.Tracks.AcceptableContentType>] = .defaultValues()) {
+                internal init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.TrackPage.AcceptableContentType>] = .defaultValues()) {
                     self.accept = accept
                 }
             }
-            internal var headers: Operations.Tracks.Input.Headers
+            internal var headers: Operations.TrackPage.Input.Headers
             /// Creates a new `Input`.
             ///
             /// - Parameters:
+            ///   - query:
             ///   - headers:
-            internal init(headers: Operations.Tracks.Input.Headers = .init()) {
+            internal init(
+                query: Operations.TrackPage.Input.Query = .init(),
+                headers: Operations.TrackPage.Input.Headers = .init()
+            ) {
+                self.query = query
                 self.headers = headers
             }
         }
         internal enum Output: Sendable, Hashable {
             internal struct Ok: Sendable, Hashable {
-                /// - Remark: Generated from `#/paths/api/tracks/GET/responses/200/content`.
+                /// - Remark: Generated from `#/paths/api/tracks/page/GET/responses/200/content`.
                 internal enum Body: Sendable, Hashable {
-                    /// - Remark: Generated from `#/paths/api/tracks/GET/responses/200/content/application\/json`.
-                    case json([Components.Schemas.TrackDto])
+                    /// - Remark: Generated from `#/paths/api/tracks/page/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.TrackPageDto)
                     /// The associated value of the enum case if `self` is `.json`.
                     ///
                     /// - Throws: An error if `self` is not `.json`.
                     /// - SeeAlso: `.json`.
-                    internal var json: [Components.Schemas.TrackDto] {
+                    internal var json: Components.Schemas.TrackPageDto {
                         get throws {
                             switch self {
                             case let .json(body):
@@ -10756,26 +11081,161 @@ internal enum Operations {
                     }
                 }
                 /// Received HTTP response body
-                internal var body: Operations.Tracks.Output.Ok.Body
+                internal var body: Operations.TrackPage.Output.Ok.Body
                 /// Creates a new `Ok`.
                 ///
                 /// - Parameters:
                 ///   - body: Received HTTP response body
-                internal init(body: Operations.Tracks.Output.Ok.Body) {
+                internal init(body: Operations.TrackPage.Output.Ok.Body) {
                     self.body = body
                 }
             }
             /// OK
             ///
-            /// - Remark: Generated from `#/paths//api/tracks/get(Tracks)/responses/200`.
+            /// - Remark: Generated from `#/paths//api/tracks/page/get(TrackPage)/responses/200`.
             ///
             /// HTTP response code: `200 ok`.
-            case ok(Operations.Tracks.Output.Ok)
+            case ok(Operations.TrackPage.Output.Ok)
             /// The associated value of the enum case if `self` is `.ok`.
             ///
             /// - Throws: An error if `self` is not `.ok`.
             /// - SeeAlso: `.ok`.
-            internal var ok: Operations.Tracks.Output.Ok {
+            internal var ok: Operations.TrackPage.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        internal enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            internal init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            internal var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            internal static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Up to limit tracks in random order: the library, or exactly the Tracks list's matches for find. With no find, tracks over 20 minutes and hidden tracks are left out.
+    ///
+    /// - Remark: HTTP `GET /api/tracks/shuffle`.
+    /// - Remark: Generated from `#/paths//api/tracks/shuffle/get(Shuffle)`.
+    internal enum Shuffle {
+        internal static let id: Swift.String = "Shuffle"
+        internal struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/tracks/shuffle/GET/query`.
+            internal struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/tracks/shuffle/GET/query/find`.
+                internal var find: Swift.String?
+                /// - Remark: Generated from `#/paths/api/tracks/shuffle/GET/query/limit`.
+                internal var limit: Swift.Int32?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - find:
+                ///   - limit:
+                internal init(
+                    find: Swift.String? = nil,
+                    limit: Swift.Int32? = nil
+                ) {
+                    self.find = find
+                    self.limit = limit
+                }
+            }
+            internal var query: Operations.Shuffle.Input.Query
+            /// - Remark: Generated from `#/paths/api/tracks/shuffle/GET/header`.
+            internal struct Headers: Sendable, Hashable {
+                internal var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.Shuffle.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                internal init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.Shuffle.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            internal var headers: Operations.Shuffle.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            internal init(
+                query: Operations.Shuffle.Input.Query = .init(),
+                headers: Operations.Shuffle.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        internal enum Output: Sendable, Hashable {
+            internal struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/tracks/shuffle/GET/responses/200/content`.
+                internal enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/tracks/shuffle/GET/responses/200/content/application\/json`.
+                    case json([Components.Schemas.SimpleTrackDto])
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    internal var json: [Components.Schemas.SimpleTrackDto] {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                internal var body: Operations.Shuffle.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                internal init(body: Operations.Shuffle.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// OK
+            ///
+            /// - Remark: Generated from `#/paths//api/tracks/shuffle/get(Shuffle)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.Shuffle.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            internal var ok: Operations.Shuffle.Output.Ok {
                 get throws {
                     switch self {
                     case let .ok(response):

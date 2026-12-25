@@ -6,6 +6,7 @@ import { api, APIError, get, setUnauthorizedHandler, type User } from './api/cli
 import { mixesChanged, clearUserData, keys, loadExcluded, scanFinished, scanMoved, usePlaylists } from './api/queries'
 import { panelLimits, sideLimits } from './lib/barWidths'
 import { onLibrary } from './lib/libraryHub'
+import { clearScans, scanListener } from './lib/scans'
 import { loadAlbums } from './lib/albums'
 import { startHub, stopHub } from './remote/hub'
 import { device, savedDeviceId, saveDeviceId, signedOutKey } from './lib/device'
@@ -34,6 +35,7 @@ import { PlaylistDialogs } from './ui/PlaylistDialogs'
 import { TrackDetailsDialog } from './ui/TrackDetails'
 import { QuickSearch } from './ui/QuickSearch'
 import { ArtistMergeDialogs } from './ui/ArtistMerge'
+import { TagEditor } from './ui/TagEditor'
 import { setNavigator } from './lib/nav'
 import { usePlayingStyle } from './lib/hooks'
 import { NarrowChrome, Page, Rail, Sidebar } from './ui/Shell'
@@ -71,6 +73,10 @@ function Shell() {
   // A scan finished anywhere (another client, the file watcher): every library page refreshes. After the hub was
   // down, a scan may have finished unheard: the same refresh, once. While a scan runs, its saved tracks show on Home.
   useEffect(() => onLibrary({ progress: scanMoved, complete: () => void scanFinished(), reconnected: () => void scanFinished(), mix: (id) => void mixesChanged(id) }), [])
+  useEffect(() => {
+    const stop = onLibrary(scanListener)
+    return () => { stop(); clearScans() }
+  }, [])
   return (
     <div id="shell" style={style} className={playing ? undefined : 'no-player'}>
       <div className="app">
@@ -115,6 +121,7 @@ function Shell() {
       <PlaylistDialogs />
       <TrackDetailsDialog />
       <ArtistMergeDialogs />
+      <TagEditor />
       <HeldScanOffer />
       <QuickSearch />
     </div>

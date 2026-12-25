@@ -66,7 +66,11 @@ public sealed record PlaybackContextDto(HubContextKind Kind, Guid? Id = null, st
 
 public sealed record QueueItemReportDto(Guid ItemId, Guid TrackId, bool Auto = false, Guid? PlaylistId = null, Guid? SeedTrackId = null);
 
-public sealed record QueueItemDto(Guid ItemId, Guid TrackId, bool Auto, Guid? PlaylistId, SimpleTrackDto? Track, Guid? SeedTrackId = null);
+public sealed record QueueItemDto(Guid ItemId, Guid TrackId, bool Auto, Guid? PlaylistId, SimpleTrackDto? Track, Guid? SeedTrackId = null)
+{
+    /// <summary>Another entry came with the same id: this one's <see cref="ItemId"/> is made up here (HubMessages).</summary>
+    [JsonIgnore] public bool IsCopy { get; init; }
+}
 
 public sealed record PlaybackQueueDto(long QueueRevision, IReadOnlyList<QueueItemDto> Items);
 

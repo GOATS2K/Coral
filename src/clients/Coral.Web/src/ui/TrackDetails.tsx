@@ -1,12 +1,17 @@
+import { skipToken, useQuery } from '@tanstack/react-query'
 import { useAtom, useAtomValue } from 'jotai'
+import type { Track } from '../api/client'
+import { keys } from '../api/queries'
 import { trackArtists, trackArtwork } from '../lib/albums'
+import { formatRows } from '../lib/audioFormat'
+import { bytes } from '../lib/gpu'
 import { bpmEstimated, trackBpm, valenceEnergyPercent } from '../lib/musicalKey'
 import { albumsAtom, keyNotationAtom } from '../state/atoms'
 import { trackDetailsAtom } from '../state/dialog'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
 
-/** Track details from a track's menu: key in both notations (the chosen one first), BPM, the three mood scores, valence and energy. */
+/** Track details from a track's menu: key in both notations (the chosen one first), BPM, the three mood scores, valence, energy and the file. */
 export function TrackDetailsDialog() {
   const [track, setTrack] = useAtom(trackDetailsAtom)
   const albums = useAtomValue(albumsAtom)
@@ -36,25 +41,50 @@ export function TrackDetailsDialog() {
           <span className="ell">{trackArtists(track)}</span>
         </span>
       </div>
-      <dl className="td-list">
-        <div className="td-row"><dt>Key</dt><dd className="num">{estimated ? `≈ ${keyText}` : keyText}</dd></div>
-        <div className="td-row"><dt>BPM</dt><dd className="num">{bpm === null ? 'Unknown' : bpmGuess ? `≈ ${bpm}` : bpm}</dd></div>
-      </dl>
-      {(estimated || bpmGuess) && <p className="dlg-note">≈ Estimated by Coral.</p>}
-      <h3 className="td-label">Mood</h3>
-      {scores.length ? (
+      <div className="td-scroll">
         <dl className="td-list">
-          {scores.map(([label, pct]) => (
-            <div key={label} className="td-row">
-              <dt>{label}</dt>
-              <dd className="num">
-                <span className="td-meter" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
-                <span className="td-pct">{pct}%</span>
-              </dd>
-            </div>
-          ))}
+          <div className="td-row"><dt>Key</dt><dd className="num">{estimated ? `≈ ${keyText}` : keyText}</dd></div>
+          <div className="td-row"><dt>BPM</dt><dd className="num">{bpm === null ? 'Unknown' : bpmGuess ? `≈ ${bpm}` : bpm}</dd></div>
         </dl>
-      ) : <p className="td-empty">Not analysed yet.</p>}
+        {(estimated || bpmGuess) && <p className="dlg-note">≈ Estimated by Coral.</p>}
+        <h3 className="td-label">Mood</h3>
+        {scores.length ? (
+          <dl className="td-list">
+            {scores.map(([label, pct]) => (
+              <div key={label} className="td-row">
+                <dt>{label}</dt>
+                <dd className="num">
+                  <span className="td-meter" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
+                  <span className="td-pct">{pct}%</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : <p className="td-empty">Not analysed yet.</p>}
+        <FileSection track={track} />
+      </div>
     </Dialog>
+  )
+}
+
+/** What the server says about a track's file. The folder is there for admins only. */
+interface TrackFile { fileName: string; sizeInBytes: number; folder?: string | null }
+
+/** The format comes with the track, so it shows at once. The size, filename and folder follow from the server. */
+function FileSection({ track }: { track: Track }) {
+  // Design only: the request is added when the server has it.
+  const { data: file } = useQuery<TrackFile>({ queryKey: keys.trackFile(track.id), queryFn: skipToken })
+  const rows = formatRows(track.format)
+  if (file && file.sizeInBytes > 0) rows.push(['Size', bytes(file.sizeInBytes)])
+  const names = file ? [['Filename', file.fileName], ['Folder', file.folder]].filter(([, v]) => v) : []
+  if (!rows.length && !names.length) return null
+  return (
+    <>
+      <h3 className="td-label">File</h3>
+      <dl className="td-list">
+        {rows.map(([label, value]) => <div key={label} className="td-row"><dt>{label}</dt><dd>{value}</dd></div>)}
+        {names.map(([label, value]) => <div key={label} className="td-row td-long"><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl>
+    </>
   )
 }

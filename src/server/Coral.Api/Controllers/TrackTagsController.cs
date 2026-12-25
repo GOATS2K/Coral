@@ -58,12 +58,30 @@ public class TrackTagsController(TagEditService tags) : ControllerBase
     public Task<ActionResult<TagsSaveResultDto>> SaveTags(TagsBatchSaveDto request, CancellationToken cancellationToken) =>
         Save(request.Tracks, request.SaveTo, cancellationToken, request.Remember);
 
-    private async Task<ActionResult<TagsSaveResultDto>> Save(List<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken cancellationToken,
-        bool remember = true)
+    [HttpPost("names/check")]
+    [EndpointSummary("Which new file names can't be used, and why. Nothing changes.")]
+    [ProducesResponseType<NamesCheckDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    public Task<ActionResult<NamesCheckDto>> CheckNames(TrackNamesDto request, CancellationToken cancellationToken) =>
+        Answer(() => tags.CheckNames(request.Tracks, cancellationToken));
+
+    [HttpPatch("names")]
+    [EndpointSummary("Renames the files of several tracks in their folders: one save, one undo, a result per file.")]
+    [ProducesResponseType<TagsSaveResultDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiError>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<TagsSaveResultDto>> RenameFiles(TrackNamesDto request, CancellationToken cancellationToken) =>
+        Answer(() => tags.Rename(UserId, request.Tracks, cancellationToken));
+
+    private Task<ActionResult<TagsSaveResultDto>> Save(List<TrackTagsChangeDto> changes, SaveTarget saveTo, CancellationToken cancellationToken,
+        bool remember = true) =>
+        Answer(() => tags.Save(UserId, changes, saveTo, cancellationToken, remember));
+
+    private async Task<ActionResult<T>> Answer<T>(Func<Task<T>> work)
     {
         try
         {
-            return Ok(await tags.Save(UserId, changes, saveTo, cancellationToken, remember));
+            return Ok(await work());
         }
         catch (ArgumentException e)
         {

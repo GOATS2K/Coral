@@ -1,3 +1,4 @@
+import type { Schemas } from '../api/client'
 import { duration } from '../lib/format'
 import { isMenuKey, openMenuAt, rowMenuProps, type MenuSpec } from '../state/menu'
 import { showToast } from '../state/toast'
@@ -6,12 +7,11 @@ import { More } from './icons'
 import { HoverTip } from './Tip'
 
 /** A playlist's track that isn't in Coral now. `position` is its place among all rows of the list. */
-export interface GoneTrack { id: string; position: number; title: string; artist: string; durationInSeconds: number }
+export type GoneTrack = Schemas['GonePlaylistTrackDto']
 
-const why = 'The music folder this track belongs to is gone.'
-
-/** The greyed row of a track whose music folder is gone: it can't play. Hovering says why, and so does a tap or Enter. */
+/** The greyed row of a track that is gone: it can't play. Hovering says why, and so does a tap or Enter. */
 export function GoneRow({ track, menu }: { track: GoneTrack; menu: () => MenuSpec }) {
+  const why = track.fileGone ? 'This track’s file is gone.' : 'The music folder this track belongs to is gone.'
   const tell = () => showToast({ text: why })
   return (
     <HoverTip className="gone" label={why}>

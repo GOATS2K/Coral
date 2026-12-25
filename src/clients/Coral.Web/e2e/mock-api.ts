@@ -302,6 +302,11 @@ function userRoutes(server: MockServer): Routes {
     ['GET', /^\/api\/sound-analysis$/, () => ({ json: server.analysis })],
     // A new user's empty library: no albums until a test fills it.
     ['GET', /^\/api\/albums\/(all|recently-added)$/, () => ({ json: server.empty ? [] : simple })],
+    // The folder goes to admins only, as on the server.
+    ['GET', /^\/api\/tracks\/([^/]+)\/file-info$/, (m) => {
+      const file = server.files.get(m[1]) ?? { fileName: `${tracksById.get(m[1])?.title}.m4a`, sizeInBytes: 250_000, folder: '/music' }
+      return { json: { ...file, folder: server.role === 'Admin' ? file.folder : null } satisfies S['TrackFileInfoDto'] }
+    }],
     // Analyse again: the album's tracks from 1 to 15 minutes (Low Tide 2 only).
     ['POST', /^\/api\/tracks\/([^/]+)\/analyse$/, (m) => { server.analysed.push(m[1]); return { json: { tracks: 1 } satisfies S['AnalysisQueuedDto'] } }],
     ['POST', /^\/api\/albums\/([^/]+)\/analyse$/, (m) => {
@@ -408,6 +413,8 @@ export class MockServer {
   folders: S['MusicFolderDto'][] = []
   role: S['UserRole'] = 'Admin'
   analysed: string[] = []
+  /** Track details' file-info by track id. Any other track answers an M4A file named after it. */
+  files = new Map<string, S['TrackFileInfoDto']>()
   /** No albums yet (a new user's Coral), until a test sets it back. */
   empty = false
   /** Sound analysis: up to date unless a test sets another status (analysisStatus). */

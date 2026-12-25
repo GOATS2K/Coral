@@ -528,7 +528,7 @@ public class TagEditorViewTests
     private static Button Confirm(Window w) => w.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ConfirmButton");
 
     private static List<TextBox> Boxes(Window w, string name) =>
-        w.GetVisualDescendants().OfType<TextBox>().Where(b => AutomationProperties.GetName(b) == name).ToList();
+        w.GetVisualDescendants().OfType<TextBox>().Where(b => AutomationProperties.GetName(b) == name && b.IsEffectivelyVisible).ToList();
 
     private static TextBox Box(Window w, string name) => Boxes(w, name).Single();
 

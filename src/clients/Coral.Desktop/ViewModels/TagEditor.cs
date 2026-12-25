@@ -304,7 +304,7 @@ public sealed partial class TagEditorDialog : ObservableObject
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SaveToChoices))] private SaveTarget _saveTo;
 
     /// <summary>"Saving · 38 of 200" while a save that takes a moment runs, in place of Save to; else null.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSaving))] private string? _saving;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSaving), nameof(ShowsSaveTo))] private string? _saving;
     [ObservableProperty] private double _savingFraction;
     public bool IsSaving => Saving is not null;
 
@@ -481,15 +481,20 @@ public sealed partial class TagEditorDialog : ObservableObject
     /// <summary>The Templates menu: Recent (the user's own), then Ready-made.</summary>
     public IReadOnlyList<MenuEntry> TemplatesMenu()
     {
+        Action Pick(string template) => () =>
+        {
+            if (Renaming) RenameTemplate = template;
+            else NamesTemplate = template;
+        };
         List<MenuEntry> menu = [];
         if (RecentNames.Count > 0)
         {
             menu.Add(MenuEntry.Header("Recent"));
-            menu.AddRange(RecentNames.Select(p => new MenuEntry(p, null, () => NamesTemplate = p)));
+            menu.AddRange(RecentNames.Select(p => new MenuEntry(p, null, Pick(p))));
             menu.Add(MenuEntry.Separator);
             menu.Add(MenuEntry.Header("Ready-made"));
         }
-        menu.AddRange(ReadyNames.Select(r => new MenuEntry(r.Label, null, () => NamesTemplate = r.Template) { Detail = r.Template }));
+        menu.AddRange(ReadyNames.Select(r => new MenuEntry(r.Label, null, Pick(r.Template)) { Detail = r.Template }));
         return menu;
     }
 
@@ -555,6 +560,7 @@ public sealed partial class TagEditorDialog : ObservableObject
             DoneFill();
             return;
         }
+        Renaming = false;
         foreach (var field in AllFields()) field.StartFill();
         Swaps.Clear();
         Swaps.Add(new SwapRow(SwapsChanged) { IsLast = true });
@@ -666,11 +672,11 @@ public sealed partial class TagEditorDialog : ObservableObject
 
     // MARK: Confirm
 
-    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ConfirmCommand))] private bool _busy;
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ConfirmCommand), nameof(RenameCommand))] private bool _busy;
     [ObservableProperty] private string? _error;
 
     /// <summary>Only when something would change.</summary>
-    internal bool CanConfirm() => !Busy && TagChanges().Count > 0;
+    internal bool CanConfirm() => !Busy && !Renaming && TagChanges().Count > 0;
 
     /// <summary>Cancel: the shell's close, which asks first when there are changes. Without one, it closes.</summary>
     public Action? Dismiss { get; init; }
@@ -737,17 +743,17 @@ public sealed partial class NotSavedFile(FileResultDto result, Func<NotSavedFile
 }
 
 /// <summary>
-/// After a save, the files that could not be saved (read-only, a type Coral cannot write, a drive that is gone): each
+/// After a save or a rename, the files it could not change (read-only, a type Coral cannot write, a drive that is gone): each
 /// with its reason and Save in Coral. A file that is playing or in use is never among them: it counts as saved.
 /// </summary>
 public sealed partial class NotSavedDialog : ObservableObject, IDialogOver
 {
     public object? Back { get; init; }
 
-    public NotSavedDialog(IReadOnlyList<FileResultDto> failed, int saved, Func<IReadOnlyList<Guid>, Task> saveInCoral)
+    public NotSavedDialog(IReadOnlyList<FileResultDto> failed, int saved, Func<IReadOnlyList<Guid>, Task> saveInCoral, bool renamed = false)
     {
-        Title = $"{ModelExtensions.Count(failed.Count, "file")} not saved";
-        Body = saved > 0 ? $"{ModelExtensions.Count(saved, "file")} saved." : null;
+        Title = $"{ModelExtensions.Count(failed.Count, "file")} not {(renamed ? "renamed" : "saved")}";
+        Body = saved > 0 ? $"{ModelExtensions.Count(saved, "file")} {(renamed ? "renamed" : "saved")}." : null;
         foreach (var f in failed)
         {
             Files.Add(new NotSavedFile(f, async file =>

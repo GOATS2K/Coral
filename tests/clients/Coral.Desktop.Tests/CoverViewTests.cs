@@ -271,6 +271,50 @@ public class CoverViewTests
         Assert.Null(app.Shell.Modal);
     }
 
+    /// <summary>The clicked choice under Save to is drawn again, so its button is gone with the focus.</summary>
+    [AvaloniaTheory]
+    [InlineData(Avalonia.Input.Key.Enter)]
+    [InlineData(Avalonia.Input.Key.Escape)]
+    [InlineData(Avalonia.Input.Key.V)]
+    public async Task TheKeysWorkAfterAClickOnSaveTo(Key key)
+    {
+        await using var app = await App.Open();
+        await app.OpenCover();
+        await app.Pick(Blue);
+        await Pump(() => false, 200);
+        app.Click(app.Button("Only Coral"));
+        await Pump(() => app.Cover.SaveTo == CoverTarget.Coral);
+        await Pump(() => false, 200);
+        var other = Png(50);
+        await app.Window.Clipboard!.SetFileAsync(File("b.png", other));
+        await app.Key(key, key == Avalonia.Input.Key.V ? RawInputModifiers.Control : RawInputModifiers.None);
+        if (key == Avalonia.Input.Key.V)
+        {
+            await Pump(() => app.Cover.New!.File.Length == other.Length, 2000);
+            Assert.Equal(other, app.Cover.New!.File);
+            // Another picture keeps the choice, and Enter still saves
+            await app.Key(Avalonia.Input.Key.Enter);
+        }
+        Assert.Null(app.Shell.Modal);
+        Assert.Equal(key == Avalonia.Input.Key.Escape ? [] : [CoverTarget.Coral], app.Saves.Select(s => s.SaveTo));
+    }
+
+    /// <summary>Enter saves as soon as there is something to save, also again after an error.</summary>
+    [AvaloniaFact]
+    public async Task EnterSavesAPickedPicture()
+    {
+        await using var app = await App.Open();
+        app.Answer = n => n == 1 ? throw new CoralApiException(new ApiError { Error = "No." }, HttpStatusCode.Conflict) : Task.FromResult(Saved());
+        await app.OpenCover();
+        await app.Pick(Blue);
+        await Pump(() => false, 200);
+        await app.Key(Avalonia.Input.Key.Enter);
+        Assert.Equal("No.", app.Cover.Line);
+        await app.Key(Avalonia.Input.Key.Enter);
+        Assert.Null(app.Shell.Modal);
+        Assert.Equal(2, app.Saves.Count);
+    }
+
     [Fact]
     public async Task ThePickersFileIsTheFirstPicture()
     {

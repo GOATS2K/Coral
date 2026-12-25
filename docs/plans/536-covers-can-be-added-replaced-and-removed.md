@@ -92,6 +92,7 @@ All lines are #535's. "This picture is too large." and "This file is not a pictu
   A cover save, "Save in Coral" and Undo may take 10 minutes, other calls 15 seconds: the server finishes a save the app
   stopped waiting for. A server that can't be reached still fails after 15 seconds.
 - An error shows in the dialog, which stays open with the picked picture.
+- With a change the focus is on Save cover, also after a click under Save to, so Enter saves.
 - Then: the toast "Saved the cover." with Undo, the open page again, and "1 file not saved" for files that failed. Its
   "Save in Coral" sends those track ids and the save's id. An error shows on the file's line, as today. An image in a
   read-only folder comes with its reason and the empty track id, which is sent back as it is.

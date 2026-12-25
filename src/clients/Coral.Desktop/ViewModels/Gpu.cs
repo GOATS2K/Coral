@@ -150,6 +150,7 @@ public sealed partial class GpuGroupViewModel(ShellViewModel shell, Func<bool> i
         }
         catch (CoralApiException e) when (e.Status == System.Net.HttpStatusCode.Forbidden)
         {
+            // Not a failure: only admins see the GPU.
             Status = null;
         }
         catch (Exception e)

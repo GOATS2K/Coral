@@ -196,6 +196,7 @@ public sealed partial class SignInViewModel(ShellViewModel shell) : ObservableOb
         }
         catch (CoralApiException e) when (e.NeedsSetup)
         {
+            // Not a failure: the server is new.
             OpenSetup(server);
         }
     }

@@ -394,7 +394,7 @@ public sealed partial class DownloadStore : ObservableObject
     private static long FileLength(string path)
     {
         try { return new FileInfo(path) is { Exists: true } f ? f.Length : 0; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return 0; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"[Downloads] size of {path}: {e.Message}"); return 0; }
     }
 
     /// <summary>Bytes the music takes on disk (the storage card's Coral).</summary>

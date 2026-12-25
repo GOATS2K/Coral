@@ -83,6 +83,8 @@ public static class DownloadFormat
     /// <summary>"this Mac", "this PC", "this computer".</summary>
     public static string ThisComputer => OperatingSystem.IsMacOS() ? "this Mac" : OperatingSystem.IsWindows() ? "this PC" : "this computer";
 
+    private static bool _driveLogged;
+
     /// <summary>The drive the downloads go to.</summary>
     public static DriveInfo? Drive(string folder)
     {
@@ -95,6 +97,9 @@ public static class DownloadFormat
         }
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException)
         {
+            // Once: the Downloads page asks with every bit of progress.
+            if (!_driveLogged) Services.Guard.Log($"the drive of {folder}", e);
+            _driveLogged = true;
             return null;
         }
     }

@@ -366,14 +366,27 @@ public sealed partial class RemoteControl : ObservableObject, IPlaybackHubEvents
     private void EnterRemote()
     {
         if (_player.Remote is not null) return;
-        _player.Remote = c =>
-        {
-            if (_queue?.Items.Any(i => i.IsCopy && (i.ItemId == c.ItemId || c.ItemIds?.Contains(i.ItemId) == true)) == true)
-                Console.Error.WriteLine($"[PlayOn] {c.Kind} on a queue entry whose id is there twice: the other device doesn't know it");
-            Send(() => _hub.Command(c)).Forget();
-        };
+        _player.Remote = c => SendToPlayer(c).Forget();
         _player.Halt();
         Tick();
+    }
+
+    /// <summary>
+    /// Sends a command to the device that plays. It doesn't know an id made up here (<see cref="QueueItemDto.IsCopy"/>): a
+    /// command about that entry, or that moves another one behind it, is logged and not sent.
+    /// </summary>
+    private async Task SendToPlayer(PlaybackCommandDto c)
+    {
+        var copies = (_queue?.Items ?? []).Where(i => i.IsCopy).Select(i => (Guid?)i.ItemId).ToHashSet();
+        var known = c.ItemIds?.Where(id => !copies.Contains(id)).ToList();
+        if (copies.Contains(c.ItemId) || copies.Contains(c.AfterItemId) || known?.Count < c.ItemIds?.Count)
+        {
+            Console.Error.WriteLine($"[PlayOn] {c.Kind}: a queue entry has an id that is there twice, and the other device doesn't know this one");
+            // Remove still removes the others.
+            if (known is not { Count: > 0 }) return;
+            c = c with { ItemIds = known };
+        }
+        await Send(() => _hub.Command(c));
     }
 
     /// <summary>Shows the server's state in the player, with the position brought up to now.</summary>

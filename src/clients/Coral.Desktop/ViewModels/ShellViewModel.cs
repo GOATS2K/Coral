@@ -124,6 +124,10 @@ public sealed partial class ShellViewModel : ObservableObject
         NowPlaying = new NowPlayingViewModel(this);
         SignIn = new SignInViewModel(this);
         Player.QueueChanged += (_, _) => OnPlayerChanged();
+        Player.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Player.Paused)) DismissWhenMusicPlays();
+        };
         MixesChanged += () => LoadPlayingMix().Forget();
     }
 
@@ -738,6 +742,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     private void OnPlayerChanged()
     {
+        DismissWhenMusicPlays();
         var album = Player.Current?.Track.Album.Id;
         if (album != _lastAlbum)
         {

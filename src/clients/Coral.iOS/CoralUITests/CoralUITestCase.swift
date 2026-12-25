@@ -306,8 +306,8 @@ class CoralUITestCase: XCTestCase {
     func openNowPlaying() {
         let mini = app.buttons["Open now playing"].firstMatch
         XCTAssertTrue(mini.appears(within: 10), "no mini player after Play")
-        // A tap while search still closes or the mini player slides in is lost (CI's testTrackRadio): it taps again.
-        tap(mini, opens: app.buttons["np-play"], "the mini player")
+        mini.tap()
+        XCTAssertTrue(app.buttons["np-play"].appears(within: 10))
         // A tap while Now playing still slides in is lost.
         settle()
     }
@@ -397,12 +397,6 @@ class CoralUITestCase: XCTestCase {
         let menu = app.collectionViews.containing(NSPredicate(format: "label == %@", element.label)).firstMatch
         if menu.exists { menu.swipeUp() }
         element.tap()
-    }
-
-    /// Taps an item of the open menu until the menu closes: a tap while the menu still opens is lost (CI's testTrackRadio).
-    func tapMenuItem(_ label: String) {
-        let item = app.buttons[label].firstMatch
-        tap(item, until: { !item.exists }, "\(label) in the menu")
     }
 
     /// Taps the first button with this label that can be tapped. On a fresh simulator the first match is

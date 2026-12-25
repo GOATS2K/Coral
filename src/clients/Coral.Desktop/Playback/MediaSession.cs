@@ -132,6 +132,13 @@ public sealed class MediaSessionBridge : IDisposable
         _session.SetState(playing, _player.Position, _player.Duration > 0 ? _player.Duration : _player.Current?.Track.DurationInSeconds ?? 0, canNext);
     }
 
+    /// <summary>The playing album may have a new cover.</summary>
+    public void ShowAgain()
+    {
+        _shown = null;
+        Refresh();
+    }
+
     private void Refresh()
     {
         var current = _player.Current;

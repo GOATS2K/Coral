@@ -622,6 +622,10 @@
         <DataTemplate DataType="vm:TagEditorDialog">
           <v:TagEditorView />
         </DataTemplate>
+        <!-- An album's cover, large: its own view, in the middle of the window. -->
+        <DataTemplate DataType="vm:CoverDialog">
+          <v:CoverView />
+        </DataTemplate>
         <!-- After a save, N files not saved: "M files saved.", each file with its reason and Save in Coral, then Done. -->
         <DataTemplate DataType="vm:NotSavedDialog">
           <Border Classes="dialog" Width="520" Margin="0,120,0,24" Padding="24">

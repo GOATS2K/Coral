@@ -461,7 +461,7 @@ public sealed partial class MusicFolderDialog(ICoralApi api, MusicFolderDto fold
 /// Asks before a folder leaves Coral, with what goes. Remove is off until Coral has counted. Cancel goes back to
 /// <paramref name="back"/>.
 /// </summary>
-public sealed partial class RemoveFolderDialog(ICoralApi api, MusicFolderDto folder, Func<Task> removed, object? back) : ObservableObject
+public sealed partial class RemoveFolderDialog(ICoralApi api, MusicFolderDto folder, Func<Task> removed, object? back) : ObservableObject, IDialogOver
 {
     public string Path { get; } = folder.Path;
     public object? Back { get; } = back;

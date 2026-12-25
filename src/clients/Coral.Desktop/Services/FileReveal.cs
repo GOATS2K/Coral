@@ -26,7 +26,7 @@ public static class FileReveal
     private static int _busy;
 
     /// <summary>Shows the file and doesn't wait (Show log).</summary>
-    public static void Show(string path) => _ = ShowAsync(path);
+    public static void Show(string path) => ShowAsync(path).Forget();
 
     /// <summary>
     /// Shows the file selected, or its folder. False when nothing could be opened. While one is under way, another

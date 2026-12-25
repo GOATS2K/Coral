@@ -53,7 +53,9 @@ Drawn on this branch with real music, in dark and light: `ViewModels/Problems.cs
 `App` shows them.
 
 - **Something went wrong.** (with the full stop, as #522's `Guard.Unexpected`): a 48px toast with the warning glyph and a "Show log" pill in the Pill fill. 4 seconds, longer while hovered.
-- **Coral closed unexpectedly:** the same toast. It stays until Show log, Esc, or until music plays. It also works on the sign-in and
+- **Coral closed unexpectedly:** the same toast. It stays until Show log, Esc, or until music plays on this
+  computer. Another device that is active or playing doesn't remove it, and offline music does. When music plays here already, it goes after
+  4 seconds. It also works on the sign-in and
   welcome pages.
 - **Settings can't be read:** the same toast with a second line.
 - **The toast moves in `MainWindow.axaml`:** it was inside the signed-in frame, so nobody saw it on the sign-in, welcome and setup

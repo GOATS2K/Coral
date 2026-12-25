@@ -71,6 +71,11 @@ public sealed partial class ToastViewModel(Uri? cover, string text, Func<Task>? 
     public bool HasPill => Pill is not null;
     /// <summary>Stays until acted on or taken away ("went offline"). Other toasts go by themselves (<see cref="ShellViewModel.Lifetime"/>).</summary>
     public bool Sticky { get; init; }
+    /// <summary>
+    /// With <see cref="Sticky"/>: goes when music plays on this computer. The Play on banners don't have it: the playback
+    /// hub takes those away (<see cref="ShellViewModel.DismissBanner"/>).
+    /// </summary>
+    public bool UntilMusicPlays { get; init; }
     /// <summary>The can't-play banner: the pill opens the Play on menu (a quiet pill), and the banner stays while it's open.</summary>
     public bool OpensMenu { get; init; }
     /// <summary>The pill in the Pill fill: it opens a menu, or it is "Show log".</summary>
@@ -578,7 +583,18 @@ public sealed partial class ShellViewModel
     {
         Toast = toast;
         ++_toastVersion;
-        if (!toast.Sticky && !_toastHovered) ExpireToast(_toastVersion).Forget();
+        if (!Stays(toast) && !_toastHovered) ExpireToast(_toastVersion).Forget();
+    }
+
+    /// <summary>Shown while music plays here already, a toast that waits for music goes by itself like the others.</summary>
+    private bool Stays(ToastViewModel toast) => toast.Sticky && !(toast.UntilMusicPlays && MusicPlaysHere);
+
+    /// <summary>Not another device's music, which the player shows too.</summary>
+    private bool MusicPlaysHere => Player is { Remote: null, Playing: true };
+
+    private void DismissWhenMusicPlays()
+    {
+        if (Toast is { UntilMusicPlays: true } && MusicPlaysHere) Toast = null;
     }
 
     /// <summary>
@@ -600,10 +616,10 @@ public sealed partial class ShellViewModel
             OpensMenu = banner.OpensMenu,
         });
 
-    /// <summary>Takes a sticky banner away (anything plays).</summary>
+    /// <summary>Takes a Play on banner away (anything plays, on any device).</summary>
     public void DismissBanner()
     {
-        if (Toast is { Sticky: true }) Toast = null;
+        if (Toast is { Sticky: true, UntilMusicPlays: false }) Toast = null;
     }
 
     [RelayCommand]
@@ -619,7 +635,7 @@ public sealed partial class ShellViewModel
     {
         _toastHovered = held;
         ++_toastVersion;
-        if (!held && Toast is { Sticky: false }) ExpireToast(_toastVersion).Forget();
+        if (!held && Toast is { } toast && !Stays(toast)) ExpireToast(_toastVersion).Forget();
     }
 
     private async Task ExpireToast(int version)

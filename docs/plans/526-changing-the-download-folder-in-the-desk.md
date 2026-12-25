@@ -10,8 +10,8 @@ Main 565cfa20 on Linux: the real window (drawn without a screen), with real albu
 
 ## The rule
 
-Copy to `<name>.part` in the new folder, rename it when it is complete, then delete the old file. On the same drive, one
-rename. While the old folder has a file, **that one counts**, and the one in the new folder is copied over.
+Copy to `<name>.part` in the new folder, flush it to the drive (`Flush(flushToDisk: true)`), rename it, then delete the old
+file. Without the flush, the last files can be only in memory when the drive is unplugged. On the same drive, one rename. While the old folder has a file, **that one counts**, and the one in the new folder is copied over.
 
 ## What changes
 
@@ -28,12 +28,15 @@ move). Without them, the folder in the preferences counts, as today.
    old folder is away, its tracks stay "downloaded" and wait for it.
 5. **Remove, sign out, a second Change….** The file being copied is stopped first, and its `.part` goes. Remove and sign out
    then delete in all these folders, by #495's rules. A second Change… first puts copies of files that are still in the old
-   folder into `Deleting`, so half a file never replaces a full one. Then the folder that was in use joins `MovingFrom`.
+   folder into `Deleting`, so half a file never replaces a full one. Then the folder that was in use joins `MovingFrom`, and the
+   new one leaves it if it was there. So a change from A to B and back to A ends with A in use and only B in `MovingFrom`.
 
 **A path in the new folder that is still in `Deleting`** leaves the saved list before the move writes to it, as today (`Take`).
 
 **Two checks at Change…, and again when a start goes on with a move**, with a small empty test folder:
-- Made in the new folder and visible in the old one: it is the same folder by another path. Nothing moves or is deleted.
+- Made in the new folder, then looked for in the folder that was in use and in **every** folder in `MovingFrom`. Where it is
+  visible, the two are the same folder by another path. Coral keeps the path it knows, and that folder is never in
+  `MovingFrom` while it is in use. So no file is copied onto itself or deleted as the old one.
 - `Directory.Move` from the old folder to the new one works only on the same drive (tried on Linux). Then a plain rename is
   enough. Else Coral copies.
 
@@ -50,7 +53,8 @@ No server change, no new looks or texts, no locks.
 
 ## Tests
 
-One for each of the five cases, and one for the same folder by another path (a link). Case 5 is one test with Remove, sign
+One for each of the five cases, and one for the same folder by another path (a link): a Change… to a link
+to the folder in use, and from A to B and then to a link to A. Case 5 is one test with Remove, sign
 out and a second Change… as its inputs. Today's tests for moving wait for the files. Then the full Desktop suites, and the
 runs from "In the app now" again. Windows and macOS are not covered: CI runs these tests on Linux only.
 

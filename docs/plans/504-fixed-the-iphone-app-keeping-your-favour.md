@@ -130,7 +130,7 @@ No change. The question at Sign out stays as #488 made it.
 | `Coral/UI/HubView.swift` | "Not played yet" is picked again when the history comes back |
 | `Coral/App/Database.swift` | a new database that both stores open at once |
 | `openapi/openapi-generator-config.yaml`, `scripts/generate-client.sh`, `Coral/API/Generated` | `MostPlayedAlbums`, and the optional fields |
-| `CoralTests/SignOutTestCase.swift`, `SignOutHistoryTests.swift`, `SignInHeaderTests.swift` | new: the shared fake server and app, and the tests |
+| `CoralTests/SignOutTestCase.swift`, `SignOutHistoryTests.swift` | new: the shared fake server and app, and the tests |
 
 ## Tests
 
@@ -144,7 +144,8 @@ Unit tests with the fake server of `SignOutTests`. The first ones of each group 
 - **Live Activity:** Sign out while a cover loads leaves none, for `wake()` and for `refresh()`.
 - **Queue:** the new user's download is there after a close during the delete, and the old files are gone. Closed before
   the rows were gone: the old rows go.
-- **Sign-in header:** with Reduce Motion, no picture taken after the form has moved has the logo over it.
+- **Sign-in header:** no automatic test, as the user decided: it needs more pictures a second than CI's Mac makes. QA looks
+  at it with Reduce Motion on.
 - **Database:** two stores open a new database at the same moment, 25 times, and both save.
 
 UI test in `SignOutUITests`: play, sign out, sign in as a second user, and Favourites and Search's Recent are empty. Sign in

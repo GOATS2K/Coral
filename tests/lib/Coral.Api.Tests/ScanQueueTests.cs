@@ -102,7 +102,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
     {
         _connection.Open();
         var hub = Substitute.For<IHubContext<LibraryHub, ILibraryHubClient>>();
-        hub.Clients.All.Returns(_client);
+        hub.Clients.AllExcept(Arg.Any<IReadOnlyList<string>>()).Returns(_client);
         var indexer = Substitute.For<IIndexerService>();
         indexer.IndexDirectoryGroups(Arg.Any<IAsyncEnumerable<DirectoryGroup>>(), Arg.Any<MusicLibrary>(), Arg.Any<CancellationToken>())
             .Returns(AsyncEnumerable.Empty<IndexEvent>());
@@ -113,6 +113,7 @@ public sealed class ScanQueueTests : IAsyncDisposable
             .AddLogging()
             .AddDbContext<CoralDbContext>(o => o.UseSqlite(_connection))
             .AddSingleton(hub)
+            .AddSingleton<LibraryHubAdmins>()
             .AddSingleton<ScanReporter>()
             .AddSingleton<IScanReporter>(sp => sp.GetRequiredService<ScanReporter>())
             .AddSingleton<IScanQueueListener>(sp => sp.GetRequiredService<ScanReporter>())

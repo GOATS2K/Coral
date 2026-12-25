@@ -50,10 +50,8 @@ Drawn on this branch with real music, in dark and light: `ViewModels/Problems.cs
 Nothing calls it in the app yet.
 
 - **Something went wrong:** a 48px toast with the warning glyph and a "Show log" pill in the Pill fill. 4 seconds, longer while hovered.
-- **Coral closed unexpectedly**, two options:
-  - **A (recommended):** the same toast. It stays until Show log, Esc, or until music plays. It also works on the sign-in and welcome pages.
-  - **B:** the 420 dialog with Show log and Continue. It covers the app at each start after a crash, and needs a signed-in user.
-  - The build deletes the option that isn't chosen.
+- **Coral closed unexpectedly:** the same toast. It stays until Show log, Esc, or until music plays. It also works on the sign-in and
+  welcome pages.
 - **Settings can't be read:** the same toast with a second line.
 - **The toast moves in `MainWindow.axaml`:** it was inside the signed-in frame, so nobody saw it on the sign-in, welcome and setup
   pages. It is now over every page. It keeps its place over the player bar. With a dialog open, a toast is now above the scrim.
@@ -63,12 +61,10 @@ Nothing calls it in the app yet.
 | Where | Before | After |
 |---|---|---|
 | Toast, error survived | — | Something went wrong |
-| Toast (A) or dialog title (B), next start | — | Coral closed unexpectedly |
-| Dialog body (B only) | — | The log has the details. |
+| Toast, next start | — | Coral closed unexpectedly |
 | Toast, settings | — | Coral can’t read your settings |
 | Its second line | — | Coral now uses the default settings. |
-| Pill and button | — | Show log |
-| Dialog button (B only) | — | Continue |
+| Pill | — | Show log |
 | Message box title | — | Coral can’t start |
 | Message box, folder | — | Coral can’t write to this folder: \<path> |
 | Message box, any other error | — | Something went wrong. The log is here: \<path> |
@@ -153,5 +149,4 @@ Already run on this branch: 175 view tests around the toast, zoom, offline, setu
 
 ## Open questions
 
-1. Toast (A) or dialog (B) for the next start? I recommend A.
-2. On a Linux without systemd-coredump, a native fault stays silent. I assume that is right, by "stay silent when unsure".
+- On a Linux without systemd-coredump, a native fault stays silent. I assume that is right, by "stay silent when unsure".

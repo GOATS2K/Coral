@@ -33,6 +33,12 @@ final class LibraryStore: Sendable {
         case clearLibrary
         /// Sign out: the playlists and the favourites summary go.
         case clearPlaylists
+        /// The server's list of tracks hidden from recommendations.
+        case hidden(Set<String>)
+        /// One track was hidden, or is recommended again.
+        case hide(String, Bool)
+        /// Sign out: the hidden tracks go.
+        case clearHidden
     }
 
     struct Loaded: Sendable {
@@ -46,6 +52,8 @@ final class LibraryStore: Sendable {
         var favourites: Components.Schemas.FavoritesSummaryDto?
         var playlistDetails: [String: Playlist] = [:]
         var pinned: Set<String> = []
+        /// The tracks hidden from recommendations.
+        var hidden: Set<String> = []
     }
 
     /// For tests: what the writes did.
@@ -198,6 +206,7 @@ final class LibraryOwner {
             playlist_id TEXT NOT NULL REFERENCES playlist(playlist_id) ON DELETE CASCADE, entry_id TEXT NOT NULL,
             position INTEGER NOT NULL, entry BLOB NOT NULL, PRIMARY KEY (playlist_id, entry_id));
         CREATE TABLE IF NOT EXISTS pinned_cover (path TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS hidden_track (track_id TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS library_value (key TEXT PRIMARY KEY, value BLOB NOT NULL);
         INSERT OR IGNORE INTO store_version (store, version) VALUES ('library', 1);
         """
@@ -248,11 +257,14 @@ final class LibraryOwner {
                 l.playlistDetails[id] = p
             }
             l.pinned = Set(try db.query("SELECT path FROM pinned_cover") { $0.text(0) ?? "" })
+            l.hidden = try hidden(db)
         } catch {
             log.error("load failed: \(String(describing: error), privacy: .public)")
         }
         return l
     }
+
+    private func hidden(_ db: Database) throws -> Set<String> { Set(try db.query("SELECT track_id FROM hidden_track") { $0.text(0) ?? "" }) }
 
     private func loadHistory(_ db: Database) throws -> History {
         var h = History()
@@ -349,6 +361,16 @@ final class LibraryOwner {
             for p in paths { try s.run([.text(p)]) }
         case .clearLibrary:
             try db.exec("DELETE FROM library_album; DELETE FROM library_artist; DELETE FROM album_detail; DELETE FROM library_value WHERE key = 'artists_saved'")
+        case .hidden(let ids):
+            let stored = try hidden(db)
+            for id in ids.subtracting(stored) { try db.run("INSERT INTO hidden_track (track_id) VALUES (?)", .text(id)) }
+            for id in stored.subtracting(ids) { try db.run("DELETE FROM hidden_track WHERE track_id = ?", .text(id)) }
+        case .hide(let id, true):
+            try db.run("INSERT OR IGNORE INTO hidden_track (track_id) VALUES (?)", .text(id))
+        case .hide(let id, false):
+            try db.run("DELETE FROM hidden_track WHERE track_id = ?", .text(id))
+        case .clearHidden:
+            try db.exec("DELETE FROM hidden_track")
         case .clearPlaylists:
             try db.exec("DELETE FROM playlist_entry; DELETE FROM playlist; DELETE FROM playlist_summary; DELETE FROM library_value WHERE key IN ('playlists_saved', 'favourites')")
         }
